@@ -29,6 +29,20 @@ export interface AnimGraphPlayer {
     [k: string]: number;
   };
   /**
+   * Start requests: state machine node → state entered at once, from its start, with no
+   * cross-fade (Godot's `start`; cleared after the next evaluation, applied before travel).
+   */
+  start?: {
+    [k: string]: string;
+  };
+  /**
+   * Written by the engine: each state machine node's current state after the last
+   * evaluation (Godot's `get_current_node`).
+   */
+  states?: {
+    [k: string]: string;
+  };
+  /**
    * Travel requests: state machine node → target state (cleared after the next evaluation).
    */
   travel?: {

@@ -230,10 +230,16 @@ impl CompiledTemplate {
     /// buffer, at phase end for processors).
     pub fn record(&self, commands: &mut CommandBuffer) -> Pending {
         let entity = commands.spawn();
+        self.record_onto(commands, entity);
+        entity
+    }
+
+    /// Records inserting this template's components onto `entity`, a spawn of `commands` (M21
+    /// 21.38: a spawn with a reserved id).
+    pub fn record_onto(&self, commands: &mut CommandBuffer, entity: Pending) {
         for (_, part) in &self.parts {
             commands.insert_reflect(entity, part.component, part.value.clone_dyn());
         }
-        entity
     }
 
     /// Spawns `count` entities with ids from `ids`; `place(i)` gives entity `i` a translation.

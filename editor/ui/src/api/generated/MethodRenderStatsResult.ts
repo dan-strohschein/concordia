@@ -101,6 +101,11 @@ export interface MethodRenderStatsResult {
  */
 export interface FrameStats {
   /**
+   * Bytes of asset data uploaded: new meshes, textures and LUTs, and transient assets'
+   * range and region updates.
+   */
+  asset_upload_bytes: number;
+  /**
    * Closures a pixel may evaluate (the platform's budget, or the project's lower one).
    */
   closure_budget: number;
@@ -114,6 +119,10 @@ export interface FrameStats {
    */
   culled: number;
   /**
+   * Decals drawn (M21 21.18).
+   */
+  decals: number;
+  /**
    * This frame's materials that were simplified to fit the closure budget.
    */
   downgraded_materials: MaterialDowngrade[];
@@ -125,6 +134,10 @@ export interface FrameStats {
    * Meshes drawn.
    */
   draws: number;
+  /**
+   * Decals past the frame's cap, not drawn.
+   */
+  dropped_decals: number;
   /**
    * The renderer's frame number (counts captures and viewport frames).
    */
@@ -138,6 +151,7 @@ export interface FrameStats {
    * Height in pixels.
    */
   height: number;
+  instances: InstanceCounts;
   /**
    * GPU memory the device has allocated, in bytes (null if the device cannot tell).
    */
@@ -315,6 +329,28 @@ export interface PhotonStats {
    * Frames since the longest-waiting captured card was lit.
    */
   update_lag: number;
+}
+/**
+ * Instanced meshes' instances and clusters (M21 21.11).
+ */
+export interface InstanceCounts {
+  /**
+   * Clusters of instances.
+   */
+  clusters: number;
+  /**
+   * Clusters no view needed: outside the camera's view and casting no shadow into it (their
+   * instances culled without a test each).
+   */
+  clusters_culled: number;
+  /**
+   * Instances expanded into draws for the frame's views (the rest cost nothing per instance).
+   */
+  expanded: number;
+  /**
+   * Instances drawn or culled this frame.
+   */
+  instances: number;
 }
 /**
  * What the meshlet path drew in the forward pass.

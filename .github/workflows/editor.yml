@@ -54,7 +54,7 @@ jobs:
         with:
           tool: just
       - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
       - name: Generated types match the engine schemas
         working-directory: .
         run: |

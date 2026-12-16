@@ -27,14 +27,18 @@ impl Backend {
     }
 }
 
-/// Renders `scene` on `backend`.
+/// Renders `scene` on `backend`. A scene whose materials read the scene behind them (M21 21.15)
+/// renders on the CPU: only it traces what is behind a surface (the GPU kernel can't recurse); so
+/// does one with height fog or a solid background (M21 21.44: the kernel has neither).
 pub fn render(
     scene: &Scene,
     settings: &Settings,
     backend: &Backend,
 ) -> Result<HdrImage, PathTraceError> {
     match backend {
-        Backend::Gpu(gpu) => gpu.render(scene, settings),
-        Backend::Cpu => render_cpu(scene, settings),
+        Backend::Gpu(gpu) if !scene.reads_scene() && !scene.needs_cpu_view_terms() => {
+            gpu.render(scene, settings)
+        }
+        Backend::Gpu(_) | Backend::Cpu => render_cpu(scene, settings),
     }
 }

@@ -62,6 +62,7 @@ fn clip(name: &str, duration: f32, x0: f32, slope: f32, event: Option<&str>) -> 
                     .collect()
             })
             .unwrap_or_default(),
+        properties: Vec::new(),
     }
 }
 
@@ -86,6 +87,7 @@ fn clip_node(clip: &str, looping: bool) -> AnimNode {
     AnimNode::Clip {
         clip: clip_ref(clip),
         looping,
+        start_position: 0.0,
     }
 }
 
@@ -226,6 +228,7 @@ fn graph(nodes: Vec<(&str, AnimNode)>, root: &str) -> AnimGraph {
             .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: root.to_owned(),
+        layout: Default::default(),
     }
 }
 

@@ -9,7 +9,7 @@ use concordia_interchange::{
 };
 
 use super::res::Res;
-use super::style::{linear, stylebox};
+use super::style::{linear, overlay, stylebox};
 use crate::map::project_mapper::{ProjectMapper, ProjectView};
 use crate::map::value::{file_id, number};
 use crate::res_path::ResPath;
@@ -132,11 +132,14 @@ fn item_into(
             for (k, why) in b.unmapped {
                 report(&format!("{key}/{k}"), Severity::Dropped, why);
             }
-            let s = style(class, state);
-            s.background = b.style.background.or(s.background);
-            s.border_width = b.style.border_width.or(s.border_width);
-            s.border_color = b.style.border_color.or(s.border_color);
-            s.radius = b.style.radius.or(s.radius);
+            if b.nine_patch.is_some() {
+                return Err(
+                    "a texture box draws only as a control's own panel; themes hold \
+                            colours and flat boxes"
+                        .into(),
+                );
+            }
+            overlay(style(class, state), &b.style);
         }
         _ => return Err(format!("{kind}/{item} has no engine theme style")),
     }

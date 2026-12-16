@@ -11,7 +11,7 @@ use glam::{DAffine3, DQuat, DVec3};
 use serde_json::Value;
 
 use crate::engine_ref;
-use crate::level::{Component, Cx, Out};
+use crate::level::{Component, Cx, Out, Props};
 use crate::report::At;
 
 /// Unreal's collision object channels, as engine layers (by index).
@@ -34,8 +34,10 @@ const FAR_CM: f64 = 1.0e7;
 /// Maps one component by class; `actor` is the actor record (landscapes read it).
 pub(crate) fn map(c: &Component<'_>, actor: Option<&Value>, cx: &mut Cx<'_>) -> Out {
     let _ = actor;
-    let mut out = Out::default();
-    scene(c, cx);
+    let mut out = Out {
+        hidden: hidden(&c.props),
+        ..Out::default()
+    };
     match c.class {
         "SceneComponent" => {}
         "StaticMeshComponent" => static_mesh(c, false, cx, &mut out),
@@ -120,9 +122,12 @@ fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             color: color.map(f64::from),
             energy: c.props.f64("intensity").unwrap_or(1.0),
             background: false,
+            material: None,
+            background_color: None,
         }),
         post: None,
         post_priority: 0.0,
+        ..Default::default()
     }));
 }
 
@@ -158,22 +163,14 @@ fn height_fog(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         sky: None,
         post: None,
         post_priority: 0.0,
+        ..Default::default()
     }));
 }
 
-/// Properties every scene component has.
-fn scene(c: &Component<'_>, cx: &mut Cx<'_>) {
-    let hidden =
-        c.props.bool("hidden_in_game") == Some(true) || c.props.bool("visible") == Some(false);
-    if hidden {
-        cx.report.add(
-            Severity::Approximated,
-            ReportCategory::Component,
-            &c.at.with("visible"),
-            "hidden",
-            "the component is hidden in game; entities have no hidden state, so it imports visible",
-        );
-    }
+/// Whether a scene component is hidden in game (`bHiddenInGame`, or `bVisible` false).
+pub(crate) fn hidden(props: &Props<'_>) -> bool {
+    let (in_game, visible) = (props.bool("hidden_in_game"), props.bool("visible"));
+    in_game == Some(true) || visible == Some(false)
 }
 
 fn mobility<'a>(c: &Component<'a>) -> &'a str {
@@ -191,6 +188,7 @@ fn glb_node(c: &Component<'_>, component: IxComponent, cx: &Cx<'_>) -> IxNode {
         parent: Some(IxId::new(c.node_id.clone())),
         transform: cx.glb_node,
         active: true,
+        visible: true,
         tags: Vec::new(),
         layer: None,
         components: vec![component],
@@ -255,16 +253,13 @@ fn static_mesh(c: &Component<'_>, instanced: bool, cx: &mut Cx<'_>, out: &mut Ou
     let ids = mesh_materials(c, &materials, baked, cx);
     let correction = cx.glb_node;
     let component = match instances {
-        Some(list) => IxComponent::InstancedMesh {
-            mesh: mesh_ref,
-            materials: ids,
-            instances: list.iter().map(|t| conjugate(t, &correction)).collect(),
-        },
-        None if instanced => IxComponent::InstancedMesh {
-            mesh: mesh_ref,
-            materials: ids,
-            instances: Vec::new(),
-        },
+        Some(list) => IxComponent::instanced_mesh(
+            mesh_ref,
+            ids,
+            list.iter().map(|t| conjugate(t, &correction)).collect(),
+            cast_shadows,
+        ),
+        None if instanced => IxComponent::instanced_mesh(mesh_ref, ids, Vec::new(), cast_shadows),
         None => IxComponent::MeshRenderer {
             mesh: mesh_ref,
             materials: ids,
@@ -347,11 +342,7 @@ fn engine_mesh(
     };
     let ids = mesh_materials(c, materials, None, cx);
     out.components.push(match instances {
-        Some(instances) => IxComponent::InstancedMesh {
-            mesh,
-            materials: ids,
-            instances,
-        },
+        Some(instances) => IxComponent::instanced_mesh(mesh, ids, instances, cast_shadows),
         None => IxComponent::MeshRenderer {
             mesh,
             materials: ids,
@@ -447,6 +438,8 @@ fn skeletal_mesh(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         },
         materials: Vec::new(),
         skeleton: None,
+        skin: None,
+        binds: Vec::new(),
     };
     out.children.push(glb_node(c, component, cx));
     if c.props.str("collision_enabled").unwrap_or("NO_COLLISION") != "NO_COLLISION" {
@@ -928,6 +921,8 @@ fn light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         color,
         intensity,
         shadows: c.props.bool("cast_shadows").unwrap_or(true),
+        angular_radius: 0.0,
+        shadow: None,
     }));
 }
 

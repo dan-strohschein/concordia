@@ -217,3 +217,48 @@ fn font_importer_imports_ttf_into_the_ddc() {
     std::fs::write(dir.path().join("fonts/bad.ttf"), b"nope").unwrap();
     assert!(db.import(std::path::Path::new("fonts/bad.ttf")).is_err());
 }
+
+/// Underlines sit below the baseline and strikethroughs above it, one per decorated run,
+/// spanning the run's glyphs (2u for "cd").
+#[test]
+fn underline_and_strikethrough_decorate_their_runs() {
+    let run = |text: &str, underline, strikethrough| TextRun {
+        text: text.into(),
+        underline,
+        strikethrough,
+        ..TextRun::default()
+    };
+    let text = UiText {
+        runs: vec![
+            run("ab", false, false),
+            run("cd", true, true),
+            run("ef", false, true),
+        ],
+        ..UiText::default()
+    };
+    let block = shape_mono(&text, None, None);
+    let baseline = block.lines[0].baseline;
+    let of = |r: u32| -> Vec<[f32; 4]> {
+        block
+            .decorations
+            .iter()
+            .filter(|(_, i)| *i == r)
+            .map(|(d, _)| *d)
+            .collect()
+    };
+    assert!(of(0).is_empty());
+    let cd = of(1);
+    assert_eq!(cd.len(), 2, "{cd:?}");
+    assert!(
+        cd.iter().any(|d| d[1] > baseline),
+        "an underline below: {cd:?}"
+    );
+    assert!(cd.iter().any(|d| d[1] < baseline), "a strike above: {cd:?}");
+    for d in &cd {
+        assert_close(d[0], 2.0 * u());
+        assert_close(d[2], 2.0 * u());
+    }
+    let ef = of(2);
+    assert_eq!(ef.len(), 1);
+    assert!(ef[0][1] < baseline);
+}

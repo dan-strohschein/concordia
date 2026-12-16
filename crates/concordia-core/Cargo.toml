@@ -16,6 +16,7 @@ rand_chacha.workspace = true
 rand_core.workspace = true
 rayon.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 strsim.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
@@ -24,7 +25,6 @@ uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
 tempfile.workspace = true
-serde_json.workspace = true
 uuid.workspace = true
 
 [lints]

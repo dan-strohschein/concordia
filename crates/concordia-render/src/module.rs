@@ -24,7 +24,7 @@ use concordia_assets::AssetRef;
 pub use crate::frame_log::FrameRecord;
 use crate::frame_log::{FrameLog, push_frame, remove_frame, unix_ms};
 use crate::orbit::{OrbitCamera, Preset};
-use crate::thread::{RenderThread, SceneUpdate, ViewportFrame};
+use crate::thread::{RenderThread, SceneUpdate, TransientChanges, ViewportFrame};
 use crate::{Image, MemoryAssets, RenderError, RenderRequest, RenderWorld, Renderer};
 use crate::{SceneCache, SceneDelta};
 
@@ -58,6 +58,8 @@ pub struct RenderModule {
     pose_sources: concordia_anim::PoseSources,
     /// What the rig overlay, control picks and control drags ask for rigs (M12 12.13a).
     rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
+    /// What lays out 3D text (M21 21.19; none: text is not drawn).
+    text_layout: Option<Arc<dyn concordia_render_types::sprite::TextLayout>>,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -83,6 +85,18 @@ impl RenderModule {
             vfx_telemetry: None,
             pose_sources: Default::default(),
             rig_views: None,
+            text_layout: None,
+        }
+    }
+
+    /// Lays out 3D text (`TextRender`) with `layout` (the UI's `WorldText`; M21 21.19).
+    pub fn with_text_layout(
+        self,
+        layout: Arc<dyn concordia_render_types::sprite::TextLayout>,
+    ) -> Self {
+        Self {
+            text_layout: Some(layout),
+            ..self
         }
     }
 
@@ -181,6 +195,10 @@ pub(crate) struct RenderState {
     culling: crate::Culling,
     /// The temporal resolve, as set by the project or `render.set_temporal`.
     temporal: crate::temporal::Temporal,
+    /// The player's resolution scale, as applied (M21 21.33).
+    resolution_scale: crate::temporal::ResolutionScale,
+    /// Paces play-viewport redraws to the applied frame-rate limit (M21 21.33).
+    pacer: crate::pacing::FramePacer,
     /// The sun's shadows, as set by the project or `render.set_shadows`.
     shadows: crate::vsm::Shadows,
     /// Diffuse GI, as set by the project.
@@ -193,6 +211,8 @@ pub(crate) struct RenderState {
     pose_sources: Arc<concordia_anim::PoseSources>,
     /// What rig overlays, control picks and control drags ask for rigs.
     pub(crate) rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
+    /// What lays out 3D text.
+    text_layout: Option<Arc<dyn concordia_render_types::sprite::TextLayout>>,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -245,6 +265,8 @@ impl EngineModule for RenderModule {
         vec![
             MethodInfo::of::<CaptureScreenshot>(),
             MethodInfo::of::<crate::preview::MaterialPreview>(),
+            MethodInfo::of::<crate::preview::AnimRender>(),
+            MethodInfo::of::<crate::preview::AnimGraphPreview>(),
             MethodInfo::of::<ViewportPick>(),
             MethodInfo::of::<ViewportDrop>(),
             MethodInfo::of::<ViewportPresent>(),
@@ -263,15 +285,19 @@ impl EngineModule for RenderModule {
         ]
     }
 
-    /// A native viewport showing the play world redraws on every simulation tick.
+    /// A native viewport showing the play world redraws on every simulation tick, unless the
+    /// frame-rate limit says the last redraw was too recent.
     fn after_sim(&self, engine: &mut Engine) {
-        let Some(state) = engine.state::<RenderState>() else {
+        let Some(state) = engine.state_mut::<RenderState>() else {
             return;
         };
         let Some((width, height, Some(WorldSel::play))) = state.viewport.filter(|_| state.surface)
         else {
             return;
         };
+        if !state.pacer.admit(std::time::Instant::now()) {
+            return;
+        }
         let look = look_for(&state.source, state.camera.view());
         let scale = state.viewport_scale;
         let target = PresentTarget {
@@ -288,6 +314,30 @@ impl EngineModule for RenderModule {
         }
     }
 
+    /// Gives the play world a GPU draw queue (M21 21.57): its material draws into render
+    /// targets run on the render thread's device instead of the UI module's CPU painter.
+    fn start_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        world.insert_resource(concordia_assets::GpuDraws::default());
+        Ok(concordia_api::PlaySetup::default())
+    }
+
+    /// Frees the ended play session's transient assets on the render thread (M21 21.8).
+    fn stop_play(&self, engine: &mut Engine, _: &mut concordia_terra::World) {
+        let Some(state) = engine.state_mut::<RenderState>() else {
+            return;
+        };
+        let released = crate::transient::take_all(&mut state.generations, &mut state.shipped);
+        if released.is_empty() {
+            return;
+        }
+        if let Some(Err(e)) = state.thread.as_ref().map(|t| t.release(released)) {
+            tracing::warn!(target: "concordia::render", error = %e, "freeing the play session's transient assets failed");
+        }
+    }
+
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(RenderState {
             factory: self.factory.clone(),
@@ -297,12 +347,15 @@ impl EngineModule for RenderModule {
             meshlets: self.meshlets,
             culling: self.culling,
             temporal: self.temporal,
+            resolution_scale: Default::default(),
+            pacer: Default::default(),
             shadows: self.shadows,
             gi: self.gi,
             fog: self.fog,
             vfx_telemetry: self.vfx_telemetry.clone(),
             pose_sources: Arc::new(self.pose_sources.clone()),
             rig_views: self.rig_views.clone(),
+            text_layout: self.text_layout.clone(),
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -591,6 +644,40 @@ pub(crate) fn set_temporal(
     }
 }
 
+/// Sets the player's resolution scale (0.25 to 2; above 1 renders natively) for the rest of the
+/// session (M21 21.33; Unreal's `SetResolutionScaleNormalized`, applied by the app from the play
+/// world's applied settings).
+pub fn set_resolution_scale(engine: &mut Engine, scale: f32) -> Result<(), ApiError> {
+    let scale = crate::temporal::ResolutionScale::new(scale)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    state.resolution_scale = scale;
+    match &state.thread {
+        Some(thread) => thread.set_resolution_scale(scale).map_err(api_error),
+        None => Ok(()),
+    }
+}
+
+/// Limits the play viewport's redraws to `fps` per second (0: no limit) for the rest of the
+/// session (M21 21.33; Unreal's `SetFrameRateLimit`).
+pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiError> {
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    state
+        .pacer
+        .set_limit(fps)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))
+}
+
+/// The resolution scale and frame-rate limit in effect.
+pub fn display_settings(engine: &Engine) -> Option<(f32, f32)> {
+    let state = engine.state::<RenderState>()?;
+    Some((state.resolution_scale.get(), state.pacer.limit()))
+}
+
 /// The fog volume as the session runs it.
 pub(crate) fn fog(engine: &mut Engine) -> Result<crate::fog::FogSettings, ApiError> {
     engine
@@ -691,13 +778,19 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
         let draw_replay = state.draw_replay;
+        let resolution_scale = state.resolution_scale;
+        let text_layout = state.text_layout.clone();
         state.thread = Some(
             RenderThread::spawn(
                 move || {
                     let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
                     renderer.set_draw_replay(draw_replay);
+                    renderer.set_resolution_scale(resolution_scale);
                     if let Some(t) = telemetry {
                         renderer.set_vfx_telemetry(t);
+                    }
+                    if let Some(layout) = text_layout {
+                        renderer.set_text_layout(layout);
                     }
                     Ok(renderer)
                 },
@@ -813,14 +906,15 @@ pub(crate) fn shipped_update(
             RenderWorld::assemble(upserts.iter().map(|(_, i)| i))
         }
     };
-    match ship(engine, &changed, extra) {
-        Ok(assets) => Ok(SceneUpdate {
+    match ship(engine, slot, &changed, extra) {
+        Ok((assets, transient)) => Ok(SceneUpdate {
             slot,
             delta,
             assets,
             tick,
             time: 0.0,
             particle_steps,
+            transient,
         }),
         Err(e) => {
             forget_scene(engine, slot);
@@ -880,13 +974,15 @@ pub(crate) fn forget_scene(engine: &mut Engine, slot: usize) {
 
 /// The asset data `world` needs that the render thread has not been sent yet, plus imported
 /// meshes, materials and textures whose content changed since they were sent (hot reload,
-/// `material.set`, `asset.import`).
+/// `material.set`, `asset.import`), and, for the play world, its transient assets' changes
+/// (M21 21.8: released ones, range updates, and changed ones re-sent whole).
 fn ship(
     engine: &mut Engine,
+    slot: usize,
     world: &RenderWorld,
     extra: &mut MemoryAssets,
-) -> Result<MemoryAssets, ApiError> {
-    let (shipped, mut generations) = engine
+) -> Result<(MemoryAssets, TransientChanges), ApiError> {
+    let (mut shipped, mut generations) = engine
         .state_mut::<RenderState>()
         .map(|s| {
             (
@@ -895,25 +991,29 @@ fn ship(
             )
         })
         .unwrap_or_default();
-    let held = |r: &AssetRef| shipped.contains(r);
-    let resolved = match engine.state_mut::<AssetDb>() {
-        Some(db) => {
-            let stale = stale_assets(&generations, db);
-            let mut source = crate::assets::Layered {
-                top: extra,
-                rest: db,
-            };
-            crate::resolve(world, &mut source, &held).and_then(|mut assets| {
-                let changed =
-                    crate::assets::reload(&stale, db, &|r| held(r) || assets.contains(r))?;
-                assets.merge(changed);
-                note_generations(&assets, db, &mut generations);
-                Ok(assets)
-            })
-        }
-        None => crate::resolve(world, extra, &held),
+    let (db, play) = engine.state_and_play_mut::<AssetDb>();
+    let draws = play
+        .as_deref()
+        .filter(|_| slot == crate::thread::PLAY_SLOT)
+        .and_then(|w| w.resource::<concordia_assets::GpuDraws>())
+        .map(concordia_assets::GpuDraws::take)
+        .unwrap_or_default();
+    let transient = play
+        .filter(|_| slot == crate::thread::PLAY_SLOT)
+        .and_then(|w| w.resource::<concordia_assets::TransientSession>())
+        .map(|s| &s.assets);
+    let (mut changes, stale) = match transient {
+        Some(t) => crate::transient::changes(&mut generations, &mut shipped, t),
+        None => Default::default(),
     };
-    let mut shipped = shipped;
+    let held = |r: &AssetRef| shipped.contains(r);
+    let sources = Sources {
+        extra,
+        db,
+        transient,
+    };
+    let resolved = sources.resolve((world, &draws), &held, &mut generations, stale);
+    changes.draws = draws;
     if let Ok(assets) = &resolved {
         shipped.extend(assets.refs().cloned());
     }
@@ -921,7 +1021,57 @@ fn ship(
         state.shipped = shipped;
         state.generations = generations;
     }
-    resolved.map_err(api_error)
+    resolved.map(|a| (a, changes)).map_err(api_error)
+}
+
+/// Where a scene update's assets come from, first to last: the caller's own (a preview's), the
+/// play world's transient assets, then the project's (or only the built-ins without one).
+struct Sources<'a> {
+    extra: &'a mut MemoryAssets,
+    db: Option<&'a mut AssetDb>,
+    transient: Option<&'a concordia_assets::TransientAssets>,
+}
+
+impl Sources<'_> {
+    /// What `world` and render-target `draws` need that isn't `held`, plus `stale` assets and the imported ones whose
+    /// content moved on, re-sent; notes each one's generation in `generations`.
+    fn resolve(
+        mut self,
+        (world, draws): (&RenderWorld, &[concordia_assets::MaterialDraw]),
+        held: &dyn Fn(&AssetRef) -> bool,
+        generations: &mut crate::transient::Generations,
+        mut stale: Vec<(AssetRef, AssetKind)>,
+    ) -> Result<MemoryAssets, RenderError> {
+        if let Some(db) = self.db.as_deref() {
+            stale.extend(stale_assets(generations, db));
+        }
+        let assets = {
+            let mut builtins = concordia_assets::Builtin;
+            let base: &mut dyn crate::AssetSource = match self.db.as_deref_mut() {
+                Some(db) => db,
+                None => &mut builtins,
+            };
+            let mut over;
+            let rest: &mut dyn crate::AssetSource = match self.transient {
+                Some(t) => {
+                    over = t.over(base);
+                    &mut over
+                }
+                None => base,
+            };
+            let mut source = crate::assets::Layered {
+                top: self.extra,
+                rest: &mut *rest,
+            };
+            let mut assets = crate::resolve(world, &mut source, held)?;
+            crate::assets::add_draws(&mut assets, draws, &mut source, held)?;
+            let changed = crate::assets::reload(&stale, rest, &|r| held(r) || assets.contains(r))?;
+            assets.merge(changed);
+            assets
+        };
+        note_generations(&assets, self.db.as_deref(), self.transient, generations);
+        Ok(assets)
+    }
 }
 
 /// Sent assets whose asset was re-imported with new content.
@@ -936,24 +1086,26 @@ fn stale_assets(
         .collect()
 }
 
-/// Records the kind and generation of every imported asset in `assets`.
+/// Records the kind and generation of every imported or transient asset in `assets`.
 fn note_generations(
     assets: &MemoryAssets,
-    db: &AssetDb,
+    db: Option<&AssetDb>,
+    transient: Option<&concordia_assets::TransientAssets>,
     into: &mut BTreeMap<AssetRef, (AssetKind, u64)>,
 ) {
     for (reference, kind) in assets.kinds() {
-        if let Some(id) = asset_id(reference) {
-            into.insert(reference.clone(), (kind, db.generation(id)));
+        let generation = match (asset_id(reference), db) {
+            (Some(id), Some(db)) => Some(db.generation(id)),
+            _ => crate::transient::generation(transient, reference),
+        };
+        if let Some(generation) = generation {
+            into.insert(reference.clone(), (kind, generation));
         }
     }
 }
 
 fn asset_id(reference: &AssetRef) -> Option<concordia_core::id::AssetId> {
-    match reference {
-        AssetRef::Asset { id, .. } => Some(*id),
-        AssetRef::Builtin { .. } => None,
-    }
+    reference.id()
 }
 
 /// Deterministic PNG bytes (RGBA8, default compression).

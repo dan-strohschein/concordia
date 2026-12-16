@@ -1,21 +1,26 @@
 //! Scripts (M5 5.8): a script whose translation unit is bound attaches as the component it
 //! became, filled from the node's exported values; node references and the binding's node paths
-//! become entity ids, and a bound autoload is one named root entity in every scene. Anything that
-//! doesn't fit is reported; an unbound script stays translation work.
+//! become entity ids, and a bound autoload is one named root entity in every scene. Resource
+//! references (M21 21.42: exported scenes, materials, textures) fill a text field with their
+//! source path and an `AssetRef` field with the asset they became (`TSoftClassPtr` and
+//! `TObjectPtr` in Unreal terms). Anything that doesn't fit is reported; an unbound script stays
+//! translation work.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
+use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
-use concordia_reflect::{DynReflect, JsonBuilder, Shape, TypeInfo};
+use concordia_reflect::{DynReflect, JsonBuilder, Primitive, Reflect, Shape, TypeInfo};
 use concordia_scene::EntityDoc;
-use concordia_scene::builtin::{Name, Transform};
+use concordia_scene::builtin::{Name, Tags, Transform};
 use serde_json::{Map, Value};
 
 use super::ScriptAttachment;
+use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::entity::{Lowered, Target, named, not_mapped};
 use super::flatten::FlatNode;
-use crate::model::IxScriptRef;
+use crate::model::{IxAssetValue, IxScriptRef};
 use crate::provenance::ProvenanceRecord;
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
@@ -30,6 +35,10 @@ pub(crate) struct ScriptScope<'a> {
     pub nodes: &'a [FlatNode],
     /// Bound autoloads' entities by name.
     pub autoloads: BTreeMap<String, EntityId>,
+    /// Lowered materials by document id, for resource references (M21 21.42).
+    pub materials: &'a BTreeMap<String, AssetRef>,
+    /// The document's copied assets, for resource references (M21 21.42).
+    pub assets: &'a Assets<'a>,
 }
 
 /// The bound autoloads (singleton units with a binding), as (name, unit id).
@@ -78,7 +87,12 @@ pub(crate) fn autoload_entities(
         };
         let at = source(target.container, &format!("{AUTOLOAD}{name}"), "");
         let mut components: BTreeMap<String, Box<dyn DynReflect>> = BTreeMap::new();
-        for (k, v) in [named(Name((*name).to_owned())), named(Transform::default())] {
+        let tags = Tags(vec![concordia_scene::builtin::AUTOLOAD_TAG.to_owned()]);
+        for (k, v) in [
+            named(Name((*name).to_owned())),
+            named(Transform::default()),
+            named(tags),
+        ] {
             components.insert(k, v);
         }
         let attachment = ctx.opts.scripts[*unit].clone();
@@ -221,7 +235,7 @@ fn bound(
     let builder: JsonBuilder = attachment.builder?;
     let info = builder.info();
     let component = info.name;
-    let fields = field_names(info);
+    let fields = field_infos(info);
     let mut json = defaults(info);
     let miss = |field: &str, why: String, ctx: &mut Ctx<'_>| {
         ctx.report(entry(
@@ -233,11 +247,11 @@ fn bound(
         ));
     };
     for (field, value) in values {
-        if !fields.contains(field.as_str()) {
+        let Some(&ty) = fields.get(field.as_str()) else {
             miss(field, format!("not a field of {component}"), ctx);
             continue;
-        }
-        match field_value(value, scope) {
+        };
+        match field_value(value, ref_form(ty), scope, ctx) {
             Ok(v) => {
                 json.insert(field.clone(), v);
             }
@@ -245,7 +259,7 @@ fn bound(
         }
     }
     for (field, path) in &attachment.binding.nodes {
-        if !fields.contains(field.as_str()) {
+        if !fields.contains_key(field.as_str()) {
             miss(field, format!("not a field of {component}"), ctx);
             continue;
         }
@@ -275,17 +289,47 @@ fn bound(
     }
 }
 
-/// A struct's serialized field names (none for other shapes).
-fn field_names(info: &TypeInfo) -> BTreeSet<&'static str> {
+/// A struct's serialized fields and their types, by name (none for other shapes).
+fn field_infos(info: &TypeInfo) -> BTreeMap<&'static str, &'static TypeInfo> {
     match &info.shape {
-        Shape::Struct { fields, .. } => fields.iter().map(|f| f.name).collect(),
-        _ => BTreeSet::new(),
+        Shape::Struct { fields, .. } => fields.iter().map(|f| (f.name, f.ty.info())).collect(),
+        _ => BTreeMap::new(),
     }
 }
 
-/// An exported value as the component's: node references become entity ids; values only the
-/// source can read (`{"godot": ..}`) have no engine form.
-fn field_value(value: &Value, scope: &ScriptScope<'_>) -> Result<Value, String> {
+/// What a field holds a resource reference as.
+#[derive(Debug, Clone, PartialEq)]
+enum RefForm {
+    /// Its source path (a `String`): what `spawn_prefab` and `asset_ref` take.
+    Path,
+    /// The asset it became (an `AssetRef`).
+    Asset,
+    /// A list of either.
+    List(Box<RefForm>),
+}
+
+/// How a field of type `ty` takes a resource reference, if it can (through `Option`).
+fn ref_form(ty: &TypeInfo) -> Option<RefForm> {
+    if ty.name == AssetRef::type_info().name {
+        return Some(RefForm::Asset);
+    }
+    match &ty.shape {
+        Shape::Primitive(Primitive::String) => Some(RefForm::Path),
+        Shape::Option(inner) => ref_form(inner.info()),
+        Shape::List(inner) => ref_form(inner.info()).map(|f| RefForm::List(Box::new(f))),
+        _ => None,
+    }
+}
+
+/// An exported value as the component's: node references become entity ids, resource
+/// references their path or asset (by the field's `form`); values only the source can read
+/// (`{"godot": ..}`) have no engine form.
+fn field_value(
+    value: &Value,
+    form: Option<RefForm>,
+    scope: &ScriptScope<'_>,
+    ctx: &Ctx<'_>,
+) -> Result<Value, String> {
     if let Some(node) = IxScriptRef::node_ref(value) {
         return scope
             .ids
@@ -293,7 +337,109 @@ fn field_value(value: &Value, scope: &ScriptScope<'_>) -> Result<Value, String> 
             .map(|id| Value::String(id.to_string()))
             .ok_or_else(|| format!("node {} is not in this scene", node.as_str()));
     }
+    if let Some(r) = IxScriptRef::asset_ref(value) {
+        return resource_value(&r, form.as_ref(), scope, ctx);
+    }
+    match (value, form) {
+        (Value::Array(items), Some(RefForm::List(inner)))
+            if items.iter().any(|i| IxScriptRef::asset_ref(i).is_some()) =>
+        {
+            items
+                .iter()
+                .map(|i| field_value(i, Some((*inner).clone()), scope, ctx))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Value::Array)
+        }
+        (Value::Object(_), _) => Err(format!("{value} has no engine value")),
+        (v, _) => Ok(v.clone()),
+    }
+}
+
+/// A resource reference as a field of `form`: its path, or the material or copied asset its id
+/// became.
+fn resource_value(
+    r: &IxAssetValue,
+    form: Option<&RefForm>,
+    scope: &ScriptScope<'_>,
+    ctx: &Ctx<'_>,
+) -> Result<Value, String> {
+    match form {
+        Some(RefForm::Path) => Ok(Value::String(r.path.clone())),
+        Some(RefForm::Asset) => {
+            let asset = lowered_asset(r, scope, ctx).ok_or_else(|| {
+                format!(
+                    "{} is not an imported asset or material (scenes and data documents are \
+                     named by path: make the field a String)",
+                    r.path
+                )
+            })?;
+            serde_json::to_value(&asset).map_err(|e| e.to_string())
+        }
+        Some(RefForm::List(_)) | None => Err(format!(
+            "{} is a resource reference; only a String (its path) or an AssetRef field holds one",
+            r.path
+        )),
+    }
+}
+
+/// The material or copied asset resource `r` became, if any.
+fn lowered_asset(r: &IxAssetValue, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Option<AssetRef> {
+    scope.materials.get(r.id.as_str()).cloned().or_else(|| {
+        let id = scope.assets.plain(ctx, r.id.as_str())?;
+        Some(AssetRef::Asset { id, sub: None })
+    })
+}
+
+/// A node's metadata (M21 21.50) as its `NodeMeta`: node references become entity ids,
+/// resource references `{asset, path}` (`asset` left out for what became no asset), arrays item
+/// by item; a value no engine form holds is reported and left out.
+pub(crate) fn meta(
+    values: &BTreeMap<String, Value>,
+    scope: &ScriptScope<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let mut out = concordia_scene::builtin::NodeMeta::default();
+    for (name, value) in values {
+        let lowered = meta_value(value, scope, ctx).and_then(|v| out.set(name, v));
+        if let Err(why) = lowered {
+            ctx.report(entry(
+                Severity::Dropped,
+                ReportCategory::Component,
+                at.clone(),
+                "meta_value",
+                format!("metadata {name:?}: {why}"),
+            ));
+        }
+    }
+    match out.0.is_empty() {
+        true => Lowered::Mapped(Vec::new()),
+        false => Lowered::Mapped(vec![named(out)]),
+    }
+}
+
+/// One metadata value in its engine form.
+fn meta_value(value: &Value, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Result<Value, String> {
+    if let Some(node) = IxScriptRef::node_ref(value) {
+        return scope
+            .ids
+            .get(node.as_str())
+            .map(|id| Value::String(id.to_string()))
+            .ok_or_else(|| format!("node {} is not in this scene", node.as_str()));
+    }
+    if let Some(r) = IxScriptRef::asset_ref(value) {
+        let asset = lowered_asset(&r, scope, ctx);
+        return Ok(concordia_scene::builtin::meta::resource_value(
+            asset.as_ref(),
+            &r.path,
+        ));
+    }
     match value {
+        Value::Array(items) => items
+            .iter()
+            .map(|i| meta_value(i, scope, ctx))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array),
         Value::Object(_) => Err(format!("{value} has no engine value")),
         v => Ok(v.clone()),
     }
@@ -301,7 +447,11 @@ fn field_value(value: &Value, scope: &ScriptScope<'_>) -> Result<Value, String> 
 
 /// The entity `path` names: an autoload (`/root/<name>`), or a path of node names from `from`
 /// (`.` itself, `..` its parent).
-fn resolve(path: &str, from: Option<&FlatNode>, scope: &ScriptScope<'_>) -> Option<EntityId> {
+pub(crate) fn resolve(
+    path: &str,
+    from: Option<&FlatNode>,
+    scope: &ScriptScope<'_>,
+) -> Option<EntityId> {
     if let Some(name) = path.strip_prefix(AUTOLOAD) {
         return scope.autoloads.get(name).copied();
     }

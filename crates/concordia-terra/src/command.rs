@@ -42,11 +42,16 @@ pub struct ApplyReport {
 }
 
 type Edit = Box<dyn FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send>;
+type GroupEdit = Box<dyn FnOnce(&mut World, &[EntityId]) -> Result<(), EcsError> + Send>;
+type WorldEdit = Box<dyn FnOnce(&mut World) + Send>;
 
 enum Op {
     Spawn,
+    SpawnWith(EntityId),
     Despawn(Target),
     Edit(Target, Edit),
+    Group(Vec<Target>, GroupEdit),
+    World(WorldEdit),
 }
 
 /// Recorded structural changes, applied in recording order.
@@ -84,6 +89,15 @@ impl CommandBuffer {
     /// Records a spawn; the entity gets its id when the buffer is applied.
     pub fn spawn(&mut self) -> Pending {
         self.ops.push(Op::Spawn);
+        self.spawns += 1;
+        Pending(self.spawns - 1)
+    }
+
+    /// Records a spawn with the id `id`, known now (M21 21.38: a script's reserved id, Unreal's
+    /// `SpawnActor` returning the actor); skipped, like a failed spawn, if `id` is taken when
+    /// the buffer is applied.
+    pub fn spawn_with(&mut self, id: EntityId) -> Pending {
+        self.ops.push(Op::SpawnWith(id));
         self.spawns += 1;
         Pending(self.spawns - 1)
     }
@@ -143,6 +157,45 @@ impl CommandBuffer {
         });
     }
 
+    /// Runs `f` on the entity `target` names when applied (skipped, and counted, if it is gone or
+    /// `f` fails).
+    pub fn edit_entity(
+        &mut self,
+        target: impl Into<Target>,
+        f: impl FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.edit(target, f);
+    }
+
+    /// Runs `f` on the entities `a` and `b` name when applied (M21 21.37: parenting a spawn under
+    /// another spawn of the same buffer); skipped if either is gone or `f` fails.
+    pub fn edit_pair(
+        &mut self,
+        a: impl Into<Target>,
+        b: impl Into<Target>,
+        f: impl FnOnce(&mut World, EntityId, EntityId) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.edit_group(vec![a.into(), b.into()], move |world, ids| {
+            f(world, ids[0], ids[1])
+        });
+    }
+
+    /// Runs `f` on the entities `targets` name, in order, when applied (M21 21.41: filling a
+    /// prefab's spawned hierarchy); skipped if any is gone or `f` fails.
+    pub fn edit_group(
+        &mut self,
+        targets: Vec<Target>,
+        f: impl FnOnce(&mut World, &[EntityId]) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.ops.push(Op::Group(targets, Box::new(f)));
+    }
+
+    /// Records a change to the world itself (e.g. queueing work in a resource), applied in order
+    /// with the other commands.
+    pub fn world(&mut self, f: impl FnOnce(&mut World) + Send + 'static) {
+        self.ops.push(Op::World(Box::new(f)));
+    }
+
     /// Appends `other`'s commands after this buffer's.
     pub fn append(&mut self, other: CommandBuffer) {
         let offset = self.spawns;
@@ -152,8 +205,11 @@ impl CommandBuffer {
         };
         self.ops.extend(other.ops.into_iter().map(|op| match op {
             Op::Spawn => Op::Spawn,
+            Op::SpawnWith(id) => Op::SpawnWith(id),
             Op::Despawn(t) => Op::Despawn(shift(t)),
             Op::Edit(t, f) => Op::Edit(shift(t), f),
+            Op::Group(targets, f) => Op::Group(targets.into_iter().map(shift).collect(), f),
+            Op::World(f) => Op::World(f),
         }));
         self.spawns += other.spawns;
     }
@@ -173,8 +229,22 @@ impl CommandBuffer {
                     spawned.push(id);
                     id.is_some()
                 }
+                Op::SpawnWith(id) => {
+                    let made = world.spawn_with_id(id).is_ok();
+                    spawned.push(made.then_some(id));
+                    made
+                }
                 Op::Despawn(t) => resolve(&spawned, t).is_some_and(|id| world.despawn(id).is_ok()),
                 Op::Edit(t, f) => resolve(&spawned, t).is_some_and(|id| f(world, id).is_ok()),
+                Op::Group(targets, f) => {
+                    let ids: Option<Vec<EntityId>> =
+                        targets.into_iter().map(|t| resolve(&spawned, t)).collect();
+                    ids.is_some_and(|ids| f(world, &ids).is_ok())
+                }
+                Op::World(f) => {
+                    f(world);
+                    true
+                }
             };
             skipped += usize::from(!ok);
         }

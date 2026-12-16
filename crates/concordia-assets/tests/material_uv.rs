@@ -75,9 +75,9 @@ fn texture_slots_round_trip_their_uv_set_and_transform_canonically() {
 
 #[test]
 fn default_uv_settings_are_omitted_so_existing_materials_are_unchanged() {
+    // Canonical text since M21 21.12, which left default render state (`double_sided: false`) out.
     let existing = r#"Material(
     alpha_mode: Opaque,
-    double_sided: false,
     nodes: {
         "a": Slab((
             base_color: (0.8, 0.8, 0.8, 1.0),

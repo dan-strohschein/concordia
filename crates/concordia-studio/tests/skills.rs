@@ -11,7 +11,7 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 /// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), authoring effects (M11 11.12), and
 /// rigging and keyframing (M12 12.14), porting GDScript (M5 5.7), tuning post (M16 16.7b), and
 /// writing a plugin (M6 6.6b).
-const PLANNED: [&str; 29] = [
+const PLANNED: [&str; 30] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -25,6 +25,7 @@ const PLANNED: [&str; 29] = [
     "concordia-music",
     "concordia-nav-agents",
     "concordia-navigation",
+    "concordia-networking",
     "concordia-port-gdscript",
     "concordia-record-replay",
     "concordia-rig-and-keyframe",

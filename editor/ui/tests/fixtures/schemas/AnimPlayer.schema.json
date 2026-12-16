@@ -1,4 +1,28 @@
 {
+  "$defs": {
+    "QueuedClip": {
+      "additionalProperties": false,
+      "description": "A clip waiting in an [`AnimPlayer`]'s queue.",
+      "properties": {
+        "clip": {
+          "description": "The clip.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        },
+        "looping": {
+          "default": false,
+          "description": "Whether it loops once it plays.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clip"
+      ],
+      "title": "QueuedClip",
+      "type": "object",
+      "x-concordia-type": "QueuedClip"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Plays `clip` on this entity's skeleton (its `Skinned` skin), writing its `Pose` each tick.",
@@ -8,15 +32,31 @@
       "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
       "type": "string"
     },
+    "ended": {
+      "default": false,
+      "description": "Set by the engine when a clip that doesn't loop reaches its end with nothing queued\n(Godot's `is_playing` false); cleared by a new clip.",
+      "type": "boolean"
+    },
     "looping": {
+      "default": true,
       "description": "Wraps at the end; otherwise holds the last pose.",
       "type": "boolean"
     },
+    "queue": {
+      "default": [],
+      "description": "Clips played in turn after this one ends (Godot's `queue`; a looping clip never ends).",
+      "items": {
+        "$ref": "#/$defs/QueuedClip"
+      },
+      "type": "array"
+    },
     "speed": {
+      "default": 1.0,
       "description": "Playback rate (1 = as authored, negative plays backward).",
       "type": "number"
     },
     "time": {
+      "default": 0.0,
       "description": "Playback position in seconds.",
       "type": "number"
     }

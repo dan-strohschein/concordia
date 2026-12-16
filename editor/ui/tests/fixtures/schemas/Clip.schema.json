@@ -2,6 +2,11 @@
   "$defs": {
     "BoneTrack": {
       "additionalProperties": false,
+      "default": {
+        "rotation": [],
+        "scale": [],
+        "translation": []
+      },
       "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
       "properties": {
         "rotation": {
@@ -45,6 +50,56 @@
       "type": "object",
       "x-concordia-type": "BoneTrack"
     },
+    "EulerAxis": {
+      "description": "One of three axes (an Euler angle's).",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "About x."
+        },
+        {
+          "const": "Y",
+          "description": "About y."
+        },
+        {
+          "const": "Z",
+          "description": "About z."
+        }
+      ],
+      "title": "EulerAxis",
+      "x-concordia-type": "EulerAxis"
+    },
+    "EulerOrder": {
+      "description": "The order Euler angles apply in (the first letter first).",
+      "oneOf": [
+        {
+          "const": "Xyz",
+          "description": "X, then Y, then Z."
+        },
+        {
+          "const": "Xzy",
+          "description": "X, then Z, then Y."
+        },
+        {
+          "const": "Yxz",
+          "description": "Y, then X, then Z."
+        },
+        {
+          "const": "Yzx",
+          "description": "Y, then Z, then X."
+        },
+        {
+          "const": "Zxy",
+          "description": "Z, then X, then Y."
+        },
+        {
+          "const": "Zyx",
+          "description": "Z, then Y, then X."
+        }
+      ],
+      "title": "EulerOrder",
+      "x-concordia-type": "EulerOrder"
+    },
     "Interp": {
       "description": "How a key's segment (to the next key) is interpolated.",
       "oneOf": [
@@ -76,10 +131,12 @@
         },
         "interp": {
           "$ref": "#/$defs/Interp",
+          "default": "Cubic",
           "description": "How the segment after this key is interpolated."
         },
         "tangent": {
           "$ref": "#/$defs/Tangent",
+          "default": "Auto",
           "description": "Its tangents, as slopes in value units per frame."
         },
         "value": {
@@ -94,6 +151,114 @@
       "title": "Key",
       "type": "object",
       "x-concordia-type": "Key"
+    },
+    "NotifyLayout": {
+      "additionalProperties": false,
+      "default": {
+        "placed": {},
+        "tracks": []
+      },
+      "description": "Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback\nignores it.",
+      "properties": {
+        "placed": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Each event's track per firing, parallel to the event's firings (missing: the first track).",
+          "type": "object"
+        },
+        "tracks": {
+          "description": "Track names, top to bottom.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "NotifyLayout",
+      "type": "object",
+      "x-concordia-type": "NotifyLayout"
+    },
+    "PropertyKey": {
+      "additionalProperties": false,
+      "description": "One key of a property track.",
+      "properties": {
+        "tangents": {
+          "default": [],
+          "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
+          "items": {
+            "$ref": "#/$defs/Tangent"
+          },
+          "type": "array"
+        },
+        "time": {
+          "description": "Seconds from the clip's start (keys may lie outside it, to shape a loop's wrap).",
+          "type": "number"
+        },
+        "value": {
+          "$ref": "#/$defs/TrackValue",
+          "description": "The value."
+        }
+      },
+      "required": [
+        "time",
+        "value"
+      ],
+      "title": "PropertyKey",
+      "type": "object",
+      "x-concordia-type": "PropertyKey"
+    },
+    "PropertyTrack": {
+      "additionalProperties": false,
+      "description": "Keys on one reflected field of the animated entity or an entity below it.",
+      "properties": {
+        "component": {
+          "description": "The component's name, e.g. `Transform`.",
+          "type": "string"
+        },
+        "field": {
+          "default": "",
+          "description": "JSON pointer to the field, e.g. `/translation` or `/translation/1`; empty with bool keys:\nthe component's presence.",
+          "type": "string"
+        },
+        "interp": {
+          "$ref": "#/$defs/Interp",
+          "default": "Cubic",
+          "description": "How numbers between keys are found (discrete tracks always hold)."
+        },
+        "keys": {
+          "description": "Keys at strictly increasing times.",
+          "items": {
+            "$ref": "#/$defs/PropertyKey"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/TrackKind",
+          "default": "Numbers",
+          "description": "What the values are."
+        },
+        "path": {
+          "default": "",
+          "description": "The entity, by `Name`s from the animated one (`/`-separated, `..` goes up; empty: itself).",
+          "type": "string"
+        },
+        "wrap": {
+          "default": false,
+          "description": "The numbers are angles in degrees, interpolated the short way round.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "component",
+        "keys"
+      ],
+      "title": "PropertyTrack",
+      "type": "object",
+      "x-concordia-type": "PropertyTrack"
     },
     "Tangent": {
       "description": "A key's slopes into and out of it (value units per domain unit).",
@@ -133,16 +298,122 @@
       ],
       "title": "Tangent",
       "x-concordia-type": "Tangent"
+    },
+    "TrackKind": {
+      "description": "What a track's values are and how they reach the field.",
+      "oneOf": [
+        {
+          "const": "Numbers",
+          "description": "Numbers, interpolated one by one and written as they are (a number or an array)."
+        },
+        {
+          "const": "Quaternion",
+          "description": "A unit quaternion `x, y, z, w`, slerped along the shortest arc."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three Euler angles in degrees, interpolated one by one and written as a quaternion.",
+          "properties": {
+            "Euler": {
+              "$ref": "#/$defs/EulerOrder"
+            }
+          },
+          "required": [
+            "Euler"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One Euler angle in degrees; the field's quaternion keeps its other two.",
+          "properties": {
+            "EulerAngle": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/EulerOrder"
+                },
+                {
+                  "$ref": "#/$defs/EulerAxis"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "EulerAngle"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Discrete",
+          "description": "Held values that never interpolate or blend (bools, enum variants, text)."
+        }
+      ],
+      "title": "TrackKind",
+      "x-concordia-type": "TrackKind"
+    },
+    "TrackValue": {
+      "description": "A key's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One or more numbers (a scalar is one).",
+          "properties": {
+            "Numbers": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Numbers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bool; on a whole component (`field` empty), whether the entity has it.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Text, or an enum variant's name.",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TrackValue",
+      "x-concordia-type": "TrackValue"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A clip as text: control curves (baked through the clip's rig), bone tracks and events.",
+  "description": "A clip as text: control curves (baked through the clip's rig), bone tracks, events and\nproperty tracks.",
   "properties": {
     "bones": {
       "additionalProperties": {
         "$ref": "#/$defs/BoneTrack"
       },
+      "default": {},
       "description": "Sampled bone tracks by bone name, one sample per frame (`frames + 1` each).",
       "type": "object"
     },
@@ -153,6 +424,7 @@
         },
         "type": "array"
       },
+      "default": {},
       "description": "Control channels (`\"<control>.<field>[.<axis>]\"`) and their keys, by frame.",
       "type": "object"
     },
@@ -165,6 +437,7 @@
         },
         "type": "array"
       },
+      "default": {},
       "description": "Events by name, at the frames they fire.",
       "type": "object"
     },
@@ -174,9 +447,49 @@
       "minimum": 0,
       "type": "integer"
     },
+    "layers": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/Key"
+        },
+        "type": "array"
+      },
+      "default": {},
+      "description": "Additive bone channels (`\"<bone>.<translation|rotation|scale>.<x|y|z>\"`, rotations in\ndegrees) laid over the bone tracks.",
+      "type": "object"
+    },
     "looping": {
       "description": "Whether it loops; a looping clip's last frame is its frame 0.",
       "type": "boolean"
+    },
+    "notifies": {
+      "$ref": "#/$defs/NotifyLayout",
+      "default": {
+        "placed": {},
+        "tracks": []
+      },
+      "description": "Which notify track each event firing sits in (cosmetic; ADR-0421)."
+    },
+    "preview_mesh": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The model the editor previews it on."
+    },
+    "properties": {
+      "default": [],
+      "description": "Keys on reflected fields of the animated entity and those below it (ADR-0443).",
+      "items": {
+        "$ref": "#/$defs/PropertyTrack"
+      },
+      "type": "array"
     },
     "rate": {
       "description": "Frames per second.",
@@ -196,6 +509,19 @@
         }
       ],
       "description": "The rig whose controls `curves` key (needed when there are curves)."
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The imported clip Create Editable Copy sampled it from."
     },
     "version": {
       "description": "The format version ([`CLIP_VERSION`]).",

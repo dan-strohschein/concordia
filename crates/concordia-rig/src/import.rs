@@ -31,7 +31,7 @@ pub fn rig_skeleton(rig: &AssetRef) -> Option<AssetRef> {
             id: *id,
             sub: Some(SKELETON_SUB.to_owned()),
         }),
-        AssetRef::Builtin { .. } => None,
+        AssetRef::Builtin { .. } | AssetRef::Transient(_) => None,
     }
 }
 

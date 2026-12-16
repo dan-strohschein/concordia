@@ -1,4 +1,5 @@
-//! A clip's bone tracks and events as the runtime `ClipData` that `AnimPlayer` plays.
+//! A clip's bone tracks, events and property tracks as the runtime `ClipData` that `AnimPlayer`
+//! plays.
 
 use concordia_assets::{Channel, ChannelPath, ClipData, ClipEvent, Interpolation};
 use concordia_core::id::EntityId;
@@ -7,7 +8,8 @@ use super::validate::ClipDiagnostic;
 use super::{BoneTrack, Clip};
 
 impl Clip {
-    /// Its bone tracks (linear between frames) and events as a clip named `name`; channels bind
+    /// Its bone tracks with their layers folded in (linear between frames) and events as a clip
+    /// named `name`; channels bind
     /// by bone name, and `target` stands in for their prefab entity.
     pub fn bone_clip(&self, name: &str, target: EntityId) -> Result<ClipData, Vec<ClipDiagnostic>> {
         let problems = self.validate();
@@ -16,7 +18,7 @@ impl Clip {
         }
         let times = self.frame_times();
         let channels = self
-            .bones
+            .layered_bones(None)
             .iter()
             .flat_map(|(bone, track)| channels(bone, track, &times, target))
             .collect();
@@ -26,6 +28,7 @@ impl Clip {
             frame_rate: Some(self.rate as f32),
             channels,
             events: self.clip_events(),
+            properties: self.properties.clone(),
         })
     }
 

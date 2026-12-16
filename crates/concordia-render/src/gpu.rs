@@ -86,6 +86,8 @@ pub(crate) struct Uploads {
     textures: Vec<Texture>,
     /// Where per-frame buffers come from (none: create and destroy them).
     pool: Option<SharedPool>,
+    /// Bytes staged so far.
+    staged: u64,
 }
 
 impl Uploads {
@@ -96,6 +98,7 @@ impl Uploads {
             buffers: Vec::new(),
             textures: Vec::new(),
             pool: None,
+            staged: 0,
         }
     }
 
@@ -130,7 +133,13 @@ impl Uploads {
         )?;
         device.write_buffer(staging, 0, bytes)?;
         self.staging.push(staging);
+        self.staged += bytes.len() as u64;
         Ok(staging)
+    }
+
+    /// Bytes staged for upload so far.
+    pub(crate) fn staged_bytes(&self) -> u64 {
+        self.staged
     }
 
     /// A GPU-only bindless buffer holding `bytes` (at least 16 bytes, so empty streams stay valid).
@@ -181,6 +190,37 @@ impl Uploads {
         dst: Buffer,
         bytes: &[u8],
     ) -> Result<(), RhiError> {
+        self.copy_into(device, dst, 0, bytes)
+    }
+
+    /// Copies `bytes` into a shader-read buffer `dst` from byte `offset` (a transient mesh's
+    /// range update); the upload barrier makes the copy visible to shaders again.
+    pub(crate) fn write_at(
+        &mut self,
+        device: &dyn Device,
+        dst: Buffer,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<(), RhiError> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        // Earlier frames read it: their reads finish before the copy writes.
+        self.list.push(reread_barrier(dst));
+        self.copy_into(device, dst, offset, bytes)?;
+        if !self.buffers.contains(&dst) {
+            self.buffers.push(dst);
+        }
+        Ok(())
+    }
+
+    fn copy_into(
+        &mut self,
+        device: &dyn Device,
+        dst: Buffer,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<(), RhiError> {
         if bytes.is_empty() {
             return Ok(());
         }
@@ -189,7 +229,7 @@ impl Uploads {
             src,
             src_offset: 0,
             dst,
-            dst_offset: 0,
+            dst_offset: offset,
             size: bytes.len() as u64,
         });
         Ok(())
@@ -202,12 +242,23 @@ impl Uploads {
         data: &TextureData,
         label: &str,
     ) -> Result<Texture, RhiError> {
+        self.texture_with(device, data, label, TextureUsage::empty())
+    }
+
+    /// [`Self::texture`] with `extra` usage (a render target's, M21 21.57).
+    pub(crate) fn texture_with(
+        &mut self,
+        device: &dyn Device,
+        data: &TextureData,
+        label: &str,
+        extra: TextureUsage,
+    ) -> Result<Texture, RhiError> {
         let invalid = |why: String| RhiError::invalid("texture data", why);
         let width = NonZeroU32::new(data.width).ok_or_else(|| invalid("zero width".into()))?;
         let height = NonZeroU32::new(data.height).ok_or_else(|| invalid("zero height".into()))?;
         let mips =
             NonZeroU32::new(data.mips.len() as u32).ok_or_else(|| invalid("no mips".into()))?;
-        let usage = TextureUsage::SAMPLED | TextureUsage::COPY_DST | TextureUsage::BINDLESS;
+        let usage = TextureUsage::SAMPLED | TextureUsage::COPY_DST | TextureUsage::BINDLESS | extra;
         let format = format_of(data.format);
         let texture = device.create_texture(&TextureDesc {
             width,
@@ -230,6 +281,7 @@ impl Uploads {
                 bytes_per_row,
                 dst: texture,
                 mip: mip as u32,
+                region: None,
             });
         }
         Ok(texture)
@@ -264,8 +316,47 @@ impl Uploads {
             bytes_per_row: side.get() * Format::Rgba16Float.bytes_per_pixel(),
             dst: texture,
             mip: 0,
+            region: None,
         });
         Ok(texture)
+    }
+
+    /// Copies a transient texture's region update into mip 0 of the sampled texture `dst`;
+    /// the upload barrier makes the copy visible to shaders again.
+    pub(crate) fn write_region(
+        &mut self,
+        device: &dyn Device,
+        dst: Texture,
+        region: &concordia_assets::TextureRegion,
+    ) -> Result<(), RhiError> {
+        let invalid = |why: &str| RhiError::invalid("texture region", why.to_owned());
+        let width = NonZeroU32::new(region.width).ok_or_else(|| invalid("zero width"))?;
+        let height = NonZeroU32::new(region.height).ok_or_else(|| invalid("zero height"))?;
+        let bytes_per_row =
+            u32::try_from(region.bytes_per_row()).map_err(|_| invalid("rows too long"))?;
+        if region.bytes.is_empty() {
+            return Err(invalid("no texels"));
+        }
+        // Earlier frames sampled it: their reads finish before the copy writes.
+        self.list.push(resample_barrier(dst));
+        let src = self.stage(device, &region.bytes)?;
+        self.list.push(Command::CopyBufferToTexture {
+            src,
+            offset: 0,
+            bytes_per_row,
+            dst,
+            mip: 0,
+            region: Some(concordia_rhi::Rect {
+                x: region.x,
+                y: region.y,
+                width,
+                height,
+            }),
+        });
+        if !self.textures.contains(&dst) {
+            self.textures.push(dst);
+        }
+        Ok(())
     }
 
     /// The copies followed by a barrier making them visible to shaders, and the staging buffers,
@@ -323,6 +414,11 @@ pub(crate) struct GpuMesh {
     pub(crate) uvs: u32,
     /// The second UV set (M5 5.0), or `uvs` again for a mesh without one.
     pub(crate) uv1s: u32,
+    /// Vertex colours (`float4` per vertex), or [`NO_BUFFER`] for a mesh without them (M21 21.13).
+    pub(crate) colors: u32,
+    /// Custom vertex data streams 0–3 (`float4` per vertex each), or [`NO_BUFFER`] (M21 21.50;
+    /// 1–3 since 21.56).
+    pub(crate) custom: [u32; 4],
     /// Joint indices (`uint4` per vertex), or [`NO_BUFFER`].
     pub(crate) joints: u32,
     /// Joint weights (`float4` per vertex), or [`NO_BUFFER`].
@@ -339,7 +435,7 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
-    buffers: [Option<Buffer>; 9],
+    buffers: [Option<Buffer>; 14],
 }
 
 impl GpuMesh {
@@ -374,6 +470,16 @@ impl GpuMesh {
             true => Some(up.buffer(device, &bytes(mesh.uv1.as_flattened()), label)?),
             false => None,
         };
+        let colors = match has_colors(mesh) {
+            true => Some(up.buffer(device, &bytes(mesh.colors.as_flattened()), label)?),
+            false => None,
+        };
+        let mut custom = [None; 4];
+        for (slot, stream) in custom.iter_mut().zip(mesh.customs()) {
+            if has_custom(mesh, stream) {
+                *slot = Some(up.buffer(device, &bytes(stream.as_flattened()), label)?);
+            }
+        }
         let skin = match skinnable(mesh) {
             true => Some((
                 up.buffer(device, &joint_words(mesh), label)?,
@@ -404,6 +510,13 @@ impl GpuMesh {
             tangents: index(tangents)?,
             uvs: index(uvs)?,
             uv1s: index(uv1s.unwrap_or(uvs))?,
+            colors: colors.map_or(Ok(NO_BUFFER), index)?,
+            custom: [
+                custom[0].map_or(Ok(NO_BUFFER), index)?,
+                custom[1].map_or(Ok(NO_BUFFER), index)?,
+                custom[2].map_or(Ok(NO_BUFFER), index)?,
+                custom[3].map_or(Ok(NO_BUFFER), index)?,
+            ],
             joints: skin.map_or(Ok(NO_BUFFER), |(j, _)| index(j))?,
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
@@ -425,8 +538,51 @@ impl GpuMesh {
                 skin.map(|(j, _)| j),
                 skin.map(|(_, w)| w),
                 blob.map(|(b, _)| b),
+                colors,
+                custom[0],
+                custom[1],
+                custom[2],
+                custom[3],
             ],
         })
+    }
+
+    /// Copies a transient mesh's range update into its buffers (only the changed bytes) and
+    /// takes `aabb`, its new bounds. Streams the mesh has no buffer for are skipped.
+    pub(crate) fn write_range(
+        &mut self,
+        device: &dyn Device,
+        up: &mut Uploads,
+        range: &concordia_assets::MeshRange,
+        aabb: ([f32; 3], [f32; 3]),
+    ) -> Result<(), RhiError> {
+        let floats = |values: &[f32]| {
+            values
+                .iter()
+                .flat_map(|f| f.to_le_bytes())
+                .collect::<Vec<u8>>()
+        };
+        let at = u64::from(range.first_vertex);
+        let streams: [(usize, u64, Vec<u8>); 6] = [
+            (1, 12, floats(range.positions.as_flattened())),
+            (2, 12, floats(range.normals.as_flattened())),
+            (3, 16, floats(range.tangents.as_flattened())),
+            (4, 8, floats(range.uv0.as_flattened())),
+            (5, 8, floats(range.uv1.as_flattened())),
+            (9, 16, floats(range.colors.as_flattened())),
+        ];
+        for (slot, stride, bytes) in streams {
+            if let Some(buffer) = self.buffers[slot].filter(|_| !bytes.is_empty()) {
+                up.write_at(device, buffer, at * stride, &bytes)?;
+            }
+        }
+        if let Some(buffer) = self.buffers[0].filter(|_| !range.indices.is_empty()) {
+            let bytes: Vec<u8> = range.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+            up.write_at(device, buffer, u64::from(range.first_index) * 4, &bytes)?;
+        }
+        self.aabb = (Vec3::from_array(aabb.0), Vec3::from_array(aabb.1));
+        self.caster_aabb = crate::vsm::caster_box(self.aabb, crate::meshlet::spheres(&[]));
+        Ok(())
     }
 
     /// The index buffer (`INDEX` usage; indexed draws of the mesh).
@@ -458,6 +614,16 @@ fn meshlet_info(mesh: &MeshData, label: &str) -> Option<crate::meshlet::MeshletI
 /// A mesh with a second UV set for every vertex.
 fn has_uv1(mesh: &MeshData) -> bool {
     !mesh.uv1.is_empty() && mesh.uv1.len() == mesh.positions.len()
+}
+
+/// A mesh with a vertex colour for every vertex.
+fn has_colors(mesh: &MeshData) -> bool {
+    !mesh.colors.is_empty() && mesh.colors.len() == mesh.positions.len()
+}
+
+/// A custom stream of `mesh` with data for every vertex (M21 21.50).
+fn has_custom(mesh: &MeshData, stream: &[[f32; 4]]) -> bool {
+    !stream.is_empty() && stream.len() == mesh.positions.len()
 }
 
 /// A mesh with one joint and one weight row per vertex.
@@ -503,6 +669,49 @@ impl GpuAssets {
 }
 
 /// Copy writes before shader reads, for freshly uploaded buffers and textures.
+/// Shader reads of `buffer` (earlier frames') before a copy writes it.
+fn reread_barrier(buffer: Buffer) -> Command {
+    use concordia_rhi::{Access, AccessFlags, BufferBarrier, Layout, Stages};
+    Command::Barrier {
+        buffers: vec![BufferBarrier {
+            buffer,
+            before: Access {
+                stages: Stages::VERTEX | Stages::FRAGMENT | Stages::COMPUTE,
+                access: AccessFlags::SHADER_READ | AccessFlags::INDEX_READ,
+                layout: Layout::General,
+            },
+            after: Access {
+                stages: Stages::COPY,
+                access: AccessFlags::COPY_WRITE,
+                layout: Layout::General,
+            },
+        }],
+        textures: Vec::new(),
+    }
+}
+
+/// A sampled texture's earlier shader reads finish before a copy writes it.
+fn resample_barrier(texture: Texture) -> Command {
+    use concordia_rhi::{Access, AccessFlags, Layout, Stages, TextureBarrier};
+    Command::Barrier {
+        buffers: Vec::new(),
+        textures: vec![TextureBarrier {
+            texture,
+            before: Access {
+                stages: Stages::VERTEX | Stages::FRAGMENT | Stages::COMPUTE,
+                access: AccessFlags::SHADER_READ,
+                layout: Layout::ShaderRead,
+            },
+            after: Access {
+                stages: Stages::COPY,
+                access: AccessFlags::COPY_WRITE,
+                layout: Layout::CopyDst,
+            },
+            aliasing: None,
+        }],
+    }
+}
+
 fn upload_barrier(buffers: &[Buffer], textures: &[Texture]) -> Command {
     use concordia_rhi::{Access, AccessFlags, BufferBarrier, Layout, Stages, TextureBarrier};
     let copied = |layout| Access {

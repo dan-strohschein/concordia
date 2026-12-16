@@ -150,6 +150,19 @@ impl From<Sound> for LoadedSound {
 }
 
 impl LoadedSound {
+    /// Its length in frames and its rate (M21 21.38): decoded sounds count their frames; a
+    /// stream reads its rate from the headers and its length from the last Ogg page's granule
+    /// position (none if they can't be read).
+    pub fn frames_and_rate(&self) -> Option<(u64, u32)> {
+        match &self.body {
+            LoadedBody::Memory(data) => Some((data.frames() as u64, data.rate().get())),
+            LoadedBody::Stream(bytes) => {
+                let rate = crate::decode::OggStream::open(bytes.clone()).ok()?.rate();
+                Some((last_granule(bytes)?, rate))
+            }
+        }
+    }
+
     /// Decoded samples at unit gain with no loop points.
     pub fn memory(data: SoundData) -> Self {
         Self {
@@ -159,4 +172,13 @@ impl LoadedSound {
             loop_end: None,
         }
     }
+}
+
+/// The granule position of the last Ogg page in `bytes` (a Vorbis stream's frame count).
+fn last_granule(bytes: &[u8]) -> Option<u64> {
+    const CAPTURE: &[u8] = b"OggS";
+    let at = bytes.windows(CAPTURE.len()).rposition(|w| w == CAPTURE)?;
+    let granule = bytes.get(at + 6..at + 14)?;
+    let value = u64::from_le_bytes(granule.try_into().ok()?);
+    (value != u64::MAX).then_some(value)
 }

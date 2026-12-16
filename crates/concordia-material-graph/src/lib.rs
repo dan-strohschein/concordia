@@ -2,24 +2,42 @@
 //! A [`ShaderGraph`] is checked and compiled into a [`ShaderProgram`]; the CPU runs it with
 //! [`ShaderProgram::eval`] and the GPU runs the Slang the emitter writes from the same ops.
 
+mod domain;
 mod emit;
 mod error;
 mod eval;
 mod format;
+mod instance;
 mod library;
 pub mod noise;
 mod ops;
 mod program;
+pub mod slang;
 mod spec;
+mod stage;
 mod value;
 
-pub use emit::{EMIT_VERSION, emit_slang, slang_type};
+pub use domain::{
+    DOMAIN_ROWS, FOG_DENSITY, FOG_FAMILY, FogIn, SKY_FAMILY, ShaderDomain, SkyIn, UI_FAMILY, UiIn,
+    domain_code_problem, equirect_dir, equirect_uv,
+};
+pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};
 pub use error::ShaderError;
-pub use eval::{Driven, ShaderIn};
+pub use eval::{Driven, IDENTITY3, IDENTITY4, NoScene, SceneSource, ShaderIn, ShaderLight};
 pub use format::ShaderGraph;
+pub use instance::{
+    INSTANCE_CUSTOM_OP, INSTANCE_CUSTOM_ROW, INSTANCE_FAMILY, INSTANCE_ROWS, InstanceParam,
+    MAX_INSTANCE_PARAMS, instance_rows_of,
+};
 pub use library::material_library;
-pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step};
+pub use program::{Arg, ArgKind, Drive, SceneReads, ShaderProgram, Step, is_node_name};
+pub use slang::{
+    ParamValue, SlangCompile, SlangHeader, SlangModule, SlangParam, SlangProblem, StandIn,
+};
 pub use spec::{Fallback, InSpec, OpSpec, OutSpec, PinTy, Res, Sel};
+pub use stage::{
+    LIGHT_DIFFUSE, LIGHT_SPECULAR, Stage, WORLD_POSITION_OFFSET, clamp_length, pixel_only_code,
+};
 pub use value::Value;
 
 /// The folder holding `shader_lib.slang`, the helpers generated code imports (add it to the

@@ -82,6 +82,7 @@ expression: capture.input_schema.as_ref()
       "description": "The rig overlay: rig controls and the rig debug view, over the skeletons.",
       "properties": {
         "entities": {
+          "default": [],
           "description": "The characters whose rigs are drawn (empty: every rigged character).",
           "items": {
             "description": "Stable entity id (UUID string).",
@@ -91,6 +92,9 @@ expression: capture.input_schema.as_ref()
           "type": "array"
         },
         "show": {
+          "default": [
+            "controls"
+          ],
           "description": "What is drawn (default: the controls).",
           "items": {
             "$ref": "#/$defs/RigPart"
@@ -348,8 +352,8 @@ expression: capture.input_schema.as_ref()
           "type": "null"
         },
         {
-          "description": "Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.",
-          "pattern": "^(human|agent|system|tool|script|plugin):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+          "description": "Who makes a change: <human|agent|system|tool|script|plugin|player>:<name>[#n], e.g. agent:claude-code.",
+          "pattern": "^(human|agent|system|tool|script|plugin|player):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
           "type": "string"
         }
       ],

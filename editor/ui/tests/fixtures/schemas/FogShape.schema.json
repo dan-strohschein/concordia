@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The volume's shape.",
+  "oneOf": [
+    {
+      "const": "Box",
+      "description": "A box of `size`."
+    },
+    {
+      "const": "Ellipsoid",
+      "description": "An ellipsoid touching the box's faces (a sphere for equal sides)."
+    }
+  ],
+  "title": "FogShape",
+  "x-concordia-type": "FogShape"
+}

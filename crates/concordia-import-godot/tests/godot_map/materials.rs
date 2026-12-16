@@ -109,7 +109,8 @@ fn project() -> Project {
     p.write("materials/toon.tres", TOON);
     p.write(
         "shaders/toon.gdshader",
-        "shader_type spatial;\nuniform vec4 base_color : source_color;\n",
+        "shader_type spatial;\nuniform vec4 base_color : source_color;\n\
+         void fragment() {\n  ALBEDO = no_such_function(base_color.rgb);\n}\n",
     );
     p.write("scenes/level.tscn", SCENE);
     p
@@ -272,6 +273,11 @@ fn shader_material_becomes_stand_in_needs_agent() {
         "unguessed uniforms are named: {}",
         fallback.reason
     );
+    assert!(
+        fallback.reason.contains("not translated: line 4"),
+        "the translation's refusal is named: {}",
+        fallback.reason
+    );
     assert_eq!(fallback.nearest.base_color, [1.0, 0.0, 0.0, 1.0]);
     assert_eq!(fallback.nearest.roughness, 0.3);
     assert_eq!(
@@ -286,6 +292,92 @@ fn shader_material_becomes_stand_in_needs_agent() {
         .find(|e| e.source_ref.object == m.id.as_str() && e.severity == Severity::NeedsAgent)
         .expect("NeedsAgent");
     assert!(needs.message.contains("toon.gdshader"), "{}", needs.message);
+    let refusal = doc
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "shader_translation")
+        .expect("the refusal is reported once per shader");
+    assert_eq!(refusal.source_ref.property_path, "line 4");
+    assert!(refusal.agent_hint.is_some());
+}
+
+const GLOW_SHADER: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/glow.gdshader" id="1_glow"]
+[ext_resource type="Texture2D" path="res://textures/grain.png" id="2_grain"]
+
+[resource]
+shader = ExtResource("1_glow")
+shader_parameter/tint = Color(1, 0, 0, 1)
+shader_parameter/mask = ExtResource("2_grain")
+shader_parameter/strength = 2
+"#;
+
+/// A `ShaderMaterial` whose shader translates (M21 21.14b): a Slang material on the PBR slab,
+/// its render modes applied, its values and textures carried, its shader translated once.
+#[test]
+fn shader_material_becomes_a_slang_material() {
+    let p = project();
+    p.write("materials/glow_shader.tres", GLOW_SHADER);
+    p.write("materials/glow_again.tres", GLOW_SHADER);
+    p.write(
+        "shaders/glow.gdshader",
+        "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, specular_toon;\n\
+         uniform vec3 tint : source_color = vec3(1.0);\nuniform sampler2D mask : hint_default_white;\n\
+         uniform float strength = 1.0;\ninstance uniform float glow = 1.0;\n\
+         void fragment() {\n  ALBEDO = tint * texture(mask, UV).r * strength * glow;\n}\n",
+    );
+    let doc = p.read();
+    let m = material(&doc, "godot:res://materials/glow_shader.tres");
+    assert!(m.fallback.is_none());
+    let pbr = m.model.as_ref().expect("the slab the Slang drives");
+    assert_eq!(pbr.alpha_mode, IxAlphaMode::Additive);
+    assert!(pbr.unlit && pbr.double_sided);
+    let slang = m.slang.as_ref().expect("translated");
+    assert_eq!(slang.name, "glow");
+    assert!(slang.code.contains("void material_pixel"), "{}", slang.code);
+    assert_eq!(
+        slang.parameters["tint"],
+        concordia_material_graph::ParamValue::Color([1.0, 0.0, 0.0, 1.0])
+    );
+    assert_eq!(
+        slang.parameters["strength"],
+        concordia_material_graph::ParamValue::Float(2.0)
+    );
+    assert_eq!(
+        texture_path(&doc, &Some(slang.textures["mask"].texture.clone())),
+        "textures/grain.png"
+    );
+    // The instance uniform is a per-instance parameter of the stand-in, not a material's.
+    assert_eq!(slang.graph.nodes["glow"].op, "instance.float");
+    assert!(!slang.parameters.contains_key("glow"));
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "instance_uniform"),
+        "{:#?}",
+        doc.report.entries
+    );
+    // A lighting render mode the slab can't keep is approximated.
+    assert!(
+        entries(&doc.report.entries, m.id.as_str())
+            .iter()
+            .any(|e| e.feature == "render_mode"
+                && e.message.contains("specular_toon")
+                && e.severity == Severity::Approximated),
+        "specular_toon is reported"
+    );
+    // Lowered: one .slang for both materials.
+    let plan = p.lower(&doc);
+    let files: Vec<&str> = plan
+        .files
+        .iter()
+        .map(|f| f.path.as_str())
+        .filter(|p| p.ends_with(".slang"))
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
 }
 
 #[test]
@@ -460,4 +552,158 @@ fn godot_light_baking_off_keeps_uvs() {
     assert_eq!(settings, None);
     let texel = entry_at(&about, "meshes/lightmap_texel_size").expect("reported");
     assert_eq!(texel.severity, Severity::Dropped);
+}
+
+const GLOW: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+blend_mode = 1
+cull_mode = 1
+depth_draw_mode = 2
+no_depth_test = true
+"#;
+
+const MUL: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+transparency = 1
+blend_mode = 3
+"#;
+
+const SUB: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+transparency = 1
+blend_mode = 2
+"#;
+
+const VEIL: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_veil"]
+code = "shader_type spatial;
+// render_mode blend_add;
+render_mode blend_premul_alpha, cull_disabled, depth_draw_always;
+void fragment() { ALPHA = 0.5; }
+"
+
+[resource]
+shader = SubResource("Shader_veil")
+"#;
+
+const SPARK: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/spark.gdshader" id="1_spark"]
+
+[resource]
+shader = ExtResource("1_spark")
+"#;
+
+/// Blend, cull and depth (M21 21.12): `BaseMaterial3D`'s properties and a shader's render modes
+/// (embedded or in a `.gdshader`) set the material's state; multiply is Modulate, subtract is reported.
+#[test]
+fn blend_cull_and_depth_map_from_properties_and_render_modes() {
+    let p = project();
+    p.write("materials/glow.tres", GLOW);
+    p.write("materials/mul.tres", MUL);
+    p.write("materials/sub.tres", SUB);
+    p.write("materials/veil.tres", VEIL);
+    p.write("materials/spark.tres", SPARK);
+    p.write(
+        "shaders/spark.gdshader",
+        "shader_type spatial;\nrender_mode unshaded, blend_add, depth_test_disabled;\n",
+    );
+    let doc = p.read();
+    let glow = material(&doc, "godot:res://materials/glow.tres")
+        .model
+        .as_ref()
+        .unwrap();
+    assert_eq!(glow.alpha_mode, IxAlphaMode::Additive);
+    assert_eq!(glow.cull, Some(concordia_assets::FaceCull::Front));
+    assert_eq!(glow.depth_write, concordia_assets::DepthWrite::Off);
+    assert!(!glow.depth_test);
+    let glow_id = material(&doc, "godot:res://materials/glow.tres").id.clone();
+    assert!(
+        !entries(&doc.report.entries, glow_id.as_str())
+            .iter()
+            .any(|e| [
+                "blend_mode",
+                "cull_mode",
+                "depth_draw_mode",
+                "no_depth_test"
+            ]
+            .contains(&e.source_ref.property_path.as_str())),
+        "mapped properties aren't reported"
+    );
+    let mul = material(&doc, "godot:res://materials/mul.tres");
+    assert_eq!(
+        mul.model.as_ref().unwrap().alpha_mode,
+        IxAlphaMode::Modulate
+    );
+    assert!(
+        !entries(&doc.report.entries, mul.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "blend_mode"),
+        "multiply maps onto Modulate"
+    );
+    let subtract = material(&doc, "godot:res://materials/sub.tres");
+    assert_eq!(
+        subtract.model.as_ref().unwrap().alpha_mode,
+        IxAlphaMode::Blend
+    );
+    assert!(
+        entries(&doc.report.entries, subtract.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "blend_mode"
+                && e.severity == Severity::Approximated),
+        "subtract is approximated"
+    );
+    let veil = material(&doc, "godot:res://materials/veil.tres")
+        .model
+        .as_ref()
+        .expect("the veil's shader translates (21.14b)");
+    assert_eq!(veil.alpha_mode, IxAlphaMode::Premultiplied);
+    assert!(veil.double_sided);
+    assert_eq!(veil.depth_write, concordia_assets::DepthWrite::On);
+    let spark = material(&doc, "godot:res://materials/spark.tres")
+        .model
+        .as_ref()
+        .expect("a shader that writes nothing is a plain surface (21.14b)");
+    assert_eq!(spark.alpha_mode, IxAlphaMode::Additive);
+    assert!(spark.unlit && !spark.depth_test);
+}
+
+/// M21 21.50: depth pre-pass transparency (`transparency = 4`) and a shader's
+/// `depth_prepass_alpha` are a blended material with `DepthWrite::Prepass`, not approximated.
+#[test]
+fn depth_prepass_transparency_maps_to_a_prepass() {
+    let p = project();
+    p.write(
+        "materials/leaf.tres",
+        "[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\ntransparency = 4\n",
+    );
+    p.write("materials/fern.tres", SPARK);
+    p.write(
+        "shaders/spark.gdshader",
+        "shader_type spatial;\nrender_mode depth_prepass_alpha;\nvoid fragment() { ALPHA = 0.5; }\n",
+    );
+    let doc = p.read();
+    for id in [
+        "godot:res://materials/leaf.tres",
+        "godot:res://materials/fern.tres",
+    ] {
+        let m = material(&doc, id);
+        let pbr = m.model.as_ref().unwrap();
+        assert_eq!(pbr.alpha_mode, IxAlphaMode::Blend, "{id}");
+        assert_eq!(
+            pbr.depth_write,
+            concordia_assets::DepthWrite::Prepass,
+            "{id}"
+        );
+        assert!(
+            !entries(&doc.report.entries, m.id.as_str())
+                .iter()
+                .any(|e| e.source_ref.property_path == "transparency"),
+            "{id}: mapped, not reported"
+        );
+    }
 }

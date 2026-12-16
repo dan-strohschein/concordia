@@ -10,6 +10,7 @@ pub mod cluster;
 mod components;
 mod cull;
 mod cull_stats;
+mod decals;
 mod environment;
 mod error;
 pub mod exposure;
@@ -24,6 +25,8 @@ mod gpu;
 pub mod graph;
 mod hzb;
 pub mod ibl;
+mod instance_params;
+mod instanced;
 mod lighting;
 #[cfg(test)]
 mod lut_check;
@@ -34,6 +37,7 @@ mod module;
 mod motion;
 mod orbit;
 mod overlay;
+pub mod pacing;
 pub mod perf;
 mod perf_frames;
 mod pieces;
@@ -45,6 +49,7 @@ mod prepass;
 pub mod preview;
 mod programs;
 mod readback;
+mod render_targets;
 mod renderer;
 mod representation;
 mod rig_overlay;
@@ -57,14 +62,19 @@ mod shadow_pass;
 pub mod shadow_select;
 mod shape;
 mod skinning;
+mod sky;
+mod slang_material;
 pub mod sparx;
+mod sprites;
 mod stats;
+mod surface_state;
 mod templates;
 pub mod temporal;
 #[cfg(test)]
 mod test_gpu;
 mod thread;
 pub mod tonemap;
+mod transient;
 mod ui_pass;
 mod view;
 mod view_mode;
@@ -78,10 +88,14 @@ pub use bloom::{BloomCompositePush, BloomPush};
 pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
+/// A fog volume (M21 21.17; the froxel volume on the GPU is `fog`'s own).
+pub use components::FogVolume as FogVolumeComponent;
 pub use components::{
-    AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
-    ExposureMode, Fog, Grading, Lens, Metering, MotionBlur, MotionBlurError, Msaa, PointLight,
-    Projection, Sensor, SpotLight, Tonemap,
+    AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
+    DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
+    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, Metering, MotionBlur,
+    MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight, TextRender,
+    Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -89,17 +103,21 @@ pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use exposure::ExposurePush;
 pub use extract::{
-    CameraView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
-    RenderWorld, SkinView,
+    CameraView, DecalView, DrawItem, EntityItems, FogVolumeView, LightView, PoseView, PunctualKind,
+    PunctualLight, RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;
+pub use instanced::{
+    CLUSTER_SIZE, DrawInstance, GROUP_SIZE, InstanceCluster, InstanceRows, InstancedItems,
+    PlacedInstances,
+};
 pub use lighting::candela;
 pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
     CaptureScreenshot, CaptureScreenshotParams, CaptureScreenshotResult, DeviceFactory,
     RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, detach_surface,
-    navigate, viewport_control,
+    display_settings, navigate, set_frame_rate_limit, set_resolution_scale, viewport_control,
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{
@@ -128,9 +146,11 @@ pub use representation::Representation;
 pub use scan::{ScanAddPush, ScanPush};
 pub use scene_cache::{RenderScene, SceneCache, SceneDelta, SceneItems};
 pub use shadow_pass::{ShadowMaterialPush, ShadowPush};
+pub use slang_material::{SlangMaterialCompiler, slang_material_compiler};
 pub use stats::{
-    ClosureMergeStats, FrameStats, MaterialDowngrade, MergedOperator, MeshletCounts, RasterPath,
-    RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats, VfxGpuTime,
+    ClosureMergeStats, FrameStats, InstanceCounts, MaterialDowngrade, MergedOperator,
+    MeshletCounts, RasterPath, RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats,
+    VfxGpuTime,
 };
 pub use ui_pass::{UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, encode_ui};
 pub use view::{Landing, Pick, View, axis_delta, landing, pick, rotate_angle, scale_factor};

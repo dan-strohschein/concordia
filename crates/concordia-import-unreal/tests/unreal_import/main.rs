@@ -5,6 +5,7 @@ mod blueprint;
 mod bundle;
 mod common;
 mod components;
+mod inactive;
 mod landscape;
 mod license;
 mod materials;

@@ -38,6 +38,7 @@ fn hold(name: &str, x: f32) -> ClipData {
             times: vec![0.0, 1.0],
             values: vec![x, 0.0, 0.0, x, 0.0, 0.0],
         }],
+        properties: Vec::new(),
     }
 }
 
@@ -71,6 +72,7 @@ fn graph(max: u32, links: Vec<StateTransition>) -> AnimGraph {
             AnimNode::Clip {
                 clip: clip_ref(s),
                 looping: true,
+                start_position: 0.0,
             },
         );
     }

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "4x4 matrix as 16 floats in column-major order.",
+  "items": {
+    "type": "number"
+  },
+  "maxItems": 16,
+  "minItems": 16,
+  "title": "Mat4",
+  "type": "array",
+  "x-concordia-type": "Mat4"
+}

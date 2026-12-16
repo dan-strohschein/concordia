@@ -1,12 +1,11 @@
 ---
 source: crates/concordia-assets/tests/material_model.rs
-assertion_line: 271
 expression: schema
 ---
 {
   "$defs": {
     "AlphaMode": {
-      "description": "How alpha is used.",
+      "description": "How alpha is used: the blend mode.",
       "oneOf": [
         {
           "const": "Opaque",
@@ -21,6 +20,8 @@ expression: schema
               "properties": {
                 "cutoff": {
                   "description": "Cutoff (glTF default 0.5).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
                   "type": "number"
                 }
               },
@@ -38,10 +39,64 @@ expression: schema
         {
           "const": "Blend",
           "description": "Alpha-blended (sorted back to front)."
+        },
+        {
+          "const": "Additive",
+          "description": "Added to what is behind, scaled by alpha; casts no shadow."
+        },
+        {
+          "const": "Premultiplied",
+          "description": "Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind."
+        },
+        {
+          "const": "Modulate",
+          "description": "Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow."
         }
       ],
       "title": "AlphaMode",
       "x-concordia-type": "AlphaMode"
+    },
+    "DepthWrite": {
+      "description": "Whether a material writes depth.",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "By the alpha mode: opaque and masked surfaces write, translucent ones don't."
+        },
+        {
+          "const": "On",
+          "description": "Always."
+        },
+        {
+          "const": "Off",
+          "description": "Never."
+        },
+        {
+          "const": "Prepass",
+          "description": "A translucent surface's pixels at least [`PREPASS_ALPHA`] opaque write depth in a pass of\ntheir own just before it blends, so it sorts against itself (M21 21.50; Unreal's\ntranslucent \"Output Depth and Velocity\", Godot's `depth_prepass_alpha`); the blended\ndraw writes none. An opaque or masked surface writes as `Auto`."
+        }
+      ],
+      "title": "DepthWrite",
+      "x-concordia-type": "DepthWrite"
+    },
+    "FaceCull": {
+      "description": "Which faces of a material are culled.",
+      "oneOf": [
+        {
+          "const": "Back",
+          "description": "Back faces (counter-clockwise is front)."
+        },
+        {
+          "const": "Front",
+          "description": "Front faces."
+        },
+        {
+          "const": "Disabled",
+          "description": "None: both faces are drawn."
+        }
+      ],
+      "title": "FaceCull",
+      "x-concordia-type": "FaceCull"
     },
     "Fuzz": {
       "additionalProperties": false,
@@ -140,6 +195,190 @@ expression: schema
       ],
       "title": "Input",
       "x-concordia-type": "Input"
+    },
+    "LightDiffuse": {
+      "description": "How a custom-lit slab's diffuse light follows the light (x = max(N·L, 0) × attenuation).",
+      "oneOf": [
+        {
+          "const": "Lambert",
+          "description": "x: the BSDF's own Lambert falloff."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Wrapped: max((N·L + wrap) / (1 + wrap), 0) × attenuation, lighting past the terminator.",
+          "properties": {
+            "Wrap": {
+              "additionalProperties": false,
+              "properties": {
+                "wrap": {
+                  "description": "How far past the terminator light reaches, 0..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "wrap"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Wrap"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Cel bands: x quantized to `bands` steps, each edge softened over `smoothness` of a band.",
+          "properties": {
+            "Toon": {
+              "additionalProperties": false,
+              "properties": {
+                "bands": {
+                  "description": "Lit steps above black, 1..=16.",
+                  "maximum": 16.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "smoothness": {
+                  "description": "Edge softness, 0 (hard) ..1 (a whole band).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bands",
+                "smoothness"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Toon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A ramp texture's RGB read at u = x (v = 0.5; linear).",
+          "properties": {
+            "Ramp": {
+              "additionalProperties": false,
+              "properties": {
+                "texture": {
+                  "description": "The ramp (left: unlit, right: fully lit).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "texture"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ramp"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Function",
+          "description": "The material's light function's `light.diffuse`."
+        },
+        {
+          "const": "None",
+          "description": "No diffuse light from lights."
+        }
+      ],
+      "title": "LightDiffuse",
+      "x-concordia-type": "LightDiffuse"
+    },
+    "LightModel": {
+      "additionalProperties": false,
+      "default": {
+        "diffuse": "Lambert",
+        "rim": null,
+        "specular": "Ggx"
+      },
+      "description": "A slab's response to each light: per light, `diffuse × base colour × (1 − metallic) +\nspecular + rim`, all times the light's colour and attenuation as each term says.",
+      "properties": {
+        "diffuse": {
+          "$ref": "#/$defs/LightDiffuse",
+          "description": "How diffuse light follows N·L."
+        },
+        "rim": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Rim"
+            }
+          ],
+          "description": "A rim term, brightest where the surface turns away from the camera."
+        },
+        "specular": {
+          "$ref": "#/$defs/LightSpecular",
+          "description": "The highlight."
+        }
+      },
+      "title": "LightModel",
+      "type": "object",
+      "x-concordia-type": "LightModel"
+    },
+    "LightSpecular": {
+      "description": "A custom-lit slab's highlight.",
+      "oneOf": [
+        {
+          "const": "Ggx",
+          "description": "The slab's own GGX lobe (its roughness, specular and metallic)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A hard-edged highlight: F0 where N·H passes 1 − `size`, its edge softened by `smoothness`.",
+          "properties": {
+            "Toon": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "description": "The highlight's size, 0..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "smoothness": {
+                  "description": "Edge softness, 0 (hard) ..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "size",
+                "smoothness"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Toon"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Function",
+          "description": "The material's light function's `light.specular`."
+        },
+        {
+          "const": "None",
+          "description": "No highlight."
+        }
+      ],
+      "title": "LightSpecular",
+      "x-concordia-type": "LightSpecular"
     },
     "Literal": {
       "description": "A constant value.",
@@ -256,6 +495,33 @@ expression: schema
       "title": "Literal",
       "x-concordia-type": "Literal"
     },
+    "MaterialDomain": {
+      "description": "What a material shades (ADR-0441 7; Unreal's Material Domain).",
+      "oneOf": [
+        {
+          "const": "Surface",
+          "description": "A mesh's surface."
+        },
+        {
+          "const": "Decal",
+          "description": "A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness\nand occlusion maps and emission are projected onto the surfaces a `Decal` overlaps."
+        },
+        {
+          "const": "Sky",
+          "description": "The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view\ndirection, the sun and the time) is the sky's radiance toward the camera."
+        },
+        {
+          "const": "Fog",
+          "description": "A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the\nalbedo and emission the emitted light per metre, with `fog.density` the extinction per\nmetre at each point of the volume."
+        },
+        {
+          "const": "Ui",
+          "description": "A UI widget's box (M21 21.40; Unreal's User Interface domain, Godot's `canvas_item`\nshaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,\ntint and the time) are the pixel's straight-alpha colour."
+        }
+      ],
+      "title": "MaterialDomain",
+      "x-concordia-type": "MaterialDomain"
+    },
     "MaterialNode": {
       "description": "One node of a material: a slab or an operator over other nodes (by name).",
       "oneOf": [
@@ -336,6 +602,18 @@ expression: schema
                 },
                 "mix_uv": {
                   "$ref": "#/$defs/TextureUv",
+                  "default": {
+                    "offset": [
+                      0.0,
+                      0.0
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "set": "Uv0"
+                  },
                   "description": "The UV set and transform `mix_texture` is read with."
                 }
               },
@@ -394,6 +672,7 @@ expression: schema
           "additionalProperties": {
             "$ref": "#/$defs/Input"
           },
+          "default": {},
           "description": "Data inputs by pin: a link from another node's output, or a value.",
           "type": "object"
         },
@@ -439,8 +718,44 @@ expression: schema
       "title": "ProjectionSpace",
       "x-concordia-type": "ProjectionSpace"
     },
+    "Rim": {
+      "additionalProperties": false,
+      "default": {
+        "power": 4.0,
+        "strength": 1.0,
+        "tint": 0.5
+      },
+      "description": "A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the\nbase colour by `tint`.",
+      "properties": {
+        "power": {
+          "description": "Falloff exponent (higher: thinner), 0.01..64.",
+          "maximum": 64.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "strength": {
+          "description": "Brightness, 0..16.",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "tint": {
+          "description": "How much the rim takes the base colour, 0 (white) ..1.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "Rim",
+      "type": "object",
+      "x-concordia-type": "Rim"
+    },
     "ShaderGraph": {
       "additionalProperties": false,
+      "default": {
+        "drives": {},
+        "nodes": {}
+      },
       "description": "Expression nodes and what they drive.",
       "properties": {
         "drives": {
@@ -464,6 +779,101 @@ expression: schema
     },
     "Slab": {
       "additionalProperties": false,
+      "default": {
+        "base_color": [
+          0.800000011920929,
+          0.800000011920929,
+          0.800000011920929,
+          1.0
+        ],
+        "base_color_texture": null,
+        "base_color_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "emissive": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_strength": 1.0,
+        "emissive_texture": null,
+        "emissive_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "fuzz": null,
+        "haze": null,
+        "light": null,
+        "metallic": 0.0,
+        "metallic_roughness_texture": null,
+        "metallic_roughness_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "normal_scale": 1.0,
+        "normal_texture": null,
+        "normal_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "occlusion_strength": 1.0,
+        "occlusion_texture": null,
+        "occlusion_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "roughness": 0.5,
+        "specular": 0.5,
+        "subsurface": null,
+        "thin_film": null,
+        "transmittance": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "triplanar": null
+      },
       "description": "A slab: an interface (specular) over a medium (diffuse), with optional features.",
       "properties": {
         "base_color": {
@@ -547,6 +957,17 @@ expression: schema
             }
           ],
           "description": "A second, blended specular lobe."
+        },
+        "light": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/LightModel"
+            }
+          ],
+          "description": "Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):\ntoon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface\nor thin film with it."
         },
         "metallic": {
           "description": "Metalness 0..1.",
@@ -677,6 +1098,341 @@ expression: schema
       "type": "object",
       "x-concordia-type": "Slab"
     },
+    "SlangHeader": {
+      "additionalProperties": false,
+      "default": {
+        "drives": [],
+        "max_world_position_offset": null,
+        "parameters": {},
+        "per_frame": false
+      },
+      "description": "A Slang material's header block: what the code declares, read before it compiles.",
+      "properties": {
+        "drives": {
+          "description": "The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`\nfor the vertex function, `light.diffuse` and `light.specular` for the light function).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "max_world_position_offset": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The longest World Position Offset in metres (the material's own bound when absent)."
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SlangParam"
+          },
+          "description": "Parameters by name (a Slang identifier); their values are material data.",
+          "type": "object"
+        },
+        "per_frame": {
+          "description": "The code changes between frames on a still surface (also found from its reads of\n`cx.i.time`, `cx.i.camera` and `cx.i.view`).",
+          "type": "boolean"
+        }
+      },
+      "title": "SlangHeader",
+      "type": "object",
+      "x-concordia-type": "SlangHeader"
+    },
+    "SlangMaterial": {
+      "additionalProperties": false,
+      "default": {
+        "file": "",
+        "module": null,
+        "parameters": {},
+        "stand_in": {
+          "Approximate": {
+            "reason": ""
+          }
+        }
+      },
+      "description": "A material's Slang source: the file, the parameter values it overrides and its stand-in.",
+      "properties": {
+        "file": {
+          "description": "The `.slang` file, relative to the material's folder.",
+          "type": "string"
+        },
+        "module": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SlangModule"
+            }
+          ],
+          "description": "The file as read on import (or by `material.get`): its code and reflected header; left out\nof the text."
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SlangParamValue"
+          },
+          "description": "Values overriding the file's parameter defaults, by name (an instance's overrides).",
+          "type": "object"
+        },
+        "stand_in": {
+          "$ref": "#/$defs/StandIn",
+          "description": "How the CPU stand-in (the material's `shader` graph) compares with the Slang."
+        }
+      },
+      "title": "SlangMaterial",
+      "type": "object",
+      "x-concordia-type": "SlangMaterial"
+    },
+    "SlangModule": {
+      "additionalProperties": false,
+      "description": "A Slang material's source as imported: its file, its text and its header.",
+      "properties": {
+        "code": {
+          "description": "The whole file (the header is a comment in it).",
+          "type": "string"
+        },
+        "file": {
+          "description": "The project-relative path diagnostics name.",
+          "type": "string"
+        },
+        "header": {
+          "$ref": "#/$defs/SlangHeader",
+          "description": "The parsed header."
+        }
+      },
+      "required": [
+        "file",
+        "code",
+        "header"
+      ],
+      "title": "SlangModule",
+      "type": "object",
+      "x-concordia-type": "SlangModule"
+    },
+    "SlangParam": {
+      "additionalProperties": false,
+      "description": "A declared parameter: its default and how the editor shows it.",
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/SlangParamValue",
+          "description": "The kind and default value."
+        },
+        "docs": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A one-line description (the editor's tooltip)."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The editor's label (the name when absent)."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The slider's highest value (a `Float` only)."
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The slider's lowest value (a `Float` only)."
+        }
+      },
+      "required": [
+        "default"
+      ],
+      "title": "SlangParam",
+      "type": "object",
+      "x-concordia-type": "SlangParam"
+    },
+    "SlangParamValue": {
+      "description": "A parameter's kind with its value (a default in the header, an override in a material).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number (`float`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers (`float2`).",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers (`float3`).",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers (`float4`).",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A linear colour with alpha (`float4`), shown as a colour picker.",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture reference (`asset:<id>` or `builtin:texture/<name>`), read with\n`cx.d.sample(p.<name>, uv)` (its index is a `uint`).",
+          "properties": {
+            "Texture": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SlangParamValue",
+      "x-concordia-type": "SlangParamValue"
+    },
+    "StandIn": {
+      "description": "How the CPU stand-in (the material's graph) compares with its Slang on the GPU.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "It computes the same drives: the oracle checks the GPU against it within `tolerance`\n(per colour channel).",
+          "properties": {
+            "Matches": {
+              "additionalProperties": false,
+              "properties": {
+                "tolerance": {
+                  "description": "The largest per-channel difference allowed.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "tolerance"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Matches"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "It only approximates the Slang (the CPU, the path tracer and the oracle say so).",
+          "properties": {
+            "Approximate": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "description": "What it leaves out.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Approximate"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "StandIn",
+      "x-concordia-type": "StandIn"
+    },
     "Subsurface": {
       "additionalProperties": false,
       "description": "Subsurface scattering: wrapped diffuse per channel from the mean free path.",
@@ -700,6 +1456,18 @@ expression: schema
     },
     "TextureUv": {
       "additionalProperties": false,
+      "default": {
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "set": "Uv0"
+      },
       "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
       "properties": {
         "offset": {
@@ -760,6 +1528,12 @@ expression: schema
     },
     "Triplanar": {
       "additionalProperties": false,
+      "default": {
+        "normal_blend": "Whiteout",
+        "scale": 1.0,
+        "sharpness": 1.0,
+        "space": "World"
+      },
       "description": "Triplanar projection: each texture is read along the three axes and blended by the normal.",
       "properties": {
         "normal_blend": {
@@ -805,15 +1579,150 @@ expression: schema
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "alpha_mode": "Opaque",
+    "cull": "Back",
+    "depth_test": true,
+    "depth_write": "Auto",
+    "domain": "Surface",
+    "fog": true,
+    "max_world_position_offset": 1.0,
+    "nodes": {
+      "surface": {
+        "Slab": {
+          "base_color": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ],
+          "base_color_texture": null,
+          "base_color_uv": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "set": "Uv0"
+          },
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_strength": 1.0,
+          "emissive_texture": null,
+          "emissive_uv": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "set": "Uv0"
+          },
+          "fuzz": null,
+          "haze": null,
+          "light": null,
+          "metallic": 0.0,
+          "metallic_roughness_texture": null,
+          "metallic_roughness_uv": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "set": "Uv0"
+          },
+          "normal_scale": 1.0,
+          "normal_texture": null,
+          "normal_uv": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "set": "Uv0"
+          },
+          "occlusion_strength": 1.0,
+          "occlusion_texture": null,
+          "occlusion_uv": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "set": "Uv0"
+          },
+          "roughness": 0.5,
+          "specular": 0.5,
+          "subsurface": null,
+          "thin_film": null,
+          "transmittance": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triplanar": null
+        }
+      }
+    },
+    "receive_shadows": true,
+    "root": "surface",
+    "shader": null,
+    "slang": null,
+    "unlit": false
+  },
   "description": "A layered material: named nodes, the root node, and how the surface is drawn.",
   "properties": {
     "alpha_mode": {
       "$ref": "#/$defs/AlphaMode",
-      "description": "Alpha handling."
+      "description": "Alpha handling: the blend mode."
     },
-    "double_sided": {
-      "description": "Render both faces.",
+    "cull": {
+      "$ref": "#/$defs/FaceCull",
+      "description": "Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read)."
+    },
+    "depth_test": {
+      "description": "Test depth against what is drawn before (off: drawn over it).",
       "type": "boolean"
+    },
+    "depth_write": {
+      "$ref": "#/$defs/DepthWrite",
+      "description": "Whether it writes depth (`Auto`: as its alpha mode does)."
+    },
+    "domain": {
+      "$ref": "#/$defs/MaterialDomain",
+      "description": "What the material shades: a surface (the default) or a decal projected onto surfaces."
+    },
+    "fog": {
+      "description": "Seen through the fog: height fog, the froxel fog and fog volumes (M21 21.48; Unreal's\ntranslucent \"Apply Fogging\"; Godot's `fog_disabled` turns it off).",
+      "type": "boolean"
+    },
+    "max_world_position_offset": {
+      "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it.",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
     },
     "nodes": {
       "additionalProperties": {
@@ -821,6 +1730,10 @@ expression: schema
       },
       "description": "Slabs and the operators combining them, by name.",
       "type": "object"
+    },
+    "receive_shadows": {
+      "description": "Shadows darken it (M21 21.48; Unreal's primitive \"Receives Shadows\"-style setting per\nmaterial; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.",
+      "type": "boolean"
     },
     "root": {
       "description": "The node whose result is the surface.",
@@ -835,7 +1748,18 @@ expression: schema
           "$ref": "#/$defs/ShaderGraph"
         }
       ],
-      "description": "Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent."
+      "description": "Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in."
+    },
+    "slang": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/SlangMaterial"
+        }
+      ],
+      "description": "A hand-written Slang file the GPU runs in place of the graph."
     },
     "unlit": {
       "description": "Ignore lighting: the root's base color plus emission.",

@@ -30,6 +30,66 @@ pub(crate) struct Hit {
     pub(crate) normal: Vec3,
 }
 
+/// Which bodies a query sees; `ignore` holds user ids, sorted.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct QueryFilter<'a> {
+    pub(crate) mask: u16,
+    pub(crate) solids: bool,
+    pub(crate) sensors: bool,
+    pub(crate) characters: bool,
+    pub(crate) ignore: &'a [u64],
+}
+
+impl QueryFilter<'_> {
+    /// The shim's form, borrowing `ignore`.
+    fn raw(&self) -> j::CjQueryFilter {
+        j::CjQueryFilter {
+            layer_mask: self.mask,
+            solids: self.solids,
+            sensors: self.sensors,
+            characters: self.characters,
+            ignore: self.ignore.as_ptr(),
+            ignore_count: u32::try_from(self.ignore.len()).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// A character's contact state after its last move.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CharacterContacts {
+    pub(crate) ground: j::CjGround,
+    pub(crate) ground_normal: Vec3,
+    pub(crate) ground_user: u64,
+    pub(crate) velocity: Vec3,
+    pub(crate) wall_normal: Option<Vec3>,
+    pub(crate) on_ceiling: bool,
+}
+
+/// Runs a hit query: one hit, or as many as there are (asking again with room for all).
+fn collect_hits(all: bool, mut query: impl FnMut(*mut j::CjRayHit, usize) -> usize) -> Vec<Hit> {
+    let empty = j::CjRayHit {
+        user: 0,
+        fraction: 0.0,
+        point: [0.0; 3],
+        normal: [0.0; 3],
+    };
+    let mut out = vec![empty; if all { 16 } else { 1 }];
+    let mut n = query(out.as_mut_ptr(), out.len());
+    if n > out.len() {
+        out.resize(n, empty);
+        n = query(out.as_mut_ptr(), out.len());
+    }
+    out.truncate(n.min(out.len()));
+    out.iter()
+        .map(|h| Hit {
+            user: h.user,
+            fraction: h.fraction,
+            point: Vec3::from_array(h.point),
+            normal: Vec3::from_array(h.normal),
+        })
+        .collect()
+}
+
 /// A Jolt physics world (owned; destroyed on drop).
 #[derive(Debug)]
 pub(crate) struct JoltWorld(*mut j::CjWorld);
@@ -129,9 +189,23 @@ impl JoltWorld {
         unsafe { j::cj_body_add_impulse(self.0, body.0, l.as_ptr(), a.as_ptr()) };
     }
 
+    /// Moves a body to a pose at once (woken), keeping its velocity unless `reset_velocity`.
+    pub(crate) fn teleport(&mut self, body: BodyId, position: Vec3, rotation: Quat, reset: bool) {
+        let (p, r) = (position.to_array(), rotation.to_array());
+        // SAFETY: valid world; arrays live for the call; the shim ignores non-finite input.
+        unsafe { j::cj_body_teleport(self.0, body.0, p.as_ptr(), r.as_ptr(), reset) };
+    }
+
     pub(crate) fn set_active(&mut self, body: BodyId, active: bool) {
         // SAFETY: valid world.
         unsafe { j::cj_body_set_active(self.0, body.0, active) };
+    }
+
+    /// Replaces the body pairs that never touch.
+    pub(crate) fn set_ignored(&mut self, pairs: &[(BodyId, BodyId)]) {
+        let flat: Vec<u32> = pairs.iter().flat_map(|(a, b)| [a.0, b.0]).collect();
+        // SAFETY: valid world; `flat` holds `pairs.len()` pairs of ids and outlives the call.
+        unsafe { j::cj_world_set_ignored(self.0, flat.as_ptr(), pairs.len()) };
     }
 
     pub(crate) fn step(&mut self, dt: f32) -> Result<(), PhysicsError> {
@@ -164,22 +238,66 @@ impl JoltWorld {
         out
     }
 
-    pub(crate) fn raycast(&self, origin: Vec3, dir_len: Vec3, mask: u16) -> Option<Hit> {
+    /// Ray hits from `origin` along `dir_len` (the nearest, or every body's nearest).
+    pub(crate) fn cast_ray(
+        &self,
+        origin: Vec3,
+        dir_len: Vec3,
+        filter: &QueryFilter<'_>,
+        all: bool,
+    ) -> Vec<Hit> {
         let (o, d) = (origin.to_array(), dir_len.to_array());
-        let mut out = j::CjRayHit {
-            user: 0,
-            fraction: 0.0,
-            point: [0.0; 3],
-            normal: [0.0; 3],
-        };
-        // SAFETY: valid world, arrays and out pointer for the call.
-        let hit = unsafe { j::cj_raycast(self.0, o.as_ptr(), d.as_ptr(), mask, &mut out) };
-        hit.then(|| Hit {
-            user: out.user,
-            fraction: out.fraction,
-            point: Vec3::from_array(out.point),
-            normal: Vec3::from_array(out.normal),
+        let f = filter.raw();
+        collect_hits(all, |out, cap| {
+            // SAFETY: valid world, arrays, filter (its ignore list outlives the call) and `out`
+            // with room for `cap` hits.
+            unsafe { j::cj_cast_ray(self.0, o.as_ptr(), d.as_ptr(), &f, all, out, cap) }
         })
+    }
+
+    /// Hits of `shape` swept along `dir_len` (the nearest, or every body's nearest).
+    pub(crate) fn cast_shape(
+        &self,
+        shape: &j::CjQueryShape,
+        dir_len: Vec3,
+        filter: &QueryFilter<'_>,
+        all: bool,
+    ) -> Vec<Hit> {
+        let d = dir_len.to_array();
+        let f = filter.raw();
+        collect_hits(all, |out, cap| {
+            // SAFETY: as for `cast_ray`, with a valid shape.
+            unsafe { j::cj_cast_shape(self.0, shape, d.as_ptr(), &f, all, out, cap) }
+        })
+    }
+
+    /// The user ids of the bodies `shape` overlaps, ascending.
+    pub(crate) fn collide_shape(
+        &self,
+        shape: &j::CjQueryShape,
+        filter: &QueryFilter<'_>,
+    ) -> Vec<u64> {
+        let f = filter.raw();
+        // SAFETY: valid world, shape and filter; a null `out` with no room only counts.
+        let n = unsafe { j::cj_collide_shape(self.0, shape, &f, std::ptr::null_mut(), 0) };
+        let mut out = vec![0u64; n];
+        // SAFETY: `out` has room for `n` ids.
+        let written = unsafe { j::cj_collide_shape(self.0, shape, &f, out.as_mut_ptr(), n) };
+        out.truncate(written.min(n));
+        out
+    }
+
+    /// The user ids of the bodies `body`'s own shape overlaps where it is now, itself left out,
+    /// ascending (M21 21.38).
+    pub(crate) fn collide_body(&self, body: BodyId, filter: &QueryFilter<'_>) -> Vec<u64> {
+        let f = filter.raw();
+        // SAFETY: valid world and filter; a null `out` with no room only counts.
+        let n = unsafe { j::cj_collide_body(self.0, body.0, &f, std::ptr::null_mut(), 0) };
+        let mut out = vec![0u64; n];
+        // SAFETY: `out` has room for `n` ids.
+        let written = unsafe { j::cj_collide_body(self.0, body.0, &f, out.as_mut_ptr(), n) };
+        out.truncate(written.min(n));
+        out
     }
 
     /// The user ids of the solid bodies on `mask` whose bounds overlap the box (any order).
@@ -229,11 +347,12 @@ impl JoltWorld {
         &mut self,
         character: &mut JoltCharacter,
         velocity: Vec3,
+        launch: f32,
         dt: f32,
     ) {
         let v = velocity.to_array();
         // SAFETY: the character was created in this world, which outlives it (runtime field order).
-        unsafe { j::cj_character_move(self.0, character.0, v.as_ptr(), dt) };
+        unsafe { j::cj_character_move(self.0, character.0, v.as_ptr(), launch, dt) };
     }
 }
 
@@ -252,11 +371,47 @@ impl Drop for JoltCharacter {
 }
 
 impl JoltCharacter {
+    /// Its inner body (the id its collision exceptions use).
+    pub(crate) fn inner_body(&self) -> BodyId {
+        // SAFETY: valid character.
+        BodyId(unsafe { j::cj_character_inner_body(self.0) })
+    }
+
+    /// Moves the character (and its inner body) at once, keeping its velocity unless `reset`.
+    pub(crate) fn teleport(&mut self, position: Vec3, reset: bool) {
+        let p = position.to_array();
+        // SAFETY: valid character; the array lives for the call.
+        unsafe { j::cj_character_teleport(self.0, p.as_ptr(), reset) };
+    }
+
     pub(crate) fn position(&self) -> Vec3 {
         let mut out = [0.0; 3];
         // SAFETY: valid character and out array.
         unsafe { j::cj_character_position(self.0, out.as_mut_ptr()) };
         Vec3::from_array(out)
+    }
+
+    /// Its contact state after its last move.
+    pub(crate) fn contacts(&self) -> CharacterContacts {
+        let mut out = j::CjCharacterState {
+            ground: j::CjGround_CJ_GROUND_IN_AIR,
+            ground_normal: [0.0; 3],
+            ground_user: 0,
+            velocity: [0.0; 3],
+            on_wall: false,
+            wall_normal: [0.0; 3],
+            on_ceiling: false,
+        };
+        // SAFETY: valid character and out pointer.
+        unsafe { j::cj_character_state(self.0, &mut out) };
+        CharacterContacts {
+            ground: out.ground,
+            ground_normal: Vec3::from_array(out.ground_normal),
+            ground_user: out.ground_user,
+            velocity: Vec3::from_array(out.velocity),
+            wall_normal: out.on_wall.then(|| Vec3::from_array(out.wall_normal)),
+            on_ceiling: out.on_ceiling,
+        }
     }
 }
 

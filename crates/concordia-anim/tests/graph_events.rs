@@ -51,6 +51,7 @@ fn marked(name: &str, events: &[(f32, &str)]) -> ClipData {
                 name: (*name).to_owned(),
             })
             .collect(),
+        properties: Vec::new(),
     }
 }
 
@@ -73,6 +74,7 @@ fn clip_node(clip: &str) -> AnimNode {
     AnimNode::Clip {
         clip: clip_ref(clip),
         looping: true,
+        start_position: 0.0,
     }
 }
 
@@ -85,6 +87,7 @@ fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &
             .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: root.to_owned(),
+        layout: Default::default(),
     }
 }
 

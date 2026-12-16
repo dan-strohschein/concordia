@@ -1,5 +1,17 @@
+# Setup scripts (the workspace binaries, below) are still an opt-in nextest feature.
+experimental = ["setup-scripts"]
+
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 4 }
+
+# The end-to-end tests run the workspace binaries (`concordia-tests::bins`); building them once
+# here keeps their first compile and link (minutes) out of any one test's time limit.
+[scripts.setup.workspace-bins]
+command = "cargo build -q --workspace --tests --bin concordia-mcp --bin concordia"
+
+[[profile.default.scripts]]
+filter = "binary_id(concordia-tests::integration)"
+setup = "workspace-bins"
 
 # Tests that must not share the machine with each other (see their overrides).
 [test-groups]
@@ -74,6 +86,18 @@ filter = "binary_id(concordia-tests::integration) & test(=m11_sparx_perf::m11_pe
 threads-required = "num-test-threads"
 retries = 2
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The path tracer's decal tests (M21 21.18) compile the GPU tracer's decal kernel (about 100 s in a
+# debug build, longer under a full workspace run), as the shader-graph kernels do.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-pathtrace::decals)"
+slow-timeout = { period = "60s", terminate-after = 6 }
+
+# The path tracer's custom-lighting tests (M21 21.16) compile the GPU tracer's custom-light kernels,
+# as the decal tests do.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-pathtrace::custom_light)"
+slow-timeout = { period = "60s", terminate-after = 8 }
 
 # The VSM TAA trailing test (M4 4.7b) runs CSM and VSM through four renderers each (about 90 s
 # alone, longer under a full workspace run).
@@ -168,3 +192,9 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.default.overrides]]
 filter = "binary_id(concordia-pathtrace::textures)"
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# M21 21.14b's imported-shader test compiles every translated Godot shader through Slang in a debug
+# build: about 95 s alone, past 120 s when it shares the machine with the full run.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-app::integration) & test(=godot_shaders::the_imported_shaders_compile_and_draw)"
+slow-timeout = { period = "60s", terminate-after = 6 }

@@ -1,6 +1,5 @@
 Material(
     alpha_mode: Blend,
-    double_sided: false,
     nodes: {
         "glow": Slab((
             base_color: (0.55, 0.85, 0.8, 1.0),

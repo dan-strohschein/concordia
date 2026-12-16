@@ -5,7 +5,6 @@
 @version 0.0.0
 @purpose `#[derive(Reflect)]` for Concordia: generates a `TypeInfo` from a type's shape and doc comments
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -45,6 +44,8 @@
   transparent: bool
   deny_unknown: bool
   serde_default: bool
+  serde_whole: SerdeDefault? — The container's `#[serde(default)]` or `#[serde(default = "path")]`
+  rpc: RpcAttr?
 @implements [Default]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
 @source_line 20
@@ -58,7 +59,18 @@
   | Trait
   | Expr(Expr)
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 32
+@source_line 35
+
+---
+
+@type SerdeDefault
+@kind enum
+@purpose A field's serde default: `Default::default()` or a function's path
+@variants
+  | Trait
+  | Path(ExprPath)
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 41
 
 ---
 
@@ -71,9 +83,11 @@
   widget: LitStr?
   skip: bool
   serde_optional: bool
+  serde_default: SerdeDefault? — The field's `#[serde(default)]` or `#[serde(default = "path")]`
+  replicated: ReplicatedAttr?
 @implements [Default]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 39
+@source_line 48
 
 ---
 
@@ -89,29 +103,51 @@
 
 ---
 
+@type ReplicatedAttr
+@kind struct
+@purpose A parsed `#[reflect(replicated(..))]`.
+@fields
+  condition: TokenStream
+  quantize: TokenStream
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 8
+
+---
+
+@type RpcAttr
+@kind struct
+@purpose A parsed `#[reflect(rpc(..))]`.
+@fields
+  kind: TokenStream
+  reliable: bool
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 14
+
+---
+
 @fn docs
 @purpose Joins `///` lines: each line trimmed, blank lines kept, outer whitespace trimmed
 @sig (attrs: [Attribute]) -> str
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 48
+@source_line 60
 
 ---
 
 @fn container
 @purpose Parses type-level `#[reflect]` and `#[serde]` attributes
 @sig (attrs: [Attribute]) -> ContainerAttrs ! syn.Error
-@calls [parse_container_reflect, parse_serde]
+@calls [parse_container_reflect, parse_serde, serde_default]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 71
+@source_line 83
 
 ---
 
 @fn field
 @purpose Parses field-level `#[reflect]` and `#[serde]` attributes
 @sig (attrs: [Attribute]) -> FieldAttrs ! syn.Error
-@calls [parse_field_reflect, parse_serde]
+@calls [parse_field_reflect, parse_serde, serde_default]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 89
+@source_line 107
 
 ---
 
@@ -120,22 +156,23 @@
 @sig (attrs: [Attribute]) -> None ! syn.Error
 @calls [parse_serde]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 106
+@source_line 131
 
 ---
 
 @fn parse_container_reflect
 @sig (meta: ParseNestedMeta, out: ContainerAttrs) -> None ! syn.Error
+@calls [rpc]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 120
+@source_line 145
 
 ---
 
 @fn parse_field_reflect
 @sig (meta: ParseNestedMeta, out: FieldAttrs) -> None ! syn.Error
-@calls [parse_range]
+@calls [parse_range, replicated]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 147
+@source_line 174
 
 ---
 
@@ -143,7 +180,7 @@
 @sig (meta: ParseNestedMeta) -> (f64, f64) ! syn.Error
 @calls [number]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 164
+@source_line 194
 
 ---
 
@@ -151,23 +188,32 @@
 @purpose A numeric literal, optionally negated
 @sig (expr: Expr) -> f64 ! syn.Error
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 185
+@source_line 215
+
+---
+
+@fn serde_default
+@purpose A field's `default` (bare) or `default = "path"`
+@sig (value: Lit?) -> SerdeDefault ! syn.Error
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 238
 
 ---
 
 @fn parse_serde
-@sig (attr: Attribute, allowed: [str], on_allowed: fn(str) -> None) -> None ! syn.Error
+@purpose Calls `on_allowed` with each allowed serde attribute's name and its `= literal`, if any
+@sig (attr: Attribute, allowed: [str], on_allowed: fn(str, Lit?) -> syn.Result[None]) -> None ! syn.Error
 @calls [skip_value]
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 207
+@source_line 250
 
 ---
 
 @fn skip_value
-@purpose Consumes `= literal` or `(...)` after an allowed serde attribute
-@sig (meta: ParseNestedMeta) -> None ! syn.Error
+@purpose Consumes `= literal` (returned) or `(...)` after an allowed serde attribute
+@sig (meta: ParseNestedMeta) -> Lit? ! syn.Error
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 227
+@source_line 269
 
 ---
 
@@ -175,7 +221,7 @@
 @purpose True if the type is spelled `Option<..>` (serde treats missing `Option` fields as `None`)
 @sig (ty: Type) -> bool
 @source_file crates/concordia-reflect-derive/src/attrs.rs
-@source_line 237
+@source_line 280
 
 ---
 
@@ -257,7 +303,7 @@
 
 @fn field_info
 @sig (field: Field, all_optional: bool) -> TokenStream? ! syn.Error
-@calls [field, type_ref, docs, is_option]
+@calls [field, type_ref, docs, is_option, replicated_tokens]
 @source_file crates/concordia-reflect-derive/src/fields.rs
 @source_line 42
 
@@ -276,7 +322,7 @@
 @sig (args: TokenStream, item: TokenStream) -> TokenStream
 @calls [graph_node::expand]
 @source_file crates/concordia-reflect-derive/src/lib.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -285,20 +331,93 @@
 @sig (input: TokenStream) -> TokenStream
 @calls [expand]
 @source_file crates/concordia-reflect-derive/src/lib.rs
-@source_line 27
+@source_line 28
 
 ---
 
 @fn extras
 @purpose Builder calls for the optional type-level `category`, `default`, `presentation` and `signal`
 @sig (container: ContainerAttrs) -> TokenStream
+@calls [rpc_tokens]
 @source_file crates/concordia-reflect-derive/src/lib.rs
-@source_line 35
+@source_line 36
 
 ---
 
 @fn expand
 @sig (input: DeriveInput) -> TokenStream ! syn.Error
-@calls [container, expand_struct::shape, expand_enum::shape, docs, extras]
+@calls [container, check_net_marks, expand_struct::shape, expand_enum::shape, docs, extras]
 @source_file crates/concordia-reflect-derive/src/lib.rs
-@source_line 61
+@source_line 69
+
+---
+
+@fn check_net_marks
+@purpose A presentation-only type can't replicate fields or be an RPC (ADR-0063, ADR-0461)
+@sig (input: DeriveInput, container: ContainerAttrs) -> None ! syn.Error
+@calls [field]
+@source_file crates/concordia-reflect-derive/src/lib.rs
+@source_line 115
+
+---
+
+@fn replicated
+@purpose Parses `replicated` or `replicated(<condition>?, <quantize>?)`
+@sig (meta: ParseNestedMeta) -> ReplicatedAttr ! syn.Error
+@calls [range, bits_only]
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 20
+
+---
+
+@fn rpc
+@purpose Parses `rpc(server | client | multicast, unreliable?)`
+@sig (meta: ParseNestedMeta) -> RpcAttr ! syn.Error
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 63
+
+---
+
+@fn replicated_tokens
+@purpose `Option<Replicated>` as tokens
+@sig (attr: ReplicatedAttr?) -> TokenStream
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 93
+
+---
+
+@fn rpc_tokens
+@purpose `.with_rpc(..)` as tokens
+@sig (attr: RpcAttr?) -> TokenStream?
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 109
+
+---
+
+@fn range
+@sig (meta: ParseNestedMeta) -> TokenStream ! syn.Error
+@calls [float, bit_count]
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 115
+
+---
+
+@fn bits_only
+@sig (meta: ParseNestedMeta, least: u8) -> u8 ! syn.Error
+@calls [bit_count]
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 137
+
+---
+
+@fn bit_count
+@sig (meta: ParseNestedMeta, least: u8) -> u8 ! syn.Error
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 150
+
+---
+
+@fn float
+@sig (meta: ParseNestedMeta) -> f32 ! syn.Error
+@source_file crates/concordia-reflect-derive/src/net_attrs.rs
+@source_line 163

@@ -1388,3 +1388,29 @@ fn upscaler_backends_are_interchangeable_at_runtime() {
         }
     }
 }
+
+/// A resolution scale of 0.5 (M21 21.33, the player's `UserSettings::resolution_scale`) renders
+/// the scene at half size and upscales it with the own resolve even while `temporal` is off: the
+/// same frames as the own TAAU at 2×. Back at native scale, temporal off renders plainly again.
+#[test]
+fn a_resolution_scale_renders_smaller_and_upscales_like_taau() {
+    use concordia_render::temporal::ResolutionScale;
+    let Some(mut r) = renderer() else { return };
+    let mut scene = fence_yard();
+    let taau = converge(&mut r, &mut scene, own(Upscale::X2), 32);
+    r.set_resolution_scale(ResolutionScale::new(0.5).unwrap());
+    let scaled = converge(&mut r, &mut scene, Temporal::default(), 32);
+    let stats = r.stats().temporal;
+    assert_eq!(
+        stats.backend,
+        TemporalBackend::own,
+        "turned on for the scale"
+    );
+    assert_eq!(stats.internal, [YARD.0 / 2, YARD.1 / 2]);
+    assert_eq!(stats.output, [YARD.0, YARD.1]);
+    assert_eq!((scaled.width, scaled.height), YARD);
+    assert!(scaled == taau, "the 2× TAAU path");
+    r.set_resolution_scale(ResolutionScale::NATIVE);
+    converge(&mut r, &mut scene, Temporal::default(), 1);
+    assert_eq!(r.stats().temporal.backend, TemporalBackend::off);
+}

@@ -28,6 +28,8 @@ pub struct Formats {
     pub formats: Vec<Arc<dyn IxFormat>>,
     /// Writes scripts' translation units.
     pub units: Arc<dyn UnitWriter>,
+    /// Each format's `[import.<name>]` table from `concordia.toml`, by format name (M21 21.42).
+    pub settings: BTreeMap<String, serde_json::Value>,
 }
 
 /// Adds the `import.*` methods with the given formats (the interchange format is built in).
@@ -35,6 +37,7 @@ pub struct Formats {
 pub struct ImportModule {
     formats: Vec<Arc<dyn IxFormat>>,
     units: Arc<dyn UnitWriter>,
+    settings: BTreeMap<String, serde_json::Value>,
 }
 
 impl std::fmt::Debug for ImportModule {
@@ -43,6 +46,7 @@ impl std::fmt::Debug for ImportModule {
         f.debug_struct("ImportModule")
             .field("formats", &names)
             .field("units", &self.units)
+            .field("settings", &self.settings.keys().collect::<Vec<_>>())
             .finish()
     }
 }
@@ -59,7 +63,14 @@ impl ImportModule {
         Self {
             formats: vec![Arc::new(InterchangeFormat)],
             units: Arc::new(StubUnits),
+            settings: BTreeMap::new(),
         }
+    }
+
+    /// The project's `[import]` tables, each passed to the format of its name when it reads.
+    pub fn with_settings(mut self, settings: BTreeMap<String, serde_json::Value>) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// Writes translation units with `units` instead of the stub (`concordia-translate`).
@@ -94,6 +105,7 @@ impl EngineModule for ImportModule {
         Some(Box::new(Formats {
             formats: self.formats.clone(),
             units: self.units.clone(),
+            settings: self.settings.clone(),
         }))
     }
 }
@@ -213,7 +225,8 @@ impl Method for ImportRun {
             fab_cache: p.fab_cache,
         };
         let (plan, licenses) = plan_with_licenses(engine, &p.format, &p.source, &p.dest, &opt_in)?;
-        let applied = apply(engine, ctx, &plan)?;
+        let mut plan = plan;
+        let applied = apply(engine, ctx, &mut plan)?;
         Ok(ImportRunResult {
             summary: plan.summary.clone(),
             files_written: applied.files_written,
@@ -346,7 +359,10 @@ fn read_source(
         return Err(invalid("source must name a folder"));
     }
     let source = engine.project().join(source);
-    let doc = reader.read(&source).map_err(invalid)?;
+    let settings = engine
+        .state::<Formats>()
+        .and_then(|f| f.settings.get(reader.name()));
+    let doc = reader.read_with(&source, settings).map_err(invalid)?;
     Ok((reader, source, doc))
 }
 
@@ -369,15 +385,29 @@ fn plan_with_licenses(
     dest: &str,
     opt_in: &CacheOptIn,
 ) -> Result<(ImportPlan, LicenseReport), ApiError> {
-    let (reader, source, doc) = read_source(engine, format, source)?;
+    let (reader, source, mut doc) = read_source(engine, format, source)?;
     let formats = engine
         .state::<Formats>()
         .ok_or_else(|| invalid("the import module is not loaded"))?;
+    doc.scripts = formats
+        .units
+        .slice(&source, std::mem::take(&mut doc.scripts), &mut doc.report)
+        .map_err(invalid)?;
     let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;
     let mut plan = lower(&doc, &opts).map_err(invalid)?;
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;
+    if let Some(db) = engine.state::<concordia_assets::AssetDb>() {
+        let read = |rel: &std::path::Path, name: &str| {
+            let file = concordia_assets::companion_path(rel, name).ok()?;
+            std::fs::read(source.join(file)).ok()
+        };
+        plan.add_companions(&source, &|rel, bytes| {
+            db.companions_with(rel, bytes, &|name| read(rel, name))
+        })
+        .map_err(invalid)?;
+    }
     let licenses = license_report(engine, reader.as_ref(), &source, &doc, opt_in)?;
     let table = Implications::standard().map_err(invalid)?;
     plan.add_license_report(&licenses, table).map_err(invalid)?;

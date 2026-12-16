@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "GroundState": {
+      "description": "How a character is supported (Jolt's ground state; Unreal's walking and falling modes).",
+      "oneOf": [
+        {
+          "const": "OnGround",
+          "description": "Standing on walkable ground (Unreal's `IsMovingOnGround`)."
+        },
+        {
+          "const": "OnSteepGround",
+          "description": "Touching ground too steep to walk on: it slides."
+        },
+        {
+          "const": "NotSupported",
+          "description": "Touching something that can't hold it."
+        },
+        {
+          "const": "InAir",
+          "description": "Touching nothing below (Unreal's `IsFalling`)."
+        }
+      ],
+      "title": "GroundState",
+      "x-concordia-category": "Physics",
+      "x-concordia-type": "GroundState"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "floor": null,
+    "floor_normal": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "ground": "InAir",
+    "on_ceiling": false,
+    "on_floor": false,
+    "on_wall": false,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wall_normal": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "description": "A character's contacts after its last move, written by the physics step (M21 21.27): Unreal's\nmovement mode and `CurrentFloor`, Godot's `is_on_floor`, `get_floor_normal`, `is_on_wall`,\n`get_wall_normal`, `is_on_ceiling` and `get_real_velocity`. Play state; never author it.",
+  "properties": {
+    "floor": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The entity it stands on, if any."
+    },
+    "floor_normal": {
+      "description": "The normal of the ground it touches (zero in the air).\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    },
+    "ground": {
+      "$ref": "#/$defs/GroundState",
+      "description": "How it is supported."
+    },
+    "on_ceiling": {
+      "description": "Whether it touches something overhead.",
+      "type": "boolean"
+    },
+    "on_floor": {
+      "description": "Whether it stands on walkable ground (`ground` is `OnGround`).",
+      "type": "boolean"
+    },
+    "on_wall": {
+      "description": "Whether it touches a surface too steep to stand on that isn't overhead.",
+      "type": "boolean"
+    },
+    "velocity": {
+      "description": "The velocity it moved with, after sliding (meters per second).\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    },
+    "wall_normal": {
+      "description": "That surface's normal (zero without one).\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    }
+  },
+  "title": "CharacterState",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CharacterState"
+}

@@ -3,13 +3,17 @@
 //! what each drive takes. [`ShaderProgram::shape`] hashes everything but the values.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use concordia_graph::{Input, Literal};
 
 use crate::ShaderError;
 use crate::format::ShaderGraph;
+use crate::instance::{INSTANCE_FAMILY, InstanceParam, MAX_INSTANCE_PARAMS};
 use crate::ops;
+use crate::slang::SlangPart;
 use crate::spec::{Fallback, OpSpec, PinTy, Res, Sel};
+use crate::stage::Stage;
 
 /// Where an argument comes from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +33,8 @@ pub enum ArgKind {
     Input(Fallback),
     /// Texture `n` of the program.
     Texture(usize),
+    /// Row `n` of the drawn instance's block (M21 21.10; [`crate::INSTANCE_ROWS`]).
+    Instance(usize),
 }
 
 /// An argument and its width.
@@ -75,16 +81,69 @@ pub struct Drive {
     pub width: u8,
 }
 
-/// Shader inputs that change between frames on a still surface, as op templates read them.
-const PER_FRAME_INPUTS: [&str; 3] = ["cx.i.time", "cx.i.camera", "cx.i.view"];
+/// What a program reads of the scene behind the pixel (M21 21.15, ADR-0441).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct SceneReads {
+    /// SceneColor: the lit opaque scene's colour.
+    pub color: bool,
+    /// SceneDepth: the opaque scene's depth.
+    pub depth: bool,
+}
 
-/// A compiled shader graph.
+impl SceneReads {
+    /// Reads nothing.
+    pub const NONE: Self = Self {
+        color: false,
+        depth: false,
+    };
+
+    /// Whether it reads anything (only translucent materials may).
+    pub fn any(self) -> bool {
+        self.color || self.depth
+    }
+
+    /// The reads, as Unreal names them (`SceneColor`, `SceneDepth`), for messages.
+    pub fn names(self) -> Vec<&'static str> {
+        [(self.color, "SceneColor"), (self.depth, "SceneDepth")]
+            .into_iter()
+            .filter_map(|(on, name)| on.then_some(name))
+            .collect()
+    }
+}
+
+impl std::ops::BitOr for SceneReads {
+    type Output = Self;
+
+    /// What either reads.
+    fn bitor(self, other: Self) -> Self {
+        Self {
+            color: self.color || other.color,
+            depth: self.depth || other.depth,
+        }
+    }
+}
+
+/// Shader inputs that change between frames on a still surface, as op templates read them.
+/// (`cx.i.view` covers `view_matrix` and `viewport`.)
+pub(crate) const PER_FRAME_INPUTS: [&str; 6] = [
+    "cx.i.time",
+    "cx.i.camera",
+    "cx.i.view",
+    "cx.i.inv_view_matrix",
+    "cx.i.projection",
+    "cx.i.inv_projection",
+];
+
+/// A compiled shader graph; for a Slang material (M21 21.14a), the graph is its CPU stand-in and
+/// the GPU runs the material's own Slang ([`ShaderProgram::slang`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShaderProgram {
-    steps: Vec<Step>,
-    slots: Vec<[f32; 4]>,
-    textures: Vec<String>,
-    drives: Vec<Drive>,
+    pub(crate) steps: Vec<Step>,
+    pub(crate) slots: Vec<[f32; 4]>,
+    pub(crate) textures: Vec<String>,
+    pub(crate) drives: Vec<Drive>,
+    pub(crate) slang: Option<Arc<SlangPart>>,
+    pub(crate) instance: Vec<InstanceParam>,
 }
 
 /// A node's checked type.
@@ -134,6 +193,11 @@ impl ShaderProgram {
         &self.textures
     }
 
+    /// The per-instance parameters, in block order (M21 21.10).
+    pub fn instance_params(&self) -> &[InstanceParam] {
+        &self.instance
+    }
+
     /// The drives, by target.
     pub fn drives(&self) -> &[Drive] {
         &self.drives
@@ -145,33 +209,70 @@ impl ShaderProgram {
     }
 
     /// Whether drive `drive` can change between frames on a still surface: what it reaches reads
-    /// the time, the camera or the view direction (false for no such drive).
+    /// the time, the camera or the view direction (false for no such drive). A Slang material's
+    /// drives follow its source.
     pub fn per_frame(&self, drive: usize) -> bool {
         let Some(d) = self.drives.get(drive) else {
             return false;
         };
-        let mut seen = vec![false; self.steps.len()];
-        let mut todo = vec![d.arg];
-        while let Some(arg) = todo.pop() {
-            match arg.kind {
-                ArgKind::Input(Fallback::Time) => return true,
-                ArgKind::Step { step, .. } if !seen.get(step).copied().unwrap_or(true) => {
-                    seen[step] = true;
-                    let s = &self.steps[step];
-                    if PER_FRAME_INPUTS.iter().any(|i| s.op.slang.contains(i)) {
-                        return true;
-                    }
-                    todo.extend(s.args.iter().copied());
-                }
-                _ => {}
-            }
+        if let Some(part) = &self.slang {
+            return part.per_frame;
         }
-        false
+        let reads_time = |a: &Arg| matches!(a.kind, ArgKind::Input(Fallback::Time));
+        let reached = self.reached([d.arg]);
+        reads_time(&d.arg)
+            || self.steps.iter().zip(&reached).any(|(s, r)| {
+                *r && (s.args.iter().any(reads_time)
+                    || PER_FRAME_INPUTS.iter().any(|i| s.op.slang.contains(i)))
+            })
+    }
+
+    /// Per step, whether `roots` reach it (through the steps' arguments).
+    pub fn reached(&self, roots: impl IntoIterator<Item = Arg>) -> Vec<bool> {
+        reach(&self.steps, roots)
+    }
+
+    /// The drive running in the vertex stage (World Position Offset), if any (M21 21.13).
+    pub fn vertex_drive(&self) -> Option<usize> {
+        self.drives
+            .iter()
+            .position(|d| Stage::of(&d.target) == Stage::Vertex)
+    }
+
+    /// The light function's drives (M21 21.16): `light.diffuse`'s and `light.specular`'s indices.
+    pub fn light_drives(&self) -> [Option<usize>; 2] {
+        [crate::stage::LIGHT_DIFFUSE, crate::stage::LIGHT_SPECULAR]
+            .map(|t| self.drives.iter().position(|d| d.target == t))
+    }
+
+    /// Whether it has a light function (either light drive).
+    pub fn lights(&self) -> bool {
+        self.light_drives().iter().any(Option::is_some)
+    }
+
+    /// What the program reads of the scene behind the pixel (M21 21.15): its steps' scene ops,
+    /// and for a Slang material its code's `scene_color(` / `scene_depth(` calls too.
+    pub fn scene_reads(&self) -> SceneReads {
+        let own = self.slang.as_ref().map_or(SceneReads::NONE, |part| {
+            crate::stage::scene_reads_in(&part.code)
+        });
+        self.steps.iter().fold(own, |reads, step| {
+            let (color, depth) = ops::scene::reads_of(step.op.op);
+            reads | SceneReads { color, depth }
+        })
+    }
+
+    /// The Slang material part, when the GPU runs hand-written Slang (M21 21.14a).
+    pub fn slang(&self) -> Option<&SlangPart> {
+        self.slang.as_deref()
     }
 
     /// A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures.
     pub fn shape(&self) -> [u8; 32] {
         let mut h = blake3::Hasher::new();
+        if let Some(part) = &self.slang {
+            h.update(&part.shape());
+        }
         for s in &self.steps {
             h.update(format!("{}:{}:{}|", s.op.op, s.generic, s.width).as_bytes());
             for a in &s.args {
@@ -220,6 +321,8 @@ impl<'g> Compiler<'g> {
                 slots: Vec::new(),
                 textures: Vec::new(),
                 drives: Vec::new(),
+                slang: None,
+                instance: Vec::new(),
             },
             errors: Vec::new(),
             done: BTreeMap::new(),
@@ -302,11 +405,48 @@ impl<'g> Compiler<'g> {
             ));
             return;
         }
+        self.check_stage(target, arg);
         self.program.drives.push(Drive {
             target: target.to_owned(),
             arg,
             width,
         });
+    }
+
+    /// Refuses ops a drive reaches that its stage lacks: pixel-only ops in the vertex and light
+    /// stages (M21 21.13, 21.16), light inputs outside the light stage.
+    fn check_stage(&mut self, target: &str, arg: Arg) {
+        let stage = Stage::of(target);
+        let reached = reach(&self.program.steps, [arg]);
+        let refused: Vec<ShaderError> = self
+            .program
+            .steps
+            .iter()
+            .zip(reached)
+            .filter(|(_, r)| *r)
+            .filter_map(|(s, _)| {
+                let why = match stage {
+                    Stage::Pixel => None,
+                    Stage::Vertex | Stage::Light => s.op.pixel_only(),
+                };
+                let why = why.or_else(|| match crate::stage::home(s.op.family) {
+                    Some(crate::stage::Home::Stage(home)) if home != stage => {
+                        Some(crate::stage::READS_LIGHT)
+                    }
+                    _ => None,
+                })?;
+                Some(ShaderError::at(
+                    &s.node,
+                    None,
+                    format!(
+                        "`{}` {why}; `{target}` runs {}, so it can't use it",
+                        s.op.op,
+                        stage.name()
+                    ),
+                ))
+            })
+            .collect();
+        self.errors.extend(refused);
     }
 
     /// An input's argument (`None`: an error was recorded).
@@ -402,6 +542,9 @@ impl<'g> Compiler<'g> {
     fn compile_node(&mut self, name: &'g str) -> Option<(Typed, Option<usize>)> {
         let node = &self.graph.nodes[name];
         let op = ops::find(&node.op)?;
+        if op.family == INSTANCE_FAMILY {
+            return self.instance_param(name, op);
+        }
         let mut args = Vec::with_capacity(op.inputs.len());
         for spec in &op.inputs {
             let arg = match node.inputs.get(spec.name) {
@@ -425,6 +568,87 @@ impl<'g> Compiler<'g> {
             width: typed.width,
         });
         Some((typed, Some(self.program.steps.len() - 1)))
+    }
+
+    /// A per-instance parameter (M21 21.10): its `value` is the default (a literal, not a link),
+    /// and the step reads the instance's block row instead.
+    fn instance_param(
+        &mut self,
+        name: &'g str,
+        op: &'static OpSpec,
+    ) -> Option<(Typed, Option<usize>)> {
+        let spec = op.inputs.first()?;
+        let width = spec.ty.width().unwrap_or(1);
+        let default = match self.graph.nodes[name].inputs.get(spec.name) {
+            None => match spec.fallback {
+                Fallback::Const(c) => c,
+                _ => [0.0; 4],
+            },
+            Some(Input::Value(lit)) => self.default_of(name, spec.name, lit, width)?,
+            Some(Input::Link(..)) => {
+                return self.err(
+                    name,
+                    Some(spec.name),
+                    "a per-instance parameter's default is a value, not a link",
+                );
+            }
+        };
+        if self.program.instance.len() >= MAX_INSTANCE_PARAMS {
+            return self.err(
+                name,
+                None,
+                format!(
+                    "a material declares at most {MAX_INSTANCE_PARAMS} per-instance parameters"
+                ),
+            );
+        }
+        let row = 1 + self.program.instance.len();
+        self.program.instance.push(InstanceParam {
+            name: name.to_owned(),
+            width,
+            default,
+            row,
+        });
+        self.program.steps.push(Step {
+            node: name.to_owned(),
+            op,
+            args: vec![Arg {
+                kind: ArgKind::Instance(row),
+                width,
+            }],
+            generic: width,
+            width,
+        });
+        let typed = Typed {
+            generic: width,
+            width,
+        };
+        Some((typed, Some(self.program.steps.len() - 1)))
+    }
+
+    /// A per-instance parameter's default from its literal: a single number splats; otherwise
+    /// the width must match (a colour may leave out alpha, which is then 1).
+    fn default_of(&mut self, name: &str, pin: &str, lit: &Literal, width: u8) -> Option<[f32; 4]> {
+        let (c, got) = match lit {
+            Literal::Bool(b) => ([f32::from(u8::from(*b)); 4], 1),
+            Literal::Int(i) => ([*i as f32; 4], 1),
+            Literal::Float(f) => ([*f as f32; 4], 1),
+            Literal::Vec2(v) => ([v[0], v[1], 0.0, 0.0], 2),
+            Literal::Vec3(v) => ([v[0], v[1], v[2], 1.0], 3),
+            Literal::Vec4(v) => (*v, 4),
+            Literal::Text(_) => return self.err(name, Some(pin), "takes numbers, not a texture"),
+        };
+        let fits = got == 1 || got == width || (width == 4 && got == 3);
+        if !fits || c.iter().any(|x| !x.is_finite()) {
+            return self.err(
+                name,
+                Some(pin),
+                format!("takes {width} finite numbers, not {got}"),
+            );
+        }
+        let mut c = c;
+        c.iter_mut().skip(usize::from(width)).for_each(|x| *x = 0.0);
+        Some(c)
     }
 
     /// The generic and result widths, after checking every argument fits its pin.
@@ -469,8 +693,9 @@ impl<'g> Compiler<'g> {
     }
 }
 
-/// The material rule for node names (they appear in generated code's comments).
-fn is_node_name(name: &str) -> bool {
+/// The material rule for node names (they appear in generated code's comments): letters, digits,
+/// `_` and `-`.
+pub fn is_node_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
@@ -503,7 +728,7 @@ fn fallback(ty: PinTy, fallback: Fallback) -> Option<Arg> {
         (Fallback::Required, _) => return None,
         (Fallback::Const(_), Some(w)) => w,
         (Fallback::Const(_), None) => 1,
-        (Fallback::Uv0, _) => 2,
+        (Fallback::Uv0 | Fallback::ScreenUv, _) => 2,
         (Fallback::World | Fallback::Normal, _) => 3,
         (Fallback::Time, _) => 1,
     };
@@ -512,4 +737,19 @@ fn fallback(ty: PinTy, fallback: Fallback) -> Option<Arg> {
         other => ArgKind::Input(other),
     };
     Some(Arg { kind, width })
+}
+
+/// Per step of `steps`, whether `roots` reach it through the steps' arguments.
+fn reach(steps: &[Step], roots: impl IntoIterator<Item = Arg>) -> Vec<bool> {
+    let mut seen = vec![false; steps.len()];
+    let mut todo: Vec<Arg> = roots.into_iter().collect();
+    while let Some(arg) = todo.pop() {
+        if let ArgKind::Step { step, .. } = arg.kind
+            && seen.get(step) == Some(&false)
+        {
+            seen[step] = true;
+            todo.extend(steps[step].args.iter().copied());
+        }
+    }
+    seen
 }

@@ -1,5 +1,6 @@
 ---
 source: crates/concordia-import-godot/tests/godot_map/anim.rs
+assertion_line: 148
 expression: text
 ---
 AnimGraph(
@@ -13,6 +14,7 @@ AnimGraph(
         "lean_anim": Clip(
             clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/idle",
             looping: false,
+            start_position: 0.0,
         ),
         "locomotion": StateMachine(
             max_transitions_per_tick: 2,
@@ -55,10 +57,12 @@ AnimGraph(
         "locomotion-idle": Clip(
             clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/idle",
             looping: false,
+            start_position: 0.0,
         ),
         "locomotion-walk": Clip(
             clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/walk",
             looping: false,
+            start_position: 0.0,
         ),
         "wave": OneShot(
             abort: Some("wave-abort"),
@@ -82,6 +86,7 @@ AnimGraph(
         "wave_anim": Clip(
             clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/walk",
             looping: false,
+            start_position: 0.0,
         ),
     },
     parameters: {

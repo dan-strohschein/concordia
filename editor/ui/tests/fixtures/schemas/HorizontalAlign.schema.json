@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where 3D text sits across its entity's origin.",
+  "oneOf": [
+    {
+      "const": "Left",
+      "description": "Lines start at the origin."
+    },
+    {
+      "const": "Center",
+      "description": "Lines are centred on the origin."
+    },
+    {
+      "const": "Right",
+      "description": "Lines end at the origin."
+    }
+  ],
+  "title": "HorizontalAlign",
+  "x-concordia-type": "HorizontalAlign"
+}

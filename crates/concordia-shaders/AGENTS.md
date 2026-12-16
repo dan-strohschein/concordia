@@ -39,6 +39,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 
 ## References
 - Slang user guide and reflection documentation (shader-slang.org); Metal Shading Language Specification 3.x (object and mesh functions); Apple WWDC22 "Transform your geometry with Metal mesh shaders"; the Khronos `VK_EXT_mesh_shader` specification (per-primitive interface matching).
+- M21 21.44 (ADR-0459): `height_fog.slang` from Epic's public docs (Sky Light, Exponential Height Fog, Volumetric Fog, Directional Light cascaded shadow maps: Source Angle, Soft Source Radius, Cascade Distribution Exponent, Dynamic Shadow Distance, Cascade Transition Fraction) (Exponential Height Fog) and Godot's class reference (`Environment` depth fog and `fog_sky_affect`).
 
 ## Status
 M1 phase 1.3; mesh and amplification stages M4 4.1v(c) (SPIR-V) and 4.3b (MSL).

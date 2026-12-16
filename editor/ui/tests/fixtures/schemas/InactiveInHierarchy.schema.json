@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Derived: the entity or an ancestor is `Inactive`; processors skip it. Never author it.",
+  "properties": {},
+  "title": "InactiveInHierarchy",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "InactiveInHierarchy"
+}

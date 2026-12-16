@@ -268,6 +268,9 @@ fn the_environment_texture_becomes_the_sky() {
                 map: map.clone(),
                 intensity: 2.0,
                 skybox: true,
+                material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

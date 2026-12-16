@@ -89,6 +89,8 @@ pub(crate) trait Technique: Send {
     fn holds_mesh(&self, reference: &AssetRef) -> bool;
     /// Takes a mesh.
     fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError>;
+    /// Drops what it holds of mesh `reference` (released).
+    fn forget_mesh(&mut self, reference: &AssetRef);
     /// Takes a material.
     fn add_material(&mut self, reference: &AssetRef, material: &Material);
     /// This frame's passes and parameter block (`None`: nothing this frame).
@@ -236,6 +238,8 @@ mod tests {
         fn holds_mesh(&self, _: &AssetRef) -> bool {
             true
         }
+        fn forget_mesh(&mut self, _: &AssetRef) {}
+
         fn add_mesh(&mut self, _: &AssetRef, _: &MeshData) -> Result<(), RenderError> {
             Ok(())
         }

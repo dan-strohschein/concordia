@@ -81,6 +81,7 @@ impl Module for GroveModule {
                     .before("physics.step")
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

@@ -272,6 +272,45 @@ fn spawn_point_box_and_sphere_place_positions() {
 }
 
 #[test]
+fn spawn_ring_places_positions_in_the_annulus_around_its_axis() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([1.0, 2.0, 3.0])),
+        ("axis", Value::Float3([0.0, 4.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("inner_radius", Value::F32(1.0)),
+        ("height", Value::F32(0.5)),
+    ];
+    run("spawn_ring", &mut p, &a, &c);
+    let got = f3(&p, "position");
+    let reach = (1.0 + (4.0 - 1.0) * u(0)).sqrt();
+    let along = (u(2) - 0.5) * 0.5;
+    let (dx, dy, dz) = (got[0] - 1.0, got[1] - 2.0, got[2] - 3.0);
+    assert!(close(dy, along), "height {dy} != {along}");
+    assert!(close((dx * dx + dz * dz).sqrt(), reach), "radius");
+    assert!((1.0..=2.0).contains(&reach));
+
+    // A zero axis is +Z; an inner radius past the radius is the radius (a circle).
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([0.0; 3])),
+        ("axis", Value::Float3([0.0; 3])),
+        ("radius", Value::F32(1.5)),
+        ("inner_radius", Value::F32(9.0)),
+        ("height", Value::F32(0.0)),
+    ];
+    run("spawn_ring", &mut p, &a, &c);
+    let got = f3(&p, "position");
+    assert!(close(got[2], 0.0), "on the plane normal to +Z: {got:?}");
+    assert!(
+        close((got[0] * got[0] + got[1] * got[1]).sqrt(), 1.5),
+        "{got:?}"
+    );
+}
+
+#[test]
 fn spawn_cone_places_positions_inside_the_cone() {
     let c = ctx(0.0);
     let u = |s| c.random(s);
@@ -394,6 +433,235 @@ fn inherit_velocity_adds_the_emitters_velocity() {
         matches!(e, ReferenceError::NoInterface { ref name } if name == "transform"),
         "{e}"
     );
+}
+
+/// M21 21.22: `radial_velocity` moves the position along the line from the pivot, never the
+/// velocity; inwards it stops at the pivot, and `follow` places the pivot by the transform.
+#[test]
+fn radial_velocity_moves_particles_along_the_line_from_the_pivot() {
+    let speed = |s: f32, k: f32, follow: u32| {
+        [
+            ("pivot", Value::Float3([1.0, 0.0, 0.0])),
+            ("speed", Value::F32(s)),
+            ("scale", Value::F32(k)),
+            ("follow", Value::U32(follow)),
+        ]
+    };
+    let start = || {
+        particle(&[
+            ("position", Value::Float3([1.0, 3.0, 4.0])),
+            ("velocity", Value::Float3([7.0, 7.0, 7.0])),
+        ])
+    };
+    // 5 m from the pivot along (0, 0.6, 0.8); 2 m/s × 0.5 for 2 s is 2 m further.
+    let mut p = start();
+    run("radial_velocity", &mut p, &speed(2.0, 0.5, 0), &ctx(2.0));
+    assert_close3(f3(&p, "position"), [1.0, 4.2, 5.6], "outwards");
+    assert_eq!(f3(&p, "velocity"), [7.0, 7.0, 7.0], "velocity untouched");
+    // Inwards faster than the distance left: stops on the pivot, and stays there.
+    let mut p = start();
+    run("radial_velocity", &mut p, &speed(-10.0, 1.0, 0), &ctx(1.0));
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 0.0], "inwards");
+    run("radial_velocity", &mut p, &speed(-10.0, 1.0, 0), &ctx(1.0));
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 0.0], "on the pivot");
+    // Following the emitter moved by (0, 3, 4): the pivot is (1, 3, 4), so a particle at
+    // (1, 3, 6) moves along +Z.
+    let mut set = MirrorSet::default();
+    set.insert(
+        "transform",
+        Box::new(TransformMirror {
+            world: Mat4::from_translation(Vec3::new(0.0, 3.0, 4.0)),
+            previous: Mat4::IDENTITY,
+            dt: 0.5,
+            entities: Vec::new(),
+        }),
+    );
+    let mut c = ctx(1.0);
+    c.interfaces = Some(&set);
+    let mut p = particle(&[("position", Value::Float3([1.0, 3.0, 6.0]))]);
+    run("radial_velocity", &mut p, &speed(1.5, 1.0, 1), &c);
+    assert_close3(f3(&p, "position"), [1.0, 3.0, 7.5], "followed pivot");
+}
+
+/// M21 21.22: `limit_speed` scales a faster velocity down to the limit and keeps slower ones.
+#[test]
+fn limit_speed_caps_the_speed_keeping_the_direction() {
+    let mut fast = particle(&[("velocity", Value::Float3([0.0, 6.0, 8.0]))]);
+    run(
+        "limit_speed",
+        &mut fast,
+        &[("limit", Value::F32(5.0))],
+        &ctx(0.1),
+    );
+    assert_close3(f3(&fast, "velocity"), [0.0, 3.0, 4.0], "capped");
+    let mut slow = particle(&[("velocity", Value::Float3([0.0, 3.0, 0.0]))]);
+    run(
+        "limit_speed",
+        &mut slow,
+        &[("limit", Value::F32(5.0))],
+        &ctx(0.1),
+    );
+    assert_eq!(f3(&slow, "velocity"), [0.0, 3.0, 0.0], "kept");
+    let mut stopped = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    run(
+        "limit_speed",
+        &mut stopped,
+        &[("limit", Value::F32(0.0))],
+        &ctx(0.1),
+    );
+    assert_eq!(f3(&stopped, "velocity"), [0.0; 3], "a zero limit stops it");
+}
+
+fn f4(p: &Particle, name: &str) -> [f32; 4] {
+    match p[name] {
+        Value::Float4(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn f2(p: &Particle, name: &str) -> [f32; 2] {
+    match p[name] {
+        Value::Float2(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+/// M21 21.22: `init_color` draws one blend between its two colours and keeps it as the base;
+/// `scale_color` multiplies the base, whatever the colour was.
+#[test]
+fn init_color_draws_a_base_that_scale_color_multiplies() {
+    let c = ctx(0.1);
+    let t = c.random(0);
+    let mut p = particle(&[]);
+    let a = [
+        ("low", Value::Float4([0.0, 1.0, 0.0, 1.0])),
+        ("high", Value::Float4([1.0, 1.0, 0.0, 0.5])),
+    ];
+    run("init_color", &mut p, &a, &c);
+    let want = [t, 1.0, 0.0, 1.0 - 0.5 * t];
+    assert_eq!(
+        f4(&p, "color"),
+        f4(&p, "base_color"),
+        "the colour is its base"
+    );
+    assert!(f4(&p, "color").iter().zip(want).all(|(g, w)| close(*g, w)));
+
+    let mut q = particle(&[
+        ("base_color", Value::Float4([0.5, 1.0, 2.0, 1.0])),
+        ("color", Value::Float4([9.0; 4])),
+    ]);
+    run(
+        "scale_color",
+        &mut q,
+        &[("factor", Value::Float4([2.0, 0.5, 1.0, 0.25]))],
+        &c,
+    );
+    assert_eq!(f4(&q, "color"), [1.0, 0.5, 2.0, 0.25]);
+}
+
+/// M21 21.22: `init_size` draws one size for both axes (or one per axis) between its bounds
+/// and keeps it as the base; `scale_size` multiplies the base.
+#[test]
+fn init_size_draws_a_base_that_scale_size_multiplies() {
+    let c = ctx(0.1);
+    let (u, v) = (c.random(0), c.random(1));
+    let bounds = [
+        ("smallest", Value::Float2([1.0, 2.0])),
+        ("largest", Value::Float2([3.0, 6.0])),
+    ];
+    let mut one = particle(&[]);
+    let mut a = bounds.to_vec();
+    a.push(("per_axis", Value::U32(0)));
+    run("init_size", &mut one, &a, &c);
+    let got = f2(&one, "size");
+    assert!(
+        close(got[0], 1.0 + 2.0 * u) && close(got[1], 2.0 + 4.0 * u),
+        "{got:?}"
+    );
+    assert_eq!(got, f2(&one, "base_size"));
+
+    let mut apart = particle(&[]);
+    let mut a = bounds.to_vec();
+    a.push(("per_axis", Value::U32(1)));
+    run("init_size", &mut apart, &a, &c);
+    let got = f2(&apart, "size");
+    assert!(
+        close(got[0], 1.0 + 2.0 * u) && close(got[1], 2.0 + 4.0 * v),
+        "{got:?}"
+    );
+
+    let mut q = particle(&[
+        ("base_size", Value::Float2([2.0, 4.0])),
+        ("size", Value::Float2([0.0; 2])),
+    ]);
+    run(
+        "scale_size",
+        &mut q,
+        &[("factor", Value::Float2([0.5, 3.0]))],
+        &c,
+    );
+    assert_eq!(f2(&q, "size"), [1.0, 12.0]);
+}
+
+/// M21 21.22: `init_velocity_box` adds a per-axis draw between its corners to the velocity.
+#[test]
+fn init_velocity_box_adds_a_per_axis_draw() {
+    let c = ctx(0.0);
+    let u = [c.random(0), c.random(1), c.random(2)];
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    let a = [
+        ("low", Value::Float3([-1.0, 2.0, 0.0])),
+        ("high", Value::Float3([1.0, 2.0, 4.0])),
+    ];
+    run("init_velocity_box", &mut p, &a, &c);
+    let want = [2.0 * u[0], 2.0, 4.0 * u[2]];
+    assert_close3(f3(&p, "velocity"), want, "init_velocity_box");
+}
+
+/// M21 21.22: `init_velocity_from_point` adds speed along the line from its origin, or in a
+/// random unit direction for a particle at the origin.
+#[test]
+fn init_velocity_from_point_pushes_away_from_its_origin() {
+    let c = ctx(0.0);
+    let speed = 2.0 + 2.0 * c.random(2);
+    let a = [
+        ("origin", Value::Float3([0.0, 1.0, 0.0])),
+        ("slowest", Value::F32(2.0)),
+        ("fastest", Value::F32(4.0)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([3.0, 5.0, 0.0])),
+        ("velocity", Value::Float3([0.0, 0.0, 1.0])),
+    ]);
+    run("init_velocity_from_point", &mut p, &a, &c);
+    assert_close3(
+        f3(&p, "velocity"),
+        [0.6 * speed, 0.8 * speed, 1.0],
+        "away from the origin",
+    );
+    let mut at = particle(&[
+        ("position", Value::Float3([0.0, 1.0, 0.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    run("init_velocity_from_point", &mut at, &a, &c);
+    let v = f3(&at, "velocity");
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    assert!(close(len, speed), "a random direction at full speed: {v:?}");
+    let z = 2.0 * c.random(0) - 1.0;
+    assert!(close(v[2], z * speed), "z follows the first draw: {v:?}");
+}
+
+/// M21 21.22: `init_frame` picks a cell uniformly and stays inside the flipbook.
+#[test]
+fn init_frame_picks_a_cell_inside_the_flipbook() {
+    let c = ctx(0.0);
+    let mut p = particle(&[]);
+    run("init_frame", &mut p, &[("frames", Value::U32(12))], &c);
+    let want = ((c.random(0) * 12.0).floor() as u32).min(11);
+    assert_eq!(u1(&p, "frame"), want);
+    let mut one = particle(&[]);
+    run("init_frame", &mut one, &[("frames", Value::U32(1))], &c);
+    assert_eq!(u1(&one, "frame"), 0);
 }
 
 /// A camera 5 m above a floor at y = 0, looking straight down (orthographic, 10 × 10 m), and the
@@ -786,6 +1054,7 @@ fn collide_plane_pushes_out_and_reflects() {
     ];
     let mut p = particle(&[
         ("position", Value::Float3([1.0, -0.2, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([4.0, -2.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -798,6 +1067,7 @@ fn collide_plane_pushes_out_and_reflects() {
     // Above the plane, or below but already leaving it, the velocity is kept.
     let mut p = particle(&[
         ("position", Value::Float3([0.0, 1.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([0.0, -1.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -807,6 +1077,7 @@ fn collide_plane_pushes_out_and_reflects() {
     );
     let mut p = particle(&[
         ("position", Value::Float3([0.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([0.0, 1.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -822,6 +1093,7 @@ fn collide_plane_pushes_out_and_reflects() {
     ];
     let mut p = particle(&[
         ("position", Value::Float3([-0.5, 3.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([-1.0, 0.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &tilted, &ctx(0.0));
@@ -848,4 +1120,202 @@ fn flipbook_frame_plays_over_life_or_at_a_rate() {
     let looping = [("frames", Value::U32(4)), ("rate", Value::F32(10.0))];
     assert_eq!(frame(0.25, &looping), 2);
     assert_eq!(frame(0.55, &looping), 1, "frame 5 wraps to 1");
+}
+
+/// M21 21.47: `spawn_sphere` on part of the sphere draws its height from the top down and its
+/// angle over its share of a turn; `surface` puts it on the sphere.
+#[test]
+fn spawn_sphere_covers_part_of_the_sphere_and_its_surface() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([0.0, 1.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("surface", Value::U32(1)),
+        ("coverage", Value::Float2([0.5, 0.25])),
+    ];
+    run("spawn_sphere", &mut p, &a, &c);
+    let h = 1.0 - 0.5 * u(0);
+    let angle = 0.5 * u(1) * TAU;
+    let ring = (1.0 - h * h).sqrt();
+    let want = [
+        2.0 * angle.cos() * ring,
+        1.0 + 2.0 * h,
+        2.0 * angle.sin() * ring,
+    ];
+    assert_close3(f3(&p, "position"), want, "partial surface");
+    let got = f3(&p, "position");
+    let r = (got[0].powi(2) + (got[1] - 1.0).powi(2) + got[2].powi(2)).sqrt();
+    assert!(close(r, 2.0), "on the surface: {r}");
+    assert!(got[1] - 1.0 >= 1.0 - 1e-4, "the top quarter: {got:?}");
+
+    // The whole sphere's surface: the volume's direction at the full radius.
+    let mut p = particle(&[]);
+    let a = [("radius", Value::F32(2.0)), ("surface", Value::U32(1))];
+    run("spawn_sphere", &mut p, &a, &c);
+    let (z, phi) = (2.0 * u(0) - 1.0, TAU * u(1));
+    let ring = (1.0f32 - z * z).sqrt();
+    let want = [2.0 * ring * phi.cos(), 2.0 * ring * phi.sin(), 2.0 * z];
+    assert_close3(f3(&p, "position"), want, "whole surface");
+}
+
+/// M21 21.47: `collide_plane` with a size reach keeps the particle's edge above the plane.
+#[test]
+fn collide_plane_bounces_the_particles_edge_by_its_size_reach() {
+    let a = [
+        ("restitution", Value::F32(0.5)),
+        ("friction", Value::F32(0.0)),
+        ("size_reach", Value::F32(0.5)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 0.1, 0.0])),
+        ("velocity", Value::Float3([1.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.4, 0.2])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    // Its reach is 0.5 × 0.4 = 0.2: the centre goes to 0.2 above the plane.
+    assert_close3(f3(&p, "position"), [0.0, 0.2, 0.0], "pushed by its reach");
+    assert_close3(f3(&p, "velocity"), [1.0, 0.5, 0.0], "reflected");
+    // Above its reach, it is untouched.
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 0.3, 0.0])),
+        ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.4, 0.2])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    assert_eq!(f3(&p, "velocity"), [0.0, -1.0, 0.0]);
+}
+
+/// M21 21.53: each collider's `kill` response kills a touching particle where it stands and
+/// leaves one clear of the surface alive (Niagara's Kill Particles; Godot's hide on contact).
+#[test]
+fn colliders_kill_particles_on_contact_when_asked() {
+    let frame = FrameData {
+        depth: Some(floor_depth(64)),
+        sdf: Some(floor_clipmap()),
+        ..FrameData::default()
+    };
+    let set = interface_mirrors(&["scene_depth", "scene_sdf"], &frame);
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let kill = [("kill", Value::U32(1)), ("radius", Value::F32(0.1))];
+    for module in ["collide_plane", "collide_depth", "collide_sdf"] {
+        let args: Vec<_> = kill
+            .iter()
+            .filter(|(n, _)| *n != "radius" || module == "collide_sdf")
+            .cloned()
+            .collect();
+        let touching = [1.0, -0.05, 0.1];
+        let mut p = particle(&[
+            ("position", Value::Float3(touching)),
+            ("velocity", Value::Float3([1.0, -2.0, 0.0])),
+            ("size", Value::Float2([0.0; 2])),
+        ]);
+        run(module, &mut p, &args, &c);
+        assert_eq!(u1(&p, "alive"), 0, "{module}: killed on contact");
+        assert_eq!(f3(&p, "position"), touching, "{module}: not pushed out");
+        assert_eq!(
+            f3(&p, "velocity"),
+            [1.0, -2.0, 0.0],
+            "{module}: not bounced"
+        );
+        let mut p = particle(&[
+            ("position", Value::Float3([1.0, 1.0, 0.1])),
+            ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+            ("size", Value::Float2([0.0; 2])),
+        ]);
+        run(module, &mut p, &args, &c);
+        assert_eq!(u1(&p, "alive"), 1, "{module}: clear of the surface, alive");
+    }
+}
+
+fn moved_by(world: Mat4) -> MirrorSet {
+    let mut set = MirrorSet::default();
+    set.insert(
+        "transform",
+        Box::new(TransformMirror {
+            world,
+            previous: world,
+            dt: 0.5,
+            entities: Vec::new(),
+        }),
+    );
+    set
+}
+
+/// M21 21.47: `keep_velocity` keeps the spawn velocity (placed in the world when asked) and
+/// `scale_velocity` sets the velocity to it times a factor, not compounding (Niagara's Scale
+/// Velocity).
+#[test]
+fn keep_and_scale_velocity_rescale_the_spawn_velocity() {
+    let set = moved_by(Mat4::from_scale(Vec3::splat(2.0)));
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 2.0, 3.0]))]);
+    run("keep_velocity", &mut p, &[], &c);
+    assert_eq!(f3(&p, "base_velocity"), [1.0, 2.0, 3.0]);
+    run("keep_velocity", &mut p, &[("world", Value::U32(1))], &c);
+    assert_eq!(f3(&p, "base_velocity"), [2.0, 4.0, 6.0]);
+
+    let mut p = particle(&[
+        ("velocity", Value::Float3([9.0, 9.0, 9.0])),
+        ("base_velocity", Value::Float3([1.0, 2.0, 3.0])),
+    ]);
+    let a = [("factor", Value::Float3([1.0, 0.5, 2.0]))];
+    run("scale_velocity", &mut p, &a, &ctx(0.1));
+    assert_eq!(f3(&p, "velocity"), [1.0, 1.0, 6.0]);
+    run("scale_velocity", &mut p, &a, &ctx(0.1));
+    assert_eq!(f3(&p, "velocity"), [1.0, 1.0, 6.0], "it does not compound");
+}
+
+/// M21 21.47: `orbit` places a particle on its circle at (phase + rate × age) turns, stopped,
+/// and with `follow` moves the circle with the emitter (Niagara's Rotate Around Point).
+#[test]
+fn orbit_places_particles_on_a_turning_circle() {
+    let set = moved_by(Mat4::from_translation(Vec3::new(0.0, 5.0, 0.0)));
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let a = [
+        ("center", Value::Float3([1.0, 0.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("rate", Value::F32(1.0)),
+        ("phase", Value::F32(0.0)),
+        ("x_axis", Value::Float3([2.0, 0.0, 0.0])),
+        ("y_axis", Value::Float3([0.0, 0.0, 1.0])),
+    ];
+    let mut p = particle(&[
+        ("age", Value::F32(0.25)),
+        ("velocity", Value::Float3([1.0, 1.0, 1.0])),
+    ]);
+    run("orbit", &mut p, &a, &c);
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 2.0], "a quarter turn");
+    assert_eq!(f3(&p, "velocity"), [0.0; 3]);
+    let mut follow = a.to_vec();
+    follow.push(("follow", Value::U32(1)));
+    follow.push(("phase", Value::F32(0.5)));
+    let mut p = particle(&[("age", Value::F32(0.0))]);
+    run("orbit", &mut p, &follow, &c);
+    assert_close3(f3(&p, "position"), [-1.0, 5.0, 0.0], "half a turn, moved");
+}
+
+/// M21 21.47: `dynamic_parameter` writes its value; with life channels x is the rotation and
+/// y the share of life gone (the material's instance custom data).
+#[test]
+fn dynamic_parameter_writes_the_materials_custom_data() {
+    let mut p = particle(&[
+        ("age", Value::F32(0.5)),
+        ("lifetime", Value::F32(2.0)),
+        ("rotation", Value::F32(0.7)),
+    ]);
+    let value = ("value", Value::Float4([1.0, 2.0, 3.0, 4.0]));
+    run("dynamic_parameter", &mut p, &[value], &ctx(0.0));
+    assert_eq!(f4(&p, "dynamic_param"), [1.0, 2.0, 3.0, 4.0]);
+    run(
+        "dynamic_parameter",
+        &mut p,
+        &[value, ("life_channels", Value::U32(1))],
+        &ctx(0.0),
+    );
+    assert_eq!(f4(&p, "dynamic_param"), [0.7, 0.25, 3.0, 4.0]);
 }

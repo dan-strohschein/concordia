@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).",
+  "properties": {
+    "color": {
+      "description": "Linear RGBA.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "offset": {
+      "description": "Its offset from the text in logical pixels (+x right, +y down).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "outline": {
+      "default": 0.0,
+      "description": "The shadow's own outline width in logical pixels (0: the glyphs' shape).",
+      "maximum": 64.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "offset",
+    "color"
+  ],
+  "title": "TextShadow",
+  "type": "object",
+  "x-concordia-type": "TextShadow"
+}

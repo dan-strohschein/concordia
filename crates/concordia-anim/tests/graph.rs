@@ -67,6 +67,7 @@ fn hold(name: &str, duration: f32, x: f32, arm: Option<f32>) -> ClipData {
         frame_rate: None,
         events: Vec::new(),
         channels,
+        properties: Vec::new(),
     }
 }
 
@@ -83,6 +84,7 @@ fn ramp(name: &str, duration: f32, offset: f32) -> ClipData {
             &[0.0, duration],
             &[offset, 0.0, 0.0, offset + duration, 0.0, 0.0],
         )],
+        properties: Vec::new(),
     }
 }
 
@@ -125,6 +127,7 @@ fn clip_node(clip: &str, looping: bool) -> AnimNode {
     AnimNode::Clip {
         clip: clip_ref(clip),
         looping,
+        start_position: 0.0,
     }
 }
 
@@ -137,6 +140,7 @@ fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &
             .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: root.to_owned(),
+        layout: Default::default(),
     }
 }
 
@@ -1482,4 +1486,77 @@ fn a_filtered_blend2_leaves_bones_outside_the_filter_at_its_first_input() {
         close(arm, Vec3::new(2.5, 0.5, 0.0), EPS),
         "the arm is half way: {arm}"
     );
+}
+
+/// A traced evaluation (the editor's preview) plays exactly like a plain one, and its weights are
+/// each node's share of the pose: 1 at the root, split across a cross-fade and a blend.
+#[test]
+fn traced_evaluation_reports_weights_and_changes_nothing() {
+    let seed = concordia_anim::GraphSeed::new([0; 32], FILE.parse().unwrap());
+    let mut plain = Run::new(&fading_graph());
+    let mut traced = Run::new(&fading_graph());
+    let names = traced.graph.node_names().to_vec();
+    assert_eq!(names, ["moves", "one", "three"]);
+    let mut shares = Vec::new();
+    for tick in 0..8 {
+        let go = tick >= 2;
+        plain.flag("go", go);
+        traced.flag("go", go);
+        let events = plain
+            .graph
+            .evaluate(
+                DT,
+                &seed,
+                &mut plain.player,
+                &mut plain.state,
+                &plain.skeleton,
+                &mut plain.pose,
+            )
+            .unwrap();
+        let (traced_events, weights) = traced.graph.evaluate_traced(
+            DT,
+            &seed,
+            &mut traced.player,
+            &mut traced.state,
+            &traced.skeleton,
+            &mut traced.pose,
+        );
+        assert_eq!(events, traced_events, "tick {tick}");
+        assert_eq!(plain.pose, traced.pose, "tick {tick}");
+        assert_eq!(plain.state, traced.state, "tick {tick}");
+        assert_eq!(plain.player, traced.player, "tick {tick}");
+        assert_eq!(weights.len(), names.len());
+        assert!(near(weights[0], 1.0, EPS), "the root is the whole pose");
+        assert!(
+            near(weights[1] + weights[2], 1.0, EPS),
+            "tick {tick}: {weights:?}"
+        );
+        shares.push(weights[2]);
+    }
+    // Idle until `go`, then a 0.5 s cross-fade in 1/8 s ticks, then all "three".
+    for (tick, want) in [0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0]
+        .iter()
+        .enumerate()
+    {
+        assert!(near(shares[tick], *want, EPS), "tick {tick}: {shares:?}");
+    }
+
+    let mut blend = Run::new(&blend2("one", "three"));
+    blend.float("amount", 0.25);
+    let (_, weights) = blend.graph.evaluate_traced(
+        DT,
+        &seed,
+        &mut blend.player,
+        &mut blend.state,
+        &blend.skeleton,
+        &mut blend.pose,
+    );
+    assert_eq!(blend.graph.node_names(), ["a", "b", "root"]);
+    for (got, want) in weights.iter().zip([0.75, 0.25, 1.0]) {
+        assert!(near(*got, want, EPS), "{weights:?}");
+    }
+}
+
+fn near(a: f32, b: f32, eps: f32) -> bool {
+    (a - b).abs() <= eps
 }

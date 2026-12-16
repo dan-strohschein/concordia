@@ -46,6 +46,7 @@ impl Module for Alpha {
                     .with::<A>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 
@@ -68,6 +69,7 @@ impl Module for Beta {
             signals: Vec::new(),
             traits: Vec::new(),
             processors: vec![processor("beta.say", Phase::PrePhysics).with::<B>().build()],
+            ..Default::default()
         }
     }
 

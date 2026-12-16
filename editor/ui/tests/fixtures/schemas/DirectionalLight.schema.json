@@ -1,7 +1,56 @@
 {
   "$defs": {
+    "CascadeDistribution": {
+      "description": "Where a directional light's cascades split (M21 21.44).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Each cascade this many times deeper than the one before (Unreal's Cascade Distribution\nExponent; 1: uniform), > 0.",
+          "properties": {
+            "Exponent": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Exponent"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The first splits' far ends as fractions of `max_distance`, ascending in (0, 1) (Godot's\n`directional_shadow_split_1..3`; the last cascade ends at `max_distance`).",
+          "properties": {
+            "Fractions": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Fractions"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "CascadeDistribution",
+      "x-concordia-type": "CascadeDistribution"
+    },
     "CascadeSettings": {
       "additionalProperties": false,
+      "default": {
+        "cascades": 3,
+        "depth_bias": 0.019999999552965164,
+        "distribution": null,
+        "max_distance": 60.0,
+        "normal_bias": 1.5,
+        "pcf": "X3",
+        "resolution": 2048,
+        "softness": 1.0,
+        "split_lambda": 0.75,
+        "stabilize": true,
+        "transition": 0.0
+      },
       "description": "Shadow settings of a directional light.",
       "properties": {
         "cascades": {
@@ -15,6 +64,17 @@
           "maximum": 1.0,
           "minimum": 0.0,
           "type": "number"
+        },
+        "distribution": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CascadeDistribution"
+            }
+          ],
+          "description": "Where the cascades split (M21 21.44): `None` blends log and uniform by `split_lambda`."
         },
         "max_distance": {
           "description": "Shadows end this far from the camera (view distance).",
@@ -38,6 +98,12 @@
           "minimum": 64.0,
           "type": "integer"
         },
+        "softness": {
+          "description": "Filter width multiplier (Godot's `shadow_blur`), 0..=8: with the light's angular radius\nthe penumbra widens with the distance to the blocker (Unreal's Source Angle).",
+          "maximum": 8.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "split_lambda": {
           "description": "Blend between logarithmic (1) and uniform (0) splits.",
           "maximum": 1.0,
@@ -47,6 +113,12 @@
         "stabilize": {
           "description": "Snap cascades to the texel grid so shadows do not shimmer while the camera moves.",
           "type": "boolean"
+        },
+        "transition": {
+          "description": "The fraction of each cascade, at its far end, over which it blends into the next (Unreal's\nCascade Transition Fraction; Godot's `directional_shadow_blend_splits`), 0..=0.5.",
+          "maximum": 0.5,
+          "minimum": 0.0,
+          "type": "number"
         }
       },
       "title": "CascadeSettings",
@@ -84,6 +156,7 @@
   "description": "Sun-like light shining along the entity's -Z.",
   "properties": {
     "angular_radius": {
+      "default": 0.0,
       "description": "Angular radius of the sun's disc in radians (0: a hard sun; the real sun ≈ 0.0047; M4 4.7d).",
       "maximum": 0.2,
       "minimum": 0.0,

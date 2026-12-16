@@ -463,6 +463,9 @@ mod tests {
             flipbook: None,
             soft_fade: None,
             cast_shadows,
+            pivot: concordia_sparx::format::CENTRE,
+            sort_order: 0,
+            param_attr: concordia_sparx::format::PARAM_ATTR.into(),
         }
     }
 

@@ -79,6 +79,16 @@ impl PhotonScene {
         Ok(())
     }
 
+    /// Drops mesh `reference`'s field and proxy; the atlas repacks next frame.
+    pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
+        if self.fields.remove(reference).is_some() {
+            self.repack = true;
+        }
+        if let Some((proxies, _)) = &mut self.hardware {
+            proxies.remove_mesh(reference);
+        }
+    }
+
     /// This frame's clipmap work round `eye`: the atlas repacked when fields arrived, the bricks
     /// near instances that moved, came or went marked, and the dirty bricks rebuilt.
     pub(crate) fn prepare(

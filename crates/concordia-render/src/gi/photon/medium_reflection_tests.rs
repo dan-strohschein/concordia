@@ -106,6 +106,9 @@ impl Scene {
                 map,
                 intensity: 1.0,
                 skybox: false,
+                material: None,
+                background: None,
+                ambient: Default::default(),
             };
             boxes.world.insert(id, sky).unwrap();
         }

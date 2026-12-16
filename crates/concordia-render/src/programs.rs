@@ -87,16 +87,65 @@ impl Programs {
     }
 
     /// Whether a caster of `reference` casts a shadow that changes every frame though it is still:
-    /// its shader graph's mask or tint reads the time or the camera (ADR-0386).
+    /// its shader graph's mask, tint or World Position Offset reads the time or the camera
+    /// (ADR-0386, M21 21.13).
     pub(crate) fn redrawn_every_frame(&self, reference: &AssetRef) -> bool {
         let Some(f) = self.fitted.get(reference) else {
             return false;
         };
-        crate::shadow_layer::CasterKind::of(f.material.alpha_mode)
-            .mask_pass(true)
+        crate::shadow_layer::CasterKind::of_material(&f.material)
+            .and_then(|k| k.mask_pass(true))
             .zip(f.shape.as_ref())
             .and_then(|(pass, shape)| shape.pass(pass.drives()))
             .is_some_and(|s| s.per_frame())
+    }
+
+    /// `reference`'s fitted program (M21 21.17: fog volumes read their slab's undriven values).
+    pub(crate) fn program(&self, reference: &AssetRef) -> Option<&MaterialProgram> {
+        self.fitted.get(reference).map(|f| &f.program)
+    }
+
+    /// `reference`'s compiled shader graph, if it has one.
+    pub(crate) fn shader(
+        &self,
+        reference: &AssetRef,
+    ) -> Option<&concordia_material_graph::ShaderProgram> {
+        self.fitted.get(reference)?.program.shader()
+    }
+
+    /// `reference`'s shader graph when it reads per-instance data (M21 21.10; `None` otherwise).
+    pub(crate) fn per_instance(
+        &self,
+        reference: &AssetRef,
+    ) -> Option<&concordia_material_graph::ShaderProgram> {
+        self.shader(reference).filter(|s| s.reads_instance())
+    }
+
+    /// What `reference` reads of the scene behind it (M21 21.15). Only translucent materials
+    /// read it: validation refuses an opaque or masked reader, and the frame gives one nothing.
+    pub(crate) fn scene_reads(&self, reference: &AssetRef) -> concordia_material_graph::SceneReads {
+        self.fitted
+            .get(reference)
+            .filter(|f| f.material.alpha_mode.is_translucent())
+            .and_then(|f| f.program.shader())
+            .map(concordia_material_graph::ShaderProgram::scene_reads)
+            .unwrap_or_default()
+    }
+
+    /// How far `reference`'s World Position Offset may move a vertex (`None`: none; M21 21.13).
+    pub(crate) fn displacement(&self, reference: &AssetRef) -> Option<f32> {
+        self.fitted.get(reference)?.program.displacement()
+    }
+
+    /// Whether any of `materials` offsets its vertices by something that changes every frame
+    /// (the time or the camera; M21 21.13).
+    pub(crate) fn sways<'a>(&self, mut materials: impl Iterator<Item = &'a AssetRef>) -> bool {
+        materials.any(|r| {
+            self.shape(r)
+                .and_then(ProgramShape::shader)
+                .and_then(crate::shape::ShaderShape::vertex)
+                .is_some_and(|v| v.per_frame())
+        })
     }
 
     /// This frame's downgraded materials.

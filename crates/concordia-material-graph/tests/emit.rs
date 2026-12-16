@@ -24,7 +24,9 @@ pub fn every_op(wide: bool) -> (ShaderGraph, BTreeMap<String, u8>) {
     );
     let mut targets = BTreeMap::new();
     for (i, op) in ops().iter().enumerate() {
-        if op.result == Res::Texture {
+        // The light family runs only in the light stage and sky and fog only in their domains
+        // (M21 21.16 `tests/light.rs`, 21.17 `tests/domains.rs`, and the renderer's GPU tests).
+        if op.result == Res::Texture || ["light", "sky", "fog"].contains(&op.family) {
             continue;
         }
         let mut inputs = BTreeMap::new();
@@ -153,6 +155,19 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 camera: [next() * 9.0, 4.0, 9.0],
                 time: next().abs() * 10.0,
                 random: next().abs(),
+                // As `run_graph.slang`'s `TestData::instance` reads every point's block.
+                instance: std::array::from_fn(|k| [k as f32 * 0.125 + 0.0625, 0.25, 0.5, 0.75]),
+                color: [next().abs(), next().abs(), next().abs(), next().abs()],
+                model: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                model_normal: std::array::from_fn(|_| [next(), next(), next()]),
+                view_matrix: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                inv_view_matrix: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                inv_projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                viewport: [next().abs() * 1000.0, next().abs() * 1000.0],
+                pixel: [next().abs() * 1000.0, next().abs() * 1000.0],
+                light: Default::default(),
+                domain: std::array::from_fn(|_| [next(), next(), next(), next()]),
             }
         })
         .map(|mut p| {
@@ -218,7 +233,17 @@ fn run_gpu(
                 [p.normal[0], p.normal[1], p.normal[2], p.random],
                 [p.view[0], p.view[1], p.view[2], 0.0],
                 [p.camera[0], p.camera[1], p.camera[2], 0.0],
+                p.color,
             ]
+            .into_iter()
+            .chain(p.model)
+            .chain(p.view_matrix)
+            .chain(p.inv_view_matrix)
+            .chain(p.projection)
+            .chain(p.inv_projection)
+            .chain(p.model_normal.map(|c| [c[0], c[1], c[2], 0.0]))
+            .chain([[p.viewport[0], p.viewport[1], p.pixel[0], p.pixel[1]]])
+            .chain(p.domain)
         })
         .collect();
     let (_, slots) = put(&floats(program.slots()), BufferUsage::empty());
@@ -274,6 +299,19 @@ fn run_gpu(
         .collect()
 }
 
+/// The scene behind every point, as `run_graph.slang`'s `TestData` reads it (M21 21.15).
+struct TestScene;
+
+impl concordia_material_graph::SceneSource for TestScene {
+    fn color(&self, uv: [f32; 2]) -> [f32; 3] {
+        [uv[0] * 0.5, uv[1] * 0.25, 0.75]
+    }
+
+    fn depth(&self, uv: [f32; 2]) -> f32 {
+        0.25 + uv[0] * 0.5
+    }
+}
+
 #[test]
 fn every_op_on_the_gpu_matches_the_cpu() {
     let Some(device) = device() else { return };
@@ -287,7 +325,11 @@ fn every_op_on_the_gpu_matches_the_cpu() {
         let mut bad: BTreeMap<String, usize> = BTreeMap::new();
         let mut example: BTreeMap<String, String> = BTreeMap::new();
         for (p, point) in at.iter().enumerate() {
-            for (k, d) in program.eval(point, &sample).iter().enumerate() {
+            for (k, d) in program
+                .eval_in(point, &sample, &TestScene)
+                .iter()
+                .enumerate()
+            {
                 let got = gpu[p * drives + k];
                 let width = usize::from(program.drives()[k].width);
                 let off = (0..width).any(|i| {

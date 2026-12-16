@@ -12,14 +12,18 @@ pub(crate) fn module_desc(d: w::ModuleDesc) -> Result<p::ModuleDesc, String> {
             .map(|json| serde_json::from_str(json).map_err(|e| format!("type description: {e}")))
             .collect()
     };
+    let traits = d.traits.into_iter().map(trait_desc).collect();
+    let (traits, subsystems) =
+        p::subsystem::split_subsystem_traits(traits).map_err(|e| e.to_string())?;
     Ok(p::ModuleDesc {
         name: d.name,
         version: d.version,
         types: types(d.types)?,
         components: types(d.components)?,
         signals: types(d.signals)?,
-        traits: d.traits.into_iter().map(trait_desc).collect(),
+        traits,
         processors: d.processors.into_iter().map(processor_desc).collect(),
+        subsystems,
     })
 }
 
@@ -90,8 +94,9 @@ pub(crate) fn tick(t: &p::TickContext) -> w::TickContext {
     }
 }
 
-/// A run's output from the guest.
-pub(crate) fn run_output(o: w::RunOutput) -> Result<p::RunOutput, String> {
+/// A run's output from the guest, with the asset commands its `assets` calls made (after its
+/// own commands; they apply in a queue of their own).
+pub(crate) fn run_output(o: w::RunOutput, assets: Vec<p::Command>) -> Result<p::RunOutput, String> {
     Ok(p::RunOutput {
         writes: o
             .writes
@@ -105,6 +110,7 @@ pub(crate) fn run_output(o: w::RunOutput) -> Result<p::RunOutput, String> {
             .commands
             .into_iter()
             .map(command)
+            .chain(assets.into_iter().map(Ok))
             .collect::<Result<_, _>>()?,
     })
 }
@@ -116,7 +122,7 @@ fn value(v: w::Value) -> p::Value {
     }
 }
 
-fn target(t: w::Target) -> Result<p::Target, String> {
+pub(crate) fn target(t: w::Target) -> Result<p::Target, String> {
     match t {
         w::Target::Entity(id) => {
             let uuid = uuid::Uuid::from_u128((u128::from(id.hi) << 64) | u128::from(id.lo));

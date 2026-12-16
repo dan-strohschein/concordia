@@ -1,0 +1,1713 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-assets/transient
+@lang rust
+@version 0.0.0
+@purpose Transient assets (M21 21.8, ADR-0440): meshes, material instances and textures a play world makes at run time
+@depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-reflect, concordia-script-protocol, concordia-script-protocol/asset, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const MAX_DRAW_SIZE
+@purpose The largest render target side a material is drawn over (on the GPU, or on the CPU without one; the CPU takes...
+@type u32
+@value concordia_script_protocol::asset::MAX_RENDER_TARGET_SIZE
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 27
+
+---
+
+@const MAX_QUEUED_DRAWS
+@purpose The most GPU draws waiting for the renderer; past it the oldest is dropped
+@type usize
+@value 256
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 30
+
+---
+
+@const MATERIAL_FIELDS
+@purpose Material fields an instance may override directly (the render state, not the structure)
+@type [str; 5]
+@value ["alpha_mode", "cull", "depth_test", "depth_write", "unlit"]
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 15
+
+---
+
+@const MAX_TRANSIENT_VERTICES
+@purpose Most vertices (and indices) one transient mesh may hold
+@type usize
+@value 1 << 24
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 12
+
+---
+
+@const PATTERN
+@purpose JSON Schema pattern for transient references
+@type str
+@value "^transient:(mesh|material|texture)/[1-9][0-9]*$"
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 14
+
+---
+
+@const HISTORY
+@purpose Partial updates kept per asset, so a reader a few changes behind re-sends only their parts
+@type usize
+@value 64
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 22
+
+---
+
+@const MAX_TRANSIENT_EFFECT_BYTES
+@purpose The most bytes a transient effect's artifact may hold
+@type usize
+@value 1 << 20
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 612
+
+---
+
+@const MAX_TRANSIENT_TEXTURE_SIZE
+@purpose The widest and tallest transient texture
+@type u32
+@value 16384
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 9
+
+---
+
+@type MaterialDraw
+@kind struct
+@purpose A material draw the renderer runs on the GPU (M21 21.57).
+@fields
+  target: AssetRef — The render target (a transient RGBA8 texture)
+  material: AssetRef — The `Ui`-domain material drawn over it
+  time: f32 — Simulated seconds when it was drawn (the material's `input.time`).
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 34
+
+---
+
+@type GpuDraws
+@kind newtype
+@purpose The play world's GPU draw queue (a resource the render module inserts at play start): draws go here instead of to...
+@fields
+  0: Arc[Mutex[[MaterialDraw]]]
+@methods push, take
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 46
+
+---
+
+@fn GpuDraws.push
+@purpose Queues `draw`, dropping the oldest past [`MAX_QUEUED_DRAWS`]
+@sig (self, draw: MaterialDraw) -> None
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 50
+
+---
+
+@fn GpuDraws.take
+@purpose Takes every queued draw, oldest first
+@sig (self) -> [MaterialDraw]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 63
+
+---
+
+@type Painter
+@kind newtype
+@purpose The play world's material painter (a resource a module with one inserts at play start)
+@fields
+  0: Arc[dyn MaterialPainter]
+@methods fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 115
+
+---
+
+@fn Painter.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 118
+
+---
+
+@type Drawn
+@kind enum
+@purpose What a material draw became
+@variants
+  | Texels(TransientUpdate) — Painted on the CPU: the update replacing the target's texels
+  | Queued — Queued for the renderer ([`GpuDraws`])
+@implements [Debug]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 125
+
+---
+
+@type TransientError
+@kind enum
+@purpose A refused transient asset command; the registry is unchanged
+@variants
+  | Unknown(TransientId) — The id names no live transient asset
+  | NotTransient(str) — The reference does not name a transient asset at all
+  | WrongKind(id: TransientId, expected: TransientKind, found: TransientKind) — The id names an asset of another kind
+  | Mesh(field: str, reason: str) — The mesh data is invalid (`field` names the stream or range)
+  | Texture(field: str, reason: str) — The texture data is invalid
+  | Material(field: str, reason: str) — The material instance is invalid (its parent, a parameter or the resolved material)
+  | Effect(str) — The effect is invalid (M21 21.50).
+  | BadName(TransientId, str) — A script run's name for a new asset can't be used
+  | Exhausted — The session has made too many transient assets
+@methods mesh, texture, effect, material
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/transient/error.rs
+@source_line 7
+
+---
+
+@fn TransientError.mesh
+@purpose A mesh error at `field`
+@sig (field: impl Into[str], reason: impl Into[str]) -> TransientError
+@source_file crates/concordia-assets/src/transient/error.rs
+@source_line 61
+
+---
+
+@fn TransientError.texture
+@purpose A texture error at `field`
+@sig (field: impl Into[str], reason: impl Into[str]) -> TransientError
+@source_file crates/concordia-assets/src/transient/error.rs
+@source_line 69
+
+---
+
+@fn TransientError.effect
+@purpose An effect error
+@sig (reason: impl Into[str]) -> TransientError
+@source_file crates/concordia-assets/src/transient/error.rs
+@source_line 77
+
+---
+
+@fn TransientError.material
+@purpose A material error at `field`
+@sig (field: impl Into[str], reason: impl Into[str]) -> TransientError
+@source_file crates/concordia-assets/src/transient/error.rs
+@source_line 82
+
+---
+
+@type MaterialInstance
+@kind struct
+@purpose A parent material and the parameters it overrides
+@fields
+  parent: AssetRef — The material it derives from: imported, built-in or another transient material
+  parameters: dict[str, Value] — Overrides by name: `<node>.<field>` sets one node's field (e.g. `surface.base_color`, `surface.base_color_texture`,...
+@methods resolve, merged
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 20
+
+---
+
+@fn MaterialInstance.resolve
+@purpose `parent` with every override applied, checked like any material
+@sig (self, parent: Material) -> Material ! TransientError
+@calls [TransientError.material, is_field, slot, concordia-assets.Material.set_parameter, concordia-assets.Material.validate]
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 34
+
+---
+
+@fn MaterialInstance.merged
+@purpose Merges `changes` into the overrides: a `null` value removes one, others set it
+@sig (self, changes: dict[str, Value]) -> MaterialInstance
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 56
+
+---
+
+@type MeshRange
+@kind struct
+@purpose New values for part of a mesh's vertex streams and of its index list
+@fields
+  first_vertex: u32 — The first vertex the streams replace
+  positions: [[f32; 3]] — Positions
+  normals: [[f32; 3]] — Unit normals
+  tangents: [[f32; 4]] — Tangents (xyz) with bitangent sign (w)
+  uv0: [[f32; 2]] — First UV set
+  uv1: [[f32; 2]] — Second UV set (only if the mesh has one)
+  colors: [[f32; 4]] — Vertex colors (only if the mesh has them)
+  first_index: u32 — The first index `indices` replaces
+  indices: [u32] — Triangle-list indices (each below the vertex count)
+@methods of, apply, check, write, vertex_range, index_range
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 36
+
+---
+
+@fn MeshRange.of
+@purpose The part of `mesh` that `changes` covers, as a range update of the streams it has (what a reader re-sends of a mesh...
+@sig (mesh: MeshData, changes: MeshChanges) -> MeshRange
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 92
+
+---
+
+@fn MeshRange.apply
+@purpose Checks the range against `mesh` and writes it; returns what changed
+@sig (self, mesh: MeshData) -> MeshChanges ! TransientError
+@calls [MeshRange.check, MeshRange.write]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 115
+
+---
+
+@fn MeshRange.check
+@purpose Checks the range against `mesh` and returns what it changes
+@sig (self, mesh: MeshData) -> MeshChanges ! TransientError
+@calls [MeshRange.vertex_range, MeshRange.index_range, TransientError.mesh, finite]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 122
+
+---
+
+@fn MeshRange.write
+@purpose Writes the range into `mesh` (already checked); positions recompute the bounds
+@sig (self, mesh: MeshData) -> None
+@calls [splice, concordia-assets.MeshData.compute_aabb]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 143
+
+---
+
+@fn MeshRange.vertex_range
+@purpose The vertices the streams cover; they must agree in length and fit the mesh
+@sig (self, mesh: MeshData) -> Range[u32] ! TransientError
+@calls [TransientError.mesh, span]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 158
+
+---
+
+@fn MeshRange.index_range
+@purpose The indices replaced; they must fit the list and name existing vertices
+@sig (self, mesh: MeshData) -> Range[u32] ! TransientError
+@calls [TransientError.mesh, span]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 194
+
+---
+
+@type MeshChanges
+@kind struct
+@purpose The vertices and indices an update changed (empty ranges: none)
+@fields
+  vertices: Range[u32] — Changed vertices
+  indices: Range[u32] — Changed indices
+@methods union, is_empty
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 59
+
+---
+
+@fn MeshChanges.union
+@purpose Both changes together (the smallest ranges covering both)
+@sig (self, other: MeshChanges) -> MeshChanges
+@calls [hull]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 68
+
+---
+
+@fn MeshChanges.is_empty
+@purpose Whether nothing changed
+@sig (self) -> bool
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 76
+
+---
+
+@type MeshStreams
+@kind struct
+@purpose Mesh streams over the API: missing normals are computed from the triangles, missing tangents by MikkTSpace and...
+@fields
+  positions: [[f32; 3]] — Positions
+  normals: [[f32; 3]] — Unit normals (empty: computed)
+  tangents: [[f32; 4]] — Tangents with bitangent sign (empty: MikkTSpace from the UVs)
+  uv0: [[f32; 2]] — First UV set (empty: zero)
+  uv1: [[f32; 2]] — Second UV set (optional)
+  colors: [[f32; 4]] — Vertex colors (optional)
+  indices: [u32] — Triangle-list indices
+  custom0: [[f32; 4]] — Custom vertex data, four floats a vertex (optional; M21 21.50, Godot's `ARRAY_CUSTOM0`)
+  custom1: [[f32; 4]] — Custom streams 1–3 (optional; M21 21.56, `ARRAY_CUSTOM1`–`3`)
+  custom2: [[f32; 4]] — The third custom stream (optional)
+  custom3: [[f32; 4]] — The fourth custom stream (optional)
+@methods into_mesh
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 32
+
+---
+
+@fn MeshStreams.into_mesh
+@purpose The mesh, with missing normals, tangents and UVs filled in
+@sig (self) -> MeshData
+@calls [concordia-assets.vertex_normals, filled, mikktspace_or_perpendicular]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 68
+
+---
+
+@type TextureBytes
+@kind struct
+@purpose A single-mip texture over the API: tightly packed rows from the top, base64
+@fields
+  width: u32 — Width
+  height: u32 — Height
+  format: TextureFormat — Texel format
+  data_base64: str — The texels, standard base64
+@methods into_texture
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 114
+
+---
+
+@fn TextureBytes.into_texture
+@purpose The texture (its bytes decoded)
+@sig (self) -> TextureData ! TransientError
+@calls [decode]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 127
+
+---
+
+@type RegionBytes
+@kind struct
+@purpose A rectangle of new texels over the API (base64)
+@fields
+  x: u32 — Left column
+  y: u32 — Top row
+  width: u32 — Width
+  height: u32 — Height
+  data_base64: str — The texels, rows from the top, standard base64
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 140
+
+---
+
+@type TransientAssetDesc
+@kind enum
+@purpose What `asset.transient_create` makes
+@variants
+  | Mesh(MeshStreams) — A mesh
+  | Material(MaterialInstance) — A material instance: a parent material and parameter overrides
+  | Texture(TextureBytes) — A texture
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 161
+
+---
+
+@type TransientUpdateDesc
+@kind enum
+@purpose What `asset.transient_update` changes
+@variants
+  | Mesh(MeshStreams) — Replace a mesh whole
+  | MeshRange(MeshRange) — Replace part of a mesh's streams and indices
+  | Material(parameters: dict[str, Value]) — Merge parameter overrides into a material instance (`null` removes one)
+  | Texture(TextureBytes) — Replace a texture whole
+  | TextureRegion(RegionBytes) — Write a region of a single-mip texture
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 172
+
+---
+
+@type AssetTransientCreate
+@kind struct
+@purpose Make a mesh, a material instance or a texture in the play world (created paused if needed); it lives until released...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 190
+
+---
+
+@fn AssetTransientCreate.call
+@sig (engine: Engine, ctx: CallCtx, p: AssetTransientCreateParams) -> TransientResult ! ApiError
+@calls [MeshStreams.into_mesh, TextureBytes.into_texture, apply]
+@trait_impl Method
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 276
+
+---
+
+@type AssetTransientCreateParams
+@kind struct
+@purpose `asset.transient_create` params
+@fields
+  asset: TransientAssetDesc — What to make
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 195
+
+---
+
+@type TransientResult
+@kind struct
+@purpose `asset.transient_create` / `asset.transient_update` result
+@fields
+  reference: TransientRef — The asset's reference
+  generation: u64 — Its generation now (moves on every change)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 204
+
+---
+
+@type AssetTransientUpdate
+@kind struct
+@purpose Change a transient asset: replace a mesh or texture whole, update a mesh's vertex/index sub-range or a texture...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 213
+
+---
+
+@fn AssetTransientUpdate.call
+@sig (engine: Engine, ctx: CallCtx, p: AssetTransientUpdateParams) -> TransientResult ! ApiError
+@calls [update_of, apply]
+@trait_impl Method
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 302
+
+---
+
+@type AssetTransientUpdateParams
+@kind struct
+@purpose `asset.transient_update` params
+@fields
+  reference: TransientRef — The asset (transient:<kind>/<n>)
+  update: TransientUpdateDesc — The change
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 218
+
+---
+
+@type AssetTransientRelease
+@kind struct
+@purpose Release a transient asset (its GPU copy is freed after the frames using it); stop referencing it first
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 229
+
+---
+
+@fn AssetTransientRelease.call
+@sig (engine: Engine, ctx: CallCtx, p: AssetTransientReleaseParams) -> TransientReleased ! ApiError
+@calls [apply]
+@trait_impl Method
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 323
+
+---
+
+@type AssetTransientReleaseParams
+@kind struct
+@purpose `asset.transient_release` params
+@fields
+  reference: TransientRef — The asset (transient:<kind>/<n>)
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 234
+
+---
+
+@type TransientReleased
+@kind struct
+@purpose `asset.transient_release` result
+@fields
+  reference: TransientRef — The released asset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 243
+
+---
+
+@type AssetTransientList
+@kind struct
+@purpose List the play world's live transient assets (empty when not playing) and the last stopped session's leaks
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 250
+
+---
+
+@fn AssetTransientList.call
+@sig (engine: Engine, _: CallCtx, _: AssetTransientListParams) -> AssetTransientListResult ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.resource, concordia-api.Engine.state]
+@trait_impl Method
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 343
+
+---
+
+@type AssetTransientListParams
+@kind struct
+@purpose `asset.transient_list` params
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 255
+
+---
+
+@type AssetTransientListResult
+@kind struct
+@purpose `asset.transient_list` result
+@fields
+  playing: bool — Whether there is a play world
+  assets: [TransientInfo] — Its live transient assets, by reference
+  applied: u64 — Transient commands applied this session
+  leaked: [TransientInfo] — What the last stopped session never released (its leak report)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 259
+
+---
+
+@type LastLeaks
+@kind newtype
+@purpose The last stopped play session's leak report (engine state; `asset.transient_list` shows it)
+@fields
+  0: [TransientInfo]
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-assets/src/transient/mod.rs
+@source_line 38
+
+---
+
+@type TransientAsset
+@kind enum
+@purpose A transient asset to make
+@variants
+  | Mesh(MeshData) — A mesh
+  | Material(MaterialInstance) — A material instance
+  | Texture(TextureData) — A texture
+  | Effect(bytes) — A particle effect: its artifact bytes, as an imported effect's (M21 21.50; built from a script's description by the...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 22
+
+---
+
+@type TransientUpdate
+@kind enum
+@purpose A change to a transient asset
+@variants
+  | Mesh(MeshData) — Replace a mesh whole
+  | MeshRange(MeshRange) — Replace part of a mesh's streams and indices
+  | Material(dict[str, Value]) — Merge parameter overrides into a material instance (`null` removes one)
+  | Texture(TextureData) — Replace a texture whole
+  | TextureRegion(TextureRegion) — Write a region of a single-mip texture
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 36
+
+---
+
+@type TransientOp
+@kind enum
+@purpose One transient asset command
+@variants
+  | Create(TransientAsset) — Make an asset (its id is the session's next serial)
+  | CreateNamed(id: TransientId, asset: TransientAsset) — Make an asset under the id a script run named it ([`TransientId::scripted`], M21 21.9).
+  | Update(id: TransientId, update: TransientUpdate) — Change one
+  | Release(id: TransientId) — Release one
+@methods apply
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, PlayOp[TransientTarget]]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 51
+
+---
+
+@fn TransientOp.apply
+@sig (self, target: TransientTarget, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [TransientAssets.create_mesh, TransientAssets.create_texture, TransientAssets.create_material, TransientAssets.create_effect, TransientAssets.create_named, update_one, TransientAssets.release]
+@trait_impl PlayOp[TransientTarget]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 88
+
+---
+
+@type TransientTarget
+@kind struct
+@purpose What transient commands apply to: the registry, and where non-transient parent materials are read (the asset database)
+@fields
+  assets: TransientAssets — The registry
+  parents: dyn AssetSource — Parent materials that aren't transient
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 77
+
+---
+
+@type TransientSession
+@kind struct
+@purpose A play world's transient assets and their command record (a world resource, dropped with the play world)
+@fields
+  assets: TransientAssets — The live assets
+  log: PlayLog[TransientOp] — The commands applied so far, in order
+@methods apply, apply_as
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 132
+
+---
+
+@fn TransientSession.apply
+@purpose Applies `op` as `actor` at `tick`, reading non-transient parents from `parents`
+@sig (mut self, op: TransientOp, actor: Actor, tick: u64, parents: dyn AssetSource) -> TransientId ! TransientError
+@calls [TransientSession.apply_as]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 141
+
+---
+
+@fn TransientSession.apply_as
+@purpose [`apply`](Self::apply), recorded in the log or only ordered (`Record::No`: content its maker makes again on replay,...
+@sig (mut self, op: TransientOp, actor: Actor, tick: u64, parents: dyn AssetSource, record: Record) -> TransientId ! TransientError
+@calls [concordia-command.PlayLog.apply_as]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 153
+
+---
+
+@type TransientRef
+@kind newtype
+@purpose A transient asset's reference, `"transient:<mesh|material|texture>/<n>"`
+@fields
+  0: TransientId
+@methods from, fmt, type_info
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, From[TransientId], Display, Reflect]
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 19
+
+---
+
+@fn TransientRef.from
+@sig (id: TransientId) -> TransientRef
+@trait_impl From[TransientId]
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 22
+
+---
+
+@fn TransientRef.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [concordia-core.TransientId.fmt]
+@trait_impl Display
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 34
+
+---
+
+@fn TransientRef.type_info
+@sig () -> TypeInfo
+@calls [concordia-reflect.TypeInfo.named]
+@trait_impl Reflect
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 40
+
+---
+
+@type TransientAssets
+@kind struct
+@purpose The transient assets of one play session (ADR-0440): never written to the asset database or disk, and dropped with...
+@fields
+  entries: dict[TransientId, Entry]
+  serial: u64 — The last serial given (ids are given in command order, so replays match)
+  clock: u64 — The last generation given (one per change, across the registry)
+@methods create_mesh, create_texture, create_effect, create_material, replace_mesh, update_mesh, replace_texture, update_texture, update_material, release, contains, len, is_empty, generation, list, mesh_changes_since, texture_changes_since, changes_since, content_hash, mesh_of, texture_of, material_of, instance_of, materials, version, effect_of, over, content, resolve, insert, create_named, insert_at, change, mesh, material, texture
+@implements [Debug, Clone, Default, AssetSource]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 27
+
+---
+
+@fn TransientAssets.create_mesh
+@purpose Adds a mesh (checked; meshlets dropped, bounds recomputed)
+@sig (mut self, mesh: MeshData, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [checked_mesh, TransientAssets.insert]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 107
+
+---
+
+@fn TransientAssets.create_texture
+@purpose Adds a texture (checked: size, mips, finite texels)
+@sig (mut self, texture: TextureData, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [checked_texture, TransientAssets.insert]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 117
+
+---
+
+@fn TransientAssets.create_effect
+@purpose Adds an effect artifact (M21 21.50; `bytes` as the effect importer writes them)
+@sig (mut self, bytes: bytes, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [TransientAssets.insert, checked_effect]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 127
+
+---
+
+@fn TransientAssets.create_material
+@purpose Adds a material instance, resolved against its parent (looked up here when transient, else in `parents`)
+@sig (mut self, instance: MaterialInstance, parents: dyn AssetSource, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [TransientAssets.resolve, TransientAssets.insert]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 137
+
+---
+
+@fn TransientAssets.replace_mesh
+@purpose Replaces a mesh whole
+@sig (mut self, id: TransientId, mesh: MeshData) -> None ! TransientError
+@calls [TransientAssets.mesh_of, checked_mesh, TransientAssets.change]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 148
+
+---
+
+@fn TransientAssets.update_mesh
+@purpose Updates part of a mesh's vertex streams and index list
+@sig (mut self, id: TransientId, range: MeshRange) -> None ! TransientError
+@calls [TransientAssets.mesh_of, MeshRange.apply, TransientAssets.change]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 156
+
+---
+
+@fn TransientAssets.replace_texture
+@purpose Replaces a texture whole
+@sig (mut self, id: TransientId, texture: TextureData) -> None ! TransientError
+@calls [TransientAssets.texture_of, checked_texture, TransientAssets.change]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 172
+
+---
+
+@fn TransientAssets.update_texture
+@purpose Writes a region of a single-mip texture
+@sig (mut self, id: TransientId, region: TextureRegion) -> None ! TransientError
+@calls [TransientAssets.texture_of, TextureRegion.apply, TransientAssets.change]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 184
+
+---
+
+@fn TransientAssets.update_material
+@purpose Merges parameter `changes` into a material instance (`null` removes one) and resolves it again
+@sig (mut self, id: TransientId, changes: dict[str, Value], parents: dyn AssetSource) -> None ! TransientError
+@calls [TransientAssets.instance_of, MaterialInstance.merged, TransientAssets.resolve, TransientAssets.change]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 202
+
+---
+
+@fn TransientAssets.release
+@purpose Releases an asset; readers drop their copies when they next look
+@sig (mut self, id: TransientId) -> None ! TransientError
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 215
+
+---
+
+@fn TransientAssets.contains
+@purpose Whether `id` is live
+@sig (self, id: TransientId) -> bool
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 223
+
+---
+
+@fn TransientAssets.len
+@purpose How many assets are live
+@sig (self) -> usize
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 228
+
+---
+
+@fn TransientAssets.is_empty
+@purpose Whether none are live
+@sig (self) -> bool
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 233
+
+---
+
+@fn TransientAssets.generation
+@purpose `id`'s generation, if live
+@sig (self, id: TransientId) -> u64?
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 238
+
+---
+
+@fn TransientAssets.list
+@purpose The live assets, by id
+@sig (self) -> [TransientInfo]
+@calls [Content.bytes]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 243
+
+---
+
+@fn TransientAssets.mesh_changes_since
+@purpose What mesh `id` changed since `generation`: its ranges when only range updates happened since (and are still...
+@sig (self, id: TransientId, generation: u64) -> MeshChanges?
+@calls [TransientAssets.changes_since]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 258
+
+---
+
+@fn TransientAssets.texture_changes_since
+@purpose What texture `id` changed since `generation`: the rectangle covering its region updates when only those happened...
+@sig (self, id: TransientId, generation: u64) -> TextureChanges?
+@calls [TransientAssets.changes_since]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 273
+
+---
+
+@fn TransientAssets.changes_since
+@purpose `id`'s partial updates after `generation` picked by `pick`; `None` when one was whole, forgotten, or of another kind
+@sig [T](self, id: TransientId, generation: u64, pick: fn(Part) -> T?) -> [T]?
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 291
+
+---
+
+@fn TransientAssets.content_hash
+@purpose A BLAKE3 hash of every live asset's id and content (equal for equal command runs)
+@sig (self) -> str
+@calls [concordia-assets.MeshData.customs]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 310
+
+---
+
+@fn TransientAssets.mesh_of
+@purpose Mesh `id`
+@sig (self, id: TransientId) -> MeshData ! TransientError
+@calls [TransientAssets.content]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 335
+
+---
+
+@fn TransientAssets.texture_of
+@purpose Texture `id`
+@sig (self, id: TransientId) -> TextureData ! TransientError
+@calls [TransientAssets.content]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 343
+
+---
+
+@fn TransientAssets.material_of
+@purpose Material `id`, resolved
+@sig (self, id: TransientId) -> Material ! TransientError
+@calls [TransientAssets.content]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 351
+
+---
+
+@fn TransientAssets.instance_of
+@purpose Material `id`'s parent and overrides
+@sig (self, id: TransientId) -> MaterialInstance ! TransientError
+@calls [TransientAssets.content]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 359
+
+---
+
+@fn TransientAssets.materials
+@purpose Every live material instance's resolved material, shared (M21 21.49's script reads)
+@sig (self) -> dict[TransientId, Arc[(MaterialInstance, Material)]]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 367
+
+---
+
+@fn TransientAssets.version
+@purpose Moves on every change: the last generation given (creates and updates) and the live count (releases)
+@sig (self) -> (u64, usize)
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 379
+
+---
+
+@fn TransientAssets.effect_of
+@purpose Effect `id`'s artifact bytes (M21 21.50).
+@sig (self, id: TransientId) -> bytes ! TransientError
+@calls [TransientAssets.content]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 384
+
+---
+
+@fn TransientAssets.over
+@purpose This registry in front of `rest`: transient references are read here, others there
+@sig (self, rest: dyn AssetSource) -> WithTransient
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 392
+
+---
+
+@fn TransientAssets.content
+@sig (self, id: TransientId, expected: TransientKind) -> Content ! TransientError
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 396
+
+---
+
+@fn TransientAssets.resolve
+@purpose `instance`'s parent with its overrides; transient texture overrides must be live
+@sig (self, instance: MaterialInstance, parents: dyn AssetSource) -> Material ! TransientError
+@calls [concordia-core.find_transient, TransientAssets.texture_of, TransientError.material, concordia-script-protocol.AssetRef.transient, TransientAssets.material_of, concordia-assets.AssetSource.material, MaterialInstance.resolve]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 413
+
+---
+
+@fn TransientAssets.insert
+@purpose Adds `content` under the next sequential serial (always below the scripted half)
+@sig (mut self, content: Content, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [TransientAssets.insert_at, concordia-core.TransientId.new, Content.kind]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 434
+
+---
+
+@fn TransientAssets.create_named
+@purpose Adds `asset` under `id`, the name a script run gave it ([`TransientId::scripted`], M21 21.9). Refused when `id` is...
+@sig (mut self, id: TransientId, asset: TransientAsset, parents: dyn AssetSource, stamp: PlayStamp) -> TransientId ! TransientError
+@calls [concordia-core.TransientId.is_scripted, checked_mesh, checked_texture, checked_effect, TransientAssets.resolve, concordia-core.TransientId.kind, TransientAssets.insert_at]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 449
+
+---
+
+@fn TransientAssets.insert_at
+@sig (mut self, id: TransientId, content: Content, stamp: PlayStamp) -> TransientId ! TransientError
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 482
+
+---
+
+@fn TransientAssets.change
+@purpose Stores `content` as `id`'s next generation; `part` for a partial update (else whole)
+@sig (mut self, id: TransientId, content: Content, part: Part?) -> None
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 503
+
+---
+
+@fn TransientAssets.mesh
+@sig (mut self, reference: AssetRef) -> MeshData ! str
+@calls [concordia-script-protocol.AssetRef.transient, not_transient, TransientAssets.mesh_of]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 532
+
+---
+
+@fn TransientAssets.material
+@sig (mut self, reference: AssetRef) -> Material ! str
+@calls [concordia-script-protocol.AssetRef.transient, not_transient, TransientAssets.material_of]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 539
+
+---
+
+@fn TransientAssets.texture
+@sig (mut self, reference: AssetRef) -> TextureData ! str
+@calls [concordia-script-protocol.AssetRef.transient, not_transient, TransientAssets.texture_of]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 546
+
+---
+
+@type Entry
+@kind struct
+@fields
+  content: Content
+  generation: u64
+  created: PlayStamp
+  history: [(u64, Part)] — Partial updates (mesh ranges, texture regions) after `floor`, oldest first
+  floor: u64 — The generation since which `history` holds every change
+@implements [Debug, Clone]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 36
+
+---
+
+@type Part
+@kind enum
+@purpose What one partial update changed
+@variants
+  | Mesh(MeshChanges)
+  | Texture(TextureChanges)
+@implements [Debug, Clone]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 48
+
+---
+
+@type Content
+@kind enum
+@variants
+  | Mesh(Arc[MeshData])
+  | Material(Arc[(MaterialInstance, Material)])
+  | Texture(Arc[TextureData])
+  | Effect(Arc[bytes]) — An effect artifact's bytes (M21 21.50).
+@methods kind, bytes
+@implements [Debug, Clone]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 54
+
+---
+
+@fn Content.kind
+@sig (self) -> TransientKind
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 63
+
+---
+
+@fn Content.bytes
+@purpose Bytes of vertex, index and texel data
+@sig (self) -> u64
+@calls [concordia-assets.MeshData.customs]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 73
+
+---
+
+@type TransientInfo
+@kind struct
+@purpose One live transient asset, as `asset.transient_list` and the leak report show it
+@fields
+  reference: TransientRef — Its reference (`transient:<kind>/<n>`)
+  generation: u64 — Its generation (moves on every change)
+  bytes: u64 — Bytes of vertex, index and texel data it holds
+  created_by: Actor — Who made it
+  created_tick: u64 — The play world's tick when it was made
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 92
+
+---
+
+@type WithTransient
+@kind struct
+@purpose A registry in front of another source ([`TransientAssets::over`])
+@fields
+  assets: TransientAssets
+  rest: dyn AssetSource
+@methods artifact, mesh, material, texture, lut
+@implements [AssetSource]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 555
+
+---
+
+@fn WithTransient.artifact
+@sig (mut self, reference: AssetRef, kind: AssetKind) -> bytes ! str
+@calls [concordia-script-protocol.AssetRef.transient, TransientAssets.effect_of, concordia-assets.AssetSource.artifact]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 561
+
+---
+
+@fn WithTransient.mesh
+@sig (mut self, reference: AssetRef) -> MeshData ! str
+@calls [concordia-script-protocol.AssetRef.transient, TransientAssets.mesh_of, concordia-assets.AssetSource.mesh]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 577
+
+---
+
+@fn WithTransient.material
+@sig (mut self, reference: AssetRef) -> Material ! str
+@calls [concordia-script-protocol.AssetRef.transient, TransientAssets.material_of, concordia-assets.AssetSource.material]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 584
+
+---
+
+@fn WithTransient.texture
+@sig (mut self, reference: AssetRef) -> TextureData ! str
+@calls [concordia-script-protocol.AssetRef.transient, TransientAssets.texture_of, concordia-assets.AssetSource.texture]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 595
+
+---
+
+@fn WithTransient.lut
+@sig (mut self, reference: AssetRef) -> LutData ! str
+@calls [concordia-assets.AssetSource.lut]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 606
+
+---
+
+@type ScriptAssetRefusal
+@kind struct
+@purpose A queued script asset command the assets refused (nothing changed for it)
+@fields
+  actor: str — `script:<module>`
+  tick: u64 — The tick its run was in
+  error: str — Why
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 29
+
+---
+
+@type ScriptEffects
+@kind newtype
+@purpose The play world's effect builder (a resource the vfx module inserts; without one, scripts' effects are refused)
+@fields
+  0: Arc[dyn EffectBuilder]
+@methods fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 48
+
+---
+
+@fn ScriptEffects.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 51
+
+---
+
+@type TextureRegion
+@kind struct
+@purpose New texels for a rectangle of a single-mip texture, rows from the top, tightly packed in the texture's format
+@fields
+  x: u32 — The rectangle's left column
+  y: u32 — Its top row
+  width: u32 — Its width
+  height: u32 — Its height
+  bytes: bytes — Its texels
+@methods of, changes, bytes_per_row, apply, check, write
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 46
+
+---
+
+@fn TextureRegion.of
+@purpose The part of mip 0 of `texture` that `changes` covers, as a region update (what a reader re-sends of a texture that...
+@sig (texture: TextureData, changes: TextureChanges) -> TextureRegion
+@calls [concordia-assets.TextureFormat.bytes_per_pixel]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 101
+
+---
+
+@fn TextureRegion.changes
+@purpose The rectangle this region covers
+@sig (self) -> TextureChanges
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 125
+
+---
+
+@fn TextureRegion.bytes_per_row
+@purpose Bytes of one of its rows (tightly packed)
+@sig (self) -> usize
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 135
+
+---
+
+@fn TextureRegion.apply
+@purpose Checks the region against `texture` and writes it into mip 0; returns what changed
+@sig (self, texture: TextureData) -> TextureChanges ! TransientError
+@calls [TextureRegion.check, TextureRegion.write, TextureRegion.changes]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 141
+
+---
+
+@fn TextureRegion.check
+@purpose Checks the region against `texture`
+@sig (self, texture: TextureData) -> None ! TransientError
+@calls [TransientError.texture, expect_bytes, finite_texels]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 148
+
+---
+
+@fn TextureRegion.write
+@purpose Writes the region into mip 0 (already checked)
+@sig (self, texture: TextureData) -> None
+@calls [concordia-assets.TextureFormat.bytes_per_pixel]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 178
+
+---
+
+@type TextureChanges
+@kind struct
+@purpose The rectangle of mip 0 that region updates changed (an empty one: none)
+@fields
+  x: u32 — Its left column
+  y: u32 — Its top row
+  width: u32 — Its width
+  height: u32 — Its height
+@methods union, is_empty
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 61
+
+---
+
+@fn TextureChanges.union
+@purpose Both changes together (the smallest rectangle covering both)
+@sig (self, other: TextureChanges) -> TextureChanges
+@calls [TextureChanges.is_empty]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 74
+
+---
+
+@fn TextureChanges.is_empty
+@purpose Whether nothing changed
+@sig (self) -> bool
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 93
+
+---
+
+@fn AssetRef.from
+@sig (r: TransientRef) -> AssetRef
+@trait_impl From[TransientRef]
+@source_file crates/concordia-assets/src/transient/reference.rs
+@source_line 28
+
+---
+
+@trait MaterialPainter
+@purpose Draws a material over a whole texture
+@extends Send, Sync
+@requires
+  fn paint(self, material: Material, size: [u32; 2], format: TextureFormat, time: f32, textures: dyn AssetSource) -> TextureData ! str
+@implementors [UiPainter]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 100
+
+---
+
+@fn MaterialPainter.paint
+@purpose `material` over `size` texels in `format` at simulated `time`, reading the textures it samples from `textures`
+@sig (self, material: Material, size: [u32; 2], format: TextureFormat, time: f32, textures: dyn AssetSource) -> TextureData ! str
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 103
+
+---
+
+@trait EffectBuilder
+@purpose Builds an effect artifact from a script's description (`.vfx.ron` text, M21 21.50), checked as the effect importer...
+@extends Send, Sync
+@requires
+  fn build(self, description: str) -> bytes ! str
+@implementors [ScriptEffectBuilder]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 40
+
+---
+
+@fn EffectBuilder.build
+@purpose The artifact bytes for `description`, or why it is refused
+@sig (self, description: str) -> bytes ! str
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 42
+
+---
+
+@fn check_drawable
+@purpose Whether `material` can draw into a render target of `format`: `Ui`-domain, into RGBA8
+@sig (material: Material, format: TextureFormat) -> None ! str
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 73
+
+---
+
+@fn check_draw_size
+@purpose Whether a render target of `size` is drawable: 1..=[`MAX_DRAW_SIZE`] texels a side
+@sig (size: [u32; 2]) -> None ! str
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 89
+
+---
+
+@fn draw
+@purpose Draws `material` over render target `target`: queued for the GPU when the world has [`GpuDraws`], else painted by...
+@sig (world: World, target: TransientId, material: str, parents: dyn AssetSource) -> Drawn ! str
+@calls [concordia-terra.World.resource, check_draw_size, check_drawable, TransientRef.from]
+@source_file crates/concordia-assets/src/transient/draw.rs
+@source_line 134
+
+---
+
+@fn is_field
+@purpose Whether override `name` sets a field (`<node>.<field>` or a material field) rather than a named parameter
+@sig (name: str) -> bool
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 73
+
+---
+
+@fn slot
+@purpose The JSON slot field override `name` sets in a serialized material
+@sig (material: Value, name: str) -> Value ! TransientError
+@calls [TransientError.material]
+@source_file crates/concordia-assets/src/transient/material.rs
+@source_line 78
+
+---
+
+@fn checked_mesh
+@purpose Checks a whole mesh: stream lengths, index range, finite values and size limits
+@sig (mesh: MeshData) -> MeshData ! TransientError
+@calls [TransientError.mesh, concordia-assets.MeshData.validate, finite_streams, concordia-assets.MeshData.compute_aabb]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 16
+
+---
+
+@fn hull
+@sig (a: Range[u32], b: Range[u32]) -> Range[u32]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 81
+
+---
+
+@fn span
+@purpose `first..first + count`, which must lie within `len` (as `field`)
+@sig (first: u32, count: usize, len: usize, field: str) -> Range[u32] ! TransientError
+@calls [TransientError.mesh]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 216
+
+---
+
+@fn splice
+@sig [T: Copy](stream: [T], at: usize, values: [T]) -> None
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 227
+
+---
+
+@fn finite_streams
+@purpose Refuses NaN and infinity in any of a mesh's float streams
+@sig (mesh: MeshData) -> None ! TransientError
+@calls [finite]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 234
+
+---
+
+@fn finite
+@purpose Refuses NaN and infinity in `(name, values, width)` streams (`offset`: their first vertex)
+@sig (streams: [(str, [f32], usize)], offset: usize) -> None ! TransientError
+@calls [TransientError.mesh]
+@source_file crates/concordia-assets/src/transient/mesh.rs
+@source_line 254
+
+---
+
+@fn mikktspace_or_perpendicular
+@purpose `stream`, or `n` copies of `fill` when it is empty
+@sig (mesh: MeshData) -> None
+@calls [concordia-assets.generate_tangents]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 98
+
+---
+
+@fn filled
+@sig [T: Clone](stream: [T], fill: T, n: usize) -> [T]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 104
+
+---
+
+@fn decode
+@sig (text: str) -> bytes ! TransientError
+@calls [TransientError.texture]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 153
+
+---
+
+@fn methods
+@purpose The API's transient methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 365
+
+---
+
+@fn update_of
+@sig (update: TransientUpdateDesc) -> TransientUpdate ! TransientError
+@calls [MeshStreams.into_mesh, TextureBytes.into_texture, decode]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 374
+
+---
+
+@fn apply
+@purpose Applies `op` to the play world's transient session as the caller; returns the asset's id and generation (0 once...
+@sig (engine: Engine, ctx: CallCtx, op: TransientOp) -> (TransientId, u64) ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.play_world_mut, concordia-api.Engine.state_and_play_mut, concordia-api.ApiError.from_kind, concordia-api.ApiError.new, parents, op_name, concordia-assets.publish_materials]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 392
+
+---
+
+@fn apply_queued_script_assets
+@purpose Applies the play world's queued script asset commands (M21 21.9), oldest first, reading parent materials from the...
+@sig (engine: Engine) -> [ScriptAssetRefusal]
+@calls [concordia-api.Engine.state_and_play_mut, apply_script_assets, parents]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 423
+
+---
+
+@fn parents
+@purpose Where non-transient parents are read: the asset database, or the built-ins without one
+@sig (db: AssetDb?, builtins: Builtin) -> dyn AssetSource
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 433
+
+---
+
+@fn op_name
+@sig (op: TransientOp) -> str
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 440
+
+---
+
+@fn api_error
+@purpose Maps refusals to API errors agents can act on
+@sig (e: TransientError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-api.ApiError.with]
+@source_file crates/concordia-assets/src/transient/methods.rs
+@source_line 449
+
+---
+
+@fn report_leaks
+@purpose Logs what a play session never released (its leak report) and returns it
+@sig (assets: TransientAssets) -> [TransientInfo]
+@calls [TransientAssets.list]
+@source_file crates/concordia-assets/src/transient/mod.rs
+@source_line 41
+
+---
+
+@fn update_one
+@sig (assets: TransientAssets, id: TransientId, update: TransientUpdate, parents: dyn AssetSource) -> None ! TransientError
+@calls [TransientAssets.replace_mesh, TransientAssets.update_mesh, TransientAssets.update_material, TransientAssets.replace_texture, TransientAssets.update_texture]
+@source_file crates/concordia-assets/src/transient/op.rs
+@source_line 114
+
+---
+
+@fn not_transient
+@sig (reference: AssetRef) -> str
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 527
+
+---
+
+@fn checked_effect
+@purpose Refuses an empty or over-large effect artifact
+@sig (bytes: bytes) -> bytes ! TransientError
+@calls [TransientError.effect]
+@source_file crates/concordia-assets/src/transient/registry.rs
+@source_line 615
+
+---
+
+@fn apply_script_assets
+@purpose Applies the world's queued script asset commands, oldest first, reading non-transient parent materials from...
+@sig (world: World, parents: dyn AssetSource) -> [ScriptAssetRefusal]
+@calls [concordia-terra.World.resource_mut, concordia-terra.World.resource, apply_queued, concordia-assets.publish_materials]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 59
+
+---
+
+@fn apply_queued
+@purpose Applies one queued command: an instance edit to its entity's `InstancedMesh` (M21 21.11), anything else to the...
+@sig (world: World, queued: QueuedAsset, parents: dyn AssetSource) -> None ! ScriptAssetRefusal
+@calls [edit_instances, draw, concordia-terra.World.resource, concordia-terra.World.resource_mut, apply_one]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 82
+
+---
+
+@fn edit_instances
+@purpose Applies `edit` to `entity`'s instances
+@sig (world: World, entity: EntityId, edit: InstanceEdit) -> None ! str
+@calls [concordia-terra.World.get_mut, instances]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 122
+
+---
+
+@fn instances
+@purpose The protocol's instances as the component's
+@sig (items: [InstanceData]) -> [MeshInstance]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 146
+
+---
+
+@fn apply_one
+@purpose Applies `queued` (`drawn`: a material draw's texels, already painted)
+@sig (session: TransientSession, queued: QueuedAsset, drawn: TransientOp?, parents: dyn AssetSource, effects: ScriptEffects?) -> None ! ScriptAssetRefusal
+@calls [transient_op, TransientSession.apply_as]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 162
+
+---
+
+@fn transient_op
+@purpose The transient op for a script's asset op (`created`: the id a create was named)
+@sig (op: AssetOp, created: TransientId?, effects: ScriptEffects?) -> TransientOp ! TransientError
+@calls [TransientError.material, streams, MeshStreams.into_mesh, range, overrides, texture, array, region, TransientError.effect]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 191
+
+---
+
+@fn streams
+@purpose The API's mesh streams (missing normals, tangents and UVs are filled the same way)
+@sig (m: MeshArrays) -> MeshStreams
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 241
+
+---
+
+@fn range
+@sig (p: MeshPatch) -> MeshRange
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 257
+
+---
+
+@fn overrides
+@purpose Parameters as overrides; `Clear` is a `null` (removes one) in an update, and nothing in a create
+@sig (params: [Param], update: bool) -> dict[str, Value] ! TransientError
+@calls [TransientError.material]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 273
+
+---
+
+@fn texture
+@sig (t: TextureImage) -> TextureData
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 290
+
+---
+
+@fn array
+@purpose A texture array packed with its mip chain (M21 21.44; `TextureArray`'s layout keeps every layer whole down the chain)
+@sig (layers: [TextureImage]) -> TextureData ! TransientError
+@calls [concordia-script-protocol/asset.TextureArray.pack, TransientError.texture, concordia-assets.with_mips, texture]
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 306
+
+---
+
+@fn region
+@sig (p: TexturePatch) -> TextureRegion
+@source_file crates/concordia-assets/src/transient/script.rs
+@source_line 315
+
+---
+
+@fn checked_texture
+@purpose Checks a whole texture: its size, a mip chain no longer than the full one, each mip's byte count, and (RGBA16F)...
+@sig (texture: TextureData) -> TextureData ! TransientError
+@calls [TransientError.texture, mip_size, expect_bytes, finite_texels]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 13
+
+---
+
+@fn mip_size
+@purpose Mip `level`'s size
+@sig (texture: TextureData, level: usize) -> (u32, u32)
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 194
+
+---
+
+@fn expect_bytes
+@sig (bytes: bytes, width: u32, height: u32, format: TextureFormat, field: str) -> None ! TransientError
+@calls [concordia-assets.TextureFormat.bytes_per_pixel, TransientError.texture]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 201
+
+---
+
+@fn finite_texels
+@purpose Refuses NaN and infinite half floats in RGBA16F texels
+@sig (bytes: bytes, format: TextureFormat, field: str) -> None ! TransientError
+@calls [TransientError.texture]
+@source_file crates/concordia-assets/src/transient/texture.rs
+@source_line 222

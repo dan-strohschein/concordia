@@ -240,6 +240,32 @@ fn cloth_a_garment_that_does_not_load_is_drawn_skinned() {
     );
 }
 
+/// M21 21.6 (ADR-0442): an inactive wearer's cloth is kept but not solved; active again, the
+/// same cloth carries on.
+#[test]
+fn cloth_an_inactive_wearer_is_not_solved_until_active_again() {
+    let mut rig = Caped::new(CPU);
+    step(&mut rig, 10);
+    let cape = rig.cape.clone();
+    let inactive =
+        json!({"entity": cape, "component": "Inactive", "world": "play", "actor": ACTOR});
+    rig.ok("component.add", inactive.clone());
+    let positions = |rig: &Caped| rig.drawn().expect("drawn by its cloth").positions;
+    let before = positions(&rig);
+    step(&mut rig, 20);
+    let held = rig.status().expect("its last state is kept");
+    assert_eq!(held.ticks, 10, "not solved while inactive: {held:?}");
+    assert_eq!(positions(&rig), before, "not moved while inactive");
+    rig.ok("component.remove", inactive);
+    step(&mut rig, 5);
+    let resumed = rig.status().expect("solved again");
+    assert_eq!(
+        resumed.ticks, 15,
+        "the same cloth, not restarted: {resumed:?}"
+    );
+    assert_ne!(positions(&rig), before, "it moves again");
+}
+
 #[test]
 fn cloth_garments_are_solved_on_the_gpu_when_there_is_one() {
     let mut rig = Caped::new("[cloth]\nbackend = \"gpu\"\n");

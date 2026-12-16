@@ -1,0 +1,32 @@
+//! 22.2a: the Terra bridge. The property table (every `#[reflect(replicated)]` field, shared by
+//! the server and its clients), `ReplicationSource` over a Terra world, client-side apply, and the
+//! check that presentation-only components never replicate.
+
+mod apply;
+mod ids;
+mod source;
+mod table;
+mod value;
+
+pub use apply::apply_to_world;
+pub use ids::{NetIdCounter, assign_net_ids};
+pub(crate) use source::TRANSFORM;
+pub use source::TerraSource;
+pub use table::{Property, PropertyTable};
+
+use concordia_reflect::TypeRegistry;
+use concordia_terra::World;
+
+use crate::NetEngineError;
+
+/// Errors if any presentation-only component (including runtime-described ones in `world`) has
+/// a replicated field.
+pub fn check_presentation(registry: &TypeRegistry, world: &World) -> Result<(), NetEngineError> {
+    for registration in table::replicated_components(registry) {
+        let info = registration.info();
+        if info.presentation || world.is_presentation(info.name) {
+            return Err(table::presentation_error(info));
+        }
+    }
+    Ok(())
+}

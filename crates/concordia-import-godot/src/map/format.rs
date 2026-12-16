@@ -8,9 +8,12 @@ use concordia_import_model::OutlineReader;
 use concordia_interchange::license::{LicenseFinding, LicenseScan};
 use concordia_interchange::{
     CURRENT_VERSION, ImportReport, IxComponent, IxCoordSys, IxDocument, IxError, IxFormat,
-    IxPhysicsSettings, IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxPhysicsSettings, IxScene, IxScriptRef, IxSource, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
+use super::animated_params;
+use super::format_settings::GodotSettings;
 use super::import_params::{ModelSettings, model_settings};
 use super::inventory::inventory;
 use super::material::Materials;
@@ -28,7 +31,7 @@ use crate::instance::{SceneLibrary, flatten};
 use crate::project::ProjectSettings;
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
-use crate::uid::{UidIndex, project_files};
+use crate::uid::{ProjectFiles, SkippedFolder, UidIndex, project_files};
 
 /// Reads Godot 4 projects for `import.*` and `concordia import godot`.
 #[derive(Clone)]
@@ -101,17 +104,42 @@ impl IxFormat for GodotFormat {
     }
 
     fn read(&self, source: &Path) -> Result<IxDocument, IxError> {
+        self.read_project(source, &GodotSettings::default())
+    }
+
+    fn read_with(
+        &self,
+        source: &Path,
+        settings: Option<&serde_json::Value>,
+    ) -> Result<IxDocument, IxError> {
+        self.read_project(source, &GodotSettings::parse(settings)?)
+    }
+
+    fn license_evidence(
+        &self,
+        source: &Path,
+        _: &LicenseScan,
+    ) -> Result<Vec<LicenseFinding>, IxError> {
+        Ok(super::license::evidence(source))
+    }
+}
+
+impl GodotFormat {
+    /// The project at `source`, read with the `[import.godot]` settings `import`.
+    fn read_project(&self, source: &Path, import: &GodotSettings) -> Result<IxDocument, IxError> {
         let settings = read_project(source)?;
         let mut report = Vec::new();
+        let ProjectFiles { files, skipped } = project_files(source);
+        report_skipped(source, &skipped, &mut report);
         let mut library = SceneLibrary {
-            uids: scan_uids(source, &mut report)?,
+            uids: scan_uids(source, &files, &mut report),
             ..SceneLibrary::default()
         };
-        let files = project_files(source);
         let scenes = read_scenes(source, &files, &mut library, &mut report);
         let resources = read_resources(source, &files, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
         let ctx = MapContext {
+            root: source,
             sources: &[],
             library: &library,
             models: &models.keys().cloned().collect(),
@@ -126,8 +154,38 @@ impl IxFormat for GodotFormat {
                 ix_scenes.push(s);
             }
         }
+        // Particle systems saved as resources, played by path (M21 21.47).
+        super::world::nova_resources(&ctx, &mut extras);
         report.append(&mut extras.entries);
-        let materials = materials(&ix_scenes, &ctx);
+        let mut materials = materials(&ix_scenes, &ctx);
+        // Shaders scripts preload for materials they build (M21 21.45).
+        let res_files: Vec<ResPath> = files
+            .iter()
+            .filter_map(|f| ResPath::from_fs(source, f))
+            .collect();
+        for shader in super::world::referenced::script_shaders(source, &res_files) {
+            materials.shader_file(&shader, &ctx);
+        }
+        // Shader code scripts hold in constants and compile with `Shader.new()` (M21 21.55).
+        for (script, consts) in
+            super::world::script_shaders::project_shader_constants(source, &res_files)
+        {
+            for c in consts {
+                materials.shader_code(&script, &c.name, &c.code, &ctx);
+            }
+        }
+        for d in &extras.decals {
+            materials.decal(d);
+        }
+        for t in &extras.sprite_textures {
+            materials.sprite_texture(t);
+        }
+        animated_params::apply(
+            &extras.animated_params,
+            &mut ix_scenes,
+            &mut materials.materials,
+            &mut report,
+        );
         let inventory = inventory(
             scenes.iter().filter_map(|s| library.scenes.get(s)),
             resources.values(),
@@ -141,6 +199,7 @@ impl IxFormat for GodotFormat {
             root: source,
             settings: &settings,
             ctx: &ctx,
+            import,
         };
         for mapper in &self.projects {
             mapper.map(&project, &mut doc);
@@ -149,16 +208,6 @@ impl IxFormat for GodotFormat {
         Ok(doc)
     }
 
-    fn license_evidence(
-        &self,
-        source: &Path,
-        _: &LicenseScan,
-    ) -> Result<Vec<LicenseFinding>, IxError> {
-        Ok(super::license::evidence(source))
-    }
-}
-
-impl GodotFormat {
     /// One scene, flattened and mapped; a scene that can't flatten is reported.
     fn scene(
         &self,
@@ -205,7 +254,7 @@ impl GodotFormat {
             };
             let outline = std::fs::read(file)
                 .map_err(|e| e.to_string())
-                .and_then(|bytes| reader.outline(&bytes));
+                .and_then(|bytes| reader.outline_at(file, &bytes));
             let mut outline = outline.unwrap_or_else(|e| {
                 report.push(blocked(
                     &path,
@@ -217,7 +266,7 @@ impl GodotFormat {
             let settings = model_settings(root, &path, report);
             bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
-            match ResourceDocument::parse(&model_scene(stem, &outline)) {
+            match ResourceDocument::parse(&model_scene(stem, &outline, &settings.loop_modes)) {
                 Ok(doc) => {
                     library.scenes.insert(path.clone(), doc);
                     models.insert(path, settings);
@@ -252,11 +301,12 @@ fn read_project(source: &Path) -> Result<ProjectSettings, IxError> {
     })
 }
 
-fn scan_uids(source: &Path, report: &mut Vec<ReportEntry>) -> Result<UidIndex, IxError> {
-    let scan = UidIndex::scan(source).map_err(|e| IxError::Source {
-        path: source.display().to_string(),
-        reason: e.to_string(),
-    })?;
+fn scan_uids(
+    source: &Path,
+    files: &[std::path::PathBuf],
+    report: &mut Vec<ReportEntry>,
+) -> UidIndex {
+    let scan = UidIndex::scan_files(source, files);
     for issue in scan.issues {
         let file = ResPath::from_fs(source, &issue.file)
             .map_or_else(|| issue.file.display().to_string(), |p| p.to_string());
@@ -272,7 +322,40 @@ fn scan_uids(source: &Path, report: &mut Vec<ReportEntry>) -> Result<UidIndex, I
             format!("{}; references by this uid resolve by path", issue.problem),
         ));
     }
-    Ok(scan.index)
+    scan.index
+}
+
+/// One `Info` entry per folder left out of the project, as Godot leaves it out.
+fn report_skipped(
+    source: &Path,
+    skipped: &[(std::path::PathBuf, SkippedFolder)],
+    report: &mut Vec<ReportEntry>,
+) {
+    for (dir, why) in skipped {
+        let folder = ResPath::from_fs(source, dir)
+            .map_or_else(|| dir.display().to_string(), |p| format!("{p}/"));
+        let (feature, message) = match why {
+            SkippedFolder::GdIgnore => (
+                "gdignore",
+                "the folder has a .gdignore, so Godot skips it; it is not imported",
+            ),
+            SkippedFolder::NestedProject => (
+                "nested_project",
+                "the folder holds its own project.godot (a separate project); it is not imported",
+            ),
+        };
+        report.push(entry(
+            Severity::Info,
+            ReportCategory::Document,
+            SourceRef {
+                file: folder,
+                object: String::new(),
+                property_path: String::new(),
+            },
+            feature,
+            message,
+        ));
+    }
 }
 
 /// Parses every `.tscn`; returns the scene paths, sorted.
@@ -310,7 +393,7 @@ fn read_scenes(
     out
 }
 
-/// Parses every `.tres` resource file, by path.
+/// Parses every resource file, text `.tres` and binary `.res` (M21 21.54), by path.
 fn read_resources(
     root: &Path,
     files: &[std::path::PathBuf],
@@ -319,19 +402,23 @@ fn read_resources(
     let mut out = BTreeMap::new();
     for file in files
         .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "tres"))
+        .filter(|f| f.extension().is_some_and(|e| e == "tres" || e == "res"))
     {
         let Some(path) = ResPath::from_fs(root, file) else {
             continue;
         };
-        let parsed = std::fs::read_to_string(file)
+        let parsed = std::fs::read(file)
             .map_err(|e| e.to_string())
-            .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
+            .and_then(|b| ResourceDocument::from_bytes(&b).map_err(|e| e.to_string()));
         match parsed {
             Ok(doc) if doc.header.kind == DocumentKind::Resource => {
                 out.insert(path, doc);
             }
-            Ok(_) => report.push(blocked(&path, "resource", "a .tres that is not a resource")),
+            Ok(_) => report.push(blocked(
+                &path,
+                "resource",
+                "a resource file that is not a resource",
+            )),
             Err(e) => report.push(blocked(
                 &path,
                 "resource",
@@ -369,15 +456,53 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
             IxComponent::MeshRenderer { materials, .. }
             | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
             IxComponent::Particles(p) => p.material.as_slice(),
+            IxComponent::MaterialOverlay { material } => std::slice::from_ref(material),
+            // Sky and fog materials (M21 21.17).
+            IxComponent::FogVolume(v) => v.material.as_slice(),
+            IxComponent::Environment(e) => {
+                e.sky.as_ref().map_or(&[][..], |s| s.material.as_slice())
+            }
             _ => &[],
         });
-    for id in used {
+    let emitters = scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .flat_map(|c| match c {
+            IxComponent::ParticleSystem(s) => s.emitters.as_slice(),
+            _ => &[],
+        })
+        .flat_map(|p| p.material.as_slice());
+    for id in used.chain(emitters) {
+        out.add(id.as_str(), ctx);
+    }
+    // Materials scripts export (M21 21.42: `@export var m: ShaderMaterial`).
+    for id in exported_resources(scenes) {
         out.add(id.as_str(), ctx);
     }
     for path in ctx.resources.keys() {
         out.add(file_id(path).as_str(), ctx);
     }
     out
+}
+
+/// The resources scripts' exported values name (singly or in arrays).
+fn exported_resources(scenes: &[IxScene]) -> Vec<concordia_interchange::IxId> {
+    let one = |v: &serde_json::Value| IxScriptRef::asset_ref(v).map(|r| r.id);
+    scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::Script(s) => Some(s),
+            _ => None,
+        })
+        .flat_map(|s| s.field_values.values())
+        .flat_map(|v| match v {
+            serde_json::Value::Array(items) => items.iter().filter_map(one).collect(),
+            v => one(v).into_iter().collect::<Vec<_>>(),
+        })
+        .collect()
 }
 
 /// Adds what isn't per-scene: project settings, materials, model settings and the inventory.
@@ -481,7 +606,8 @@ fn document(
         assets: assets.into_values().collect(),
         textures: Vec::new(),
         materials: Vec::new(),
-        skeletons: Vec::new(),
+        meshes: unique(extras.meshes, |m| m.id.to_string()),
+        skeletons: unique(extras.skeletons, |s| s.id.to_string()),
         animations: unique(extras.animations, |a| a.id.to_string()),
         anim_controllers: Vec::new(),
         anim_graphs: unique(extras.anim_graphs, |g| g.id.to_string()),
@@ -500,6 +626,7 @@ fn document(
         audio_buses: Vec::new(),
         ui_themes: Vec::new(),
         data: Vec::new(),
+        effects: extras.effects,
         report,
     }
 }

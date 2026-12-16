@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use crate::contract::ALIVE;
+use crate::contract::{ALIVE, COLLIDED, TICK_FLAGS};
 use crate::format::{AttrType, Emitter, ModuleUse, ParamValue, SimSpace, Value};
 use crate::interface::{
     CurveInterface, EmitterResources, SLOT_DEFINE, TextureInterface, TransformInterface,
@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 5;
+pub const TEMPLATE_VERSION: u32 = 9;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream
@@ -134,6 +134,8 @@ pub(super) fn kernel(
     }
     let functions = distinct_functions(&checker, &calls, &mut errors);
     let placed = places_spawns(emitter, stage);
+    let sourced = stage == Stage::Spawn && emitter.source().is_some();
+    let collisions = stage == Stage::Update && source.effect.collision_source(source.emitter);
     let mut interfaces = interfaces(&checker, &calls, inputs, &mut errors);
     if placed {
         match inputs.interfaces.get_key_value(TransformInterface::NAME) {
@@ -185,9 +187,13 @@ pub(super) fn kernel(
         &calls,
         &bodies,
         base,
-        Needs { curves, placed },
+        Needs {
+            curves,
+            placed,
+            sourced,
+        },
     );
-    text.entry(stage);
+    text.entry(stage, sourced, collisions);
     let normalized = text.0;
     let key = key(stage, &normalized, &interfaces, &inputs.defines);
     let glue = source.glue_file().replace('\\', "/");
@@ -284,12 +290,12 @@ impl Checker<'_> {
                 ));
                 continue;
             }
-            if attr == ALIVE {
+            if TICK_FLAGS.contains(&attr.as_str()) {
                 if *ty != AttrType::U32 {
                     errors.push(self.error(
                         call,
                         "/module",
-                        format!("`{name}` declares `{ALIVE}` as {ty:?}, not U32"),
+                        format!("`{name}` declares `{attr}` as {ty:?}, not U32"),
                     ));
                 }
                 continue;
@@ -627,7 +633,12 @@ struct Needs {
     curves: bool,
     /// Spawned particles are placed in the world ([`places_spawns`]).
     placed: bool,
+    /// The emitter spawns at another emitter's particles (`SpawnRule::FromParticles`).
+    sourced: bool,
 }
+
+/// The Update glue's return: bit 0 the alive flag, bit 1 the collision flag (M21 21.56).
+const UPDATE_RETURN: &str = "(a_alive != 0u ? 1u : 0u) | (a_collided != 0u ? 2u : 0u)";
 
 /// The generated text, which knows its own line count (for `#line`).
 #[derive(Default)]
@@ -669,7 +680,7 @@ impl Text {
     }
 
     /// `sparx_<stage>_particle`: load, the stack, (`placed`: into the world), store; returns
-    /// the alive flag.
+    /// the alive flag (Update: and the collision flag, [`UPDATE_RETURN`]).
     fn glue(
         &mut self,
         layout: &AttributeLayout,
@@ -683,15 +694,22 @@ impl Text {
             Stage::Spawn => "sparx_spawn_particle",
             Stage::Update => "sparx_update_particle",
         };
-        let place = match stage {
-            Stage::Spawn => ", float sparx_place",
-            Stage::Update => "",
+        let place = match (stage, needs.sourced) {
+            (Stage::Spawn, false) => ", float sparx_place",
+            (Stage::Spawn, true) => {
+                ", float sparx_place, uint sparx_sourced, float3 sparx_source_position, \
+                 uint sparx_source_id"
+            }
+            (Stage::Update, _) => "",
         };
         let _ = writeln!(
             self.0,
             "\n// The {stage:?} stack.\nuint {name}(uint* pool, uint instance, uint slot, \
              SparxEffectParams e, SparxCtx ctx{place})\n{{\n    uint a_{ALIVE} = 1u;"
         );
+        if stage == Stage::Update {
+            let _ = writeln!(self.0, "    uint a_{COLLIDED} = 0u;");
+        }
         let simulated: BTreeSet<&str> = [Builtin::Age, Builtin::Position, Builtin::Velocity]
             .map(Builtin::name)
             .into();
@@ -723,6 +741,12 @@ impl Text {
                 {
                     let _ = writeln!(self.0, "    uint {a} = ctx.id;");
                 }
+                Stage::Spawn if needs.sourced && r.builtin == Some(Builtin::RibbonId) => {
+                    let _ = writeln!(
+                        self.0,
+                        "    uint {a} = sparx_sourced != 0u ? sparx_source_id : 0u;"
+                    );
+                }
                 Stage::Spawn => {
                     let _ = writeln!(self.0, "    {ty} {a} = {ty}(0);");
                 }
@@ -746,6 +770,23 @@ impl Text {
         if stage == Stage::Update {
             self.push("    a_position = a_position + a_velocity * ctx.dt;\n");
         }
+        if needs.sourced {
+            self.push(
+                "    // At a source particle: the stack's position offset from it (`FromParticles`).\n    \
+                 if (sparx_sourced != 0u)\n    {\n",
+            );
+            match needs.placed {
+                true => self.push(
+                    "        a_position = sparx_source_position + sparx_transform_vector(ctx, \
+                     a_position);\n        a_velocity = sparx_transform_vector(ctx, a_velocity);\n",
+                ),
+                false => self.push("        a_position = sparx_source_position + a_position;\n"),
+            }
+            self.push("    }\n");
+        }
+        if needs.placed && needs.sourced {
+            self.push("    else\n    {\n");
+        }
         if needs.placed {
             self.push(
                 "    // World space: the stack's emitter-relative spawn, placed by the instance at \
@@ -754,6 +795,9 @@ impl Text {
                  sparx_transform_point(ctx, a_position), sparx_place);\n    \
                  a_velocity = sparx_transform_vector(ctx, a_velocity);\n",
             );
+        }
+        if needs.placed && needs.sourced {
+            self.push("    }\n");
         }
         for r in layout.regions() {
             if stage == Stage::Spawn || written.contains(r.name.as_str()) {
@@ -766,7 +810,14 @@ impl Text {
                 );
             }
         }
-        let _ = writeln!(self.0, "    return a_{ALIVE};\n}}");
+        match stage {
+            Stage::Spawn => {
+                let _ = writeln!(self.0, "    return a_{ALIVE};\n}}");
+            }
+            Stage::Update => {
+                let _ = writeln!(self.0, "    return {UPDATE_RETURN};\n}}");
+            }
+        }
     }
 
     /// One module call: its index in `ctx`, reads, inout writes, parameters, the call, the writes back.
@@ -800,12 +851,20 @@ impl Text {
 
     /// The entry point: one particle per thread of an indirect dispatch over every instance of
     /// the definition (`sparx_sim.slang`'s ABI; the passes are `concordia-render::sparx::sim`).
-    fn entry(&mut self, stage: Stage) {
+    /// `collisions`: another emitter spawns at this one's collisions, so Update flags them.
+    fn entry(&mut self, stage: Stage, sourced: bool, collisions: bool) {
         self.push(ENTRY_COMMON);
-        self.push(match stage {
-            Stage::Spawn => SPAWN_ENTRY,
-            Stage::Update => UPDATE_ENTRY,
-        });
+        match (stage, sourced) {
+            (Stage::Spawn, false) => self.push(SPAWN_ENTRY),
+            (Stage::Spawn, true) => self.push(SOURCED_SPAWN_ENTRY),
+            (Stage::Update, _) => {
+                let store = match collisions {
+                    true => COLLISION_STORE,
+                    false => "",
+                };
+                self.push(&UPDATE_ENTRY.replace(COLLISION_SLOT, store));
+            }
+        }
     }
 }
 
@@ -860,8 +919,63 @@ void sparx_spawn(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
 }
 ";
 
+/// Spawn of an emitter spawning at another's particles (`SpawnRule::FromParticles`): as
+/// [`SPAWN_ENTRY`], its first `SOURCE_EACH` × the source slice's listed count new particles each
+/// at the source's `j / SOURCE_EACH`th listed particle (the record's source words; M21 21.52: live
+/// particles, or those killed in the source's last step).
+const SOURCED_SPAWN_ENTRY: &str = "
+[shader(\"compute\")]
+[numthreads(64, 1, 1)]
+void sparx_spawn(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
+{
+    uint* spawn_prefix = sparx_buffer(push.spawn_prefix);
+    uint t = sparx_thread(tid);
+    if (t >= spawn_prefix[push.slices])
+    {
+        return;
+    }
+    uint s = sparx_slice_of(spawn_prefix, push.slices, t);
+    uint j = t - spawn_prefix[s];
+    uint base = s * push.capacity;
+    uint dead = sparx_counter(push, s, SPARX_DEAD);
+    uint slot = sparx_buffer(push.dead)[base + dead - 1u - j];
+    uint id = sparx_counter(push, s, SPARX_SPAWNED) + j;
+    sparx_buffer(push.alive)[base + sparx_counter(push, s, SPARX_ALIVE) + j] = slot;
+    SparxEffectParams e = sparx_load_params(sparx_buffer(push.params), s * push.param_words);
+    SparxCtx ctx = sparx_context(push, s, id, SPARX_RECORD_SPAWN_AGE);
+    uint trail = sparx_record(push, s, SPARX_RECORD_PLACE_TRAIL);
+    float sparx_place = j < trail
+        ? asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_FIRST)) + float(j) * asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_SPACING))
+        : asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_REST));
+    // The source particle this spawn is at (the first `each` × its alive count spawns).
+    uint each = sparx_record(push, s, SPARX_RECORD_SOURCE_EACH);
+    uint sourced = 0u;
+    float3 at = float3(0.0, 0.0, 0.0);
+    uint source_id = 0u;
+    if (each != 0u)
+    {
+        if (j < each * sparx_source_listed(push, s))
+        {
+            sourced = 1u;
+            uint source_slot = sparx_source_slot(push, s, j / each);
+            uint* source = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_ATTRIBUTES));
+            at = sparx_get_float3(source, sparx_record(push, s, SPARX_RECORD_SOURCE_POSITION) + source_slot * 16u);
+            source_id = sparx_get_uint(source, sparx_record(push, s, SPARX_RECORD_SOURCE_ID) + source_slot * 4u);
+        }
+    }
+    sparx_spawn_particle(sparx_buffer(push.attributes), s, slot, e, ctx, sparx_place, sourced, at, source_id);
+}
+";
+
+/// Where [`UPDATE_ENTRY`] stores the collision flag of a collision source.
+const COLLISION_SLOT: &str = "    // sparx: collisions\n";
+
+/// A collision source's Update stores each listed particle's collision flag for compaction's
+/// collision list (M21 21.56: `SPARX_SOURCE_COLLISION`).
+const COLLISION_STORE: &str = "    sparx_buffer(push.collide_flags)[at] = collided;\n";
+
 /// Update: thread `t` is the `i`th listed particle of its slice; it writes its survival flag
-/// (a paused slice's particles survive untouched).
+/// (a paused slice's particles survive untouched) and, for a collision source, its collision flag.
 const UPDATE_ENTRY: &str = "
 [shader(\"compute\")]
 [numthreads(64, 1, 1)]
@@ -876,13 +990,17 @@ void sparx_update(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     uint s = sparx_slice_of(work_prefix, push.slices, t);
     uint at = s * push.capacity + t - work_prefix[s];
     uint alive = 1u;
+    uint collided = 0u;
     if ((sparx_record(push, s, SPARX_RECORD_FLAGS) & SPARX_PAUSED) == 0u)
     {
         uint slot = sparx_buffer(push.alive)[at];
         SparxEffectParams e = sparx_load_params(sparx_buffer(push.params), s * push.param_words);
         SparxCtx ctx = sparx_context(push, s, 0u, SPARX_RECORD_UPDATE_AGE);
-        alive = sparx_update_particle(sparx_buffer(push.attributes), s, slot, e, ctx) != 0u ? 1u : 0u;
+        uint flags = sparx_update_particle(sparx_buffer(push.attributes), s, slot, e, ctx);
+        alive = flags & 1u;
+        collided = (flags >> 1u) & 1u;
     }
     sparx_buffer(push.flags)[at] = alive;
+    // sparx: collisions
 }
 ";

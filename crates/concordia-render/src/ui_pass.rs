@@ -1,6 +1,10 @@
-//! The UI pass's data (ADR-0060): each `UiQuad` packed into 40 floats and each gradient stop into
+//! The UI pass's data (ADR-0060): each `UiQuad` packed into 48 floats and each gradient stop into
 //! 8, read by `ui.slang` through bindless buffers; and the UI's textures, cached on the GPU by
-//! `(key, generation)`.
+//! `(key, generation)`. Float 39 holds flags: [`FLAG_ANGULAR_MASK`], [`FLAG_BORDER_BLEND`].
+//! A triangle (paint kind 6, M21 21.31) packs its corners, colors and uvs over the rect paint's
+//! fields: corners 8–13, colors 14–25, uvs 26–31, 36 bindless texture, 37 textured.
+//! Floats 40–45 are the quad's drawn-pixel transform (M21 21.49, a widget's render transform:
+//! columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`); 46 and 47 pad.
 
 use std::collections::BTreeMap;
 
@@ -11,9 +15,13 @@ use concordia_rhi::{Device, Texture};
 use crate::gpu::Uploads;
 
 /// Floats per quad.
-pub const UI_QUAD_FLOATS: usize = 40;
+pub const UI_QUAD_FLOATS: usize = 48;
 /// Floats per gradient stop.
 pub const UI_STOP_FLOATS: usize = 8;
+/// Quad flag: the angular mask applies.
+pub const FLAG_ANGULAR_MASK: u32 = 1;
+/// Quad flag: the border fades into the fill.
+pub const FLAG_BORDER_BLEND: u32 = 2;
 
 /// Push constants for the UI draw (mirrors `UiPush` in `ui.slang`).
 #[repr(C)]
@@ -59,15 +67,17 @@ pub fn encode_ui(list: &UiDrawList, textures: &[u32]) -> (Vec<f32>, Vec<f32>) {
     (quads, stops)
 }
 
-/// One quad's 40 floats, appending its gradient stops to `stops`.
+/// One quad's 48 floats, appending its gradient stops to `stops`.
 fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_QUAD_FLOATS] {
     let mut f = [0.0f32; UI_QUAD_FLOATS];
+    let mut flags = 0u32;
     f[0..4].copy_from_slice(&q.rect);
     f[4..8].copy_from_slice(&q.clip);
     f[8..12].copy_from_slice(&q.radius);
     f[12..16].copy_from_slice(&q.border_color);
     f[33] = q.border;
     f[34] = q.opacity;
+    f[40..46].copy_from_slice(&q.transform);
     let bindless = |t: u32| textures.get(t as usize).copied().unwrap_or(0) as f32;
     let mut gradient =
         |f: &mut [f32; UI_QUAD_FLOATS], kind: f32, a: [f32; 2], b: [f32; 2], list: &[UiStop]| {
@@ -105,6 +115,20 @@ fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_Q
             f[35] = 5.0;
             f[36] = bindless(*texture);
         }
+        UiPaint::Triangle {
+            points,
+            colors,
+            uvs,
+            texture,
+        } => {
+            encode_triangle(&mut f, points, colors, uvs);
+            if let Some(t) = texture {
+                f[36] = bindless(*t);
+                f[37] = 1.0;
+            }
+            f[39] = 0.0;
+            return f;
+        }
     }
     if let UiMask::Angular {
         center,
@@ -115,9 +139,29 @@ fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_Q
     {
         f[28..32].copy_from_slice(&[center[0], center[1], start, cw]);
         f[32] = ccw;
-        f[39] = 1.0;
+        flags |= FLAG_ANGULAR_MASK;
     }
+    if q.border_blend {
+        flags |= FLAG_BORDER_BLEND;
+    }
+    f[39] = flags as f32;
     f
+}
+
+/// A triangle's floats: corners 8–13, colors 14–25, uvs 26–31, kind 6 (37: textured).
+fn encode_triangle(
+    f: &mut [f32; UI_QUAD_FLOATS],
+    points: &[[f32; 2]; 3],
+    colors: &[[f32; 4]; 3],
+    uvs: &[[f32; 2]; 3],
+) {
+    for i in 0..3 {
+        f[8 + 2 * i..10 + 2 * i].copy_from_slice(&points[i]);
+        f[14 + 4 * i..18 + 4 * i].copy_from_slice(&colors[i]);
+        f[26 + 2 * i..28 + 2 * i].copy_from_slice(&uvs[i]);
+    }
+    f[33] = 0.0;
+    f[35] = 6.0;
 }
 
 /// The UI's textures on the GPU, by key: (generation, texture, bindless index).

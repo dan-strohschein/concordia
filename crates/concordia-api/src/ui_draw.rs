@@ -64,10 +64,15 @@ impl UiDrawList {
     pub fn append(&mut self, mut other: UiDrawList) {
         let base = self.textures.len() as u32;
         for quad in &mut other.quads {
-            if let UiPaint::Texture { texture, .. } | UiPaint::Glyph { texture, .. } =
-                &mut quad.paint
-            {
-                *texture += base;
+            match &mut quad.paint {
+                UiPaint::Texture { texture, .. } | UiPaint::Glyph { texture, .. } => {
+                    *texture += base;
+                }
+                UiPaint::Triangle {
+                    texture: Some(texture),
+                    ..
+                } => *texture += base,
+                _ => {}
             }
         }
         self.quads.append(&mut other.quads);
@@ -88,13 +93,22 @@ pub struct UiQuad {
     pub border: f32,
     /// Linear RGBA border color.
     pub border_color: [f32; 4],
+    /// The border fades from its color at the edge into the fill at its inner side.
+    pub border_blend: bool,
     /// What fills the inside.
     pub paint: UiPaint,
     /// Which part of the quad shows.
     pub mask: UiMask,
     /// Multiplies the whole quad's alpha.
     pub opacity: f32,
+    /// Where the quad's pixels are drawn (M21 21.49, a widget's render transform): an affine map
+    /// of target pixels, columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`. Paint, radii,
+    /// border and mask are evaluated before it; `clip` after it (in drawn pixels).
+    pub transform: [f32; 6],
 }
+
+/// The identity of [`UiQuad::transform`].
+pub const UI_IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 impl UiQuad {
     /// A quad of `paint` over `rect`, unclipped, square, borderless and opaque.
@@ -105,9 +119,11 @@ impl UiQuad {
             radius: [0.0; 4],
             border: 0.0,
             border_color: [0.0; 4],
+            border_blend: false,
             paint,
             mask: UiMask::None,
             opacity: 1.0,
+            transform: UI_IDENTITY,
         }
     }
 }
@@ -155,6 +171,31 @@ pub enum UiPaint {
         /// Linear RGBA color.
         color: [f32; 4],
     },
+    /// One triangle of custom vertices (Slate's `MakeCustomVerts`): the quad's `rect` is its
+    /// bounds; vertex colors are interpolated (times the texture at the interpolated `uvs` when
+    /// there is one). Radii, border and mask don't apply.
+    Triangle {
+        /// Its corners in pixels.
+        points: [[f32; 2]; 3],
+        /// Each corner's linear RGBA color.
+        colors: [[f32; 4]; 3],
+        /// Each corner's texture coordinate.
+        uvs: [[f32; 2]; 3],
+        /// Index into [`UiDrawList::textures`] (none: color only).
+        texture: Option<u32>,
+    },
+}
+
+impl UiPaint {
+    /// A triangle of `points` with per-corner `colors`, untextured.
+    pub fn triangle(points: [[f32; 2]; 3], colors: [[f32; 4]; 3]) -> Self {
+        Self::Triangle {
+            points,
+            colors,
+            uvs: [[0.0; 2]; 3],
+            texture: None,
+        }
+    }
 }
 
 /// A gradient stop.

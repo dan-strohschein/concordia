@@ -78,6 +78,35 @@ impl SkinFrame {
     }
 }
 
+/// Grows each draw's bounds by how far its material's World Position Offset may move a vertex
+/// (`displacement` gives it per material, in world units; M21 21.13), so culling, shadow fitting
+/// and shadow-page binning never lose a displaced surface.
+pub(crate) fn pad_displaced(
+    placements: &mut [Placement],
+    world: &RenderWorld,
+    displacement: &dyn Fn(&AssetRef) -> Option<f32>,
+) {
+    for (placed, draw) in placements.iter_mut().zip(&world.draws) {
+        if let Some(reach) = displacement(&draw.material).filter(|r| *r > 0.0) {
+            placed.bounds = padded(placed.bounds, &placed.world, reach);
+        }
+    }
+}
+
+/// Object-space `bounds` grown so that, placed by `world`, they reach `reach` further in every
+/// world direction (the object's smallest axis scale sets the object-space pad).
+fn padded((lo, hi): (Vec3, Vec3), world: &Mat4, reach: f32) -> (Vec3, Vec3) {
+    let scale = [world.x_axis, world.y_axis, world.z_axis]
+        .map(|a| a.truncate().length())
+        .into_iter()
+        .fold(f32::INFINITY, f32::min);
+    let pad = reach / scale.max(1.0e-6);
+    match pad.is_finite() {
+        true => (lo - Vec3::splat(pad), hi + Vec3::splat(pad)),
+        false => (lo, hi),
+    }
+}
+
 /// The index of `owner`'s pose in `world.skins` (sorted by entity).
 fn pose_of(world: &RenderWorld, owner: concordia_core::id::EntityId) -> Option<usize> {
     world.skins.binary_search_by_key(&owner, |s| s.entity).ok()
@@ -179,6 +208,36 @@ mod tests {
             joints: Vec::new(),
             skeleton: Some(std::sync::Arc::new(skeleton)),
         }
+    }
+
+    /// Placed bounds grow by the offset's reach in world units, whatever the object's scale and
+    /// rotation (M21 21.13).
+    #[test]
+    fn padding_reaches_the_offset_in_world_space() {
+        let bounds = (Vec3::splat(-0.5), Vec3::splat(0.5));
+        let world = Mat4::from_scale_rotation_translation(
+            Vec3::new(4.0, 2.0, 8.0),
+            concordia_core::math::Quat::from_rotation_y(0.7),
+            Vec3::new(3.0, 0.0, -1.0),
+        );
+        let (lo, hi) = padded(bounds, &world, 1.0);
+        assert_eq!(lo, Vec3::splat(-1.0), "1 m over the smallest scale (2)");
+        assert_eq!(hi, Vec3::splat(1.0));
+        // Every world point within 1 m of the placed box lies in the padded one.
+        let corner = world.transform_point3(Vec3::splat(0.5));
+        let reached = world
+            .inverse()
+            .transform_point3(corner + Vec3::new(0.0, 1.0, 0.0));
+        assert!(
+            reached.cmple(hi).all() && reached.cmpge(lo).all(),
+            "{reached:?}"
+        );
+        let flat = Mat4::from_scale(Vec3::new(1.0, 0.0, 1.0));
+        let (_, wide) = padded(bounds, &flat, 1.0);
+        assert!(
+            wide.is_finite() && wide.x > 1.0e5,
+            "a flattened axis pads wide: {wide:?}"
+        );
     }
 
     #[test]

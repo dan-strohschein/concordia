@@ -30,16 +30,86 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
         types: d.types.iter().map(json).collect(),
         components: d.components.iter().map(json).collect(),
         signals: d.signals.iter().map(json).collect(),
-        traits: d.traits.into_iter().map(trait_desc).collect(),
+        traits: d
+            .traits
+            .into_iter()
+            .chain(p::subsystem::subsystems_as_traits(&d.subsystems))
+            .map(trait_desc)
+            .collect(),
         processors: d.processors.into_iter().map(processor_desc).collect(),
     }
 }
 
-/// `run`, converted from and to WIT types.
+/// `run`, converted from and to WIT types, for worlds without the `assets`, `save` and
+/// `queries` imports (Evolve's plugin world): a run that made asset, save or pause commands
+/// fails, and world queries fail.
 pub fn run<M: Module>(
     processor: &str,
     ctx: w::TickContext,
     batch: w::Batch,
+) -> Result<w::RunOutput, String> {
+    let refuse = &mut |_: p::Command| {
+        Err(
+            "this world has no assets, save or queries imports (M21 21.9, 21.26, 21.27); asset, \
+             save and pause commands need a gameplay module"
+                .into(),
+        )
+    };
+    run_with::<M>(processor, ctx, batch, &p::NoWorld, refuse)
+}
+
+/// `run` for the gameplay world: world queries, asset and save commands and pauses go through
+/// its `queries`, `assets` and `save` imports, in order.
+pub fn run_gameplay<M: Module>(
+    processor: &str,
+    ctx: w::TickContext,
+    batch: w::Batch,
+) -> Result<w::RunOutput, String> {
+    let seed = ctx.seed;
+    let mut made = 0;
+    let world = crate::wasm_queries::WasmWorld;
+    run_with::<M>(processor, ctx, batch, &world, &mut |c| match c {
+        p::Command::Asset(asset) => crate::wasm_assets::send(*asset, seed, &mut made),
+        p::Command::Save(op) => crate::wasm_save::send(op),
+        p::Command::SetPaused(paused) => {
+            crate::wasm_queries::set_paused(paused);
+            Ok(())
+        }
+        p::Command::SetTimeDilation(dilation) => {
+            crate::wasm_queries::set_time_dilation(dilation);
+            Ok(())
+        }
+        p::Command::ApplySettings(settings) => crate::wasm_save::apply_settings(&settings),
+        p::Command::OpenLevel { scene, options } => {
+            crate::wasm_queries::open_level(&scene, &options);
+            Ok(())
+        }
+        p::Command::StreamLevel { scene, load } => {
+            crate::wasm_queries::stream_level(&scene, load);
+            Ok(())
+        }
+        p::Command::Body(op) => crate::wasm_queries::body(op),
+        p::Command::SetParent { child, parent } => crate::wasm_queries::set_parent(child, parent),
+        p::Command::DespawnTree(t) => crate::wasm_queries::despawn_tree(t),
+        p::Command::Patch {
+            target,
+            component,
+            patch,
+        } => crate::wasm_queries::patch(target, &component, &patch),
+        p::Command::ReserveId { spawn, id } => crate::wasm_queries::reserve_id(spawn, id),
+        p::Command::SpawnPrefab(spawn) => crate::wasm_queries::spawn_prefab(&spawn),
+        _ => Ok(()),
+    })
+}
+
+/// Runs `M` with `world`, sending each asset, save and pause command through `aside` and
+/// returning the other commands.
+fn run_with<M: Module>(
+    processor: &str,
+    ctx: w::TickContext,
+    batch: w::Batch,
+    world: &dyn p::WorldQuery,
+    aside: &mut dyn FnMut(p::Command) -> Result<(), String>,
 ) -> Result<w::RunOutput, String> {
     let batch = from_batch(batch)?;
     let tick = p::TickContext {
@@ -49,10 +119,29 @@ pub fn run<M: Module>(
         seed: ctx.seed,
     };
     let mut log = |line: &str| host::log(line);
-    let out = crate::run_module::<M>(processor, tick, &batch, &mut log)?;
+    let out = crate::run_module_in::<M>(processor, tick, &batch, &mut log, world)?;
+    let mut commands = Vec::with_capacity(out.commands.len());
+    for c in out.commands {
+        match c {
+            p::Command::Asset(_)
+            | p::Command::Save(_)
+            | p::Command::SetPaused(_)
+            | p::Command::SetTimeDilation(_)
+            | p::Command::ApplySettings(_)
+            | p::Command::OpenLevel { .. }
+            | p::Command::StreamLevel { .. }
+            | p::Command::Body(_)
+            | p::Command::SetParent { .. }
+            | p::Command::DespawnTree(_)
+            | p::Command::Patch { .. }
+            | p::Command::ReserveId { .. }
+            | p::Command::SpawnPrefab(_) => aside(c)?,
+            other => commands.extend(command(other)),
+        }
+    }
     Ok(w::RunOutput {
         writes: out.writes.into_iter().map(column).collect(),
-        commands: out.commands.into_iter().map(command).collect(),
+        commands,
     })
 }
 
@@ -142,13 +231,27 @@ fn target(t: p::Target) -> w::Target {
     }
 }
 
-fn command(c: p::Command) -> w::Command {
-    match c {
+/// A command as the WIT variant (asset, save and pause commands cross through imports instead).
+fn command(c: p::Command) -> Option<w::Command> {
+    Some(match c {
         p::Command::Spawn(values) => w::Command::Spawn(values.into_iter().map(value).collect()),
         p::Command::SpawnTemplate(name) => w::Command::SpawnTemplate(name),
         p::Command::Insert(t, v) => w::Command::Insert((target(t), value(v))),
         p::Command::Remove(t, name) => w::Command::Remove((target(t), name)),
         p::Command::Despawn(t) => w::Command::Despawn(target(t)),
         p::Command::Signal(t, v) => w::Command::Signal((target(t), value(v))),
-    }
+        p::Command::Asset(_)
+        | p::Command::Save(_)
+        | p::Command::SetPaused(_)
+        | p::Command::SetTimeDilation(_)
+        | p::Command::ApplySettings(_)
+        | p::Command::OpenLevel { .. }
+        | p::Command::StreamLevel { .. }
+        | p::Command::Body(_)
+        | p::Command::SetParent { .. }
+        | p::Command::DespawnTree(_)
+        | p::Command::Patch { .. }
+        | p::Command::ReserveId { .. }
+        | p::Command::SpawnPrefab(_) => return None,
+    })
 }

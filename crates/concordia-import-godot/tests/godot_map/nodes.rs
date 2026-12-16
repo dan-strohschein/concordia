@@ -17,6 +17,7 @@ pub const LEVEL: &str = r#"[gd_scene format=3]
 [ext_resource type="Material" path="res://materials/wood.tres" id="2_wood"]
 [ext_resource type="PackedScene" path="res://models/body.glb" id="3_body"]
 [ext_resource type="AudioStream" path="res://sounds/hum.wav" id="4_hum"]
+[ext_resource type="Texture2D" path="res://art/icon.png" id="5_icon"]
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(2, 4, 6)
@@ -40,6 +41,14 @@ direction = Vector3(0, 1, 0)
 
 [sub_resource type="Environment" id="Haze"]
 fog_enabled = true
+
+[sub_resource type="BoxMesh" id="Pebble"]
+
+[sub_resource type="MultiMesh" id="Pebbles"]
+transform_format = 1
+instance_count = 1
+mesh = SubResource("Pebble")
+buffer = PackedFloat32Array(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
 
 [node name="Level" type="Node3D"]
 
@@ -72,6 +81,15 @@ current = true
 fov = 60.0
 near = 0.1
 far = 500.0
+
+[node name="Splash" type="Decal" parent="."]
+size = Vector3(1, 1, 1)
+
+[node name="Scatter" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("Pebbles")
+
+[node name="Mist" type="FogVolume" parent="."]
+size = Vector3(2, 2, 2)
 
 [node name="Map" type="Camera3D" parent="."]
 projection = 1
@@ -120,6 +138,9 @@ shape = SubResource("Box")
 [node name="Reach" type="SkeletonIK3D" parent="Body/Skeleton3D"]
 root_bone = &"base"
 tip_bone = &"tip"
+
+[node name="Grip" type="BoneAttachment3D" parent="Body/Skeleton3D"]
+bone_idx = 0
 
 [node name="Look" type="LookAtModifier3D" parent="Body/Skeleton3D"]
 bone_name = "tip"
@@ -183,10 +204,47 @@ columns = 3
 [node name="Card" type="PanelContainer" parent="Hud"]
 
 [node name="Middle" type="CenterContainer" parent="Hud"]
+
+[node name="Prose" type="RichTextLabel" parent="Hud"]
+bbcode_enabled = true
+text = "[b]Level[/b] one"
+
+[node name="Meter" type="TextureProgressBar" parent="Hud"]
+value = 40.0
+texture_progress = ExtResource("5_icon")
+
+[node name="Knob" type="TextureButton" parent="Hud"]
+texture_normal = ExtResource("5_icon")
+
+[node name="Plate" type="NinePatchRect" parent="Hud"]
+texture = ExtResource("5_icon")
+patch_margin_left = 4
+
+[node name="Scroller" type="ScrollContainer" parent="Hud"]
+
+[node name="Pages" type="TabContainer" parent="Hud"]
+
+[node name="First" type="Control" parent="Hud/Pages"]
+
+[node name="Badge" type="Sprite2D" parent="Hud"]
+texture = ExtResource("5_icon")
+
+[node name="Clock" type="Timer" parent="."]
+wait_time = 0.5
+
+[node name="Mark" type="Marker3D" parent="."]
+gizmo_extents = 0.5
+
+[node name="Icon" type="Sprite3D" parent="."]
+texture = ExtResource("5_icon")
+billboard = 1
+
+[node name="Tag" type="Label3D" parent="."]
+text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 39] = [
+const FIXTURES: [(&str, &str); 55] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -194,6 +252,9 @@ const FIXTURES: [(&str, &str); 39] = [
     ("OmniLight3D", "Lamp"),
     ("SpotLight3D", "Spot"),
     ("Camera3D", "Eye"),
+    ("Decal", "Splash"),
+    ("MultiMeshInstance3D", "Scatter"),
+    ("FogVolume", "Mist"),
     ("StaticBody3D", "Ground"),
     ("AnimatableBody3D", "Lift"),
     ("RigidBody3D", "Rock"),
@@ -201,8 +262,10 @@ const FIXTURES: [(&str, &str); 39] = [
     ("Area3D", "Zone"),
     ("CollisionShape3D", "Ground/Shape"),
     ("CollisionShape3D", "Zone/Shape"),
+    ("Skeleton3D", "Body/Skeleton3D"),
     ("SkeletonIK3D", "Body/Skeleton3D/Reach"),
     ("LookAtModifier3D", "Body/Skeleton3D/Look"),
+    ("BoneAttachment3D", "Body/Skeleton3D/Grip"),
     ("AnimationPlayer", "Body/AnimationPlayer"),
     ("AnimationTree", "Moves"),
     ("NavigationRegion3D", "Walkway"),
@@ -226,13 +289,34 @@ const FIXTURES: [(&str, &str); 39] = [
     ("MarginContainer", "Hud/Inset"),
     ("PanelContainer", "Hud/Card"),
     ("CenterContainer", "Hud/Middle"),
+    ("RichTextLabel", "Hud/Prose"),
+    ("TextureProgressBar", "Hud/Meter"),
+    ("TextureButton", "Hud/Knob"),
+    ("NinePatchRect", "Hud/Plate"),
+    ("ScrollContainer", "Hud/Scroller"),
+    ("TabContainer", "Hud/Pages"),
+    ("Sprite2D", "Hud/Badge"),
+    ("Timer", "Clock"),
+    ("Marker3D", "Mark"),
+    ("Sprite3D", "Icon"),
+    ("Label3D", "Tag"),
 ];
+
+/// A 16 × 16 picture for the sprite.
+fn icon_png() -> Vec<u8> {
+    let mut out = Vec::new();
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 255, 255, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
 
 pub fn level_project() -> Project {
     let p = Project::new();
     p.cube_glb("models/crate.glb");
     p.skinned_glb("models/body.glb");
     p.bytes("sounds/hum.wav", b"RIFF fixture");
+    p.bytes("art/icon.png", &icon_png());
     p.write("scenes/level.tscn", LEVEL);
     p
 }
@@ -253,6 +337,8 @@ fn standard_nodes_map_per_table() {
         .nodes
         .iter()
         .filter(|e| !e.abstract_class && e.status != MapStatus::Unmapped)
+        // Addon nodes keyed by their script (`script:<file>`, M21 21.22) have their own fixtures.
+        .filter(|e| !e.godot_type.starts_with("script:"))
     {
         let paths = fixtures
             .get(e.godot_type.as_str())
@@ -290,7 +376,8 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
     );
     assert!(r[1] * r[3] > 0.0, "+90° about +Y: {r:?}");
     assert_eq!(pivot.transform.translation, [1.0, 2.0, 3.0]);
-    assert!(!pivot.active);
+    assert!(!pivot.visible, "visible = false hides the node (M21 21.6)");
+    assert!(pivot.active, "a hidden node still runs");
     assert_eq!(node(level, "Pivot/Crate").parent, Some(IxId::new("Pivot")));
     // A mesh of an instanced model, with its override material and shadow setting.
     let IxComponent::MeshRenderer {
@@ -466,7 +553,7 @@ fn collision_layers_and_masks_map_to_layers_and_pairs() {
 
 const ODDITIES: &str = r#"[gd_scene format=3]
 
-[sub_resource type="BoxMesh" id="BoxMesh_1"]
+[sub_resource type="TextMesh" id="TextMesh_1"]
 
 [node name="Root" type="Node3D"]
 
@@ -486,7 +573,7 @@ light_indirect_energy = 0.5
 editor_description = "the lamp"
 
 [node name="Box" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_1")
+mesh = SubResource("TextMesh_1")
 "#;
 
 fn oddities() -> Project {
@@ -578,7 +665,7 @@ fn import_preserves_unknown_properties_in_provenance() {
     };
     assert_eq!(
         raw,
-        &json!({"mesh": {"godot": "SubResource(\"BoxMesh_1\")"}})
+        &json!({"mesh": {"godot": "SubResource(\"TextMesh_1\")"}})
     );
     assert!(
         entries(&doc.report.entries, "Box")

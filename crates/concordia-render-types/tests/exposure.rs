@@ -38,8 +38,13 @@ fn luminance_bins_cover_the_documented_range() {
     assert_eq!(luminance_bin(2f32.powf(LOG2_MIN)), Some(0));
     assert_eq!(
         luminance_bin(0.0),
+        None,
+        "no light is not metered (M21: empty background pinned the exposure)"
+    );
+    assert_eq!(
+        luminance_bin(1e-9),
         Some(0),
-        "black falls into the first bin"
+        "dim light falls into the first bin"
     );
     assert_eq!(luminance_bin(2f32.powf(LOG2_MAX + 4.0)), Some(BINS - 1));
     assert_eq!(luminance_bin(f32::NAN), None);
@@ -54,6 +59,35 @@ fn luminance_bins_cover_the_documented_range() {
 
 /// A few very bright pixels above the high percentile don't move the meter; without the clip they
 /// would.
+/// Unlit pixels (empty background) are not metered: a lit patch on a black frame meters as the
+/// patch alone, and a black frame meters nothing.
+#[test]
+fn empty_background_is_not_metered() {
+    let auto = AutoExposure::default();
+    let lit = image(32, 32, 1.0, |_, _| 4.0);
+    let patch = image(32, 32, 1.0, |x, y| if x < 4 && y < 4 { 4.0 } else { 0.0 });
+    let (alone, among) = (
+        metered(&lit, (32, 32), 1.0, &auto),
+        metered(&patch, (32, 32), 1.0, &auto),
+    );
+    assert!(
+        (alone - among).abs() <= HALF_BIN,
+        "the patch meters {among}, alone {alone}"
+    );
+    let black = Histogram::from_pixels(
+        &image(8, 8, 1.0, |_, _| 0.0),
+        (nz(8), nz(8)),
+        1.0,
+        auto.metering,
+    )
+    .unwrap();
+    assert_eq!(black.total(), 0);
+    assert_eq!(
+        black.metered_ev100(auto.low_percent, auto.high_percent),
+        None
+    );
+}
+
 #[test]
 fn percentile_clip_ignores_a_few_bright_pixels() {
     let exposure = 0.01;

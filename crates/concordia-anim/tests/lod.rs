@@ -78,11 +78,13 @@ fn library() -> AnimLibrary {
             AnimNode::Clip {
                 clip: steps(),
                 looping: true,
+                start_position: 0.0,
             },
         )]
         .into_iter()
         .collect(),
         root: "walk".to_owned(),
+        layout: Default::default(),
     };
     let bound = BoundClip::bind(&data, &skeleton).unwrap();
     let graph = BoundGraph::bind(&graph, &skeleton, &mut |_| {

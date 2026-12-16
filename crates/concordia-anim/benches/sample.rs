@@ -72,6 +72,7 @@ fn clip() -> ClipData {
         frame_rate: Some(30.0),
         events: Vec::new(),
         channels,
+        properties: Vec::new(),
     }
 }
 
@@ -129,6 +130,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
     let clip_node = |looping| AnimNode::Clip {
         clip: clip.clone(),
         looping,
+        start_position: 0.0,
     };
     let nodes = [
         ("idle", clip_node(true)),
@@ -218,6 +220,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
         .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: "moves".into(),
+        layout: Default::default(),
     }
 }
 
@@ -304,12 +307,7 @@ fn events_and_attachments(c: &mut Criterion) {
         world.insert(item, Parent(id)).unwrap();
         world.insert(item, Transform::default()).unwrap();
         world
-            .insert(
-                item,
-                BoneAttachment {
-                    bone: format!("bone{}", BONES - 1),
-                },
-            )
+            .insert(item, BoneAttachment::new(format!("bone{}", BONES - 1)))
             .unwrap();
     }
     concordia_anim::insert_rest_poses(&library, &mut world);

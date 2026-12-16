@@ -1,0 +1,7 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol/save
+@lang rust
+@version 0.0.0
+@purpose Save games and user settings (M21 21.26, ADR-0445): Unreal's `SaveGameToSlot` family and `UGameUserSettings`
+@aid_version 0.2

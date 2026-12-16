@@ -197,4 +197,14 @@ pub enum ScheduleError {
         /// The component.
         component: String,
     },
+    /// A client-only processor writes a server-authoritative (replicated) component (M22).
+    #[error(
+        "client-only processor {processor} writes {component}, which has replicated fields the server owns; make the processor server-only or both, or stop writing it"
+    )]
+    ClientWritesReplicated {
+        /// The processor.
+        processor: String,
+        /// The component.
+        component: String,
+    },
 }

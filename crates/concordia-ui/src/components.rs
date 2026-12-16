@@ -3,7 +3,7 @@
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::register_component;
 
-use crate::{UiList, UiSpinBox, UiTextBox, UiTextChanged, UiTextSubmitted};
+use crate::{UiCanvas, UiGeometry, UiList, UiSpinBox, UiTextBox, UiTextChanged, UiTextSubmitted};
 
 use crate::{
     Theme, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiImage, UiNinePatch, UiNode, UiPressed,
@@ -22,6 +22,10 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<UiNinePatch>(registry)?;
     register_component::<UiProgress>(registry)?;
     register_component::<UiSeparator>(registry)?;
+    register_component::<UiCanvas>(registry)?;
+    register_component::<UiGeometry>(registry)?;
+    register_component::<concordia_script_protocol::ui::UiNavigation>(registry)?;
+    register_component::<concordia_script_protocol::ui::UiFocusRequest>(registry)?;
     register_component::<UiState>(registry)?;
     register_component::<UiButton>(registry)?;
     register_component::<UiToggle>(registry)?;

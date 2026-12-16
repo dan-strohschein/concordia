@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Derived: the entity ticks only while paused (Godot's `PROCESS_MODE_WHEN_PAUSED`).",
+  "properties": {},
+  "title": "TicksOnlyWhenPaused",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "TicksOnlyWhenPaused"
+}

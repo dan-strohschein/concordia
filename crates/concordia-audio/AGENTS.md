@@ -4,7 +4,7 @@
 Engine audio (M2 phase 2.7a, ADR-0066): WAV (`hound`) and Ogg Vorbis (`lewton`) decoding, the `sound` and `cue` importers, an own 48 kHz stereo `f32` mixer (buses, voices, stealing, streaming, equal-power spatialization) fed through lock-free `rtrb` rings, and an offline backend whose renders are bit-identical. Audio is presentation-only and never touches a Terra world. `#![forbid(unsafe_code)]`. 2.7a.1 is the library; 2.7a.2 adds the `audio` engine module (`[audio]`), the `cpal` device, the tools and the debug layer.
 
 ## Public entry points
-- **Decoding:** `decode_wav`, `decode_ogg`, `OggStream` (packet by packet; exact length from the last granule position); `SoundData` (rate, `Channels`, interleaved samples).
+- **Decoding:** `decode_wav`, `decode_ogg`, `OggStream` (packet by packet; exact length from the last granule position); `SoundData` (rate, `Channels`, interleaved samples). M21 21.42 (ADR-0457): `Downmix` (`ChannelOrder::Vorbis`/`Wav`, `MAX_SOURCE_CHANNELS` 8) folds 3–8 channel sources to stereo by ITU-R BS.775 (centre and surrounds −3 dB, LFE out, each side normalised by its weights' sum); `source_downmix(bytes, is_ogg)` reads a file's fold from its headers; the sound importer notes a fold.
 - **Assets:** `SoundImporter` (`sound`: `wav`, `ogg`; `SoundSettings { stream, gain_db, loop_start, loop_end }`; Ogg over `STREAM_AFTER_SECONDS` streams) → `Sound` (`SoundBody::Decoded` or `Streamed`) as `AssetKind::Sound`; `LoadedSound` / `LoadedBody` (shared, ready to play).
 - **Cues:** `Cue` (`.cue.ron`: weighted `CueSound`s, `volume_db` and `pitch_semitones` `Span`s, `bus`, `priority`, `looping`, `max_instances`, `spatial`, `seed`), `read_cue` / `write_cue`, `Cue::validate` (`CueError::Field` names the field), `Cue::draw(DrawKey)` → `Draw`; `CueImporter` (`cue`) → `AssetKind::Cue`.
 - **Buses:** `BusLayout` / `BusDef` (`.buses.ron`; `read_buses` / `write_buses`), `BusGraph::new` (validated; `index`, `parent`, `names`), `BusIndex`, `MASTER`.
@@ -14,6 +14,7 @@ Engine audio (M2 phase 2.7a, ADR-0066): WAV (`hound`) and Ogg Vorbis (`lewton`) 
 - **Engine (2.7a.2):** `AudioModule::new(AudioSettings { voices, buses, backend })` (`Backend::Offline`, `Device(Arc<dyn AudioDevice>)`, `None`), its `AudioShared` (also `Engine::state::<AudioShared>()`; `lock()` → `AudioCore`: `backend_name`, `handle`, `buses`, `library`, `playing` → `VoiceInfo`, `listener`, `render_stats`, `capture`, `stop_all`), `AudioLibrary`, `Collector` (`audio.collect`), the components and signals (`AudioEmitter`, `AudioListener`, `AnimEventCues`, `PlayCue`, `StopCue`, `SetBusGain`; `register_types`), the methods (`AudioPlay`, `AudioStop`, `AudioBuses`, `AudioRender`, `AudioInspect` and their params and results), `AUDIO_LAYER` and `debug_geometry`, `CpalDevice`, and `importers()` (what projects register).
 
 ## Invariants
+- `audio.playback` (FrameEnd, every backend, M21 21.38) is the only writer of `AudioPlayback`; it uses the collector's draw key so the simulation and the mixer pick the same sound. Imported sounds are one-sound cues kept apart from authored cues (`cues()` counts authored ones).
 - **`Mixer::render` never allocates, frees, locks or blocks** (`audio_callback_never_allocates`). Voices are built and boxed by `MixerHandle::play`. Finished, stolen and dropped voices go back through the retired ring and are dropped in `MixerHandle::collect`, on the engine thread.
 - **Unpositioned voices aren't panned:** mono goes to both channels unchanged and stereo plays as is. A `spatial` stereo voice is averaged to mono before its gains. Gains are never negative.
 - **Stealing:** a free slot, else the lowest priority, oldest first, if the new voice outranks or ties it; otherwise the request is dropped (counted). `max_instances` ramps out the group's oldest counting voice.
@@ -53,6 +54,9 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 - Don't add an MPL (or other non-permissive) decoder; `symphonia` stays out.
 
 ## References
+- M21 21.42 surround downmix (ADR-0457): ITU-R BS.775 (multichannel downmix coefficients), the Vorbis I specification §4.3.9 (channel order) and §4/§6/§8 (the headers the tests write), Microsoft's `WAVEFORMATEXTENSIBLE` speaker order; Unreal's public docs on multichannel sound waves.
+- M21 21.38 sounds from scripts and `AudioPlayback` (ADR-0453): Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`; Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
+- M21 21.43 (ADR-0458): no engine change; `tests/engine.rs` `gameplay_bus_volume_and_mute_change_the_mixed_output` shows a gameplay `SetBusGain` and `SetBusMute` changing the rendered samples (the rig's `test.Muter`). Epic's public Sound Class and `SetSoundMixClassOverride` docs; Godot's `AudioServer` reference.
 - **Formats:** the RIFF/WAVE format (Microsoft/IBM, 1991) and the Vorbis I specification (Xiph.Org), including its granule-position end trim.
 - **Crate documentation:** `hound`, `lewton`, `rtrb` and `allocation-counter`.
 - **cpal** (Apache-2.0): its documentation, for the device, stream and sample-format API.
@@ -60,6 +64,7 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 - **SplitMix64:** Steele, Lea and Flood, 2014; its published outputs for seed 0.
 - **Godot (MIT):** the `AudioStreamPlayer` and audio-bus docs, for semantics only.
 - No Unreal, Wwise, FMOD or other non-open source was consulted.
+- M21 21.48 bus effect chains (ADR-0483): `effect.rs` (`EffectUnit`: RBJ biquad low/high-pass in `f64`, a two-tap delay-line pitch shifter with sin² windows; built on the engine thread, swapped by `Command::Effect`, retuned by `Command::Tune`, old units retired through the ring), `BusDef.effects`/`BusGraph::effects`, `MixerHandle::set_effect`/`tune_effect`, `AudioCore::set_bus_effect`, `SetBusEffect` and `audio.buses` effects; tests `tests/bus_effects.rs`, `no_alloc.rs`, `engine.rs` `gameplay_and_the_engine_api_change_a_bus_effect_chain`. Robert Bristow-Johnson's "Audio EQ Cookbook" (biquad coefficients); Epic's public docs on Submixes, Submix Effects (Submix Effect Filter: type, cutoff, Q), submix effect chains and `bBypass`, `AddSubmixEffect`/`RemoveSubmixEffect`; Godot's class reference: `AudioServer`, `AudioEffectLowPassFilter`, `AudioEffectHighPassFilter`, `AudioEffectPitchShift`.
 
 ## Status
 M2 phase 2.7a.1 (library) and 2.7a.2 (the engine module, components and signals, `cpal`, the `audio.*` tools and the debug layer; the sound designer and composer in `concordia-studio`). DSP effects, HRTF, Doppler, occlusion, crossfades and UI sounds are later work.

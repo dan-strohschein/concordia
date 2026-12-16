@@ -60,7 +60,7 @@ fn ix_material_lowers_to_substrate_slab() {
         m.alpha_mode,
         concordia_assets::AlphaMode::Mask { cutoff: 0.3 }
     );
-    assert!(m.double_sided);
+    assert_eq!(m.cull, concordia_assets::FaceCull::Disabled);
     let MaterialNode::Slab(base) = &m.nodes["base"] else {
         panic!("base is a slab: {m:?}")
     };
@@ -221,9 +221,15 @@ proptest! {
             id: id("mat:toon"),
             name: "toon".into(),
             model: None,
-            fallback: Some(IxFallback { reason: "custom shader toon.gdshader".into(), nearest }),
+            fallback: Some(IxFallback {
+                reason: "custom shader toon.gdshader".into(),
+                nearest,
+                instance_parameters: Vec::new(),
+            }),
             source_shader: "ShaderMaterial:toon.gdshader".into(),
             from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
         });
         d.materials.push(material("mat:empty", None));
         let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -233,7 +239,7 @@ proptest! {
             prop_assert!(m.validate().is_ok(), "{path}: {:?}", m.validate());
             // The engine's material importer loads it.
             let out = concordia_assets::Importer::import(
-                &concordia_assets::MaterialImporter,
+                &concordia_assets::MaterialImporter::new(),
                 concordia_assets::ImportInput {
                     path: Path::new(path),
                     bytes: text(&plan, path).as_bytes(),
@@ -300,9 +306,12 @@ fn fallback_material_uses_its_nearest_inputs() {
         fallback: Some(IxFallback {
             reason: "custom shader".into(),
             nearest,
+            instance_parameters: Vec::new(),
         }),
         source_shader: "ShaderMaterial".into(),
         from_model: None,
+        slang: None,
+        instance_parameters: Vec::new(),
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let m = read_material(&plan, "imported/materials/toon.material.ron");
@@ -436,4 +445,217 @@ fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
             .any(|e| e.feature == "uv_set_transform"),
         "transforms are applied, not reported"
     );
+}
+
+/// Since 1.9 (M21 21.12): the new alpha modes and render state lower onto the material; `cull`
+/// overrides `double_sided` when given.
+#[test]
+fn render_state_lowers_onto_the_material() {
+    let mut d = doc();
+    let mut glow = pbr();
+    glow.alpha_mode = IxAlphaMode::Additive;
+    glow.double_sided = true;
+    glow.cull = Some(concordia_assets::FaceCull::Front);
+    glow.depth_test = false;
+    glow.depth_write = concordia_assets::DepthWrite::On;
+    d.materials.push(material("mat:glow", Some(glow)));
+    let mut veil = pbr();
+    veil.alpha_mode = IxAlphaMode::Premultiplied;
+    d.materials.push(material("mat:veil", Some(veil)));
+    let mut shade = pbr();
+    shade.alpha_mode = IxAlphaMode::Modulate;
+    d.materials.push(material("mat:shade", Some(shade)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-glow.material.ron");
+    assert_eq!(m.alpha_mode, concordia_assets::AlphaMode::Additive);
+    assert_eq!(m.cull, concordia_assets::FaceCull::Front);
+    assert!(!m.depth_test);
+    assert_eq!(m.depth_write, concordia_assets::DepthWrite::On);
+    let v = read_material(&plan, "imported/materials/mat-veil.material.ron");
+    assert_eq!(v.alpha_mode, concordia_assets::AlphaMode::Premultiplied);
+    let s = read_material(&plan, "imported/materials/mat-shade.material.ron");
+    assert_eq!(s.alpha_mode, concordia_assets::AlphaMode::Modulate);
+    assert_eq!(v.cull, concordia_assets::FaceCull::Back);
+    assert!(v.depth_test);
+}
+
+/// Documents written before 1.9 read with the default render state, and a default one writes
+/// none of the new fields.
+#[test]
+fn render_state_defaults_stay_out_of_documents() {
+    let json = serde_json::to_string(&pbr()).unwrap();
+    for field in ["\"cull\"", "depth_test", "depth_write"] {
+        assert!(!json.contains(field), "{field} in {json}");
+    }
+    let read: IxPbr = serde_json::from_str(&json).unwrap();
+    assert!(read.depth_test && read.cull.is_none());
+}
+
+/// Translated Slang on `material_id` for `shader`, tinted `tint`, its `albedo` the texture.
+fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial {
+    use concordia_material_graph::{ParamValue, ShaderGraph, StandIn};
+    let graph: ShaderGraph = serde_json::from_value(serde_json::json!({
+        "nodes": {"tint": {"op": "param.color"}},
+        "drives": {"base.base_color": {"Link": ["tint", "out"]}},
+    }))
+    .unwrap();
+    IxMaterial {
+        slang: Some(IxSlang {
+            shader: id(shader),
+            name: "glow".into(),
+            code: "/* concordia:material */\n// code\n".into(),
+            graph,
+            stand_in: StandIn::Matches { tolerance: 0.02 },
+            parameters: [("tint".to_owned(), ParamValue::Color(tint))].into(),
+            textures: [(
+                "albedo".to_owned(),
+                IxParamTexture {
+                    texture: texture_ref("tex:normal"),
+                    usage: IxTextureUsage::Normal,
+                },
+            )]
+            .into(),
+        }),
+        ..material(material_id, Some(pbr()))
+    }
+}
+
+#[test]
+fn slang_materials_share_one_file_per_shader_and_keep_their_values() {
+    let mut d = with_texture(doc());
+    d.materials
+        .push(slang_material("mat:a", "shader:glow", [1.0, 0.0, 0.0, 1.0]));
+    d.materials
+        .push(slang_material("mat:b", "shader:glow", [0.0, 1.0, 0.0, 1.0]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let slang: Vec<&PlannedFile> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.ends_with(".slang"))
+        .collect();
+    assert_eq!(slang.len(), 1, "one file per shader: {slang:?}");
+    assert_eq!(slang[0].path, "imported/materials/glow.slang");
+    assert!(slang[0].asset.is_none(), "the material importer reads it");
+    assert_eq!(
+        slang[0].content,
+        PlannedContent::Text("/* concordia:material */\n// code\n".into())
+    );
+    for (name, tint) in [
+        ("mat-a", [1.0, 0.0, 0.0, 1.0]),
+        ("mat-b", [0.0, 1.0, 0.0, 1.0]),
+    ] {
+        let m = read_material(&plan, &format!("imported/materials/{name}.material.ron"));
+        let s = m.slang.as_ref().expect("a Slang material");
+        assert_eq!(s.file, "glow.slang");
+        assert_eq!(
+            s.parameters["tint"],
+            concordia_material_graph::ParamValue::Color(tint)
+        );
+        let concordia_material_graph::ParamValue::Texture(t) = &s.parameters["albedo"] else {
+            panic!("{s:?}")
+        };
+        assert!(t.starts_with("asset:"), "{t}");
+        assert!(
+            m.shader
+                .as_ref()
+                .unwrap()
+                .drives
+                .contains_key("base.base_color")
+        );
+        assert!(matches!(m.nodes[BASE_SLAB], MaterialNode::Slab(_)));
+    }
+    // The normal-map usage decodes the image linearly as a normal map.
+    let normal = plan
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with("imported/assets/textures/normal_dx"))
+        .map(|f| f.asset.as_ref().unwrap().settings.clone().unwrap())
+        .find(|s| s["normal_map"] == true);
+    assert!(normal.is_some(), "the texture is decoded as a normal map");
+}
+
+/// A translated `light()` (M21 21.16): Slang driving `light.diffuse` makes the base slab lit by
+/// the light function, its undriven specular dark; Slang without one leaves the slab as it was.
+#[test]
+fn a_slang_light_function_makes_the_slab_custom_lit() {
+    use concordia_assets::{LightDiffuse, LightSpecular};
+    let mut lit = slang_material("mat:lit", "shader:toon", [1.0; 4]);
+    let slang = lit.slang.as_mut().unwrap();
+    slang.name = "toon".into();
+    slang.graph = serde_json::from_value(serde_json::json!({
+        "nodes": {"c": {"op": "light.color"}},
+        "drives": {"light.diffuse": {"Link": ["c", "out"]}},
+    }))
+    .unwrap();
+    let mut d = with_texture(doc());
+    d.materials.push(lit);
+    d.materials
+        .push(slang_material("mat:plain", "shader:glow", [1.0; 4]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let slab = |name: &str| {
+        let m = read_material(&plan, &format!("imported/materials/{name}.material.ron"));
+        let MaterialNode::Slab(s) = &m.nodes[BASE_SLAB] else {
+            panic!("{m:?}")
+        };
+        s.clone()
+    };
+    let model = slab("mat-lit").light.expect("custom-lit");
+    assert_eq!(model.diffuse, LightDiffuse::Function);
+    assert_eq!(model.specular, LightSpecular::None);
+    assert!(slab("mat-plain").light.is_none());
+}
+
+/// A per-instance base colour `albedo_color` defaulting to `default`.
+fn albedo(default: [f32; 4]) -> IxInstanceParameter {
+    IxInstanceParameter {
+        name: "albedo_color".into(),
+        default: concordia_assets::ParamValue::Color(default),
+        drives: Some(IxPbrInput::BaseColor),
+    }
+}
+
+/// 1.20: a PBR material's own per-instance parameters drive its slab like a fallback's do; on
+/// translated Slang (which declares its own) they are reported and left out.
+#[test]
+fn materials_declare_their_own_per_instance_parameters() {
+    let mut d = with_texture(doc());
+    let mut plain = material("mat:plain", Some(pbr()));
+    plain.instance_parameters.push(albedo([0.0, 1.0, 0.0, 1.0]));
+    d.materials.push(plain);
+    let mut slang = slang_material("mat:glow", "shader:glow", [1.0; 4]);
+    slang.instance_parameters.push(albedo([1.0; 4]));
+    d.materials.push(slang);
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-plain.material.ron");
+    let program = m.shader_program().unwrap().expect("a shader graph");
+    let declared = program.instance_param("albedo_color").expect("declared");
+    assert_eq!(
+        (declared.width, declared.default),
+        (4, [0.0, 1.0, 0.0, 1.0])
+    );
+    assert!(
+        m.shader
+            .as_ref()
+            .unwrap()
+            .drives
+            .contains_key("base.base_color")
+    );
+    let glow = read_material(&plan, "imported/materials/mat-glow.material.ron");
+    assert!(
+        glow.shader_program()
+            .unwrap()
+            .is_none_or(|p| p.instance_param("albedo_color").is_none()),
+        "Slang keeps its own declarations"
+    );
+    let dropped = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "instance_parameter" && e.severity == Severity::Dropped)
+        .expect("the Slang material's parameter is reported");
+    assert!(dropped.message.contains("translated Slang"), "{dropped:?}");
 }

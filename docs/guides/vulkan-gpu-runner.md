@@ -37,9 +37,9 @@ undoes it. The manual steps, for reference or another distribution:
 As yourself, with `sudo`:
 
 ```sh
-# Build tools, Vulkan, the validation layers, Xvfb and the audio headers the workspace needs.
+# Build tools, Vulkan, the validation layers, Xvfb and the audio and gamepad (udev) headers the workspace needs.
 sudo apt-get install -y --no-install-recommends build-essential cmake clang pkg-config \
-  libasound2-dev libvulkan1 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb \
+  libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb \
   libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0 curl git jq
 
 # The runner's own account, with GPU access and nothing else.

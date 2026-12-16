@@ -1,9 +1,11 @@
 //! What a mapper sees of one node, and what it hands back.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxRig, IxTrs, ReportCategory, Severity,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxRig, IxSkeleton, IxTrs,
+    ReportCategory, Severity,
 };
 
 use super::table::NodeTable;
@@ -17,6 +19,8 @@ use crate::text::{GodotVariant, Property, PropertyList, ResourceRef};
 /// What mappers may consult besides the node: the files its values refer to, the table and
 /// project defaults.
 pub struct MapContext<'a> {
+    /// The project folder, for files read on demand (shader code).
+    pub root: &'a Path,
     /// The files by `SourceId` (`FlatScene::sources`).
     pub sources: &'a [ResPath],
     /// Every parsed scene (model scenes included) and the project's uids.
@@ -182,10 +186,16 @@ impl<'a> NodeView<'a> {
 
     /// The resource `key` names, if it is a reference that resolves.
     pub fn resource(&self, key: &str) -> Option<Resolved<'a>> {
-        let p = self.property(key)?;
-        let GodotVariant::Resource(r) = &p.value else {
+        let GodotVariant::Resource(r) = &self.property(key)?.value else {
             return None;
         };
+        self.resolve_ref(key, r)
+    }
+
+    /// The resource `r` names, written in the file that sets property `key` (an item of an
+    /// array property, say).
+    pub fn resolve_ref(&self, key: &str, r: &ResourceRef) -> Option<Resolved<'a>> {
+        let p = self.property(key)?;
         let file = self.ctx.sources.get(p.source.0)?;
         let doc = self.ctx.library.scenes.get(file)?;
         resolve(doc, file, r, self.ctx)
@@ -308,8 +318,10 @@ pub struct Note {
 pub struct MappedNode {
     /// The local transform (none: identity).
     pub transform: Option<IxTrs>,
-    /// Whether it is active (none: yes).
+    /// Whether it is active, i.e. processed (none: yes).
     pub active: Option<bool>,
+    /// Whether it is drawn (none: yes).
+    pub visible: Option<bool>,
     /// Components on the node.
     pub components: Vec<IxComponent>,
     /// Components for the node's parent (collision shapes).
@@ -318,6 +330,8 @@ pub struct MappedNode {
     pub collision: Option<CollisionBits>,
     /// Model files the components use.
     pub assets: Vec<IxAsset>,
+    /// Meshes held as data (`ArrayMesh`, primitives) the components draw (M21 21.4).
+    pub meshes: Vec<IxMesh>,
     /// Properties the table names that could not map: they go to provenance with the rest.
     pub rejected: Vec<String>,
     /// Clips the node's player or tree uses (5.5).
@@ -326,8 +340,37 @@ pub struct MappedNode {
     pub anim_graphs: Vec<IxAnimGraph>,
     /// Rigs (5.5).
     pub rigs: Vec<IxRig>,
+    /// Skeletons skinned meshes and players name (M21 21.5).
+    pub skeletons: Vec<IxSkeleton>,
     /// Report entries.
     pub notes: Vec<Note>,
+    /// Per-instance material parameters the node's clips key (applied once all is mapped).
+    pub animated_params: Vec<super::animated_params::AnimatedParam>,
+    /// Decals' textures, made into their materials once every scene is mapped (M21 21.18).
+    pub decals: Vec<super::mappers::DecalTextures>,
+    /// Particle textures without a material, made into sprite materials once every scene is
+    /// mapped (M21 21.47).
+    pub sprite_textures: Vec<SpriteTexture>,
+}
+
+/// A particle renderer's texture drawn without a material of its own: the engine's textured
+/// sprite material takes it (Niagara's default sprite material with its texture parameter).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteTexture {
+    /// The material's id (one per texture).
+    pub id: concordia_interchange::IxId,
+    /// The image file.
+    pub path: crate::res_path::ResPath,
+}
+
+impl SpriteTexture {
+    /// The sprite material of the image at `path`.
+    pub fn of(path: crate::res_path::ResPath) -> Self {
+        Self {
+            id: concordia_interchange::IxId::new(format!("godot-sprite:{path}")),
+            path,
+        }
+    }
 }
 
 impl MappedNode {

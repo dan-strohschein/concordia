@@ -1,60 +1,23 @@
 //! Gameplay's side of effects: the hashed `VfxEffect` component and the `VfxBurst` signal, and the
-//! presentation-only `VfxRuntime` that `vfx.triggers` writes (ADR-0242 items 1–3).
+//! presentation-only `VfxRuntime` that `vfx.triggers` writes (ADR-0242 items 1–3). The gameplay
+//! types live in `concordia_script_protocol::vfx` (M21 21.40), so scripts share them.
 
-use std::collections::BTreeMap;
-
-use concordia_assets::AssetRef;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::format::ParamValue;
+pub use concordia_script_protocol::vfx::{EffectCull, EffectFinish, VfxBurst, VfxEffect, VfxReset};
 
-/// Plays a `.vfx.ron` effect at the entity. Simulation data: hashed and saved like any component.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Effects")]
-#[serde(deny_unknown_fields)]
-pub struct VfxEffect {
-    /// The `.vfx.ron` effect.
-    pub effect: AssetRef,
-    /// Spawning (default true); turning it back on restarts the effect.
-    #[serde(default = "yes")]
-    pub playing: bool,
-    /// Overrides of the effect's parameters, by name.
-    #[serde(default)]
-    pub params: BTreeMap<String, ParamValue>,
-    /// A fixed random seed (none: derived from the session seed and the entity).
-    #[serde(default)]
-    pub seed: Option<u64>,
-    /// What happens while it is off screen.
-    #[serde(default)]
-    pub cull: EffectCull,
-}
-
-fn yes() -> bool {
-    true
-}
-
-/// What an effect does while none of it is visible.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Effects")]
-pub enum EffectCull {
-    /// Keep simulating (not drawn).
-    #[default]
-    Simulate,
-    /// Pause until it is visible again.
-    PauseWhenHidden,
-}
-
-/// A signal: spawn `count` particles at once from emitter `emitter` of the target's `VfxEffect`.
-/// Raised on tick t, it spawns on the particle update of tick t + 1 (ignored while stopped).
+/// An effect's simulated age since it (re)started (M21 21.40): the sum of game-time steps while
+/// it plays, so a finite effect's `finish` happens on the same tick in every run. Simulation
+/// data, kept by `vfx.finish` on effects whose `finish` isn't `Keep`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Effects", default)]
+#[reflect(category = "Effects", default)]
 #[serde(default, deny_unknown_fields)]
-pub struct VfxBurst {
-    /// The emitter's name in the effect.
-    pub emitter: String,
-    /// Particles to spawn.
-    pub count: u32,
+pub struct VfxAge {
+    /// Seconds since it (re)started.
+    pub seconds: f64,
+    /// Whether it was playing last tick (a restart begins again from zero).
+    pub playing: bool,
 }
 
 /// A burst waiting for the particle update it spawns on.

@@ -33,9 +33,9 @@ use concordia_sparx::codegen::{
     layout_for, param_stride, param_words,
 };
 use concordia_sparx::engine::{EffectCull, ParticleStep};
-use concordia_sparx::format::{Emitter, Value};
+use concordia_sparx::format::{Emitter, SourceEvent, Value, warmup_steps};
 use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
-use concordia_sparx::layout::AttributeLayout;
+use concordia_sparx::layout::{AttributeLayout, Builtin};
 use concordia_sparx::module::Stage;
 use concordia_sparx::sim::{SpawnInputs, SpawnPlacement, StepWindow, spawn_count, spawn_placement};
 
@@ -49,10 +49,12 @@ use crate::scan::ScanPipelines;
 /// The render graph pass that runs Sparx's simulation (before the forward pass).
 pub const SIMULATE_PASS: &str = "sparx.simulate";
 /// Words per slice and step of the uploaded records (`SPARX_RECORD_WORDS`).
-pub const RECORD_WORDS: u32 = 12;
+pub const RECORD_WORDS: u32 = 21;
 const ACTIVE: u32 = 1;
 const PAUSED: u32 = 2;
 const VISIBLE: u32 = 4;
+/// A collision source's record flag: compaction lists its contacts (`SPARX_COLLISIONS`).
+const COLLISIONS: u32 = 8;
 /// Byte offset of the update (and compact) dispatch in the dispatch buffer.
 const UPDATE_DISPATCH: u64 = 12;
 
@@ -100,6 +102,12 @@ pub struct SparxSimPush {
     pub record_base: u32,
     /// Words of one parameter block.
     pub param_words: u32,
+    /// Collision flags per listed particle (M21 21.56).
+    pub collide_flags: u32,
+    /// Their exclusive sums.
+    pub collide_prefix: u32,
+    /// The collision lists.
+    pub collided: u32,
 }
 
 concordia_shaders::shader_struct!(SparxSimPush {
@@ -122,7 +130,10 @@ concordia_shaders::shader_struct!(SparxSimPush {
     slices,
     capacity,
     record_base,
-    param_words
+    param_words,
+    collide_flags,
+    collide_prefix,
+    collided
 });
 
 /// Push constants of `sparx_init` (`sparx_passes.slang`).
@@ -151,6 +162,8 @@ pub struct SparxInitPush {
     pub count: u32,
     /// The spawn counter they start at.
     pub first_id: u32,
+    /// Collision flags (M21 21.56).
+    pub collide_flags: u32,
 }
 
 concordia_shaders::shader_struct!(SparxInitPush {
@@ -164,7 +177,8 @@ concordia_shaders::shader_struct!(SparxInitPush {
     pool_words,
     first,
     count,
-    first_id
+    first_id,
+    collide_flags
 });
 
 fn words(push: &[u32]) -> Vec<u8> {
@@ -195,6 +209,9 @@ impl SparxSimPush {
             self.capacity,
             self.record_base,
             self.param_words,
+            self.collide_flags,
+            self.collide_prefix,
+            self.collided,
         ])
     }
 }
@@ -214,6 +231,7 @@ impl SparxInitPush {
             self.first,
             self.count,
             self.first_id,
+            self.collide_flags,
         ])
     }
 }
@@ -260,6 +278,8 @@ pub struct DefinitionId(pub usize);
 struct InstanceClock {
     time: f64,
     travelled: f64,
+    /// Its warmup runs with its first steps (a new instance whose effect warms and asks to).
+    warm: bool,
 }
 
 /// One emitter definition: its kernels, layout, pool and instances.
@@ -283,6 +303,8 @@ pub struct Definition {
     /// Which of the two alive lists is current.
     parity: usize,
     clocks: BTreeMap<u64, InstanceClock>,
+    /// Another emitter spawns at its collisions: compaction lists its contacts (M21 21.56).
+    collisions: bool,
 }
 
 impl Definition {
@@ -351,7 +373,17 @@ pub struct SimInstance<'a> {
     /// Its data interface inputs this frame (`engine::instance_inputs`; none: its world matrix
     /// both ticks, no entities, `params`).
     pub inputs: Option<&'a InstanceInputs>,
+    /// Runs its effect's warmup with its first steps (`VfxEffect::prewarm`).
+    pub prewarm: bool,
+    /// The key of the instance whose particles it spawns at (`SpawnRule::FromParticles`: the
+    /// same effect instance's source emitter; none: no source).
+    pub source: Option<u64>,
 }
+
+/// The words locating a source instance's particles: its counters, alive list, attributes,
+/// slice, capacity, `position` and `Id` addresses, then its dead stack (M21 21.52) and its
+/// collision list (M21 21.56).
+type SourceWords = [u32; 9];
 
 /// What a frame simulates.
 #[derive(Debug, Clone, Default)]
@@ -473,6 +505,7 @@ impl SparxSim {
             pool: None,
             parity: 0,
             clocks: BTreeMap::new(),
+            collisions: effect.collision_source(emitter),
         };
         self.definitions.push(definition);
         Ok(DefinitionId(self.definitions.len() - 1))
@@ -549,25 +582,35 @@ impl SparxSim {
         let mut passes = Vec::new();
         let mut hidden = 0;
         let frustum = input.view_proj.map(Frustum::new);
-        for (index, definition) in self.definitions.iter_mut().enumerate() {
-            if definition.released {
-                continue;
+        // Sources first: a definition spawning at another's particles reads them after their
+        // frame (`SpawnRule::FromParticles`).
+        let mut sources = BTreeMap::new();
+        for sourced in [false, true] {
+            if sourced {
+                sources = self.source_words()?;
             }
-            let instances: Vec<&SimInstance> = input
-                .instances
-                .iter()
-                .filter(|i| i.definition.0 == index)
-                .collect();
-            let mut recorder = Recorder {
-                device: self.device.as_ref(),
-                passes: &self.passes,
-                up: &mut up,
-                keep: &mut keep,
-                out: &mut passes,
-                binder: &mut self.binder,
-                resources: input.interfaces,
-            };
-            hidden += recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
+            for (index, definition) in self.definitions.iter_mut().enumerate() {
+                if definition.released || definition.emitter.source().is_some() != sourced {
+                    continue;
+                }
+                let instances: Vec<&SimInstance> = input
+                    .instances
+                    .iter()
+                    .filter(|i| i.definition.0 == index)
+                    .collect();
+                let mut recorder = Recorder {
+                    device: self.device.as_ref(),
+                    passes: &self.passes,
+                    up: &mut up,
+                    keep: &mut keep,
+                    out: &mut passes,
+                    binder: &mut self.binder,
+                    resources: input.interfaces,
+                    sources: &sources,
+                };
+                hidden +=
+                    recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
+            }
         }
         let (mut commands, staging) = up.into_commands();
         keep.extend(staging);
@@ -577,6 +620,38 @@ impl SparxSim {
             keep,
             hidden,
         })
+    }
+
+    /// Where every live instance's particles are, by instance key, for the definitions spawning
+    /// at them.
+    fn source_words(&self) -> Result<BTreeMap<u64, SourceWords>, RenderError> {
+        let mut out = BTreeMap::new();
+        let index = |b: Buffer| self.device.buffer_index(b).map(|i| i.0);
+        for d in self.definitions.iter().filter(|d| !d.released) {
+            let Some(pool) = &d.pool else {
+                continue;
+            };
+            let region = |name: &str| d.layout.region(name).map_or(0, |r| r.offset);
+            let (position, id) = (region(Builtin::Position.name()), region(Builtin::Id.name()));
+            for (&key, &slice) in d.allocator.owners() {
+                let start = u64::from(slice) * pool.pool_bytes;
+                out.insert(
+                    key,
+                    [
+                        index(pool.counters)?,
+                        index(pool.alive[d.parity])?,
+                        index(pool.attributes)?,
+                        slice,
+                        pool.capacity,
+                        (start + position) as u32,
+                        (start + id) as u32,
+                        index(pool.dead)?,
+                        index(pool.collided)?,
+                    ],
+                );
+            }
+        }
+        Ok(out)
     }
 
     /// Destroys every pool (after the GPU has finished with them).
@@ -599,6 +674,8 @@ struct Recorder<'a> {
     out: &'a mut Vec<Command>,
     binder: &'a mut InterfaceBinder,
     resources: Option<&'a InterfaceResources<'a>>,
+    /// Source instances' particles, by key ([`SparxSim::source_words`]).
+    sources: &'a BTreeMap<u64, SourceWords>,
 }
 
 impl Recorder<'_> {
@@ -633,7 +710,11 @@ impl Recorder<'_> {
             }
             if got.new {
                 fresh.push((got.slice, instance.first_id));
-                d.clocks.insert(instance.key, InstanceClock::default());
+                let clock = InstanceClock {
+                    warm: instance.prewarm,
+                    ..InstanceClock::default()
+                };
+                d.clocks.insert(instance.key, clock);
             }
         }
         for (slice, first_id) in fresh {
@@ -652,9 +733,21 @@ impl Recorder<'_> {
             return Ok(visible.iter().filter(|v| !**v).count());
         }
         let slices = d.allocator.slices();
-        let mut records = vec![0u32; steps.len() * (slices * RECORD_WORDS) as usize];
+        let warmup = warmup_steps(d.effect.warmup);
+        let scale = d.emitter.time_scale();
+        let each = d.emitter.per_source();
+        let warming: Vec<bool> = instances
+            .iter()
+            .map(|i| warmup.is_some() && d.clocks.get(&i.key).is_some_and(|c| c.warm))
+            .collect();
+        let warm_steps = match warming.iter().any(|w| *w) {
+            true => warmup.map_or(0, |(n, _)| n as usize),
+            false => 0,
+        };
+        let total = warm_steps + steps.len();
+        let mut records = vec![0u32; total * (slices * RECORD_WORDS) as usize];
         let mut params = vec![0u32; (slices * d.param_words) as usize];
-        for (instance, &seen) in instances.iter().zip(&visible) {
+        for ((instance, &seen), &warms) in instances.iter().zip(&visible).zip(&warming) {
             let slice = d.allocator.slice_of(instance.key).unwrap_or(0);
             let block = param_words(&d.effect, instance.params);
             let at = (slice * d.param_words) as usize;
@@ -663,26 +756,66 @@ impl Recorder<'_> {
             let moved = f64::from(moved(instance));
             let frame_dt: f64 = steps.iter().map(|s| f64::from(s.dt)).sum();
             let clock = d.clocks.entry(instance.key).or_default();
-            for (k, step) in steps.iter().enumerate() {
+            clock.warm = false;
+            let warm_dt = warmup.map_or(0.0, |(_, dt)| dt);
+            // Death events read the source's dead stack, where its last step's kills are on top;
+            // collision events its collision list.
+            let event = d.emitter.source_event();
+            let source = match (each, instance.source.and_then(|k| self.sources.get(&k))) {
+                (0, _) | (_, None) => [0; 9],
+                (each, Some(w)) => {
+                    let list = match event {
+                        SourceEvent::Location => w[1],
+                        SourceEvent::Death => w[7],
+                        SourceEvent::Collision => w[8],
+                    };
+                    [each, w[0], list, w[2], w[3], w[4], w[5], w[6], event.word()]
+                }
+            };
+            let first_tick = steps[0].tick;
+            for k in 0..total {
+                let (step, share, hold) = match k.checked_sub(warm_steps) {
+                    Some(f) => {
+                        let step = steps[f];
+                        let share = match frame_dt > 0.0 {
+                            true => moved * f64::from(step.dt) / frame_dt,
+                            false => 0.0,
+                        };
+                        (step, share, paused)
+                    }
+                    // A warmup step: still, and held (no spawn, no update) unless it warms.
+                    None => {
+                        let back = (warm_steps - k) as u64;
+                        let step = ParticleStep {
+                            step: 0,
+                            tick: first_tick.wrapping_sub(back),
+                            dt: warm_dt,
+                        };
+                        (step, 0.0, !warms)
+                    }
+                };
+                // The emitter's own time runs `time_scale` times as fast.
+                let step = ParticleStep {
+                    dt: step.dt * scale,
+                    ..step
+                };
                 let window = StepWindow {
                     start: clock.time,
                     end: clock.time + f64::from(step.dt),
-                };
-                let share = match frame_dt > 0.0 {
-                    true => moved * f64::from(step.dt) / frame_dt,
-                    false => 0.0,
                 };
                 let travelled = StepWindow {
                     start: clock.travelled,
                     end: clock.travelled + share,
                 };
-                let requested = match paused {
+                let requested = match hold {
                     true => 0,
-                    false => requested(&d.emitter, instance, step, window, travelled)?,
+                    false => requested(&d.emitter, instance, &step, window, travelled)?,
                 };
                 let place = placement(&d.emitter, instance, window, travelled)?;
-                let flags =
-                    ACTIVE | if paused { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
+                let flags = ACTIVE
+                    | if hold { PAUSED } else { 0 }
+                    | if seen { VISIBLE } else { 0 }
+                    | if d.collisions { COLLISIONS } else { 0 };
                 let record = [
                     flags,
                     requested,
@@ -696,10 +829,19 @@ impl Recorder<'_> {
                     place.spacing.to_bits(),
                     place.trail,
                     place.rest.to_bits(),
+                    source[0],
+                    source[1],
+                    source[2],
+                    source[3],
+                    source[4],
+                    source[5],
+                    source[6],
+                    source[7],
+                    source[8],
                 ];
                 let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
-                if !paused {
+                if !hold {
                     clock.time = window.end;
                     clock.travelled = travelled.end;
                 }
@@ -717,7 +859,7 @@ impl Recorder<'_> {
             [Stage::Spawn, Stage::Update].map(|stage| self.interfaces(d, instances, stage));
         let [spawn, update] = tables;
         let tables = [spawn?, update?];
-        for k in 0..steps.len() as u32 {
+        for k in 0..total as u32 {
             self.step(d, records, params, k * slices, tables)?;
         }
         Ok(visible.iter().filter(|v| !**v).count())
@@ -820,6 +962,7 @@ impl Recorder<'_> {
             first,
             count,
             first_id,
+            collide_flags: index(pool.collide_flags)?,
         };
         let threads = pool_words.max(pool.capacity) * count;
         self.out.extend([
@@ -868,6 +1011,9 @@ impl Recorder<'_> {
             capacity: pool.capacity,
             record_base,
             param_words: d.param_words,
+            collide_flags: index(pool.collide_flags)?,
+            collide_prefix: index(pool.collide_prefix)?,
+            collided: index(pool.collided)?,
         };
         let sync = || barrier(&pool.buffers(), all_access(), all_access());
         let p = self.passes;
@@ -919,6 +1065,9 @@ impl Recorder<'_> {
             sync(),
         ]);
         out.extend(pool.scans[2].commands().iter().cloned());
+        if d.collisions {
+            out.extend(pool.scans[3].commands().iter().cloned());
+        }
         out.extend([
             sync(),
             Command::SetPipeline(p.compact),

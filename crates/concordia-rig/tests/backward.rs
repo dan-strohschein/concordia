@@ -369,6 +369,7 @@ fn backward_and_forward_refuse_foreign_inputs() {
     let program = rig;
     let short = Pose {
         bones: vec![Transform::default(); 3],
+        properties: Vec::new(),
     };
     assert!(
         program.backward(&short).is_err(),

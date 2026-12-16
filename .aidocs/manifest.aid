@@ -35,6 +35,12 @@
 
 ---
 
+@package concordia-anim.property
+@aid_file concordia-anim.property.aid
+@layer skeleton
+
+---
+
 @package concordia-api
 @aid_file concordia-api.aid
 @layer l2
@@ -73,6 +79,12 @@
 
 @package concordia-assets.anim_graph_expr
 @aid_file concordia-assets.anim_graph_expr.aid
+@layer skeleton
+
+---
+
+@package concordia-assets.transient
+@aid_file concordia-assets.transient.aid
 @layer skeleton
 
 ---
@@ -283,6 +295,18 @@
 
 @package concordia-import-godot.map.world
 @aid_file concordia-import-godot.map.world.aid
+@layer skeleton
+
+---
+
+@package concordia-import-godot.shader
+@aid_file concordia-import-godot.shader.aid
+@layer skeleton
+
+---
+
+@package concordia-import-godot.shader.translate
+@aid_file concordia-import-godot.shader.translate.aid
 @layer skeleton
 
 ---
@@ -629,9 +653,21 @@
 
 ---
 
+@package concordia-save
+@aid_file concordia-save.aid
+@layer skeleton
+
+---
+
 @package concordia-scene
 @aid_file concordia-scene.aid
 @layer l2
+
+---
+
+@package concordia-scene.builtin
+@aid_file concordia-scene.builtin.aid
+@layer skeleton
 
 ---
 
@@ -673,6 +709,18 @@
 
 @package concordia-script-protocol.codec
 @aid_file concordia-script-protocol.codec.aid
+@layer skeleton
+
+---
+
+@package concordia-script-protocol.asset
+@aid_file concordia-script-protocol.asset.aid
+@layer skeleton
+
+---
+
+@package concordia-script-protocol.save
+@aid_file concordia-script-protocol.save.aid
 @layer skeleton
 
 ---

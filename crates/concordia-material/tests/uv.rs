@@ -9,7 +9,7 @@ use concordia_assets::{
     AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, TextureUv,
     Triplanar, UvSet,
 };
-use concordia_core::math::{Vec2, Vec3};
+use concordia_core::math::{Vec2, Vec3, Vec4};
 use concordia_material::rows::{
     CLOSURE_ROWS, NO_UV, TRIPLANAR_OBJECT, TRIPLANAR_ON, TRIPLANAR_RNM, material_rows,
 };
@@ -34,6 +34,7 @@ fn point() -> UvPoint {
         world_normal: Vec3::Y,
         object: Vec3::new(-1.0, 0.5, 0.25),
         object_normal: Vec3::X,
+        color: Vec4::ONE,
     }
 }
 

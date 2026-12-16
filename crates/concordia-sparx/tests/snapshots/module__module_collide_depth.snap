@@ -3,7 +3,7 @@ source: crates/concordia-sparx/tests/module.rs
 expression: text
 ---
 ModuleDescriptor(
-    doc: "Bounces particles off last frame's depth buffer (on screen only), with restitution and friction.",
+    doc: "Bounces particles off last frame's depth buffer (on screen only), with restitution and friction, or kills them on contact.",
     interfaces: [
         "scene_depth",
     ],
@@ -16,6 +16,15 @@ ModuleDescriptor(
                 min: 0.0,
             )),
             ty: F32,
+        ),
+        "kill": (
+            default: U32(0),
+            doc: "1 kills a particle on contact instead of bouncing it (Niagara's Kill Particles collision response; Godot's hide on contact).",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
         ),
         "restitution": (
             default: F32(0.5),
@@ -44,7 +53,10 @@ ModuleDescriptor(
         Update,
     ],
     writes: {
+        "alive": U32,
+        "collided": U32,
         "position": Float3,
         "velocity": Float3,
     },
+    zeroed: [],
 )

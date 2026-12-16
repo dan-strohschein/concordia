@@ -135,6 +135,8 @@ fn parameterless(spec: &DynamicTrait) -> TypeDesc {
         widget: None,
         category: None,
         default: Some(Value::Object(serde_json::Map::new())),
+        presentation: false,
+        rpc: None,
     }
 }
 

@@ -6,6 +6,32 @@ use serde::{Deserialize, Serialize};
 use super::document::IxMeshRef;
 use crate::id::IxId;
 
+/// A trigger's overlap reporting (since 1.33, M21 21.38): Unreal's Generate Overlap Events on a
+/// trigger shape, Godot's `Area3D` `monitoring` and `monitorable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxOverlapEvents {
+    /// Reports what enters and leaves it.
+    #[serde(default = "yes")]
+    pub monitoring: bool,
+    /// Other monitoring triggers see it.
+    #[serde(default = "yes")]
+    pub monitorable: bool,
+}
+
+impl Default for IxOverlapEvents {
+    fn default() -> Self {
+        Self {
+            monitoring: true,
+            monitorable: true,
+        }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// A collision shape on a node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

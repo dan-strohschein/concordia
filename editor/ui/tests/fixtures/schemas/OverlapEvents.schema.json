@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "monitorable": true,
+    "monitoring": true,
+    "overlapping": []
+  },
+  "description": "Makes a sensor collider report what enters and leaves it (Unreal's Generate Overlap Events on a\ntrigger, Godot's `Area3D`). The physics step keeps `overlapping` and raises [`OverlapBegan`]\nand [`OverlapEnded`] on this entity when it changes.",
+  "properties": {
+    "monitorable": {
+      "description": "Other monitoring sensors see it (Godot `monitorable`; default true). Solid bodies and\ncharacters are always seen; a sensor without this component never is.",
+      "type": "boolean"
+    },
+    "monitoring": {
+      "description": "Reports what overlaps it (Godot `monitoring`; default true).",
+      "type": "boolean"
+    },
+    "overlapping": {
+      "description": "What overlaps it now, by entity id (written by the physics step; Unreal's\n`GetOverlappingActors`, Godot's `get_overlapping_bodies`/`_areas`).",
+      "items": {
+        "description": "Stable entity id (UUID string).",
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "title": "OverlapEvents",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "OverlapEvents"
+}

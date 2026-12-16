@@ -60,19 +60,313 @@ pub(super) struct Deliberate {
     pub what: &'static str,
     /// The PR that made it.
     pub pr: &'static str,
-    /// Applies it to the pins.
-    pub apply: fn(&mut Pins),
+    /// Applies it to the pins (given the capture, for definitions a change adds as they are).
+    pub apply: fn(&mut Pins, &Pins),
 }
 
-/// M6's deliberate changes, in merge order.
-pub(super) const DELIBERATE: &[Deliberate] = &[Deliberate {
-    what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
-    pr: "#422 (6.2a)",
-    apply: plugin_actor_kind,
-}];
+/// Deliberate changes since the pins (M6's, then later milestones'), in merge order.
+pub(super) const DELIBERATE: &[Deliberate] = &[
+    Deliberate {
+        what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
+        pr: "#422 (6.2a)",
+        apply: plugin_actor_kind,
+    },
+    Deliberate {
+        what: "Close Scene and the project's name: methods and tools `project.info` and \
+               `scene.close` (ADR-0382)",
+        pr: "#450 (M18 18.11)",
+        apply: close_scene_and_project_info,
+    },
+    Deliberate {
+        what: "code tabs: methods `file.read` and `file.write` (ADR-0384; not agent tools)",
+        pr: "#456 (M18 18.18)",
+        apply: file_methods,
+    },
+    Deliberate {
+        what: "the inactive state: core components `Hidden`, `Inactive` and the derived \
+               `InactiveInHierarchy` (ADR-0442)",
+        pr: "M21 21.6",
+        apply: inactive_state,
+    },
+    Deliberate {
+        what: "play-world add and remove: `component.add` and `component.remove` take `world` \
+               (M21 21.6's open item)",
+        pr: "M21 21.6 cleanup",
+        apply: play_world_add_and_remove,
+    },
+    Deliberate {
+        what: "struck-through text runs: every scene `TextRun` gains `strikethrough: false` \
+               (dropped before hashing, `SCENE_FIELDS_ADDED`)",
+        pr: "#526 (M21 21.21)",
+        apply: scene_fields_added,
+    },
+    Deliberate {
+        what: "text effects and cascade controls: every scene `TextRun` gains `effects: []` and \
+               every `CascadeSettings` gains `distribution`, `transition` and `softness` at their \
+               defaults (dropped before hashing, `SCENE_FIELDS_ADDED`)",
+        pr: "M21 21.43, 21.44",
+        apply: scene_fields_added,
+    },
+    Deliberate {
+        what: "timers and scene connections: core components `Timer` (Godot's Timer) and \
+               `SignalLinks` (Godot's `[connection]`s), with the `SignalLink` type",
+        pr: "M21 21.25",
+        apply: timers_and_signal_links,
+    },
+    Deliberate {
+        what: "save games and user settings: core components `SaveCache` and `UserSettings` \
+               (ADR-0445)",
+        pr: "M21 21.26",
+        apply: save_games,
+    },
+    Deliberate {
+        what: "traces, character state and pause: `CharacterState`, `CharacterLaunch`, \
+               `PauseMode` and the tick-when-paused markers, with their types",
+        pr: "M21 21.27",
+        apply: character_state_and_pause,
+    },
+    Deliberate {
+        what: "input events: `InputListener`, `InputDevices`, `ScreenView` and their event and \
+               rule types",
+        pr: "M21 21.28",
+        apply: input_events,
+    },
+    Deliberate {
+        what: "run-time input-map edits: the `InputMapEdit` signal, its `InputMapOp` and `Any`; \
+               `UserSettings` gains `input_mappings`",
+        pr: "M21 21.33",
+        apply: input_map_edits,
+    },
+    Deliberate {
+        what: "the `player` actor kind: every actor `pattern` and its doc line gain `player`",
+        pr: "M22 22.2b",
+        apply: player_actor_kind,
+    },
+    Deliberate {
+        what: "ownership: core component `OwnedBy` (despawned with its owner; hoisted bodies)",
+        pr: "M21 21.45",
+        apply: owned_by,
+    },
+    Deliberate {
+        what: "ticks off and bus effects: the derived `TicksNever` marker, the `SetBusEffect` \
+               signal and its `BusEffect`, `BusEffectDef` and `BusEffectSet` types (ADR-0483)",
+        pr: "M21 21.48",
+        apply: ticks_off_and_bus_effects,
+    },
+];
+
+/// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
+/// hashes its text without them, so any other byte still has to match.
+const SCENE_FIELDS_ADDED: &[&str] = &[
+    "strikethrough: false,",
+    "effects: [],",
+    "distribution: None,",
+    "transition: 0.0,",
+    "softness: 1.0,",
+];
+
+/// #526: the scene side is `SCENE_FIELDS_ADDED`, applied when a scene is captured.
+fn scene_fields_added(_: &mut Pins, _: &Pins) {}
+
+/// `text` without the lines of `SCENE_FIELDS_ADDED`.
+fn without_added_fields(text: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| !SCENE_FIELDS_ADDED.contains(&line.trim()))
+        .collect()
+}
+
+/// M21 21.6 cleanup: two tools gain the optional `world` param and a sentence on it.
+fn play_world_add_and_remove(pins: &mut Pins, now: &Pins) {
+    replace_tools(pins, now, &["component_add", "component_remove"]);
+}
+
+/// M21 21.6: three core components join the schema index (components and types), by name.
+fn inactive_state(pins: &mut Pins, _: &Pins) {
+    let added = [
+        (
+            "Hidden",
+            true,
+            "Not drawn, with its subtree, but still simulated (Godot's `visible = false`).",
+        ),
+        (
+            "Inactive",
+            true,
+            "Neither drawn nor simulated, with its subtree (Godot's disabled process mode).",
+        ),
+        (
+            "InactiveInHierarchy",
+            false,
+            "Derived: the entity or an ancestor is `Inactive`; processors skip it. Never author it.",
+        ),
+    ];
+    let schema = &mut pins.schema_index["schema"];
+    for (name, addable, description) in added {
+        let component = json!({"addable": addable, "category": "Core", "description": description, "name": name});
+        let ty =
+            json!({"category": "Core", "description": description, "kind": "struct", "name": name});
+        for (list, entry) in [("components", component), ("types", ty)] {
+            if let Some(items) = schema[list].as_array_mut() {
+                let at = items.partition_point(|i| i["name"].as_str() < Some(name));
+                items.insert(at, entry);
+            }
+        }
+    }
+}
+
+/// M21 21.25: `Timer` and `SignalLinks` join the core components, and with `SignalLink` the
+/// types, as they are now.
+fn timers_and_signal_links(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["SignalLink", "SignalLinks", "Timer"]);
+}
+
+/// M21 21.26: the save cache and user settings join the schema index.
+fn save_games(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["SaveCache", "UserSettings"]);
+}
+
+/// M21 21.27: character state, launches and the pause components join the schema index.
+fn character_state_and_pause(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "CharacterLaunch",
+            "CharacterState",
+            "GroundState",
+            "Mat4",
+            "PauseMode",
+            "PauseTick",
+            "TicksOnlyWhenPaused",
+            "TicksWhenPaused",
+        ],
+    );
+}
+
+/// M21 21.28: input listeners, devices and the screen view join the schema index.
+fn input_events(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "ActionEvent",
+            "ConsumeRule",
+            "DeviceFilter",
+            "EditKey",
+            "GamepadAxis",
+            "GamepadButton",
+            "GamepadState",
+            "InputButton",
+            "InputDevices",
+            "InputEvent",
+            "InputListener",
+            "InputMessage",
+            "KeyCode",
+            "ListenerStage",
+            "MouseButton",
+            "ScreenView",
+            "TextInput",
+            "TriggerEvent",
+        ],
+    );
+}
+
+/// M21 21.33: the input-map edit signal, its op and the `Any` JSON value its fields use join the
+/// schema index (`UserSettings` is added as it is now, so its new field needs nothing here).
+fn input_map_edits(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["Any", "InputMapEdit", "InputMapOp"]);
+}
+
+/// M21 21.45: `OwnedBy` joins the core components, as it is now.
+fn owned_by(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["OwnedBy"]);
+}
+
+/// M21 21.48: `TicksNever` and the bus-effect signal and types join the schema index, as they are
+/// now (those the pinned project registers).
+fn ticks_off_and_bus_effects(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "BusEffect",
+            "BusEffectDef",
+            "BusEffectSet",
+            "SetBusEffect",
+            "TicksNever",
+        ],
+    );
+}
+
+/// Adds the schema index's components and types a change named, as they are now, in name order
+/// (every other entry stays pinned).
+fn add_schema_entries(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    for list in ["components", "types"] {
+        let Some(current) = now.schema_index["schema"][list].as_array() else {
+            continue;
+        };
+        let Some(items) = pins.schema_index["schema"][list].as_array_mut() else {
+            continue;
+        };
+        for entry in current {
+            let name = entry["name"].as_str();
+            if name.is_some_and(|n| names.contains(&n))
+                && !items.iter().any(|i| i["name"].as_str() == name)
+            {
+                let at = items.partition_point(|i| i["name"].as_str() < name);
+                items.insert(at, entry.clone());
+            }
+        }
+    }
+}
+
+/// M18 18.11: two methods, both agent tools.
+fn close_scene_and_project_info(pins: &mut Pins, now: &Pins) {
+    add_methods(pins, &["project.info", "scene.close"]);
+    add_tools(pins, now, &["project_info", "scene_close"]);
+}
+
+/// M18 18.18: two methods the editor's code tabs use; agents don't get them as tools.
+fn file_methods(pins: &mut Pins, _: &Pins) {
+    add_methods(pins, &["file.read", "file.write"]);
+}
+
+/// Adds method names to the schema index's sorted method list.
+fn add_methods(pins: &mut Pins, names: &[&str]) {
+    if let Some(methods) = pins.schema_index["schema"]["methods"].as_array_mut() {
+        for name in names {
+            let at = methods.partition_point(|m| m.as_str() < Some(*name));
+            methods.insert(at, json!(name));
+        }
+    }
+}
+
+/// Adds tools a change made, with the definitions and server positions they have now (the
+/// change named them; every other tool stays pinned).
+fn add_tools(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    for (at, tool) in now.tools.iter().enumerate() {
+        if names.contains(&tool["name"].as_str().unwrap_or_default()) {
+            pins.tools.insert(at.min(pins.tools.len()), tool.clone());
+        }
+    }
+}
+
+/// Replaces pinned tools a change redefined with their definitions now (the change named them;
+/// every other tool stays pinned).
+fn replace_tools(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    let name = |t: &Value| t["name"].as_str().unwrap_or_default().to_owned();
+    for tool in pins
+        .tools
+        .iter_mut()
+        .filter(|t| names.contains(&name(t).as_str()))
+    {
+        if let Some(new) = now.tools.iter().find(|t| name(t) == name(tool)) {
+            *tool = new.clone();
+        }
+    }
+}
 
 /// 6.2a: `ActorKind::Plugin` joins the actor grammar wherever a schema states it.
-fn plugin_actor_kind(pins: &mut Pins) {
+fn plugin_actor_kind(pins: &mut Pins, _: &Pins) {
     let swaps = [
         (
             "^(human|agent|system|tool|script):",
@@ -81,6 +375,29 @@ fn plugin_actor_kind(pins: &mut Pins) {
         (
             "<human|agent|system|tool|script>:",
             "<human|agent|system|tool|script|plugin>:",
+        ),
+    ];
+    for value in pins
+        .tools
+        .iter_mut()
+        .chain([&mut pins.schema_index, &mut pins.initialize])
+    {
+        for (old, new) in swaps {
+            replace_in_strings(value, old, new);
+        }
+    }
+}
+
+/// M22 22.2b: `ActorKind::Player` joins the actor grammar wherever a schema states it.
+fn player_actor_kind(pins: &mut Pins, _: &Pins) {
+    let swaps = [
+        (
+            "^(human|agent|system|tool|script|plugin):",
+            "^(human|agent|system|tool|script|plugin|player):",
+        ),
+        (
+            "<human|agent|system|tool|script|plugin>:",
+            "<human|agent|system|tool|script|plugin|player>:",
         ),
     ];
     for value in pins
@@ -108,10 +425,11 @@ fn replace_in_strings(value: &mut Value, old: &str, new: &str) {
     }
 }
 
-/// The pre-M6 pins with every deliberate change applied.
-pub(super) fn apply_deliberate(mut pins: Pins) -> Pins {
+/// The pre-M6 pins with every deliberate change applied (`now` is the capture they're checked
+/// against).
+pub(super) fn apply_deliberate(mut pins: Pins, now: &Pins) -> Pins {
     for change in DELIBERATE {
-        (change.apply)(&mut pins);
+        (change.apply)(&mut pins, now);
     }
     pins
 }
@@ -255,7 +573,7 @@ async fn scene_pin(client: &McpClient, scene: &str) -> Value {
     }
     match call(client, "scene_text", json!({})).await {
         Ok(out) => {
-            let text = out["text"].as_str().expect("scene text");
+            let text = without_added_fields(out["text"].as_str().expect("scene text"));
             json!({"blake3": blake3::hash(text.as_bytes()).to_hex().to_string(), "bytes": text.len()})
         }
         Err(kind) => json!({"error": kind}),

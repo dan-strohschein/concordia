@@ -632,6 +632,170 @@ fn a_shader_graph_drives_the_surface_from_its_texture_and_the_time() {
     }
 }
 
+/// An unlit white slab whose base colour is the vertex colour (Unreal's VertexColor, M21 21.13).
+fn vertex_colored() -> Material {
+    concordia_assets::read_material(
+        r#"(
+    nodes: { "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) },
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: { "c": (op: "input.vertex_color") },
+        drives: { "s.base_color": Link("c", "out") },
+    ),
+)"#,
+    )
+    .unwrap()
+}
+
+/// Two unit quads side by side from above: the one at +X with `colors` per corner, the other with
+/// none.
+fn vertex_color_scene(colors: [[f32; 4]; 4]) -> concordia_pathtrace::Scene {
+    let mut b = SceneBuilder::new();
+    let m = b.material(&vertex_colored()).unwrap();
+    let mut coloured = quad(1.0);
+    coloured.colors = colors.to_vec();
+    let coloured = b.mesh(&coloured).unwrap();
+    let plain = b.mesh(&quad(1.0)).unwrap();
+    b.instance(coloured, Mat4::from_translation(Vec3::X * 0.5), m);
+    b.instance(plain, Mat4::from_translation(Vec3::NEG_X * 0.5), m);
+    top_camera(&mut b, 1.0);
+    b.build().unwrap()
+}
+
+/// The vertex colour reaches the graph on every backend; a mesh without colours reads white.
+#[test]
+fn a_graph_reads_the_mesh_s_vertex_colour_and_white_without_one() {
+    let red = [0.8, 0.2, 0.1, 1.0];
+    let scene = vertex_color_scene([red; 4]);
+    for (name, backend) in tracers() {
+        let image = render(&scene, &settings(2, 1, 16), &backend).unwrap();
+        let (a, b) = (image.pixels[0], image.pixels[1]);
+        let (coloured, white) = if a[1] < b[1] { (a, b) } else { (b, a) };
+        for c in 0..3 {
+            near(coloured[c], red[c], 0.02, &format!("{name}: coloured {c}"));
+            near(white[c], 1.0, 0.02, &format!("{name}: white {c}"));
+        }
+    }
+}
+
+/// The GPU tracer interpolates vertex colours as the CPU does, sample for sample.
+#[test]
+fn gpu_and_cpu_agree_on_vertex_colours() {
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    let scene = vertex_color_scene([
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [1.0, 1.0, 0.0, 1.0],
+    ]);
+    let s = settings(32, 16, 1);
+    let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+    assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), "gpu");
+}
+
+/// An unlit slab whose base colour is node `out` of `nodes` (RON map body).
+fn context_material(nodes: &str) -> Material {
+    concordia_assets::read_material(&format!(
+        r#"(
+    nodes: {{ "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }},
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: {{ {nodes} }},
+        drives: {{ "s.base_color": Link("out", "out") }},
+    ),
+)"#
+    ))
+    .unwrap()
+}
+
+/// A 4 m quad turned 90° about y and placed at (0.1, 0, 0.2) under the top camera, 2×1 pixels,
+/// shaded by `material`.
+fn context_scene(material: &Material) -> concordia_pathtrace::Scene {
+    let mut b = SceneBuilder::new();
+    let m = b.material(material).unwrap();
+    let mesh = b.mesh(&quad(4.0)).unwrap();
+    let placed = Mat4::from_rotation_translation(
+        concordia_core::math::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        Vec3::new(0.1, 0.0, 0.2),
+    );
+    b.instance(mesh, placed, m);
+    top_camera(&mut b, 1.0);
+    b.viewport(2, 1);
+    b.build().unwrap()
+}
+
+/// What graphs read of the instance's and the camera's matrices and the image (`ShaderIn`'s model,
+/// view, projection and viewport) on every backend, as each node documents.
+fn context_cases() -> [(&'static str, &'static str, [f32; 3]); 4] {
+    [
+        (
+            "the object's position",
+            r#""p": (op: "input.object_world_position"),
+               "out": (op: "math.add", inputs: {"a": Link("p", "out"), "b": Value(Float(0.5))}),"#,
+            [0.6, 0.5, 0.7],
+        ),
+        (
+            "an object direction in the world",
+            r#""d": (op: "transform.object_to_world_vector", inputs: {"value": Value(Vec3((0.5, 0.0, 0.0)))}),
+               "out": (op: "math.add", inputs: {"a": Link("d", "out"), "b": Value(Float(0.5))}),"#,
+            [0.5, 0.5, 0.0],
+        ),
+        (
+            "the world origin in view space",
+            r#""v": (op: "transform.world_to_view", inputs: {"value": Value(Vec3((0.0, 0.0, 0.0)))}),
+               "out": (op: "math.mul", inputs: {"a": Link("v", "out"), "b": Value(Float(-0.1))}),"#,
+            [0.0, 0.0, 0.5],
+        ),
+        (
+            "the viewport and the camera's forward axis",
+            r#""size": (op: "input.view_size"),
+               "s": (op: "vector.split", inputs: {"v": Link("size", "out")}),
+               "f": (op: "input.camera_direction"),
+               "g": (op: "vector.split", inputs: {"v": Link("f", "out")}),
+               "x": (op: "math.mul", inputs: {"a": Link("s", "x"), "b": Value(Float(0.25))}),
+               "y": (op: "math.mul", inputs: {"a": Link("s", "y"), "b": Value(Float(0.25))}),
+               "z": (op: "math.mul", inputs: {"a": Link("g", "y"), "b": Value(Float(-1.0))}),
+               "c": (op: "vector.combine", inputs: {"x": Link("x", "out"), "y": Link("y", "out"), "z": Link("z", "out"), "w": Value(Float(1.0))}),
+               "out": (op: "math.add", inputs: {"a": Link("c", "xyzw"), "b": Value(Float(0.0))}),"#,
+            [0.5, 0.25, 1.0],
+        ),
+    ]
+}
+
+/// Shader graphs see the instance's world matrix, the camera's view and the image's size.
+#[test]
+fn a_graph_reads_the_instance_s_and_the_camera_s_matrices() {
+    for (what, nodes, want) in context_cases() {
+        let scene = context_scene(&context_material(nodes));
+        for (name, backend) in tracers() {
+            let image = render(&scene, &settings(2, 1, 4), &backend).unwrap();
+            for px in image.pixels {
+                for c in 0..3 {
+                    near(px[c], want[c], 0.02, &format!("{name}: {what} {c}"));
+                }
+            }
+        }
+    }
+}
+
+/// The GPU tracer reads the matrices as the CPU does, sample for sample.
+#[test]
+fn gpu_and_cpu_agree_on_the_matrices() {
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    for (what, nodes, _) in context_cases() {
+        let scene = context_scene(&context_material(nodes));
+        let s = settings(8, 4, 1);
+        let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+        assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), what);
+    }
+}
+
 /// A shader graph reading `texture` (`texture.sample` at uv0) as node `texel`, plus `nodes`, driving
 /// `drives` (RON map bodies).
 fn graph(material: &str, texture: &AssetRef, nodes: &str, drives: &str) -> Material {
@@ -814,4 +978,86 @@ fn a_changed_literal_compiles_nothing_new() {
     let (second, again) = shade(0.25);
     near(second, 0.25, 1e-4, "the changed value");
     assert_eq!(again, compiled, "no new kernel for a changed literal");
+}
+
+/// Per-instance material parameters (M21 21.10): two quads sharing one material, each with its
+/// own tint (one with custom data), shade with their own values on both backends, the GPU sample
+/// for sample like the CPU; values that don't fit keep the default.
+#[test]
+fn instances_shade_with_their_own_material_params() {
+    use concordia_assets::{MaterialParams, ParamValue};
+    let material = concordia_assets::read_material(
+        r#"(
+    nodes: { "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) },
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: {
+            "tint": (op: "instance.color", inputs: {"value": Value(Vec4((0.5, 0.5, 0.5, 1.0)))}),
+            "custom": (op: "input.instance_custom"),
+            "sum": (op: "math.add", inputs: {"a": Link("tint", "out"), "b": Link("custom", "out")}),
+        },
+        drives: { "s.base_color": Link("sum", "out") },
+    ),
+)"#,
+    )
+    .unwrap();
+    let tint = |c| MaterialParams::with_values([("tint".to_owned(), ParamValue::Color(c))]);
+    let mut blue = tint([0.0, 0.0, 0.6, 1.0]);
+    blue.custom = [0.0, 0.0, 0.2, 0.0];
+    let scene = |left: Option<&MaterialParams>, right: Option<&MaterialParams>| {
+        let mut b = SceneBuilder::new();
+        let mesh = b.mesh(&quad(1.0)).unwrap();
+        let m = b.material(&material).unwrap();
+        b.instance_with_params(
+            mesh,
+            Mat4::from_translation(Vec3::new(-0.5, 0.0, 0.0)),
+            m,
+            0.0,
+            left,
+        );
+        b.instance_with_params(
+            mesh,
+            Mat4::from_translation(Vec3::new(0.5, 0.0, 0.0)),
+            m,
+            0.0,
+            right,
+        );
+        top_camera(&mut b, 1.0);
+        b.build().unwrap()
+    };
+    let red = tint([0.8, 0.1, 0.1, 1.0]);
+    let coloured = scene(Some(&red), Some(&blue));
+    let wrong = MaterialParams::with_values([("tint".to_owned(), ParamValue::Float(1.0))]);
+    let defaults = scene(Some(&wrong), None);
+    for (name, backend) in tracers() {
+        let image = render(&coloured, &settings(2, 1, 16), &backend).unwrap();
+        // The camera looks down with +x to the image's left.
+        let [left, right] = [image.pixels[0], image.pixels[1]];
+        for (got, want, what) in [
+            (right, [0.8, 0.1, 0.1], "red"),
+            (left, [0.0, 0.0, 0.8], "blue"),
+        ] {
+            for c in 0..3 {
+                near(
+                    got[c],
+                    want[c],
+                    0.01,
+                    &format!("{name}: {what} channel {c}"),
+                );
+            }
+        }
+        let image = render(&defaults, &settings(2, 1, 16), &backend).unwrap();
+        for p in image.pixels {
+            near(p[0], 0.5, 0.01, &format!("{name}: the default"));
+        }
+    }
+    let Some(gpu) = gpu_tracer() else { return };
+    let s = settings(16, 8, 1);
+    let cpu = render(&coloured, &s, &Backend::Cpu).unwrap();
+    assert_follows(
+        &cpu,
+        &render(&coloured, &s, &Backend::Gpu(gpu)).unwrap(),
+        "gpu",
+    );
 }

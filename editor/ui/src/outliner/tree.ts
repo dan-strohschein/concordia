@@ -1,4 +1,5 @@
-// The Outliner's entity tree, built from `Parent` links in `query.run` rows.
+// The Outliner's entity tree, built from `Parent` links in `query.run` rows (also the animation
+// editor's Skeleton Tree, with bones as rows and their joint order as the sibling order).
 
 /** A `query.run` row: an entity id and the components selected for it. */
 export interface EntityRow {
@@ -21,8 +22,12 @@ const nameOf = (row: EntityRow): string => {
 export const byLabelThenId = (a: TreeNode, b: TreeNode): number =>
   a.label < b.label ? -1 : a.label > b.label ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
-/** Roots are entities without a (present, acyclic) parent; siblings sort by label, then id. */
-export function buildTree(rows: readonly EntityRow[]): TreeNode[] {
+/** Roots are entities without a (present, acyclic) parent; siblings sort by `order` (default:
+ * label, then id). */
+export function buildTree(
+  rows: readonly EntityRow[],
+  order: (a: TreeNode, b: TreeNode) => number = byLabelThenId,
+): TreeNode[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parentOf = (row: EntityRow): string | undefined => {
     const parent = row.components["Parent"];
@@ -49,7 +54,7 @@ export function buildTree(rows: readonly EntityRow[]): TreeNode[] {
     (target ? target.children : roots).push(node);
   }
   const sort = (list: TreeNode[]): TreeNode[] => {
-    list.sort(byLabelThenId);
+    list.sort(order);
     list.forEach((n) => sort(n.children));
     return list;
   };

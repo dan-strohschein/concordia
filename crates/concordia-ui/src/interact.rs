@@ -9,13 +9,14 @@ use concordia_assets::AssetRef;
 use concordia_audio::PlayCue;
 use concordia_core::id::EntityId;
 use concordia_input::{ActionStates, ActionValue, TextInput};
+use concordia_script_protocol::ui::UiFocusRequest;
 use concordia_terra::{Component, World};
 
 use crate::controls::{
     ActionOn, Grab, UiDropdown, UiFocusChanged, UiPressed, UiScroll, UiSelected, UiSlider,
     UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiValueChanged,
 };
-use crate::focus::{Dir, arrow, focusable, step};
+use crate::focus::{Dir, arrow, focusable, opts_in, step};
 use crate::hit::{Hit, HitPart, Index, hit_with};
 use crate::layout::UiLayout;
 use crate::parts::{Parts, clamp_offset, offset_for_thumb, slider_value_at};
@@ -208,6 +209,7 @@ pub fn interact(
 ) -> Consumed {
     let mut tick = Tick::new(scene, layout, input);
     tick.clipboard = world.resource::<UiClipboard>().cloned().unwrap_or_default();
+    tick.requested_focus(&focus_requests(world));
     let hit = input.pointer.and_then(|p| hit_with(&tick.index, layout, p));
     tick.hover(hit.as_ref());
     let mut pointer = hit.is_some();
@@ -263,7 +265,7 @@ impl<'s> Tick<'s> {
         let elements: Vec<&UiElement> = tick.index.elements.values().copied().collect();
         for el in elements {
             let id = el.entity;
-            if el.is_interactive() || el.scroll.is_some() || el.tooltip.is_some() {
+            if el.is_interactive() || el.scroll.is_some() || el.tooltip.is_some() || opts_in(el) {
                 tick.states.insert(id, el.state.clone().unwrap_or_default());
             }
             copy(&mut tick.toggles, id, &el.toggle);
@@ -441,12 +443,16 @@ impl<'s> Tick<'s> {
         }
     }
 
-    /// What a release over the widget (or Accept) does to a button or toggle.
+    /// What a release over the widget (or Accept) does to a button or toggle; Accept on a
+    /// focus stop that isn't a widget ([`opts_in`]) presses it (M21 21.55).
     fn activate(&mut self, id: EntityId, release: bool) {
         let el = self.element(id);
         if let Some(b) = el.and_then(|e| e.button)
             && (!release || b.action_on == ActionOn::Release)
         {
+            self.signals.push((id, Signal::Pressed));
+        }
+        if !release && el.is_some_and(opts_in) {
             self.signals.push((id, Signal::Pressed));
         }
         if self.toggles.contains_key(&id) {
@@ -622,6 +628,20 @@ impl<'s> Tick<'s> {
         }
     }
 
+    /// Applies scripts' focus requests in entity order (M21 21.49): a focusable, laid-out widget
+    /// takes focus; one giving it up loses it if it has it.
+    fn requested_focus(&mut self, requests: &[(EntityId, bool)]) {
+        for (id, focus) in requests {
+            let takes =
+                self.layout.nodes.contains_key(id) && self.element(*id).is_some_and(focusable);
+            match focus {
+                true if takes => self.focus(Some(*id)),
+                false if self.focused() == Some(*id) => self.focus(None),
+                _ => {}
+            }
+        }
+    }
+
     /// Tab, arrows, Accept, Cancel and Page keys.
     fn keys(&mut self, keys: &Keys) {
         let from = self.focused();
@@ -792,4 +812,14 @@ fn write<C: Component + Clone + PartialEq>(
     {
         let _ = world.insert(id, now.clone());
     }
+}
+
+/// The tick's `UiFocusRequest` signals as (widget, focus), by entity (the last request of a
+/// widget wins).
+fn focus_requests(world: &World) -> Vec<(EntityId, bool)> {
+    let mut by: BTreeMap<EntityId, bool> = BTreeMap::new();
+    for (id, request) in world.signals::<UiFocusRequest>().iter() {
+        by.insert(*id, request.focus);
+    }
+    by.into_iter().collect()
 }

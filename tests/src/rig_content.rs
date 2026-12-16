@@ -128,14 +128,9 @@ fn control_clip(
     curves: std::collections::BTreeMap<String, Vec<Key>>,
 ) -> Clip {
     Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate: 30,
-        frames,
-        looping: true,
         rig: Some(rig.parse().expect("a rig reference")),
         curves,
-        bones: Default::default(),
-        events: Default::default(),
+        ..Clip::new(30, frames)
     }
 }
 

@@ -3,7 +3,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::anim::IxAnimatorRef;
+use super::anim::{IxAnimatorRef, IxSkinBind};
+use super::billboard::{IxBillboard, IxText3d};
 use super::coords::IxTrs;
 use super::document::IxMeshRef;
 use super::effects::IxParticles;
@@ -43,9 +44,13 @@ pub struct IxNode {
     /// Local transform.
     #[serde(default)]
     pub transform: IxTrs,
-    /// Whether the node is active (inactive nodes import with a report entry).
+    /// Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it).
     #[serde(default = "yes")]
     pub active: bool,
+    /// Whether the node is drawn (a hidden node lowers to `Hidden`, its subtree with it; since
+    /// 1.11).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub visible: bool,
     /// Tags and groups.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -66,6 +71,10 @@ pub struct IxNode {
 
 fn yes() -> bool {
     true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
 }
 
 /// Everything a node can carry. `Unknown` keeps what nothing else expresses.
@@ -96,6 +105,13 @@ pub enum IxComponent {
         /// The skeleton.
         #[serde(default)]
         skeleton: Option<IxId>,
+        /// The skin sub-asset of a model mesh, e.g. `skin/0` (since 1.12).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skin: Option<IxMeshRef>,
+        /// A data mesh's skin: its joints in vertex joint-index order (empty: every skeleton
+        /// bone in order at rest; since 1.12).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        binds: Vec<IxSkinBind>,
     },
     /// Many copies of one mesh.
     InstancedMesh {
@@ -107,6 +123,18 @@ pub enum IxComponent {
         /// Each copy's transform, relative to the node.
         #[serde(default)]
         instances: Vec<IxTrs>,
+        /// Each copy's linear colour, multiplying the vertex colour (empty: white; since 1.28).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        colors: Vec<[f32; 4]>,
+        /// Each copy's four numbers of custom data (empty: zero; since 1.28).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        custom: Vec<[f32; 4]>,
+        /// Casts shadows (since 1.28).
+        #[serde(default = "yes")]
+        cast_shadows: bool,
+        /// How many of the first copies are drawn (none: all; since 1.28).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<u32>,
     },
     /// A light.
     Light(IxLight),
@@ -116,6 +144,8 @@ pub enum IxComponent {
     Collider(IxCollider),
     /// A rigid body.
     RigidBody(IxBody),
+    /// Overlap events on the node's trigger shapes (since 1.33).
+    OverlapEvents(super::physics::IxOverlapEvents),
     /// A sound source.
     AudioSource {
         /// The sound asset.
@@ -167,6 +197,36 @@ pub enum IxComponent {
     Particles(IxParticles),
     /// Fog and sky light (since 1.3).
     Environment(IxEnvironment),
+    /// Values of the node's material's per-instance parameters (Godot's
+    /// `instance_shader_parameters`; since 1.14).
+    MaterialParams(concordia_assets::MaterialParams),
+    /// A camera-facing textured quad (since 1.23).
+    Billboard(IxBillboard),
+    /// World-space text (since 1.23).
+    Text3d(IxText3d),
+    /// A decal (since 1.24).
+    Decal(super::decal::IxDecal),
+    /// A fog volume (since 1.26).
+    FogVolume(super::fog_volume::IxFogVolume),
+    /// Several emitters playing as one effect (since 1.27).
+    ParticleSystem(super::effects::IxParticleSystem),
+    /// A countdown timer (since 1.29).
+    Timer(super::wiring::IxTimer),
+    /// Where this node's signals go (since 1.29).
+    SignalLinks(Vec<super::wiring::IxSignalLink>),
+    /// How the node's subtree ticks while paused (since 1.31).
+    PauseMode(super::wiring::IxPauseMode),
+    /// A material drawn over the node's mesh (Godot's `material_overlay`; since 1.33).
+    MaterialOverlay {
+        /// The overlay material.
+        material: IxId,
+    },
+    /// The node follows a bone (Godot's `BoneAttachment3D`; since 1.33).
+    BoneAttachment(IxBoneAttachment),
+    /// Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since
+    /// 1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource
+    /// references, arrays of them, or plain values.
+    Meta(std::collections::BTreeMap<String, serde_json::Value>),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -181,7 +241,36 @@ fn one() -> f32 {
     1.0
 }
 
+/// A node that follows a bone of a skeleton (since 1.33, M21 21.39).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBoneAttachment {
+    /// The skeleton (none: the node's parent's).
+    #[serde(default)]
+    pub skeleton: Option<IxId>,
+    /// The bone's name.
+    pub bone: String,
+}
+
 impl IxComponent {
+    /// An `InstancedMesh` of `instances`, white, without custom data, every copy drawn.
+    pub fn instanced_mesh(
+        mesh: IxMeshRef,
+        materials: Vec<IxId>,
+        instances: Vec<IxTrs>,
+        cast_shadows: bool,
+    ) -> Self {
+        Self::InstancedMesh {
+            mesh,
+            materials,
+            instances,
+            colors: Vec::new(),
+            custom: Vec::new(),
+            cast_shadows,
+            visible: None,
+        }
+    }
+
     /// The variant name (report features and provenance use it).
     pub fn kind(&self) -> &'static str {
         match self {
@@ -192,6 +281,7 @@ impl IxComponent {
             Self::Camera(_) => "Camera",
             Self::Collider(_) => "Collider",
             Self::RigidBody(_) => "RigidBody",
+            Self::OverlapEvents(_) => "OverlapEvents",
             Self::AudioSource { .. } => "AudioSource",
             Self::Animator(_) => "Animator",
             Self::Terrain(_) => "Terrain",
@@ -202,6 +292,18 @@ impl IxComponent {
             Self::Ui(_) => "Ui",
             Self::Particles(_) => "Particles",
             Self::Environment(_) => "Environment",
+            Self::MaterialParams(_) => "MaterialParams",
+            Self::Billboard(_) => "Billboard",
+            Self::Text3d(_) => "Text3d",
+            Self::Decal(_) => "Decal",
+            Self::FogVolume(_) => "FogVolume",
+            Self::ParticleSystem(_) => "ParticleSystem",
+            Self::Timer(_) => "Timer",
+            Self::PauseMode(_) => "PauseMode",
+            Self::MaterialOverlay { .. } => "MaterialOverlay",
+            Self::BoneAttachment(_) => "BoneAttachment",
+            Self::SignalLinks(_) => "SignalLinks",
+            Self::Meta(_) => "Meta",
             Self::Unknown { .. } => "Unknown",
         }
     }
@@ -250,7 +352,7 @@ pub struct IxPrefabInstance {
     pub added_nodes: Vec<IxNode>,
 }
 
-/// One property change. Paths: `name`, `active`, `tags`, `layer`, `transform`,
+/// One property change. Paths: `name`, `active`, `visible`, `tags`, `layer`, `transform`,
 /// `transform.translation|rotation|scale`, `components[<index>]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

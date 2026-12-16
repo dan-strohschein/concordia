@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Bins in the metering histogram (Unreal's default histogram size).
 pub const BINS: usize = 64;
-/// The histogram's lowest log2 luminance (cd/m²); darker pixels fall into the first bin.
+/// The histogram's lowest log2 luminance (cd/m²); darker lit pixels fall into the first bin.
 pub const LOG2_MIN: f32 = -8.0;
 /// The histogram's highest log2 luminance (cd/m²); brighter pixels fall into the last bin.
 pub const LOG2_MAX: f32 = 16.0;
@@ -321,13 +321,11 @@ impl Histogram {
     }
 }
 
-/// The bin holding absolute luminance `luminance` (cd/m²); `None` for a non-finite value.
+/// The bin holding absolute luminance `luminance` (cd/m²); `None` for a non-finite value and for
+/// no light at all (empty background is not metered, so it can't pin the exposure to its limit).
 pub fn luminance_bin(luminance: f32) -> Option<usize> {
-    if !luminance.is_finite() {
+    if !luminance.is_finite() || luminance <= 0.0 {
         return None;
-    }
-    if luminance <= 0.0 {
-        return Some(0);
     }
     let t = (luminance.log2() - LOG2_MIN) * (BINS as f32 / (LOG2_MAX - LOG2_MIN));
     Some((t.floor().max(0.0) as usize).min(BINS - 1))

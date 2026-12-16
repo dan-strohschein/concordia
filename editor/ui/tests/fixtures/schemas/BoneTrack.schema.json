@@ -1,6 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "rotation": [],
+    "scale": [],
+    "translation": []
+  },
   "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
   "properties": {
     "rotation": {

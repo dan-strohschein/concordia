@@ -9,6 +9,102 @@ export type TextAlign = "Start" | "Center" | "End" | "Justify";
  */
 export type Overflow = "Visible" | "Clip" | "Ellipsis";
 /**
+ * One animated effect on a run's glyphs. Rates are in hertz (cycles per second of simulated
+ * time); lengths are logical pixels; a glyph's phase follows its pen position along the line.
+ */
+export type TextEffect =
+  | {
+      Wave: {
+        /**
+         * Peak offset (pixels).
+         */
+        amplitude: number;
+        /**
+         * Cycles per second.
+         */
+        frequency: number;
+        /**
+         * Distance along the line for one cycle (pixels).
+         */
+        wavelength: number;
+      };
+    }
+  | {
+      Tornado: {
+        /**
+         * Turns per second.
+         */
+        frequency: number;
+        /**
+         * The circle's radius (pixels).
+         */
+        radius: number;
+        /**
+         * Distance along the line for one turn (pixels).
+         */
+        wavelength: number;
+      };
+    }
+  | {
+      Shake: {
+        /**
+         * The largest offset on each axis (pixels).
+         */
+        level: number;
+        /**
+         * New offsets per second.
+         */
+        rate: number;
+      };
+    }
+  | {
+      Rainbow: {
+        /**
+         * Hue cycles per second.
+         */
+        frequency: number;
+        /**
+         * HSV saturation, 0..=1.
+         */
+        saturation: number;
+        /**
+         * HSV value, 0..=1.
+         */
+        value: number;
+        /**
+         * Distance along the line for one hue cycle (pixels).
+         */
+        wavelength: number;
+      };
+    }
+  | {
+      Pulse: {
+        /**
+         * The multiplier at the pulse's peak (linear RGBA).
+         *
+         * @minItems 4
+         * @maxItems 4
+         */
+        color: [number, number, number, number];
+        /**
+         * Pulses per second.
+         */
+        frequency: number;
+      };
+    }
+  | {
+      Fade: {
+        /**
+         * Glyphs over which alpha falls to zero (at least 1).
+         */
+        length: number;
+        /**
+         * The first fading glyph, counted from the run's start.
+         */
+        start: number;
+      };
+    };
+/**
  * Vertical alignment.
  */
 export type VAlign = "Top" | "Center" | "Bottom";
@@ -47,6 +143,10 @@ export interface TextRun {
    */
   color?: null | [number, number, number, number];
   /**
+   * Animated glyph effects, applied in order (M21 21.43; at most `MAX_TEXT_EFFECTS`).
+   */
+  effects?: TextEffect[];
+  /**
    * The font family.
    */
   font?: null | string;
@@ -58,6 +158,10 @@ export interface TextRun {
    * The size in logical pixels.
    */
   size?: null | number;
+  /**
+   * Struck through.
+   */
+  strikethrough?: boolean;
   /**
    * The text.
    */

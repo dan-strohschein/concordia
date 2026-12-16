@@ -3,6 +3,7 @@
 //! as one attributed transaction, plus the `import.*` engine methods.
 
 pub mod apply;
+pub mod companions;
 pub mod error;
 pub mod format;
 pub mod id;
@@ -20,6 +21,7 @@ pub mod units;
 pub mod version;
 
 pub use apply::{AppliedImport, apply, plan_ops};
+pub use companions::CompanionNames;
 pub use error::IxError;
 pub use format::{InterchangeFormat, IxFormat};
 pub use id::{ImportNamespace, IxId};
@@ -29,7 +31,7 @@ pub use license::{
 };
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
-    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
+    BASE_SLAB, Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
     ScriptAttachment, UNITLESS_LUMENS, UNITLESS_LUX, lower, ui_root,
 };
 pub use model::*;

@@ -4,46 +4,21 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_reflect::Reflect;
 use concordia_terra::{FnSystem, SystemCtx, World, system};
-use serde::{Deserialize, Serialize};
 
 use crate::consumed::ConsumedActions;
+use crate::devices::InputDevices;
+use crate::event::DeviceEvents;
+use crate::listener::{deliver, messages};
+use crate::sampler::InputSampler;
+use crate::screen::{ScreenView, ViewLens};
+use crate::trigger::ActionTriggers;
 use crate::value::{ActionState, ActionStates, ActionValue};
+
+pub use concordia_script_protocol::input::{InputActions, InputButton};
 
 /// The name of the system that fills [`InputActions`].
 pub const ACTIONS: &str = "input.actions";
-
-/// The watched actions' states this tick, written by `input.actions`.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Input", default)]
-#[serde(deny_unknown_fields)]
-pub struct InputActions {
-    /// Action names to mirror (unknown names are left out of `states`).
-    pub watch: Vec<String>,
-    /// Their states this tick (consumed actions read as released).
-    #[serde(default)]
-    pub states: BTreeMap<String, ActionState>,
-}
-
-/// One watched button action's state this tick as plain fields (M8 8.11b), written by
-/// `input.actions`, so graphs (which read numbers and bools) can read input.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Input", default)]
-#[serde(deny_unknown_fields)]
-pub struct InputButton {
-    /// The action's name (an unknown name reads released).
-    pub action: String,
-    /// Held this tick.
-    #[serde(default)]
-    pub pressed: bool,
-    /// Went down this tick.
-    #[serde(default)]
-    pub just_pressed: bool,
-    /// Went up this tick.
-    #[serde(default)]
-    pub just_released: bool,
-}
 
 /// One action's mirrored state, from last tick's mirror, this tick's raw state and consumption.
 pub fn mirror_action(
@@ -69,14 +44,60 @@ pub fn mirror_action(
     }
 }
 
-/// `input.actions` in `PrePhysics`: after sampling and the UI's consumption, before click-to-move.
-pub(crate) fn actions_system() -> FnSystem<impl FnMut(&mut World, &SystemCtx<'_>) + Send> {
-    system(ACTIONS, |world: &mut World, _: &SystemCtx<'_>| {
-        mirror_all(world)
+/// `input.actions` in `PrePhysics`: after sampling and the UI's consumption, before click-to-move;
+/// it mirrors actions, devices and the view, and delivers input events to listeners.
+pub(crate) fn actions_system(
+    lens: Option<ViewLens>,
+) -> FnSystem<impl FnMut(&mut World, &SystemCtx<'_>) + Send> {
+    system(ACTIONS, move |world: &mut World, _: &SystemCtx<'_>| {
+        mirror_all(world);
+        publish_devices(world, lens.as_ref());
+        deliver_events(world);
     })
     .after_if_present("input.sample")
     .after_if_present("ui.interact")
     .before_if_present("nav.click")
+}
+
+/// Every `InputDevices` and `ScreenView` gets this tick's device state and view.
+fn publish_devices(world: &mut World, lens: Option<&ViewLens>) {
+    let Some(devices) = world
+        .resource::<InputSampler>()
+        .map(|s| crate::devices::devices_state(s.devices()))
+    else {
+        return;
+    };
+    let ids = world.entity_ids_sorted();
+    if ids.iter().any(|id| world.get::<ScreenView>(*id).is_some()) {
+        let view = crate::screen::seen(world, lens, devices.viewport, devices.pointer);
+        for id in &ids {
+            if let Some(v) = world.get_mut::<ScreenView>(*id) {
+                *v = view.clone();
+            }
+        }
+    }
+    for id in ids {
+        if let Some(d) = world.get_mut::<InputDevices>(id) {
+            *d = devices.clone();
+        }
+    }
+}
+
+/// Delivers the tick's device and trigger events to every `InputListener`.
+fn deliver_events(world: &mut World) {
+    let (Some(sampler), Some(events), Some(triggers)) = (
+        world.resource::<InputSampler>(),
+        world.resource::<DeviceEvents>(),
+        world.resource::<ActionTriggers>(),
+    ) else {
+        return;
+    };
+    let messages = messages(sampler.map(), &events.0, triggers.events());
+    let consumed = world
+        .resource::<ConsumedActions>()
+        .cloned()
+        .unwrap_or_default();
+    deliver(world, &messages, &consumed);
 }
 
 fn mirror_all(world: &mut World) {

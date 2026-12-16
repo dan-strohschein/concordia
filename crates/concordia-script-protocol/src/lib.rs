@@ -6,11 +6,60 @@ use concordia_core::id::EntityId;
 use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
+pub mod anim;
+pub mod asset;
+pub mod audio;
+pub mod body;
 pub mod codec;
+pub mod data;
+pub mod date;
+pub mod edit;
 mod ids;
+pub mod input;
+pub mod input_map;
+pub mod level;
+pub mod log;
+pub mod mesh;
+pub mod meta;
+pub mod nav;
+pub mod overlap;
+pub mod overlay;
+pub mod prefab;
+pub mod query;
+pub mod reference;
+pub mod registry;
+pub mod save;
+pub mod subsystem;
+pub mod tween;
+pub mod ui;
 mod validate;
+pub mod vfx;
 
-pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
+pub use anim::{
+    AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
+    ClipLibrary, MontageEnded, QueuedClip,
+};
+pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
+pub use body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
+pub use date::{CivilTime, DateTime, WallClock};
+pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
+pub use input_map::{InputMapEdit, InputMapOp};
+pub use level::LevelInfo;
+pub use log::LogLevel;
+pub use mesh::{MeshInfo, MeshNode, MeshSurface, SkinBind, SkinInfo};
+pub use meta::NodeMeta;
+pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
+pub use overlay::MaterialOverlay;
+pub use prefab::{PrefabOverride, PrefabSpawn, SpawnTransform};
+pub use query::{
+    DataService, GameClock, HostWorld, MaterialService, MeshService, NavRoute, NavService, NoWorld,
+    QueryServices, WorldQuery,
+};
+pub use reference::{AssetRef, AssetRefError};
+pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
+pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
+pub use subsystem::{Access, SubsystemDesc, SubsystemScope, lookup_access, subsystem_access};
+pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 
 /// The protocol's version; a module built against another major is refused.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -54,9 +103,11 @@ pub struct ProcessorDesc {
     pub name: String,
     /// The phase it runs in.
     pub phase: Phase,
-    /// Components read; every batch row has them.
+    /// Components read; every batch row has them. Side columns ([`Access`]) are named here too:
+    /// `SaveCache`, `subsystem:<component>` and `lookup:<component>`.
     pub reads: Vec<String>,
-    /// Components written; every batch row has them.
+    /// Components written; every batch row has them. `SaveCache` and `subsystem:<component>`
+    /// may be written too.
     pub writes: Vec<String>,
     /// Components a row must also have (not delivered).
     pub with: Vec<String>,
@@ -100,6 +151,10 @@ pub struct ModuleDesc {
     pub traits: Vec<TraitDesc>,
     /// Processors.
     pub processors: Vec<ProcessorDesc>,
+    /// Components kept as singletons in the play world (M21 21.32). Left out of JSON when empty,
+    /// so older modules' descriptions (and their fingerprints) are unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subsystems: Vec<SubsystemDesc>,
 }
 
 /// Simulation time and the processor's seed for one run.
@@ -109,7 +164,7 @@ pub struct TickContext {
     pub tick: u64,
     /// Simulated seconds this tick.
     pub dt: f32,
-    /// Simulated seconds since play started.
+    /// Simulated seconds since play started (paused ticks included; Unreal's unpaused time).
     pub time: f64,
     /// Derived from the session seed, the tick and the processor's name.
     pub seed: u64,
@@ -183,7 +238,7 @@ pub struct Value {
 }
 
 /// A structural change, applied at the end of the phase in plan order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Command {
     /// Spawns an entity with these components.
     Spawn(Vec<Value>),
@@ -197,10 +252,90 @@ pub enum Command {
     Despawn(Target),
     /// Raises a signal (delivered next tick).
     Signal(Target, Value),
+    /// Changes the play world's transient assets (M21 21.9; queued at the end of the phase in
+    /// plan order). On WASM it crosses through the `assets` imports, not the `command` variant.
+    /// Boxed: a mesh's streams make it far larger than the other commands.
+    Asset(Box<AssetCommand>),
+    /// Writes or deletes a save, or writes the settings (M21 21.26; the play world's save cache
+    /// and the files change at the end of the phase in plan order). On WASM it crosses through
+    /// the `save` imports.
+    Save(save::SaveOp),
+    /// Pauses or resumes the game at the end of the phase (M21 21.27; Unreal's `SetGamePaused`,
+    /// Godot's `SceneTree.paused`). On WASM it crosses through `queries.set-paused`.
+    SetPaused(bool),
+    /// Sets the global time dilation from the next tick (M21 21.33; Unreal's
+    /// `SetGlobalTimeDilation`, Godot's `Engine.time_scale`), clamped to 0..=20 as Unreal clamps
+    /// it; NaN is refused. On WASM it crosses through `queries.set-time-dilation`.
+    SetTimeDilation(f32),
+    /// Puts settings into effect at the end of the phase without saving them (M21 21.33;
+    /// Unreal's `ApplyNonResolutionSettings` and `ApplyResolutionSettings`, Godot's
+    /// `Engine.max_fps` and `Viewport.scaling_3d_scale` writes). On WASM it crosses through
+    /// `save.apply-settings`.
+    ApplySettings(Box<save::UserSettings>),
+    /// Travels to another level before the next tick (M21 21.35; Unreal's `OpenLevel`, Godot's
+    /// `change_scene_to_file`): `scene` is a project-relative `.scene.ron` path, empty for the
+    /// current level (a reload); `options` is the travel URL's (`?key=value`). On WASM it crosses
+    /// through `queries.open-level`.
+    OpenLevel {
+        /// The scene, or empty for the current level.
+        scene: String,
+        /// The travel URL options.
+        options: String,
+    },
+    /// Streams a scene's entities into the play world (`load`) or out of it before the next tick
+    /// (M21 21.35; Unreal's `LoadStreamLevel`/`UnloadStreamLevel`). On WASM it crosses through
+    /// `queries.stream-level`.
+    StreamLevel {
+        /// The project-relative `.scene.ron` path.
+        scene: String,
+        /// Load (or unload).
+        load: bool,
+    },
+    /// Pushes a rigid body or changes what it ignores, at the end of the phase in plan order
+    /// (M21 21.37; Unreal's `AddImpulse`/`AddForce`/`IgnoreActorWhenMoving`). On WASM it crosses
+    /// through the `edits` imports.
+    Body(body::BodyOp),
+    /// Parents `child` under `parent`, or makes it a root (`None`), at the end of the phase (M21
+    /// 21.37; UMG's `AddChild`, Godot's `add_child`/`reparent`). Either may be a pending spawn of
+    /// this run. On WASM it crosses through `edits.set-parent`.
+    SetParent {
+        /// The entity moved.
+        child: Target,
+        /// Its new parent.
+        parent: Option<Target>,
+    },
+    /// Despawns an entity and every descendant (M21 21.37; a widget's `RemoveFromParent`, Godot's
+    /// `queue_free`). On WASM it crosses through `edits.despawn-tree`.
+    DespawnTree(Target),
+    /// Merges a JSON patch (RFC 7396) into a component the entity has, at the end of the phase
+    /// (M21 21.37; property writes on engine components a module has no type for, such as the
+    /// camera's field of view). On WASM it crosses through `edits.patch`.
+    Patch {
+        /// The entity.
+        target: Target,
+        /// The component's registered name.
+        component: String,
+        /// A JSON object.
+        patch: String,
+    },
+    /// Gives the run's `spawn`-th spawn the id [`spawn_id`]`(seed, spawn)`, which the module
+    /// already uses (M21 21.38; Unreal's `SpawnActor` returning the actor). The host checks the
+    /// id against the run's seed. On WASM it crosses through `edits.reserve-id`.
+    ReserveId {
+        /// Which spawn of the run (its `pending` index).
+        spawn: u32,
+        /// The id it gets.
+        id: EntityId,
+    },
+    /// Fills a spawn (or entity) from a prefab or scene named by path and spawns the rest of its
+    /// hierarchy at the end of the phase (M21 21.41; Unreal's deferred `SpawnActor` of a soft
+    /// class path, Godot's `load(path).instantiate()`). On WASM it crosses through
+    /// `edits.spawn-prefab`.
+    SpawnPrefab(Box<PrefabSpawn>),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RunOutput {
     /// Written columns (each a declared write, one row per batch id).
     pub writes: Vec<Column>,

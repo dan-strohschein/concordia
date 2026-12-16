@@ -486,6 +486,22 @@ fn restart_play_discards_the_play_world_and_starts_at_tick_zero() {
     assert_eq!(state["state"], "paused");
 }
 
+/// Every stepping path runs the `after_sim` hooks once per call that advanced (M21 21.9: script
+/// asset commands apply on replays and diagnostics stepping too), and none for zero ticks.
+#[test]
+fn every_stepping_path_runs_after_sim_once_per_advance() {
+    let seen = Arc::new(AtomicUsize::new(0));
+    let mut h = with_modules(vec![Arc::new(SimWatcher(seen.clone()))]).ready();
+    h.ok("sim.step", json!({"ticks": 3}));
+    assert_eq!(seen.load(Ordering::SeqCst), 1, "sim.step");
+    h.engine.step_play(4).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 2, "step_play");
+    h.engine.step_play_observed(&mut |_, _| {}).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 3, "step_play_observed");
+    h.engine.step_play(0).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 3, "zero ticks advance nothing");
+}
+
 #[test]
 fn step_play_returns_the_hash_sim_step_reports() {
     let mut a = Harness::new().ready();
@@ -636,4 +652,18 @@ fn module_resources_are_read_by_uri_and_checked_at_start() {
         config.modules = modules;
         assert!(Engine::new(config).is_err(), "{label} is refused");
     }
+}
+
+/// `Engine::insert_state` keeps engine-lifetime state beside the modules' own (M21 21.8: the last
+/// play session's leak report), replacing an earlier value of the same type.
+#[test]
+fn inserted_state_replaces_its_type_and_leaves_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(concordia_api::EngineConfig::new(dir.path())).unwrap();
+    assert!(engine.state::<Seen>().is_none());
+    engine.insert_state(Seen(vec![1.0]));
+    engine.insert_state(Health(3));
+    engine.insert_state(Seen(vec![2.0]));
+    assert_eq!(engine.state::<Seen>().map(|s| s.0.clone()), Some(vec![2.0]));
+    assert_eq!(engine.state::<Health>().map(|h| h.0), Some(3));
 }

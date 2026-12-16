@@ -6,7 +6,6 @@
 @purpose Typed queries over archetypes, sequential and parallel
 @depends [concordia-core, concordia-reflect, concordia-terra, concordia-terra/storage]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -182,11 +181,11 @@
 ---
 
 @fn QueryState.mark_written
-@purpose A query with `&mut` access counts as changing every entity it visited
+@purpose A query with `&mut` access counts as changing every entity it visited, and marks only the columns it wrote
 @sig (self, world: World) -> None
-@calls [concordia-terra.ChangeLog.bump, matched]
+@calls [concordia-terra.ChangeLog.bump, matched, written_columns]
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 133
+@source_line 134
 
 ---
 
@@ -194,7 +193,7 @@
 @sig (mut self, world: World) -> None
 @calls [QueryState.match_archetype]
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 143
+@source_line 145
 
 ---
 
@@ -202,7 +201,7 @@
 @sig (self, arch: Archetype, world: World) -> [Source]?
 @calls [concordia-terra.ComponentIndex.id_of, concordia-terra/storage.Archetype.has, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Archetype.shared_value]
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 154
+@source_line 156
 
 ---
 
@@ -212,7 +211,7 @@
 @fields
   (alias): ([EntityId], D::Slices)
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 184
+@source_line 200
 
 ---
 
@@ -342,10 +341,18 @@
 
 ---
 
+@fn written_columns
+@purpose The dense columns a query's mutable elements write in one archetype
+@sig (elems: [ElemAccess], sources: [Source]) -> impl Iterator[Item=usize]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 177
+
+---
+
 @fn matched
 @sig (list: [Archetype], columns: [[Source]?]) -> impl Iterator[Item=(Archetype, [Source])]
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 174
+@source_line 190
 
 ---
 
@@ -353,4 +360,4 @@
 @sig [D: QueryData](ids: [EntityId], slices: Slices, chunk: usize, out: [Piece[D]]) -> None
 @calls [QueryData.split_at]
 @source_file crates/concordia-terra/src/query/mod.rs
-@source_line 186
+@source_line 202

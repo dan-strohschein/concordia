@@ -8,18 +8,22 @@
       "type": "string"
     },
     "looping": {
+      "default": true,
       "description": "Wraps at the end; otherwise holds the last frame.",
       "type": "boolean"
     },
     "speed": {
+      "default": 1.0,
       "description": "Playback rate (1 = as authored, negative plays backward).",
       "type": "number"
     },
     "time": {
+      "default": 0.0,
       "description": "Playback position in seconds.",
       "type": "number"
     },
     "weight": {
+      "default": 1.0,
       "description": "How much the clip's values replace the controls' initial values (0: not at all).",
       "maximum": 1.0,
       "minimum": 0.0,

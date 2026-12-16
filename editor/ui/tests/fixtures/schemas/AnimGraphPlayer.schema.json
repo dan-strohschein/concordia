@@ -7,6 +7,7 @@
       "additionalProperties": {
         "type": "boolean"
       },
+      "default": {},
       "description": "Bool parameters.",
       "type": "object"
     },
@@ -14,6 +15,7 @@
       "additionalProperties": {
         "type": "number"
       },
+      "default": {},
       "description": "Float parameters (missing ones use the graph's defaults).",
       "type": "object"
     },
@@ -28,17 +30,36 @@
         "minimum": -2147483648,
         "type": "integer"
       },
+      "default": {},
       "description": "Int parameters.",
+      "type": "object"
+    },
+    "start": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Start requests: state machine node → state entered at once, from its start, with no\ncross-fade (Godot's `start`; cleared after the next evaluation, applied before travel).",
+      "type": "object"
+    },
+    "states": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Written by the engine: each state machine node's current state after the last\nevaluation (Godot's `get_current_node`).",
       "type": "object"
     },
     "travel": {
       "additionalProperties": {
         "type": "string"
       },
+      "default": {},
       "description": "Travel requests: state machine node → target state (cleared after the next evaluation).",
       "type": "object"
     },
     "triggers": {
+      "default": [],
       "description": "Triggers fired for the next evaluation (cleared after it).",
       "items": {
         "type": "string"

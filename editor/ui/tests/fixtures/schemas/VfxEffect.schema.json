@@ -16,6 +16,26 @@
       "x-concordia-category": "Effects",
       "x-concordia-type": "EffectCull"
     },
+    "EffectFinish": {
+      "description": "What a finite effect does once every particle is dead (its duration after it started).",
+      "oneOf": [
+        {
+          "const": "Keep",
+          "description": "Nothing: `playing` stays on (an endless effect never finishes)."
+        },
+        {
+          "const": "Stop",
+          "description": "`playing` turns off (Niagara's deactivation on completion, Godot's `one_shot`)."
+        },
+        {
+          "const": "Despawn",
+          "description": "The entity and its descendants are despawned (Niagara's `bAutoDestroy`)."
+        }
+      ],
+      "title": "EffectFinish",
+      "x-concordia-category": "Effects",
+      "x-concordia-type": "EffectFinish"
+    },
     "ParamValue": {
       "description": "Where a module argument (or a spawn rate) takes its value from.",
       "oneOf": [
@@ -44,6 +64,7 @@
                   "type": "string"
                 },
                 "scale": {
+                  "default": 1.0,
                   "description": "A factor applied to the parameter.",
                   "type": "number"
                 }
@@ -256,6 +277,7 @@
   "properties": {
     "cull": {
       "$ref": "#/$defs/EffectCull",
+      "default": "Simulate",
       "description": "What happens while it is off screen."
     },
     "effect": {
@@ -263,15 +285,27 @@
       "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
       "type": "string"
     },
+    "finish": {
+      "$ref": "#/$defs/EffectFinish",
+      "default": "Keep",
+      "description": "What happens when a finite effect has finished (M21 21.40: Niagara's completion and\n`bAutoDestroy`, Godot's `one_shot` turning `emitting` off)."
+    },
     "params": {
       "additionalProperties": {
         "$ref": "#/$defs/ParamValue"
       },
+      "default": {},
       "description": "Overrides of the effect's parameters, by name.",
       "type": "object"
     },
     "playing": {
+      "default": true,
       "description": "Spawning (default true); turning it back on restarts the effect.",
+      "type": "boolean"
+    },
+    "prewarm": {
+      "default": true,
+      "description": "Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's\nWarmup Time, Godot's `preprocess`; M21 21.47).",
       "type": "boolean"
     },
     "seed": {

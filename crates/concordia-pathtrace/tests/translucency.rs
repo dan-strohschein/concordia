@@ -1,7 +1,7 @@
 //! Translucent surfaces (M9 9.8a1), on every backend and both GPU traversals: a blended surface
 //! covers by its alpha (what the renderer's premultiplied blending draws), and shadow rays pass
 //! through blended surfaces by their hue × (1 − alpha) (M10 10.3) and through cut-outs below their
-//! cutoff.
+//! cutoff. Additive and premultiplied surfaces (M21 21.12) composite as the rasterizer blends them.
 
 mod common;
 
@@ -131,6 +131,73 @@ fn a_blended_surface_covers_by_its_alpha() {
     }
 }
 
+/// Additive and premultiplied surfaces (M21 21.12), over black: an additive one shows alpha × the
+/// surface (its shading is scaled, nothing behind is dimmed), a premultiplied one the surface
+/// unscaled, as the rasterizer's blending draws them; the same on every backend.
+#[test]
+fn additive_and_premultiplied_surfaces_show_as_blended() {
+    for (name, backend) in all_backends() {
+        for unlit in [false, true] {
+            let opaque = lone_panel(&backend, &panel(0.4, AlphaMode::Opaque, unlit));
+            let additive = lone_panel(&backend, &panel(0.4, AlphaMode::Additive, unlit));
+            let premul = lone_panel(&backend, &panel(0.4, AlphaMode::Premultiplied, unlit));
+            for c in 0..3 {
+                let want = 0.4 * opaque[c];
+                assert!(
+                    (additive[c] - want).abs() <= 0.03 * want,
+                    "{name} (unlit {unlit}): additive {additive}, want 0.4 × {opaque}"
+                );
+                assert!(
+                    (premul[c] - opaque[c]).abs() <= 0.03 * opaque[c],
+                    "{name} (unlit {unlit}): premultiplied {premul}, want {opaque}"
+                );
+            }
+        }
+    }
+}
+
+/// A modulating surface (M21) multiplies what is behind it by `lerp(1, unlit colour, alpha)`, as
+/// the rasterizer's multiply blend draws it, lit or not, on every backend; it casts no shadow.
+#[test]
+fn a_modulating_surface_tints_what_is_behind() {
+    let behind = |backend: &Backend, front: Option<Material>| {
+        let mut b = SceneBuilder::new();
+        let mesh = b.mesh(&quad(100.0)).unwrap();
+        let white = b
+            .material(&Material::from_slab(Slab {
+                base_color: [1.0; 4],
+                specular: 0.0,
+                roughness: 1.0,
+                ..Slab::default()
+            }))
+            .unwrap();
+        b.instance(mesh, Mat4::IDENTITY, white);
+        if let Some(material) = front {
+            let m = b.material(&material).unwrap();
+            b.instance(mesh, Mat4::from_translation(Vec3::Y * 2.0), m);
+        }
+        b.sun(Vec3::new(0.0, -1.0, -0.3).normalize(), &sun());
+        let (world, camera) = camera_above(5.0, 0.5);
+        b.camera(world, &camera);
+        mean(backend, b, 16)
+    };
+    let tint = Vec3::new(0.9, 0.8, 0.7);
+    for (name, backend) in all_backends() {
+        let open = behind(&backend, None);
+        assert!(open.min_element() > 0.5, "{name}: the floor is lit: {open}");
+        for unlit in [false, true] {
+            let got = behind(&backend, Some(panel(0.5, AlphaMode::Modulate, unlit)));
+            for c in 0..3 {
+                let want = tint[c] * open[c];
+                assert!(
+                    (got[c] - want).abs() <= 0.02 * want,
+                    "{name} (unlit {unlit}): {got}, want {tint} × {open}"
+                );
+            }
+        }
+    }
+}
+
 /// A white floor in the sun under `panels` (height, material), held above the camera so camera
 /// rays never meet them: only shadow rays do.
 fn shaded_floor(backend: &Backend, panels: &[(f32, Material)]) -> Vec3 {
@@ -199,6 +266,21 @@ fn shadow_rays_pass_through_blended_and_cut_out_surfaces() {
                 "blended 0.3 over blended 0.5",
                 vec![(6.0, blend(0.3)), (7.0, blend(0.5))],
                 hue * hue * 0.35,
+            ),
+            (
+                "additive",
+                vec![(6.0, panel(0.9, AlphaMode::Additive, false))],
+                Vec3::ONE,
+            ),
+            (
+                "modulate",
+                vec![(6.0, panel(0.9, AlphaMode::Modulate, false))],
+                Vec3::ONE,
+            ),
+            (
+                "premultiplied 0.3",
+                vec![(6.0, panel(0.3, AlphaMode::Premultiplied, false))],
+                hue * 0.7,
             ),
             ("cut out", vec![(6.0, mask(0.3))], Vec3::ONE),
             ("masked solid", vec![(6.0, mask(0.8))], Vec3::ZERO),

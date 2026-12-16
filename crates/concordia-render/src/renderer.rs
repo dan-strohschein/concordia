@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Arc;
 
-use concordia_assets::{AlphaMode, AssetRef, Material};
+use concordia_assets::{AssetRef, Material};
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Vec3};
+use concordia_core::math::{Mat4, Vec3, Vec4};
 use concordia_material::{ClosureBudget, ClosureReport};
 use concordia_rhi::{
     Access, AccessFlags, Buffer, BufferDesc, BufferUsage, ColorAttachment, Command, CommandList,
@@ -35,8 +35,9 @@ use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
     CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
 };
-use crate::shape::ShaderShape;
+use crate::shape::{ProgramShape, ShaderShape};
 use crate::skinning::{Placement, SkinFrame};
+use crate::surface_state::SurfaceState;
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
 
 /// The largest capture side.
@@ -123,6 +124,14 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// A transient mesh's range update waiting for the next frame's uploads.
+#[derive(Debug)]
+struct MeshPatch {
+    reference: AssetRef,
+    range: concordia_assets::MeshRange,
+    aabb: ([f32; 3], [f32; 3]),
+}
+
 /// Renders `RenderWorld`s offscreen on one device; meshes and textures stay cached between frames.
 pub struct Renderer {
     /// The last frame's camera post settings (`render.stats` `post`, M16 16.7a).
@@ -158,6 +167,8 @@ pub struct Renderer {
     subpixel: Option<crate::temporal::SubpixelOverride>,
     /// The temporal resolve and its ratio (`[render] temporal`, `upscale`).
     temporal: crate::temporal::Temporal,
+    /// The player's resolution scale (M21 21.33).
+    resolution_scale: crate::temporal::ResolutionScale,
     /// Parts of the own resolve that are on (both, unless a test switches one off).
     temporal_switches: crate::temporal::TemporalSwitches,
     /// Each view's temporal state and motion history (M4 4.6 plan Q6).
@@ -179,6 +190,8 @@ pub struct Renderer {
     /// A surface image acquired ahead of its frame (`acquire_ahead`), with its size.
     ahead: Option<(Surface, Texture, (u32, u32))>,
     environments: EnvironmentCache,
+    /// The sky material's captures (M21 21.17).
+    sky: crate::sky::SkyCaptures,
     shadow_maps: ShadowMaps,
     /// The cascades' transmittance layers, while a blended caster casts (M10 10.3).
     cascade_layers: crate::shadow_layer::CascadeLayers,
@@ -215,8 +228,14 @@ pub struct Renderer {
     /// GPU copies of forgotten assets; the next frame takes them and frees them when it retires,
     /// after every earlier frame that may still read them.
     retired: FrameResources,
+    /// Transient meshes' range updates the next frame copies into their buffers (M21 21.8).
+    patches: Vec<MeshPatch>,
+    /// Transient textures' region updates the next frame copies into their textures (M21 21.8).
+    texture_patches: Vec<(AssetRef, concordia_assets::TextureRegion)>,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
+    /// Render-target draws waiting for a frame, and the targets uploaded (M21 21.57).
+    render_targets: crate::render_targets::RenderTargets,
     /// Frames numbered below this are known finished on the GPU (the readback rings' clock).
     finished_frames: u64,
     /// The EV100 auto-exposure gave the last frame (M16 16.2).
@@ -225,10 +244,18 @@ pub struct Renderer {
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
     invalid_representations: std::collections::BTreeSet<EntityId>,
+    /// Decals already logged as not drawn (M21 21.18).
+    refused_decals: std::collections::BTreeSet<EntityId>,
+    /// `MaterialParams` problems already logged (entity, material, message; M21 21.10).
+    invalid_params: std::collections::BTreeSet<(EntityId, AssetRef, String)>,
+    /// This frame's instance expansion (M21 21.11).
+    instances: crate::instanced::Expanded,
     /// Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
     hint_warned: std::collections::BTreeSet<EntityId>,
     /// Shadow losses logged once (the CSM fallback's and the local-light limit's; M10 S2).
     shadow_notices: crate::vsm::ShadowNotices,
+    /// Billboards and 3D text: the text layout and the generated assets' last use (M21 21.19).
+    sprites: crate::sprites::SpriteFrames,
 }
 
 /// A presented frame the GPU may still be working on.
@@ -276,10 +303,10 @@ impl std::fmt::Debug for FrameCallbacks {
 struct DrawOrder {
     item: usize,
     material: u32,
-    double_sided: bool,
-    blend: bool,
-    /// How it casts by its alpha mode (M10 10.3).
-    caster: CasterKind,
+    /// Its material's culling, blending and depth (M21 21.12).
+    state: SurfaceState,
+    /// How it casts by its alpha mode (M10 10.3); `None`: it casts no shadow (additive).
+    caster: Option<CasterKind>,
     /// Inside the camera's view.
     visible: bool,
     /// Its mesh's mesh-table row, when it takes the meshlet path.
@@ -305,7 +332,7 @@ struct CaptureSource {
     push: DrawPush,
     vertices: u32,
     shape: Option<crate::shape::ProgramShape>,
-    double_sided: bool,
+    cull: concordia_rhi::CullMode,
 }
 
 struct FramePlan<'a> {
@@ -348,7 +375,7 @@ struct FramePlan<'a> {
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
     /// The fog volume's passes and the frame block's index (M9 9.8a2).
-    fog: Option<(crate::fog::FogFrame, u32)>,
+    fog: Option<(crate::fog::FogFrame, (u32, u32))>,
     /// The surface cache's card captures (M9 9.3b).
     capture: Option<crate::gi::photon::capture::CapturePass>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
@@ -362,8 +389,11 @@ struct FramePlan<'a> {
     particles: Option<(Vec<Command>, Vec<Command>)>,
     /// The particles' draws into the lights' transmittance layers (M10 10.3b).
     particle_shadows: Option<crate::sparx::shadow::ParticleShadows>,
-    /// Whether the forward pass samples the prepass's depth (soft particles).
+    /// Whether the forward pass samples the prepass's depth (soft particles, and materials'
+    /// SceneDepth, M21 21.15).
     scene_depth: bool,
+    /// The scene colour copy translucent materials read (M21 21.15; None: none reads it).
+    scene_color: Option<Texture>,
     /// The editor grid's pipeline and push constants, drawn after the scene in the forward pass.
     grid: Option<(Pipeline, Vec<u8>)>,
     /// The tonemapper (`Linear` for debug views, which show their data as is).
@@ -379,6 +409,8 @@ struct FramePlan<'a> {
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
     cloth: Vec<Command>,
+    /// Render-target draws, first of all (M21 21.57).
+    target_draws: Vec<crate::render_targets::TargetDraw>,
     /// Auto-exposure's metering mode and the frame's exposure, when the frame meters (M16 16.2).
     metering: Option<(crate::Metering, f32)>,
 }
@@ -473,11 +505,13 @@ fn add_readback(
     Ok(readback)
 }
 
-/// The frame's light clustering, recorded before the graph.
+/// The frame's light clustering, recorded before the graph, and its decals' (M21 21.18).
 struct ClusterJob<'a> {
     buffers: &'a ClusterBuffers,
     grid: &'a ClusterGrid,
     light_count: usize,
+    /// The decals' clustering and how many there are (none: no decals this frame).
+    decals: Option<(&'a ClusterBuffers, usize)>,
 }
 
 /// Light and overflow counts of the last frame.
@@ -487,6 +521,12 @@ pub struct RenderStats {
     pub punctual_lights: usize,
     /// Lights beyond the frame budget (not drawn).
     pub dropped_lights: usize,
+    /// Decals drawn this frame (M21 21.18).
+    pub decals: usize,
+    /// Decals beyond the frame budget (not drawn).
+    pub dropped_decals: usize,
+    /// Instanced meshes' instances and clusters (M21 21.11).
+    pub instances: crate::InstanceCounts,
     /// Cluster assignments dropped because a cluster was full (lights missing there).
     pub cluster_overflow: u32,
     /// Meshes in view (drawn).
@@ -501,10 +541,15 @@ pub struct RenderStats {
     pub memory_bytes: Option<u64>,
     /// GPU buffers, heaps and textures the frame had to create (0 once warm).
     pub allocations: usize,
+    /// Bytes of asset data the frame uploaded: new meshes, textures and LUTs, and transient
+    /// assets' range and region updates (M21 21.8).
+    pub asset_upload_bytes: u64,
     /// The sun's shadow maps were reused: no caster, light or cascade changed since they were drawn.
     pub shadows_cached: bool,
     /// The environment is still being prefiltered (this viewport frame was drawn without it).
     pub environment_pending: bool,
+    /// A capture of the sky material finished this frame and now lights it (M21 21.17).
+    pub sky_captured: bool,
     /// Whether this frame's passes were timed (perf mode).
     pub pass_timing: crate::perf::PassTiming,
     /// The timed passes, in timer-scope order (scope `i` is `timed_passes[i]`).
@@ -556,6 +601,7 @@ impl Renderer {
             culling: crate::Culling::default(),
             subpixel: None,
             temporal: Default::default(),
+            resolution_scale: Default::default(),
             temporal_switches: Default::default(),
             histories: Vec::new(),
             current: None,
@@ -567,6 +613,7 @@ impl Renderer {
             visibility_buffer: Default::default(),
             ahead: None,
             environments: EnvironmentCache::default(),
+            sky: crate::sky::SkyCaptures::default(),
             shadow_maps: ShadowMaps::default(),
             cascade_layers: Default::default(),
             clusters: ClusterSettings::default(),
@@ -588,13 +635,20 @@ impl Renderer {
             vsm_res: Default::default(),
             programs,
             retired: FrameResources::default(),
+            patches: Vec::new(),
+            texture_patches: Vec::new(),
             particles: Default::default(),
+            render_targets: Default::default(),
             finished_frames: 0,
             adapted_ev100: None,
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
+            refused_decals: std::collections::BTreeSet::new(),
+            invalid_params: std::collections::BTreeSet::new(),
+            instances: Default::default(),
             hint_warned: std::collections::BTreeSet::new(),
             shadow_notices: Default::default(),
+            sprites: Default::default(),
         })
     }
 
@@ -680,7 +734,7 @@ impl Renderer {
         (frames, callbacks): (Option<u32>, FrameCallbacks),
     ) -> Result<Image, RenderError> {
         let frames = self.settle_frames(request, frames);
-        if frames == 1 && !self.temporal.is_on() {
+        if frames == 1 && !self.resolves_temporally() {
             return self.render_with(world, assets, request, callbacks);
         }
         let selected = std::mem::replace(&mut self.offscreen, CAPTURE_VIEW);
@@ -712,10 +766,17 @@ impl Renderer {
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
     /// cycle, with temporal on and the lit view; else 1).
     pub fn settle_frames(&self, request: &RenderRequest, frames: Option<u32>) -> u32 {
-        match self.temporal.is_on() && request.view_mode.resolves() {
-            true => frames.unwrap_or(self.temporal.upscale.phases()).max(1),
+        match self.resolves_temporally() && request.view_mode.resolves() {
+            true => frames
+                .unwrap_or(self.resolution_scale.phases(self.temporal.upscale))
+                .max(1),
             false => 1,
         }
+    }
+
+    /// Whether lit frames run the temporal resolve: it is on, or the resolution scale needs it.
+    fn resolves_temporally(&self) -> bool {
+        self.temporal.is_on() || self.resolution_scale.is_scaled()
     }
 
     /// Forgets offscreen view `view`'s temporal history and motion (its next frame starts fresh).
@@ -896,7 +957,18 @@ impl Renderer {
         let mut frame = FrameResources::default();
         // Representation LOD is this camera's choice for this frame only (ADR-0076, E2).
         self.report_invalid_representations(world);
-        let world = &world.represented(crate::camera::eye(&view.world));
+        let represented = world.represented(crate::camera::eye(&view.world));
+        // Billboards and 3D text face this frame's camera (M21 21.19).
+        let (placed, generated) = self.sprites.place(represented, view);
+        let world = &placed;
+        for stale in self.sprites.stale() {
+            self.forget(&stale);
+        }
+        let mut generated_source = concordia_render_types::generated::GeneratedSource {
+            generated: &generated,
+            inner: assets,
+        };
+        let assets: &mut dyn AssetSource = &mut generated_source;
         let target = |output| FrameTarget {
             size: (width, height),
             output,
@@ -1023,6 +1095,7 @@ impl Renderer {
         let start = exposed_at(view, auto.start_ev100());
         let callbacks = std::mem::take(&mut self.callbacks);
         let steps = self.particles.take_steps();
+        let target_draws = self.render_targets.take();
         let mut frame = FrameResources::default();
         let rendered = self.render_frame(world, assets, &start, grid, primer, &mut frame);
         self.frames += 1;
@@ -1031,6 +1104,7 @@ impl Renderer {
         }
         frame.release(self.device.as_ref(), &mut self.recycle);
         self.particles.restore_steps(steps);
+        self.render_targets.restore(target_draws);
         self.callbacks = callbacks;
         rendered?;
         let device = self.device.clone();
@@ -1097,6 +1171,78 @@ impl Renderer {
         max: usize,
     ) {
         self.particles.queue_steps(steps, max);
+    }
+
+    /// Queues render-target draws (`GpuDraws`, M21 21.57) for the next frame, after those
+    /// waiting; each runs once, before anything else draws.
+    pub fn queue_material_draws(&mut self, draws: Vec<concordia_assets::MaterialDraw>) {
+        self.render_targets.queue(draws);
+    }
+
+    /// Render-target draws waiting for a frame.
+    pub fn queued_material_draws(&self) -> usize {
+        self.render_targets.queued()
+    }
+
+    /// Render target `reference`'s texels, copied back after waiting for the GPU (tests and
+    /// tools; `None` when it is not uploaded as a render target).
+    pub fn read_render_target(
+        &mut self,
+        reference: &AssetRef,
+    ) -> Result<Option<concordia_assets::TextureData>, RenderError> {
+        let (Some((texture, _)), Some((desc, format))) = (
+            self.assets.textures.get(reference).copied(),
+            self.render_targets.desc(reference).cloned(),
+        ) else {
+            return Ok(None);
+        };
+        let device = self.device.clone();
+        let device = device.as_ref();
+        device.wait_idle()?;
+        let mut graph = RenderGraph::new();
+        let imported = graph.import_texture(
+            "render target",
+            texture,
+            desc.clone(),
+            Layout::ShaderRead,
+            Some(Layout::ShaderRead),
+        );
+        let mut frame = FrameResources::default();
+        let size = (desc.width, desc.height);
+        let read = self.run_readback(&mut graph, &mut frame, (imported, size));
+        frame.release(device, &mut self.recycle);
+        Ok(Some(concordia_assets::TextureData {
+            width: desc.width.get(),
+            height: desc.height.get(),
+            format,
+            mips: vec![read?],
+        }))
+    }
+
+    /// Runs `graph` with a readback of `out` (4 bytes a texel) added, waiting for the GPU.
+    fn run_readback(
+        &mut self,
+        graph: &mut RenderGraph,
+        frame: &mut FrameResources,
+        (out, size): (GraphTexture, (NonZeroU32, NonZeroU32)),
+    ) -> Result<Vec<u8>, RenderError> {
+        let device = self.device.clone();
+        let device = device.as_ref();
+        let buffer = add_readback(graph, ("readback", out), frame, device, size, &self.recycle)?;
+        let compiled =
+            graph.compile(&|d: &TextureDesc| device.texture_heap_footprint(d).unwrap_or((0, 1)))?;
+        let transients = frame.place(device, graph, &compiled, &mut self.recycle)?;
+        let mut list = CommandList::new("readback");
+        compiled.execute(graph, &transients, &mut list)?;
+        device.submit(Submit {
+            queue: QueueKind::Graphics,
+            commands: &list,
+            wait: &[],
+            signal: &[],
+        })?;
+        device.wait_idle()?;
+        let bytes = u64::from(size.0.get()) * u64::from(size.1.get()) * 4;
+        Ok(device.read_buffer(buffer, 0, bytes)?)
     }
 
     /// Where generated material shader graphs are written (the project DDC's `material-shaders`).
@@ -1208,6 +1354,12 @@ impl Renderer {
             && (self.draw_replay || !granularity.times_draws())
     }
 
+    /// Shapes 3D text (`TextRender`) with `layout` (the UI's, `concordia_ui::WorldText`); without
+    /// one, text is not drawn (M21 21.19).
+    pub fn set_text_layout(&mut self, layout: Arc<dyn concordia_render_types::sprite::TextLayout>) {
+        self.sprites.layout = Some(layout);
+    }
+
     /// Replays the particle draws in perf mode even on devices that time them in place, to check
     /// the replay against the in-place spans (M7 7.0b2; `[render] draw_replay`).
     pub fn set_draw_replay(&mut self, on: bool) {
@@ -1290,6 +1442,18 @@ impl Renderer {
     /// Chooses the temporal resolve and its ratio (off by default; M4 4.6).
     pub fn set_temporal(&mut self, temporal: crate::temporal::Temporal) {
         self.temporal = temporal;
+    }
+
+    /// Sets the player's resolution scale (M21 21.33; native by default). A scaled frame renders
+    /// smaller and the temporal resolve brings it to the output, turned on (`own`) for it when
+    /// `temporal` is off, as Unreal upscales a reduced screen percentage with TSR.
+    pub fn set_resolution_scale(&mut self, scale: crate::temporal::ResolutionScale) {
+        self.resolution_scale = scale;
+    }
+
+    /// The resolution scale, as set.
+    pub fn resolution_scale(&self) -> crate::temporal::ResolutionScale {
+        self.resolution_scale
     }
 
     /// Chooses the sun's shadow technique (`csm` by default; `vsm` falls back to `csm` on devices
@@ -1440,7 +1604,9 @@ impl Renderer {
         gpu: &crate::cull_stats::CullTally,
     ) {
         self.stats.draws = (cpu.draws + gpu.instances) as usize;
-        self.stats.culled = (cpu.culled + gpu.instances_culled) as usize;
+        // Instances of clusters no view needed are culled too (M21 21.11).
+        let skipped = self.instances.instances - self.instances.drawn;
+        self.stats.culled = (cpu.culled + gpu.instances_culled + skipped) as usize;
         self.stats.triangles = cpu.triangles + gpu.triangles;
         let m = &mut self.stats.meshlets;
         m.instances = gpu.instances;
@@ -1466,11 +1632,13 @@ impl Renderer {
     pub fn forget(&mut self, reference: &AssetRef) {
         if let Some(mesh) = self.assets.meshes.remove(reference) {
             self.retired.buffers.extend(mesh.buffers());
+            self.gi.forget_mesh(reference);
         }
         self.assets.joint_bounds.remove(reference);
         if let Some((texture, _)) = self.assets.textures.remove(reference) {
             self.retired.textures.push(texture);
         }
+        self.render_targets.forget(reference);
         if let Some(lut) = self.assets.luts.remove(reference) {
             self.retired.textures.push(lut.texture);
         }
@@ -1479,9 +1647,63 @@ impl Renderer {
             .extend(self.environments.forget(reference));
     }
 
+    /// Queues a transient mesh's range update (`mesh` is its whole new data): the next frame
+    /// copies only the range into the GPU copy it holds; without one, the next frame uploads
+    /// `mesh` whole as usual.
+    pub fn patch_mesh(
+        &mut self,
+        reference: &AssetRef,
+        range: concordia_assets::MeshRange,
+        mesh: &concordia_assets::MeshData,
+    ) -> Result<(), RenderError> {
+        if !self.assets.meshes.contains_key(reference) {
+            return Ok(());
+        }
+        self.gi.add_mesh(reference, mesh)?;
+        self.patches.push(MeshPatch {
+            reference: reference.clone(),
+            range,
+            aabb: mesh.aabb,
+        });
+        Ok(())
+    }
+
+    /// Queues a transient texture's region update (its store copy already written): the next
+    /// frame copies only the region into the GPU copy it holds. An environment map is dropped
+    /// instead (it is prefiltered whole); without a copy the next frame uploads it whole.
+    pub fn patch_texture(&mut self, reference: &AssetRef, region: concordia_assets::TextureRegion) {
+        if self.environments.holds(reference) {
+            self.forget(reference);
+        } else if self.assets.textures.contains_key(reference) {
+            self.texture_patches.push((reference.clone(), region));
+        }
+    }
+
+    /// Records the queued range and region updates into this frame's uploads.
+    fn write_patches(&mut self, up: &mut Uploads) -> Result<(), RenderError> {
+        let device = self.device.clone();
+        for patch in std::mem::take(&mut self.patches) {
+            if let Some(mesh) = self.assets.meshes.get_mut(&patch.reference) {
+                mesh.write_range(device.as_ref(), up, &patch.range, patch.aabb)?;
+            }
+        }
+        for (reference, region) in std::mem::take(&mut self.texture_patches) {
+            if let Some((texture, _)) = self.assets.textures.get(&reference) {
+                up.write_region(device.as_ref(), *texture, &region)?;
+            }
+        }
+        Ok(())
+    }
+
     /// How many forward shaders specialized to a layered program shape have been compiled.
     pub fn material_variants(&self) -> usize {
         self.pipelines.material_variants()
+    }
+
+    /// How many forward pipelines exist: one per material surface state (cull, blend, depth),
+    /// program shape, sample count and vertex source drawn so far.
+    pub fn forward_pipelines(&self) -> usize {
+        self.pipelines.forward_pipelines()
     }
 
     /// The last frame's particle materials fitted to the particles' closure budget of 1 (M11
@@ -1530,7 +1752,8 @@ impl Renderer {
         };
         let aspect = width.get() as f32 / height.get() as f32;
         let view_m = view_matrix(&view.world);
-        let view_proj = view.camera.projection.matrix(aspect)? * view_m;
+        let projection = view.camera.projection.matrix(aspect)?;
+        let view_proj = projection * view_m;
         // With temporal on, the scene renders at the internal size with one sample (M4 4.6);
         // `width` and `height` are the scene's from here, `output_size` the image's.
         let output_size = (width, height);
@@ -1549,13 +1772,33 @@ impl Renderer {
         let dof = self.dof_job(&view.camera, shown, (width, height), aspect)?;
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
+        let target_draws = self.render_targets.take();
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
+        crate::assets::add_draws(&mut resolved, &target_draws, assets, &|r| self.holds(r))?;
         let mut materials = self.load_assets(&resolved, &mut up)?;
+        self.write_patches(&mut up)?;
+        self.stats.asset_upload_bytes = up.staged_bytes();
         if view_mode.draws_particles() {
             self.particles
                 .fit_materials(&mut materials, &world.effects, resolved.effects())?;
         }
         self.programs.fit(&materials)?;
+        let expanded;
+        let world = match world.instanced.is_empty() {
+            true => {
+                self.instances = crate::instanced::Expanded::default();
+                world
+            }
+            false => {
+                expanded = self.expand_instances(world, view_proj);
+                &expanded
+            }
+        };
+        crate::instance_params::report_problems(
+            &self.programs,
+            world.draws.iter(),
+            &mut self.invalid_params,
+        );
         let device_arc = self.device.clone();
         let garments = self.garments.prepare(
             (device_arc.as_ref(), self.pipelines.compiler()),
@@ -1574,6 +1817,9 @@ impl Renderer {
             &self.motion,
         );
         crate::cloth::place(&mut skinning.placements, &garments.deformed);
+        crate::skinning::pad_displaced(&mut skinning.placements, world, &|r| {
+            self.programs.displacement(r)
+        });
         self.report_unskinnable(&skinning.refused);
         let device = self.device.clone();
         let device = device.as_ref();
@@ -1625,12 +1871,26 @@ impl Renderer {
                 &world.effects,
                 resolved.effects(),
             ) || vfx_interfaces.contains("scene_depth"));
+        // What visible translucent materials read of the scene (M21 21.15): their depth is the
+        // prepass's, as soft particles read it; their colour a copy made only for them.
+        let scene_reads = self.visible_scene_reads(world, &skinning.placements, view_proj);
+        let depth_read = soft_particles || scene_reads.depth;
         let normals_on = needs.normals
             || view_mode == crate::ViewMode::prepass_normals
             || self.prepass_readback
-            || (soft_particles && !vsm_on);
-        let prepass_on = vsm_on || needs.prepass() || normals_on || soft_particles;
-        let scene_depth = match soft_particles {
+            || (depth_read && !vsm_on);
+        let prepass_on = vsm_on || needs.prepass() || normals_on || depth_read;
+        let scene_color = match scene_reads.color {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::HDR,
+                SampleCount::X1,
+                crate::forward_pass::SCENE_COLOR_USAGE,
+                "scene_color",
+            ))?)),
+            false => None,
+        };
+        let scene_depth = match depth_read {
             true => Some(frame.texture(device.create_texture(&desc(
                 (width, height),
                 crate::pipelines::DEPTH,
@@ -1767,23 +2027,20 @@ impl Renderer {
         let palette_buf = frame.keep(up.buffer(device, &skinning.palette, "joint palettes")?);
         // Captures wait for a new environment's prefiltering; viewport frames draw without it.
         let wait = matches!(output, Output::Readback);
-        let gpu = match &world.environment {
-            Some(env) => {
-                self.environments
-                    .ensure(device, &mut up, &mut resolved, &env.map, wait)?
-            }
-            None => None,
-        };
-        self.stats.environment_pending = world.environment.is_some() && gpu.is_none();
-        let environment = match (gpu, &world.environment) {
-            (Some(gpu), Some(env)) => {
-                let mut levels = [0u32; 6];
-                gpu.levels
-                    .iter()
-                    .take(6)
-                    .enumerate()
-                    .for_each(|(i, (_, index))| levels[i] = *index);
-                Some((gpu.sh, levels, env.skybox))
+        self.stats.sky_captured = false;
+        let lighting = self.environment_lighting(
+            world,
+            (device, &mut up, &mut resolved),
+            (&materials, eye(&view.world)),
+            wait,
+        )?;
+        let sky_drawn = self.sky_material_drawn(world, &materials);
+        self.stats.environment_pending = world.environment.is_some() && lighting.is_none();
+        // A solid background is drawn by the plain sky pass, over any sky material (M21 21.44).
+        let environment = match (lighting, &world.environment) {
+            (Some(l), Some(env)) => {
+                let plain = sky_drawn.is_none() || env.background.is_some();
+                Some((ambient_sh(env, &l), l.levels, env.skybox && plain))
             }
             _ => None,
         };
@@ -1812,6 +2069,34 @@ impl Renderer {
             order,
             rows: material_rows,
         } = blocks?;
+        self.stats.instances = crate::InstanceCounts {
+            instances: self.instances.instances,
+            clusters: self.instances.clusters,
+            clusters_culled: self.instances.clusters_culled,
+            expanded: self.instances.drawn,
+        };
+        let decals = crate::decals::pack(
+            world,
+            &crate::decals::DecalInputs {
+                materials: &materials,
+                rows: &material_rows,
+                view: &view_m,
+                eye: eye(&view.world),
+                max: crate::decals::MAX_DECALS,
+            },
+            &mut self.refused_decals,
+        );
+        let decal_cluster = match decals.is_empty() {
+            true => None,
+            false => {
+                let rows = frame.keep(up.buffer(device, &decals.rows, "decals")?);
+                let c = self.culler.prepare(&mut up, grid, &decals.bounds)?;
+                c.buffers().iter().for_each(|b| {
+                    frame.keep(*b);
+                });
+                Some((index(rows)?, c))
+            }
+        };
         let visibility_buf = self.visibility_buffer.ensure(
             device,
             &mut up,
@@ -1838,9 +2123,8 @@ impl Renderer {
             (None, Some(s)) => (s.offset, s.mip_bias),
             (None, None) => ([0.0; 2], 0.0),
         };
-        let sky_sh = environment
-            .as_ref()
-            .map(|(sh, _, _)| (*sh, world.environment.as_ref().map_or(0.0, |e| e.intensity)));
+        // The ambient SH9 is already in nits (its intensity applied).
+        let sky_sh = environment.as_ref().map(|(sh, _, _)| (*sh, 1.0));
         let screen = match normals_target {
             Some(t) => Some(crate::gi::photon::gather::GiScreen {
                 normals: device.texture_index(t)?.0,
@@ -1870,17 +2154,23 @@ impl Renderer {
         let cache_table = gi.as_ref().and_then(|p| p.radiance);
         let mut gi_update = gi.map(|p| p.passes);
         // Lit particles read the lighting volume as blended surfaces do (M11 11.8.2).
-        let translucent = order.iter().any(|d| d.blend)
+        let translucent = order.iter().any(|d| d.state.blended())
             || (particles_on
                 && crate::sparx::effects::Particles::wants_volume_light(
                     &world.effects,
                     resolved.effects(),
                 ));
+        let media = self.fog_media(
+            world,
+            device,
+            (&materials, &material_rows),
+            (&mut up, frame),
+        )?;
         let fog = self.prepare_fog(
             world,
             (device, &view_m),
             (view, aspect),
-            (cache_table, translucent),
+            (cache_table, translucent, media),
             &mut up,
         )?;
         if let Some(f) = &fog {
@@ -1889,6 +2179,7 @@ impl Renderer {
         let frame_params = FrameParams {
             view_proj,
             view: view_m,
+            projection,
             eye: eye(&view.world),
             sun_dir: dir,
             sun_radiance: radiance,
@@ -1902,12 +2193,21 @@ impl Renderer {
                 index(palette_buf)?,
             ],
             shadow: shadow_params,
-            ibl: environment.as_ref().map(|(sh, levels, skybox)| IblParams {
-                sh,
-                scale: world.environment.as_ref().map_or(0.0, |e| e.intensity) * exposure,
-                skybox: *skybox,
-                levels: *levels,
-            }),
+            ibl: environment.as_ref().zip(world.environment.as_ref()).map(
+                |((sh, levels, skybox), env)| IblParams {
+                    sh: sh.map(|c| c.map(|v| v * exposure)),
+                    scale: env.intensity * exposure,
+                    skybox: *skybox,
+                    levels: *levels,
+                    specular: env
+                        .ambient
+                        .specular_scale(env.intensity)
+                        .map(|v| v * exposure),
+                    background: env
+                        .background
+                        .map(|c| c.map(|v| v * env.intensity * exposure)),
+                },
+            ),
             lut: tables,
             view_mode: view_mode.shader_index(),
             exposure,
@@ -1915,6 +2215,7 @@ impl Renderer {
             jitter: crate::temporal::ndc_offset(jitter, (width.get(), height.get())),
             mip_bias,
             time: world.time,
+            prev_time: self.motion.previous_time(world.time),
             hzb: match &hzb {
                 Some(h) => Some((index(h.buffer)?, h.layout.levels[0][0])),
                 None => None,
@@ -1930,6 +2231,26 @@ impl Renderer {
             fog: fog.as_ref().filter(|f| f.fogged()).map(|f| f.params),
             volume_light: fog.as_ref().filter(|f| f.lit()).map(|f| f.params),
             layers: layer_rows(vsm.as_ref(), &cascade_layers),
+            scene: crate::frame::SceneTextures {
+                color: scene_color
+                    .map(|t| device.texture_index(t).map(|i| i.0))
+                    .transpose()?,
+                depth: scene_depth
+                    .map(|t| device.texture_index(t).map(|i| i.0))
+                    .transpose()?,
+            },
+            decals: decal_cluster
+                .as_ref()
+                .map(|(rows, c)| [*rows, c.counts_index, c.indices_index, decals.len() as u32]),
+            sun_angular_radius: world.lights.first().map_or(0.0, |l| l.light.angular_radius),
+            height_fog: crate::frame::height_fog_rows(
+                world.height_fog.as_ref(),
+                exposure,
+                match fog.as_ref().is_some_and(|f| f.fogged()) {
+                    true => self.fog_settings.max_distance,
+                    false => 0.0,
+                },
+            ),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -1938,6 +2259,7 @@ impl Renderer {
         let mesh_buf = frame.keep(up.buffer(device, &mesh_table, "meshlet meshes")?);
         let ui = self.ui_prepare(device, &mut up, frame, &ui)?;
         let (frame_i, inst_i, mat_i) = (index(frame_buf)?, index(inst_buf)?, index(mat_buf)?);
+        let target_draws = self.target_draws(device, &target_draws, (&material_rows, mat_i))?;
         let route = crate::meshlet::route(device.caps(), view_mode);
         let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
@@ -1984,6 +2306,8 @@ impl Renderer {
                         material,
                         uvs: mesh.uvs,
                         uv1s: mesh.uv1s,
+                        normals: mesh.normals,
+                        colors: mesh.colors,
                         shaped,
                     });
                 }
@@ -2005,8 +2329,7 @@ impl Renderer {
             DrawOrder {
                 item,
                 material: material_index,
-                double_sided,
-                blend,
+                state,
                 caster: kind,
                 visible,
                 meshlet_row,
@@ -2019,10 +2342,11 @@ impl Renderer {
                 garments.deformed[item],
             );
             let placed = &skinning.placements[item];
-            let casts = world.draws[item].cast_shadows;
+            // Additive surfaces cast nothing (M21 21.12).
+            let casts = world.draws[item].cast_shadows && kind.is_some();
             let shape = self.programs.shape(&world.draws[item].material).cloned();
             // The shader graph's part its mask or tint runs in its shadow passes (ADR-0386).
-            let caster_pass = kind.mask_pass(vsm_on);
+            let caster_pass = kind.and_then(|k| k.mask_pass(vsm_on));
             let caster_shader = caster_pass
                 .zip(shape.as_ref())
                 .and_then(|(p, s)| s.pass(p.drives()));
@@ -2047,7 +2371,7 @@ impl Renderer {
                         .for_each(|m| hash_matrix(m, &mut casting));
                 }
             }
-            let variant = (samples, double_sided, blend);
+            let variant = (samples, state);
             let push = DrawPush {
                 frame: frame_i,
                 instances: inst_i,
@@ -2062,13 +2386,19 @@ impl Renderer {
                 joints: mesh.joints,
                 weights: mesh.weights,
                 uv1s: mesh.uv1s,
+                colors: mesh.colors,
+                custom0: mesh.custom[0],
+                custom1: mesh.custom[1],
+                custom2: mesh.custom[2],
+                custom3: mesh.custom[3],
+                prepass: 0,
             };
             if capturing {
                 capture_sources[item] = Some(CaptureSource {
                     push,
                     vertices: mesh.count,
                     shape: shape.clone(),
-                    double_sided,
+                    cull: state.cull,
                 });
             }
             if let (Some(mesh_row), Some((_, info))) = (meshlet_row, mesh.meshlets) {
@@ -2083,15 +2413,18 @@ impl Renderer {
                 )?;
                 // A cut-out casts through the M1 cut-out pipeline: the meshlet shadow pipelines
                 // draw whole meshlets (M10 10.3). Blended draws never take the meshlet path.
-                debug_assert_ne!(kind, CasterKind::Translucent, "a blended meshlet-path draw");
-                let whole = casts && kind == CasterKind::Opaque;
+                debug_assert!(
+                    state.prepass(),
+                    "a blended or depth-stated meshlet-path draw"
+                );
+                let whole = casts && kind == Some(CasterKind::Opaque);
                 path_draws.push(crate::meshlet::PathDraw {
                     instance,
                     mesh_row,
                     info,
                     forward: Some((pipeline, material_index)),
                     casts: whole,
-                    double_sided,
+                    double_sided: state.cull != concordia_rhi::CullMode::Back,
                 });
                 if whole && local_on {
                     // Local maps draw meshlet-path casters whole (4.7c, C8).
@@ -2101,7 +2434,7 @@ impl Renderer {
                     ));
                     append_caster(&mut local_casters, caster_draw(instance, &mesh));
                 }
-                if casts && !whole {
+                if let Some(kind) = kind.filter(|_| casts && !whole) {
                     if vsm_on {
                         caster_spheres.push((
                             crate::vsm::world_sphere(placed.bounds, &placed.world),
@@ -2113,7 +2446,7 @@ impl Renderer {
                 }
                 continue;
             }
-            if casts {
+            if let Some(kind) = kind.filter(|_| casts) {
                 if vsm_on {
                     caster_spheres.push((
                         crate::vsm::world_sphere(placed.bounds, &placed.world),
@@ -2129,21 +2462,28 @@ impl Renderer {
             if vsm_on {
                 // Opaque draws into the prepass; blended ones into their own depth, so VSM marks
                 // pages where translucent surfaces stand too (M9 9.8a1). Masked draws keep their
-                // holes, with a shader graph the graph's (ADR-0386).
+                // holes, with a shader graph the graph's (ADR-0386). Opaque draws with their own
+                // depth state (untested or unwritten, M21 21.12) stay out of the prepass.
+                // A World Position Offset draws there through the cut-out pipeline too, which
+                // runs its material (M21 21.13).
+                let displaced = shape.as_ref().is_some_and(ProgramShape::displaces);
                 let mut depth = match kind {
-                    CasterKind::Cutout => {
-                        let graph = caster_shader
+                    k if k == Some(CasterKind::Cutout) || displaced => {
+                        let graph = shape
                             .as_ref()
-                            .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, s))
+                            .and_then(|s| s.pass(crate::shape::PassDrives::Mask))
+                            .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, &s))
                             .transpose()?;
-                        shadow_caster(instance, &mesh, material_index, (kind, graph))
+                        let cutout = (CasterKind::Cutout, graph);
+                        shadow_caster(instance, &mesh, material_index, cutout)
                     }
-                    CasterKind::Opaque | CasterKind::Translucent => caster_draw(instance, &mesh),
+                    _ => caster_draw(instance, &mesh),
                 };
                 depth.push.cascade = crate::meshlet_pass::CAMERA_DEPTH_VIEW;
-                match blend {
-                    false => append_caster(&mut prepass_draws, depth),
-                    true => append_caster(&mut translucent_depth_draws, depth),
+                if state.blended() {
+                    append_caster(&mut translucent_depth_draws, depth);
+                } else if state.prepass() {
+                    append_caster(&mut prepass_draws, depth);
                 }
             }
             let pipeline = self.pipelines.for_view(
@@ -2154,18 +2494,45 @@ impl Renderer {
                 Geometry::Mesh,
             )?;
             let batch = (pipeline, material_index, mesh.indices, mesh.positions);
+            // The blended draws' sort key (`instance_data`), for placing particles.
+            let depth_key = {
+                let (lo, hi) = placed.bounds;
+                view_m
+                    .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
+                    .z
+            };
+            // A translucent surface's own depth pre-pass goes just before it (M21 21.50).
+            let shaded_view = !matches!(
+                view_mode,
+                crate::ViewMode::wireframe
+                    | crate::ViewMode::overdraw
+                    | crate::ViewMode::vfx_overdraw
+            );
+            if let Some(depth_state) = state.depth_prepass().filter(|_| shaded_view) {
+                let depth_pipeline = self.pipelines.forward(
+                    device,
+                    (samples, depth_state),
+                    shape.as_ref(),
+                    Geometry::Mesh,
+                )?;
+                draw_depths.push(depth_key);
+                draws.push(Draw {
+                    pipeline: depth_pipeline,
+                    push: DrawPush { prepass: 1, ..push }.bytes(),
+                    vertices: mesh.count,
+                    instances: 1,
+                    batch: (depth_pipeline, material_index, mesh.indices, mesh.positions),
+                    first: instance,
+                    blend: true,
+                    command: None,
+                });
+            }
             match draws.last_mut() {
                 Some(d) if d.batch == batch && d.first + d.instances == instance => {
                     d.instances += 1
                 }
                 _ => draws.push({
-                    // The blended draws' sort key (`instance_data`), for placing particles.
-                    let (lo, hi) = placed.bounds;
-                    draw_depths.push(
-                        view_m
-                            .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
-                            .z,
-                    );
+                    draw_depths.push(depth_key);
                     Draw {
                         pipeline,
                         push: push.bytes(),
@@ -2173,7 +2540,7 @@ impl Renderer {
                         instances: 1,
                         batch,
                         first: instance,
-                        blend,
+                        blend: state.blended(),
                         command: None,
                     }
                 }),
@@ -2185,6 +2552,12 @@ impl Renderer {
             .iter()
             .map(|(r, (t, _))| (r.to_string(), *t))
             .collect();
+        let shaded = match particles_on {
+            true => {
+                self.particle_fragments(device_arc.as_ref(), &world.effects, resolved.effects())
+            }
+            false => BTreeMap::new(),
+        };
         let effect_set = crate::sparx::effects::EffectSet {
             shared: &device_arc,
             device: device_arc.as_ref(),
@@ -2217,6 +2590,7 @@ impl Renderer {
                     sdf: self.gi.sdf_clipmap(),
                     frame: (self.frames, self.finished_frames),
                     shadows: particles_cast,
+                    shaded: &shaded,
                 },
                 &mut up,
             )?,
@@ -2452,6 +2826,7 @@ impl Renderer {
             buffers: &cluster,
             grid,
             light_count: lights.bounds.len(),
+            decals: decal_cluster.as_ref().map(|(_, c)| (c, decals.len())),
         };
         let sky_shown = view_mode.draws_sky();
         let sky = match sky_shown && environment.as_ref().is_some_and(|(_, _, skybox)| *skybox) {
@@ -2459,7 +2834,18 @@ impl Renderer {
                 self.pipelines.sky(device, samples)?,
                 frame_i.to_le_bytes().to_vec(),
             )),
-            false => None,
+            false => match sky_drawn
+                .filter(|_| sky_shown && world.environment.as_ref().is_some_and(|e| e.skybox))
+            {
+                Some((reference, _)) => Some(self.sky_material_draw(
+                    device,
+                    samples,
+                    (reference, &material_rows),
+                    (frame_i, mat_i, world),
+                    view.camera.exposure(),
+                )?),
+                None => None,
+            },
         };
         let normals = match normals_target {
             Some(texture) => Some(self.prepass_normals(
@@ -2501,11 +2887,14 @@ impl Renderer {
                 .draws
                 .iter()
                 .zip(&skinning.placements)
-                .map(|(d, placed)| (d.entity, placed.world)),
+                .map(|(d, placed)| (motion_key(d), placed.world)),
             world.skins.iter().map(|s| (s.entity, s.palette.clone())),
             view_proj,
         );
-        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth);
+        // A time-varying World Position Offset moves its surfaces though nothing else does.
+        let ticked = self.motion.advance_time(world.time);
+        let swaying = ticked && self.programs.sways(world.draws.iter().map(|d| &d.material));
+        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth) || swaying;
         self.stillness.observe(world, moved, animated);
         let hzb_view = match (view_mode, &hzb) {
             (crate::ViewMode::hzb, Some(_)) => Some((
@@ -2523,6 +2912,7 @@ impl Renderer {
             _ => Vec::new(),
         };
         let plan = FramePlan {
+            target_draws,
             draws,
             cull,
             hzb,
@@ -2541,7 +2931,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi: gi_update.take(),
-            fog: fog.map(|f| (f, frame_i)),
+            fog: fog.map(|f| (f, (frame_i, mat_i))),
             capture,
             sky,
             output,
@@ -2594,6 +2984,7 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth: scene_depth.is_some(),
+            scene_color,
             metering: match (shown.resolves(), view.camera.exposure.auto()) {
                 (true, Some(auto)) => Some((auto.metering, view.camera.exposure())),
                 _ => None,
@@ -2620,6 +3011,8 @@ impl Renderer {
         }
         self.stats.punctual_lights = world.punctual.len();
         self.stats.dropped_lights = lights.dropped;
+        self.stats.decals = decals.len();
+        self.stats.dropped_decals = decals.dropped;
         if let Overflow::Read(count) = overflow {
             self.record_overflow(count);
         }
@@ -2833,7 +3226,7 @@ impl Renderer {
                         ]);
                         // A cut-out or blended caster's material follows (M10 10.3).
                         if let Some(m) = c.material {
-                            push.extend(words(&[m.materials, m.material, m.uvs, m.uv1s]));
+                            push.extend(words(&m.words()));
                         }
                         (push, c.kind(), c.material.and_then(|m| m.shaped))
                     })
@@ -2857,6 +3250,176 @@ impl Renderer {
             m1,
             meshlet_push,
         })
+    }
+
+    /// The environment's SH9 irradiance and specular levels' indices: its map's, or a capture of
+    /// its sky material (M21 21.17); `None` with no environment or while the first is made
+    /// (`wait` blocks until it is).
+    fn environment_lighting(
+        &mut self,
+        world: &RenderWorld,
+        (device, up, assets): (&dyn Device, &mut Uploads, &mut dyn AssetSource),
+        (materials, camera): (&BTreeMap<AssetRef, Material>, Vec3),
+        wait: bool,
+    ) -> Result<Option<crate::environment::EnvLighting>, RenderError> {
+        let Some(env) = &world.environment else {
+            return Ok(None);
+        };
+        if let Some(map) = env.lighting_map() {
+            let gpu = self.environments.ensure(device, up, assets, map, wait)?;
+            return Ok(gpu.map(crate::environment::GpuEnvironment::lighting));
+        }
+        let Some((reference, material)) = self.sky_material_drawn(world, materials) else {
+            return Ok(None);
+        };
+        let Some(program) = self.programs.program(reference) else {
+            return Ok(None);
+        };
+        let input = crate::sky::sky_input(world, camera);
+        let capture = crate::sky::SkyCapture::new(reference, material, program, input);
+        let key = capture.key().clone();
+        // Finish the capture in flight first: one runs at a time.
+        if let Some(making) = self.sky.making.clone() {
+            let fail: &mut dyn FnMut() -> Result<crate::environment::EnvSource, RenderError> =
+                &mut || Err(RenderError::Shader("sky capture lost".into()));
+            let done = self
+                .environments
+                .ensure_with(device, up, &making, wait || making == key, fail)?
+                .is_some();
+            if done {
+                self.adopt_sky(making);
+            }
+        }
+        if self.environments.get(&key).is_none() && self.sky.making.is_none() {
+            let mut capture = Some(capture);
+            let start: &mut dyn FnMut() -> Result<crate::environment::EnvSource, RenderError> =
+                &mut || match capture.take() {
+                    Some(c) => c.source(assets),
+                    None => Err(RenderError::Shader("sky capture started twice".into())),
+                };
+            self.sky.making = Some(key.clone());
+            if self
+                .environments
+                .ensure_with(device, up, &key, wait, start)?
+                .is_some()
+            {
+                self.adopt_sky(key);
+            }
+        }
+        Ok(self
+            .sky
+            .shown
+            .as_ref()
+            .and_then(|k| self.environments.get(k))
+            .map(crate::environment::GpuEnvironment::lighting))
+    }
+
+    /// The queued render-target draws ready to record (M21 21.57); one whose target or material
+    /// isn't loaded is skipped with a warning.
+    fn target_draws(
+        &mut self,
+        device: &dyn Device,
+        draws: &[concordia_assets::MaterialDraw],
+        (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
+    ) -> Result<Vec<crate::render_targets::TargetDraw>, RenderError> {
+        let mut out = Vec::with_capacity(draws.len());
+        for d in draws {
+            let texture = self.assets.textures.get(&d.target).map(|(t, _)| *t);
+            let desc = self.render_targets.desc(&d.target).cloned();
+            let program = self.programs.program(&d.material);
+            let (Some(target), Some((desc, format)), Some(row), Some(program)) =
+                (texture, desc, rows.get(&d.material), program)
+            else {
+                tracing::warn!(target: "concordia::render", target = %d.target, material = %d.material, "render-target draw skipped: its target or material is not loaded");
+                continue;
+            };
+            let base = program
+                .slabs()
+                .first()
+                .map_or([0.0; 4], |(_, s)| s.base_color);
+            let shader = self
+                .programs
+                .shape(&d.material)
+                .and_then(|s| s.shader())
+                .cloned();
+            let srgb = format == concordia_assets::TextureFormat::Rgba8Srgb;
+            let pipeline = self.pipelines.draw_target(device, srgb, shader.as_ref())?;
+            let size = [desc.width.get(), desc.height.get()];
+            out.push(crate::render_targets::TargetDraw {
+                target,
+                pipeline,
+                push: crate::render_targets::push((materials, *row), d.time, size, base),
+            });
+        }
+        Ok(out)
+    }
+
+    /// The sky material's full-screen draw (`sky_material_fs`): its pipeline and push.
+    fn sky_material_draw(
+        &mut self,
+        device: &dyn Device,
+        samples: SampleCount,
+        (reference, rows): (&AssetRef, &BTreeMap<AssetRef, u32>),
+        (frame_i, mat_i, world): (u32, u32, &RenderWorld),
+        exposure: f32,
+    ) -> Result<(Pipeline, Vec<u8>), RenderError> {
+        let shader = self
+            .programs
+            .shape(reference)
+            .and_then(|s| s.shader())
+            .cloned();
+        let pipeline = self
+            .pipelines
+            .sky_material(device, samples, shader.as_ref())?;
+        let intensity = world.environment.as_ref().map_or(1.0, |e| e.intensity);
+        let (emissive, strength) = self
+            .programs
+            .program(reference)
+            .and_then(|p| p.slabs().first())
+            .map_or(([0.0; 3], 0.0), |(_, s)| (s.emissive, s.emissive_strength));
+        let words = [
+            frame_i,
+            mat_i,
+            rows.get(reference).copied().unwrap_or(0),
+            (intensity * exposure).to_bits(),
+            emissive[0].to_bits(),
+            emissive[1].to_bits(),
+            emissive[2].to_bits(),
+            strength.to_bits(),
+        ];
+        Ok((
+            pipeline,
+            words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+        ))
+    }
+
+    /// Makes capture `key` the one lighting frames, retiring the one before it.
+    fn adopt_sky(&mut self, key: crate::environment::EnvKey) {
+        self.sky.making = None;
+        self.stats.sky_captured = true;
+        if let Some(old) = self.sky.shown.replace(key.clone())
+            && old != key
+        {
+            self.retired
+                .textures
+                .extend(self.environments.forget_key(&old));
+        }
+    }
+
+    /// The environment's sky material when the frame draws it: named, loaded and in the Sky
+    /// domain (another domain's is skipped with a warning).
+    fn sky_material_drawn<'m>(
+        &self,
+        world: &'m RenderWorld,
+        materials: &'m BTreeMap<AssetRef, Material>,
+    ) -> Option<(&'m AssetRef, &'m Material)> {
+        let reference = world.environment.as_ref()?.sky_material()?;
+        let material = materials.get(reference)?;
+        if material.domain != concordia_assets::MaterialDomain::Sky {
+            tracing::warn!(target: "concordia::render", material = %reference, "the environment's sky material is not in the Sky domain; the sky is not drawn with it");
+            return None;
+        }
+        Some((reference, material))
     }
 
     /// Plans the frame's virtual shadow maps for the sun travelling along `dir`, seen by `view`
@@ -2954,6 +3517,7 @@ impl Renderer {
                 let mut shape = std::hash::DefaultHasher::new();
                 d.mesh.hash(&mut shape);
                 d.material.hash(&mut shape);
+                crate::instance_params::hash_block(&self.programs, d, &mut shape);
                 if let Some(cloth) = &d.cloth {
                     crate::cloth::hash_positions(cloth, &mut shape);
                 }
@@ -3061,7 +3625,11 @@ impl Renderer {
             if self.environments.holds(reference) {
                 continue;
             }
-            let texture = up.texture(device, data, &reference.to_string())?;
+            let extra = crate::render_targets::RenderTargets::extra_usage(reference, data);
+            let texture = up.texture_with(device, data, &reference.to_string(), extra)?;
+            if !extra.is_empty() {
+                self.render_targets.note(reference, data);
+            }
             self.assets.textures.insert(
                 reference.clone(),
                 (texture, device.texture_index(texture)?.0),
@@ -3080,6 +3648,32 @@ impl Renderer {
             .materials()
             .map(|(r, m)| (r.clone(), m.clone()))
             .collect())
+    }
+
+    /// `world` with a draw for each instance of each instanced-mesh cluster the camera at
+    /// `view_proj` sees or whose shadows may fall into its view (M21 21.11); clusters no view
+    /// needs cost nothing per instance.
+    fn expand_instances(&mut self, world: &RenderWorld, view_proj: Mat4) -> RenderWorld {
+        let camera = crate::cull::Frustum::new(view_proj);
+        let sun = world.lights.first().and_then(|l| {
+            let reach = l.light.shadows.as_ref()?.max_distance * 2.0;
+            Some((l.direction, reach))
+        });
+        let lamps = world
+            .punctual
+            .iter()
+            .filter(|p| p.shadows.is_some())
+            .map(|p| (p.position, p.range))
+            .filter(|(c, r)| camera.sees_sphere(*c, *r, true))
+            .collect();
+        let views = crate::instanced::InstanceViews { camera, sun, lamps };
+        let mut out = world.clone();
+        let meshes = &self.assets.meshes;
+        self.instances =
+            crate::instanced::expand(&mut out, &views, &|r| meshes.get(r).map(|m| m.aabb), &|r| {
+                self.programs.displacement(r).unwrap_or(0.0).max(0.0)
+            });
+        out
     }
 
     /// Logs, once per mesh, skinned meshes drawn at their bind pose.
@@ -3116,6 +3710,23 @@ impl Renderer {
     /// Instance and material blocks plus the draw order: opaque draws (by pipeline, material and
     /// mesh, the culled after the visible, then entity id), then blended draws back to front by the
     /// view depth of their bounds' center.
+    /// What the visible translucent draws' materials read of the scene (M21 21.15).
+    fn visible_scene_reads(
+        &self,
+        world: &RenderWorld,
+        placements: &[Placement],
+        view_proj: Mat4,
+    ) -> concordia_material_graph::SceneReads {
+        let frustum = crate::cull::Frustum::new(view_proj);
+        world
+            .draws
+            .iter()
+            .zip(placements)
+            .filter(|(_, p)| frustum.sees(&p.world, p.bounds.0, p.bounds.1))
+            .map(|(d, _)| self.programs.scene_reads(&d.material))
+            .fold(Default::default(), |a, b| a | b)
+    }
+
     fn instance_data(
         &self,
         world: &RenderWorld,
@@ -3126,7 +3737,8 @@ impl Renderer {
         visibility: &mut crate::visibility::Visibility<crate::visibility::VisKey>,
     ) -> Result<FrameBlocks, RenderError> {
         let texture = |r: &AssetRef| self.assets.textures.get(r).map(|(_, i)| *i);
-        let (material_bytes, indices) = self.programs.buffer(materials.keys(), &texture)?;
+        let (mut material_bytes, indices) = self.programs.buffer(materials.keys(), &texture)?;
+        let mut clusters = crate::instanced::ClusterTest::new(frustum, &world.instance_clusters);
         let mut order: Vec<DrawOrder> = world
             .draws
             .iter()
@@ -3134,13 +3746,9 @@ impl Renderer {
             .map(|(item, d)| DrawOrder {
                 item,
                 material: indices[&d.material],
-                double_sided: materials[&d.material].double_sided,
-                blend: materials[&d.material].alpha_mode == AlphaMode::Blend,
-                caster: CasterKind::of(materials[&d.material].alpha_mode),
-                visible: {
-                    let (lo, hi) = placements[item].bounds;
-                    frustum.sees(&placements[item].world, lo, hi)
-                },
+                state: SurfaceState::of(&materials[&d.material]),
+                caster: CasterKind::of_material(&materials[&d.material]),
+                visible: clusters.sees(d, &placements[item].world, placements[item].bounds),
                 meshlet_row: None,
             })
             .collect();
@@ -3150,13 +3758,18 @@ impl Renderer {
             view.transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
                 .z
         };
-        order.sort_by(|a, b| match (a.blend, b.blend) {
-            // Opaque: grouped by pipeline, material and mesh (so repeats instance), culled last
-            // (so the visible ones stay one run), then entity.
+        order.sort_by(|a, b| match (a.state.blended(), b.state.blended()) {
+            // Opaque: those with their own depth state last (untested ones draw over the rest,
+            // unwritten ones aren't painted over by what is behind them), grouped by pipeline,
+            // material and mesh (so repeats instance), culled last (so the visible ones stay one
+            // run), then entity.
             (false, false) => {
                 let key = |d: &DrawOrder| {
                     (
-                        d.double_sided,
+                        !d.state.prepass(),
+                        // Back-face culled first, as before the cull mode joined the key.
+                        d.state.cull != concordia_rhi::CullMode::Back,
+                        d.state,
                         d.material,
                         &world.draws[d.item].mesh,
                         !d.visible,
@@ -3170,27 +3783,39 @@ impl Renderer {
         });
         let meshes = self.assign_mesh_rows(world, placements, &mut order);
         let bases = self.visibility_bases(world, &order, visibility);
+        let blocks = crate::instance_params::append_blocks(
+            &self.programs,
+            order.iter().map(|d| &world.draws[d.item]),
+            &mut material_bytes,
+        );
         let mut instances = Vec::new();
-        order.iter().zip(&bases).for_each(|(d, base)| {
-            let placed = &placements[d.item];
-            let draw = &world.draws[d.item];
-            let mut skin = placed.skin;
-            skin[2] = lod_code(draw.sim_lod, draw.instanced);
-            skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
-            crate::frame::InstanceRow {
-                model: placed.world,
-                previous: self.motion.previous_world(draw.entity, &placed.world),
-                skin,
-                motion: [
-                    placed.prev_first,
-                    *base,
-                    u32::from(dynamic[d.item]),
-                    concordia_material_graph::noise::object_random(draw.entity.as_uuid().as_u128())
-                        .to_bits(),
-                ],
-            }
-            .write(&mut instances);
-        });
+        order
+            .iter()
+            .zip(&bases)
+            .zip(&blocks)
+            .for_each(|((d, base), block)| {
+                let placed = &placements[d.item];
+                let draw = &world.draws[d.item];
+                let mut skin = placed.skin;
+                skin[2] = lod_code(draw.sim_lod, draw.instanced)
+                    | if draw.receives_decals { 0 } else { NO_DECALS };
+                skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
+                crate::frame::InstanceRow {
+                    model: placed.world,
+                    previous: self.motion.previous_world(motion_key(draw), &placed.world),
+                    skin,
+                    motion: [
+                        placed.prev_first,
+                        *base,
+                        u32::from(dynamic[d.item]) | block,
+                        concordia_material_graph::noise::object_random(draw_seed(draw)).to_bits(),
+                    ],
+                    color: draw
+                        .instance
+                        .map_or(concordia_core::math::Vec4::ONE, |i| i.color.into()),
+                }
+                .write(&mut instances);
+            });
         debug_assert_eq!(instances.len(), order.len() * crate::frame::INSTANCE_BYTES);
         Ok(FrameBlocks {
             instances,
@@ -3270,6 +3895,7 @@ impl Renderer {
             let block = frame_block(&FrameParams {
                 view_proj: job.view_proj,
                 view: job.view,
+                projection: job.view_proj * job.view.inverse(),
                 eye: job.eye,
                 size: (job.rect.width, job.rect.height),
                 view_mode: 0,
@@ -3279,6 +3905,10 @@ impl Renderer {
                 // Fog is a view effect: cards capture surfaces as they are.
                 fog: None,
                 volume_light: None,
+                height_fog: [Vec4::ZERO; 5],
+                // Scene reads are the camera's (M21 21.15).
+                scene: Default::default(),
+                decals: None,
                 ..*params
             });
             let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
@@ -3289,7 +3919,7 @@ impl Renderer {
             draws.push(capture::CaptureDraw {
                 pipeline: self.pipelines.card_capture(
                     device,
-                    source.double_sided,
+                    source.cull,
                     source.shape.as_ref(),
                 )?,
                 push: push.bytes(),
@@ -3457,15 +4087,14 @@ impl Renderer {
         world: &RenderWorld,
         (device, view_m): (&dyn Device, &Mat4),
         (view, aspect): (&CameraView, f32),
-        (radiance, translucent): (Option<u32>, bool),
+        (radiance, translucent, media): (Option<u32>, bool, Vec<crate::fog::MediaVolume>),
         up: &mut Uploads,
     ) -> Result<Option<crate::fog::FogFrame>, RenderError> {
-        let fog = world
-            .fog
-            .as_ref()
-            .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
-        let cache = radiance.filter(|_| fog.is_some() || translucent);
-        if fog.is_none() && cache.is_none() {
+        let fog =
+            concordia_render_types::volumetric_fog(world.fog.as_ref(), world.height_fog.as_ref())
+                .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
+        let cache = radiance.filter(|_| fog.is_some() || !media.is_empty() || translucent);
+        if fog.is_none() && cache.is_none() && media.is_empty() {
             return Ok(None);
         }
         let proj = view.camera.projection.matrix(aspect)?;
@@ -3479,9 +4108,50 @@ impl Renderer {
             (device, self.pipelines.compiler()),
             up,
             &settings,
-            crate::fog::VolumeJob { fog, cache },
+            crate::fog::VolumeJob { fog, cache, media },
             &camera,
         )
+    }
+
+    /// The frame's fog volumes (M21 21.17): per placed volume of a fog-domain material, its
+    /// kernel and block (kept by `frame`). None with fog off; a volume of another domain's
+    /// material, or an invalid one, is skipped with a warning.
+    fn fog_media(
+        &mut self,
+        world: &RenderWorld,
+        device: &dyn Device,
+        (materials, rows): (&BTreeMap<AssetRef, Material>, &BTreeMap<AssetRef, u32>),
+        (up, frame): (&mut Uploads, &mut FrameResources),
+    ) -> Result<Vec<crate::fog::MediaVolume>, RenderError> {
+        if !self.fog_settings.enabled || device.caps().max_texture_3d == 0 {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for v in &world.fog_volumes {
+            let reference = &v.volume.material;
+            let fog_domain = materials
+                .get(reference)
+                .is_some_and(|m| m.domain == concordia_assets::MaterialDomain::Fog);
+            let placement = concordia_render_types::FogVolumePlacement::new(v.world, &v.volume);
+            let (Some(placement), Some(program), Some(&row), true) = (
+                placement,
+                self.programs.program(reference),
+                rows.get(reference),
+                fog_domain,
+            ) else {
+                tracing::warn!(target: "concordia::render", entity = ?v.entity, material = %reference, "fog volume skipped: invalid, or its material is not in the Fog domain");
+                continue;
+            };
+            let shader = self.programs.shape(reference).and_then(|s| s.shader());
+            let kernel = crate::fog::media_kernel(device, &mut self.pipelines, program, shader)?;
+            let bytes = crate::fog::volume_rows(&placement, program, row, self.fog_settings.grid);
+            let buffer = frame.keep(up.buffer(device, &bytes, "fog volume")?);
+            out.push(crate::fog::MediaVolume {
+                kernel,
+                rows: device.buffer_index(buffer)?.0,
+            });
+        }
+        Ok(out)
     }
 
     fn vsm_runs(&self, world: &RenderWorld) -> bool {
@@ -3512,7 +4182,14 @@ impl Renderer {
             let mesh = &self.assets.meshes[reference];
             let skinned = placements[d.item].pose.is_some() || mesh.joint_count > 0;
             let info = mesh.meshlets.map(|(_, info)| info);
-            if !crate::meshlet::takes_path(self.meshlets, info, skinned, d.blend) {
+            // The meshlet path draws opaque, prepassed surfaces only, whose vertices stay where
+            // the mesh has them (a World Position Offset draws on the M1 path, M21 21.13).
+            let displaced = self
+                .programs
+                .displacement(&world.draws[d.item].material)
+                .is_some();
+            let excluded = !d.state.prepass() || displaced;
+            if !crate::meshlet::takes_path(self.meshlets, info, skinned, excluded) {
                 continue;
             }
             let next = rows.len() as u32;
@@ -3524,6 +4201,7 @@ impl Renderer {
                     tangents: mesh.tangents,
                     uvs: mesh.uvs,
                     uv1s: mesh.uv1s,
+                    colors: mesh.colors,
                 };
                 crate::frame::push_rows_u32(
                     &mut table,
@@ -3544,6 +4222,7 @@ impl Renderer {
         frame: &mut FrameResources,
     ) -> Result<(Option<Image>, Overflow), RenderError> {
         let FramePlan {
+            target_draws,
             draws,
             cull,
             hzb,
@@ -3578,6 +4257,7 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth,
+            scene_color,
             metering,
         } = plan;
         let job = &job;
@@ -3585,10 +4265,12 @@ impl Renderer {
         let device = device.as_ref();
         let (w, h) = (size.0.get(), size.1.get());
         let clusters = job.grid.len() as u64;
+        // Lights' dropped counts, then decals' (M21 21.18).
+        let overflow_words = clusters * (1 + u64::from(job.decals.is_some()));
         let overflow_rb = frame.keep(self.recycle.buffer(
             device,
             &BufferDesc {
-                size: NonZeroU64::new(clusters * 4).unwrap_or(NonZeroU64::MIN),
+                size: NonZeroU64::new(overflow_words * 4).unwrap_or(NonZeroU64::MIN),
                 usage: BufferUsage::COPY_DST,
                 memory: MemoryLocation::Readback,
                 label: "cluster overflow".into(),
@@ -3736,6 +4418,22 @@ impl Renderer {
             true => DepthResolve::Min,
             false => DepthResolve::SampleZero,
         };
+        // The scene colour copy translucent materials read (M21 21.15).
+        let scene_color = scene_color.map(|texture| {
+            graph.import_texture(
+                "scene_color",
+                texture,
+                desc(
+                    scene,
+                    crate::pipelines::HDR,
+                    SampleCount::X1,
+                    crate::forward_pass::SCENE_COLOR_USAGE,
+                    "scene_color",
+                ),
+                Layout::Undefined,
+                None,
+            )
+        });
         let targets = add_forward(
             &mut graph,
             view,
@@ -3747,6 +4445,7 @@ impl Renderer {
                 split,
                 (temporal.is_some(), dof.is_some() || motion_blur.is_some()),
                 self.replays_draws(),
+                scene_color,
             ),
         );
         // Depth of field before the resolve, so TAA smooths its gather (ADR-0343).
@@ -3885,6 +4584,7 @@ impl Renderer {
         let transients = frame.place(device, &graph, &compiled, &mut self.recycle)?;
         let mut list = uploads;
         list.label = "frame".into();
+        crate::render_targets::record(&mut list, target_draws);
         // Fragments and the fog's froxels (compute; M9 9.8a2) read the light clusters.
         let fragment_read = Access {
             stages: Stages::FRAGMENT | Stages::COMPUTE,
@@ -3902,6 +4602,10 @@ impl Renderer {
             job.light_count,
             fragment_read,
         );
+        if let Some((decals, count)) = job.decals {
+            self.culler
+                .record(&mut list, decals, job.grid, count, fragment_read);
+        }
         match &mut timer {
             Some(t) => {
                 t.end(&mut list);
@@ -3921,6 +4625,15 @@ impl Renderer {
             dst_offset: 0,
             size: clusters * 4,
         });
+        if let Some((decals, _)) = job.decals {
+            list.push(Command::CopyBuffer {
+                src: decals.counts,
+                src_offset: clusters * 4,
+                dst: overflow_rb,
+                dst_offset: clusters * 4,
+                size: clusters * 4,
+            });
+        }
         let tally_pipelines = self.pipelines.cull();
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_readback = match vsm_counts {
@@ -4087,7 +4800,7 @@ impl Renderer {
             }
             let pending = Overflow::Pending {
                 buffer: overflow_rb,
-                clusters,
+                clusters: overflow_words,
                 value,
                 cull,
                 vsm: vsm_readback,
@@ -4135,7 +4848,7 @@ impl Renderer {
         }
         Ok((
             image,
-            Overflow::Read(read_overflow(device, overflow_rb, clusters)?),
+            Overflow::Read(read_overflow(device, overflow_rb, overflow_words)?),
         ))
     }
 
@@ -4442,16 +5155,21 @@ impl Renderer {
         exposure: f32,
         proj: &concordia_core::math::Mat4,
     ) -> Result<Option<TemporalJob>, RenderError> {
-        use crate::temporal::{FrameExposure, internal_size, jitter, mip_bias};
+        use crate::temporal::{FrameExposure, TemporalBackend, jitter, mip_bias};
         let settings = self.temporal;
+        let scale = self.resolution_scale;
+        let temporally = self.resolves_temporally();
         let Some(view) = self.current.as_mut() else {
             return Ok(None);
         };
-        if !settings.is_on() || !resolves {
+        if !temporally || !resolves {
             view.pause();
             return Ok(None);
         }
         let mut settings = settings;
+        if !settings.is_on() {
+            settings.backend = TemporalBackend::own;
+        }
         let wants_metalfx = settings.backend == crate::temporal::TemporalBackend::metalfx;
         if wants_metalfx && !self.device.caps().metalfx_temporal {
             settings.backend = crate::temporal::TemporalBackend::own;
@@ -4460,7 +5178,7 @@ impl Renderer {
                 tracing::warn!(target: "concordia::render", "this device has no MetalFX temporal scaler: the own temporal resolve runs");
             }
         }
-        let internal = internal_size(output, settings.upscale);
+        let internal = scale.internal_size(output, settings.upscale);
         let size = |(w, h): (NonZeroU32, NonZeroU32)| (w.get(), h.get());
         let freed = view.fit(self.device.as_ref(), settings, size(output), size(internal))?;
         self.retired.textures.extend(freed.textures);
@@ -4471,7 +5189,7 @@ impl Renderer {
             _ => FrameExposure::first(exposure),
         };
         view.exposure = Some(exposure);
-        let phases = settings.upscale.phases();
+        let phases = scale.phases(settings.upscale);
         let (jitter, mip_bias) = match self.subpixel {
             Some(s) => (s.offset, s.mip_bias),
             None => (jitter(view.frames, phases), mip_bias(internal.0, output.0)),
@@ -4546,7 +5264,7 @@ impl Renderer {
     fn record_overflow(&mut self, overflow: u32) {
         self.stats.cluster_overflow = overflow;
         if overflow > 0 {
-            tracing::warn!(target: "concordia::render", overflow, "clusters overflowed; raise max_per_cluster or reduce light ranges");
+            tracing::warn!(target: "concordia::render", overflow, "clusters overflowed; raise max_per_cluster or reduce light ranges or decal sizes");
         }
     }
 
@@ -4994,6 +5712,9 @@ fn read_overflow(device: &dyn Device, buffer: Buffer, clusters: u64) -> Result<u
 }
 
 /// The `lod` view mode's per-instance code: simulation level + 1 (0: none), plus 16 if instanced.
+/// The instance's lod word bit that keeps decals off it (`forward.slang`'s `NO_DECALS`; M21 21.18).
+const NO_DECALS: u32 = 32;
+
 fn lod_code(sim_lod: Option<u8>, instanced: bool) -> u32 {
     let level = sim_lod.map_or(0, |l| u32::from(l.min(3)) + 1);
     level | if instanced { 16 } else { 0 }
@@ -5123,12 +5844,28 @@ fn local_candidates(
 
 /// Each draw's occurrence: which of its entity's draws of that mesh it is (the third part of a
 /// [`crate::visibility::VisKey`]).
+/// A draw's key in the motion history: its entity and instance (M21 21.11).
+fn motion_key(draw: &crate::DrawItem) -> crate::motion::DrawKey {
+    (draw.entity, draw.instance.map(|i| i.index))
+}
+
+/// The seed of a draw's `object_random`: its entity's, or its instance's (M21 21.11).
+fn draw_seed(draw: &crate::DrawItem) -> u128 {
+    let entity = draw.entity.as_uuid().as_u128();
+    draw.instance
+        .map_or(entity, |i| concordia_assets::instance_seed(entity, i.index))
+}
+
 fn occurrences(world: &RenderWorld) -> Vec<u32> {
     let mut seen: BTreeMap<(EntityId, &AssetRef), u32> = BTreeMap::new();
     world
         .draws
         .iter()
         .map(|d| {
+            // An instance is its own occurrence, whichever of its entity's clusters are drawn.
+            if let Some(i) = d.instance {
+                return i.index | 1 << 31;
+            }
             let n = seen.entry((d.entity, &d.mesh)).or_insert(0);
             *n += 1;
             *n - 1
@@ -5146,6 +5883,45 @@ fn shadow_key(casters: u64, cascades: &[Cascade], resolution: u32, maps: &[(Text
         .iter()
         .for_each(|c| hash_matrix(&c.view_proj, &mut h));
     h.finish()
+}
+
+impl Renderer {
+    /// The fragment stage of each particle material with a graph the frame's effects draw with
+    /// (M21 21.47); one that doesn't compile is left out (warned), so it draws unshaded.
+    fn particle_fragments(
+        &mut self,
+        device: &dyn Device,
+        effects: &[concordia_sparx::engine::EffectInstance],
+        decoded: &BTreeMap<concordia_assets::AssetRef, concordia_sparx::format::Effect>,
+    ) -> BTreeMap<concordia_assets::AssetRef, crate::sparx::draw::ShadedFragment> {
+        let mut out = BTreeMap::new();
+        let used = effects
+            .iter()
+            .filter_map(|i| decoded.get(&i.effect))
+            .flat_map(crate::assets::effect_materials);
+        for reference in used {
+            if out.contains_key(&reference) {
+                continue;
+            }
+            let Some(shader) = self
+                .programs
+                .shape(&reference)
+                .and_then(crate::shape::ProgramShape::shader)
+                .cloned()
+            else {
+                continue;
+            };
+            match self.pipelines.sprite_fragment(device, &shader) {
+                Ok(f) => {
+                    out.insert(reference, f);
+                }
+                Err(e) => {
+                    tracing::warn!(target: "concordia::vfx", material = %reference, error = %e, "particle material graph not compiled; drawn unshaded");
+                }
+            }
+        }
+        out
+    }
 }
 
 /// Places each particle draw among the blended draws (after the opaque ones, which `draws` lists
@@ -5174,7 +5950,7 @@ fn merge_particles(
         blend: false,
         command: Some(p.command),
     }));
-    let mut particles: Vec<(f32, Draw)> = particles
+    let mut particles: Vec<((f32, i32), Draw)> = particles
         .into_iter()
         .map(|p| {
             let draw = Draw {
@@ -5187,16 +5963,25 @@ fn merge_particles(
                 blend: true,
                 command: Some(p.command),
             };
-            (p.depth, draw)
+            ((p.depth, p.order), draw)
         })
         .collect();
-    particles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    particles.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.cmp(&b.0.1)));
     let mut particles = particles.into_iter().peekable();
     for (depth, draw) in blended {
-        while let Some((_, p)) = particles.next_if(|(d, _)| *d < depth) {
+        while let Some((_, p)) = particles.next_if(|((d, _), _)| *d < depth) {
             draws.push(p);
         }
         draws.push(draw);
     }
     draws.extend(particles.map(|(_, p)| p));
+}
+
+/// The diffuse ambient SH9 in nits: the environment's ambient light over its sky's SH9 (M21
+/// 21.44).
+fn ambient_sh(
+    env: &concordia_render_types::Environment,
+    l: &crate::environment::EnvLighting,
+) -> [[f32; 3]; 9] {
+    env.ambient.irradiance_sh(&l.sh, &l.upper, env.intensity)
 }

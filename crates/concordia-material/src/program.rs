@@ -2,12 +2,15 @@
 //! operators combine results on a small stack. The GPU interprets the same program.
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
+    AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
-use concordia_material_graph::{ShaderIn, ShaderProgram};
+use concordia_material_graph::{
+    Driven, FOG_DENSITY, NoScene, SceneSource, ShaderIn, ShaderProgram, Stage,
+};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
+use crate::light::{LightInputs, LightSample, custom_light};
 
 /// One instruction of a material program.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +46,8 @@ pub struct MaterialProgram {
     shader: Option<ShaderProgram>,
     /// The shader graph's textures, in its order (`ShaderProgram::textures`).
     shader_textures: Vec<AssetRef>,
+    /// The World Position Offset bound, when the graph drives the offset (M21 21.13).
+    displacement: Option<f32>,
 }
 
 /// A program with its shader graph's drives applied at one point (ADR-0386).
@@ -86,9 +91,10 @@ impl MaterialProgram {
             slabs: Vec::new(),
             ops: Vec::new(),
             op_nodes: Vec::new(),
-            blend: material.alpha_mode == AlphaMode::Blend,
+            blend: material.alpha_mode.scales_by_alpha(),
             shader: material.shader_program()?,
             shader_textures: Vec::new(),
+            displacement: material.displacement(),
         };
         // Validated: every shader texture is an asset reference.
         program.shader_textures = program
@@ -161,21 +167,52 @@ impl MaterialProgram {
         input: &ShaderIn,
         sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
     ) -> DrivenPoint {
+        self.driven_in(input, sample, &NoScene)
+    }
+
+    /// [`Self::driven`] with the graph's scene reads from `scene` (M21 21.15).
+    pub fn driven_in(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        scene: &dyn SceneSource,
+    ) -> DrivenPoint {
+        match &self.shader {
+            Some(shader) => self.with_drives(&shader.eval_in(input, sample, scene)),
+            None => self.with_drives(&[]),
+        }
+    }
+
+    /// This program with `drives` (its graph's values at a point) applied; drives naming no node
+    /// (the vertex stage, `fog.density`) are left to the caller.
+    pub fn with_drives(&self, drives: &[Driven]) -> DrivenPoint {
         let mut out = DrivenPoint {
             program: self.clone(),
             normals: vec![None; self.slabs.len()],
             occlusion: vec![None; self.slabs.len()],
         };
-        let Some(shader) = &self.shader else {
-            return out;
-        };
-        for d in shader.eval(input, sample) {
+        for d in drives {
+            if Stage::of(&d.target) != Stage::Pixel || d.target == FOG_DENSITY {
+                continue;
+            }
             let Some((node, field)) = d.target.rsplit_once('.') else {
                 continue;
             };
             out.apply(node, field, d.value.c);
         }
         out
+    }
+
+    /// How far its World Position Offset may move a vertex, in metres (`None`: it moves none;
+    /// M21 21.13).
+    pub fn displacement(&self) -> Option<f32> {
+        self.displacement
+    }
+
+    /// The World Position Offset at vertex `input` (world space, clamped to
+    /// [`Self::displacement`]), the CPU oracle of the GPU's vertex stage (`None`: no offset).
+    pub fn world_position_offset(&self, input: &ShaderIn) -> Option<[f32; 3]> {
+        self.shader.as_ref()?.eval_offset(input, self.displacement?)
     }
 
     /// Closures evaluated per pixel (one per slab use).
@@ -186,6 +223,11 @@ impl MaterialProgram {
     /// The slabs, by node name, in op order.
     pub fn slabs(&self) -> &[(String, Slab)] {
         &self.slabs
+    }
+
+    /// The slabs' factors, for writing (decals).
+    pub(crate) fn slabs_mut(&mut self) -> impl Iterator<Item = &mut Slab> {
+        self.slabs.iter_mut().map(|(_, s)| s)
     }
 
     /// The postfix ops.
@@ -278,7 +320,14 @@ impl MaterialProgram {
         slabs.chain(mixes).flatten().chain(&self.shader_textures)
     }
 
-    /// Whether slab alpha is coverage (alpha-blended materials).
+    /// The custom-lit slabs' ramp textures (M21 21.16), read per light rather than per point.
+    pub fn ramp_textures(&self) -> impl Iterator<Item = &AssetRef> {
+        self.slabs
+            .iter()
+            .filter_map(|(_, s)| s.light.as_ref()?.ramp())
+    }
+
+    /// Whether slab alpha is coverage (blended and additive materials).
     pub fn blends(&self) -> bool {
         self.blend
     }
@@ -294,6 +343,52 @@ impl MaterialProgram {
             through_v: slab_transmittance(slab, cos_v),
             through_l: slab_transmittance(slab, cos_l),
         })
+    }
+
+    /// Shades a point lit by one light (M21 21.16): each slab's `eval` × the light's colour and
+    /// attenuation, or a custom-lit slab's own response, combined as [`Self::eval`] combines them.
+    pub fn eval_light(
+        &self,
+        n: Vec3,
+        v: Vec3,
+        light: &LightSample,
+        inputs: &dyn LightInputs,
+    ) -> Shaded {
+        let n = n.normalize_or_zero();
+        let l = light.direction;
+        let scale = light.color * light.attenuation.max(0.0);
+        let (cos_v, cos_l) = (n.dot(v.normalize_or_zero()), n.dot(l.normalize_or_zero()));
+        self.run(|slab| Entry {
+            color: match &slab.light {
+                Some(model) => custom_light(slab, model, (n, v), light, inputs),
+                None => eval_slab(slab, n, v, l) * scale,
+            },
+            emissive: emission(slab),
+            alpha: slab.base_color[3],
+            through_v: slab_transmittance(slab, cos_v),
+            through_l: slab_transmittance(slab, cos_l),
+        })
+    }
+
+    /// Whether a slab is custom-lit (M21 21.16): lights must go through [`Self::eval_light`].
+    pub fn custom_lit(&self) -> bool {
+        self.slabs.iter().any(|(_, s)| s.light.is_some())
+    }
+
+    /// The light inputs at `input` for [`Self::eval_light`]: the light function runs this
+    /// program's shader graph there (`sample` reads its textures), `ramp` reads ramp textures.
+    pub fn light_inputs<'a>(
+        &'a self,
+        input: &'a ShaderIn,
+        sample: &'a dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        ramp: &'a dyn Fn(&AssetRef, f32) -> Vec3,
+    ) -> ProgramLight<'a> {
+        ProgramLight {
+            shader: self.shader.as_ref(),
+            input,
+            sample,
+            ramp,
+        }
     }
 
     /// The surface without lighting: each slab's albedo and emission, combined by the operators
@@ -342,7 +437,30 @@ impl MaterialProgram {
     }
 }
 
-/// Diffuse albedo seen head-on: the medium's share of a dielectric, or the base color of a metal.
+/// A program's light inputs at one point ([`MaterialProgram::light_inputs`]).
+pub struct ProgramLight<'a> {
+    shader: Option<&'a ShaderProgram>,
+    input: &'a ShaderIn,
+    sample: &'a dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ramp: &'a dyn Fn(&AssetRef, f32) -> Vec3,
+}
+
+impl LightInputs for ProgramLight<'_> {
+    fn ramp(&self, texture: &AssetRef, u: f32) -> Vec3 {
+        (self.ramp)(texture, u)
+    }
+
+    fn function(&self, light: &concordia_material_graph::ShaderLight) -> [Vec3; 2] {
+        let input = ShaderIn {
+            light: *light,
+            ..*self.input
+        };
+        self.shader
+            .and_then(|s| s.eval_light(&input, self.sample))
+            .map_or([Vec3::ZERO; 2], |d| d.map(Vec3::from_array))
+    }
+}
+
 impl DrivenPoint {
     /// Sets `node`'s `field` to `v` everywhere the node is used.
     fn apply(&mut self, node: &str, field: &str, v: [f32; 4]) {

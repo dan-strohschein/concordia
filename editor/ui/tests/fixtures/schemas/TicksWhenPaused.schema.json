@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Derived: the entity ticks even while paused (`bTickEvenWhenPaused`, `PROCESS_MODE_ALWAYS`).",
+  "properties": {},
+  "title": "TicksWhenPaused",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "TicksWhenPaused"
+}

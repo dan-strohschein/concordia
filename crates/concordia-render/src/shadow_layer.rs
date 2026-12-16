@@ -33,12 +33,24 @@ pub(crate) enum CasterKind {
 }
 
 impl CasterKind {
-    /// The kind of a caster with alpha mode `mode`.
-    pub(crate) fn of(mode: AlphaMode) -> Self {
+    /// The kind of a caster with alpha mode `mode`; `None` for additive and modulating surfaces,
+    /// which cast nothing (they block no light).
+    pub(crate) fn of(mode: AlphaMode) -> Option<Self> {
         match mode {
-            AlphaMode::Opaque => Self::Opaque,
-            AlphaMode::Mask { .. } => Self::Cutout,
-            AlphaMode::Blend => Self::Translucent,
+            AlphaMode::Opaque => Some(Self::Opaque),
+            AlphaMode::Mask { .. } => Some(Self::Cutout),
+            AlphaMode::Blend | AlphaMode::Premultiplied => Some(Self::Translucent),
+            AlphaMode::Additive | AlphaMode::Modulate => None,
+        }
+    }
+
+    /// The kind of a caster of `material`: as its alpha mode's, except that an opaque surface
+    /// whose vertices a World Position Offset moves casts through the cut-out passes, which run
+    /// its material (and never cut it, being unmasked; M21 21.13).
+    pub(crate) fn of_material(material: &Material) -> Option<Self> {
+        match (Self::of(material.alpha_mode), material.displacement()) {
+            (Some(Self::Opaque), Some(_)) => Some(Self::Cutout),
+            (kind, _) => kind,
         }
     }
 
@@ -99,7 +111,7 @@ pub(crate) fn blended_spheres<'a>(
             *casts
                 && materials
                     .get(*material)
-                    .is_some_and(|m| m.alpha_mode == AlphaMode::Blend)
+                    .is_some_and(|m| CasterKind::of(m.alpha_mode) == Some(CasterKind::Translucent))
         })
         .map(|(_, _, sphere)| sphere)
         .collect()
@@ -187,14 +199,52 @@ mod tests {
         })
     }
 
+    /// An opaque surface a World Position Offset moves casts through the cut-out passes (they run
+    /// its material); other modes keep their kinds (M21 21.13).
+    #[test]
+    fn displaced_opaque_casters_run_their_material() {
+        let mut m = concordia_assets::read_material(
+            r#"(
+            nodes: { "surface": Slab(()) },
+            root: "surface",
+            shader: (
+                nodes: { "up": (op: "const.vec3", inputs: {"value": Value(Vec3((0.0, 0.2, 0.0)))}) },
+                drives: { "vertex.world_position_offset": Link("up", "out") },
+            ),
+        )"#,
+        )
+        .unwrap();
+        assert_eq!(CasterKind::of_material(&m), Some(CasterKind::Cutout));
+        m.alpha_mode = AlphaMode::Blend;
+        assert_eq!(CasterKind::of_material(&m), Some(CasterKind::Translucent));
+        m.alpha_mode = AlphaMode::Additive;
+        assert_eq!(CasterKind::of_material(&m), None);
+        assert_eq!(
+            CasterKind::of_material(&Material::default()),
+            Some(CasterKind::Opaque)
+        );
+    }
+
     #[test]
     fn kinds_follow_the_alpha_mode() {
-        assert_eq!(CasterKind::of(AlphaMode::Opaque), CasterKind::Opaque);
+        assert_eq!(CasterKind::of(AlphaMode::Opaque), Some(CasterKind::Opaque));
         assert_eq!(
             CasterKind::of(AlphaMode::Mask { cutoff: 0.5 }),
-            CasterKind::Cutout
+            Some(CasterKind::Cutout)
         );
-        assert_eq!(CasterKind::of(AlphaMode::Blend), CasterKind::Translucent);
+        assert_eq!(
+            CasterKind::of(AlphaMode::Blend),
+            Some(CasterKind::Translucent)
+        );
+        assert_eq!(
+            CasterKind::of(AlphaMode::Premultiplied),
+            Some(CasterKind::Translucent)
+        );
+        assert_eq!(
+            CasterKind::of(AlphaMode::Additive),
+            None,
+            "additive casts nothing"
+        );
     }
 
     #[test]

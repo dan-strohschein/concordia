@@ -6,6 +6,9 @@ import wrap;
 import bvh;
 import material;
 import fog_medium;
+#ifdef PT_DECALS
+import decal;
+#endif
 #ifdef PT_RAY_QUERY
 import raytracing;
 #endif
@@ -20,9 +23,12 @@ static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
 static const uint OP_COVERAGE = 3;
 static const uint FLAG_BLEND = 4;
+static const uint FLAG_PREMUL = 8;
+static const uint FLAG_NO_FOG = 64;      // M21 21.48: `Material::fog` off
+static const uint FLAG_NO_SHADOWS = 128; // M21 21.48: `Material::receive_shadows` off
 static const uint CLOSURE_ROWS = 10;
-// Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3).
-static const uint SHADING_ROWS = 7;
+// Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3), colour.
+static const uint SHADING_ROWS = 8;
 static const uint MAX_STACK = 8;
 static const uint MAX_PASSES = 64;
 static const float TABLE = 32.0;
@@ -34,6 +40,8 @@ static const uint NO_GRAPH = 0xffffffff;
 // What `run_program` evaluates: lit by one light, or the unlit surface (`MaterialProgram::unlit`).
 static const uint RUN_LIGHT = 0;
 static const uint RUN_UNLIT = 1;
+// Lit by the light `begin_light` set, its colour and attenuation applied per slab (M21 21.16).
+static const uint RUN_LIT = 2;
 
 struct Push { uint header; uint first; uint count; uint out; };
 
@@ -46,6 +54,10 @@ struct Ctx {
     uint mrows_index; uint lights_index; uint emitters_index; uint ecdf_index; uint tables_index;
     uint env_index; uint erows_index; uint ecols_index; uint uvs_index; uint ttab_index;
     uint texels_index;
+    // Corner vertex colours parallel to `tris` (has_colors 0: none, white everywhere; M21 21.13).
+    uint colors_index; uint has_colors;
+    // The header (shader graphs read the camera's matrices from its rows 17–33).
+    uint header_index;
     uint has_env; uint sky_visible; uint light_count;
     uint emitter_count; uint env_w; uint env_h; uint width; uint height; uint seed; uint max_bounces;
     uint proj_kind; float proj_param; float exposure; float emitter_area; float3 clear;
@@ -73,10 +85,16 @@ struct Ctx {
     property float* erows { get { return (float*)g_buffers.ptr[erows_index]; } }
     property float* ecols { get { return (float*)g_buffers.ptr[ecols_index]; } }
     property float4* uvs { get { return (float4*)g_buffers.ptr[uvs_index]; } }
+    property float4* colors { get { return (float4*)g_buffers.ptr[colors_index]; } }
     property uint4* ttab { get { return (uint4*)g_buffers.ptr[ttab_index]; } }
     property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
     // Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
     FogMedium fog; float3 fog_albedo; uint has_fog;
+    // Decals, lowest order first (`decal.slang` rows; M21 21.18; decal_count 0: none).
+    uint decals_index; uint decal_count;
+    // The sky material (M21 21.17): its index + 1 (0: none), intensity and the sun it reads.
+    uint sky_mat; float sky_intensity; float3 sun_dir; float3 sun_color;
+    property float4* decals { get { return (float4*)g_buffers.ptr[decals_index]; } }
 };
 
 // `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
@@ -136,6 +154,15 @@ Ctx context(uint header) {
     c.fog.g = medium.w;
     c.fog_albedo = asfloat(h[15].xyz);
     c.has_fog = h[15].w;
+    c.colors_index = h[16].x;
+    c.has_colors = h[16].y;
+    c.decals_index = h[34].x;
+    c.decal_count = h[34].y;
+    c.sky_mat = h[35].x;
+    c.sky_intensity = asfloat(h[35].y);
+    c.sun_dir = asfloat(h[36].xyz);
+    c.sun_color = asfloat(h[37].xyz);
+    c.header_index = header;
     return c;
 }
 
@@ -217,7 +244,7 @@ float4 read_tex(Ctx c, uint4* rows, uint tex, uint entry, Projection pr, UvPoint
 }
 
 // Where instance `inst`'s triangle `prim` is at barycentrics (u, w) (`Scene::uv_point`): both UV
-// sets (uv0 in xy, uv1 in zw), and position and normal in object and world space.
+// sets (uv0 in xy, uv1 in zw), position and normal in object and world space, and vertex colour.
 UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     uint mesh = asuint(c.shading[inst * SHADING_ROWS + 3].x);
     uint base = (c.meshes[mesh].y + prim) * 3;
@@ -226,6 +253,12 @@ UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     UvPoint p;
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
+    p.color = c.has_colors == 0 ? float4(1.0) : c.colors[base] * b0 + c.colors[base + 1] * u + c.colors[base + 2] * w;
+    p.color *= c.shading[inst * SHADING_ROWS + 7];
+    p.custom0 = float4(0.0);
+    p.custom1 = float4(0.0);
+    p.custom2 = float4(0.0);
+    p.custom3 = float4(0.0);
     p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
     p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
     float4 h = float4(p.object, 1.0);
@@ -247,6 +280,10 @@ float3 unit_or_zero(float3 v) { return dot(v, v) > 0.0 ? normalize(v) : float3(0
 // A shading point: where textures are read and, with shader graphs, the drives' values there.
 struct Point {
     UvPoint uv;
+    // The instance it is on.
+    uint inst;
+    // 1 when decals project onto it (some exist, the instance receives them, it isn't translucent).
+    uint decaled;
 #ifdef PT_GRAPHS
     float4 drives[GRAPH_DRIVES];
 #endif
@@ -259,8 +296,18 @@ struct GraphData : IShaderData {
     uint rows;
     uint textures;
     uint slots;
+    // The instance's per-instance block: its first row in `mrows` + 1 (0: none; M21 21.10).
+    uint params;
     float4 slot(uint n) { return asfloat(c.mrows[rows + slots + n]); }
     float4 sample(uint k, float2 uv) { return sample_tex(c, c.mrows[rows + textures + k / 4][k % 4], uv, float4(1.0)); }
+    // The traced textures have one level (M21 21.52): explicit levels and gradients read it.
+    float4 sample_level(uint k, float2 uv, float lod) { return sample(k, uv); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample(k, uv); }
+    float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(c.mrows[params - 1 + k]); }
+    // Scenes whose materials read the scene behind them trace on the CPU (`render`, M21 21.15):
+    // here nothing is behind (black, the far plane).
+    float3 scene_color(float2 uv) { return float3(0.0); }
+    float scene_depth(float2 uv) { return 0.0; }
 };
 
 // The first row of a material's shader section: per closure its emission before strength.
@@ -271,6 +318,13 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     for (uint k = 0; k < GRAPH_DRIVES; k++) { p.drives[k] = float4(0.0); }
     uint4 g = c.mtab[mat * MTAB_ROWS + 6];
     if (g.x == NO_GRAPH) return;
+    run_graph(g.x, graph_cx(c, mat, inst, p, view), p.drives);
+}
+
+// Material `mat`'s graph context at `p` on instance `inst`, seen from `view` (`cpu.rs`
+// `shader_in`).
+ShaderCx<GraphData> graph_cx(Ctx c, uint mat, uint inst, Point p, float3 view) {
+    uint4 g = c.mtab[mat * MTAB_ROWS + 6];
     uint first = c.mtab[mat * MTAB_ROWS].x;
     ShaderCx<GraphData> cx;
     cx.d.c = c;
@@ -287,7 +341,24 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     cx.i.camera = float3(c.cam0.w, c.cam1.w, c.cam2.w);
     cx.i.time = c.time;
     cx.i.random = c.shading[inst * SHADING_ROWS + 3].z;
-    run_graph(g.x, cx, p.drives);
+    cx.i.color = p.uv.color;
+    cx.i.custom0 = p.uv.custom0;
+    cx.i.custom1 = p.uv.custom1;
+    cx.i.custom2 = p.uv.custom2;
+    cx.i.custom3 = p.uv.custom3;
+    // The instance's world rows (4–6) and normal rows (0–2), turned to a column per row.
+    uint row = inst * SHADING_ROWS;
+    cx.i.model = transpose(float4x4(c.shading[row + 4], c.shading[row + 5], c.shading[row + 6], float4(0.0, 0.0, 0.0, 1.0)));
+    cx.i.model_normal = transpose(float3x3(c.shading[row].xyz, c.shading[row + 1].xyz, c.shading[row + 2].xyz));
+    float4* h = (float4*)g_buffers.ptr[c.header_index];
+    cx.i.view_matrix = float4x4(h[17], h[18], h[19], h[20]);
+    cx.i.inv_view_matrix = float4x4(h[21], h[22], h[23], h[24]);
+    cx.i.projection = float4x4(h[25], h[26], h[27], h[28]);
+    cx.i.inv_projection = float4x4(h[29], h[30], h[31], h[32]);
+    cx.i.viewport = h[33].xy;
+    cx.i.pixel = float2(0.5);
+    cx.d.params = asuint(c.shading[inst * SHADING_ROWS + 3].w);
+    return cx;
 }
 
 // Closure `k`'s driven factors replace its own, after textures (`MaterialProgram::driven`); driven
@@ -326,6 +397,13 @@ float op_drive(Ctx c, uint mat, uint4* rows, uint at, uint field, float fallback
 Point point_at(Ctx c, uint inst, uint prim, float u, float w, float3 view) {
     Point p;
     p.uv = uv_point(c, inst, prim, u, w);
+    p.inst = inst;
+    p.decaled = 0;
+#ifdef PT_DECALS
+    uint mat = asuint(c.shading[inst * SHADING_ROWS + 3].y);
+    bool translucent = (c.mrows[c.mtab[mat * MTAB_ROWS].x].z & FLAG_BLEND) != 0;
+    p.decaled = c.decal_count > 0 && c.shading[inst * SHADING_ROWS].w == 0.0 && !translucent ? 1 : 0;
+#endif
 #ifdef PT_GRAPHS
     run_drives(c, asuint(c.shading[inst * SHADING_ROWS + 3].y), inst, p, view);
 #endif
@@ -343,14 +421,37 @@ Closure load_slab(Ctx c, uint mat, uint4* rows, uint k, Point p) {
 #ifdef PT_GRAPHS
     drive_closure(c, mat, rows, k, emissive.rgb, p, cl);
 #endif
+#ifdef PT_DECALS
+    if (p.decaled != 0) { apply_decals(c, p, cl); }
+#endif
     return cl;
 }
+#ifdef PT_DECALS
+
+// Every decal over `p`, in order, on closure `cl` (`Scene::decaled`; their normals aren't traced).
+void apply_decals(Ctx c, Point p, inout Closure cl) {
+    float3 n = unit_or_zero(p.uv.world_normal);
+    float3 ignored = n;
+    TracerTexels t;
+    t.c = c;
+    for (uint k = 0; k < c.decal_count; k++) {
+        float4* d = c.decals + k * DECAL_ROWS;
+        float3 local;
+        if (!decal_local(d, p.uv.world, local)) { continue; }
+        float fade = decal_fade(d, local, n);
+        if (fade <= 0.0) { continue; }
+        DecalLayer l = decal_layer(t, c.mrows + asuint(d[5].z), d, local, p.uv.world, n);
+        decal_apply(cl, ignored, l, fade, d[4].w);
+    }
+}
+#endif
 
 // The program's result at a point: lit by direction `l` (RUN_LIGHT, `eval`) or unlit (`unlit`).
 Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float3 l) {
     uint4* rows = c.mrows + c.mtab[mat * MTAB_ROWS].x;
     uint ops = rows[0].y;
-    bool blend = (rows[0].z & FLAG_BLEND) != 0;
+    // Coverage scales the shading of blended and additive materials, not premultiplied ones.
+    bool blend = (rows[0].z & FLAG_BLEND) != 0 && (rows[0].z & FLAG_PREMUL) == 0;
     Tables tables;
     tables.rows = c.tables_index;
     Entry stack[MAX_STACK];
@@ -362,9 +463,13 @@ Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float
             Entry e;
             e.emissive = cl.emissive;
             e.alpha = cl.alpha;
-            if (mode == RUN_LIGHT) {
+            if (mode != RUN_UNLIT) {
                 finish_closure(cl, tables, n, v, true);
+#ifdef PT_CUSTOM_LIGHT
+                e.color = mode == RUN_LIT ? lit_slab(c, mat, p, rows, op.y, cl, v, l) : eval_slab(cl, v, l) * cl.occlusion;
+#else
                 e.color = eval_slab(cl, v, l) * cl.occlusion;
+#endif
                 e.tv = transmittance(tables, cl, dot(n, v));
                 e.tl = transmittance(tables, cl, dot(n, l));
             } else {
@@ -398,6 +503,72 @@ Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float
 float3 eval_program(Ctx c, uint mat, Point p, float3 n, float3 v, float3 l) {
     return run_program(c, mat, p, RUN_LIGHT, n, v, l).color;
 }
+
+#ifdef PT_CUSTOM_LIGHT
+// ---- Custom lighting (M21 21.16, `cpu.rs` `custom_lit`): light i's colour and attenuation
+// applied per slab, so a custom-lit slab's light model sees them.
+static LightIn g_light;
+static bool g_light_directional = false;
+
+// Ramp textures (`Scene::ramp_texel`): clamped to their edge texels, at v = 0.5.
+struct TracerRamp : IRamp {
+    Ctx c;
+    float3 ramp(uint tex, float u) {
+        if (tex == NO_TEXTURE || tex >= c.texture_count) return float3(1.0);
+        float half = 0.5 / float(max(c.ttab[tex].y, 1u));
+        float x = isfinite(u) ? u : 0.0;
+        return sample_tex(c, tex, float2(clamp(x, half, 1.0 - half), 0.5), float4(1.0)).rgb;
+    }
+};
+
+#ifdef PT_GRAPHS
+// The material's light function for closure `cl` under `li`, seen from `v` (zero without one).
+void light_function(Ctx c, uint mat, Point p, Closure cl, float3 v, inout LightIn li) {
+    uint4 g = c.mtab[mat * MTAB_ROWS + 6];
+    if (g.x == NO_GRAPH) return;
+    ShaderLight s;
+    s.direction = li.l;
+    s.color = li.color;
+    s.attenuation = li.atten;
+    s.directional = g_light_directional ? 1.0 : 0.0;
+    s.normal = cl.n;
+    s.albedo = cl.base;
+    s.roughness = cl.roughness;
+    s.metallic = cl.metallic;
+    s.specular = cl.specular;
+    run_light(g.x, graph_cx(c, mat, p.inst, p, v), s, li.fn_diffuse, li.fn_specular);
+}
+#endif
+
+// Slab `k` (closure `cl`, finished) of the material at `rows` lit by `g_light` from `l`.
+float3 lit_slab(Ctx c, uint mat, Point p, uint4* rows, uint k, Closure cl, float3 v, float3 l) {
+    if (!has(cl, FEATURE_LIGHT)) return eval_slab(cl, v, l) * cl.occlusion * g_light.color * g_light.atten;
+    LightIn li = g_light;
+    li.l = l;
+#ifdef PT_GRAPHS
+    light_function(c, mat, p, cl, v, li);
+#endif
+    TracerRamp ramps;
+    ramps.c = c;
+    uint4* r = rows + 1 + rows[0].y + k * CLOSURE_ROWS;
+    return custom_light(ramps, cl, light_model_of(r), v, li) * cl.occlusion;
+}
+
+// The program lit by light `i` from `l`, arriving as `arriving` (its irradiance × the shadow's
+// transmittance): its colour tinted by a coloured shadow, the rest as attenuation.
+float3 lit_program(Ctx c, uint mat, Point p, float3 n, float3 v, uint i, float3 l, float3 arriving) {
+    float3 color = c.lights[i * 4 + 2].xyz;
+    float top = max3(color);
+    float a = max3(arriving);
+    g_light.l = l;
+    g_light.atten = top > 0.0 ? a / top : 0.0;
+    g_light.color = a > 0.0 ? arriving / a * top : color;
+    g_light.fn_diffuse = float3(0.0);
+    g_light.fn_specular = float3(0.0);
+    g_light_directional = asuint(c.lights[i * 4 + 1].w) == 2;
+    return run_program(c, mat, p, RUN_LIT, n, v, l).color;
+}
+#endif
 
 // The unlit surface: albedo, emission and alpha (precomputed without textures).
 Entry shown(Ctx c, uint mat, Point p) {
@@ -502,7 +673,43 @@ float env_texel_pdf(Ctx c, uint x, uint y) {
     return solid <= 0.0 ? 0.0 : p_row * p_col / solid;
 }
 
-float3 env_radiance(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return c.env[t.y * c.env_w + t.x].xyz; }
+#ifdef PT_SKY_MATERIAL
+// The sky material's root slab toward unit `d` (`Scene::sky_radiance`): its graph run with
+// `sg_sky_in`, its drives applied as on a surface.
+float3 sky_material(Ctx c, float3 d) {
+    uint mat = c.sky_mat - 1;
+    uint first = c.mtab[mat * MTAB_ROWS].x;
+    Point p;
+    p.uv = flat_point(float2(0.0), float3(0.0), float3(0.0, 1.0, 0.0));
+    p.decaled = 0;
+#ifdef PT_GRAPHS
+    for (uint k = 0; k < GRAPH_DRIVES; k++) { p.drives[k] = float4(0.0); }
+    uint4 g = c.mtab[mat * MTAB_ROWS + 6];
+    if (g.x != NO_GRAPH) {
+        ShaderCx<GraphData> cx;
+        cx.d.c = c;
+        cx.d.rows = first;
+        cx.d.textures = shader_base(c.mrows + first) + c.mrows[first].x;
+        cx.d.slots = g.y;
+        cx.d.params = 0;
+        cx.i = sg_sky_in(d, c.sun_dir, c.sun_color, float3(c.cam0.w, c.cam1.w, c.cam2.w), c.time);
+        run_graph(g.x, cx, p.drives);
+    }
+#endif
+    return load_slab(c, mat, c.mrows + first, 0, p).emissive * c.sky_intensity;
+}
+#endif
+
+// What the sky sends from unit `d` whose table texel is `texel`: the sky material's radiance when
+// there is one (M21 21.17), else the texel.
+float3 sky_or_texel(Ctx c, float3 d, float3 texel) {
+#ifdef PT_SKY_MATERIAL
+    if (c.sky_mat != 0) { return sky_material(c, d); }
+#endif
+    return texel;
+}
+
+float3 env_radiance(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return sky_or_texel(c, d, c.env[t.y * c.env_w + t.x].xyz); }
 float env_pdf(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return env_texel_pdf(c, t.x, t.y); }
 
 // The bin of `u` in cumulative weights `cdf[0..n]`, skipping empty bins (`env.rs` `pick`).
@@ -527,7 +734,7 @@ void env_sample(Ctx c, float u, float v, out float3 dir, out float3 radiance, ou
     float c0 = band_cos(c, y), c1 = band_cos(c, y + 1);
     float theta = acos(clamp(c0 - fv * (c0 - c1), -1.0, 1.0));
     dir = uv_to_dir(float2((float(x) + fu) / float(c.env_w), theta / PI));
-    radiance = c.env[y * c.env_w + x].xyz;
+    radiance = sky_or_texel(c, dir, c.env[y * c.env_w + x].xyz);
     pdf = env_texel_pdf(c, x, y);
 }
 
@@ -614,6 +821,7 @@ float3 shadow_through(Ctx c, Hit h, float3 view) {
     if (mode == 0) return float3(0.0);
     Entry e = shown(c, mat, point_at(c, h.inst, h.prim, h.u, h.w, view));
     if (mode == 1) return float3(e.alpha < asfloat(c.mtab[mat * MTAB_ROWS + 1].x) ? 1.0 : 0.0);
+    if (mode == 3 || mode == 5) return float3(1.0); // additive and modulate: cast nothing
     return blended_transmittance(e.color, e.alpha);
 }
 
@@ -698,6 +906,16 @@ void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng)
     if (!isinf(dist)) { dist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
 }
 
+// Material `mat`'s header flags.
+uint material_flags(Ctx c, uint mat) { return c.mrows[c.mtab[mat * MTAB_ROWS].x].z; }
+
+// What reaches `s` from `dist` along `l`: `transmittance`, or everything when its material
+// receives no shadows (M21 21.48).
+float3 shadowed(Ctx c, Surface s, float3 l, float dist) {
+    if ((material_flags(c, s.mat) & FLAG_NO_SHADOWS) != 0) return float3(1.0);
+    return transmittance(c, s, l, dist);
+}
+
 // Direct light from every light (only when `lights`; their random numbers are drawn either way),
 // one sky sample and one emitting triangle.
 float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
@@ -710,9 +928,13 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             float sdist = dist;
             toward_size(c, i, sl, sdist, rng);
             float3 through = float3(0.0);
-            if (lights && dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
+            if (lights && dot(sl, s.ng) > 0.0) through = shadowed(c, s, sl, sdist);
             if (max3(through) > 0.0) {
+#ifdef PT_CUSTOM_LIGHT
+                sum += lit_program(c, s.mat, s.pt, s.n, v, i, l, irradiance * through);
+#else
                 sum += eval_program(c, s.mat, s.pt, s.n, v, l) * irradiance * through;
+#endif
             }
         }
     }
@@ -720,7 +942,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
         float3 dir, radiance; float pdf;
         env_sample(c, next(rng), next(rng), dir, radiance, pdf);
         float3 through = float3(0.0);
-        if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = transmittance(c, s, dir, INF);
+        if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = shadowed(c, s, dir, INF);
         if (max3(through) > 0.0) {
             float3 f = eval_program(c, s.mat, s.pt, s.n, v, dir);
             sum += f * radiance / pdf * power(pdf, bsdf_pdf(c, s.mat, s.pt, s.n, v, dir)) * through;
@@ -740,7 +962,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             normal = dot(normal, normal) > 0.0 ? normalize(normal) : float3(0.0);
             float cos_l = abs(dot(normal, l));
             float3 through = float3(0.0);
-            if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = transmittance(c, s, l, dist);
+            if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = shadowed(c, s, l, dist);
             if (max3(through) > 0.0) {
                 uint inst = asuint(a.w);
                 uint mat = asuint(c.shading[inst * SHADING_ROWS + 3].y);
@@ -813,7 +1035,8 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         // first surface).
         bool kept = c.indirect == 0 || bounce > 0;
         Hit h = intersect(c, ray, false);
-        if (bounce == 0 && camera && c.has_fog != 0) {
+        bool fogged = !h.found || (material_flags(c, asuint(c.shading[h.inst * SHADING_ROWS + 3].y)) & FLAG_NO_FOG) == 0;
+        if (bounce == 0 && camera && c.has_fog != 0 && fogged) {
             float reach = h.found ? h.t : INF;
             // An indirect render leaves out the lights' single scattering too (drawn either way).
             Ray onward; float3 weight;
@@ -837,21 +1060,33 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         uint4 m0 = c.mtab[s.mat * MTAB_ROWS];
         Entry sh = shown(c, s.mat, s.pt);
         // `cpu.rs` `meet`: a blended surface met with probability alpha weighs 1 / alpha (its
-        // shading is premultiplied), so on average it shows alpha x the surface.
+        // shading is premultiplied), so on average it shows alpha x the surface; additive and
+        // premultiplied ones split evenly, passing with 1 or 1 - alpha of what is behind; modulating
+        // ones are always passed, tinting what is behind.
         bool through = false;
         float weight = 1.0;
-        if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * MTAB_ROWS + 1].x);
+        float3 through_weight = float3(1.0);
+        if (m0.z == 5) {
+            // Modulate: always passed, what is behind multiplied by lerp(1, unlit colour, alpha).
+            through = true;
+            through_weight = lerp(float3(1.0), sh.color + sh.emissive, sh.alpha);
+        } else if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * MTAB_ROWS + 1].x);
         else if (m0.z == 2) {
             float u = next(rng);
             through = u >= sh.alpha;
             if (!through) weight = 1.0 / sh.alpha;
+        } else if (m0.z >= 3) {
+            through = next(rng) >= 0.5;
+            weight = 2.0;
+            through_weight = float3(2.0 * (m0.z == 3 ? 1.0 : 1.0 - sh.alpha));
         }
         if (through && passes < MAX_PASSES) {
             passes++;
+            beta *= through_weight;
             ray.o = s.p + ray.d * offset_of(s.p);
             continue;
         }
-        beta *= weight;
+        if (!through) beta *= weight;
         passes = 0;
         float3 emission = sh.emissive;
         if (m0.w != 0) {

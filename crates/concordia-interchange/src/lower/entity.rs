@@ -7,23 +7,25 @@ use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::{
-    BodyKind, CharacterController, Collider, ColliderShape, PhysicsLayer, RigidBody,
+    BodyKind, CharacterController, Collider, ColliderShape, OverlapEvents, PhysicsLayer, RigidBody,
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
-use concordia_scene::builtin::{Name, Parent, Tags, Transform};
+use concordia_scene::builtin::{Hidden, Inactive, Name, OwnedBy, Parent, Tags, Transform};
 
 use super::CoverageOutcome;
+use super::anim::AnimRefs;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::flatten::FlatNode;
 use super::light::{EngineLight, camera, light};
 use super::script::{self, ScriptScope};
+use super::skins::{Drivers, SkinOf, skin_components};
 use super::world::ui::{ThemeRef, UiScope};
 use super::world::{audio, environment, nav, ui, vfx};
 use crate::model::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMeshRef, IxPhysicsMaterial, IxShape,
-    IxShapeAxis, IxTrs,
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMaterial, IxMeshRef,
+    IxPhysicsMaterial, IxShape, IxShapeAxis, IxTrs,
 };
 use crate::provenance::{ProvenanceRecord, UnmappedItem};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
@@ -31,8 +33,14 @@ use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 /// What entity lowering reads besides the nodes.
 pub(crate) struct Refs<'a, 'd> {
     pub assets: &'a Assets<'d>,
+    /// Lowered clips and graphs, for players (M21 21.5).
+    pub anim: &'a AnimRefs,
     pub materials: &'a BTreeMap<String, AssetRef>,
+    /// The per-instance parameters each material declares, by interchange id (M21 21.10).
+    pub material_params: &'a super::instance_params::Declared,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
+    /// The document's materials by id, for what lowering reads of their source (M21 21.22).
+    pub source_materials: BTreeMap<&'d str, &'d IxMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
     /// The root every UI tree starts from (the document's `ui` scaling).
     pub ui_root: concordia_ui::UiRoot,
@@ -78,7 +86,10 @@ pub(crate) fn entities(
         ids: &ids,
         nodes,
         autoloads: script::autoload_ids(autoloads, target, ctx),
+        materials: refs.materials,
+        assets: refs.assets,
     };
+    let drivers = Drivers::of(nodes);
     let mut out = Vec::new();
     for n in nodes {
         let Some(&id) = ids.get(n.id.as_str()) else {
@@ -91,6 +102,7 @@ pub(crate) fn entities(
         let scope = Scopes {
             ui: scope,
             scripts: &scripts,
+            drivers: &drivers,
         };
         component_list(n, target, refs, scope, &mut components, &mut unmapped, ctx);
         ctx.records.push(ProvenanceRecord {
@@ -112,6 +124,7 @@ pub(crate) fn entities(
 struct Scopes<'s, 'a> {
     ui: UiScope<'s>,
     scripts: &'s ScriptScope<'a>,
+    drivers: &'s Drivers<'a>,
 }
 
 /// The entity id of node `id` in the target (ADR-0121).
@@ -174,7 +187,7 @@ fn cyclic_parents(nodes: &[FlatNode]) -> BTreeSet<String> {
     out
 }
 
-/// Name, Transform, Parent and Tags.
+/// Name, Transform, Parent (or, for a hoisted body, `OwnedBy` its source parent) and Tags.
 fn node_components(
     n: &FlatNode,
     target: &Target<'_>,
@@ -221,18 +234,26 @@ fn node_components(
             }
         }
     }
-    if !n.node.tags.is_empty() {
-        let (k, v) = named(Tags(n.node.tags.clone()));
+    let mut tags = n.node.tags.clone();
+    if let Some(from) = &n.hoisted_from {
+        tags.push(concordia_scene::builtin::HOISTED_TAG.to_owned());
+        // Despawned with the parent it was lifted out of (Unreal: components go with their actor).
+        if let Some(&owner) = ids.get(from.as_str()) {
+            let (k, v) = named(OwnedBy(owner));
+            out.insert(k, v);
+        }
+    }
+    if !tags.is_empty() {
+        let (k, v) = named(Tags(tags));
         out.insert(k, v);
     }
     if !n.node.active {
-        ctx.report(entry(
-            Severity::Approximated,
-            ReportCategory::Node,
-            at("active"),
-            "inactive",
-            "the node is inactive in the source; entities have no inactive state, so it imports active",
-        ));
+        let (k, v) = named(Inactive {});
+        out.insert(k, v);
+    }
+    if !n.node.visible {
+        let (k, v) = named(Hidden {});
+        out.insert(k, v);
     }
     let has_collider = n
         .node
@@ -250,7 +271,7 @@ fn node_components(
     }
 }
 
-fn transform(t: &IxTrs) -> Option<Transform> {
+pub(crate) fn transform(t: &IxTrs) -> Option<Transform> {
     let f = |v: f64| v as f32;
     let out = Transform {
         translation: Vec3::from_array(t.translation.map(f)),
@@ -299,7 +320,8 @@ fn component_list(
                 character(capsule, n.node.layer, &at, ctx)
             }
             IxComponent::Script(s) => script::lower(s, n, scope.scripts, &at, ctx),
-            other => component(other, n, refs, scope.ui, &at, ctx),
+            IxComponent::Meta(values) => script::meta(values, scope.scripts, &at, ctx),
+            other => component(other, n, refs, scope, &at, ctx),
         };
         match lowered {
             Lowered::Mapped(named) => {
@@ -330,6 +352,21 @@ fn component_list(
             }
         }
     }
+}
+
+/// The interchange ids of the materials `n` draws with.
+fn node_materials(n: &FlatNode) -> Vec<&str> {
+    n.node
+        .components
+        .iter()
+        .flat_map(|c| match c {
+            IxComponent::MeshRenderer { materials, .. }
+            | IxComponent::SkinnedMesh { materials, .. }
+            | IxComponent::InstancedMesh { materials, .. } => materials.as_slice(),
+            _ => &[],
+        })
+        .map(|m| m.as_str())
+        .collect()
 }
 
 fn extra_collider(at: &SourceRef, col: &IxCollider) -> ReportEntry {
@@ -364,7 +401,7 @@ fn component(
     c: &IxComponent,
     n: &FlatNode,
     refs: &Refs<'_, '_>,
-    scope: UiScope<'_>,
+    scope: Scopes<'_, '_>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -396,19 +433,20 @@ fn component(
             Lowered::Mapped(vec![named(lowered)])
         }
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
-        IxComponent::SkinnedMesh { .. } => later(
-            "SkinnedMesh",
-            "skins are wired with the playable sample, M5 5.8",
-        ),
-        // Expanded to child entities before lowering (`instances::expand`); none to expand
-        // means the source gave no transforms.
-        IxComponent::InstancedMesh { instances, .. } if !instances.is_empty() => {
-            Lowered::Mapped(Vec::new())
+        IxComponent::SkinnedMesh {
+            mesh,
+            materials,
+            skeleton,
+            skin,
+            ..
+        } => {
+            let of = SkinOf {
+                skin: skin.as_ref(),
+                skeleton: skeleton.as_ref().map(|s| s.as_str()),
+            };
+            skinned_mesh(mesh, materials, &of, refs, scope.drivers, at, ctx)
         }
-        IxComponent::InstancedMesh { .. } => later(
-            "InstancedMesh",
-            "the source gave no instance transforms to expand",
-        ),
+        IxComponent::InstancedMesh { .. } => super::instances::lower(c, refs, at, ctx),
         IxComponent::AudioSource {
             clip,
             volume,
@@ -435,11 +473,7 @@ fn component(
             };
             audio::emitter(&source, refs.assets, at, ctx)
         }
-        IxComponent::Animator(_) => later(
-            "Animator",
-            "its graph is written to anim/; a player on the skinned entity is wired with the \
-             playable sample, M5 5.8",
-        ),
+        IxComponent::Animator(a) => scope.drivers.animator(&n.id, a, refs.anim, at),
         IxComponent::Terrain(_) => later(
             "Terrain",
             "terrains with PNG heightmaps; raw grids are lowered",
@@ -447,10 +481,43 @@ fn component(
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
-        IxComponent::Ui(u) => ui::element(u, scope, refs, at, ctx),
-        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
-        IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
+        IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
+        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs, at, ctx),
+        IxComponent::ParticleSystem(s) => {
+            vfx::system(&s.emitters, s.playing, &n.node.name, refs, at, ctx)
+        }
+        IxComponent::Environment(e) => {
+            environment::environment(e, (refs.assets, refs.materials), at, ctx)
+        }
+        IxComponent::FogVolume(v) => super::domains::fog_volume(v, refs.materials, at, ctx),
+        IxComponent::Decal(d) => super::decal::decal(d, refs.materials, at, ctx),
+        IxComponent::MaterialParams(p) => super::instance_params::material_params(
+            p,
+            &node_materials(n),
+            refs.material_params,
+            at,
+            ctx,
+        ),
+        IxComponent::Billboard(b) => super::billboard::billboard(b, refs.assets, at, ctx),
+        IxComponent::Text3d(t) => super::billboard::text(t, at, ctx),
+        IxComponent::Timer(t) => super::wiring::timer(t, at, ctx),
+        IxComponent::PauseMode(m) => super::wiring::pause_mode(*m),
+        IxComponent::OverlapEvents(o) => Lowered::Mapped(vec![named(OverlapEvents {
+            monitoring: o.monitoring,
+            monitorable: o.monitorable,
+            overlapping: Vec::new(),
+        })]),
+        IxComponent::MaterialOverlay { material } => {
+            super::attach::overlay(material, refs.materials, at)
+        }
+        IxComponent::BoneAttachment(b) => {
+            super::attach::bone(b, n, scope.drivers, scope.scripts.ids, at)
+        }
+        IxComponent::SignalLinks(links) => {
+            super::wiring::signal_links(links, n, scope.scripts, at, ctx)
+        }
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
+        IxComponent::Meta(_) => unreachable!("metadata is lowered by script::meta"),
         IxComponent::Unknown { source_type, .. } => not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Component,
@@ -469,8 +536,42 @@ fn category_of(c: &IxComponent) -> ReportCategory {
         IxComponent::Script(_) => ReportCategory::Script,
         IxComponent::Light(_) => ReportCategory::Light,
         IxComponent::Camera(_) => ReportCategory::Camera,
-        IxComponent::Collider(_) | IxComponent::RigidBody(_) => ReportCategory::Physics,
+        IxComponent::Collider(_) | IxComponent::RigidBody(_) | IxComponent::OverlapEvents(_) => {
+            ReportCategory::Physics
+        }
         _ => ReportCategory::Component,
+    }
+}
+
+/// A skinned mesh: its mesh renderer, `Skinned` and the driving animator's player.
+fn skinned_mesh(
+    mesh: &IxMeshRef,
+    materials: &[crate::IxId],
+    of: &SkinOf<'_>,
+    refs: &Refs<'_, '_>,
+    drivers: &Drivers<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let extra = match skin_components(of, drivers, refs.anim, refs.assets, ctx) {
+        Ok(extra) => extra,
+        Err(why) => {
+            ctx.report(entry(
+                Severity::Approximated,
+                ReportCategory::Animation,
+                at.clone(),
+                "SkinnedMesh",
+                format!("{why}; the mesh is drawn in its bind pose"),
+            ));
+            Vec::new()
+        }
+    };
+    match mesh_renderer(mesh, materials, true, refs, at, ctx) {
+        Lowered::Mapped(mut named) => {
+            named.extend(extra);
+            Lowered::Mapped(named)
+        }
+        unmapped => unmapped,
     }
 }
 
@@ -482,6 +583,26 @@ fn mesh_renderer(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
+    match drawn_refs(mesh, materials, refs, at, ctx) {
+        Ok((mesh, material)) => Lowered::Mapped(vec![named(MeshRenderer {
+            mesh,
+            material,
+            cast_shadows,
+            mobility: Default::default(),
+        })]),
+        Err(unmapped) => unmapped,
+    }
+}
+
+/// The engine references of a drawn mesh and its (first) material; a missing material falls
+/// back to the default (reported), a missing mesh drops the component.
+pub(crate) fn drawn_refs(
+    mesh: &IxMeshRef,
+    materials: &[crate::IxId],
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Result<(AssetRef, AssetRef), Lowered> {
     let mesh_ref = match builtin(mesh.asset.as_str()) {
         Some(b) => Some(b),
         None => refs
@@ -493,19 +614,19 @@ fn mesh_renderer(
             }),
     };
     let Some(mesh_ref) = mesh_ref else {
-        return not_mapped(entry(
+        return Err(not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Asset,
             at.clone(),
             "mesh",
             format!("mesh asset {} is not in the document", mesh.asset),
-        ));
+        )));
     };
-    let material = match materials
-        .first()
-        .map(|m| (m, refs.materials.get(m.as_str())))
-    {
-        Some((_, Some(r))) => r.clone(),
+    let material = match materials.first().map(|m| {
+        let found = refs.materials.get(m.as_str()).cloned();
+        (m, found.or_else(|| builtin(m.as_str())))
+    }) {
+        Some((_, Some(r))) => r,
         missing => {
             let why = match missing {
                 Some((m, None)) => format!("material {m} is not in the document"),
@@ -539,17 +660,12 @@ fn mesh_renderer(
             ),
         ));
     }
-    Lowered::Mapped(vec![named(MeshRenderer {
-        mesh: mesh_ref,
-        material,
-        cast_shadows,
-        mobility: Default::default(),
-    })])
+    Ok((mesh_ref, material))
 }
 
 /// An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine
 /// content to built-ins).
-fn builtin(asset: &str) -> Option<AssetRef> {
+pub(crate) fn builtin(asset: &str) -> Option<AssetRef> {
     let (kind, name) = asset.strip_prefix("builtin:")?.split_once('/')?;
     (!kind.is_empty() && !name.is_empty()).then(|| AssetRef::Builtin {
         kind: kind.to_owned(),

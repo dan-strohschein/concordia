@@ -250,20 +250,91 @@ impl Default for SpotLight {
     }
 }
 
-/// Sky light and background from an HDR equirectangular texture (the first one in the world is used).
+/// Sky light and background (the first one in the world is used): an HDR equirectangular
+/// texture, a Sky-domain material (M21 21.17), or both (the material is drawn, the map lights).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Lighting")]
 #[serde(deny_unknown_fields)]
 pub struct Environment {
-    /// HDR equirectangular texture (an imported `.hdr`).
+    /// HDR equirectangular texture (an imported `.hdr`); left out (`builtin:texture/black`) with a
+    /// sky material, which then lights the scene too.
+    #[serde(default = "no_map", skip_serializing_if = "is_no_map")]
     pub map: concordia_assets::AssetRef,
+    /// A Sky-domain material: the sky's radiance toward each view direction, drawn behind
+    /// everything and captured into the sky light when `map` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<concordia_assets::AssetRef>,
     /// Radiance multiplier (nits per texel unit; exposure applies as for lights).
     #[serde(default = "one")]
     #[reflect(range(min = 0.0, max = 1000000.0))]
     pub intensity: f32,
-    /// Draw the map behind everything.
+    /// Draw the sky behind everything.
     #[serde(default = "yes")]
     pub skybox: bool,
+    /// A solid background radiance drawn instead of the sky (linear RGB per unit of `intensity`;
+    /// Godot's Custom Color background, Unreal's scene without a sky sphere; M21 21.44). The sky
+    /// still lights the scene; `skybox` off shows the camera's clear colour instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<[f32; 3]>,
+    /// Ambient light apart from the sky (M21 21.44): its source, intensity, tint, a flat colour
+    /// and a lower hemisphere.
+    #[serde(default, skip_serializing_if = "crate::AmbientLight::is_default")]
+    pub ambient: crate::AmbientLight,
+}
+
+impl Environment {
+    /// The equirect lighting the scene, if one is named (`None`: the sky material is captured).
+    pub fn lighting_map(&self) -> Option<&concordia_assets::AssetRef> {
+        (!is_no_map(&self.map) || self.material.is_none()).then_some(&self.map)
+    }
+
+    /// An environment drawn and lit by Sky-domain material `material` alone.
+    pub fn of_sky(material: concordia_assets::AssetRef, intensity: f32, skybox: bool) -> Self {
+        Self {
+            map: no_map(),
+            material: Some(material),
+            intensity,
+            skybox,
+            background: None,
+            ambient: crate::AmbientLight::default(),
+        }
+    }
+
+    /// The sky material drawn behind everything, if any.
+    pub fn sky_material(&self) -> Option<&concordia_assets::AssetRef> {
+        self.material.as_ref()
+    }
+
+    /// Refuses an intensity, background or ambient light out of range, naming the field.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(self.intensity.is_finite() && (0.0..=1.0e6).contains(&self.intensity)) {
+            return Err(format!(
+                "environment intensity {} must be in 0..=1000000",
+                self.intensity
+            ));
+        }
+        if let Some(c) = self
+            .background
+            .filter(|c| !c.iter().all(|v| v.is_finite() && *v >= 0.0))
+        {
+            return Err(format!(
+                "environment background {c:?} must be non-negative and finite"
+            ));
+        }
+        self.ambient.validate()
+    }
+}
+
+/// The map an environment leaves out (black: it lights nothing).
+fn no_map() -> concordia_assets::AssetRef {
+    concordia_assets::AssetRef::Builtin {
+        kind: "texture".into(),
+        name: "black".into(),
+    }
+}
+
+fn is_no_map(map: &concordia_assets::AssetRef) -> bool {
+    *map == no_map()
 }
 
 fn one() -> f32 {

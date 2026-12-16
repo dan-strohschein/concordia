@@ -700,6 +700,7 @@ dependencies = [
  "concordia-import-model",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "criterion",
  "insta",
@@ -751,6 +752,7 @@ dependencies = [
  "concordia-assets",
  "concordia-audio",
  "concordia-cloth",
+ "concordia-command",
  "concordia-core",
  "concordia-destruction",
  "concordia-evolve",
@@ -764,7 +766,9 @@ dependencies = [
  "concordia-import-unreal",
  "concordia-input",
  "concordia-interchange",
+ "concordia-material-graph",
  "concordia-nav",
+ "concordia-net-engine",
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
@@ -778,8 +782,10 @@ dependencies = [
  "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
+ "concordia-save",
  "concordia-scene",
  "concordia-script-guest",
+ "concordia-script-protocol",
  "concordia-script-wasm",
  "concordia-scripting",
  "concordia-sparx",
@@ -822,6 +828,8 @@ name = "concordia-assets"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "bevy_mikktspace",
+ "blake3",
  "concordia-api",
  "concordia-cluster",
  "concordia-command",
@@ -830,6 +838,7 @@ dependencies = [
  "concordia-material-graph",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "concordia-uv-metrics",
  "half",
@@ -860,6 +869,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-replay",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "cpal",
  "hound",
@@ -1199,6 +1209,7 @@ dependencies = [
  "concordia-import-model",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "concordia-uv-metrics",
  "gltf",
@@ -1221,34 +1232,40 @@ dependencies = [
  "concordia-audio",
  "concordia-core",
  "concordia-gen",
+ "concordia-graph",
  "concordia-import-gltf",
  "concordia-import-model",
  "concordia-input",
  "concordia-interchange",
+ "concordia-material-graph",
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
  "concordia-render-types",
  "concordia-rig",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-sparx",
+ "concordia-terra",
  "concordia-ui",
  "glam",
+ "globset",
  "ignore",
  "image",
  "insta",
+ "ogg",
  "proptest",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
 name = "concordia-import-model"
 version = "0.0.0"
 dependencies = [
- "bevy_mikktspace",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",
@@ -1312,6 +1329,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "insta",
  "serde",
@@ -1334,9 +1352,11 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-gen",
+ "concordia-graph",
  "concordia-import-gltf",
  "concordia-import-model",
  "concordia-input",
+ "concordia-material-graph",
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
@@ -1347,6 +1367,7 @@ dependencies = [
  "concordia-terra",
  "concordia-ui",
  "glam",
+ "gltf",
  "image",
  "proptest",
  "serde",
@@ -1354,6 +1375,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "toml_edit",
  "tracing",
 ]
 
@@ -1437,6 +1459,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "rayon",
  "recast-sys",
@@ -1446,6 +1469,57 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "concordia-net"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "bytes",
+ "concordia-net-wire",
+ "quinn",
+ "rand_chacha",
+ "rand_core",
+ "rcgen",
+ "rustls",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "concordia-net-engine"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "concordia-api",
+ "concordia-command",
+ "concordia-core",
+ "concordia-net",
+ "concordia-net-wire",
+ "concordia-reflect",
+ "concordia-replication",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "concordia-net-wire"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "bytes",
+ "concordia-core",
+ "concordia-reflect",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1523,6 +1597,7 @@ dependencies = [
  "concordia-input",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "insta",
  "jolt-sys",
@@ -1540,6 +1615,7 @@ dependencies = [
  "concordia-input",
  "concordia-reflect",
  "concordia-scene",
+ "gilrs",
  "globset",
  "notify-debouncer-full",
  "serde",
@@ -1614,6 +1690,7 @@ dependencies = [
  "concordia-core",
  "concordia-import-fbx",
  "concordia-import-gltf",
+ "concordia-import-godot",
  "concordia-input",
  "concordia-material",
  "concordia-material-graph",
@@ -1626,11 +1703,13 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-rhi-vulkan",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-sdf",
  "concordia-shaders",
  "concordia-sparx",
  "concordia-terra",
  "concordia-testkit",
+ "concordia-ui",
  "half",
  "insta",
  "meshopt-sys",
@@ -1653,6 +1732,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-assets",
  "concordia-core",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-terra",
  "serde",
@@ -1683,6 +1763,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "concordia-replication"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "concordia-net-wire",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1768,6 +1857,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-save"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "concordia-api",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-script-protocol",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-scene"
 version = "0.0.0"
 dependencies = [
@@ -1775,6 +1884,7 @@ dependencies = [
  "concordia-core",
  "concordia-evolve-api",
  "concordia-reflect",
+ "concordia-script-protocol",
  "concordia-terra",
  "insta",
  "proptest",
@@ -1789,8 +1899,12 @@ name = "concordia-script"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-reflect",
+ "concordia-render-types",
+ "concordia-scene",
  "concordia-script",
  "concordia-script-guest",
  "concordia-script-protocol",
@@ -1802,6 +1916,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -1821,9 +1936,13 @@ dependencies = [
  "concordia-reflect",
  "concordia-script-abi",
  "concordia-script-protocol",
+ "fastnoise-lite",
+ "half",
  "libm",
+ "regex",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "wit-bindgen 0.63.0",
 ]
 
@@ -1853,6 +1972,7 @@ dependencies = [
 name = "concordia-script-protocol"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "concordia-core",
  "concordia-reflect",
  "proptest",
@@ -1963,6 +2083,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-select",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -2117,6 +2238,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-render",
+ "concordia-render-types",
  "concordia-replay",
  "concordia-rhi",
  "concordia-rhi-metal",
@@ -2164,6 +2286,7 @@ dependencies = [
  "concordia-anim",
  "concordia-api",
  "concordia-assert",
+ "concordia-assets",
  "concordia-audio",
  "concordia-command",
  "concordia-core",
@@ -2176,8 +2299,11 @@ dependencies = [
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
+ "concordia-render-types",
  "concordia-replay",
+ "concordia-save",
  "concordia-scene",
+ "concordia-script-guest",
  "concordia-translate-harness",
  "concordia-ui",
  "glam",
@@ -2216,11 +2342,15 @@ dependencies = [
  "concordia-audio",
  "concordia-core",
  "concordia-input",
+ "concordia-material",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-render",
+ "concordia-render-types",
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -2302,6 +2432,16 @@ name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+
+[[package]]
+name = "content-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "core-foundation"
@@ -2678,6 +2818,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "deranged"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2753,6 +2899,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "effects-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2797,6 +2953,16 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
+]
+
+[[package]]
+name = "engine-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2858,6 +3024,13 @@ dependencies = [
  "bit-set 0.8.0",
  "regex-automata",
  "regex-syntax",
+]
+
+[[package]]
+name = "fastnoise-lite"
+version = "1.1.1"
+dependencies = [
+ "num-traits",
 ]
 
 [[package]]
@@ -3124,6 +3297,19 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+dependencies = [
+ "cfg-if",
+ "js-sys",
+ "libc",
+ "wasi",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "getrandom"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
@@ -3143,9 +3329,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi 6.0.0",
  "rand_core",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "gilrs"
+version = "0.11.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "902fb00d3f6398e635be22e5c837b303c501835cca7ac11a47bba138f7aafdd8"
+dependencies = [
+ "fnv",
+ "gilrs-core",
+ "log",
+ "uuid",
+ "vec_map",
+]
+
+[[package]]
+name = "gilrs-core"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc7f0ce6237abcc0523f2a5502b1e3fe5802daaae47ac14e166fe49551301ea9"
+dependencies = [
+ "inotify",
+ "js-sys",
+ "libc",
+ "libudev-sys",
+ "log",
+ "nix",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "uuid",
+ "vec_map",
+ "wasm-bindgen",
+ "web-sys",
+ "windows",
 ]
 
 [[package]]
@@ -3924,6 +4146,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libudev-sys"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c8469b4a23b962c1396b9b451dda50ef5b283e8dd309d69033475fa9b334324"
+dependencies = [
+ "libc",
+ "pkg-config",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3961,6 +4193,12 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lru-slab"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "mach2"
@@ -4217,6 +4455,12 @@ checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
  "num-traits",
 ]
+
+[[package]]
+name = "num-conv"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
 
 [[package]]
 name = "num-derive"
@@ -4552,6 +4796,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4857,6 +5112,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
+name = "pem"
+version = "3.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
+dependencies = [
+ "base64 0.22.1",
+ "serde_core",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4954,6 +5219,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
+name = "play-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+]
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5002,6 +5277,12 @@ dependencies = [
  "writeable",
  "zerovec",
 ]
+
+[[package]]
+name = "powerfmt"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 
 [[package]]
 name = "ppv-lite86"
@@ -5061,6 +5342,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "procgen-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+]
+
+[[package]]
 name = "proptest"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5114,6 +5405,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "puppet-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5132,6 +5434,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "quinn"
+version = "0.11.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11"
+dependencies = [
+ "bytes",
+ "cfg_aliases",
+ "pin-project-lite",
+ "quinn-proto",
+ "quinn-udp",
+ "rustc-hash",
+ "rustls",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "quinn-proto"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
+dependencies = [
+ "bytes",
+ "getrandom 0.4.3",
+ "lru-slab",
+ "rand",
+ "rand_pcg",
+ "ring",
+ "rustc-hash",
+ "rustls",
+ "rustls-pki-types",
+ "slab",
+ "thiserror 2.0.21",
+ "tinyvec",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "quinn-udp"
+version = "0.5.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
+dependencies = [
+ "cfg_aliases",
+ "libc",
+ "once_cell",
+ "socket2",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5183,6 +5541,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "rand_pcg"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
+dependencies = [
+ "rand_core",
+]
+
+[[package]]
 name = "rand_xorshift"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5215,6 +5582,30 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "rcgen"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75e669e5202259b5314d1ea5397316ad400819437857b90861765f24c4cf80a2"
+dependencies = [
+ "pem",
+ "ring",
+ "rustls-pki-types",
+ "time",
+ "yasna",
+]
+
+[[package]]
+name = "reach-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5360,6 +5751,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "ring"
+version = "0.17.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "getrandom 0.2.17",
+ "libc",
+ "untrusted",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "rmcp"
 version = "3.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5392,6 +5797,16 @@ name = "rtrb"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5974e397833d890f2f74963408e0d4a6cd8eda2f6a445ae06750291b5d7a997e"
+
+[[package]]
+name = "runtime-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+]
 
 [[package]]
 name = "rustc-demangle"
@@ -5451,6 +5866,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustls"
+version = "0.23.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
+dependencies = [
+ "log",
+ "once_cell",
+ "ring",
+ "rustls-pki-types",
+ "rustls-webpki",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "rustls-pki-types"
+version = "1.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb"
+dependencies = [
+ "web-time",
+ "zeroize",
+]
+
+[[package]]
+name = "rustls-webpki"
+version = "0.103.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
+dependencies = [
+ "ring",
+ "rustls-pki-types",
+ "untrusted",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5481,6 +5932,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "save-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5533,9 +5994,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -5543,18 +6004,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5802,6 +6263,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "spawn-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5852,6 +6324,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swash"
@@ -6000,6 +6478,25 @@ checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
 ]
+
+[[package]]
+name = "time"
+version = "0.3.55"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
+dependencies = [
+ "deranged",
+ "num-conv",
+ "powerfmt",
+ "serde_core",
+ "time-core",
+]
+
+[[package]]
+name = "time-core"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "tinystr"
@@ -6156,6 +6653,7 @@ version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
+ "log",
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",
@@ -6323,6 +6821,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104"
 
 [[package]]
+name = "untrusted"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6376,6 +6880,12 @@ dependencies = [
  "outref",
  "vsimd",
 ]
+
+[[package]]
+name = "vec_map"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
 
 [[package]]
 name = "version_check"
@@ -7581,6 +8091,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
+name = "yasna"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e17bb3549cc1321ae1296b9cdc2698e2b6cb1992adfa19a8c72e5b7a738f44cd"
+dependencies = [
+ "time",
+]
+
+[[package]]
 name = "yazi"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7655,6 +8174,12 @@ dependencies = [
  "syn 3.0.10",
  "synstructure",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"

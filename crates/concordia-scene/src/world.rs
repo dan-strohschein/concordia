@@ -9,6 +9,7 @@ use concordia_terra::{OpaqueTable, World};
 use crate::error::SceneError;
 use crate::model::{EntityDoc, FORMAT_VERSION, OpaqueComponent, SceneDoc, SceneMeta};
 use crate::read::ReadOptions;
+use crate::types::ComponentTypes;
 
 /// Spawns every entity of `doc` into `world` (loading is not an edit; it is not journaled);
 /// opaque components go to the world's `OpaqueTable`.
@@ -17,7 +18,16 @@ pub fn load_into_world(
     world: &mut World,
     registry: &TypeRegistry,
 ) -> Result<(), SceneError> {
-    for entity in &doc.entities {
+    load_entities(&doc.entities, world, registry)
+}
+
+/// [`load_into_world`] for loose entities, e.g. a prefab's shown in a preview world.
+pub fn load_entities(
+    entities: &[EntityDoc],
+    world: &mut World,
+    registry: &TypeRegistry,
+) -> Result<(), SceneError> {
+    for entity in entities {
         world.spawn_with_id(entity.id)?;
         for value in entity.components.values() {
             world.insert_dyn(entity.id, value.clone_dyn(), registry)?;
@@ -93,7 +103,7 @@ pub fn rehydrate_opaque(
                 .plugin_of(name)
                 .is_some_and(|p| !options.is_inactive(p))
         })
-        .filter(|(_, name, _)| crate::read::is_component(registry, name))
+        .filter(|(_, name, _)| registry.component(name).is_some())
         .map(|(id, name, json)| (id, name.to_owned(), json.clone()))
         .collect();
     due.into_iter()

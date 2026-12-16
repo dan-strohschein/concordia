@@ -213,7 +213,7 @@ fn gdscript_structure_lists_godot_api_calls_with_mapping_status() {
         "agent is declared NavigationAgent3D"
     );
     let ray = call("PhysicsDirectSpaceState3D.intersect_ray");
-    assert_eq!(ray.status, ApiStatus::Partial);
+    assert_eq!(ray.status, ApiStatus::Mapped, "21.27 maps it to traces");
     assert_eq!(
         ray.resolution,
         Resolution::ByName,
@@ -488,7 +488,8 @@ fn suite_statements_after_a_label_stay_in_its_group() {
         "extends Node\nfunc run() -> void:\n\tvar x := 1\n\ttest('first')\n\tcheck(x == 1, \"a\")\n\ttest(\"second\")\n\tcheck(true, \"b\")\n",
     )
     .unwrap();
-    assert_eq!(groups.setup, ["var x := 1"]);
+    assert_eq!(groups.groups[0].setup, ["var x := 1"]);
+    assert_eq!(groups.groups[1].setup, ["var x := 1"]);
     let labels: Vec<(&str, usize)> = groups
         .groups
         .iter()

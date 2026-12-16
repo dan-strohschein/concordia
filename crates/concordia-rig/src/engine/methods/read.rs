@@ -5,8 +5,10 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::{check_text, invalid, rig_state};
+use crate::engine::control_keys;
 use crate::engine::module::RIG_EXTENSION;
 use crate::format::Rig;
+use crate::program::binding::zero;
 use crate::validate::RigDiagnostic;
 
 /// Read a `.rig.ron` rig as its model, with its problems, for the editor's Inspector (which edits
@@ -29,6 +31,17 @@ pub struct RigReadResult {
     pub rig: Option<Rig>,
     /// Its problems, as `rig.validate` reports them.
     pub diagnostics: Vec<RigDiagnostic>,
+    /// The clip channels its animatable controls key, in control order (Add Curve's list).
+    pub channels: Vec<RigChannel>,
+}
+
+/// One clip channel an animatable control keys.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct RigChannel {
+    /// `<control>.<field>[.<axis>]`, as clips key it.
+    pub channel: String,
+    /// Its value before anything keys it (from the control's initial value).
+    pub value: f32,
 }
 
 impl Method for RigRead {
@@ -45,8 +58,25 @@ impl Method for RigRead {
         let state = rig_state(engine)?;
         let checked = check_text(engine, state.units(), &text);
         Ok(RigReadResult {
+            channels: checked.rig.as_ref().map_or_else(Vec::new, channels),
             rig: checked.rig,
             diagnostics: checked.diagnostics,
         })
     }
+}
+
+/// The channels of `rig`'s animatable controls.
+fn channels(rig: &Rig) -> Vec<RigChannel> {
+    rig.controls
+        .iter()
+        .filter(|(_, c)| c.animatable)
+        .flat_map(|(name, c)| {
+            let value = c
+                .initial
+                .filter(|v| v.kind() == c.value)
+                .unwrap_or(zero(c.value));
+            control_keys(name, value)
+        })
+        .map(|(channel, value)| RigChannel { channel, value })
+        .collect()
 }

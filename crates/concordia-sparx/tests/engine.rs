@@ -19,6 +19,7 @@ use concordia_sparx::format::{
 use concordia_sparx::reference::random::RandomKey;
 use concordia_terra::{
     Phase, Schedule, ScheduleError, SimClock, SimLoop, TimeScale, World, processor,
+    set_inactive_in_hierarchy,
 };
 
 const SESSION: u64 = 0x5eed;
@@ -37,6 +38,8 @@ fn effect(asset: &str) -> VfxEffect {
         params: BTreeMap::new(),
         seed: None,
         cull: EffectCull::Simulate,
+        finish: Default::default(),
+        prewarm: true,
     }
 }
 
@@ -252,6 +255,45 @@ fn hit_stop_freezes_particle_time() {
     assert!((f64::from(frame.steps[0].dt) - DT * 0.5).abs() < 1e-7);
 }
 
+/// M21 21.6 (ADR-0442): an inactive effect keeps its runtime unadvanced and drops the bursts
+/// sent to it; active again, it carries on where it stopped.
+#[test]
+fn an_inactive_effect_holds_its_time_and_resumes() {
+    let effects = vec![effect("builtin:vfx/a"), effect("builtin:vfx/b")];
+    let mut p = Play::new(effects, settings(16), 1);
+    p.step(2);
+    let held = p.runtime(0);
+    set_inactive_in_hierarchy(&mut p.world, [p.ids[0]]);
+    p.world.signal(
+        p.ids[0],
+        VfxBurst {
+            emitter: "sparks".into(),
+            count: 3,
+        },
+    );
+    p.step(3);
+    assert_eq!(p.runtime(0), held, "kept, not advanced");
+    assert!(
+        (p.runtime(1).local_time - 5.0 * DT).abs() < 1e-7,
+        "the active one runs (f32 steps): {}",
+        p.runtime(1).local_time
+    );
+    set_inactive_in_hierarchy(&mut p.world, []);
+    p.step(1);
+    let resumed = p.runtime(0);
+    assert_eq!(resumed.generation, held.generation, "not a restart");
+    assert!(
+        (resumed.local_time - held.local_time - DT).abs() < 1e-7,
+        "one more step: {} after {}",
+        resumed.local_time,
+        held.local_time
+    );
+    assert!(
+        resumed.bursts.is_empty(),
+        "bursts sent while inactive are dropped"
+    );
+}
+
 #[test]
 fn particle_updates_catch_up_at_most_max_ticks_per_frame() {
     let mut p = Play::new(vec![effect("builtin:vfx/a")], settings(3), 1);
@@ -296,7 +338,9 @@ fn emitter(spawn: Vec<SpawnRule>, spawn_stack: Vec<ModuleUse>, kill: bool) -> Em
         update_stack: if kill { vec![kill_by_age()] } else { vec![] },
         renderers: vec![],
         duration: None,
+        delay: None,
         cull: None,
+        time_scale: None,
     }
 }
 
@@ -312,6 +356,7 @@ fn file(emitters: Vec<(&str, Emitter)>) -> EffectFile {
             .into_iter()
             .map(|(n, e)| (n.to_owned(), e))
             .collect(),
+        warmup: None,
     }
 }
 
@@ -319,7 +364,12 @@ fn file(emitters: Vec<(&str, Emitter)>) -> EffectFile {
 fn effect_duration_matches_its_emitters() {
     let none = BTreeMap::new();
     let burst = emitter(
-        vec![SpawnRule::Burst { at: 0.5, count: 10 }],
+        vec![SpawnRule::Burst {
+            at: 0.5,
+            count: 10,
+            every: None,
+            most: None,
+        }],
         vec![lifetime(
             lit(1.0),
             ParamValue::Random {
@@ -352,7 +402,12 @@ fn effect_duration_matches_its_emitters() {
     );
 
     let mut late = burst.clone();
-    late.spawn.push(SpawnRule::Burst { at: 9.0, count: 1 });
+    late.spawn.push(SpawnRule::Burst {
+        at: 9.0,
+        count: 1,
+        every: None,
+        most: None,
+    });
     late.duration = Some(1.0);
     assert_eq!(
         effect_duration(&file(vec![("late", late)]), &none),
@@ -361,7 +416,12 @@ fn effect_duration_matches_its_emitters() {
     );
 
     let by_param = emitter(
-        vec![SpawnRule::Burst { at: 0.0, count: 1 }],
+        vec![SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: None,
+            most: None,
+        }],
         vec![lifetime(
             lit(0.5),
             ParamValue::Param {
@@ -390,7 +450,12 @@ fn effect_duration_matches_its_emitters() {
         Ok(EffectDuration::Endless { .. })
     ));
     let undying = emitter(
-        vec![SpawnRule::Burst { at: 0.0, count: 1 }],
+        vec![SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: None,
+            most: None,
+        }],
         vec![lifetime(lit(1.0), lit(2.0))],
         false,
     );
@@ -580,6 +645,7 @@ fn heat_effect() -> EffectFile {
             ("tint".to_owned(), Value::Float3([1.0, 1.0, 1.0])),
         ]),
         emitters: BTreeMap::new(),
+        warmup: None,
     }
 }
 

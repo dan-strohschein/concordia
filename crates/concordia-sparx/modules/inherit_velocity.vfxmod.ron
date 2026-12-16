@@ -23,4 +23,5 @@ ModuleDescriptor(
     writes: {
         "velocity": Float3,
     },
+    zeroed: [],
 )

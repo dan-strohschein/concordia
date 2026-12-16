@@ -19,8 +19,12 @@ concordia-assets.workspace = true
 concordia-audio.workspace = true
 concordia-core.workspace = true
 concordia-input.workspace = true
+concordia-material.workspace = true
+concordia-material-graph.workspace = true
 concordia-reflect.workspace = true
+concordia-render-types.workspace = true
 concordia-scene.workspace = true
+concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 parley.workspace = true
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }

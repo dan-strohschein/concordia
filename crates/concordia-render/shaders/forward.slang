@@ -10,6 +10,8 @@ import light;
 import gi;
 import sh;
 import fog_volume;
+import decal;
+import height_fog;
 #ifdef SHAPE_SHADER
 import shader_lib;
 import shader_graph;
@@ -19,6 +21,11 @@ static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
 static const uint FLAG_MASK = 2;
 static const uint FLAG_BLEND = 4;
+static const uint FLAG_PREMUL = 8;
+static const uint FLAG_ADDITIVE = 16;
+static const uint FLAG_MODULATE = 32;
+static const uint FLAG_NO_FOG = 64;      // M21 21.48: `Material::fog` off
+static const uint FLAG_NO_SHADOWS = 128; // M21 21.48: `Material::receive_shadows` off
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
@@ -81,6 +88,24 @@ struct Frame {
     // pool's chunk list + 1 (0: none); layer_depth / layer_optical = each cascade's nearest
     // translucent depth and optical depth textures (CSM).
     uint4 layer; uint4 layer_depth; uint4 layer_optical;
+    // clock.x = the simulated time last frame (a World Position Offset's motion, M21 21.13;
+    // temporal.w without one), yzw = 0.
+    float4 clock;
+    // What materials read of the camera (shader graphs' `cx.i`): its projection, the projection's
+    // inverse and the view's inverse (columns).
+    float4 proj[4]; float4 inv_proj[4]; float4 inv_view[4];
+    // Scene reads (M21 21.15): scene.x = the lit opaque colour copied before the translucent
+    // draws + 1, scene.y = the camera prepass's opaque depth + 1 (0: not made this frame), zw = 0.
+    uint4 scene;
+    // Decals (M21 21.18): decals.x = their rows + 1 (0: none), y / z = their cluster counts and
+    // indices (the light grid's), w = how many.
+    uint4 decals;
+    // M21 21.44: ambient.rgb = reflections' multiplier (the ambient light's intensity × tint,
+    // exposed); background = a solid background drawn instead of the sky (rgb exposed, w 1 when
+    // set); shadow_soft = (filter softness, cascade transition fraction, tan of the sun's angular
+    // radius, 0); height_fog = `height_fog.slang`'s rows (d.y 0: none).
+    float4 ambient; float4 background; float4 shadow_soft;
+    float4 height_fog[5];
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -88,7 +113,8 @@ struct Light { float4 position_range; float4 direction; float4 radiance; float4 
 // lod = simulation LOD level + 1 (0: none), plus 16 when drawn as its representation's cheaper
 // mesh; the mesh row is 0 off the meshlet path.
 // prev_model = last frame's world matrix (motion vectors; model without one); motion = (first
-// previous palette matrix, 0, 0, 0).
+// previous palette matrix, meshlet visibility base, dynamic bit | (per-instance block row + 1) << 1,
+// object random bits).
 struct Instance { float4 model[4]; float4 normal[4]; uint4 skin; float4 prev_model[4]; uint4 motion; };
 // Materials are `uint4` rows (floats as bits; `material_rows.rs`): a header (closures, ops, flags,
 // mask cutoff), one row per op (kind, slab index or mix texture, parameter), then CLOSURE_ROWS
@@ -100,12 +126,15 @@ struct Instance { float4 model[4]; float4 normal[4]; uint4 skin; float4 prev_mod
 
 struct ShadowPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; };
 // A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials
-// buffer and its first row) and UV streams.
-struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; };
+// buffer and its first row), UV streams and normal stream (a World Position Offset's, M21 21.13),
+// and the colour stream (NO_STREAM: none).
+struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
 // `material` is the material's first row in the `materials` buffer; `uv1s` the second UV set
-// (the first again for a mesh without one).
-struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; };
+// (the first again for a mesh without one); `colors` the vertex colours and `custom0`–`3` the custom
+// vertex data (NO_STREAM: none; M21 21.50, 21.56); `prepass` 1 for a translucent material's depth
+// pre-pass draw (its opaque-enough pixels write depth only; M21 21.50).
+struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; uint colors; uint custom0; uint custom1; uint custom2; uint custom3; uint prepass; };
 
 struct VsOut {
     float4 position : SV_Position;
@@ -116,6 +145,13 @@ struct VsOut {
     float4 uv : UV;
     // 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
     nointerpolation uint has_uv1 : HAS_UV1;
+    // The mesh's vertex colour (white without one; M21 21.13).
+    float4 color : COLOR;
+    // The mesh's custom vertex data, streams 0–3 (zero without any; M21 21.50, 21.56).
+    float4 custom0 : CUSTOM0;
+    float4 custom1 : CUSTOM1;
+    float4 custom2 : CUSTOM2;
+    float4 custom3 : CUSTOM3;
     // The object-space position (triplanar projection in object space).
     float3 object : OBJECT;
     float3 bary : BARY;
@@ -180,6 +216,13 @@ uint mix_id(uint x) {
     return x;
 }
 
+// What a shader graph reads of an instance (M21 21.10): its per-instance block's row + 1 above
+// the dynamic bit (`motion.z`) and its random's bits (`motion.w`).
+uint2 instance_data(Instance* inst) { return inst.motion.zw; }
+
+// Instance `index` of the `instances` buffer (caster fragments carry the index, not the data).
+Instance* caster_instance(uint instances, uint index) { return ((Instance*)g_buffers.ptr[instances]) + index; }
+
 float4 xform(float4 m[4], float4 v) { return m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3] * v.w; }
 
 // Where the camera rasterizes clip position `clip`: moved by the frame's sub-pixel jitter. Motion
@@ -188,6 +231,9 @@ float4 jittered(Frame* frame, float4 clip) { return clip + float4(frame.temporal
 
 // The material texture mip bias of the pixel being shaded (`shade_pixel` sets it; 0 elsewhere).
 static float g_mip_bias = 0.0;
+// The surface being shaded skips the fog, or every shadow (M21 21.48: its material's flags).
+static bool g_no_fog = false;
+static bool g_no_shadows = false;
 
 // A texture index inside the bindless table. A branch that skips a read (NO_TEXTURE) may still run
 // it for some lanes (lavapipe's non-uniform sampling loop does), and an index past the table faults
@@ -199,20 +245,94 @@ float3 read3(uint buffer, uint i) {
     return float3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
 }
 
+// A stream the mesh lacks (`gpu::NO_BUFFER`).
+static const uint NO_STREAM = 0xffffffff;
+
+// Vertex `v`'s colour from stream `colors` (linear RGBA; white for a mesh without one, M21 21.13).
+float4 read_color(uint colors, uint v) {
+    return colors == NO_STREAM ? float4(1.0) : ((float4*)g_buffers.ptr[colors])[v];
+}
+
+// Vertex `v`'s custom data from `stream` (Godot's `CUSTOM0`–`3`; zero without one, M21 21.50 and
+// 21.56).
+float4 read_custom(uint stream, uint v) {
+    return stream == NO_STREAM ? float4(0.0) : ((float4*)g_buffers.ptr[stream])[v];
+}
+
+// Vertex `v`'s colour as `inst` draws it: times the instance colour (an instanced mesh's, white
+// for other draws; kept in the normal matrix's unused last column, M21 21.11).
+float4 instance_color(Instance* inst, uint colors, uint v) {
+    return read_color(colors, v) * inst.normal[3];
+}
+
+#ifdef SHAPE_WPO
+// The material's World Position Offset (M21 21.13) at this vertex this frame and last frame
+// (`vs` sets them before `surface_vertex`, which adds them).
+static float3 g_wpo = float3(0.0);
+static float3 g_prev_wpo = float3(0.0);
+
+// The World Position Offset of the material at row `material` of buffer `materials` at vertex
+// `at` (after skinning and instancing) of instance `inst`
+// (`instance_data`), at `time`: the graph's `shader_wpo`, clamped to the material's bound. Every
+// pass placing its vertices runs it.
+float3 wpo_offset(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst, float time) {
+    ShaderCx<MaterialData> cx = shader_cx(frame, materials, material, at, inst);
+    cx.i.time = time;
+    return shader_wpo(cx);
+}
+
+// A vertex as the offset sees it: both UV sets, positions, normals and its colour.
+UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color) {
+    UvPoint at;
+    at.uv0 = uv.xy;
+    at.uv1 = uv.zw;
+    at.world = xform(inst.model, float4(p, 1.0)).xyz;
+    at.world_normal = xform(inst.normal, float4(n, 0.0)).xyz;
+    at.object = p;
+    at.object_normal = n;
+    at.color = color;
+    at.custom0 = float4(0.0);
+    at.custom1 = float4(0.0);
+    at.custom2 = float4(0.0);
+    at.custom3 = float4(0.0);
+    return at;
+}
+
+// Vertex `v`'s offset this frame, read from the streams (caster passes): normals, both UV sets
+// and colours.
+float3 streamed_wpo(Frame* frame, Instance* inst, uint materials, uint material, uint4 streams, uint v, float3 p) {
+    float3 n = read3(streams.x, v);
+    float4 uv = float4(((float2*)g_buffers.ptr[streams.y])[v], ((float2*)g_buffers.ptr[streams.z])[v]);
+    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, instance_color(inst, streams.w, v)), inst, frame.temporal.w);
+}
+#endif
+
 // An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by
 // `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uvs` and
-// `uv1s` (the same buffer when the mesh has no second set).
-VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint2 uv_streams, uint corner, uint2 ids) {
+// `uv1s` (the same buffer when the mesh has no second set); `color` is its vertex colour.
+VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint2 uv_streams, float4 color, uint corner, uint2 ids) {
     float4 world = xform(inst.model, float4(p, 1.0));
+#ifdef SHAPE_WPO
+    world.xyz += g_wpo;
+#endif
     VsOut o;
     o.clip = xform(frame.view_proj, world);
     o.position = jittered(frame, o.clip);
+#ifdef SHAPE_WPO
+    o.prev_clip = xform(frame.prev_view_proj, xform(inst.prev_model, float4(prev_p, 1.0)) + float4(g_prev_wpo, 0.0));
+#else
     o.prev_clip = xform(frame.prev_view_proj, xform(inst.prev_model, float4(prev_p, 1.0)));
+#endif
     o.world = world.xyz;
     o.normal = xform(inst.normal, float4(n, 0.0)).xyz;
     o.tangent = float4(xform(inst.model, float4(t.xyz, 0.0)).xyz, t.w);
     o.uv = uv;
     o.has_uv1 = uv_streams.x != uv_streams.y ? 1 : 0;
+    o.color = color;
+    o.custom0 = float4(0.0);
+    o.custom1 = float4(0.0);
+    o.custom2 = float4(0.0);
+    o.custom3 = float4(0.0);
     o.object = p;
     o.instance = instance;
     o.bary = float3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
@@ -240,8 +360,34 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
         t.xyz = s.tangent;
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    float4 color = instance_color(inst, push.colors, v);
+    float4 custom0 = read_custom(push.custom0, v);
+    float4 custom1 = read_custom(push.custom1, v);
+    float4 custom2 = read_custom(push.custom2, v);
+    float4 custom3 = read_custom(push.custom3, v);
+#ifdef SHAPE_WPO
+    // Offset after skinning and instancing, last frame's at last frame's time (motion vectors).
+    UvPoint now = vertex_point(inst, p, n, uv, color);
+    now.custom0 = custom0;
+    now.custom1 = custom1;
+    now.custom2 = custom2;
+    now.custom3 = custom3;
+    g_wpo = wpo_offset(frame, push.materials, push.material, now, inst, frame.temporal.w);
+    UvPoint before = vertex_point(inst, prev_p, n, uv, color);
+    before.custom0 = custom0;
+    before.custom1 = custom1;
+    before.custom2 = custom2;
+    before.custom3 = custom3;
+    before.world = xform(inst.prev_model, float4(prev_p, 1.0)).xyz;
+    g_prev_wpo = wpo_offset(frame, push.materials, push.material, before, inst, frame.clock.x);
+#endif
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
-    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), vid % 3, ids); // pulled per triangle corner
+    VsOut o = surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), color, vid % 3, ids); // pulled per triangle corner
+    o.custom0 = custom0;
+    o.custom1 = custom1;
+    o.custom2 = custom2;
+    o.custom3 = custom3;
+    return o;
 }
 
 // The `lod` view mode's color (linear; the output is sRGB): hue from the simulation LOD (white
@@ -278,17 +424,22 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
 
 // Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with what their materials read:
 // both UV sets, and world and object positions (normals come from their derivatives: faceted).
-// With a shader graph (ADR-0386) the object's random too.
+// With a shader graph (ADR-0386) the instance's index too (its data and matrices, `caster_instance`).
 struct ShadowMaterialOut {
-    float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT;
+    float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT; float4 color : COLOR;
 #ifdef SHAPE_SHADER
-    nointerpolation float random : RANDOM;
+    nointerpolation uint inst : INST;
 #endif
 };
 
-// A caster fragment's texture point: interpolated UVs, faceted normals.
-UvPoint caster_point(float4 uv, float3 world, float3 object) {
+// A caster fragment's texture point: interpolated UVs and vertex colour, faceted normals.
+UvPoint caster_point(float4 uv, float3 world, float3 object, float4 color) {
     UvPoint p;
+    p.color = color;
+    p.custom0 = float4(0.0);
+    p.custom1 = float4(0.0);
+    p.custom2 = float4(0.0);
+    p.custom3 = float4(0.0);
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
     p.world = world;
@@ -309,12 +460,16 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
     }
     ShadowMaterialOut o;
     float4 world = xform(inst.model, float4(p, 1.0));
+#ifdef SHAPE_WPO
+    world.xyz += streamed_wpo(frame, inst, push.materials, push.material, uint4(push.normals, push.uvs, push.uv1s, push.colors), v, p);
+#endif
     o.position = cascade_xform(frame, push.cascade, world);
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    o.color = instance_color(inst, push.colors, v);
     o.world = world.xyz;
     o.object = p;
 #ifdef SHAPE_SHADER
-    o.random = asfloat(inst.motion.w);
+    o.inst = push.instance + iid;
 #endif
     return o;
 }
@@ -327,11 +482,11 @@ bool cut_out(uint4* rows, UvPoint at) {
 #ifdef SHAPE_SHADER
 // `cut_out` with the material's graph run at the caster's point (ADR-0386), into a local: no
 // static is written before the discard.
-bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, float random) {
+bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, Instance* inst) {
     uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     if ((rows[0].z & FLAG_MASK) == 0) { return false; }
     float4 d[SHADER_DRIVE_SLOTS];
-    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, random, d);
+    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, inst, d);
     return program_alpha_with(rows, at, d) < asfloat(rows[0].w);
 }
 #endif
@@ -340,9 +495,9 @@ bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, float
 [shader("fragment")]
 void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object), i.random)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst))) { discard; }
 #else
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object))) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color))) { discard; }
 #endif
 }
 
@@ -386,11 +541,11 @@ float3 optical_stops(float3 t) {
 [shader("fragment")]
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
 #ifdef SHAPE_SHADER
-    UvPoint at = caster_point(i.uv, i.world, i.object);
-    run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, i.random, g_drives);
+    UvPoint at = caster_point(i.uv, i.world, i.object, i.color);
+    run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, caster_instance(push.instances, i.inst), g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object));
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color));
 #endif
     return float4(optical_stops(t), 0.0);
 }
@@ -436,14 +591,18 @@ float3 vsm_tint(Frame* frame, float3 world, float3 n, uint mode) {
 // instance`; `units` the binned units), each placed in its page; `vsm_page_fs` keeps the nearest
 // depth there. The meshlet casters' vertex stage is `meshlet_vsm_page_vs`.
 // Cut-out and blended casters (M10 10.3) add their material (the materials buffer, its first row)
-// and UV streams.
-struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; };
+// and UV streams, the normal stream a World Position Offset reads and the colour stream (M21 21.13).
+struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
-// The instance a page caster's draw `iid` places, and its object-space vertex `vid`.
-Instance* page_instance(VsmPagePush push, uint iid) {
+// The index in `push.instances` of the instance a page caster's draw `iid` places.
+uint page_instance_index(VsmPagePush push, uint iid) {
     uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
-    uint instance = ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
-    return ((Instance*)g_buffers.ptr[push.instances]) + instance;
+    return ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
+}
+
+// The instance a page caster's draw `iid` places.
+Instance* page_instance(VsmPagePush push, uint iid) {
+    return caster_instance(push.instances, page_instance_index(push, iid));
 }
 
 float3 page_object(Frame* frame, Instance* inst, VsmPagePush push, uint v) {
@@ -479,8 +638,9 @@ struct PageMaterialVertex {
     float4 uv : UV;
     float3 world : WORLD;
     float3 object : OBJECT;
+    float4 color : COLOR;
 #ifdef SHAPE_SHADER
-    nointerpolation float random : RANDOM;
+    nointerpolation uint inst : INST;
 #endif
 };
 
@@ -493,10 +653,17 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     Instance* inst = page_instance(push, iid);
-    o.object = page_object((Frame*)g_buffers.ptr[push.frame], inst, push, v);
+    o.color = instance_color(inst, push.colors, v);
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    o.object = page_object(frame, inst, push, v);
     o.world = xform(inst.model, float4(o.object, 1.0)).xyz;
+#ifdef SHAPE_WPO
+    o.world += streamed_wpo(frame, inst, push.materials, push.material, uint4(push.normals, push.uvs, push.uv1s, push.colors), v, o.object);
+    uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
+    o.position = vsm_page_position(frame.vsm.y, frame.vsm.x - 1, pair.y, pair.z, o.world);
+#endif
 #ifdef SHAPE_SHADER
-    o.random = asfloat(inst.motion.w);
+    o.inst = page_instance_index(push, iid);
 #endif
     return o;
 }
@@ -505,9 +672,9 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object), v.random)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), caster_instance(push.instances, v.inst))) { discard; }
 #else
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object))) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color))) { discard; }
 #endif
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
@@ -519,11 +686,11 @@ void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     if (frame.layer.y == 0) { return; }
 #ifdef SHAPE_SHADER
-    UvPoint at = caster_point(v.uv, v.world, v.object);
-    run_shader_at(frame, push.materials, push.material, at, v.random, g_drives);
+    UvPoint at = caster_point(v.uv, v.world, v.object, v.color);
+    run_shader_at(frame, push.materials, push.material, at, caster_instance(push.instances, v.inst), g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object));
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color));
 #endif
     vsm_layer_write(frame.layer.y - 1, v.page.x, v.position, t);
 }
@@ -957,13 +1124,18 @@ uint cascade_of(Frame* frame, float3 world) {
 }
 
 // Where a receiver at `world` reads the cascades: its cascade, texel position and biased depth
-// (false outside the cascades).
-struct CsmTap { uint c; float depth; float res; float2 base; float2 f; int k; };
+// (false outside the cascades); `slope` is tan θ to the light (M21 21.44's wider filters).
+struct CsmTap { uint c; float depth; float res; float2 base; float2 f; int k; float slope; };
 
 bool csm_tap(Frame* frame, float3 world, float3 n, float3 to_light, out CsmTap t) {
+    return csm_tap_in(frame, cascade_of(frame, world), world, n, to_light, t);
+}
+
+// `csm_tap` in cascade `c` (false when `world` lies outside it).
+bool csm_tap_in(Frame* frame, uint c, float3 world, float3 n, float3 to_light, out CsmTap t) {
     uint count = uint(frame.shadow.w);
-    t.c = cascade_of(frame, world);
-    t.depth = 0.0; t.res = 0.0; t.base = float2(0.0); t.f = float2(0.0); t.k = 0;
+    t.c = c;
+    t.depth = 0.0; t.res = 0.0; t.base = float2(0.0); t.f = float2(0.0); t.k = 0; t.slope = 0.0;
     if (t.c >= count) { return false; }
     float3 p = world + n * frame.shadow.y * frame.texel[t.c];
     float4 clip = cascade_xform(frame, t.c, float4(p, 1.0));
@@ -978,14 +1150,74 @@ bool csm_tap(Frame* frame, float3 world, float3 n, float3 to_light, out CsmTap t
     t.base = floor(st);
     t.f = st - t.base;
     t.k = int(frame.shadow.z);
+    t.slope = tan_theta;
     return true;
 }
 
-float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+// The cascade covering `world`, and in its far `transition` fraction the next cascade's weight
+// (`CascadeSettings::blend_start`; M21 21.44).
+uint cascade_blend(Frame* frame, float3 world, out float next) {
+    uint c = cascade_of(frame, world);
+    next = 0.0;
+    if (c + 1 >= uint(frame.shadow.w) || frame.shadow_soft.y <= 0.0) { return c; }
+    float view_z = -xform(frame.view, float4(world, 1.0)).z;
+    float near = c == 0 ? frame.cluster_depth.x : frame.splits[c - 1];
+    float far = frame.splits[c];
+    float start = far - (far - near) * frame.shadow_soft.y;
+    next = saturate((view_z - start) / max(far - start, 1e-4));
+    return c;
+}
+
+// The widest CSM penumbra, in texels.
+static const float CSM_SOFT_MAX_TEXELS = 32.0;
+static const uint CSM_SOFT_TAPS = 16;
+
+// A stable rotation for the soft filter's taps at `world` (no screen noise, so stills repeat).
+float csm_turn(float3 world) { return frac(dot(floor(world * 256.0), float3(0.0671, 0.00583, 0.1131))); }
+
+// The sun's soft shadow in the cascades (M21 21.44; `vsm_sun_soft`'s PCSS for CSM): with the
+// sun's angular radius a blocker search sets the penumbra from the gap to the blockers; the
+// filter is the PCF kernel's radius at least, scaled by `softness` (Godot's `shadow_blur`).
+float csm_soft(Frame* frame, CsmTap at, Texture2D<float4> map, float3 world) {
+    float soft = frame.shadow_soft.x;
+    float tan_r = frame.shadow_soft.z;
+    float texel = frame.texel[at.c];
+    float2 st = at.base + at.f;
+    float turn = csm_turn(world);
+    int hi = int(at.res) - 1;
+    float width = float(at.k) + 0.5;
+    if (tan_r > 0.0) {
+        float search = clamp(tan_r * 8.0 / texel, 1.0, CSM_SOFT_MAX_TEXELS);
+        float blockers = 0.0;
+        uint found = 0;
+        for (uint i = 0; i < CSM_SOFT_TAPS; i++) {
+            int2 q = clamp(int2(floor(st + vsm_vogel(i, CSM_SOFT_TAPS, turn) * search)), int2(0), int2(hi));
+            float d = map.Load(int3(q, 0)).r;
+            if (d > at.depth) { blockers += d; found++; }
+        }
+        if (found == 0) { return 1.0; }
+        float gap = (blockers / float(found) - at.depth) * frame.depth_range[at.c];
+        width = max(width, gap * tan_r / texel);
+    }
+    width = min(width * soft, CSM_SOFT_MAX_TEXELS);
+    // A wider footprint needs the slope bias across it.
+    float depth = at.depth + texel * max(width - float(at.k) - 1.0, 0.0) * at.slope / frame.depth_range[at.c];
+    float lit = 0.0;
+    for (uint i = 0; i < CSM_SOFT_TAPS; i++) {
+        int2 q = clamp(int2(floor(st + 0.5 + vsm_vogel(i, CSM_SOFT_TAPS, turn + 0.5) * width)), int2(0), int2(hi));
+        lit += map.Load(int3(q, 0)).r <= depth ? 1.0 : 0.0;
+    }
+    return lit / float(CSM_SOFT_TAPS);
+}
+
+// Fraction of sunlight reaching `world` in cascade `c` (1 outside it): PCF, or `csm_soft` when
+// the sun has a size or the filter a softness other than 1.
+float csm_shadow_in(Frame* frame, uint c, float3 world, float3 n, float3 to_light) {
     CsmTap at;
-    if (!csm_tap(frame, world, n, to_light, at)) { return 1.0; }
+    if (!csm_tap_in(frame, c, world, n, to_light, at)) { return 1.0; }
     int k = at.k;
     Texture2D<float4> map = g_textures.tex[NonUniformResourceIndex(in_table(frame.shadow_tex[at.c]))];
+    if (frame.shadow_soft.z > 0.0 || frame.shadow_soft.x != 1.0) { return csm_soft(frame, at, map, world); }
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
         float wy = dy == -k ? 1.0 - at.f.y : (dy == k + 1 ? at.f.y : 1.0);
@@ -998,6 +1230,16 @@ float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
     }
     float side = float(2 * k + 1);
     return lit / (side * side);
+}
+
+// Fraction of sunlight reaching `world` through the cascades, blended into the next cascade over
+// the transition band (M21 21.44).
+float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+    float next;
+    uint c = cascade_blend(frame, world, next);
+    float lit = csm_shadow_in(frame, c, world, n, to_light);
+    if (next > 0.0) { lit = lerp(lit, csm_shadow_in(frame, c + 1, world, n, to_light), next); }
+    return lit;
 }
 
 // The light the cascades' transmittance layer lets through to `world` (M10 10.3), over
@@ -1045,6 +1287,7 @@ float3 env_sample(Frame* frame, uint level, float3 dir) {
     return color;
 }
 
+// The diffuse ambient irradiance at `n`, exposed (the ambient light's SH9, M21 21.44).
 float3 sh_irradiance(Frame* frame, float3 n) { return sh9_irradiance(frame.sh, n); }
 
 struct SkyPush { uint frame; };
@@ -1059,20 +1302,48 @@ SkyOut sky_vs(uint vid : SV_VertexID) {
     return o;
 }
 
-// The view ray through each pixel, from unprojecting it at two depths (perspective or ortho).
+// The view ray through NDC `ndc`, from unprojecting it at two depths (perspective or ortho).
+float3 sky_direction(Frame* frame, float2 ndc) {
+    float4 near = xform(frame.inv_view_proj, float4(ndc, 1.0, 1.0));
+    float4 far = xform(frame.inv_view_proj, float4(ndc, 0.5, 1.0));
+    return normalize(far.xyz / far.w - near.xyz / near.w);
+}
+
+// Toward the sun (zero without one).
+float3 toward_sun(Frame* frame) {
+    float3 d = frame.light_dir.xyz;
+    return dot(d, d) > 0.0 ? -normalize(d) : float3(0.0);
+}
+
+// Height fog's rows.
+HeightFogRows height_fog_of(Frame* frame) {
+    HeightFogRows f = { frame.height_fog[0], frame.height_fog[1], frame.height_fog[2], frame.height_fog[3], frame.height_fog[4] };
+    return f;
+}
+
+// The sky (or background) `sky` toward `dir` at pixel `px` seen through the fog: the froxel
+// volume's whole depth (the sky lies past its reach), then height fog at infinity scaled by its
+// sky affect (M21 21.44); the lit view only.
+float3 sky_fogged(Frame* frame, float2 px, float3 dir, float3 sky) {
+    if (frame.debug.x != 0) { return sky; }
+    if (frame.fog.x != 0) { sky = fog_apply_far(frame.fog.x - 1, px / frame.screen.xy, sky); }
+    float inf = 1.0 / 0.0;
+    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, inf, toward_sun(frame), sky, 1.0);
+}
+
+// The sky is infinitely far: only the camera's rotation moves it.
+float2 sky_motion(Frame* frame, float3 dir) {
+    return clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+}
+
 [shader("fragment")]
 ForwardOut sky_fs(SkyOut i, uniform SkyPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
-    float4 near = xform(frame.inv_view_proj, float4(i.ndc, 1.0, 1.0));
-    float4 far = xform(frame.inv_view_proj, float4(i.ndc, 0.5, 1.0));
-    float3 dir = normalize(far.xyz / far.w - near.xyz / near.w);
+    float3 dir = sky_direction(frame, i.ndc);
     ForwardOut o;
-    float3 sky = env_sample(frame, 0, dir) * frame.ibl.x;
-    // The sky lies past the fog volume's reach: all of it applies.
-    if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
-    o.color = float4(sky, 0.0); // alpha: not reactive
-    // The sky is infinitely far: only the camera's rotation moves it.
-    o.motion = clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+    float3 sky = frame.background.w != 0.0 ? frame.background.rgb : env_sample(frame, 0, dir) * frame.ibl.x;
+    o.color = float4(sky_fogged(frame, i.position.xy, dir, sky), 0.0); // alpha: not reactive
+    o.motion = sky_motion(frame, dir);
     return o;
 }
 
@@ -1095,6 +1366,18 @@ ForwardOut hzb_view_fs(SkyOut i, uniform SkyPush push) {
 float4 sample_or(uint tex, float2 uv, float4 fallback) {
     if (tex == NO_TEXTURE) { return fallback; }
     return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleBias(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, g_mip_bias);
+}
+
+// Texture `tex` at mip level `lod` (M21 21.52; no derivatives, so vertices may read it).
+float4 sample_level_or(uint tex, float2 uv, float lod, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, lod);
+}
+
+// Texture `tex` with explicit UV gradients `dx`, `dy` (M21 21.52).
+float4 sample_grad_or(uint tex, float2 uv, float2 dx, float2 dy, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy);
 }
 
 // The bindless textures, as `material.slang` reads a slot (`read_slot`).
@@ -1167,6 +1450,9 @@ static UvPoint g_at;
 // Where the fragment's instance is: the push's instances buffer and its index there.
 static uint g_instances = 0;
 static uint g_instance = 0;
+// The fragment's pixel position (M21 21.15; the viewport's first pixel's centre outside
+// `begin_surface`'s passes, e.g. the vertex stage and shadow casters).
+static float2 g_pixel = float2(0.5);
 
 // Fills `g_at` for fragment `i` drawn from the push's `instances` (the object-space normal is
 // Mᵀ n: normals move by the inverse transpose).
@@ -1181,6 +1467,12 @@ void begin_surface(VsOut i, uint instances) {
     g_at.world_normal = n;
     g_at.object = i.object;
     g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
+    g_at.color = i.color;
+    g_at.custom0 = i.custom0;
+    g_at.custom1 = i.custom1;
+    g_at.custom2 = i.custom2;
+    g_at.custom3 = i.custom3;
+    g_pixel = i.position.xy;
 }
 
 // An unpacked tangent-space normal-map texel with strength `scale` applied.
@@ -1258,8 +1550,12 @@ Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, f
 #ifdef SHAPE_SHADER
     n = drive_closure(c, rows, k, emissive.rgb, i, n);
 #endif
+    if (g_decaled) { apply_decals(frame, c, n, i); }
     n *= front ? 1.0 : -1.0;
     finish_closure(c, tables_of(frame), n, v, layered);
+#ifdef SHAPE_LIGHT
+    g_models[k] = light_model_of(r);
+#endif
     return c;
 }
 
@@ -1284,20 +1580,69 @@ struct MaterialData : IShaderData {
     uint offset;
     uint textures;
     uint slots;
+    // The instance's block: its first row in `buffer` + 1 (0: none; M21 21.10).
+    uint params;
+    // A particle's custom data, which its instance custom data is (`particle` non-zero; M21
+    // 21.47: Niagara's Dynamic Material Parameters).
+    uint particle;
+    float4 custom;
     uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
     float4 slot(uint n) { return asfloat(row(slots + n)); }
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
+    float4 sample_level(uint k, float2 uv, float lod) { return sample_level_or(row(textures + k / 4)[k % 4], uv, lod, float4(1.0)); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample_grad_or(row(textures + k / 4)[k % 4], uv, dx, dy, float4(1.0)); }
+    float4 instance(uint k) {
+        if (particle != 0) { return k == 0 ? custom : float4(0.0); }
+        return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]);
+    }
+    // The scene reads' textures + 1 (0: none; M21 21.15): the colour copy and the opaque depth.
+    uint color_copy;
+    uint opaque_depth;
+    float3 scene_color(float2 uv) {
+        if (color_copy == 0) { return float3(0.0); }
+        return g_textures.tex[in_table(color_copy - 1)].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], uv, 0).rgb;
+    }
+    float scene_depth(float2 uv) {
+        if (opaque_depth == 0) { return 0.0; }
+        return g_textures.tex[in_table(opaque_depth - 1)].SampleLevel(g_textures.samplers[SAMPLER_NEAREST_CLAMP], uv, 0).r;
+    }
 };
 
+// Whether this fragment may read the scene (M21 21.15): only the forward pass's translucent
+// draws, drawn after the copy, do; every other pass (shadows, prepasses, captures) reads none.
+static bool g_scene = false;
+
 // Runs the graph of the material whose rows start at row `material` of buffer `materials` at
-// point `at` of an object whose random is `random`: every pass runs it so (ADR-0386).
-void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, float random, out float4 d[SHADER_DRIVE_SLOTS]) {
+// point `at` of instance `inst`: every pass runs it so (ADR-0386).
+void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst, out float4 d[SHADER_DRIVE_SLOTS]) {
+    shader_run(shader_cx(frame, materials, material, at, inst), d);
+}
+
+// A float4x4 holding the columns `c` (a column per row: `mul(v, m)` is m · v).
+float4x4 columns4(float4 c[4]) { return float4x4(c[0], c[1], c[2], c[3]); }
+
+// The graph's context for the material at row `material` of buffer `materials` at point `at` of
+// instance `inst` (its block, random and matrices), seen by the frame's camera at its time.
+ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst) {
+    uint2 inst_data = instance_data(inst);
+    float3x3 normal = float3x3(inst.normal[0].xyz, inst.normal[1].xyz, inst.normal[2].xyz);
+    return shader_cx_of(frame, materials, material, at, inst_data.x >> 1, asfloat(inst_data.y), columns4(inst.model), normal);
+}
+
+// `shader_cx` for an instance whose parameter block (row + 1), random and matrices are given
+// (a particle's are none, 0 and identity; M21 21.47).
+ShaderCx<MaterialData> shader_cx_of(Frame* frame, uint materials, uint material, UvPoint at, uint params, float random, float4x4 model, float3x3 model_normal) {
     uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     ShaderCx<MaterialData> cx;
     cx.d.buffer = materials;
     cx.d.offset = material;
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
+    cx.d.params = params;
+    cx.d.particle = 0;
+    cx.d.custom = float4(0.0);
+    cx.d.color_copy = g_scene ? frame.scene.x : 0;
+    cx.d.opaque_depth = g_scene ? frame.scene.y : 0;
     cx.i.uv0 = at.uv0;
     cx.i.uv1 = at.uv1;
     cx.i.world = at.world;
@@ -1308,17 +1653,36 @@ void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, floa
     cx.i.view = normalize(frame.eye.xyz - at.world);
     cx.i.time = frame.temporal.w;
     cx.i.random = random;
-    shader_run(cx, d);
+    cx.i.color = at.color;
+    cx.i.custom0 = at.custom0;
+    cx.i.custom1 = at.custom1;
+    cx.i.custom2 = at.custom2;
+    cx.i.custom3 = at.custom3;
+    cx.i.model = model;
+    cx.i.model_normal = model_normal;
+    cx.i.view_matrix = columns4(frame.view);
+    cx.i.inv_view_matrix = columns4(frame.inv_view);
+    cx.i.projection = columns4(frame.proj);
+    cx.i.inv_projection = columns4(frame.inv_proj);
+    cx.i.viewport = frame.screen.xy;
+    cx.i.pixel = g_pixel;
+    return cx;
 }
 
 // Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names
 // the material's rows.
 void run_shader(Frame* frame, DrawPush push, out float4 d[SHADER_DRIVE_SLOTS]) {
     Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
-    run_shader_at(frame, push.materials, push.material, g_at, asfloat(inst.motion.w), d);
+    run_shader_at(frame, push.materials, push.material, g_at, inst, d);
 }
 
-void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, g_drives); }
+void begin_shader(Frame* frame, DrawPush push, uint4* rows) {
+    run_shader(frame, push, g_drives);
+#ifdef SHAPE_LIGHT_FN
+    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
+    g_light_cx = shader_cx(frame, push.materials, push.material, g_at, inst);
+#endif
+}
 
 // Closure `k`'s driven factors replace its own (after textures); returns its shading normal `n`,
 // or the driven tangent-space normal through the vertex frame.
@@ -1478,13 +1842,14 @@ float3 gathered_sky_irradiance(Frame* frame, float3 n) {
 float sky_visibility(Frame* frame, float3 n) {
     if (!((frame.gi.z != 0 && g_screen_gi) || g_volume_gi)) { return 1.0; }
     float3 w = float3(0.2126, 0.7152, 0.0722);
-    float open = dot(gathered_sky_irradiance(frame, n) * frame.ibl.x, w);
+    float open = dot(gathered_sky_irradiance(frame, n), w);
     return open > 0.0 ? saturate(dot(g_gi_irradiance, w) / open) : 1.0;
 }
 
-// The environment's prefiltered light along `r`, exposed and occluded as `sky_visibility` says.
+// The environment's prefiltered light along `r`, exposed (by the ambient light's intensity and
+// tint, M21 21.44) and occluded as `sky_visibility` says.
 float3 environment_light(Frame* frame, float3 n, float3 r, float roughness) {
-    return prefiltered(frame, r, roughness) * frame.ibl.x * sky_visibility(frame, n);
+    return prefiltered(frame, r, roughness) * frame.ambient.rgb * sky_visibility(frame, n);
 }
 
 // Closure `k`'s environment light: its traced lobe's; else the environment's (occluded as
@@ -1519,7 +1884,7 @@ float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
         float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, n, r, c.haze_roughness);
         specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
-    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
+    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n));
     float3 result = specular + diffuse;
     if (has(c, FEATURE_FUZZ) && frame.ibl.w >= 0.5) {
         float e = c.sheen_e;
@@ -1527,6 +1892,74 @@ float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
         result = sheen + (1.0 - max3(c.fuzz) * min(e, 1.0)) * result;
     }
     return result;
+}
+
+// ---- Custom lighting (M21 21.16, ADR-0441 6): with a custom-lit closure in the shape
+// (`SHAPE_LIGHT`), each light's colour and attenuation are applied per closure, so a light model
+// sees them (Godot's `light()`); without one the program is evaluated per unit light and scaled,
+// exactly as before.
+#ifdef SHAPE_LIGHT
+// The light being applied (`begin_light`), and the closures' light models (`load_closure`).
+static LightIn g_light;
+static bool g_light_directional = false;
+static LightModel g_models[SHAPE_CLOSURES];
+
+// Ramp textures, read at mip 0 and clamped to their edges.
+struct ClampedRamp : IRamp {
+    float3 ramp(uint tex, float u) {
+        if (tex == NO_TEXTURE) { return float3(1.0); }
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], float2(u, 0.5), 0).rgb;
+    }
+};
+
+#ifdef SHAPE_LIGHT_FN
+// The material's graph context at the fragment (`begin_shader`), for its light function.
+static ShaderCx<MaterialData> g_light_cx;
+
+// The light function's diffuse and specular for closure `c` under `li` (`ShaderLight`).
+void run_light_function(Closure c, inout LightIn li) {
+    ShaderLight s;
+    s.direction = li.l;
+    s.color = li.color;
+    s.attenuation = li.atten;
+    s.directional = g_light_directional ? 1.0 : 0.0;
+    s.normal = c.n;
+    s.albedo = c.base;
+    s.roughness = c.roughness;
+    s.metallic = c.metallic;
+    s.specular = c.specular;
+    shader_light(g_light_cx, s, li.fn_diffuse, li.fn_specular);
+}
+#endif
+
+// Closure `k` lit by the light `begin_light` set, from direction `l`: its light model's
+// response, or its BSDF × the light's colour and attenuation.
+float3 closure_light(Closure c, uint k, float3 v, float3 l) {
+    if (!has(c, FEATURE_LIGHT)) { return eval_slab(c, v, l) * c.occlusion * g_light.color * g_light.atten; }
+    LightIn li = g_light;
+    li.l = l;
+#ifdef SHAPE_LIGHT_FN
+    run_light_function(c, li);
+#endif
+    ClampedRamp ramps;
+    return custom_light(ramps, c, g_models[k], v, li) * c.occlusion;
+}
+#endif
+
+// Starts a light of `radiance` and attenuation `atten` (distance, cone and shadow): returns what
+// the program's result for it is multiplied by: radiance × attenuation, or 1 when the shape's
+// closures apply them (`SHAPE_LIGHT`).
+float3 begin_light(float3 radiance, float atten, bool directional) {
+#ifdef SHAPE_LIGHT
+    g_light.color = radiance;
+    g_light.atten = max(atten, 0.0);
+    g_light.fn_diffuse = float3(0.0);
+    g_light.fn_specular = float3(0.0);
+    g_light_directional = directional;
+    return float3(1.0);
+#else
+    return radiance * atten;
+#endif
 }
 
 // What each slab contributes: lit by one light, by the environment, its albedo, or a debug value.
@@ -1551,7 +1984,11 @@ Entry slab_entry(Frame* frame, Closure c, uint k, uint eval, float3 v, float3 l,
     e.tv = c.tv;
     e.tl = c.tv;
     if (eval == EVAL_LIGHT) {
+#ifdef SHAPE_LIGHT
+        e.color = closure_light(c, k, v, l);
+#else
         e.color = eval_slab(c, v, l) * c.occlusion;
+#endif
         if (layered) { e.tl = transmittance(tables_of(frame), c, dot(c.n, l)); }
     } else if (eval == EVAL_AMBIENT) {
         // The mirror direction has the view's cosine, so light leaves the layer as it arrived.
@@ -1607,6 +2044,45 @@ Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, UvPoint at, 
     return stack[0];
 }
 
+// ---- Decals (M21 21.18): the fragment's cluster's decals, lowest order first, laid over each
+// closure's factors before lighting (`decal.slang`). Set per pixel by `shade_pixel`: whether decals
+// apply (some exist, the mesh receives them, the material isn't blended), the materials buffer, and
+// the world position's screen derivatives (decal textures are read with explicit gradients: the
+// loop's control flow isn't uniform).
+static const uint NO_DECALS = 32;
+static bool g_decaled = false;
+static uint g_material_buffer = 0;
+static float3 g_dpdx = float3(0.0);
+static float3 g_dpdy = float3(0.0);
+
+// Decal textures, read with the gradients of the decal's UV.
+struct DecalTexels : ITexels {
+    float2 dx; float2 dy;
+    float4 texel(uint tex, float2 uv) { return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy); }
+};
+
+// Every decal of fragment `i`'s cluster over closure `c` and its normal `n`, in order.
+void apply_decals(Frame* frame, inout Closure c, inout float3 n, VsOut i) {
+    uint cl = cluster_of(frame, i.position, i.world);
+    uint* counts = (uint*)g_buffers.ptr[frame.decals.y];
+    uint* indices = (uint*)g_buffers.ptr[frame.decals.z];
+    float4* rows = (float4*)g_buffers.ptr[frame.decals.x - 1];
+    uint4* materials = (uint4*)g_buffers.ptr[g_material_buffer];
+    float3 ng = normalize(i.normal);
+    for (uint k = 0; k < counts[cl]; k++) {
+        float4* d = rows + indices[cl * frame.dims.w + k] * DECAL_ROWS;
+        float3 local;
+        if (!decal_local(d, i.world, local)) { continue; }
+        float fade = decal_fade(d, local, ng);
+        if (fade <= 0.0) { continue; }
+        DecalTexels t;
+        t.dx = float2(dot(d[0].xyz, g_dpdx), dot(d[2].xyz, g_dpdx));
+        t.dy = float2(dot(d[0].xyz, g_dpdy), dot(d[2].xyz, g_dpdy));
+        DecalLayer l = decal_layer(t, materials + asuint(d[5].z), d, local, i.world, ng);
+        decal_apply(c, n, l, fade, d[4].w);
+    }
+}
+
 // ---- Lights.
 // The cluster of a fragment: screen tile (rows from the top), then the depth slice.
 uint cluster_of(Frame* frame, float4 frag, float3 world) {
@@ -1655,12 +2131,13 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
-        uint shadow_slot = asuint(light.spot.z);
+        uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
+        float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten;
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale;
         }
     }
     return sum;
@@ -1732,7 +2209,11 @@ float program_alpha(uint4* rows, UvPoint at) {
 
 // One closure lit by one light, as a one-op program returns it (premultiplied when blending).
 float3 lit_single(Frame* frame, Closure c, float3 v, float3 l, bool blend) {
+#ifdef SHAPE_LIGHT
+    float3 color = closure_light(c, 0, v, l);
+#else
     float3 color = eval_slab(c, v, l) * c.occlusion;
+#endif
     return blend ? color * c.alpha : color;
 }
 
@@ -1750,12 +2231,13 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
-        uint shadow_slot = asuint(light.spot.z);
+        uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
+        float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
-            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+            sum += lit_single(frame, c, v, l, blend) * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
-            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten;
+            sum += lit_single(frame, c, v, l, blend) * scale;
         }
     }
     return sum;
@@ -1802,9 +2284,18 @@ float3 volume_irradiance(Frame* frame, float3 world, float3 n) {
 // light only) the `gi_only` view (M9 9.8a2, 9.8b1); `coverage` scales the fog's light for
 // premultiplied blending.
 float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
-    if (frame.fog.x == 0 || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
-    float depth = -xform(frame.view, float4(world, 1.0)).z;
-    return fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
+    if (g_no_fog || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
+    if (frame.fog.x != 0) {
+        float depth = -xform(frame.view, float4(world, 1.0)).z;
+        color = fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
+    }
+    // Height fog beyond the froxel volume's reach (M21 21.44); its light is direct, so the
+    // `gi_only` view leaves it out.
+    if (frame.debug.x != 0) { return color; }
+    float3 ray = world - frame.eye.xyz;
+    float dist = length(ray);
+    float3 dir = dist > 0.0 ? ray / dist : float3(0.0, 0.0, -1.0);
+    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, dist, toward_sun(frame), color, coverage);
 }
 
 // ---- UV views (M5 5.0).
@@ -1863,6 +2354,21 @@ float4 finish(bool blend, float3 color, float alpha) {
     return blend ? float4(color, alpha) : float4(color, 1.0);
 }
 
+// How much of the fog's own light a surface of `alpha` adds over what is behind (M21 21.12): all
+// of it when opaque, `alpha` when blended or premultiplied, none when additive (what is behind
+// already carries it).
+float fog_coverage(uint flags, float alpha) {
+    if ((flags & FLAG_BLEND) == 0) { return 1.0; }
+    return (flags & FLAG_ADDITIVE) != 0 ? 0.0 : alpha;
+}
+
+// A modulating surface's multiplier for what is behind (Unreal's Modulate, M21): `lerp(1, color,
+// alpha)`, faded toward 1 by the fog in front of it (`fog_apply` is linear in its color, so fogging
+// `color - 1` with no fog light of its own gives `lerp(1, color, alpha * transmittance)`).
+float4 modulated(Frame* frame, VsOut i, float3 color, float alpha) {
+    return float4(1.0 + alpha * fogged(frame, i.position, i.world, color - 1.0, 0.0), 1.0);
+}
+
 // The forward fragment shader's color (`fs` adds the motion).
 float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
@@ -1872,13 +2378,30 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     uint count = min(rows[0].x, MAX_CLOSURES);
     uint flags = rows[0].z;
     bool blend = (flags & FLAG_BLEND) != 0;
+    g_no_fog = (flags & FLAG_NO_FOG) != 0;
+    g_no_shadows = (flags & FLAG_NO_SHADOWS) != 0;
+#ifdef SHAPE_SHADER
+    g_scene = blend;
+#endif
+    // Coverage scales the shading (premultiplying it), unless the colour arrives premultiplied.
+    bool cover = blend && (flags & FLAG_PREMUL) == 0;
     float3 v = normalize(frame.eye.xyz - i.world);
     // The mask test comes first, from alphas alone: discarding after the closures are written to
     // `g_closures` miscompiles on Metal (every masked fragment is dropped).
     if ((flags & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+    // A translucent material's depth pre-pass (M21 21.50): pixels at least as opaque as the
+    // header's cutoff write depth, nothing else; the blended draw then meets that depth.
+    if (push.prepass != 0) {
+        if (mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+        return float4(0.0);
+    }
 #ifdef SHAPE_SHADER
     begin_shader(frame, push, rows);
 #endif
+    g_decaled = frame.decals.x != 0 && (i.lod & NO_DECALS) == 0 && !blend;
+    g_material_buffer = push.materials;
+    g_dpdx = ddx(i.world);
+    g_dpdy = ddy(i.world);
     uint mode = frame.debug.x;
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.
@@ -1916,11 +2439,14 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
 #else
         float coverage = program_alpha(rows, g_at);
 #endif
-        return finish(blend, fogged(frame, i.position, i.world, float3(0.0), blend ? coverage : 1.0), coverage);
+        return finish(blend, fogged(frame, i.position, i.world, float3(0.0), fog_coverage(flags, coverage)), coverage);
     }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
-        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, blend);
-        float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, blend ? surface.alpha : 1.0);
+        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, cover);
+        if ((flags & FLAG_MODULATE) != 0) {
+            return modulated(frame, i, surface.color + surface.emissive, surface.alpha);
+        }
+        float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, fog_coverage(flags, surface.alpha));
         return finish(blend, shown, surface.alpha);
     }
     if (mode == 3) { return float4(c0.n * 0.5 + 0.5, 1.0); }
@@ -1950,16 +2476,17 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // What the sun's transmittance layers let through (1 without them).
     float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
-        float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, blend).color;
-        float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
+        float shadow = g_no_shadows ? 1.0 : frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
-        lit = sun * frame.light_radiance.rgb * shadow;
-        if (frame.layer.x != 0) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
+        float3 scale = begin_light(frame.light_radiance.rgb, shadow, true);
+        float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
+        lit = sun * scale;
+        if (frame.layer.x != 0 && !g_no_shadows) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
         lit *= sun_layers;
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
-    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, blend) : punctual(frame, i.position, i.world, geometric, rows, v, g_at, blend);
+    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, cover) : punctual(frame, i.position, i.world, geometric, rows, v, g_at, cover);
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
@@ -1976,10 +2503,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         load_reflections(frame, i.position.xy, distance(frame.eye.xyz, i.world), has(c0, FEATURE_HAZE), second_hazy);
     }
     if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
-    Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
-                                 : run(frame, rows, EVAL_AMBIENT, v, v, g_at, 0, blend);
+    Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), cover)
+                                 : run(frame, rows, EVAL_AMBIENT, v, v, g_at, 0, cover);
     if (mode == MODE_GI_ONLY) {
-        float3 shown = fogged(frame, i.position, i.world, ambient_light.color, blend ? ambient_light.alpha : 1.0);
+        float3 shown = fogged(frame, i.position, i.world, ambient_light.color, fog_coverage(flags, ambient_light.alpha));
         return finish(blend, shown, ambient_light.alpha);
     }
     lit += ambient_light.color;
@@ -2003,7 +2530,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float shade = dot(lit, float3(0.2126, 0.7152, 0.0722));
         return float4(lerp(float3(shade), cluster_heat(frame, i.position, i.world), 0.7), 1.0);
     }
-    return finish(blend, fogged(frame, i.position, i.world, lit + emissive, blend ? alpha : 1.0), alpha);
+    return finish(blend, fogged(frame, i.position, i.world, lit + emissive, fog_coverage(flags, alpha)), alpha);
 }
 
 // The editor's ground grid (ADR-0047): a quad on y = 0 under the eye, depth-tested against the

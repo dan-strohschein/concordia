@@ -1,9 +1,13 @@
-//! Input actions to the engine's input map (`<dest>/project.input.ron`): every action a button
-//! with the same name, keys and mouse buttons as bindings; what the engine can't read is reported.
+//! Input actions to the engine's input map (`<dest>/project.input.ron`, which `concordia.toml`
+//! `[input] map` names: `manifest`): every action a button with the same name, keys, mouse
+//! buttons and gamepad inputs as bindings; what the engine can't read is reported.
 
 use std::collections::BTreeMap;
 
-use concordia_input::{ActionDef, ActionKind, Binding, InputMap, KeyCode, Modifier, MouseButton};
+use concordia_input::{
+    ActionDef, ActionKind, AxisSide, Binding, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton,
+    InputMap, KeyCode, Modifier, MouseButton, engine_action_name, is_valid_dead_zone,
+};
 
 use super::ctx::{Ctx, entry, source};
 use super::{PlannedContent, PlannedFile};
@@ -22,66 +26,47 @@ pub(crate) fn input_map(
     let mut map = InputMap::default();
     for action in &doc.input {
         let name = action_name(action, ctx);
+        let dead_zone = dead_zone(action, ctx);
         let bindings = action
             .bindings
             .iter()
-            .filter_map(|b| binding(&action.name, b, ctx))
+            .filter_map(|b| binding(&action.name, b, dead_zone, ctx))
             .collect();
-        map.actions.insert(
-            name,
-            ActionDef {
-                kind: ActionKind::Button,
-                bindings,
-            },
-        );
+        map.actions
+            .insert(name, ActionDef::new(ActionKind::Button, bindings));
     }
-    let path = format!("{}/project.input.ron", ctx.opts.dest);
+    let map = map.with_engine_ui_gamepad();
+    let path = input_map_path(ctx);
     let text = map
         .validate()
         .and_then(|()| map.to_ron())
         .map_err(|e| IxError::Write(format!("{path}: {e}")))?;
-    ctx.report(
-        entry(
-            Severity::NeedsAgent,
-            ReportCategory::Document,
-            source("", "input", ""),
-            "input_map",
-            format!(
-                "{} input actions are in {path}; set `[input] map = \"{path}\"` in concordia.toml \
-                 to use them",
-                map.actions.len()
-            ),
-        )
-        .with_fallback("no input map"),
-    );
     Ok(Some(PlannedFile {
         path,
         content: PlannedContent::Text(text),
         asset: None,
+        origin: None,
     }))
 }
 
-/// The engine's name for an action: lowercase `[a-z][a-z0-9_]*`, reported when it changes.
+/// Where the input map goes: `<dest>/project.input.ron` (`concordia.toml` `[input] map` names it).
+pub(crate) fn input_map_path(ctx: &Ctx<'_>) -> String {
+    format!("{}/project.input.ron", ctx.opts.dest)
+}
+
+/// The engine's name for an action (`engine_action_name`), each rename reported (Info) so a
+/// translator knows the name scripts use.
 fn action_name(action: &IxInputAction, ctx: &mut Ctx<'_>) -> String {
-    let mut name: String = action
-        .name
-        .chars()
-        .map(|c| match c.is_ascii_alphanumeric() {
-            true => c.to_ascii_lowercase(),
-            false => '_',
-        })
-        .collect();
-    if !name.starts_with(|c: char| c.is_ascii_lowercase()) {
-        name.insert_str(0, "action_");
-    }
+    let name = engine_action_name(&action.name);
     if name != action.name {
         ctx.report(entry(
-            Severity::Approximated,
+            Severity::Info,
             ReportCategory::Document,
             source("", &action.name, ""),
             "action_name",
             format!(
-                "engine action names are lowercase letters, digits and _; {} is {name}",
+                "engine action names are lowercase letters, digits and _ \
+                 (concordia_input::engine_action_name); {} is {name}: scripts name it {name}",
                 action.name
             ),
         ));
@@ -89,7 +74,28 @@ fn action_name(action: &IxInputAction, ctx: &mut Ctx<'_>) -> String {
     name
 }
 
-fn binding(action: &str, b: &IxInputBinding, ctx: &mut Ctx<'_>) -> Option<Binding> {
+/// The action's dead zone for its gamepad axes: its own when usable, else the engine's default.
+fn dead_zone(action: &IxInputAction, ctx: &mut Ctx<'_>) -> f32 {
+    let Some(given) = action.deadzone else {
+        return DEFAULT_DEAD_ZONE;
+    };
+    let value = given as f32;
+    if is_valid_dead_zone(value) {
+        return value;
+    }
+    ctx.report(entry(
+        Severity::Approximated,
+        ReportCategory::Document,
+        source("", &action.name, "deadzone"),
+        "gamepad_dead_zone",
+        format!(
+            "dead zones are at least 0 and below 1; {given} became the default {DEFAULT_DEAD_ZONE}"
+        ),
+    ));
+    DEFAULT_DEAD_ZONE
+}
+
+fn binding(action: &str, b: &IxInputBinding, dead_zone: f32, ctx: &mut Ctx<'_>) -> Option<Binding> {
     let dropped = |ctx: &mut Ctx<'_>, feature: &str, message: String| {
         ctx.report(entry(
             Severity::Dropped,
@@ -122,11 +128,65 @@ fn binding(action: &str, b: &IxInputBinding, ctx: &mut Ctx<'_>) -> Option<Bindin
                 format!("{button:?} is the wheel; bind the action to Scroll instead"),
             ),
         },
-        IxInputBinding::GamepadButton { .. } | IxInputBinding::GamepadAxis { .. } => dropped(
-            ctx,
-            "gamepad",
-            format!("the engine has no gamepad input yet; {b:?} is not kept"),
-        ),
+        IxInputBinding::GamepadButton { button } => match gamepad_button(*button) {
+            Some(b) => Some(Binding::GamepadButton(b)),
+            None => dropped(
+                ctx,
+                "gamepad_button",
+                format!("gamepad button {button} (paddle, touchpad or misc) has no engine button"),
+            ),
+        },
+        IxInputBinding::GamepadAxis { axis, direction } => match gamepad_axis(*axis) {
+            Some(a) => Some(Binding::GamepadAxis {
+                axis: a,
+                side: axis_side(a, *direction),
+                dead_zone,
+            }),
+            None => dropped(
+                ctx,
+                "gamepad_axis",
+                format!("gamepad axis {axis} has no engine axis"),
+            ),
+        },
+    }
+}
+
+/// An SDL game-controller button index (Godot's `JOY_BUTTON_*`) on the standard layout.
+fn gamepad_button(index: u32) -> Option<GamepadButton> {
+    use GamepadButton::*;
+    const BY_INDEX: [GamepadButton; 15] = [
+        South,
+        East,
+        West,
+        North,
+        Select,
+        Guide,
+        Start,
+        LeftStick,
+        RightStick,
+        LeftShoulder,
+        RightShoulder,
+        DPadUp,
+        DPadDown,
+        DPadLeft,
+        DPadRight,
+    ];
+    BY_INDEX.get(usize::try_from(index).ok()?).copied()
+}
+
+/// An SDL game-controller axis index (Godot's `JOY_AXIS_*`) on the standard layout.
+fn gamepad_axis(index: u32) -> Option<GamepadAxis> {
+    use GamepadAxis::*;
+    const BY_INDEX: [GamepadAxis; 6] = [LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger];
+    BY_INDEX.get(usize::try_from(index).ok()?).copied()
+}
+
+/// The side a Godot axis direction reads; SDL's y axes point down, the engine's up.
+fn axis_side(axis: GamepadAxis, direction: f64) -> AxisSide {
+    let flipped = matches!(axis, GamepadAxis::LeftY | GamepadAxis::RightY);
+    match (direction < 0.0) != flipped {
+        true => AxisSide::Negative,
+        false => AxisSide::Positive,
     }
 }
 

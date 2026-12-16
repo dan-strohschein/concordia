@@ -132,6 +132,9 @@ fn load_model(model: &str, variant: &str, file: &str) -> (tempfile::TempDir, Ass
                 },
                 intensity: 1.0,
                 skybox: true,
+                material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

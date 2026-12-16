@@ -5,7 +5,6 @@
 @version 0.0.0
 @purpose The text layer: a lexer and recursive-descent parser for Godot 4 text resources
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -84,8 +83,8 @@
 @fields
   kind: ParseErrorKind — What went wrong
   span: Span — Where
-@methods new
-@implements [Debug, Clone, PartialEq, Error]
+@methods from, new
+@implements [Debug, Clone, PartialEq, Error, From[BinaryError]]
 @source_file crates/concordia-import-godot/src/text/error.rs
 @source_line 8
 
@@ -95,7 +94,7 @@
 @purpose An error of `kind` at `span`
 @sig (kind: ParseErrorKind, span: Span) -> ParseError
 @source_file crates/concordia-import-godot/src/text/error.rs
-@source_line 101
+@source_line 104
 
 ---
 
@@ -121,6 +120,7 @@
   | InvalidTree(str) — A scene whose node tree is malformed
   | InvalidResPath(str) — A malformed `res://` path
   | InvalidUid(str) — A malformed `uid://` reference
+  | Binary(str) — A binary resource (`.res`) that can't be read
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-import-godot/src/text/error.rs
 @source_line 17

@@ -4,7 +4,7 @@
 //! path tracer.
 
 use concordia_assets::{NormalBlend, ProjectionSpace, TextureUv, Triplanar, UvSet};
-use concordia_core::math::{Vec2, Vec3};
+use concordia_core::math::{Vec2, Vec3, Vec4};
 
 /// Where a surface point is, for reading its textures: both UV sets, and its position and normal
 /// in world and object space.
@@ -22,6 +22,8 @@ pub struct UvPoint {
     pub object: Vec3,
     /// Object-space normal (any length).
     pub object_normal: Vec3,
+    /// The mesh's vertex colour, linear RGBA (white for a mesh without one; M21 21.13).
+    pub color: Vec4,
 }
 
 impl UvPoint {

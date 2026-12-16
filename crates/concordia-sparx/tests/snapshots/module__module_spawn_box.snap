@@ -29,4 +29,5 @@ ModuleDescriptor(
     writes: {
         "position": Float3,
     },
+    zeroed: [],
 )

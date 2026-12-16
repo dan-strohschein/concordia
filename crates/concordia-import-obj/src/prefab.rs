@@ -19,7 +19,8 @@ pub(crate) fn prefab(
     write_prefab(&tree(meshes, names, materials), stem, sub_ids, out).map(|_| ())
 }
 
-fn tree(meshes: &[ObjMesh], names: &[String], materials: &[String]) -> ModelTree {
+/// The prefab's nodes: one per mesh, at the origin.
+pub(crate) fn tree(meshes: &[ObjMesh], names: &[String], materials: &[String]) -> ModelTree {
     let nodes: Vec<ModelNode> = meshes
         .iter()
         .zip(names)

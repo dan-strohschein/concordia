@@ -7,10 +7,12 @@ AnimGraph(
         "crouch": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/Crouch",
             looping: true,
+            start_position: 0.0,
         ),
         "fall": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/Fall",
             looping: true,
+            start_position: 0.0,
         ),
         "gait": Blend2(
             a: "idle",
@@ -62,6 +64,7 @@ AnimGraph(
         "idle": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/Idle",
             looping: true,
+            start_position: 0.0,
         ),
         "moves": StateMachine(
             max_transitions_per_tick: 3,
@@ -177,18 +180,22 @@ AnimGraph(
         "strafe_l": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/StrafeL",
             looping: true,
+            start_position: 0.0,
         ),
         "strafe_r": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/StrafeR",
             looping: true,
+            start_position: 0.0,
         ),
         "swing": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/Swing",
             looping: false,
+            start_position: 0.0,
         ),
         "walk": Clip(
             clip: "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/Walk",
             looping: true,
+            start_position: 0.0,
         ),
     },
     parameters: {

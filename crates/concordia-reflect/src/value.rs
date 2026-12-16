@@ -19,8 +19,10 @@ pub struct DynamicValue {
 }
 
 impl DynamicValue {
-    /// Validates `json` against `info` and encodes it.
+    /// Validates `json` against `info` and encodes it. Missing struct fields take the field's
+    /// declared default, else the whole value's (shallow, like `#[serde(default)]`).
     pub fn from_json(info: &'static TypeInfo, json: Value) -> Result<Self, ReflectError> {
+        let json = with_defaults(info, json);
         crate::validate::validate_json(&json, info)?;
         let bytes = wire::encode(&json, info).map_err(|e| ReflectError::Deserialize {
             type_name: info.name.to_owned(),
@@ -50,6 +52,28 @@ impl DynamicValue {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+}
+
+/// `json` with its struct's missing fields filled from the declared defaults.
+fn with_defaults(info: &TypeInfo, mut json: Value) -> Value {
+    let (Shape::Struct { fields, .. }, Value::Object(object)) = (&info.shape, &mut json) else {
+        return json;
+    };
+    let whole = info.default.map(|d| d.get());
+    let missing: Vec<&FieldInfo> = fields
+        .iter()
+        .filter(|f| !object.contains_key(f.name))
+        .collect();
+    for field in missing {
+        let declared = field
+            .default
+            .map(|d| d.get())
+            .or_else(|| whole.as_ref().and_then(|w| w.get(field.name).cloned()));
+        if let Some(value) = declared {
+            object.insert(field.name.to_owned(), value);
+        }
+    }
+    json
 }
 
 impl PartialEq for DynamicValue {

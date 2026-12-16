@@ -44,7 +44,7 @@ pub fn suite(source: &str, suite: &str) -> Result<String, TranslateError> {
             "\n#[doc = {:?}]\n#[test]\nfn {name}() {{\n",
             format!(" label: {}", group.label)
         );
-        for line in groups.setup.iter().chain(&group.lines) {
+        for line in group.setup.iter().chain(&group.lines) {
             let _ = writeln!(out, "    // {}", line.trim_end());
         }
         let _ = writeln!(

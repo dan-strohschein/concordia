@@ -4,8 +4,143 @@
 @lang rust
 @version 0.0.0
 @purpose The script protocol (ADR-0062): what a gameplay module declares and what it exchanges with the engine each tick
+@depends [concordia-core, concordia-reflect, concordia-script-protocol/asset, concordia-script-protocol/codec]
 @aid_version 0.2
-@code_version git:843e1a68
+
+---
+
+@const DEFAULT_SLOT
+@purpose The slot a montage plays in when none is named (Unreal's `DefaultSlot`)
+@type str
+@value "DefaultSlot"
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 18
+
+---
+
+@const MAX_BLEND
+@purpose The longest montage blend, in seconds
+@type f32
+@value 60.0
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 21
+
+---
+
+@const MAX_TEXTURE_SIZE
+@purpose The widest and tallest texture a script may make (the transient registry's limit)
+@type u32
+@value 16384
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 12
+
+---
+
+@const MAX_RENDER_TARGET_SIZE
+@purpose The widest and tallest render target a material draws into (M21 21.57: GPU-drawn; 2048² at RGBA8 is 16 MiB a target)
+@type u32
+@value 4096
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 16
+
+---
+
+@const INSTANCE_FLOATS
+@purpose Floats per flattened instance: translation, rotation, scale, colour, custom data
+@type usize
+@value 18
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 306
+
+---
+
+@const MAX_EFFECT_TEXT
+@purpose The longest effect description a script may send
+@type usize
+@value 256 * 1024
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 448
+
+---
+
+@const GAIN_DB_RANGE
+@purpose The quietest and loudest gain a request may set, in decibels
+@type RangeInclusive[f32]
+@value -80.0..=24.0
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 15
+
+---
+
+@const MAX_BUS_EFFECTS
+@purpose Effect slots on one bus (M21 21.48; Unreal's submix effect chain, Godot's bus effects)
+@type usize
+@value 8
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 129
+
+---
+
+@const HEIGHT_FIELD_MAX
+@purpose The most samples a collision height field has along a side (M21 21.41).
+@type u32
+@value 4096
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 15
+
+---
+
+@const MAX_EXCEPTIONS
+@purpose The most entities one body ignores
+@type usize
+@value 256
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 18
+
+---
+
+@const DATA_DOC_VERSION
+@purpose The only data document version this engine reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 13
+
+---
+
+@const CLASS_KEY
+@purpose The reserved JSON key holding a nested object's class in [`DataDoc::to_json`] (M21 21.36), as Unreal keeps an...
+@type str
+@value "$class"
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 17
+
+---
+
+@const WALL_CLOCK_SOURCE
+@purpose The external-input source the session's wall-clock start is logged under
+@type str
+@value "clock.wall"
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 10
+
+---
+
+@const DAY_MS
+@purpose Milliseconds in a day
+@type i64
+@value 86_400_000
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 13
+
+---
+
+@const MAX_PATCH_BYTES
+@purpose The largest patch, in bytes of JSON
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-script-protocol/src/edit.rs
+@source_line 11
 
 ---
 
@@ -18,12 +153,1221 @@
 
 ---
 
+@const SPAWN_NAMESPACE
+@purpose The namespace of spawn ids (keeps them apart from other name-based ids)
+@type Uuid
+@value uuid::Uuid::from_u128(0x7a3c_51e2_9d04_4b8f_a6e1_53b0_c2d9_8f17)
+@source_file crates/concordia-script-protocol/src/ids.rs
+@source_line 26
+
+---
+
+@const OPTIONS_MAX
+@purpose Longest options string a travel may carry, in bytes
+@type usize
+@value 4096
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 10
+
+---
+
 @const PROTOCOL_VERSION
 @purpose The protocol's version; a module built against another major is refused
 @type u32
 @value 1
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 16
+@source_line 65
+
+---
+
+@const MARK
+@purpose Starts a line that carries a level (a control character no log text starts with)
+@type char
+@value '\u{1}'
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 10
+
+---
+
+@const META_ASSET
+@purpose The key of a resource value's asset reference
+@type str
+@value "asset"
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 17
+
+---
+
+@const META_PATH
+@purpose The key of a resource value's source path
+@type str
+@value "path"
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 19
+
+---
+
+@const META_NAME_MAX
+@purpose The longest metadata name
+@type usize
+@value 128
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 21
+
+---
+
+@const MAX_OVERLAPS
+@purpose The most entities an overlap list holds; more are left out (the lowest ids are kept)
+@type usize
+@value 256
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 11
+
+---
+
+@const PREFAB_REF_MAX
+@purpose Longest prefab reference, in bytes
+@type usize
+@value 1024
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 17
+
+---
+
+@const OVERRIDES_MAX
+@purpose Most overrides one spawn carries
+@type usize
+@value 256
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 20
+
+---
+
+@const NO_WORLD
+@type str
+@value "world queries need a backend that carries them (WASM or in-process)"
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 350
+
+---
+
+@const PATTERN
+@purpose JSON Schema pattern for saved asset references (transient ones are `TransientRef`'s)
+@type str
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 14
+
+---
+
+@const TEXT_CLASS
+@purpose The class of an imported text file (a game's own text format, read with `FileAccess`)
+@type str
+@value "Text"
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 11
+
+---
+
+@const MAX_SLOT_LEN
+@purpose The longest slot name
+@type usize
+@value 64
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 15
+
+---
+
+@const MAX_SAVE_BYTES
+@purpose The largest save payload a script may write (16 MiB)
+@type usize
+@value 16 << 20
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 17
+
+---
+
+@const SETTINGS_VERSION
+@purpose The current [`UserSettings::version`]
+@type u32
+@value 1
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 19
+
+---
+
+@const MAX_QUALITY
+@purpose The highest overall quality level (Unreal's scalability: 0 low to 3 epic, 4 cinematic)
+@type u8
+@value 4
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 21
+
+---
+
+@const SAVE_CACHE
+@purpose The name a processor declares (as a read or a write) to get the play world's [`SaveCache`]
+@type str
+@value "SaveCache"
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 146
+
+---
+
+@const SUBSYSTEM_PREFIX
+@purpose The access-name prefix of a subsystem read or write (`subsystem:GameState`)
+@type str
+@value "subsystem:"
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 20
+
+---
+
+@const LOOKUP_PREFIX
+@purpose The access-name prefix of a read of every entity's value (`lookup:Health`)
+@type str
+@value "lookup:"
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 22
+
+---
+
+@const SUBSYSTEM_TRAIT
+@purpose The trait name the WIT binding carries [`SubsystemDesc`]s under (its docs are the scope)
+@type str
+@value "concordia:subsystem"
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 24
+
+---
+
+@type AnimPlayer
+@kind struct
+@purpose Plays `clip` on this entity's skeleton (its `Skinned` skin), writing its `Pose` each tick
+@fields
+  clip: AssetRef — The clip (`asset:<id>#clip/<name>`)
+  time: f32 — Playback position in seconds
+  speed: f32 — Playback rate (1 = as authored, negative plays backward)
+  looping: bool — Wraps at the end; otherwise holds the last pose
+  queue: [QueuedClip] — Clips played in turn after this one ends (Godot's `queue`; a looping clip never ends)
+  ended: bool — Set by the engine when a clip that doesn't loop reaches its end with nothing queued (Godot's `is_playing` false);...
+@methods new, once, then
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 39
+
+---
+
+@fn AnimPlayer.new
+@purpose Plays `clip` from 0 at normal speed, looping
+@sig (clip: AssetRef) -> AnimPlayer
+@calls [anim::one, anim::yes]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 67
+
+---
+
+@fn AnimPlayer.once
+@purpose Plays `clip` once from 0 (Godot's `play` of a clip that doesn't loop)
+@sig (clip: AssetRef) -> AnimPlayer
+@calls [AnimPlayer.new]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 79
+
+---
+
+@fn AnimPlayer.then
+@purpose Plays `clip` after this one (and anything queued before it) ends
+@sig (self, clip: AssetRef, looping: bool) -> AnimPlayer
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 88
+
+---
+
+@type QueuedClip
+@kind struct
+@purpose A clip waiting in an [`AnimPlayer`]'s queue
+@fields
+  clip: AssetRef — The clip
+  looping: bool — Whether it loops once it plays
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 97
+
+---
+
+@type AnimGraphPlayer
+@kind struct
+@purpose Plays an animation graph on this entity's skeleton (its `Skinned` skin), writing its `Pose`
+@fields
+  graph: AssetRef — The graph (`asset:<id>` of an `.animgraph.ron`).
+  floats: dict[str, f32] — Float parameters (missing ones use the graph's defaults)
+  ints: dict[str, i32] — Int parameters
+  bools: dict[str, bool] — Bool parameters
+  triggers: [str] — Triggers fired for the next evaluation (cleared after it)
+  travel: dict[str, str] — Travel requests: state machine node → target state (cleared after the next evaluation)
+  start: dict[str, str] — Start requests: state machine node → state entered at once, from its start, with no cross-fade (Godot's `start`;...
+  states: dict[str, str] — Written by the engine: each state machine node's current state after the last evaluation (Godot's `get_current_node`)
+@methods new, current_state
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 109
+
+---
+
+@fn AnimGraphPlayer.new
+@purpose Plays `graph` with its default parameters
+@sig (graph: AssetRef) -> AnimGraphPlayer
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 144
+
+---
+
+@fn AnimGraphPlayer.current_state
+@purpose The state machine `machine`'s current state after the last evaluation
+@sig (self, machine: str) -> str?
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 158
+
+---
+
+@type ClipLibrary
+@kind struct
+@purpose The clips this entity may play by name (Godot's `AnimationMixer` libraries; the sequences an Unreal AnimInstance...
+@fields
+  clips: dict[str, AssetRef] — Clips by name (`"attack"`, or a library's `"combat/attack"`)
+@methods get, name_of
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 169
+
+---
+
+@fn ClipLibrary.get
+@purpose The clip named `name`
+@sig (self, name: str) -> AssetRef?
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 176
+
+---
+
+@fn ClipLibrary.name_of
+@purpose The name of `clip` (Godot's `current_animation` from the playing clip)
+@sig (self, clip: AssetRef) -> str?
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 181
+
+---
+
+@type AnimMontage
+@kind struct
+@purpose A clip played once over the entity's pose, blended in and out (Unreal's Anim Montage in a slot, `Montage_Play`;...
+@fields
+  clip: AssetRef — The clip
+  slot: str — The slot it plays in (informational; every slot is the whole body)
+  time: f32 — Playback position in seconds (`Montage_GetPosition`)
+  rate: f32 — Play rate (`InPlayRate`; 0 holds, negative is refused)
+  blend_in: f32 — Seconds to blend in
+  blend_out: f32 — Seconds to blend out, ending at the clip's end
+  looping: bool — Wraps instead of ending (it then ends only when stopped)
+  stop: f32? — A stop request: blend out over this many seconds from now (`Montage_Stop`)
+  stopping: f32 — Seconds since the stop request (written by the engine)
+  elapsed: f32 — Seconds played since it started (written by the engine; drives the blend-in)
+  weight: f32 — Its current share of the pose, 0 to 1 (written by the engine)
+@methods new, blends, rate, slot, check, blend_weight
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 196
+
+---
+
+@fn AnimMontage.new
+@purpose Plays `clip` once in the default slot at rate 1 with no blends
+@sig (clip: AssetRef) -> AnimMontage
+@calls [default_slot, anim::one]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 233
+
+---
+
+@fn AnimMontage.blends
+@purpose Blends in over `blend_in` and out over `blend_out` seconds
+@sig (self, blend_in: f32, blend_out: f32) -> AnimMontage
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 251
+
+---
+
+@fn AnimMontage.rate
+@purpose Plays at `rate`
+@sig (self, rate: f32) -> AnimMontage
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 259
+
+---
+
+@fn AnimMontage.slot
+@purpose Plays in `slot`
+@sig (self, slot: impl Into[str]) -> AnimMontage
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 266
+
+---
+
+@fn AnimMontage.check
+@purpose Checks the rate, blends, position and stop request: finite, not negative, blends at most [`MAX_BLEND`]
+@sig (self) -> None ! str
+@calls [check_montage_number, check_blend]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 273
+
+---
+
+@fn AnimMontage.blend_weight
+@purpose Its share of the pose after `elapsed` seconds at position `time` of a clip of `duration`: the blend-in ramp, the...
+@sig (self, duration: f32) -> f32
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 284
+
+---
+
+@type BoneOffset
+@kind struct
+@purpose An entity's offset from the bone it follows (an Unreal socket's relative transform)
+@fields
+  translation: Vec3 — Translation in the bone's space, metres
+  rotation: Quat — Rotation in the bone's space
+  scale: Vec3 — Scale
+@methods default, is_valid
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 328
+
+---
+
+@fn BoneOffset.default
+@sig () -> BoneOffset
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 338
+
+---
+
+@fn BoneOffset.is_valid
+@purpose Whether every part is finite and the rotation non-zero
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 349
+
+---
+
+@type BoneAttachment
+@kind struct
+@purpose Follows bone `bone` of a posed character: its `Transform` becomes the bone's transform (times `offset`) every tick
+@fields
+  bone: str — The bone's name (a joint of the character's skeleton)
+  offset: BoneOffset — The offset from the bone
+  target: EntityId? — The posed character, when it isn't the parent
+@methods new, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 364
+
+---
+
+@fn BoneAttachment.new
+@purpose Follows `bone` of the parent with no offset
+@sig (bone: impl Into[str]) -> BoneAttachment
+@calls [BoneOffset.default]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 381
+
+---
+
+@fn BoneAttachment.check
+@purpose Checks the bone name and the offset
+@sig (self) -> None ! str
+@calls [BoneOffset.is_valid]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 390
+
+---
+
+@type AnimEvent
+@kind struct
+@purpose Raised on a skinned entity when its playback crosses a clip event; delivered next tick
+@fields
+  name: str — The event's name
+  clip: AssetRef — The clip it belongs to
+  node: str? — The graph's clip node that played it (none for an `AnimPlayer`)
+  time: f32 — The event's time in the clip, in seconds
+  weight: f32 — The clip's share of the pose when it fired (1 for an `AnimPlayer`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 408
+
+---
+
+@type AnimFinished
+@kind struct
+@purpose Raised on an entity when its `AnimPlayer`'s clip that doesn't loop reaches its end (Godot's `animation_finished`);...
+@fields
+  clip: AssetRef — The clip that ended
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 426
+
+---
+
+@type MontageEnded
+@kind struct
+@purpose Raised on an entity when its montage has blended out and was removed (Unreal's `OnMontageEnded`); delivered next tick
+@fields
+  clip: AssetRef — The montage's clip
+  slot: str — Its slot
+  interrupted: bool — It was stopped before its end (`bInterrupted`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 436
+
+---
+
+@type MeshArrays
+@kind struct
+@purpose A triangle mesh's vertex streams and indices
+@fields
+  positions: [[f32; 3]] — Positions
+  normals: [[f32; 3]] — Unit normals (empty: computed)
+  tangents: [[f32; 4]] — Tangents (xyz) with bitangent sign (w) (empty: MikkTSpace from the UVs)
+  uv0: [[f32; 2]] — First UV set, or empty
+  uv1: [[f32; 2]] — Second UV set, or empty
+  colors: [[f32; 4]] — Linear vertex colours, or empty
+  indices: [u32] — Triangle-list indices
+  custom0: [[f32; 4]] — Custom vertex data, four floats a vertex (Godot's `ARRAY_CUSTOM0`, read as `CUSTOM0`; Unreal's extra UV channels,...
+  custom1: [[f32; 4]] — The second custom stream (`ARRAY_CUSTOM1`, `CUSTOM1`; M21 21.56), or empty
+  custom2: [[f32; 4]] — The third custom stream (`ARRAY_CUSTOM2`, `CUSTOM2`), or empty
+  custom3: [[f32; 4]] — The fourth custom stream (`ARRAY_CUSTOM3`, `CUSTOM3`), or empty
+  joints: [[u16; 4]] — Skin joint indices, four a vertex (an imported skinned mesh's, in its skin's bind order; Unreal's...
+  weights: [[f32; 4]] — Skin weights, four a vertex, beside `joints`, or empty
+@methods check, indexed, vertex_bits, customs, stream_lens, streams
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 22
+
+---
+
+@fn MeshArrays.check
+@purpose Checks the streams agree with the positions, the indices make whole triangles of existing vertices, and every number...
+@sig (self) -> None ! str
+@calls [MeshArrays.stream_lens, indices_below, finite_streams, MeshArrays.streams]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 471
+
+---
+
+@fn MeshArrays.indexed
+@purpose Merges vertices whose every attribute is bit-identical (Godot's `SurfaceTool.index`): the first occurrence keeps its...
+@sig (self) -> MeshArrays
+@calls [MeshArrays.vertex_bits]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 500
+
+---
+
+@fn MeshArrays.vertex_bits
+@purpose Vertex `v`'s attributes as bits (the merge key of [`indexed`](Self::indexed))
+@sig (self, v: usize) -> [u32]
+@calls [MeshArrays.customs]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 541
+
+---
+
+@fn MeshArrays.customs
+@purpose The four custom streams, `custom0` first
+@sig (self) -> [[[f32; 4]]; 4]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 565
+
+---
+
+@fn MeshArrays.stream_lens
+@sig (self) -> [(str, usize); 11]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 569
+
+---
+
+@fn MeshArrays.streams
+@sig (self) -> [(str, [f32], usize); 10]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 585
+
+---
+
+@type MeshPatch
+@kind struct
+@purpose New values for part of a mesh: the given streams from `first_vertex`, indices from `first_index`
+@fields
+  first_vertex: u32 — The first vertex the streams replace
+  positions: [[f32; 3]] — Positions
+  normals: [[f32; 3]] — Normals
+  tangents: [[f32; 4]] — Tangents
+  uv0: [[f32; 2]] — First UV set
+  uv1: [[f32; 2]] — Second UV set
+  colors: [[f32; 4]] — Vertex colours
+  first_index: u32 — The first index `indices` replaces
+  indices: [u32] — Indices
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 78
+
+---
+
+@fn MeshPatch.check
+@purpose Checks the given streams agree in length, something changes, and every number is finite
+@sig (self) -> None ! str
+@calls [finite_streams]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 603
+
+---
+
+@type asset::ParamValue
+@kind enum
+@purpose A material parameter's new value
+@variants
+  | Scalar(f32) — A number (`surface.roughness`).
+  | Vector([f32]) — 1 to 4 numbers: a vector or a linear colour (`surface.base_color`).
+  | Texture(str) — A texture reference (`asset:…`, `builtin:…` or `transient:texture/…`)
+  | Json(str) — Any other field value, as JSON (`alpha_mode`: `"Blend"`)
+  | Clear — Drops the override (the parent's value applies again)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 101
+
+---
+
+@type Param
+@kind struct
+@purpose One parameter override: `<node>.<field>` or a material field (`alpha_mode`, `cull`, `depth_test`, `depth_write`,...
+@fields
+  name: str — The parameter
+  value: ParamValue — Its value
+@methods new, scalar, vector, texture, json, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 117
+
+---
+
+@fn Param.new
+@purpose `name` set to `value`
+@sig (name: impl Into[str], value: ParamValue) -> Param
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 664
+
+---
+
+@fn Param.scalar
+@purpose A number
+@sig (name: impl Into[str], value: f32) -> Param
+@calls [Param.new]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 672
+
+---
+
+@fn Param.vector
+@purpose A vector or linear colour (1 to 4 numbers)
+@sig (name: impl Into[str], value: [f32]) -> Param
+@calls [Param.new]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 677
+
+---
+
+@fn Param.texture
+@purpose A texture reference
+@sig (name: impl Into[str], reference: impl Into[str]) -> Param
+@calls [Param.new]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 682
+
+---
+
+@fn Param.json
+@purpose Any field value, as JSON text
+@sig (name: impl Into[str], json: impl Into[str]) -> Param
+@calls [Param.new]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 687
+
+---
+
+@fn Param.check
+@purpose Checks the name is given and the value is well formed (1–4 finite numbers, a reference, non-empty JSON)
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 693
+
+---
+
+@type PixelFormat
+@kind enum
+@purpose A texture's texel format
+@variants
+  | Rgba8Srgb — 8-bit RGBA, sRGB-encoded (colour)
+  | Rgba8Linear — 8-bit RGBA, linear
+  | Rgba16Float — 16-bit float RGBA (HDR)
+  | R8 — One 8-bit linear channel
+@methods bytes_per_pixel
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 126
+
+---
+
+@fn PixelFormat.bytes_per_pixel
+@purpose Bytes per texel
+@sig (self) -> usize
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 139
+
+---
+
+@type TextureImage
+@kind struct
+@purpose A single-mip texture: rows from the top, tightly packed
+@fields
+  width: u32 — Width
+  height: u32 — Height
+  format: PixelFormat — Texel format
+  bytes: bytes — Texels
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 150
+
+---
+
+@fn TextureImage.check
+@purpose Checks the size and that the bytes fill it exactly
+@sig (self) -> None ! str
+@calls [PixelFormat.bytes_per_pixel]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 714
+
+---
+
+@type TexturePatch
+@kind struct
+@purpose New texels for a rectangle of a texture, in its format
+@fields
+  x: u32 — Left column
+  y: u32 — Top row
+  width: u32 — Width
+  height: u32 — Height
+  bytes: bytes — Texels, rows from the top
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 163
+
+---
+
+@fn TexturePatch.check
+@purpose Checks the rectangle is non-empty and the bytes are a whole number of texels per pixel
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 738
+
+---
+
+@type AssetOp
+@kind enum
+@purpose One change to the play world's transient assets
+@variants
+  | CreateMesh(MeshArrays) — Make a mesh
+  | ReplaceMesh(TransientId, MeshArrays) — Replace a mesh whole
+  | PatchMesh(TransientId, MeshPatch) — Replace part of a mesh
+  | CreateMaterial(parent: str, params: [Param]) — Make a material instance of `parent` (a material asset, built-in or transient material)
+  | SetParams(TransientId, [Param]) — Change a material instance's overrides
+  | CreateTexture(TextureImage) — Make a texture
+  | CreateTextureArray([TextureImage]) — Make a texture array from layers of one size and format, packed with a mip chain (M21 21.44;...
+  | CreateEffect(str) — Build a particle effect from its description (M21 21.50): `.vfx.ron` text, the effect file format (emitters, their...
+  | PatchTexture(TransientId, TexturePatch) — Write a rectangle of a texture
+  | Release(TransientId) — Release an asset
+  | DrawMaterial(target: TransientId, material: str) — Draw a `Ui`-domain material over the whole of a texture, replacing its texels (M21 21.49; Unreal's...
+  | Instances(entity: EntityId, edit: InstanceEdit) — Edit an entity's `InstancedMesh` instances (M21 21.11).
+@methods creates, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 178
+
+---
+
+@fn AssetOp.creates
+@purpose The kind of asset this op creates, if it creates one
+@sig (self) -> TransientKind?
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 400
+
+---
+
+@fn AssetOp.check
+@purpose Checks the op's own shape: stream lengths, indices, finite numbers, sizes and that an existing id names the kind the...
+@sig (self) -> None ! str
+@calls [MeshArrays.check, kind, MeshPatch.check, check_params, TextureImage.check, concordia-script-protocol/asset.ArrayLayout.of, check_effect_text, TexturePatch.check, InstanceEdit.check]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 412
+
+---
+
+@type InstanceData
+@kind struct
+@purpose One instance of an `InstancedMesh`: translation, rotation (x, y, z, w), scale, linear colour and custom data
+@fields
+  translation: [f32; 3] — Translation
+  rotation: [f32; 4] — Rotation quaternion (x, y, z, w; normalized when drawn)
+  scale: [f32; 3] — Scale
+  color: [f32; 4] — Linear colour multiplying the vertex colour
+  custom: [f32; 4] — Custom data the material reads (`input.instance_custom`).
+@methods default, to_floats, from_floats, from_flat, flatten, is_finite
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 231
+
+---
+
+@fn InstanceData.default
+@sig () -> InstanceData
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 245
+
+---
+
+@fn InstanceData.to_floats
+@purpose Its flattened floats
+@sig (self) -> [f32; INSTANCE_FLOATS]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 310
+
+---
+
+@fn InstanceData.from_floats
+@purpose The instance flattened floats hold
+@sig (f: [f32; INSTANCE_FLOATS]) -> InstanceData
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 321
+
+---
+
+@fn InstanceData.from_flat
+@purpose Instances from flattened floats (a whole number of [`INSTANCE_FLOATS`])
+@sig (values: [f32]) -> [InstanceData] ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 333
+
+---
+
+@fn InstanceData.flatten
+@purpose Instances flattened
+@sig (items: [InstanceData]) -> [f32]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 345
+
+---
+
+@fn InstanceData.is_finite
+@purpose Whether every number is finite and the rotation isn't zero
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 350
+
+---
+
+@type InstanceEdit
+@kind enum
+@purpose An edit of an entity's instances (Unreal's add / update / remove instance; Godot's `MultiMesh` setters)
+@variants
+  | Add([InstanceData]) — Append instances
+  | Set(first: u32, instances: [InstanceData]) — Replace instances from `first`
+  | Remove(first: u32, count: u32) — Remove `count` instances from `first`
+  | Clear — Remove every instance
+  | Visible(u32?) — Draw only the first `n` (none: all; Godot's `visible_instance_count`)
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 259
+
+---
+
+@fn InstanceEdit.check
+@purpose Checks every number is finite, rotations aren't zero and something changes
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 284
+
+---
+
+@type AssetCommand
+@kind struct
+@purpose An asset op and whether the play session records it (off for content the script makes again on replay, e.g. a mesh...
+@fields
+  op: AssetOp — The op
+  record: bool — Recorded in the session's command log (the default)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 366
+
+---
+
+@type QueuedAsset
+@kind struct
+@purpose An asset command a run issued, waiting for the play world's asset owner to apply it
+@fields
+  actor: str — `script:<module>`
+  tick: u64 — The tick the run was in
+  created: TransientId? — The id a create makes ([`TransientId::scripted`]); `None` for other ops
+  command: AssetCommand — The command
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 375
+
+---
+
+@type AssetQueue
+@kind newtype
+@purpose The play world's queue of script asset commands, in apply order (a world resource; the assets module drains it after...
+@fields
+  0: [QueuedAsset]
+@methods take
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 389
+
+---
+
+@fn AssetQueue.take
+@purpose Takes every queued command, oldest first
+@sig (mut self) -> [QueuedAsset]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 393
+
+---
+
+@type AudioEmitter
+@kind struct
+@purpose Plays a cue (or a sound, played as a one-sound cue) while `playing` is true: a looping cue loops; a one-shot cue...
+@fields
+  cue: AssetRef — The `.cue.ron` cue, or an imported sound
+  playing: bool — Sounding (default true)
+  volume_db: f32 — Extra volume in decibels, in [−80, 24]
+@methods playing
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 23
+
+---
+
+@fn AudioEmitter.playing
+@purpose An emitter playing `cue` now at its own volume
+@sig (cue: AssetRef) -> AudioEmitter
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 41
+
+---
+
+@type AudioListener
+@kind struct
+@purpose Where sound is heard from: the lowest-id entity with one (its `Transform`: right +x, forward −z)
+@fields
+  gain: f32 — Scales every positioned sound's gain (default 1)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 55
+
+---
+
+@fn AudioListener.default
+@sig () -> AudioListener
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 62
+
+---
+
+@type AnimEventCues
+@kind struct
+@purpose Animation clip events that sound: event name → cue, played at the entity (2.4.4's `AnimEvent`)
+@fields
+  cues: dict[str, AssetRef] — Event name → cue
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 72
+
+---
+
+@type PlayCue
+@kind struct
+@purpose A signal: play a cue (or a sound) once at the target entity (unpositioned if it has no `Transform`)
+@fields
+  cue: AssetRef — The cue
+  volume_db: f32 — Extra volume in decibels
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 82
+
+---
+
+@type StopCue
+@kind struct
+@purpose A signal: stop what the target entity started (that cue only, or everything), with the 5 ms ramp
+@fields
+  cue: AssetRef? — Only this cue (none: all of them)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 95
+
+---
+
+@type SetBusGain
+@kind struct
+@purpose A signal: set bus `bus`'s gain to `gain_db` (in [−80, 24]) from gameplay, as `audio.buses` does; applied the tick it...
+@fields
+  bus: str — The bus
+  gain_db: f32 — The gain in decibels
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 108
+
+---
+
+@type SetBusMute
+@kind struct
+@purpose A signal: mute or unmute bus `bus` from gameplay (M21 21.38; Godot's `AudioServer.set_bus_mute`, Unreal's sound...
+@fields
+  bus: str — The bus
+  mute: bool — Muted
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 121
+
+---
+
+@type BusEffect
+@kind enum
+@purpose One effect on a bus's chain (M21 21.48): Unreal's submix effect presets (`Submix Effect Filter`: low pass and high...
+@variants
+  | LowPass(cutoff_hz: f32, q: f32) — A 12 dB/octave low-pass filter (RBJ biquad)
+  | HighPass(cutoff_hz: f32, q: f32) — A 12 dB/octave high-pass filter (RBJ biquad)
+  | PitchShift(pitch_scale: f32) — Shifts pitch, keeping time, by a ratio in [0.01, 16] (2 is an octave up)
+@methods check, same_kind
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 135
+
+---
+
+@fn BusEffect.check
+@purpose Refuses parameters outside their ranges
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 159
+
+---
+
+@fn BusEffect.same_kind
+@purpose Whether `other` is the same kind of effect (its state carries over a parameter change)
+@sig (self, other: BusEffect) -> bool
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 175
+
+---
+
+@type BusEffectDef
+@kind struct
+@purpose An effect in a bus's chain and whether it is bypassed (Unreal's submix chain entry with `bBypass`; Godot's...
+@fields
+  effect: BusEffect — The effect
+  bypass: bool — Passes the sound through unchanged, keeping the effect's state
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 184
+
+---
+
+@type BusEffectSet
+@kind struct
+@purpose A change to one slot of a bus's effect chain: put `effect` there (keeping its state when the kind is the same: a...
+@fields
+  slot: u32 — The slot, in [0, 8)
+  effect: BusEffect? — The effect to put in the slot
+  bypass: bool? — Bypass the slot's effect (none keeps it; a new effect starts active)
+  remove: bool — Empties the slot
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 196
+
+---
+
+@fn BusEffectSet.check
+@purpose Refuses a slot out of range, bad parameters, or a change that does nothing
+@sig (self) -> None ! str
+@calls [BusEffect.check]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 209
+
+---
+
+@type SetBusEffect
+@kind struct
+@purpose A signal: change one slot of bus `bus`'s effect chain from gameplay (M21 21.48; Unreal's...
+@fields
+  bus: str — The bus
+  set: BusEffectSet — The change
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 235
+
+---
+
+@type AudioPlayback
+@kind struct
+@purpose Follows what the entity's emitter or `PlayCue` started last (M21 21.38): Unreal's `UAudioComponent::IsPlaying`,...
+@fields
+  auto_destroy: bool — Despawn the entity when its sound finishes (Unreal's `bAutoDestroy`)
+  cue: AssetRef? — What plays (none: nothing)
+  started_tick: u64 — The tick it started
+  position: f32 — Seconds into the sound (Godot's `get_playback_position`)
+  finished: bool — A one-shot that played to its end
+  length: f32 — The playing sound's own length in seconds (0 when unknown: it ends at once)
+  pitch: f32 — The playing sound's drawn playback-rate ratio
+  looping: bool — The playing cue loops (`position` wraps; it never finishes)
+  emitting: AssetRef? — The entity's emitter's cue while it was last seen playing (how a start is noticed)
+@methods auto_destroy, is_playing
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 253
+
+---
+
+@fn AudioPlayback.auto_destroy
+@purpose Tracks the entity's sound, despawning it when the sound finishes
+@sig () -> AudioPlayback
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 276
+
+---
+
+@fn AudioPlayback.is_playing
+@purpose Whether a sound is playing now (Unreal's `IsPlaying`, Godot's `playing`)
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 284
+
+---
+
+@type AudioFinished
+@kind struct
+@purpose Signal: the entity's one-shot sound played to its end (Unreal's `OnAudioFinished`, Godot's `finished`); raised by...
+@fields
+  cue: AssetRef — The cue (or sound) that finished
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 294
+
+---
+
+@type BodyOp
+@kind enum
+@purpose A change to a body
+@variants
+  | Impulse(entity: EntityId, linear: Vec3, angular: Vec3) — Adds an impulse at the centre of mass (N·s) and an angular impulse (N·m·s) to a dynamic body (`AddImpulse`,...
+  | Force(entity: EntityId, force: Vec3, torque: Vec3) — Adds a force (N) and a torque (N·m) for the next physics step (`AddForce`, `AddTorque`): the step applies them as...
+  | Ignore(entity: EntityId, other: EntityId, ignore: bool) — Makes a body ignore (or stop ignoring) another entity's body in contacts (`IgnoreActorWhenMoving`): kept in the...
+@methods entity, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 22
+
+---
+
+@fn BodyOp.entity
+@purpose The body it changes
+@sig (self) -> EntityId
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 57
+
+---
+
+@fn BodyOp.check
+@purpose Checks the arguments: finite vectors, and never ignoring itself
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 66
+
+---
+
+@type BodyQueue
+@kind newtype
+@purpose The play world's queued body changes, in the order they were made (a resource the physics step drains)
+@fields
+  0: [BodyOp]
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 89
+
+---
+
+@type Teleport
+@kind struct
+@purpose Teleports a physics-driven entity to its `Transform` at the next physics step, then is removed (M21 21.43; Unreal's...
+@fields
+  reset_velocity: bool — Zero the linear and angular velocity (Unreal's `ETeleportType::ResetPhysics`); otherwise it is kept (`TeleportPhysics`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 99
+
+---
+
+@type CollisionExceptions
+@kind struct
+@purpose The entities whose bodies this body never touches (Unreal's `MoveIgnoreActors`, Godot's collision exceptions), in...
+@fields
+  ignore: [EntityId] — The ignored entities
+@methods set, ignores, check
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 110
+
+---
+
+@fn CollisionExceptions.set
+@purpose Adds or removes `other`; returns whether it changed
+@sig (mut self, other: EntityId, ignore: bool) -> bool ! str
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 117
+
+---
+
+@fn CollisionExceptions.ignores
+@purpose Whether `other` is ignored
+@sig (self, other: EntityId) -> bool
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 133
+
+---
+
+@fn CollisionExceptions.check
+@purpose Checks the list: at most [`MAX_EXCEPTIONS`], sorted and unique
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/body.rs
+@source_line 138
 
 ---
 
@@ -46,7 +1390,7 @@
 @fields
   logs: [str] — Lines the guest logged, in order
   outcome: Result[RunOutput, GuestError] — The output, or why there is none
-@implements [Debug, Clone, PartialEq, Eq]
+@implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script-protocol/src/codec.rs
 @source_line 26
 
@@ -69,7 +1413,7 @@
 @kind newtype
 @fields
   0: bytes
-@methods u8, u32, u64, len, bytes, str, ids, value, target, command
+@methods asset, instance_edit, instances, id, floats, indices, mesh, patch, params, body, vec3, prefab, save, settings, u8, u32, u64, len, bytes, str, ids, value, target, command
 @implements [Default]
 @source_file crates/concordia-script-protocol/src/codec.rs
 @source_line 164
@@ -148,7 +1492,7 @@
 
 @fn Writer.command
 @sig (mut self, c: Command) -> None
-@calls [Writer.u8, Writer.len, Writer.value, Writer.str, Writer.target]
+@calls [Writer.u8, Writer.len, Writer.value, Writer.str, Writer.target, concordia-script-protocol/codec.Writer.asset, concordia-script-protocol/codec.Writer.save, Writer.u32, concordia-script-protocol/codec.Writer.settings, concordia-script-protocol/codec.Writer.body, concordia-script-protocol/codec.Writer.prefab]
 @source_file crates/concordia-script-protocol/src/codec.rs
 @source_line 207
 
@@ -158,9 +1502,9 @@
 @kind newtype
 @fields
   0: bytes
-@methods take, array, u8, u32, u64, bytes, string, ids, list, value, target, command, end
+@methods asset, id, entity, instance_edit, instances, format, floats, indices, mesh, joints, patch, params, body, vec3, prefab, f32, save, settings, save_format, take, array, u8, u32, u64, bytes, flag, string, ids, list, value, target, command, end
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 241
+@source_line 306
 
 ---
 
@@ -168,7 +1512,7 @@
 @sig (mut self, n: usize) -> bytes ! ProtocolError
 @calls [codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 244
+@source_line 309
 
 ---
 
@@ -176,7 +1520,7 @@
 @sig [const N: usize](mut self) -> [u8; N] ! ProtocolError
 @calls [Reader.take]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 255
+@source_line 320
 
 ---
 
@@ -184,7 +1528,7 @@
 @sig (mut self) -> u8 ! ProtocolError
 @calls [Reader.array]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 260
+@source_line 325
 
 ---
 
@@ -192,7 +1536,7 @@
 @sig (mut self) -> u32 ! ProtocolError
 @calls [Reader.array]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 263
+@source_line 328
 
 ---
 
@@ -200,7 +1544,7 @@
 @sig (mut self) -> u64 ! ProtocolError
 @calls [Reader.array]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 266
+@source_line 331
 
 ---
 
@@ -208,7 +1552,15 @@
 @sig (mut self) -> bytes ! ProtocolError
 @calls [Reader.u32, Reader.take]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 269
+@source_line 334
+
+---
+
+@fn Reader.flag
+@sig (mut self, what: str) -> bool ! ProtocolError
+@calls [Reader.u8, codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 338
 
 ---
 
@@ -216,7 +1568,7 @@
 @sig (mut self) -> str ! ProtocolError
 @calls [Reader.bytes, codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 273
+@source_line 345
 
 ---
 
@@ -224,7 +1576,7 @@
 @sig (mut self) -> [EntityId] ! ProtocolError
 @calls [ids_from_bytes, Reader.bytes]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 276
+@source_line 348
 
 ---
 
@@ -233,7 +1585,7 @@
 @sig [T](mut self, item: fn(Reader) -> Result[T, ProtocolError]) -> [T] ! ProtocolError
 @calls [Reader.u32, codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 280
+@source_line 352
 
 ---
 
@@ -241,7 +1593,7 @@
 @sig (mut self) -> Value ! ProtocolError
 @calls [Reader.string, Reader.bytes]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 290
+@source_line 362
 
 ---
 
@@ -249,15 +1601,15 @@
 @sig (mut self) -> Target ! ProtocolError
 @calls [Reader.u8, ids_from_bytes, Reader.array, Reader.u32, codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 296
+@source_line 368
 
 ---
 
 @fn Reader.command
 @sig (mut self) -> Command ! ProtocolError
-@calls [Reader.u8, Reader.list, Reader.string, Reader.target, Reader.value, codec::invalid]
+@calls [Reader.u8, Reader.list, Reader.string, Reader.target, Reader.value, concordia-script-protocol/codec.Reader.asset, concordia-script-protocol/codec.Reader.save, Reader.flag, Reader.u32, concordia-script-protocol/codec.Reader.settings, concordia-script-protocol/codec.Reader.body, ids_from_bytes, Reader.array, concordia-script-protocol/codec.Reader.prefab, codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 306
+@source_line 378
 
 ---
 
@@ -265,7 +1617,277 @@
 @sig (self) -> None ! ProtocolError
 @calls [codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec.rs
-@source_line 317
+@source_line 421
+
+---
+
+@type DataDoc
+@kind struct
+@purpose A typed data document
+@fields
+  version: u32 — Format version (1)
+  r#type: str — The document's type (e.g. the source's script class)
+  source: str? — What it was imported from (an interchange source id such as `godot:res://items/sword.tres`), so scripts can load it...
+  fields: dict[str, DataValue] — Fields by name
+@methods validate, to_json, decode
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 22
+
+---
+
+@fn DataDoc.validate
+@purpose Checks the version, type names, numbers and base64
+@sig (self) -> None ! DataDocError
+@calls [field, check_type, check_fields]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 90
+
+---
+
+@fn DataDoc.to_json
+@purpose Its fields as JSON (objects as their fields plus their class under [`CLASS_KEY`], bytes as their base64 text, files...
+@sig (self) -> Value
+@calls [json_fields]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 107
+
+---
+
+@fn DataDoc.decode
+@purpose Its fields as a typed value (Unreal's `UPrimaryDataAsset` subclass, Godot's custom `Resource` class): a...
+@sig [T: DeserializeOwned](self) -> T ! DataDocError
+@calls [DataDoc.to_json]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 113
+
+---
+
+@type DataValue
+@kind enum
+@purpose A field value
+@variants
+  | Nil — No value
+  | Bool(bool) — A bool
+  | Int(i64) — An integer
+  | Float(f64) — A finite number
+  | Text(str) — Text
+  | Bytes(str) — Bytes as standard base64 (grids stay compact and exact)
+  | List([DataValue]) — A list
+  | Map(dict[str, DataValue]) — A map with text keys
+  | Object(DataObject) — A nested typed object
+  | File(str) — A project file, by its project-relative path
+@methods to_json
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 38
+
+---
+
+@fn DataValue.to_json
+@purpose The value as JSON (see [`DataDoc::to_json`])
+@sig (self) -> Value
+@calls [json_fields]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 126
+
+---
+
+@type DataObject
+@kind struct
+@purpose A nested typed object
+@fields
+  r#type: str — Its type
+  fields: dict[str, DataValue] — Its fields
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 64
+
+---
+
+@type DataDocError
+@kind enum
+@purpose Why a data document is invalid
+@variants
+  | Read(str) — The text is not a data document
+  | Field(at: str, reason: str) — A field breaks a rule
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 74
+
+---
+
+@type WallClock
+@kind struct
+@purpose The session's wall-clock start (a play-world resource; carried across level travel)
+@fields
+  origin_unix_ms: i64 — Unix time in milliseconds when the session's first tick ran
+@methods at, payload, from_payload
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 17
+
+---
+
+@fn WallClock.at
+@purpose The date `real_time` seconds after the start (negative or non-finite times count as 0)
+@sig (self, real_time: f64) -> DateTime
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 24
+
+---
+
+@fn WallClock.payload
+@purpose The logged payload (decimal milliseconds)
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 35
+
+---
+
+@fn WallClock.from_payload
+@purpose Reads a logged payload
+@sig (payload: str) -> WallClock ! str
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 40
+
+---
+
+@type DateTime
+@kind struct
+@purpose A UTC instant in Unix milliseconds (Unreal's `FDateTime`, Godot's unix time)
+@fields
+  unix_ms: i64 — Milliseconds since 1970-01-01T00:00:00Z
+@methods unix_seconds, civil, iso8601
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 53
+
+---
+
+@fn DateTime.unix_seconds
+@purpose Unix time in seconds (Godot's `get_unix_time_from_system`)
+@sig (self) -> f64
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 82
+
+---
+
+@fn DateTime.civil
+@purpose Its calendar fields in UTC
+@sig (self) -> CivilTime
+@calls [civil_from_days]
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 87
+
+---
+
+@fn DateTime.iso8601
+@purpose ISO 8601 without a zone, `YYYY-MM-DDTHH:MM:SS` (Godot's `get_datetime_string_from_system`; Unreal's `ToIso8601`...
+@sig (self) -> str
+@calls [DateTime.civil]
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 105
+
+---
+
+@type CivilTime
+@kind struct
+@purpose A date's calendar fields (Godot's `get_datetime_dict_from_system`; Unreal's `FDateTime` getters)
+@fields
+  year: i64 — The year (proleptic Gregorian)
+  month: u32 — 1 to 12
+  day: u32 — 1 to 31
+  weekday: u32 — 0 (Sunday) to 6 (Saturday)
+  hour: u32 — 0 to 23
+  minute: u32 — 0 to 59
+  second: u32 — 0 to 59
+  millisecond: u32 — 0 to 999
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 61
+
+---
+
+@type InputMapOp
+@kind enum
+@purpose One edit of the play world's input map
+@variants
+  | AddAction(action: str, definition: Value) — Adds or replaces an action of the project layer (`InputMap.add_action`).
+  | RemoveAction(str) — Removes an action from the project layer (`InputMap.erase_action`).
+  | AddBinding(action: str, binding: Value) — Adds a binding to an action (`InputMap.action_add_event`, Unreal's `MapKey`)
+  | RemoveBinding(action: str, binding: Value) — Removes a binding from an action (`InputMap.action_erase_event`, `UnmapKey`)
+  | ClearBindings(str) — Removes every binding of an action (`InputMap.action_erase_events`).
+  | AddContext(context: str, priority: i32, actions: Value) — Adds or replaces a mapping context: its actions replace same-named ones of lower layers (`AddMappingContext`)
+  | RemoveContext(str) — Removes a mapping context (`RemoveMappingContext`)
+  | SetPlayerBindings(action: str, bindings: [Value]) — Sets the player's own bindings of an action, above every context (Unreal's player-mapped keys); an empty list drops them
+  | Reset — Back to the project's map: edits, contexts and player bindings dropped (`InputMap.load_from_project_settings`).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input_map.rs
+@source_line 18
+
+---
+
+@type InputMapEdit
+@kind struct
+@purpose Raised by a script (on any entity) to edit the play world's input map; applied next tick
+@fields
+  op: InputMapOp — The edit
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input_map.rs
+@source_line 73
+
+---
+
+@type LevelInfo
+@kind struct
+@purpose The level a run sees, as the tick began
+@fields
+  scene: str — The project-relative scene the level was loaded from
+  options: str — The travel URL options it was opened with (`?difficulty=hard?coop`)
+  travels: u32 — Travels this play session has made (0 in the first level)
+  entered_tick: u64 — The tick the level was entered on (its first tick: Unreal's `PostLoadMapWithWorld`)
+  loading: str? — A travel asked for and not made yet (Unreal's `PreLoadMap`; a loading screen's cue)
+  streamed: [str] — Streamed scenes, in load order
+@methods option, has_option, int_option, is_first_tick
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 14
+
+---
+
+@fn LevelInfo.option
+@purpose Option `key`'s value: `Some("")` for a bare `?key`, `None` when absent (`UGameplayStatics::ParseOption`; keys match...
+@sig (self, key: str) -> str?
+@calls [options]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 32
+
+---
+
+@fn LevelInfo.has_option
+@purpose Whether option `key` is present (`HasOption`)
+@sig (self, key: str) -> bool
+@calls [LevelInfo.option]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 39
+
+---
+
+@fn LevelInfo.int_option
+@purpose Option `key` as an integer, or `default` when absent or not a number (`GetIntOption`)
+@sig (self, key: str, default: i64) -> i64
+@calls [LevelInfo.option]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 44
+
+---
+
+@fn LevelInfo.is_first_tick
+@purpose Whether `tick` is the level's first tick
+@sig (self, tick: u64) -> bool
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 51
 
 ---
 
@@ -278,7 +1900,7 @@
   | InvalidEnvelope(str) — A native run envelope is malformed
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 20
+@source_line 69
 
 ---
 
@@ -293,7 +1915,7 @@
   | Presentation — Presentation-only state
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 36
+@source_line 85
 
 ---
 
@@ -312,7 +1934,7 @@
   before: [str] — Processors that run after it (same phase)
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 52
+@source_line 101
 
 ---
 
@@ -326,7 +1948,7 @@
   requires: [str] — Processors its entities need
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 75
+@source_line 126
 
 ---
 
@@ -341,19 +1963,29 @@
   signals: [TypeDesc] — Signal types
   traits: [TraitDesc] — Traits
   processors: [ProcessorDesc] — Processors
-@methods validate
+  subsystems: [SubsystemDesc] — Components kept as singletons in the play world (M21 21.32). Left out of JSON when empty, so older modules'...
+@methods validate, check_subsystems
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 88
+@source_line 139
 
 ---
 
 @fn ModuleDesc.validate
 @purpose Checks names are non-empty and unique, processors don't name a component twice, and traits name only components
 @sig (self) -> None ! ProtocolError
-@calls [validate::invalid, unique]
+@calls [validate::invalid, unique, ModuleDesc.check_subsystems]
 @source_file crates/concordia-script-protocol/src/validate.rs
 @source_line 14
+
+---
+
+@fn ModuleDesc.check_subsystems
+@purpose Subsystems name the module's own components, once each
+@sig (self) -> None ! ProtocolError
+@calls [unique, validate::invalid]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 32
 
 ---
 
@@ -363,11 +1995,11 @@
 @fields
   tick: u64 — The tick being simulated
   dt: f32 — Simulated seconds this tick
-  time: f64 — Simulated seconds since play started
+  time: f64 — Simulated seconds since play started (paused ticks included; Unreal's unpaused time)
   seed: u64 — Derived from the session seed, the tick and the processor's name
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 107
+@source_line 162
 
 ---
 
@@ -379,7 +2011,7 @@
   data: bytes — Wire bytes (`rows × stride` then the arena)
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 120
+@source_line 175
 
 ---
 
@@ -392,7 +2024,7 @@
   data: bytes — Payloads as a wire column
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 129
+@source_line 184
 
 ---
 
@@ -406,7 +2038,7 @@
 @methods column, signal
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 140
+@source_line 195
 
 ---
 
@@ -414,7 +2046,7 @@
 @purpose The column of component `name`
 @sig (self, name: str) -> Column?
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 151
+@source_line 206
 
 ---
 
@@ -422,7 +2054,7 @@
 @purpose The delivered signals of type `name`
 @sig (self, name: str) -> SignalColumn?
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 156
+@source_line 211
 
 ---
 
@@ -435,7 +2067,7 @@
 @methods from
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, From[EntityId]]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 163
+@source_line 218
 
 ---
 
@@ -443,7 +2075,7 @@
 @sig (id: EntityId) -> Target
 @trait_impl From[EntityId]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 171
+@source_line 226
 
 ---
 
@@ -455,7 +2087,7 @@
   data: bytes — One-row wire bytes
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 178
+@source_line 233
 
 ---
 
@@ -469,9 +2101,22 @@
   | Remove(Target, str) — Removes the named component
   | Despawn(Target) — Despawns an entity
   | Signal(Target, Value) — Raises a signal (delivered next tick)
-@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+  | Asset(AssetCommand) — Changes the play world's transient assets (M21 21.9; queued at the end of the phase in plan order)
+  | Save(SaveOp) — Writes or deletes a save, or writes the settings (M21 21.26; the play world's save cache and the files change at the...
+  | SetPaused(bool) — Pauses or resumes the game at the end of the phase (M21 21.27; Unreal's `SetGamePaused`, Godot's...
+  | SetTimeDilation(f32) — Sets the global time dilation from the next tick (M21 21.33; Unreal's `SetGlobalTimeDilation`, Godot's...
+  | ApplySettings(UserSettings) — Puts settings into effect at the end of the phase without saving them (M21 21.33; Unreal's...
+  | OpenLevel(scene: str, options: str) — Travels to another level before the next tick (M21 21.35; Unreal's `OpenLevel`, Godot's `change_scene_to_file`):...
+  | StreamLevel(scene: str, load: bool) — Streams a scene's entities into the play world (`load`) or out of it before the next tick (M21 21.35; Unreal's...
+  | Body(BodyOp) — Pushes a rigid body or changes what it ignores, at the end of the phase in plan order (M21 21.37; Unreal's...
+  | SetParent(child: Target, parent: Target?) — Parents `child` under `parent`, or makes it a root (`None`), at the end of the phase (M21 21.37; UMG's `AddChild`,...
+  | DespawnTree(Target) — Despawns an entity and every descendant (M21 21.37; a widget's `RemoveFromParent`, Godot's `queue_free`)
+  | Patch(target: Target, component: str, patch: str) — Merges a JSON patch (RFC 7396) into a component the entity has, at the end of the phase (M21 21.37; property writes...
+  | ReserveId(spawn: u32, id: EntityId) — Gives the run's `spawn`-th spawn the id [`spawn_id`]`(seed, spawn)`, which the module already uses (M21 21.38;...
+  | SpawnPrefab(PrefabSpawn) — Fills a spawn (or entity) from a prefab or scene named by path and spawns the rest of its hierarchy at the end of...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 187
+@source_line 242
 
 ---
 
@@ -481,9 +2126,2792 @@
 @fields
   writes: [Column] — Written columns (each a declared write, one row per batch id)
   commands: [Command] — Commands, in recording order
-@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/lib.rs
-@source_line 204
+@source_line 339
+
+---
+
+@type LogLevel
+@kind enum
+@purpose How severe a script log line is
+@variants
+  | Error — A script error (Unreal's `Error`, Godot's `push_error`): an oracle suite fails on one
+  | Warning — A warning (Unreal's `Warning`, Godot's `push_warning`)
+  | Info — Ordinary output (Unreal's `Log` / `Display`, Godot's `print`)
+  | Verbose — Detail (Unreal's `Verbose`, Godot's `print_verbose`)
+  | VeryVerbose — Fine detail (Unreal's `VeryVerbose`)
+@methods letter, of_letter
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 16
+
+---
+
+@fn LogLevel.letter
+@purpose The letter after [`MARK`] (`None` for `Info`, which is unprefixed)
+@sig (self) -> char?
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 32
+
+---
+
+@fn LogLevel.of_letter
+@sig (letter: char) -> LogLevel?
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 42
+
+---
+
+@type MeshSurface
+@kind struct
+@purpose One surface (an Unreal section, a glTF primitive) of a mesh
+@fields
+  mesh: AssetRef — The surface's own mesh (`asset:<id>#mesh/<name>/<part>`): what `mesh_arrays` reads and a `MeshRenderer` draws
+  material: AssetRef? — The material the import gave it, if any
+  vertices: u32 — Vertex count
+  indices: u32 — Index count (three per triangle)
+  min: Vec3 — Bounds' low corner, in the mesh's space
+  max: Vec3 — Bounds' high corner
+  name: str — Its slot name (M21 21.53; Unreal's `MaterialSlotName`, Godot's `surface_get_name`): the import's name for its...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 15
+
+---
+
+@type MeshNode
+@kind struct
+@purpose One node of a model (M21 21.53): its name, parent and transforms, and the surfaces it draws (Unreal's component...
+@fields
+  name: str — The node's name in the source file
+  parent: str? — Its parent node's name (none: the model's root)
+  local: BonePose — Its transform relative to its parent
+  model: BonePose — Its transform within the model (relative to the model's root)
+  surfaces: [AssetRef] — The surfaces it draws (their `mesh` references), in sub-asset order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 38
+
+---
+
+@type MeshInfo
+@kind struct
+@purpose What a mesh reference holds: every surface, in sub-asset order, and their joint bounds
+@fields
+  min: Vec3 — Bounds' low corner (Godot's `get_aabb().position`).
+  max: Vec3 — Bounds' high corner
+  surfaces: [MeshSurface] — The surfaces
+  nodes: [MeshNode] — A model's nodes, parents before children (M21 21.53; empty for a lone mesh)
+@methods size, center, of, surface_named, node
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 53
+
+---
+
+@fn MeshInfo.size
+@purpose Bounds' size (Godot's `get_aabb().size`).
+@sig (self) -> Vec3
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 67
+
+---
+
+@fn MeshInfo.center
+@purpose Bounds' centre (Unreal's `GetBounds().Origin`).
+@sig (self) -> Vec3
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 72
+
+---
+
+@fn MeshInfo.of
+@purpose Info for `surfaces`, bounded by their union; `None` when there are none
+@sig (surfaces: [MeshSurface]) -> MeshInfo?
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 77
+
+---
+
+@fn MeshInfo.surface_named
+@purpose The surface whose slot name is `name` (Godot's `surface_find_by_name`), if any
+@sig (self, name: str) -> MeshSurface?
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 91
+
+---
+
+@fn MeshInfo.node
+@purpose The node named `name`, if any
+@sig (self, name: str) -> MeshNode?
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 96
+
+---
+
+@type SkinBind
+@kind struct
+@purpose One bind of a skin (M21 21.50): a joint by name and its bind pose (Godot's `Skin.get_bind_name` / `get_bind_pose`;...
+@fields
+  name: str — The joint's name (the bone `bone_transform` takes)
+  inverse_bind: [f32; 16] — The inverse bind matrix, column-major: mesh space to the bone's space (Godot's bind pose)
+  parent: u32? — The index of the nearest ancestor joint that is also bound, if any (M21 21.55; Unreal's...
+@methods bind_pose, ref_pose
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 104
+
+---
+
+@fn SkinBind.bind_pose
+@purpose The inverse bind matrix (Godot's `get_bind_pose`)
+@sig (self) -> Mat4
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 117
+
+---
+
+@fn SkinBind.ref_pose
+@purpose The bone's rest in the mesh's space (Unreal's `GetRefPoseMatrix` in component space)
+@sig (self) -> Mat4
+@calls [SkinBind.bind_pose]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 122
+
+---
+
+@type SkinInfo
+@kind struct
+@purpose A skin's binds in joint-index order: the order of a mesh's `joints` stream
+@fields
+  binds: [SkinBind] — The binds
+@methods find, parent
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 129
+
+---
+
+@fn SkinInfo.find
+@purpose The index of bind `name` (Godot's `find_bone` over a skin), if any
+@sig (self, name: str) -> usize?
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 136
+
+---
+
+@fn SkinInfo.parent
+@purpose The parent bind of bind `i`, if `i` is a bind with a bound ancestor (Unreal's `GetParentIndex`)
+@sig (self, i: usize) -> usize?
+@source_file crates/concordia-script-protocol/src/mesh.rs
+@source_line 142
+
+---
+
+@type NodeMeta
+@kind newtype
+@purpose Named values on an entity (Godot node metadata, Unreal asset user data)
+@fields
+  0: dict[str, Value]
+@methods get, has, set, remove, names, asset, assets, path
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 27
+
+---
+
+@fn NodeMeta.get
+@purpose Value `name` (`get_meta`)
+@sig (self, name: str) -> Value?
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 31
+
+---
+
+@fn NodeMeta.has
+@purpose Whether value `name` is set (`has_meta`)
+@sig (self, name: str) -> bool
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 36
+
+---
+
+@fn NodeMeta.set
+@purpose Sets value `name` (`set_meta`); refuses an empty or over-long name
+@sig (mut self, name: str, value: Value) -> None ! str
+@calls [meta::check_name]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 41
+
+---
+
+@fn NodeMeta.remove
+@purpose Removes value `name` (`remove_meta`), returning it
+@sig (mut self, name: str) -> Value?
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 48
+
+---
+
+@fn NodeMeta.names
+@purpose The names, sorted (`get_meta_list`)
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 53
+
+---
+
+@fn NodeMeta.asset
+@purpose The asset value `name` references, if it is a resource value with an asset
+@sig (self, name: str) -> AssetRef?
+@calls [asset_of, NodeMeta.get]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 58
+
+---
+
+@fn NodeMeta.assets
+@purpose The assets value `name` references, in order, if it is an array of resource values (an `Array[Material]`); `None`...
+@sig (self, name: str) -> [AssetRef]?
+@calls [NodeMeta.get]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 64
+
+---
+
+@fn NodeMeta.path
+@purpose The source path value `name` names, if it is a resource value
+@sig (self, name: str) -> str?
+@calls [NodeMeta.get]
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 69
+
+---
+
+@type RebuildNavigation
+@kind struct
+@purpose A signal: rebuild navigation
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/nav.rs
+@source_line 15
+
+---
+
+@type OverlapEvents
+@kind struct
+@purpose Makes a sensor collider report what enters and leaves it (Unreal's Generate Overlap Events on a trigger, Godot's...
+@fields
+  monitoring: bool — Reports what overlaps it (Godot `monitoring`; default true)
+  monitorable: bool — Other monitoring sensors see it (Godot `monitorable`; default true)
+  overlapping: [EntityId] — What overlaps it now, by entity id (written by the physics step; Unreal's `GetOverlappingActors`, Godot's...
+@methods default, overlaps, update
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 19
+
+---
+
+@fn OverlapEvents.default
+@sig () -> OverlapEvents
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 31
+
+---
+
+@fn OverlapEvents.overlaps
+@purpose Whether `other` overlaps it now
+@sig (self, other: EntityId) -> bool
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 42
+
+---
+
+@fn OverlapEvents.update
+@purpose Replaces the list with `now` (sorted, unique, at most [`MAX_OVERLAPS`]); returns what left and what entered, each by id
+@sig (mut self, now: [EntityId]) -> ([EntityId], [EntityId])
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 48
+
+---
+
+@type OverlapBegan
+@kind struct
+@purpose Signal: `other` began overlapping this sensor (Unreal's `OnComponentBeginOverlap`; Godot's `body_entered`, or...
+@fields
+  other: EntityId — The entity that entered
+  other_sensor: bool — It is a sensor (an area), not a body or character
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 73
+
+---
+
+@type OverlapEnded
+@kind struct
+@purpose Signal: `other` stopped overlapping this sensor, or is gone (Unreal's `OnComponentEndOverlap`; Godot's...
+@fields
+  other: EntityId — The entity that left
+  other_sensor: bool — It was a sensor (an area)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/overlap.rs
+@source_line 85
+
+---
+
+@type MaterialOverlay
+@kind struct
+@purpose Draws the entity's mesh a second time with `material`, over the first draw (a blended material shows the mesh...
+@fields
+  material: AssetRef — The overlay material
+@methods new
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/overlay.rs
+@source_line 16
+
+---
+
+@fn MaterialOverlay.new
+@purpose Overlays `material`
+@sig (material: AssetRef) -> MaterialOverlay
+@source_file crates/concordia-script-protocol/src/overlay.rs
+@source_line 23
+
+---
+
+@type SpawnTransform
+@kind struct
+@purpose Where a spawned prefab's root goes, relative to its parent (or the world)
+@fields
+  translation: Vec3 — Position in metres
+  rotation: Quat — Orientation (normalized when applied)
+  scale: Vec3 — Per-axis scale
+@methods at, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 24
+
+---
+
+@fn SpawnTransform.at
+@purpose At `translation`, unrotated and unscaled
+@sig (translation: Vec3) -> SpawnTransform
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 35
+
+---
+
+@fn SpawnTransform.check
+@purpose Finite parts, a rotation that normalizes and a scale with no zero axis
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 44
+
+---
+
+@type PrefabOverride
+@kind struct
+@purpose A component value for one node of the prefab, applied after the prefab's own values
+@fields
+  node: str — The node: names (`Name`) below the root joined by `/`; empty is the root
+  value: Value — The value (a one-row wire column, as `Spawn` carries)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 60
+
+---
+
+@type PrefabSpawn
+@kind struct
+@purpose Fills `root` from a prefab and spawns the rest of its hierarchy
+@fields
+  root: Target — The entity the prefab's root becomes: the run's spawn (`pending(n)`) or an existing one
+  prefab: str — The prefab or scene: the path it was imported from (`res://enemies/bat.tscn`) or its project path...
+  transform: SpawnTransform? — The root's transform (default: the prefab's own); other top-level entities follow it
+  parent: Target? — The root's parent (default: none, or the root's own `Parent` if the run gave it one)
+  overrides: [PrefabOverride] — Values for the prefab's nodes, applied last
+@methods new, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 69
+
+---
+
+@fn PrefabSpawn.new
+@purpose A spawn of `prefab` into `root` with no transform, parent or overrides
+@sig (root: Target, prefab: impl Into[str]) -> PrefabSpawn
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 86
+
+---
+
+@fn PrefabSpawn.check
+@purpose Checks the reference, the transform and the overrides' node paths and types
+@sig (self) -> None ! str
+@calls [SpawnTransform.check]
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 97
+
+---
+
+@type QueryShape
+@kind enum
+@purpose A query's shape: a line, or a primitive swept or overlapped
+@variants
+  | Line — A ray (traces only)
+  | Sphere(f32) — A sphere of this radius
+  | Capsule(f32, f32) — A Y-up capsule: half the height of its cylinder part, and its radius
+  | Box(Vec3) — A box of these half extents
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 37
+
+---
+
+@type QueryFilter
+@kind struct
+@purpose Which bodies a query sees: physics layers (Unreal's channel / object types), body kinds and ignored entities...
+@fields
+  layers: u16 — Bit `n` set: layer `n` is seen
+  ignore: [EntityId] — Entities never hit
+  solids: bool — Bodies that aren't sensors
+  sensors: bool — Sensors (Godot's `collide_with_areas`)
+  characters: bool — Characters' capsules
+@methods default
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 51
+
+---
+
+@fn QueryFilter.default
+@purpose Every layer, solids and characters (Godot's query defaults)
+@sig () -> QueryFilter
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 66
+
+---
+
+@type TraceQuery
+@kind struct
+@purpose A trace: `shape` moved from `start` to `end`; the nearest hit, or with `multi` every body's nearest, by distance...
+@fields
+  shape: QueryShape — What moves
+  start: Vec3 — Where it starts
+  end: Vec3 — Where it ends
+  rotation: Quat — The shape's rotation (ignored for lines)
+  filter: QueryFilter — What it sees
+  multi: bool — Every body's nearest hit
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 80
+
+---
+
+@type OverlapQuery
+@kind struct
+@purpose An overlap: the entities `shape` at `at` touches, in entity order
+@fields
+  shape: QueryShape — The shape (not a line)
+  at: Vec3 — Its centre
+  rotation: Quat — Its rotation
+  filter: QueryFilter — What it sees
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 97
+
+---
+
+@type TraceHit
+@kind struct
+@purpose A trace hit (Unreal's `FHitResult`): distance 0 started inside the body
+@fields
+  entity: EntityId — The entity hit
+  position: Vec3 — World-space contact point
+  normal: Vec3 — Surface normal there
+  distance: f32 — Distance travelled to the hit
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 110
+
+---
+
+@type BoneSpace
+@kind enum
+@purpose The space a bone transform is in
+@variants
+  | Component — Relative to the posed entity (Unreal's component space, Godot's skeleton "global" pose)
+  | World — In the world
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 123
+
+---
+
+@type BonePose
+@kind struct
+@purpose A bone transform: translation, rotation, scale
+@fields
+  translation: Vec3 — Position
+  rotation: Quat — Orientation
+  scale: Vec3 — Scale
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 133
+
+---
+
+@type NavRoute
+@kind struct
+@purpose A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`, `GetPathLength`; Godot's `map_get_path`)
+@fields
+  points: [Vec3] — Corner points from the snapped start to the snapped end (or the closest reachable point)
+  partial: bool — The goal isn't reachable; the path ends at the closest reachable point
+  length: f32 — Length in meters
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 199
+
+---
+
+@type QueryServices
+@kind struct
+@purpose The play world's query services (a resource each engine module fills at play start)
+@fields
+  traces: Arc[dyn TraceService]? — Traces and overlaps (the physics module)
+  bones: Arc[dyn BoneService]? — Bone transforms (the animation module)
+  textures: Arc[dyn TextureService]? — Imported textures' texels (the assets module)
+  data: Arc[dyn DataService]? — Data documents, the asset registry and text assets (the assets module)
+  nav: Arc[dyn NavService]? — Navigation (the nav module)
+  meshes: Arc[dyn MeshService]? — Imported meshes (the assets module)
+  materials: Arc[dyn MaterialService]? — Material parameter values (the assets module, M21 21.49).
+@methods fmt
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 232
+
+---
+
+@fn QueryServices.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 250
+
+---
+
+@type GameClock
+@kind struct
+@purpose The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and stops while paused...
+@fields
+  game_time: f64 — Dilated seconds of unpaused ticks
+  unpaused_time: f64 — Dilated seconds of every tick
+  real_time: f64 — Unscaled seconds of every tick
+  real_dt: f32 — Unscaled seconds per tick (Unreal's undilated `FApp::GetDeltaTime`)
+  time_dilation: f32 — The global time dilation (1 normal, 0 frozen; Godot's `Engine.time_scale`).
+@methods ticks_msec, ticks_usec
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 313
+
+---
+
+@fn GameClock.ticks_msec
+@purpose Real time in whole milliseconds (Godot's `Time.get_ticks_msec`).
+@sig (self) -> u64
+@calls [whole]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 328
+
+---
+
+@fn GameClock.ticks_usec
+@purpose Real time in whole microseconds (Godot's `Time.get_ticks_usec`).
+@sig (self) -> u64
+@calls [whole]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 333
+
+---
+
+@type NoWorld
+@kind struct
+@purpose No world: every query fails (a backend that can't carry queries)
+@methods trace, overlap, bone, paused, texture, clock, data, assets, text, level, nav_project, nav_path, date_time, asset_ref, mesh, mesh_arrays, material_values, skin
+@implements [Debug, Clone, Copy, Default, WorldQuery]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 348
+
+---
+
+@fn NoWorld.trace
+@sig (self, _: TraceQuery) -> [TraceHit] ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 353
+
+---
+
+@fn NoWorld.overlap
+@sig (self, _: OverlapQuery) -> [EntityId] ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 357
+
+---
+
+@fn NoWorld.bone
+@sig (self, _: EntityId, _: str, _: BoneSpace) -> BonePose ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 361
+
+---
+
+@fn NoWorld.paused
+@sig (self) -> bool
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 365
+
+---
+
+@fn NoWorld.texture
+@sig (self, _: str) -> TextureImage ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 369
+
+---
+
+@fn NoWorld.clock
+@sig (self) -> GameClock?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 373
+
+---
+
+@fn NoWorld.data
+@sig (self, _: str) -> DataDoc ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 377
+
+---
+
+@fn NoWorld.assets
+@sig (self, _: AssetQuery) -> [AssetEntry] ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 381
+
+---
+
+@fn NoWorld.text
+@sig (self, _: str) -> str ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 385
+
+---
+
+@fn NoWorld.level
+@sig (self) -> LevelInfo?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 389
+
+---
+
+@fn NoWorld.nav_project
+@sig (self, _: Vec3, _: Vec3?) -> Vec3? ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 393
+
+---
+
+@fn NoWorld.nav_path
+@sig (self, _: Vec3, _: Vec3) -> NavRoute ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 397
+
+---
+
+@fn NoWorld.date_time
+@sig (self) -> DateTime?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 401
+
+---
+
+@fn NoWorld.asset_ref
+@sig (self, _: str) -> AssetRef ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 405
+
+---
+
+@fn NoWorld.mesh
+@sig (self, _: AssetRef) -> MeshInfo ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 409
+
+---
+
+@fn NoWorld.mesh_arrays
+@sig (self, _: AssetRef) -> MeshArrays ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 413
+
+---
+
+@fn NoWorld.material_values
+@sig (self, _: AssetRef) -> MaterialValues ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 417
+
+---
+
+@fn NoWorld.skin
+@sig (self, _: AssetRef) -> SkinInfo ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 421
+
+---
+
+@type HostWorld
+@kind struct
+@purpose The host's answers for one run: the play world's services, its pause state and clocks
+@fields
+  services: QueryServices — The services
+  paused: bool — Whether the game is paused
+  clock: GameClock — The clocks as the tick began
+  level: LevelInfo — The level as the tick began
+  wall_clock: WallClock? — The session's wall-clock start, once seeded (M21 21.37).
+@methods trace, overlap, bone, paused, texture, clock, data, assets, text, level, nav_project, nav_path, date_time, asset_ref, mesh, mesh_arrays, material_values, skin
+@implements [Debug, Clone, Default, WorldQuery]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 428
+
+---
+
+@fn HostWorld.trace
+@sig (self, query: TraceQuery) -> [TraceHit] ! str
+@calls [traces, TraceService.trace]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 442
+
+---
+
+@fn HostWorld.overlap
+@sig (self, query: OverlapQuery) -> [EntityId] ! str
+@calls [traces, TraceService.overlap]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 446
+
+---
+
+@fn HostWorld.bone
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@calls [BoneService.bone]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 450
+
+---
+
+@fn HostWorld.paused
+@sig (self) -> bool
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 457
+
+---
+
+@fn HostWorld.texture
+@sig (self, reference: str) -> TextureImage ! str
+@calls [TextureService.texture]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 461
+
+---
+
+@fn HostWorld.clock
+@sig (self) -> GameClock?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 468
+
+---
+
+@fn HostWorld.data
+@sig (self, reference: str) -> DataDoc ! str
+@calls [content, DataService.data]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 472
+
+---
+
+@fn HostWorld.assets
+@sig (self, query: AssetQuery) -> [AssetEntry] ! str
+@calls [content, DataService.assets]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 476
+
+---
+
+@fn HostWorld.text
+@sig (self, reference: str) -> str ! str
+@calls [content, DataService.text]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 480
+
+---
+
+@fn HostWorld.level
+@sig (self) -> LevelInfo?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 484
+
+---
+
+@fn HostWorld.nav_project
+@sig (self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+@calls [check_nav, nav, NavService.project]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 488
+
+---
+
+@fn HostWorld.nav_path
+@sig (self, from: Vec3, to: Vec3) -> NavRoute ! str
+@calls [check_nav, nav, NavService.path]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 493
+
+---
+
+@fn HostWorld.date_time
+@sig (self) -> DateTime?
+@calls [WallClock.at]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 498
+
+---
+
+@fn HostWorld.asset_ref
+@sig (self, reference: str) -> AssetRef ! str
+@calls [content, DataService.asset_ref]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 502
+
+---
+
+@fn HostWorld.mesh
+@sig (self, reference: AssetRef) -> MeshInfo ! str
+@calls [meshes, MeshService.mesh]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 506
+
+---
+
+@fn HostWorld.mesh_arrays
+@sig (self, reference: AssetRef) -> MeshArrays ! str
+@calls [meshes, MeshService.mesh_arrays]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 510
+
+---
+
+@fn HostWorld.material_values
+@sig (self, reference: AssetRef) -> MaterialValues ! str
+@calls [MaterialService.values]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 514
+
+---
+
+@fn HostWorld.skin
+@sig (self, reference: AssetRef) -> SkinInfo ! str
+@calls [meshes, MeshService.skin]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 521
+
+---
+
+@type AssetRef
+@kind enum
+@purpose A reference to an imported asset, one of its sub-assets, a built-in, or a transient asset
+@variants
+  | Asset(id: AssetId, sub: str?) — An imported asset (or a sub-asset at `sub`, e.g. `mesh/Body`)
+  | Builtin(kind: str, name: str) — A built-in asset
+  | Transient(TransientId) — An asset the play world made at run time (never saved; ADR-0440)
+@methods from, sub_path, id, transient, fmt, from_str, serialize, deserialize, type_info
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, From[TransientRef], From[TransientId], Display, FromStr, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 18
+
+---
+
+@fn AssetRef.sub_path
+@purpose The sub-asset path, if any
+@sig (self) -> str?
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 39
+
+---
+
+@fn AssetRef.id
+@purpose The asset id, unless built-in or transient
+@sig (self) -> AssetId?
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 47
+
+---
+
+@fn AssetRef.transient
+@purpose The transient id, if it names a transient asset
+@sig (self) -> TransientId?
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 55
+
+---
+
+@fn AssetRef.from
+@sig (id: TransientId) -> AssetRef
+@trait_impl From[TransientId]
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 74
+
+---
+
+@fn AssetRef.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [concordia-core.TransientId.fmt]
+@trait_impl Display
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 80
+
+---
+
+@fn AssetRef.from_str
+@sig (s: str) -> AssetRef ! Err
+@trait_impl FromStr
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 93
+
+---
+
+@fn AssetRef.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@trait_impl Serialize
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 133
+
+---
+
+@fn AssetRef.deserialize
+@sig [D: Deserializer](d: D) -> AssetRef ! D.Error
+@trait_impl Deserialize
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 139
+
+---
+
+@fn AssetRef.type_info
+@sig () -> TypeInfo
+@calls [concordia-reflect.TypeInfo.named]
+@trait_impl Reflect
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 146
+
+---
+
+@type AssetRefError
+@kind struct
+@purpose A malformed asset reference
+@fields
+  input: str — The text
+  reason: str — Why
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-script-protocol/src/reference.rs
+@source_line 66
+
+---
+
+@type AssetEntry
+@kind struct
+@purpose One registered asset
+@fields
+  source: str — What it was imported from (an interchange source id, e.g. `godot:res://items/sword.tres`).
+  path: str — The project file it became
+  class: str — Its class: a data document's type, `Text`, `Scene`, `Material` or an asset kind
+@methods key, res_path, file_name
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 16
+
+---
+
+@fn AssetEntry.key
+@purpose The source without its schemes (`items/sword.tres`): what lookups and listings match
+@sig (self) -> str
+@calls [source_key]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 27
+
+---
+
+@fn AssetEntry.res_path
+@purpose The source as a Godot path (`res://items/sword.tres`).
+@sig (self) -> str
+@calls [AssetEntry.key]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 32
+
+---
+
+@fn AssetEntry.file_name
+@purpose Its file name (`sword.tres`), as `DirAccess.get_files` lists it
+@sig (self) -> str
+@calls [AssetEntry.key]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 37
+
+---
+
+@type AssetQuery
+@kind struct
+@purpose Which registered assets to list
+@fields
+  path: str — The folder, as a source path (`res://skills/status`; empty or `res://` for the root)
+  recursive: bool — Whether to list subfolders' assets too
+  class: str? — Only this class (exact; none for every class)
+@methods in_folder, recursive, of_class, validate, matches, folder
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 46
+
+---
+
+@fn AssetQuery.in_folder
+@purpose Assets directly in `path`
+@sig (path: impl Into[str]) -> AssetQuery
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 57
+
+---
+
+@fn AssetQuery.recursive
+@purpose Lists subfolders' assets too
+@sig (self) -> AssetQuery
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 65
+
+---
+
+@fn AssetQuery.of_class
+@purpose Only assets of `class`
+@sig (self, class: impl Into[str]) -> AssetQuery
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 71
+
+---
+
+@fn AssetQuery.validate
+@purpose Checks the folder and class
+@sig (self) -> None ! str
+@calls [AssetQuery.folder]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 77
+
+---
+
+@fn AssetQuery.matches
+@purpose Whether `entry` is listed
+@sig (self, entry: AssetEntry) -> bool
+@calls [AssetQuery.folder, AssetEntry.key]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 94
+
+---
+
+@fn AssetQuery.folder
+@purpose The folder as a source key, without slashes at either end
+@sig (self) -> str
+@calls [source_key]
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 110
+
+---
+
+@type SaveFormat
+@kind enum
+@purpose How a save's bytes are written
+@variants
+  | Json — JSON text (the SDK's typed helpers, Godot's `JSON.stringify`).
+  | Ron — RON text
+  | Text — Any other UTF-8 text
+  | Bytes — Opaque bytes
+@methods is_text
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 26
+
+---
+
+@fn SaveFormat.is_text
+@purpose Whether the payload must be UTF-8 text
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 40
+
+---
+
+@type SaveData
+@kind struct
+@purpose A save's payload: the script's own serialization, stored as is
+@fields
+  format: SaveFormat — How `bytes` are written
+  bytes: bytes — The payload
+@methods json, text, bytes, as_text, read_json, check
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 48
+
+---
+
+@fn SaveData.json
+@purpose `value` as JSON
+@sig [T: Serialize](value: T) -> SaveData ! str
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 57
+
+---
+
+@fn SaveData.text
+@purpose Text in `format` (not [`SaveFormat::Bytes`])
+@sig (format: SaveFormat, text: impl Into[str]) -> SaveData
+@calls [SaveFormat.is_text]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 66
+
+---
+
+@fn SaveData.bytes
+@purpose Opaque bytes
+@sig (bytes: bytes) -> SaveData
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 75
+
+---
+
+@fn SaveData.as_text
+@purpose The payload as text, if it is a text format and UTF-8
+@sig (self) -> str?
+@calls [SaveFormat.is_text]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 83
+
+---
+
+@fn SaveData.read_json
+@purpose A JSON payload read back as `T`
+@sig [T: DeserializeOwned](self) -> T ! str
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 91
+
+---
+
+@fn SaveData.check
+@purpose Checks the size, that text is UTF-8 and that JSON parses
+@sig (self) -> None ! str
+@calls [SaveFormat.is_text]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 99
+
+---
+
+@type UserSlots
+@kind struct
+@purpose One user's slots
+@fields
+  user: u32 — The user (Unreal's user index)
+  slots: dict[str, SaveData] — Slot name → payload
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 151
+
+---
+
+@type SaveCache
+@kind struct
+@purpose Every save and the settings of a play world: loaded once when play starts, changed by save commands, read...
+@fields
+  users: [UserSlots] — Users with at least one slot, by user
+  settings: UserSettings — The player's settings (defaults when none were saved)
+@methods read, exists, list, insert, apply, user
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 163
+
+---
+
+@fn SaveCache.read
+@purpose `slot`'s payload, if it exists (Unreal's `LoadGameFromSlot`)
+@sig (self, user: u32, slot: str) -> SaveData?
+@calls [SaveCache.user]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 172
+
+---
+
+@fn SaveCache.exists
+@purpose Whether `slot` exists (`DoesSaveGameExist`)
+@sig (self, user: u32, slot: str) -> bool
+@calls [SaveCache.read]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 177
+
+---
+
+@fn SaveCache.list
+@purpose `user`'s slot names, sorted
+@sig (self, user: u32) -> [str]
+@calls [SaveCache.user]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 182
+
+---
+
+@fn SaveCache.insert
+@purpose Puts `data` in `slot` (unchecked: loading trusts the store's own checks)
+@sig (mut self, user: u32, slot: str, data: SaveData) -> None
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 189
+
+---
+
+@fn SaveCache.apply
+@purpose Applies a write, a delete or a settings write, after checking it
+@sig (mut self, op: SaveOp) -> None ! str
+@calls [SaveOp.check, SaveCache.insert]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 202
+
+---
+
+@fn SaveCache.user
+@sig (self, user: u32) -> UserSlots?
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 219
+
+---
+
+@type WindowMode
+@kind enum
+@purpose How the game window is shown (Unreal's `EWindowMode`)
+@variants
+  | Windowed — A window with a frame
+  | Fullscreen — Exclusive fullscreen
+  | WindowedFullscreen — A borderless window covering the screen
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 228
+
+---
+
+@type UserSettings
+@kind struct
+@purpose The player's settings, persisted between runs (Unreal's `UGameUserSettings`); `custom` holds the game's own sections...
+@fields
+  version: u32 — Format version ([`SETTINGS_VERSION`])
+  window_mode: WindowMode — Window mode
+  resolution: [u32; 2] — Width and height in pixels; `[0, 0]` is the desktop's
+  vsync: bool — Wait for vertical sync
+  frame_rate_limit: f32 — Frames per second at most; 0 is no limit
+  resolution_scale: f32 — Render resolution scale, 0.25 to 2
+  quality: u8 — Overall quality, 0 (low) to [`MAX_QUALITY`] (cinematic)
+  master_volume: f32 — Master volume, 0 to 1
+  custom: dict[str, dict[str, Value]] — The game's own settings: section → key → value
+  input_mappings: dict[str, [Value]] — The player's own bindings by action, as `Binding` JSON (M21 21.33; Unreal's `UEnhancedInputUserSettings` key...
+@methods default, get, set, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 243
+
+---
+
+@fn UserSettings.default
+@sig () -> UserSettings
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 269
+
+---
+
+@fn UserSettings.get
+@purpose A game setting (`ConfigFile.get_value`).
+@sig (self, section: str, key: str) -> Value?
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 287
+
+---
+
+@fn UserSettings.set
+@purpose Sets a game setting (`ConfigFile.set_value`).
+@sig (mut self, section: str, key: str, value: Value) -> None
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 292
+
+---
+
+@fn UserSettings.check
+@purpose Checks every value's range (Unreal's `ValidateSettings`)
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 300
+
+---
+
+@type AppliedSettings
+@kind struct
+@purpose The settings in effect in a play world (a world resource; M21 21.33): Unreal's `ApplySettings` puts a...
+@fields
+  settings: UserSettings — The settings in effect
+  generation: u64 — Counts applications, so followers notice a change without comparing
+@methods apply
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 347
+
+---
+
+@fn AppliedSettings.apply
+@purpose Puts `settings` into effect (checked first)
+@sig (mut self, settings: UserSettings) -> None ! str
+@calls [UserSettings.check]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 356
+
+---
+
+@type SaveOp
+@kind enum
+@purpose A save command a run issued: it changes the run's [`SaveCache`] at once, and the world's and the files at the end of...
+@variants
+  | Write(slot: str, user: u32, data: SaveData) — Writes a slot (Unreal's `SaveGameToSlot`)
+  | Delete(slot: str, user: u32) — Deletes a slot (`DeleteGameInSlot`); deleting a missing slot is not an error
+  | WriteSettings(UserSettings) — Writes the settings (`UGameUserSettings::SaveSettings`)
+@methods check, name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 367
+
+---
+
+@fn SaveOp.check
+@purpose Checks slot names, payloads and settings
+@sig (self) -> None ! str
+@calls [check_slot, SaveData.check, UserSettings.check]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 390
+
+---
+
+@fn SaveOp.name
+@purpose The op's name in logs
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 399
+
+---
+
+@type QueuedSave
+@kind struct
+@purpose A save command a run issued, as it applies at the end of the run's phase
+@fields
+  actor: str — `script:<module>`
+  tick: u64 — The tick the run was in
+  op: SaveOp — The op
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 410
+
+---
+
+@type SubsystemScope
+@kind enum
+@purpose How long a subsystem lives (Unreal's two scopes)
+@variants
+  | World — One per play world (`UWorldSubsystem`); a scene may author its first value
+  | GameInstance — One per play session (`UGameInstanceSubsystem`, Godot's autoloads)
+@methods as_str, parse
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 30
+
+---
+
+@fn SubsystemScope.as_str
+@purpose The scope's name in the WIT binding
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 40
+
+---
+
+@fn SubsystemScope.parse
+@purpose The scope named `name` (see [`Self::as_str`])
+@sig (name: str) -> SubsystemScope?
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 48
+
+---
+
+@type SubsystemDesc
+@kind struct
+@purpose A component a module declares as a subsystem
+@fields
+  component: str — The component (one of the module's own)
+  scope: SubsystemScope — How long it lives
+@methods of, world, game_instance
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 59
+
+---
+
+@fn SubsystemDesc.of
+@purpose `T` as a subsystem with `scope`
+@sig [T: Reflect](scope: SubsystemScope) -> SubsystemDesc
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 68
+
+---
+
+@fn SubsystemDesc.world
+@purpose `T` as a world subsystem (`UWorldSubsystem`)
+@sig [T: Reflect]() -> SubsystemDesc
+@calls [SubsystemDesc.of]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 76
+
+---
+
+@fn SubsystemDesc.game_instance
+@purpose `T` as a game-instance subsystem (`UGameInstanceSubsystem`, a Godot autoload)
+@sig [T: Reflect]() -> SubsystemDesc
+@calls [SubsystemDesc.of]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 81
+
+---
+
+@type Access
+@kind enum
+@purpose What one name in a processor's `reads` or `writes` asks for
+@variants
+  | Component(str) — A component every batch row has
+  | SaveCache — The play world's save cache (M21 21.26).
+  | Subsystem(str) — A subsystem's one row
+  | Lookup(str) — Every entity's value of a component, by id (read only)
+@methods parse, is_side
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 88
+
+---
+
+@fn Access.parse
+@purpose Parses a declared access name
+@sig (name: str) -> Access
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 101
+
+---
+
+@fn Access.is_side
+@purpose Whether it is delivered beside the query's rows (not a query column)
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 114
+
+---
+
+@type Transition
+@kind enum
+@purpose A tween curve's shape (Godot's `Tween.TransitionType`).
+@variants
+  | Linear — Constant speed
+  | Sine — A quarter sine wave
+  | Quint — t⁵
+  | Quart — t⁴
+  | Quad — t²
+  | Expo — 2^(10(t − 1))
+  | Elastic — A spring that overshoots and settles
+  | Cubic — t³
+  | Circ — A quarter circle
+  | Bounce — Bounces at the end
+  | Back — Pulls back before going
+  | Spring — Godot's damped spring
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 15
+
+---
+
+@type Ease
+@kind enum
+@purpose Which end of the curve the shape applies to (Godot's `Tween.EaseType`).
+@variants
+  | In — Slow start
+  | Out — Slow end
+  | InOut — Slow at both ends
+  | OutIn — Fast at both ends
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 45
+
+---
+
+@type PropertyTween
+@kind struct
+@purpose One field eased from its value toward `to`
+@fields
+  component: str — The component's name, e.g. "Transform"
+  field: str — JSON pointer to a number or an array of numbers in it, e.g. "/translation"
+  to: [f32] — Target value (one number per element)
+  from: [f32]? — Start value; captured from the field when the delay ends, unless given
+  duration: f32 — Seconds from start to target (0 jumps)
+  delay: f32 — Seconds to wait before starting
+  elapsed: f32 — Seconds since the tween was added (delay included)
+  transition: Transition — The curve's shape (default linear)
+  ease: Ease — Which end the shape applies to (default in-out)
+@methods new
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 60
+
+---
+
+@fn PropertyTween.new
+@purpose A linear, in-out tween of `component`'s `field` to `to` over `duration` seconds
+@sig (component: str, field: str, to: [f32], duration: f32) -> PropertyTween
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 90
+
+---
+
+@type Timelines
+@kind struct
+@purpose The timelines an entity owns (Unreal's `UTimelineComponent`s; Godot's tweens bound to the node)
+@fields
+  timelines: [Timeline] — Live timelines, in start order
+@methods get, is_valid, is_running
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 111
+
+---
+
+@fn Timelines.get
+@purpose The timeline with handle `id`
+@sig (self, id: u64) -> Timeline?
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 118
+
+---
+
+@fn Timelines.is_valid
+@purpose Whether timeline `id` exists (Godot's `Tween.is_valid`).
+@sig (self, id: u64) -> bool
+@calls [Timelines.get]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 123
+
+---
+
+@fn Timelines.is_running
+@purpose Whether timeline `id` exists and plays (Godot's `Tween.is_running`, Unreal's `IsPlaying`)
+@sig (self, id: u64) -> bool
+@calls [Timelines.get]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 128
+
+---
+
+@type TimelinePause
+@kind enum
+@purpose When a timeline advances while the game is paused (Godot's `Tween.TweenPauseMode`).
+@variants
+  | Bound — As its entity ticks (its pause tags)
+  | Stop — Not while the game is paused
+  | Process — Always, paused or not (Unreal's `bTickEvenWhenPaused`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 135
+
+---
+
+@type Timeline
+@kind struct
+@purpose Tracks on one time axis, played forward or back (Unreal's `FTimeline`)
+@fields
+  id: u64 — The handle scripts control it by (unique on its entity; never 0)
+  tracks: [TimelineTrack] — The tracks, written in order each tick
+  length: f32 — Seconds in one lap (Unreal's `TimelineLength`)
+  position: f32 — Seconds into the current lap
+  play_rate: f32 — Speed multiplier (Unreal's `SetPlayRate`, Godot's `set_speed_scale`); above 0
+  playing: bool — Whether it advances
+  reverse: bool — Whether it plays backward (Unreal's `Reverse`)
+  loops: u32 — Laps to play; 0 loops forever (Godot's `set_loops`)
+  laps: u32 — Laps completed
+  ignore_time_dilation: bool — Advance in unscaled time (Unreal's `SetIgnoreTimeDilation`, Godot's `set_ignore_time_scale`)
+  pause: TimelinePause — When it advances while the game is paused
+  keep_when_finished: bool — Kept, stopped at its end, when it finishes (Unreal's way); otherwise removed (Godot's)
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 149
+
+---
+
+@fn Timeline.default
+@sig () -> Timeline
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 178
+
+---
+
+@fn Timeline.check
+@purpose Checks the timing and every track; the error names the first bad field
+@sig (self) -> None ! str
+@calls [seconds, TimelineTrack.check]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 198
+
+---
+
+@type TimelineTrack
+@kind enum
+@purpose One track of a [`Timeline`]
+@variants
+  | Property(TimelineProperty) — A component field eased over a span (Godot's `PropertyTweener`)
+  | Value(TimelineValue) — A value eased over a span and sent to a script each tick (Unreal's float, vector and colour tracks; Godot's...
+  | Event(TimelineEvent) — A script call at one time (Unreal's event track; Godot's `CallbackTweener`)
+@methods span, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 219
+
+---
+
+@fn TimelineTrack.span
+@purpose The track's span on the timeline: (start, duration)
+@sig (self) -> (f32, f32)
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 231
+
+---
+
+@fn TimelineTrack.check
+@sig (self) -> None ! str
+@calls [TimelineTrack.span, seconds, finite, same_len, non_empty]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 239
+
+---
+
+@type TimelineProperty
+@kind struct
+@purpose A property track: the tween's `delay` is its start on the timeline
+@fields
+  tween: PropertyTween — The field, its target and curve; `delay` is the start, `elapsed` is unused
+  entity: EntityId? — The entity whose field it writes (none: the timeline's own)
+  relative: bool — `to` is an offset from the start value (Godot's `as_relative`)
+  keep_from: bool — Keep the start value across laps (Godot's `from`); otherwise each lap captures it anew
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 267
+
+---
+
+@type TimelineValue
+@kind struct
+@purpose A value track: `from` eased to `to`, sent as [`TweenStep`] each tick it is active
+@fields
+  method: str — The script method it calls (the signal's `method`)
+  entity: EntityId? — The entity the signal is raised on (none: the timeline's own)
+  start: f32 — Seconds into the lap it starts
+  duration: f32 — Seconds it lasts (0 jumps)
+  from: [f32] — Start value (1 number for a float track, 3 a vector, 4 a colour)
+  to: [f32] — End value, as long as `from`
+  transition: Transition — The curve's shape
+  ease: Ease — Which end the shape applies to
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 284
+
+---
+
+@type TimelineEvent
+@kind struct
+@purpose An event track key: [`TweenCallback`] when the timeline crosses `time`
+@fields
+  method: str — The script method it calls (the signal's `method`)
+  entity: EntityId? — The entity the signal is raised on (none: the timeline's own)
+  time: f32 — Seconds into the lap
+  args: str — Bound arguments, as the script wrote them (Godot's `Callable.bind`; JSON by convention)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 309
+
+---
+
+@type TweenOp
+@kind enum
+@purpose What a [`TweenControl`] does
+@variants
+  | Start(Timeline) — Adds the timeline (replacing one with its id)
+  | Play — Plays forward from where it is (Unreal's `Play`, Godot's `play`)
+  | Reverse — Plays backward from where it is (Unreal's `Reverse`)
+  | Pause — Holds where it is (Unreal's `Stop`, Godot's `pause`)
+  | Stop — Holds at the start of its first lap (Godot's `stop`)
+  | Kill — Removes it (Godot's `kill`); nothing more is sent
+  | Seek(f32) — Jumps to seconds into the lap (Unreal's `SetPlaybackPosition`); tracks write there
+  | SetPlayRate(f32) — Sets the play rate (Unreal's `SetPlayRate`, Godot's `set_speed_scale`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 324
+
+---
+
+@type TweenControl
+@kind struct
+@purpose Raised by a script on a timeline's entity to start or drive it; applied next tick
+@fields
+  timeline: u64 — The timeline's handle
+  op: TweenOp — What to do
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 347
+
+---
+
+@type TweenStep
+@kind struct
+@purpose Raised on a value track's entity each tick it is active, with the eased value
+@fields
+  timeline: u64 — The timeline's handle
+  method: str — The track's method
+  value: [f32] — The eased value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 358
+
+---
+
+@type TweenCallback
+@kind struct
+@purpose Raised on an event's entity when its timeline crosses it
+@fields
+  timeline: u64 — The timeline's handle
+  method: str — The event's method
+  args: str — Its bound arguments
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 371
+
+---
+
+@type TweenFinished
+@kind struct
+@purpose Raised on a timeline's entity when its last lap ends (Godot's `Tween.finished`).
+@fields
+  timeline: u64 — The timeline's handle
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 384
+
+---
+
+@type Last
+@kind enum
+@purpose What [`TweenBuilder`]'s tweener modifiers change: the last tweener added
+@variants
+  | None
+  | Track(usize)
+  | Interval
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 391
+
+---
+
+@type TweenBuilder
+@kind struct
+@purpose Lays Godot `Tween` steps out on a [`Timeline`]: tweeners added one after another run in sequence;...
+@fields
+  timeline: Timeline
+  step_start: f32
+  step_end: f32
+  step_used: bool
+  all_parallel: bool
+  next_parallel: bool
+  transition: Transition
+  ease: Ease
+  last: Last
+  error: str?
+@methods new, id, tween_property, tween_method, tween_callback, tween_interval, trans, ease, delay, from, from_current, relative, set_trans, set_ease, set_parallel, parallel, chain, set_loops, set_speed_scale, set_ignore_time_scale, set_pause_mode, keep_when_finished, build, place, new_step, extend, push, with_last, with_property, check_seconds, fail
+@implements [Debug, Clone]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 401
+
+---
+
+@fn TweenBuilder.new
+@purpose An empty tween with handle `id` (Godot's `create_tween`)
+@sig (id: u64) -> TweenBuilder
+@calls [Timeline.default]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 416
+
+---
+
+@fn TweenBuilder.id
+@purpose The handle
+@sig (self) -> u64
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 435
+
+---
+
+@fn TweenBuilder.tween_property
+@purpose Eases `entity`'s (none: the owner's) `component` field at JSON pointer `field` to `to`
+@sig (mut self, entity: EntityId?, component: str, field: str, to: [f32], duration: f32) -> TweenBuilder
+@calls [TweenBuilder.place, PropertyTween.new, TweenBuilder.push]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 440
+
+---
+
+@fn TweenBuilder.tween_method
+@purpose Calls `method` on `entity` (none: the owner) each tick with `from` eased to `to`
+@sig (mut self, entity: EntityId?, method: str, from: [f32], to: [f32], duration: f32) -> TweenBuilder
+@calls [TweenBuilder.place, TweenBuilder.push]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 460
+
+---
+
+@fn TweenBuilder.tween_callback
+@purpose Calls `method` on `entity` (none: the owner) once, with `args` bound
+@sig (mut self, entity: EntityId?, method: str, args: str) -> TweenBuilder
+@calls [TweenBuilder.place, TweenBuilder.push]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 482
+
+---
+
+@fn TweenBuilder.tween_interval
+@purpose Waits `seconds` (Godot's `tween_interval`)
+@sig (mut self, seconds: f32) -> TweenBuilder
+@calls [TweenBuilder.check_seconds, TweenBuilder.place]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 498
+
+---
+
+@fn TweenBuilder.trans
+@purpose The last tweener's curve shape (Godot's `Tweener.set_trans`).
+@sig (mut self, transition: Transition) -> TweenBuilder
+@calls [TweenBuilder.with_last]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 506
+
+---
+
+@fn TweenBuilder.ease
+@purpose The last tweener's ease (Godot's `Tweener.set_ease`).
+@sig (mut self, ease: Ease) -> TweenBuilder
+@calls [TweenBuilder.with_last]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 515
+
+---
+
+@fn TweenBuilder.delay
+@purpose Starts the last tweener `seconds` into its step (Godot's `Tweener.set_delay`).
+@sig (mut self, seconds: f32) -> TweenBuilder
+@calls [TweenBuilder.check_seconds, TweenBuilder.fail, TweenBuilder.extend]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 524
+
+---
+
+@fn TweenBuilder.from
+@purpose The last property tweener starts from `value`, every lap (Godot's `from`)
+@sig (mut self, value: [f32]) -> TweenBuilder
+@calls [TweenBuilder.with_property]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 551
+
+---
+
+@fn TweenBuilder.from_current
+@purpose The last property tweener keeps the start value it captures first (Godot's `from_current`, captured when it first...
+@sig (mut self) -> TweenBuilder
+@calls [TweenBuilder.with_property]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 560
+
+---
+
+@fn TweenBuilder.relative
+@purpose The last property tweener's target is an offset (Godot's `as_relative`)
+@sig (mut self) -> TweenBuilder
+@calls [TweenBuilder.with_property]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 565
+
+---
+
+@fn TweenBuilder.set_trans
+@purpose The curve shape of tweeners added after this (Godot's `Tween.set_trans`).
+@sig (mut self, transition: Transition) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 570
+
+---
+
+@fn TweenBuilder.set_ease
+@purpose The ease of tweeners added after this (Godot's `Tween.set_ease`).
+@sig (mut self, ease: Ease) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 576
+
+---
+
+@fn TweenBuilder.set_parallel
+@purpose Tweeners added after this run together, unless `chain`ed (Godot's `set_parallel`)
+@sig (mut self, parallel: bool) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 582
+
+---
+
+@fn TweenBuilder.parallel
+@purpose The next tweener runs with the current step (Godot's `parallel`)
+@sig (mut self) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 588
+
+---
+
+@fn TweenBuilder.chain
+@purpose The next tweener starts a new step (Godot's `chain`)
+@sig (mut self) -> TweenBuilder
+@calls [TweenBuilder.new_step]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 594
+
+---
+
+@fn TweenBuilder.set_loops
+@purpose Plays `loops` times; 0 loops forever (Godot's `set_loops`)
+@sig (mut self, loops: u32) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 601
+
+---
+
+@fn TweenBuilder.set_speed_scale
+@purpose The play rate (Godot's `set_speed_scale`); must be finite and above 0
+@sig (mut self, rate: f32) -> TweenBuilder
+@calls [TweenBuilder.fail]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 607
+
+---
+
+@fn TweenBuilder.set_ignore_time_scale
+@purpose Advance in unscaled time (Godot's `set_ignore_time_scale`)
+@sig (mut self, ignore: bool) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 618
+
+---
+
+@fn TweenBuilder.set_pause_mode
+@purpose When it advances while the game is paused (Godot's `set_pause_mode`)
+@sig (mut self, pause: TimelinePause) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 624
+
+---
+
+@fn TweenBuilder.keep_when_finished
+@purpose Kept, stopped at its end, when it finishes (Unreal's timeline behaviour)
+@sig (mut self) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 630
+
+---
+
+@fn TweenBuilder.build
+@purpose The laid-out timeline, or the first bad argument
+@sig (self) -> Timeline ! str
+@calls [Timeline.check]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 636
+
+---
+
+@fn TweenBuilder.place
+@purpose Where the next tweener of `duration` starts; opens a step unless it runs in parallel
+@sig (mut self, duration: f32) -> f32
+@calls [TweenBuilder.new_step, TweenBuilder.extend]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 650
+
+---
+
+@fn TweenBuilder.new_step
+@sig (mut self) -> None
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 660
+
+---
+
+@fn TweenBuilder.extend
+@sig (mut self, end: f32) -> None
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 667
+
+---
+
+@fn TweenBuilder.push
+@sig (mut self, track: TimelineTrack) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 673
+
+---
+
+@fn TweenBuilder.with_last
+@sig (mut self, f: fn(TimelineTrack) -> None) -> TweenBuilder
+@calls [TweenBuilder.fail]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 679
+
+---
+
+@fn TweenBuilder.with_property
+@sig (mut self, f: fn(TimelineProperty) -> None) -> TweenBuilder
+@calls [TweenBuilder.fail]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 687
+
+---
+
+@fn TweenBuilder.check_seconds
+@sig (mut self, what: str, s: f32) -> bool
+@calls [seconds, TweenBuilder.fail]
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 698
+
+---
+
+@fn TweenBuilder.fail
+@sig (mut self, message: str) -> TweenBuilder
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 708
+
+---
+
+@type vfx::ParamValue
+@kind enum
+@purpose Where a module argument (or a spawn rate) takes its value from
+@variants
+  | Lit(Value) — A literal value
+  | Param(name: str, scale: f32) — An effect parameter, scaled
+  | Curve(str) — A curve or gradient, sampled over the particle's normalized age: keys as text (`"0.0: 1.0, 1.0: 0.0"`) or a curve...
+  | Texture(str) — A texture asset, for a `U32` parameter of a module using the `texture` interface
+  | Bind(str) — In `VfxEffect.params` only: the value of a component field on the effect's entity, `"Component/field"` (a JSON...
+  | Entity(EntityId) — In `VfxEffect.params` only, for a `U32` parameter: an entity whose transform the `transform` interface passes (the...
+  | Random(min: Value, max: Value) — A value drawn uniformly per particle between two literals
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 17
+
+---
+
+@type vfx::Value
+@kind enum
+@purpose A typed literal
+@variants
+  | F32(f32) — A number
+  | Float2([f32; 2]) — Two numbers
+  | Float3([f32; 3]) — Three numbers
+  | Float4([f32; 4]) — Four numbers
+  | U32(u32) — An unsigned integer
+  | I32(i32) — A signed integer
+@methods ty
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 54
+
+---
+
+@fn vfx::Value.ty
+@purpose The attribute type of this value
+@sig (self) -> AttrType
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 71
+
+---
+
+@type AttrType
+@kind enum
+@purpose The type of a particle attribute or parameter
+@variants
+  | F32 — A number
+  | Float2 — Two numbers
+  | Float3 — Three numbers
+  | Float4 — Four numbers
+  | U32 — An unsigned integer
+  | I32 — A signed integer
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 85
+
+---
+
+@type VfxEffect
+@kind struct
+@purpose Plays a `.vfx.ron` effect at the entity
+@fields
+  effect: AssetRef — The `.vfx.ron` effect
+  playing: bool — Spawning (default true); turning it back on restarts the effect
+  params: dict[str, ParamValue] — Overrides of the effect's parameters, by name
+  seed: u64? — A fixed random seed (none: derived from the session seed and the entity)
+  cull: EffectCull — What happens while it is off screen
+  finish: EffectFinish — What happens when a finite effect has finished (M21 21.40: Niagara's completion and `bAutoDestroy`, Godot's...
+  prewarm: bool — Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's Warmup Time, Godot's...
+@methods new, with_param, with_finish, with_prewarm
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 104
+
+---
+
+@fn VfxEffect.new
+@purpose Effect `effect`, playing, with no overrides (Niagara's `SpawnSystemAtLocation`)
+@sig (effect: AssetRef) -> VfxEffect
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 139
+
+---
+
+@fn VfxEffect.with_param
+@purpose This effect with parameter `name` set to `value` (`SetVariableFloat` and its kin)
+@sig (self, name: impl Into[str], value: Value) -> VfxEffect
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 152
+
+---
+
+@fn VfxEffect.with_finish
+@purpose This effect doing `finish` when it has finished
+@sig (self, finish: EffectFinish) -> VfxEffect
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 158
+
+---
+
+@fn VfxEffect.with_prewarm
+@purpose This effect with its warmup run on start (`true`, the default) or not
+@sig (self, prewarm: bool) -> VfxEffect
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 164
+
+---
+
+@type EffectCull
+@kind enum
+@purpose What an effect does while none of it is visible
+@variants
+  | Simulate — Keep simulating (not drawn)
+  | PauseWhenHidden — Pause until it is visible again
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 173
+
+---
+
+@type EffectFinish
+@kind enum
+@purpose What a finite effect does once every particle is dead (its duration after it started)
+@variants
+  | Keep — Nothing: `playing` stays on (an endless effect never finishes)
+  | Stop — `playing` turns off (Niagara's deactivation on completion, Godot's `one_shot`)
+  | Despawn — The entity and its descendants are despawned (Niagara's `bAutoDestroy`)
+@methods is_keep
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 184
+
+---
+
+@fn EffectFinish.is_keep
+@purpose Whether it is the default
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 196
+
+---
+
+@type VfxBurst
+@kind struct
+@purpose A signal: spawn `count` particles at once from emitter `emitter` of the target's `VfxEffect`
+@fields
+  emitter: str — The emitter's name in the effect
+  count: u32 — Particles to spawn
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 206
+
+---
+
+@type VfxReset
+@kind struct
+@purpose A signal: restart the target's `VfxEffect` from its beginning, turning it on if it was off (M21 21.40: Niagara's...
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 218
+
+---
+
+@trait TraceService
+@purpose Physics queries an engine module answers
+@extends Send, Sync
+@requires
+  fn trace(self, query: TraceQuery) -> [TraceHit] ! str
+  fn overlap(self, query: OverlapQuery) -> [EntityId] ! str
+@implementors [PhysicsQueries]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 143
+
+---
+
+@fn TraceService.trace
+@purpose The hits of a trace
+@sig (self, query: TraceQuery) -> [TraceHit] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 145
+
+---
+
+@fn TraceService.overlap
+@purpose The entities a shape overlaps
+@sig (self, query: OverlapQuery) -> [EntityId] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 147
+
+---
+
+@trait BoneService
+@purpose Bone transforms an engine module answers
+@extends Send, Sync
+@requires
+  fn bone(self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@implementors [BonePoses]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 151
+
+---
+
+@fn BoneService.bone
+@purpose Bone `bone` of posed entity `entity`, in `space`
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 153
+
+---
+
+@trait TextureService
+@purpose Imported textures' texels (M21 21.29): the baked import artifact, never a GPU readback
+@extends Send, Sync
+@requires
+  fn texture(self, reference: str) -> TextureImage ! str
+@implementors [ScriptTextures]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 157
+
+---
+
+@fn TextureService.texture
+@purpose Mip 0 of texture `reference` (`asset:…` or `builtin:…`)
+@sig (self, reference: str) -> TextureImage ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 159
+
+---
+
+@trait DataService
+@purpose Project content for scripts, fixed during play: data documents (M21 21.34; imported or hand-written `.data.ron`...
+@extends Send, Sync
+@requires
+  fn data(self, reference: str) -> DataDoc ! str
+  fn assets(self, query: AssetQuery) -> [AssetEntry] ! str
+  fn text(self, reference: str) -> str ! str
+  fn asset_ref(self, reference: str) -> AssetRef ! str
+@implementors [ScriptData]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 164
+
+---
+
+@fn DataService.data
+@purpose The data document `reference` names: its project path (`port/data/sword.data.ron`) or the path it was imported from...
+@sig (self, reference: str) -> DataDoc ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 167
+
+---
+
+@fn DataService.assets
+@purpose The registered assets `query` lists (M21 21.36), sorted by source
+@sig (self, query: AssetQuery) -> [AssetEntry] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 169
+
+---
+
+@fn DataService.text
+@purpose Text asset `reference` (M21 21.36): the path it was imported from (`res://quests/a.qst`) or its project path;...
+@sig (self, reference: str) -> str ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 172
+
+---
+
+@fn DataService.asset_ref
+@purpose The asset `reference` names (M21 21.39, a soft object path resolved): the path it was imported from...
+@sig (self, reference: str) -> AssetRef ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 175
+
+---
+
+@trait MeshService
+@purpose Imported meshes' bounds, surfaces and streams (M21 21.39), read from import artifacts
+@extends Send, Sync
+@requires
+  fn mesh(self, reference: AssetRef) -> MeshInfo ! str
+  fn mesh_arrays(self, reference: AssetRef) -> MeshArrays ! str
+  fn skin(self, reference: AssetRef) -> SkinInfo ! str
+@implementors [ScriptTextures]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 179
+
+---
+
+@fn MeshService.mesh
+@purpose What `reference` holds: a whole model's mesh surfaces, one mesh's surfaces (`#mesh/<name>`), one surface...
+@sig (self, reference: AssetRef) -> MeshInfo ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 182
+
+---
+
+@fn MeshService.mesh_arrays
+@purpose One surface's vertex streams and indices (`reference` names a single mesh)
+@sig (self, reference: AssetRef) -> MeshArrays ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 184
+
+---
+
+@fn MeshService.skin
+@purpose A skin's binds (M21 21.50; `reference` is a `Skinned` entity's skin)
+@sig (self, reference: AssetRef) -> SkinInfo ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 186
+
+---
+
+@trait MaterialService
+@purpose Materials' parameter values (M21 21.49): imported and built-in materials from their artifacts, transient material...
+@extends Send, Sync
+@requires
+  fn values(self, reference: AssetRef) -> MaterialValues ! str
+@implementors [ScriptMaterials]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 191
+
+---
+
+@fn MaterialService.values
+@purpose Material `reference`'s parameters with their current values
+@sig (self, reference: AssetRef) -> MaterialValues ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 193
+
+---
+
+@trait NavService
+@purpose Navigation queries an engine module answers (M21 21.37).
+@extends Send, Sync
+@requires
+  fn project(self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+  fn path(self, from: Vec3, to: Vec3) -> NavRoute ! str
+@implementors [ScriptNav]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 209
+
+---
+
+@fn NavService.project
+@purpose The nearest navmesh point within `extent` (half extents; `None`: the navmesh's own search box) of `point`, on any...
+@sig (self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 212
+
+---
+
+@fn NavService.path
+@purpose A path from `from` to `to` on the navmesh under `from`
+@sig (self, from: Vec3, to: Vec3) -> NavRoute ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 214
+
+---
+
+@trait WorldQuery
+@purpose What a module may ask the world during one run
+@extends Send, Sync
+@requires
+  fn trace(self, query: TraceQuery) -> [TraceHit] ! str
+  fn overlap(self, query: OverlapQuery) -> [EntityId] ! str
+  fn bone(self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+  fn paused(self) -> bool
+  fn texture(self, reference: str) -> TextureImage ! str
+  fn clock(self) -> GameClock?
+  fn data(self, reference: str) -> DataDoc ! str
+  fn assets(self, query: AssetQuery) -> [AssetEntry] ! str
+  fn text(self, reference: str) -> str ! str
+  fn level(self) -> LevelInfo?
+  fn nav_project(self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+  fn nav_path(self, from: Vec3, to: Vec3) -> NavRoute ! str
+  fn date_time(self) -> DateTime?
+  fn asset_ref(self, reference: str) -> AssetRef ! str
+  fn mesh(self, reference: AssetRef) -> MeshInfo ! str
+  fn mesh_arrays(self, reference: AssetRef) -> MeshArrays ! str
+  fn material_values(self, reference: AssetRef) -> MaterialValues ! str
+@provided
+  fn skin(self, reference: AssetRef) -> SkinInfo ! str
+@implementors [WasmWorld, NoWorld, HostWorld]
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 264
+
+---
+
+@fn WorldQuery.trace
+@purpose The hits of a trace
+@sig (self, query: TraceQuery) -> [TraceHit] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 266
+
+---
+
+@fn WorldQuery.overlap
+@purpose The entities a shape overlaps
+@sig (self, query: OverlapQuery) -> [EntityId] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 268
+
+---
+
+@fn WorldQuery.bone
+@purpose A bone's transform
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 270
+
+---
+
+@fn WorldQuery.paused
+@purpose Whether the game is paused
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 272
+
+---
+
+@fn WorldQuery.texture
+@purpose Mip 0 of an imported texture
+@sig (self, reference: str) -> TextureImage ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 274
+
+---
+
+@fn WorldQuery.clock
+@purpose The play world's clocks as the tick began (M21 21.33); `None` where the backend can't carry them
+@sig (self) -> GameClock?
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 277
+
+---
+
+@fn WorldQuery.data
+@purpose A data document
+@sig (self, reference: str) -> DataDoc ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 279
+
+---
+
+@fn WorldQuery.assets
+@purpose The registered assets a query lists (M21 21.36).
+@sig (self, query: AssetQuery) -> [AssetEntry] ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 281
+
+---
+
+@fn WorldQuery.text
+@purpose A text asset (M21 21.36).
+@sig (self, reference: str) -> str ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 283
+
+---
+
+@fn WorldQuery.level
+@purpose The play world's level as the tick began (M21 21.35); `None` where the backend can't carry it
+@sig (self) -> LevelInfo?
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 286
+
+---
+
+@fn WorldQuery.nav_project
+@purpose The nearest navmesh point to `point` within `extent` (M21 21.37).
+@sig (self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 288
+
+---
+
+@fn WorldQuery.nav_path
+@purpose A navmesh path (M21 21.37).
+@sig (self, from: Vec3, to: Vec3) -> NavRoute ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 290
+
+---
+
+@fn WorldQuery.date_time
+@purpose The wall-clock date as the tick began (M21 21.37): the session's recorded start plus its real time; `None` where the...
+@sig (self) -> DateTime?
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 293
+
+---
+
+@fn WorldQuery.asset_ref
+@purpose The asset a soft path names (M21 21.39).
+@sig (self, reference: str) -> AssetRef ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 295
+
+---
+
+@fn WorldQuery.mesh
+@purpose An imported mesh's bounds and surfaces (M21 21.39).
+@sig (self, reference: AssetRef) -> MeshInfo ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 297
+
+---
+
+@fn WorldQuery.mesh_arrays
+@purpose One mesh surface's streams (M21 21.39).
+@sig (self, reference: AssetRef) -> MeshArrays ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 299
+
+---
+
+@fn WorldQuery.material_values
+@purpose A material's parameter values (M21 21.49).
+@sig (self, reference: AssetRef) -> MaterialValues ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 301
+
+---
+
+@fn WorldQuery.skin
+@purpose A skin's binds (M21 21.50).
+@sig (self, reference: AssetRef) -> SkinInfo ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 303
+
+---
+
+@trait UiComponent
+@purpose A UI component a widget is built from, checked before it is sent (M21 21.37).
+@extends Reflect, Serialize
+@requires
+  fn check_component(self) -> None ! UiError
+@source_file crates/concordia-script-protocol/src/ui.rs
+@source_line 61
+
+---
+
+@fn UiComponent.check_component
+@purpose Checks the value, naming the field at fault
+@sig (self) -> None ! UiError
+@source_file crates/concordia-script-protocol/src/ui.rs
+@source_line 63
+
+---
+
+@fn anim::one
+@sig () -> f32
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 23
+
+---
+
+@fn anim::yes
+@sig () -> bool
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 27
+
+---
+
+@fn default_slot
+@sig () -> str
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 31
+
+---
+
+@fn check_montage_number
+@purpose Checks a montage number: finite and not negative
+@sig (name: str, v: f32) -> None ! str
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 304
+
+---
+
+@fn check_blend
+@purpose Checks a montage blend in seconds: finite, not negative, at most [`MAX_BLEND`]
+@sig (name: str, seconds: f32) -> None ! str
+@calls [check_montage_number]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 314
+
+---
+
+@fn is_identity
+@sig (offset: BoneOffset) -> bool
+@calls [BoneOffset.default]
+@source_file crates/concordia-script-protocol/src/anim.rs
+@source_line 375
+
+---
+
+@fn mesh_items
+@purpose Flat `values` as `N`-float items (a mesh stream crossing the WIT boundary), named `name` in errors
+@sig [T: Copy, const N: usize](values: [T], name: str) -> [[T; N]] ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 61
+
+---
+
+@fn check_effect_text
+@purpose Refuses an empty or over-long effect description (its content is the host's to check)
+@sig (text: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 451
+
+---
+
+@fn kind
+@sig (id: TransientId, expected: TransientKind) -> None ! str
+@calls [concordia-core.TransientId.kind]
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 461
+
+---
+
+@fn indices_below
+@purpose Refuses an index at or past `n` vertices
+@sig (indices: [u32], n: usize) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 636
+
+---
+
+@fn finite_streams
+@purpose Refuses NaN and infinity in `(name, values, width)` streams (`offset`: their first vertex)
+@sig (streams: [(str, [f32], usize)], offset: usize) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 646
+
+---
+
+@fn check_params
+@sig (params: [Param]) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 658
+
+---
+
+@fn audio::yes
+@sig () -> bool
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 35
+
+---
+
+@fn check_gain_db
+@purpose Checks a bus gain request (finite, in [−80, 24] dB)
+@sig (gain_db: f32) -> None ! str
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 300
 
 ---
 
@@ -528,6 +4956,61 @@
 
 ---
 
+@fn json_fields
+@sig (fields: dict[str, DataValue]) -> Value
+@calls [DataValue.to_json]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 147
+
+---
+
+@fn field
+@sig (at: str, reason: str) -> DataDocError
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 156
+
+---
+
+@fn check_type
+@sig (at: str, name: str) -> None ! DataDocError
+@calls [field]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 163
+
+---
+
+@fn check_fields
+@sig (at: str, fields: dict[str, DataValue]) -> None ! DataDocError
+@calls [check_value]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 170
+
+---
+
+@fn check_value
+@sig (at: str, value: DataValue) -> None ! DataDocError
+@calls [field, check_fields, check_type]
+@source_file crates/concordia-script-protocol/src/data.rs
+@source_line 176
+
+---
+
+@fn civil_from_days
+@purpose Year, month and day of `days` since 1970-01-01 (Howard Hinnant's `civil_from_days`, public domain)
+@sig (days: i64) -> (i64, u32, u32)
+@source_file crates/concordia-script-protocol/src/date.rs
+@source_line 116
+
+---
+
+@fn check_patch
+@purpose Checks a patch: a component name and a JSON object of at most [`MAX_PATCH_BYTES`]; returns the parsed object
+@sig (component: str, patch: str) -> Value ! str
+@source_file crates/concordia-script-protocol/src/edit.rs
+@source_line 15
+
+---
+
 @fn ids_to_bytes
 @purpose Packs `ids` back to back
 @sig (ids: [EntityId]) -> bytes
@@ -536,11 +5019,250 @@
 
 ---
 
+@fn spawn_id
+@purpose The id a script run's `n`-th spawn reserves (M21 21.38, ADR-0453; Unreal's `SpawnActor` returning the actor): the...
+@sig (seed: u64, n: u32) -> EntityId
+@calls [concordia-core.name_based]
+@source_file crates/concordia-script-protocol/src/ids.rs
+@source_line 18
+
+---
+
 @fn ids_from_bytes
 @purpose Unpacks ids; the length must be a multiple of 16 and every id a valid entity id
 @sig (bytes: bytes) -> [EntityId] ! ProtocolError
 @source_file crates/concordia-script-protocol/src/ids.rs
-@source_line 16
+@source_line 30
+
+---
+
+@fn options
+@purpose The `key=value` pairs of a travel URL's options, in order (`?a=1?b` → `(a, 1)`, `(b, "")`)
+@sig (url: str) -> impl Iterator[Item=(str, str)]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 57
+
+---
+
+@fn check_scene
+@purpose Checks a travel target: empty (the current level) or a project-relative `.scene.ron` path without `..`, `\` or a...
+@sig (scene: str) -> None ! str
+@calls [check_stream_scene]
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 65
+
+---
+
+@fn check_stream_scene
+@purpose Checks a streamed scene: a project-relative `.scene.ron` path without `..`, `\` or a leading `/`
+@sig (scene: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 74
+
+---
+
+@fn check_options
+@purpose Checks travel options: at most [`OPTIONS_MAX`] bytes, without control characters
+@sig (options: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/level.rs
+@source_line 89
+
+---
+
+@fn encode
+@purpose `message` as one line at `level`, ready for any binding's log call
+@sig (level: LogLevel, message: str) -> str
+@calls [LogLevel.letter]
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 55
+
+---
+
+@fn decode
+@purpose A logged line's level and text; a line without a known prefix is `Info`, unchanged
+@sig (line: str) -> (LogLevel, str)
+@source_file crates/concordia-script-protocol/src/log.rs
+@source_line 63
+
+---
+
+@fn resource_value
+@purpose A resource value: `asset` (when the resource became one) and its source `path`
+@sig (asset: AssetRef?, path: str) -> Value
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 76
+
+---
+
+@fn asset_of
+@purpose The asset a resource value references
+@sig (value: Value) -> AssetRef?
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 86
+
+---
+
+@fn meta::check_name
+@purpose Checks a metadata name: non-empty and at most [`META_NAME_MAX`] bytes
+@sig (name: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/meta.rs
+@source_line 92
+
+---
+
+@fn check_override
+@purpose A node path of non-empty names (no `..`) and a named value
+@sig (o: PrefabOverride) -> None ! str
+@source_file crates/concordia-script-protocol/src/prefab.rs
+@source_line 119
+
+---
+
+@fn check_nav
+@purpose Checks a navigation query's inputs: finite points, and an extent of positive finite sizes
+@sig (points: [Vec3], extent: Vec3?) -> None ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 218
+
+---
+
+@fn whole
+@purpose `x` rounded to the nearest whole number, 0 when negative or not finite
+@sig (x: f64) -> u64
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 339
+
+---
+
+@fn meshes
+@sig (services: QueryServices) -> dyn MeshService ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 526
+
+---
+
+@fn nav
+@sig (services: QueryServices) -> dyn NavService ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 533
+
+---
+
+@fn content
+@sig (services: QueryServices) -> dyn DataService ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 540
+
+---
+
+@fn traces
+@sig (services: QueryServices) -> dyn TraceService ! str
+@source_file crates/concordia-script-protocol/src/query.rs
+@source_line 547
+
+---
+
+@fn source_key
+@purpose A source path without its schemes: `godot:res://items/sword.tres`, `res://items/sword.tres` and `items/sword.tres`...
+@sig (source: str) -> str
+@source_file crates/concordia-script-protocol/src/registry.rs
+@source_line 117
+
+---
+
+@fn check_slot
+@purpose Checks a slot name: 1 to [`MAX_SLOT_LEN`] of `A-Z a-z 0-9 _ - .`, not starting with a dot, so a slot is always one...
+@sig (slot: str) -> None ! str
+@calls [save::check_name]
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 119
+
+---
+
+@fn save::check_name
+@purpose Checks that `name` (a `what`: a slot, a game id) is a safe single file or folder name: 1 to [`MAX_SLOT_LEN`] of `A-Z...
+@sig (what: str, name: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/save.rs
+@source_line 125
+
+---
+
+@fn subsystem_access
+@purpose The access name of subsystem `component`
+@sig (component: str) -> str
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 120
+
+---
+
+@fn lookup_access
+@purpose The access name of a lookup of `component`
+@sig (component: str) -> str
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 125
+
+---
+
+@fn pack_rows
+@purpose Packs a side column: the row count, the rows' ids, then the wire column
+@sig (ids: [EntityId], column: bytes) -> bytes
+@calls [ids_to_bytes]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 130
+
+---
+
+@fn unpack_rows
+@purpose Unpacks a side column into its ids and wire column bytes
+@sig (bytes: bytes) -> ([EntityId], bytes) ! ProtocolError
+@calls [ids_from_bytes]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 140
+
+---
+
+@fn subsystems_as_traits
+@purpose `subsystems` as the traits the WIT binding carries them in (one per scope)
+@sig (subsystems: [SubsystemDesc]) -> [TraitDesc]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 155
+
+---
+
+@fn split_subsystem_traits
+@purpose Splits the binding's subsystem traits out of `traits`: the real traits, then the subsystems
+@sig (traits: [TraitDesc]) -> ([TraitDesc], [SubsystemDesc]) ! ProtocolError
+@calls [SubsystemScope.parse]
+@source_file crates/concordia-script-protocol/src/subsystem.rs
+@source_line 175
+
+---
+
+@fn seconds
+@sig (what: str, s: f32) -> None ! str
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 714
+
+---
+
+@fn finite
+@sig (what: str, values: [f32]) -> None ! str
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 722
+
+---
+
+@fn same_len
+@sig (from: [f32], to: [f32]) -> None ! str
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 729
+
+---
+
+@fn non_empty
+@sig (what: str, s: str) -> None ! str
+@source_file crates/concordia-script-protocol/src/tween.rs
+@source_line 737
 
 ---
 
@@ -555,15 +5277,24 @@
 @sig (what: str, names: impl Iterator[Item=str]) -> None ! ProtocolError
 @calls [validate::invalid]
 @source_file crates/concordia-script-protocol/src/validate.rs
-@source_line 31
+@source_line 51
 
 ---
 
 @fn check_processor
 @sig (p: ProcessorDesc) -> None ! ProtocolError
-@calls [validate::invalid, unique]
+@calls [validate::invalid, check_side_access, unique]
 @source_file crates/concordia-script-protocol/src/validate.rs
-@source_line 44
+@source_line 64
+
+---
+
+@fn check_side_access
+@purpose Side columns: named components, lookups only read, none in `with` or `without`
+@sig (p: ProcessorDesc) -> None ! ProtocolError
+@calls [validate::invalid, Access.parse, Access.is_side]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 81
 
 ---
 
@@ -571,4 +5302,25 @@
 @sig (t: TraitDesc) -> None ! ProtocolError
 @calls [validate::invalid, unique]
 @source_file crates/concordia-script-protocol/src/validate.rs
-@source_line 59
+@source_line 111
+
+---
+
+@fn vfx::one
+@sig () -> f32
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 48
+
+---
+
+@fn vfx::yes
+@sig () -> bool
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 129
+
+---
+
+@fn is_true
+@sig (v: bool) -> bool
+@source_file crates/concordia-script-protocol/src/vfx.rs
+@source_line 133

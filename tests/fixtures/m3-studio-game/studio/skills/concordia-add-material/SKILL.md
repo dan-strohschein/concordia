@@ -34,7 +34,7 @@ Every field has a default, so send only what differs:
   - `fuzz`: `{"color": [0.5, 0.5, 0.5], "roughness": 0.8}`, sheen for cloth, velvet and dust;
   - `subsurface`: `{"mean_free_path": [0.01, 0.004, 0.002]}` (metres, at most 0.1), light bleeding under skin, wax or marble;
   - `thin_film`: `{"thickness_nm": 400, "ior": 1.4}`, rainbow interference (soap, oil, anodized metal).
-- Material-wide: `alpha_mode` (`"Opaque"`, `{"Mask": {"cutoff": 0.5}}`, `"Blend"`), `double_sided`, `unlit`.
+- Material-wide: `alpha_mode` (`"Opaque"`, `{"Mask": {"cutoff": 0.5}}`, `"Blend"`, `"Additive"`, `"Premultiplied"`), `cull` (`"Back"`, `"Front"`, `"Disabled"`: both faces), `depth_test`, `depth_write` (`"Auto"`, `"On"`, `"Off"`), `unlit`.
 
 Physically plausible values: dielectrics have `metallic: 0.0`; metals `1.0` with a colored `base_color`; avoid pure black or pure white base colors (except a clear coat's black).
 

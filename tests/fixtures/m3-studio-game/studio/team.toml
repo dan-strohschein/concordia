@@ -22,9 +22,11 @@ max_mutations_per_task = 200
 on = { task_transition = "in_review->done" }
 require_any = ["role:qa-playtester", "human"]
 
-# Agents may not change the project's configuration.
+# Agents may not change the project's configuration or its plugin trust (ADR-0141): the lock,
+# and the secret the tests use in place of a human's confirmation. Agents enable and disable
+# plugins through the engine (plugin.enable, plugin.disable), not by editing concordia.toml.
 [[gates]]
-on = { paths = ["concordia.toml", "studio/**", ".claude/**", ".mcp.json"] }
+on = { paths = ["concordia.toml", "evolve.lock", ".concordia/human-confirm.secret", "studio/**", ".claude/**", ".mcp.json"] }
 require_any = ["human"]
 
 [escalation]

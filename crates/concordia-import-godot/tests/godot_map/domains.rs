@@ -1,0 +1,170 @@
+//! Sky and fog materials (M21 21.17): a `WorldEnvironment` whose sky is a `ShaderMaterial` names
+//! it as the sky's material (lowered in the Sky domain); a `FogVolume` maps to an interchange
+//! `FogVolume` with its `FogMaterial` (density and edge fade on the volume) or fog
+//! `ShaderMaterial` (lowered in the Fog domain).
+
+use concordia_assets::{Material, MaterialDomain};
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+
+use crate::support::*;
+
+const SCENE: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/dusk.gdshader" id="1_dusk"]
+[ext_resource type="Shader" path="res://shaders/mist.gdshader" id="2_mist"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("1_dusk")
+shader_parameter/zenith = Color(0.1, 0.2, 0.9, 1)
+
+[sub_resource type="Sky" id="Sky_dusk"]
+sky_material = SubResource("ShaderMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_dusk"]
+background_mode = 2
+background_energy_multiplier = 1.5
+sky = SubResource("Sky_dusk")
+
+[sub_resource type="FogMaterial" id="FogMaterial_smoke"]
+density = 0.6
+albedo = Color(0.5, 0.5, 0.5, 1)
+emission = Color(0.2, 0.1, 0, 1)
+edge_fade = 0.3
+height_falloff = 0.5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mist"]
+shader = ExtResource("2_mist")
+
+[node name="Level" type="Node3D"]
+
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_dusk")
+
+[node name="Smoke" type="FogVolume" parent="."]
+size = Vector3(4, 2, 6)
+shape = 0
+material = SubResource("FogMaterial_smoke")
+
+[node name="Mist" type="FogVolume" parent="."]
+material = SubResource("ShaderMaterial_mist")
+
+[node name="Cone" type="FogVolume" parent="."]
+shape = 1
+
+[node name="Everywhere" type="FogVolume" parent="."]
+shape = 4
+"#;
+
+const DUSK: &str = "shader_type sky;
+uniform vec3 zenith : source_color = vec3(0.1, 0.3, 0.8);
+void sky() {
+    COLOR = mix(vec3(0.8, 0.6, 0.5), zenith, clamp(EYEDIR.y, 0.0, 1.0));
+}
+";
+
+const MIST: &str = "shader_type fog;
+void fog() {
+    DENSITY = 1.0 - UVW.y;
+    ALBEDO = vec3(0.9);
+}
+";
+
+fn project() -> Project {
+    let p = Project::new();
+    p.write("shaders/dusk.gdshader", DUSK);
+    p.write("shaders/mist.gdshader", MIST);
+    p.write("scenes/level.tscn", SCENE);
+    p
+}
+
+fn fog_volume(n: &IxNode) -> &IxFogVolume {
+    match component(n, "FogVolume") {
+        IxComponent::FogVolume(v) => v,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The lowered material written for interchange material `id`.
+fn written(plan: &ImportPlan, id: &IxId) -> Material {
+    plan.files
+        .iter()
+        .filter(|f| f.origin.as_deref() == Some(id.as_str()))
+        .find_map(|f| match &f.content {
+            lower::PlannedContent::Text(t) if f.path.ends_with(".material.ron") => {
+                Some(concordia_assets::read_material(t).unwrap())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{id} is written"))
+}
+
+#[test]
+fn a_sky_shader_material_becomes_the_sky_material() {
+    let p = project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let IxComponent::Environment(env) = component(node(level, "Sky"), "Environment") else {
+        unreachable!()
+    };
+    let sky = env.sky.as_ref().expect("a sky");
+    assert!(sky.background);
+    assert_eq!(sky.energy, 1.5);
+    assert_eq!(sky.panorama, None);
+    let id = sky.material.clone().expect("the sky material");
+    let m = doc.materials.iter().find(|m| m.id == id).unwrap();
+    let slang = m.slang.as_ref().expect("translated");
+    assert!(slang.code.contains("gd_cx.i.domain[0]"), "{}", slang.code);
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let lowered = written(&plan, &id);
+    assert_eq!(lowered.domain, MaterialDomain::Sky);
+    lowered.validate().unwrap();
+}
+
+#[test]
+fn fog_volumes_map_with_their_materials() {
+    let p = project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let smoke = fog_volume(node(level, "Smoke"));
+    assert_eq!(smoke.shape, IxFogShape::Ellipsoid);
+    assert_eq!(smoke.size, [4.0, 2.0, 6.0]);
+    assert_eq!((smoke.density, smoke.edge_fade), (0.6, 0.3));
+    let mist = fog_volume(node(level, "Mist"));
+    assert_eq!(mist.shape, IxFogShape::Box);
+    assert_eq!(mist.size, [2.0; 3]);
+    assert_eq!(mist.density, 1.0);
+    let cone = fog_volume(node(level, "Cone"));
+    assert_eq!(cone.shape, IxFogShape::Ellipsoid);
+    assert!(cone.material.is_none());
+    assert!(
+        !node(level, "Everywhere")
+            .components
+            .iter()
+            .any(|c| matches!(c, IxComponent::FogVolume(_))),
+        "a world-wide volume is refused"
+    );
+    let entries = &doc.report.entries;
+    for (feature, severity) in [
+        ("material/height_falloff", Severity::NeedsAgent),
+        ("shape", Severity::Approximated),
+    ] {
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.feature == feature && e.severity == severity),
+            "{feature}: {entries:#?}"
+        );
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let smoke_m = written(&plan, smoke.material.as_ref().unwrap());
+    assert_eq!(smoke_m.domain, MaterialDomain::Fog);
+    smoke_m.validate().unwrap();
+    let mist_m = written(&plan, mist.material.as_ref().unwrap());
+    assert_eq!(mist_m.domain, MaterialDomain::Fog);
+    assert!(mist_m.slang.is_some(), "the fog shader's Slang");
+    mist_m.validate().unwrap();
+}

@@ -168,7 +168,11 @@ fn lay_out(
     let db = engine.state_mut::<AssetDb>();
     let mut core = shared.lock();
     let UiCore { context, cache } = &mut *core;
-    let mut assets = DbAssets { db, cache };
+    let mut assets = DbAssets {
+        db,
+        cache,
+        transient: None,
+    };
     let layout = compute_layout_seen(&scene, &mut context.fonts, &mut assets, viewport, seen);
     Ok((scene, layout, viewport))
 }

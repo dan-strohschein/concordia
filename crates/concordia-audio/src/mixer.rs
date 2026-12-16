@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::bus::{BusGraph, BusIndex};
+use crate::effect::{BusEffectDef, EffectUnit, MAX_BUS_EFFECTS};
 use crate::error::AudioError;
 use crate::gain::db_to_gain;
 use crate::sound::{LoadedBody, LoadedSound};
@@ -214,6 +215,13 @@ fn check_request(r: &PlayRequest, buses: &BusGraph) -> Result<(), AudioError> {
     Ok(())
 }
 
+/// A bus's slots, filled from its layout chain (engine thread, at construction).
+fn initial_effects(chain: &[BusEffectDef], rate: u32) -> Vec<Option<Box<EffectUnit>>> {
+    (0..MAX_BUS_EFFECTS)
+        .map(|i| chain.get(i).map(|d| Box::new(EffectUnit::new(*d, rate))))
+        .collect()
+}
+
 /// Two distinct buffers, the first read and the second written.
 fn two(bufs: &mut [Vec<f32>], a: usize, b: usize) -> (&[f32], &mut [f32]) {
     debug_assert_ne!(a, b);
@@ -227,15 +235,34 @@ fn two(bufs: &mut [Vec<f32>], a: usize, b: usize) -> (&[f32], &mut [f32]) {
 }
 
 pub(crate) enum Command {
-    Play { voice: Box<Voice> },
+    Play {
+        voice: Box<Voice>,
+    },
     Stop(VoiceId),
     Gains(VoiceId, [f32; 2]),
-    Bus { bus: usize, gain: f32, mute: bool },
+    Bus {
+        bus: usize,
+        gain: f32,
+        mute: bool,
+    },
+    /// Puts a new unit in (or empties) a slot; the old one is retired.
+    Effect {
+        bus: usize,
+        slot: usize,
+        unit: Option<Box<EffectUnit>>,
+    },
+    /// Changes a slot's parameters (same kind) or bypass, keeping its state.
+    Tune {
+        bus: usize,
+        slot: usize,
+        def: BusEffectDef,
+    },
     StopAll,
 }
 
 pub(crate) enum Retired {
     Voice(Box<Voice>),
+    Effect(Box<EffectUnit>),
 }
 
 /// The audio-thread half: renders interleaved stereo.
@@ -248,6 +275,8 @@ pub struct Mixer {
     pub(crate) bus_gain: Vec<f32>,
     pub(crate) bus_mute: Vec<bool>,
     pub(crate) bus_buf: Vec<Vec<f32>>,
+    /// Each bus's effect slots, in chain order.
+    pub(crate) bus_fx: Vec<Vec<Option<Box<EffectUnit>>>>,
     pub(crate) max_block: usize,
     pub(crate) order: u64,
 }
@@ -307,6 +336,9 @@ impl Mixer {
             bus_buf: (0..n)
                 .map(|_| vec![0.0; config.max_block.get() * 2])
                 .collect(),
+            bus_fx: (0..n)
+                .map(|b| initial_effects(config.buses.effects(BusIndex(b)), config.rate.get()))
+                .collect(),
             buses: config.buses.clone(),
             max_block: config.max_block.get(),
             order: 0,
@@ -350,8 +382,29 @@ impl Mixer {
                         *m = mute;
                     }
                 }
+                Command::Effect { bus, slot, unit } => self.put_effect(bus, slot, unit),
+                Command::Tune { bus, slot, def } => {
+                    if let Some(Some(unit)) = self.bus_fx.get_mut(bus).and_then(|b| b.get_mut(slot))
+                        && unit.def.effect.same_kind(&def.effect)
+                    {
+                        unit.tune(def);
+                    }
+                }
                 Command::StopAll => self.voices.iter_mut().flatten().for_each(|v| v.stop()),
             }
+        }
+    }
+
+    /// Swaps a slot's unit, retiring the old one (freed on the engine thread).
+    fn put_effect(&mut self, bus: usize, slot: usize, unit: Option<Box<EffectUnit>>) {
+        let Some(place) = self.bus_fx.get_mut(bus).and_then(|b| b.get_mut(slot)) else {
+            if let Some(unit) = unit {
+                self.send_back_effect(unit);
+            }
+            return;
+        };
+        if let Some(old) = std::mem::replace(place, unit) {
+            self.send_back_effect(old);
         }
     }
 
@@ -437,6 +490,9 @@ impl Mixer {
         }
         for k in 0..self.buses.order.len() {
             let bus = self.buses.order[k];
+            for unit in self.bus_fx[bus].iter_mut().flatten() {
+                unit.process(&mut self.bus_buf[bus][..n]);
+            }
             let gain = if self.bus_mute[bus] {
                 0.0
             } else {
@@ -462,6 +518,15 @@ impl Mixer {
     fn retire(&mut self, slot: usize) {
         if let Some(voice) = self.voices[slot].take() {
             self.send_back(voice);
+        }
+    }
+
+    fn send_back_effect(&mut self, unit: Box<EffectUnit>) {
+        if let Err(rtrb::PushError::Full(Retired::Effect(unit))) =
+            self.retired.push(Retired::Effect(unit))
+        {
+            // As for voices: leaking beats freeing on the audio thread.
+            std::mem::forget(unit);
         }
     }
 
@@ -566,6 +631,59 @@ impl MixerHandle {
         })
     }
 
+    /// Puts `def` in slot `slot` of `bus`'s effect chain, or empties it (`None`): a fresh unit
+    /// with no state.
+    pub fn set_effect(
+        &mut self,
+        bus: BusIndex,
+        slot: usize,
+        def: Option<BusEffectDef>,
+    ) -> Result<(), AudioError> {
+        self.check_slot(bus, slot, def.as_ref())?;
+        let unit = def.map(|d| Box::new(EffectUnit::new(d, self.rate.get())));
+        self.push(Command::Effect {
+            bus: bus.get(),
+            slot,
+            unit,
+        })
+    }
+
+    /// Changes the parameters or bypass of the effect in slot `slot` of `bus`, keeping its state
+    /// (ignored unless the slot holds an effect of the same kind).
+    pub fn tune_effect(
+        &mut self,
+        bus: BusIndex,
+        slot: usize,
+        def: BusEffectDef,
+    ) -> Result<(), AudioError> {
+        self.check_slot(bus, slot, Some(&def))?;
+        self.push(Command::Tune {
+            bus: bus.get(),
+            slot,
+            def,
+        })
+    }
+
+    fn check_slot(
+        &self,
+        bus: BusIndex,
+        slot: usize,
+        def: Option<&BusEffectDef>,
+    ) -> Result<(), AudioError> {
+        if bus.get() >= self.buses.len() {
+            return Err(AudioError::Request(format!("no bus {}", bus.get())));
+        }
+        if slot >= MAX_BUS_EFFECTS {
+            return Err(AudioError::Request(format!(
+                "effect slot {slot} must be below {MAX_BUS_EFFECTS}"
+            )));
+        }
+        match def.map(|d| d.effect.check()) {
+            Some(Err(e)) => Err(AudioError::Request(e)),
+            _ => Ok(()),
+        }
+    }
+
     /// Refills every stream's ring; decode errors end their streams and are returned.
     pub fn pump_streams(&mut self) -> Vec<AudioError> {
         self.pump.pump()
@@ -573,8 +691,10 @@ impl MixerHandle {
 
     /// Drops what the mixer has retired (here, on the engine thread).
     pub fn collect(&mut self) {
-        while let Ok(Retired::Voice(voice)) = self.retired.pop() {
-            self.live.remove(&voice.id);
+        while let Ok(retired) = self.retired.pop() {
+            if let Retired::Voice(voice) = retired {
+                self.live.remove(&voice.id);
+            }
         }
     }
 

@@ -231,3 +231,52 @@ fn despawn_recursive_removes_the_subtree_in_one_undo() {
         "without recursive only the entity goes"
     );
 }
+
+/// M21 21.45 (ADR-0480): what an entity owns (`OwnedBy`, a hoisted body) goes with every despawn
+/// of it, recursive or not, in the same undo step, with the owned entity's own children; a
+/// duplicate copies it, owned by the copy.
+#[test]
+fn owned_entities_go_with_their_owner_and_are_copied_with_it() {
+    let mut h = harness();
+    let (a, b, _c, _d) = tree(&mut h);
+    let body = create(&mut h, json!({"template": "Marker", "name": "Body"}));
+    let shape = create(
+        &mut h,
+        json!({"template": "Marker", "name": "Shape", "parent": body}),
+    );
+    h.ok(
+        "component.set",
+        json!({"entity": body, "component": "OwnedBy", "value": b}),
+    );
+    let before = count(&mut h);
+    h.ok("entity.despawn", json!({"id": b}));
+    assert_eq!(
+        count(&mut h),
+        before - 3,
+        "b, its body and the body's shape"
+    );
+    assert_eq!(component(&mut h, &body, "Name"), Value::Null);
+    h.ok("txn.undo", json!({}));
+    assert_eq!(count(&mut h), before, "one undo step brings all three back");
+    assert_eq!(component(&mut h, &body, "OwnedBy"), b);
+    assert_eq!(component(&mut h, &shape, "Parent"), body);
+
+    h.ok("entity.despawn", json!({"id": a, "recursive": true}));
+    assert_eq!(
+        count(&mut h),
+        before - 6,
+        "a's four, the body and its shape"
+    );
+    h.ok("txn.undo", json!({}));
+    assert_eq!(count(&mut h), before);
+
+    let dup = h.ok("entity.duplicate", json!({"ids": [b]}));
+    let copy = dup["ids"][0].clone();
+    assert_eq!(count(&mut h), before + 4, "b, d, the body and its shape");
+    h.ok("entity.despawn", json!({"id": copy}));
+    assert_eq!(
+        count(&mut h),
+        before + 1,
+        "the copied body went with the copy"
+    );
+}

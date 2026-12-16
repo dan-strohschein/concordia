@@ -150,3 +150,47 @@ fn rejoin(control: &str, field: &str, axis: Option<&str>) -> String {
         None => format!("{control}.{field}"),
     }
 }
+
+/// A parsed layer channel name: `"<bone>.<translation|rotation|scale>.<x|y|z>"` (the bone may
+/// hold dots; the last two parts are the part and axis).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LayerChannel {
+    /// The bone.
+    pub bone: String,
+    /// The part: translation, rotation (Euler degrees) or scale.
+    pub part: ControlField,
+    /// The axis.
+    pub axis: Axis,
+}
+
+impl LayerChannel {
+    /// Parses `"<bone>.<part>.<axis>"`.
+    pub fn parse(name: &str) -> Result<Self, String> {
+        let shape =
+            || format!("layer {name:?} is not `<bone>.<translation|rotation|scale>.<x|y|z>`");
+        let mut parts = name.rsplitn(3, '.');
+        let (Some(axis), Some(part), Some(bone)) = (parts.next(), parts.next(), parts.next())
+        else {
+            return Err(shape());
+        };
+        let part = parse_field(part)
+            .filter(|f| *f != ControlField::Value)
+            .ok_or_else(shape)?;
+        let axis = parse_axis(Some(axis)).ok().flatten().ok_or_else(shape)?;
+        if bone.is_empty() {
+            return Err(shape());
+        }
+        Ok(Self {
+            bone: bone.to_owned(),
+            part,
+            axis,
+        })
+    }
+}
+
+impl fmt::Display for LayerChannel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let axis = AXES[self.axis as usize];
+        f.write_str(&rejoin(&self.bone, field_name(self.part), Some(axis)))
+    }
+}

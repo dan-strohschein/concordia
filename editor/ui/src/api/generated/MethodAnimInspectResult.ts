@@ -290,6 +290,10 @@ export interface NodeReport {
    */
   previous?: null | string;
   /**
+   * Transitions and state machines: the cross-fade from `previous` so far (0..1).
+   */
+  progress?: null | number;
+  /**
    * State machines: seconds left in the current state's cycle last tick (none when unknown).
    */
   remaining?: null | number;
@@ -301,6 +305,10 @@ export interface NodeReport {
    * TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
    */
   seek_request?: null | number;
+  /**
+   * State machines: the transition being faded (its index in the machine's list).
+   */
+  via?: null | number;
 }
 /**
  * One state machine transition's advance expression, as the last tick evaluated it.

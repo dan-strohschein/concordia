@@ -7,6 +7,7 @@ mod clock;
 mod component;
 mod duration;
 mod extract;
+mod finish;
 mod methods;
 mod params;
 mod reload;
@@ -20,7 +21,7 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use concordia_api::{ApiError, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel};
-use concordia_assets::{AssetDb, AssetRef, Importer};
+use concordia_assets::{AssetDb, AssetRef, Importer, ScriptEffects};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, Schedule, SystemCtx, World, register_component, system};
 use serde::{Deserialize, Serialize};
@@ -29,9 +30,12 @@ use crate::interface::{InterfaceRegistry, Requirement};
 use crate::validate::InterfaceEnv;
 
 pub use clock::{FrameSteps, ParticleStep, VfxPlay};
-pub use component::{EffectCull, PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
+pub use component::{
+    EffectCull, EffectFinish, PendingBurst, VfxAge, VfxBurst, VfxEffect, VfxReset, VfxRuntime,
+};
 pub use duration::{DurationError, EffectDuration, effect_duration};
 pub use extract::EffectInstance;
+pub use finish::{EffectLibrary, FINISH, finishing_effects, warmup_seconds};
 pub use methods::{EmitterReport, KernelKeys, VfxValidate, VfxValidateParams, VfxValidateResult};
 pub use params::{check_effect_params, instance_inputs, resolve_params};
 pub use reload::{
@@ -67,7 +71,9 @@ impl Default for VfxSettings {
 pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<VfxEffect>(registry)?;
     register_component::<VfxBurst>(registry)?;
+    register_component::<VfxReset>(registry)?;
     register_component::<VfxRuntime>(registry)?;
+    register_component::<VfxAge>(registry)?;
     registry.register::<crate::format::Effect>()?;
     registry.register::<crate::module::ModuleDescriptor>()?;
     Ok(())
@@ -84,21 +90,37 @@ pub fn importers() -> Vec<Arc<dyn Importer>> {
 /// A play world's setup: `VfxRuntime` registered presentation-only, `vfx.triggers` in the
 /// Presentation phase and the session's [`VfxPlay`] clock as play state.
 pub fn play_setup(settings: &VfxSettings, session_seed: u64, world: &mut World) -> PlaySetup {
-    play_setup_with(settings, session_seed, world, KernelGenerations::default())
+    play_setup_with(
+        settings,
+        session_seed,
+        world,
+        KernelGenerations::default(),
+        EffectLibrary::default(),
+    )
 }
 
 /// [`play_setup`] with the kernel generations reloads bump (each bump becomes a `VfxRuntime`
-/// generation bump on the next tick).
+/// generation bump on the next tick) and the effects `vfx.finish` measures (M21 21.40).
 pub fn play_setup_with(
     settings: &VfxSettings,
     session_seed: u64,
     world: &mut World,
     kernels: KernelGenerations,
+    library: EffectLibrary,
 ) -> PlaySetup {
     world.register_presentation::<VfxRuntime>();
+    world.insert_resource(ScriptEffects(Arc::new(
+        crate::effect_import::ScriptEffectBuilder,
+    )));
     let play = VfxPlay::new(settings.max_catch_up_ticks);
     let mut triggers = triggers::Triggers::new(play.clone(), session_seed, kernels);
     let mut schedule = Schedule::new();
+    schedule.add_in(
+        Phase::FrameEnd,
+        system(FINISH, move |world: &mut World, ctx: &SystemCtx<'_>| {
+            finish::tick(world, ctx, &library);
+        }),
+    );
     schedule.add_in(
         Phase::Presentation,
         system(TRIGGERS, move |world: &mut World, ctx: &SystemCtx<'_>| {
@@ -121,6 +143,7 @@ pub struct VfxModule {
     reloads: Arc<Mutex<Reloads>>,
     telemetry: Option<Arc<dyn VfxTelemetry>>,
     drops: telemetry::DropLog,
+    library: EffectLibrary,
 }
 
 impl VfxModule {
@@ -181,6 +204,7 @@ pub struct VfxState {
     pub telemetry: Option<Arc<dyn VfxTelemetry>>,
     reloads: Arc<Mutex<Reloads>>,
     drops: telemetry::DropLog,
+    library: EffectLibrary,
 }
 
 impl VfxState {
@@ -224,6 +248,29 @@ pub fn sync_effects(engine: &mut Engine) -> Vec<AssetRef> {
     state.reloads().sync(&effects, db, &inputs)
 }
 
+/// Loads the effects of the play world's finishing effects that `vfx.finish` hasn't measured
+/// (M21 21.40); an effect spawned this tick can finish from the next.
+pub fn load_finishing_effects(engine: &mut Engine) {
+    let Some(library) = engine.state::<VfxState>().map(|s| s.library.clone()) else {
+        return;
+    };
+    let Ok(world) = engine.world(WorldSel::play) else {
+        return;
+    };
+    let wanted = finishing_effects(world);
+    if wanted.is_empty() {
+        return;
+    }
+    let (db, play) = engine.state_and_play_mut::<AssetDb>();
+    let Some(db) = db else {
+        return;
+    };
+    match play.and_then(|w| w.resource::<concordia_assets::TransientSession>()) {
+        Some(session) => library.load_missing(&wanted, &mut session.assets.over(db)),
+        None => library.load_missing(&wanted, db),
+    }
+}
+
 impl EngineModule for VfxModule {
     fn name(&self) -> &'static str {
         "vfx"
@@ -247,12 +294,14 @@ impl EngineModule for VfxModule {
             telemetry: self.telemetry.clone(),
             reloads: Arc::clone(&self.reloads),
             drops: self.drops.clone(),
+            library: self.library.clone(),
         }))
     }
 
     fn after_sim(&self, engine: &mut Engine) {
         sync_effects(engine);
         report_drops(engine);
+        load_finishing_effects(engine);
     }
 
     /// Watched edits reach the play world's effects without a tick (a no-op while the asset
@@ -264,11 +313,19 @@ impl EngineModule for VfxModule {
 
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         let kernels = self.lock().generations();
+        let library = EffectLibrary::default();
+        if let Some(db) = engine.state_mut::<AssetDb>() {
+            library.load_missing(&finishing_effects(world), db);
+        }
+        if let Some(state) = engine.state_mut::<VfxState>() {
+            state.library = library.clone();
+        }
         Ok(play_setup_with(
             &self.settings,
             engine.sim_seed(),
             world,
             kernels,
+            library,
         ))
     }
 }

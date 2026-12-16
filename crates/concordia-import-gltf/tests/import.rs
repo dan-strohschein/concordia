@@ -148,6 +148,9 @@ fn alpha_modes_map_to_opaque_mask_blend() {
                 "mask"
             }
             AlphaMode::Blend => "blend",
+            AlphaMode::Additive | AlphaMode::Premultiplied | AlphaMode::Modulate => {
+                unreachable!("glTF has none of these")
+            }
         });
     }
     assert_eq!(
@@ -346,6 +349,24 @@ fn gltf_clip_events_come_from_the_import_settings() {
         (0.4, "step")
     );
     assert_eq!(walk.frame_rate, None, "events stay in seconds");
+}
+
+#[test]
+fn notify_tracks_must_name_the_files_clips() {
+    let mut p = Project::new();
+    p.sample("Fox", "glTF-Binary", "Fox.glb");
+    let sidecar = p.dir.path().join("Fox/glTF-Binary/Fox.glb.import.ron");
+    let text = std::fs::read_to_string(&sidecar).unwrap();
+    let path = std::path::Path::new("Fox/glTF-Binary/Fox.glb");
+    let tracks =
+        r#"settings: {"clip_notify_tracks": {"Walk": (tracks: ["1", "Feet"], placed: {})}}"#;
+    std::fs::write(&sidecar, text.replace(NEW_SETTINGS, tracks)).unwrap();
+    p.db.import(path)
+        .expect("tracks for a clip the file has import");
+    let unknown = r#"settings: {"clip_notify_tracks": {"Fly": (tracks: ["1"], placed: {})}}"#;
+    std::fs::write(&sidecar, text.replace(NEW_SETTINGS, unknown)).unwrap();
+    let e = p.db.import(path).unwrap_err().to_string();
+    assert!(e.contains("clip_notify_tracks") && e.contains("Fly"), "{e}");
 }
 
 /// A new model sidecar's settings block.

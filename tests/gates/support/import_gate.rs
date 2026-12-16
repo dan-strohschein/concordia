@@ -1,7 +1,7 @@
 //! The M5 gate's imports (5.14): a fresh project importing a sample through `import.run` as the
 //! gate's agent, on the scene tools' engine ([`SceneBuilder`]), with the private port gate's file
 //! hashes ([`port_gate::snapshot`]) and reproducibility verdict ([`port_gate::judge::import`]).
-//! Shared by `m5_uv`, `m5_godot_import`, `m5_unreal_import` and `m5_licenses`.
+//! Shared by `m5_uv`, `m5_godot_import`, `m5_unreal_import`, `m5_licenses` and `m21_port_gaps`.
 
 use std::path::{Path, PathBuf};
 
@@ -52,6 +52,7 @@ pub const UNREAL: Sample = Sample {
 pub struct ImportGate {
     /// The sample.
     pub sample: Sample,
+    source: PathBuf,
     dir: tempfile::TempDir,
     /// The engine.
     pub b: SceneBuilder,
@@ -60,13 +61,24 @@ pub struct ImportGate {
 impl ImportGate {
     /// A fresh project for `sample` with its start scene saved and open.
     pub fn new(sample: Sample) -> Self {
+        Self::from_dir(sample, repo_root().join(sample.source))
+    }
+
+    /// [`ImportGate::new`] importing from `source` instead of the sample's folder (a project the
+    /// gate assembled: M21's fixture reuses other fixtures' files).
+    pub fn from_dir(sample: Sample, source: PathBuf) -> Self {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("concordia.toml"), sample.manifest).unwrap();
         let mut b = SceneBuilder::open(dir.path(), ACTOR, "m5-gate")
             .unwrap_or_else(|e| panic!("opening the gate's project: {e}"));
         b.fresh(START, "Start").unwrap();
         b.save().unwrap();
-        Self { sample, dir, b }
+        Self {
+            sample,
+            source,
+            dir,
+            b,
+        }
     }
 
     /// The project's folder.
@@ -76,7 +88,7 @@ impl ImportGate {
 
     /// The sample's source folder.
     pub fn source(&self) -> PathBuf {
-        repo_root().join(self.sample.source)
+        self.source.clone()
     }
 
     /// Calls `method`, panicking with its error.

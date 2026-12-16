@@ -33,6 +33,12 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "normal_blend": "Whiteout",
+    "scale": 1.0,
+    "sharpness": 1.0,
+    "space": "World"
+  },
   "description": "Triplanar projection: each texture is read along the three axes and blended by the normal.",
   "properties": {
     "normal_blend": {

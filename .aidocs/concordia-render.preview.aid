@@ -1,0 +1,810 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/preview
+@lang rust
+@version 0.0.0
+@purpose The editors' preview renders (M18 18.23, M20 20.1): a material on a shape, or a character at one frame of a clip,...
+@depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-core, concordia-render, concordia-render-types, concordia-scene, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const MAX_PREVIEW_SIZE
+@purpose The largest preview side in pixels
+@type u32
+@value 1024
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 27
+
+---
+
+@const FOV_Y_DEGREES
+@purpose The preview camera's vertical field of view
+@type f32
+@value 30.0
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 86
+
+---
+
+@type AnimRender
+@kind struct
+@purpose Render a character at one frame of a clip, as a PNG (the animation editor's viewport)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 33
+
+---
+
+@fn AnimRender.call
+@sig (engine: Engine, _: CallCtx, p: AnimRenderParams) -> AnimRenderResult ! ApiError
+@calls [check_size, check_orbit, check_frames, with_layers, clip_input, parse_ref, character_asset, Character.load, Character.pose, render]
+@trait_impl Method
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 182
+
+---
+
+@type AnimOverlays
+@kind struct
+@purpose What `anim.render` draws over the character
+@fields
+  bones: bool — The skeleton's bones
+  selected: str? — A bone drawn highlighted (with `bones`)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 38
+
+---
+
+@type AnimRenderParams
+@kind struct
+@purpose `anim.render` params
+@fields
+  clip: str? — The clip: a .clip.ron path or asset:<id>#clip/<name> (none: the rest pose)
+  draft: Clip? — An unsaved text clip to show instead of the saved file (as the .clip.ron reads)
+  mesh: str? — The character: a model asset (asset:<id>); default: the clip's model or its rig's
+  rig: str? — The rig control clips are solved through (default: the clip's)
+  frame: f32 — The frame (fractional frames interpolate; looping clips wrap)
+  bones: dict[str, BoneOverride] — Bone transforms shown over the clip's, by bone name (unkeyed edits)
+  controls: dict[str, f32] — Rig control channels over the clip's ("<control>.<field>[.<axis>]" → value)
+  layers: dict[str, f32] — Text clips: bone layer channels ("<bone>.<part>.<axis>" → value) as if keyed at the shown frame, so a layer edit...
+  yaw: f32 — Camera turn around the character, in degrees (0 looks at its front)
+  pitch: f32 — Camera height angle, in degrees (-89..=89).
+  distance: f32? — Camera distance in metres (0.2..=100); default: the whole character in view
+  lighting: PreviewLighting — The lighting (default studio)
+  background: PreviewBackground — The background (default sky)
+  floor: bool — A floor under the character's feet (default on)
+  overlays: AnimOverlays — What is drawn over the character
+  width: u32 — Width in pixels (1..=1024).
+  height: u32 — Height in pixels (1..=1024).
+  frames: u32? — Frames to settle the temporal resolve (default: a whole cycle; 1 is fastest, for playback)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 50
+
+---
+
+@type JointPoint
+@kind struct
+@purpose A joint's position in the image (pixels from the top left), for clicking bones
+@fields
+  name: str — The bone
+  x: f32 — Pixels from the left
+  y: f32 — Pixels from the top
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 133
+
+---
+
+@type RenderedStats
+@kind struct
+@purpose The character's size
+@fields
+  bones: u32 — Bones in its skeleton
+  triangles: u64 — Triangles in its meshes
+  vertices: u64 — Vertices in its meshes
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 144
+
+---
+
+@type AnimRenderResult
+@kind struct
+@purpose `anim.render` result (MCP returns `image` as image content)
+@fields
+  image: EncodedImage — The PNG
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  frame: f32 — The frame shown (wrapped or held into the clip)
+  frames: f32 — The clip's length in frames (0 without a clip)
+  rate: f32 — The clip's frames per second
+  stats: RenderedStats — The character's size
+  joints: [JointPoint] — Where each joint in front of the camera is in the image
+  mesh: str — The model drawn (`mesh`, or the one the clip led to)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 155
+
+---
+
+@type Character
+@kind struct
+@purpose A model loaded for previews: its prefab, its skins and its size
+@fields
+  prefab: PrefabDoc
+  skins: [(EntityId, AssetRef)] — Each skinned entity's skin, in id order
+  stats: RenderedStats
+@methods load, pose
+@implements [Debug]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 333
+
+---
+
+@fn Character.load
+@sig (engine: Engine, mesh: AssetRef) -> Character ! ApiError
+@calls [concordia-assets.load_prefab, concordia-assets.prefab_skins, component, bad, mesh_stats]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 341
+
+---
+
+@fn Character.pose
+@purpose Every distinct skin posed; the first skin's answer says where in the clip it is
+@sig (self, engine: Engine, clip: ClipInput?, inputs: PoseInputs) -> Posed ! ApiError
+@calls [concordia-anim.pose_character, concordia-api.ApiError.new]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 362
+
+---
+
+@type Posed
+@kind struct
+@purpose The poses by skin, and the first skin's place in the clip
+@fields
+  poses: dict[AssetRef, SourcedPose]
+  first: CharacterPose
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 408
+
+---
+
+@type SkinPoses
+@kind newtype
+@purpose Answers each skinned entity of the preview world with its skin's pose
+@fields
+  0: dict[AssetRef, SourcedPose]
+@methods pose
+@implements [Debug, PoseSource]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 415
+
+---
+
+@fn SkinPoses.pose
+@sig (self, world: World, entity: EntityId) -> SourcedPose?
+@calls [concordia-terra.World.get]
+@trait_impl PoseSource
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 418
+
+---
+
+@type AnimGraphPreview
+@kind struct
+@purpose Play an animation graph on a character, live: set parameters, fire triggers, advance time, and get a PNG with a...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 27
+
+---
+
+@fn AnimGraphPreview.call
+@sig (engine: Engine, ctx: CallCtx, p: AnimGraphPreviewParams) -> AnimGraphPreviewResult ! ApiError
+@calls [check_size, check_orbit, check_frames, source, concordia-anim.resolve_graph, character, concordia-anim.step_graph, bad, render, render_params]
+@trait_impl Method
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 157
+
+---
+
+@type AnimGraphPreviewParams
+@kind struct
+@purpose `animgraph.preview` params
+@fields
+  path: str? — Project-relative .animgraph.ron file (or pass graph)
+  graph: AnimGraph? — An unsaved graph to play instead (the editor's draft)
+  mesh: str? — The character: a model asset (asset:<id>); default: the model of the graph's first imported clip
+  floats: dict[str, f32] — Float parameters to set (they stay set for later calls)
+  ints: dict[str, i32] — Int parameters to set
+  bools: dict[str, bool] — Bool parameters to set
+  fire: [str] — Triggers to fire on this call's first step
+  travel: dict[str, str] — Travel requests: state machine node → the state to travel to
+  advance: f32 — Seconds to play (0..=10), in steps of at most 1/60 s; 0 only applies the inputs
+  reset: bool — Start over first: parameters back at their defaults and every node at its start
+  render: bool — Render the image (false: only step and report)
+  yaw: f32 — Camera turn around the character, in degrees (0 looks at its front)
+  pitch: f32 — Camera height angle, in degrees (-89..=89).
+  distance: f32? — Camera distance in metres (0.2..=100); default: the whole character in view
+  lighting: PreviewLighting — The lighting (default studio)
+  background: PreviewBackground — The background (default sky)
+  floor: bool — A floor under the character's feet (default on)
+  overlays: AnimOverlays — What is drawn over the character
+  width: u32 — Width in pixels (1..=1024).
+  height: u32 — Height in pixels (1..=1024).
+  frames: u32? — Frames to settle the temporal resolve (default: a whole cycle; 1 is fastest, for playback)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 32
+
+---
+
+@type AnimGraphPreviewResult
+@kind struct
+@purpose `animgraph.preview` result (MCP returns `image` as image content)
+@fields
+  image: EncodedImage? — The PNG (none when render is false)
+  width: u32 — Width in pixels (0 without an image)
+  height: u32 — Height in pixels (0 without an image)
+  joints: [JointPoint] — Where each joint in front of the camera is in the image
+  stats: RenderedStats — The character's size
+  mesh: str — The model drawn
+  time: f32 — Seconds played since the player started or was reset
+  steps: u32 — Evaluation steps this call took
+  report: GraphReport — Every node's playback (state machines: the active state, the one fading out, the transition and its progress) and...
+  weights: dict[str, f32] — Each node's share of the output pose (0..1), by node name
+  events: [AnimEvent] — The clip events crossed this call, in firing order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 125
+
+---
+
+@type MaterialPreview
+@kind struct
+@purpose Render a material on a built-in shape under a lighting preset, as a PNG (the material editor's preview)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 22
+
+---
+
+@fn MaterialPreview.call
+@sig (engine: Engine, _: CallCtx, p: MaterialPreviewParams) -> MaterialPreviewResult ! ApiError
+@calls [check_size, check_orbit, check_frames, previewed, draft_name, environment_map, checker_material, checker_texture, concordia-assets.shapes::sphere, Orbit.view, Stage.lit, place_shape, Stage.backdrop, capture, concordia-render.encoded]
+@trait_impl Method
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 115
+
+---
+
+@type PreviewShape
+@kind enum
+@purpose The shape a preview shows the material on
+@variants
+  | sphere — A sphere (radius 0.5).
+  | cube — A cube (turned to show three faces)
+  | plane — A square, tilted towards the camera
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 27
+
+---
+
+@type MaterialPreviewParams
+@kind struct
+@purpose `material.preview` params
+@fields
+  path: str? — The saved material, e.g. "materials/steel.material.ron" (used when `material` is absent)
+  material: Material? — A draft to show instead of the saved file (as material.get returns it)
+  shape: PreviewShape — The shape (default sphere)
+  lighting: PreviewLighting — The lighting (default studio)
+  background: PreviewBackground — The background (default sky)
+  yaw: f32 — Camera turn around the shape, in degrees (0 looks along -Z)
+  pitch: f32 — Camera height angle, in degrees (-89..=89).
+  distance: f32 — Camera distance from the shape's centre in metres (0.8..=10).
+  width: u32 — Width in pixels (1..=1024).
+  height: u32 — Height in pixels (1..=1024).
+  frames: u32? — Frames to settle the temporal resolve (default: a whole cycle; 1 is fastest, for drags)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 40
+
+---
+
+@type MaterialPreviewResult
+@kind struct
+@purpose `material.preview` result (MCP returns `image` as image content)
+@fields
+  image: EncodedImage — The PNG
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 100
+
+---
+
+@type PreviewLighting
+@kind enum
+@purpose The light a preview is lit by
+@variants
+  | studio — Soft boxes and a warm key light on a grey sweep
+  | outdoor — Midday sun and a blue sky
+  | night — Moonlight under a dark blue sky
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 32
+
+---
+
+@type PreviewBackground
+@kind enum
+@purpose What a preview shows behind the shape
+@variants
+  | sky — The lighting preset's sky
+  | dark — Plain dark grey
+  | checker — A grey checkerboard (shows see-through materials)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 45
+
+---
+
+@type Orbit
+@kind struct
+@purpose A camera orbiting `target`: degrees of turn and height, and metres away
+@fields
+  yaw: f32
+  pitch: f32
+  distance: f32
+  target: Vec3
+@methods view
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 57
+
+---
+
+@fn Orbit.view
+@purpose The view from the orbit, with a 30° vertical field of view
+@sig (self) -> View
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 66
+
+---
+
+@type Preset
+@kind struct
+@purpose A preset's light: the camera's exposure, the sky's intensity and the directional lights
+@fields
+  ev100: f32
+  sky: f32
+  lights: [(Vec3, [f32; 3], f32)]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 140
+
+---
+
+@type Stage
+@kind struct
+@purpose A preview world under construction: a camera, a preset's lights and its sky
+@fields
+  world: World
+  ids: DeterministicIdGen
+@methods lit, lit_on, place, insert, backdrop
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 170
+
+---
+
+@fn Stage.lit
+@purpose A world lit by `lighting`, seen from `view`, with `environment` as its sky (drawn when `skybox`)
+@sig (lighting: PreviewLighting, view: View, environment: AssetRef, skybox: bool) -> Stage ! ApiError
+@calls [Stage.lit_on, concordia-terra.World.new]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 182
+
+---
+
+@fn Stage.lit_on
+@purpose [`Stage::lit`] around what `world` already holds
+@sig (world: World, lighting: PreviewLighting, view: View, environment: AssetRef, skybox: bool) -> Stage ! ApiError
+@calls [concordia-core.DeterministicIdGen.new, preset, Stage.place, Stage.insert, concordia-render-types.Camera.default, concordia-render-types.DirectionalLight.default]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 192
+
+---
+
+@fn Stage.place
+@purpose A new entity with a transform
+@sig (mut self, translation: Vec3, rotation: Quat, scale: Vec3) -> EntityId ! ApiError
+@calls [concordia-terra.World.spawn, Stage.insert]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 249
+
+---
+
+@fn Stage.insert
+@purpose Adds `component` to `id`
+@sig [C: Component](mut self, id: EntityId, component: C) -> None ! ApiError
+@calls [concordia-terra.World.insert]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 268
+
+---
+
+@fn Stage.backdrop
+@purpose A square of `material` behind the target, facing the camera at `eye`
+@sig (mut self, eye: Vec3, target: Vec3, material: AssetRef) -> None ! ApiError
+@calls [Stage.place, Stage.insert, renderer, builtin_mesh]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 277
+
+---
+
+@type Shot
+@kind struct
+@purpose What a capture shows: the view, the image size, the settle frames and the overlays
+@fields
+  view: View
+  width: u32
+  height: u32
+  frames: u32?
+  overlays: Overlays?
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 326
+
+---
+
+@fn anim::default_yaw
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 115
+
+---
+
+@fn anim::default_pitch
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 119
+
+---
+
+@fn anim::default_size
+@sig () -> u32
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 123
+
+---
+
+@fn anim::yes
+@sig () -> bool
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 127
+
+---
+
+@fn clip_input
+@purpose The clip asked for: a draft, a text clip path or an imported clip
+@sig (p: AnimRenderParams) -> ClipInput? ! ApiError
+@calls [parse_ref]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 208
+
+---
+
+@fn with_layers
+@purpose `clip` with `p.layers` keyed at the shown frame (a draft); unchanged without layers
+@sig (engine: Engine, clip: ClipInput?, p: AnimRenderParams) -> ClipInput? ! ApiError
+@calls [concordia-anim.read_clip_file, bad, concordia-anim/clip_text.put_key, concordia-anim/clip_text.describe, concordia-api.ApiError.suggest]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 220
+
+---
+
+@fn parse_ref
+@sig (text: str?, at: str) -> AssetRef? ! ApiError
+@calls [bad]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 269
+
+---
+
+@fn character_asset
+@purpose The model to show: `mesh`, else the imported clip's model, else the text clip's preview mesh, else its rig's model
+@sig (engine: Engine, p: AnimRenderParams, clip: ClipInput?, rig: AssetRef?) -> AssetRef ! ApiError
+@calls [parse_ref, model_of, concordia-anim.read_clip_file, bad, concordia-api.Engine.state]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 279
+
+---
+
+@fn model_of
+@purpose The model asset a sub-asset belongs to (`asset:<id>#clip/x` → `asset:<id>`)
+@sig (reference: AssetRef) -> AssetRef
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 324
+
+---
+
+@fn component
+@purpose A prefab entity's component, if it has one that reads as `T`
+@sig [T: DeserializeOwned](entity: EntityDoc, name: str) -> T?
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 384
+
+---
+
+@fn mesh_stats
+@purpose The vertices and triangles of `meshes` (unloadable meshes count as empty)
+@sig (engine: Engine, meshes: [AssetRef]) -> RenderedStats
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 393
+
+---
+
+@fn render
+@purpose Builds the world, frames the camera and renders
+@sig (engine: Engine, p: AnimRenderParams, character: Character, posed: Posed) -> AnimRenderResult ! ApiError
+@calls [environment_map, checker_material, checker_texture, concordia-terra.World.new, concordia-scene.load_entities, concordia-api.Engine.registry, bad, joint_positions, bounds, Orbit.view, Stage.lit_on, Stage.place, Stage.insert, renderer, builtin_mesh, Stage.backdrop, capture, concordia-render.Projector.of, concordia-render.Projector.project, concordia-anim.Skeleton.joints, concordia-render.encoded]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 425
+
+---
+
+@fn joint_positions
+@purpose Every posed joint's world position, by name (the first skin to name a bone wins)
+@sig (world: World, character: Character, poses: dict[AssetRef, SourcedPose]) -> [(str, Vec3)]
+@calls [concordia-scene.world_transform, concordia-anim.Skeleton.entity_space, concordia-anim.Skeleton.joints]
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 519
+
+---
+
+@fn bounds
+@purpose The box around `points` (a unit box at the origin when there are none)
+@sig (points: [(str, Vec3)]) -> (Vec3, Vec3)
+@source_file crates/concordia-render/src/preview/anim.rs
+@source_line 548
+
+---
+
+@fn anim_graph::default_yaw
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 107
+
+---
+
+@fn anim_graph::default_pitch
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 111
+
+---
+
+@fn anim_graph::default_size
+@sig () -> u32
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 115
+
+---
+
+@fn anim_graph::yes
+@sig () -> bool
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 119
+
+---
+
+@fn source
+@purpose The graph asked for: exactly one of `path` and `graph`
+@sig (p: AnimGraphPreviewParams) -> GraphSource ! ApiError
+@calls [bad]
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 220
+
+---
+
+@fn character
+@purpose The character to show: `mesh`, else the first model (in node name order) one of the graph's clips belongs to
+@sig (engine: Engine, p: AnimGraphPreviewParams, graph: AnimGraph) -> (AssetRef, Character) ! ApiError
+@calls [parse_ref, model_of, Character.load, bad]
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 231
+
+---
+
+@fn render_params
+@purpose `anim.render`'s camera, light and size, for drawing the posed character
+@sig (p: AnimGraphPreviewParams) -> AnimRenderParams
+@source_file crates/concordia-render/src/preview/anim_graph.rs
+@source_line 263
+
+---
+
+@fn material::default_yaw
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 82
+
+---
+
+@fn material::default_pitch
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 86
+
+---
+
+@fn default_distance
+@sig () -> f32
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 90
+
+---
+
+@fn material::default_size
+@sig () -> u32
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 94
+
+---
+
+@fn previewed
+@purpose The draft, or the saved file's material; either way validated
+@sig (engine: Engine, p: MaterialPreviewParams) -> Material ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-assets.read_material_with_format, concordia-api.ApiError.with]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 171
+
+---
+
+@fn draft_name
+@purpose A name per draft content, so the render thread never draws an older draft from its cache
+@sig (material: Material) -> str ! ApiError
+@calls [concordia-assets.write_material, concordia-api.ApiError.new]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 204
+
+---
+
+@fn place_shape
+@purpose The shape at the centre, wearing `material`
+@sig (stage: Stage, shape: PreviewShape, material: AssetRef) -> None ! ApiError
+@calls [concordia-render.MemoryAssets.reference, builtin_mesh, Stage.place, Stage.insert, renderer]
+@source_file crates/concordia-render/src/preview/material.rs
+@source_line 213
+
+---
+
+@fn bad
+@purpose An invalid-params error at `at`
+@sig (at: str, message: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 89
+
+---
+
+@fn check_size
+@purpose Refuses image sizes outside 1..=[`MAX_PREVIEW_SIZE`].
+@sig (width: u32, height: u32) -> None ! ApiError
+@calls [bad]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 94
+
+---
+
+@fn check_orbit
+@purpose Refuses a turn outside ±360°, a height outside ±89° or a distance outside `distances`
+@sig (yaw: f32, pitch: f32, distance: f32, distances: RangeInclusive[f32]) -> None ! ApiError
+@calls [bad]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 104
+
+---
+
+@fn check_frames
+@purpose Refuses a settle count outside 1..=64.
+@sig (frames: u32?) -> None ! ApiError
+@calls [bad]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 130
+
+---
+
+@fn preset
+@sig (lighting: PreviewLighting) -> Preset
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 146
+
+---
+
+@fn ecs
+@sig (e: EcsError) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 175
+
+---
+
+@fn capture
+@purpose Renders `world` in the preview slot from `view`, posing skinned entities through `poses` and taking asset data from...
+@sig (engine: Engine, world: World, poses: dyn PoseSource?, assets: MemoryAssets, shot: Shot) -> Image ! ApiError
+@calls [concordia-render.take_scene_cache, concordia-render.SceneCache.update_with, concordia-render.put_scene_cache, concordia-render.shipped_update, concordia-render.render_thread, concordia-render.forget_scene]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 295
+
+---
+
+@fn builtin_mesh
+@purpose A built-in mesh by name
+@sig (name: str) -> AssetRef
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 335
+
+---
+
+@fn renderer
+@sig (mesh: AssetRef, material: AssetRef) -> MeshRenderer
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 342
+
+---
+
+@fn checker_material
+@purpose The checker backdrop: unlit, so it shows its own greys whatever the exposure
+@sig () -> Material
+@calls [concordia-assets.Material.from_slab, concordia-render.MemoryAssets.reference, concordia-assets.TextureUv.default, concordia-assets.Slab.default]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 352
+
+---
+
+@fn checker_texture
+@purpose 2×2 squares of two greys (tiled by the material's UV scale)
+@sig () -> TextureData
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 371
+
+---
+
+@fn environment_map
+@purpose A preset's sky as a small equirectangular HDR map (rows from the top: +Y first)
+@sig (lighting: PreviewLighting) -> TextureData
+@calls [radiance]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 390
+
+---
+
+@fn lobe
+@purpose A soft lobe: 1 at `centre`, falling smoothly to 0 at `width` (cosine distance)
+@sig (dir: Vec3, centre: Vec3, width: f32) -> f32
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 418
+
+---
+
+@fn mix
+@sig (a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 423
+
+---
+
+@fn radiance
+@purpose The sky's radiance towards `dir` (relative; the preset's intensity scales it)
+@sig (lighting: PreviewLighting, dir: Vec3) -> [f32; 3]
+@calls [mix, lobe]
+@source_file crates/concordia-render/src/preview/stage.rs
+@source_line 428

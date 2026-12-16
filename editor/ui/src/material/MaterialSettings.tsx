@@ -1,8 +1,16 @@
-// The material editor's settings (ADR-0385): the surface (alpha, sides, unlit), then the chosen
+// The material editor's settings (ADR-0385): the surface (alpha, culling, depth, unlit), then the chosen
 // layer's fields in sections, every control live on the preview while it moves.
 import type { Field, Widget } from "../inspector/widgets";
 import { LiveRow } from "./LiveField";
-import { groupFields, layerNames, layerOf, withLayer, type MaterialJson } from "./model";
+import {
+  groupFields,
+  layerNames,
+  layerOf,
+  slangParameters,
+  withLayer,
+  withSlangParameter,
+  type MaterialJson,
+} from "./model";
 
 interface Props {
   material: MaterialJson;
@@ -18,11 +26,11 @@ interface Props {
   actions?: React.ReactNode;
 }
 
-const SURFACE = ["alpha_mode", "double_sided", "unlit"];
+const SURFACE = ["alpha_mode", "cull", "depth_test", "depth_write", "unlit"];
 
 export const fieldsOf = (widget: Widget): Field[] => (widget.kind === "struct" ? widget.fields : []);
 
-/** The material's surface settings (alpha, sides, unlit). */
+/** The material's surface settings (alpha, culling, depth, unlit). */
 export function SurfaceRows({
   material,
   materialWidget,
@@ -84,8 +92,40 @@ export function MaterialSettings(props: Props) {
         <summary>Surface</summary>
         <SurfaceRows material={material} materialWidget={materialWidget} onLive={onLive} onCommit={onCommit} />
       </details>
+      <SlangRows material={material} onLive={onLive} onCommit={onCommit} />
       <LayerGroups material={material} layerWidget={layerWidget} layer={layer} onLive={onLive} onCommit={onCommit} />
     </div>
+  );
+}
+
+/** A Slang material's source file and the parameters its header declares (M21 21.14a). */
+export function SlangRows({
+  material,
+  onLive,
+  onCommit,
+}: {
+  material: MaterialJson;
+  onLive: (material: MaterialJson) => void;
+  onCommit: (material: MaterialJson) => void;
+}) {
+  const slang = slangParameters(material);
+  if (slang === undefined) return null;
+  return (
+    <details className="cn-mat-group" open aria-label="Slang">
+      <summary>Slang</summary>
+      <p className="cn-mat-note">
+        Source <code>{slang.file}</code>
+      </p>
+      {slang.parameters.map(({ field, kind, value }) => (
+        <LiveRow
+          key={field.name}
+          field={field}
+          value={value}
+          onLive={(v) => onLive(withSlangParameter(material, field.name, kind, v))}
+          onCommit={(v) => onCommit(withSlangParameter(material, field.name, kind, v))}
+        />
+      ))}
+    </details>
   );
 }
 

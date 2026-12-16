@@ -1,12 +1,13 @@
 //! `AnimationTree` → an `.animgraph.ron` version 2 graph over its player's clips, and an
-//! `Animator` naming it on the node.
+//! `Animator` naming it and the skeleton it drives (M21 21.5) on the node.
 
 use concordia_interchange::{
     IxAnimGraph, IxAnimatorRef, IxComponent, IxId, ReportCategory, Severity,
 };
 
-use super::clips::player_clips;
+use super::clips::{PlayerClips, keys_properties, player_clips};
 use super::graph::{Builder, Inputs};
+use super::skeleton::{driven_skeleton, skeleton_id};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{MappedNode, NodeView};
 use crate::map::world::res::Res;
@@ -32,25 +33,14 @@ impl NodeMapper for AnimationTree {
             }
             return;
         };
-        let player = node
-            .node_path("anim_player")
-            .and_then(|p| node.at(&p))
-            .filter(|p| p.type_name == "AnimationPlayer");
-        let clips = match &player {
+        let player = named_player(node, out);
+        let found = match &player {
             Some(p) => {
+                // The player's own mapper reports its clips' problems.
                 let mut scratch = MappedNode::default();
-                player_clips(p, &mut scratch).clips
+                player_clips(p, &mut scratch)
             }
-            None => {
-                out.note(
-                    Severity::NeedsAgent,
-                    c,
-                    "anim_player",
-                    "anim_player",
-                    "the tree names no AnimationPlayer in its scene; its clips can't be found",
-                );
-                Default::default()
-            }
+            None => PlayerClips::default(),
         };
         let base = node
             .node_path("advance_expression_base_node")
@@ -58,7 +48,7 @@ impl NodeMapper for AnimationTree {
             .and_then(|p| node.at(&p));
         let inputs = Inputs {
             tree: node,
-            clips: &clips,
+            clips: &found,
             expression_base: base,
         };
         let built = Builder::new(inputs, out).build(&root);
@@ -80,18 +70,75 @@ impl NodeMapper for AnimationTree {
         out.animations.extend(
             animations
                 .iter()
-                .filter_map(|a| clips.values().find(|c| &c.id == a).cloned()),
+                .filter_map(|a| found.clips.values().find(|c| &c.id == a).cloned()),
         );
-        out.components.push(IxComponent::Animator(IxAnimatorRef {
-            controller: Some(id.clone()),
-            skeleton: None,
-        }));
+        let skeleton = driven(node, player.as_ref(), &found, out);
+        out.components
+            .push(IxComponent::Animator(IxAnimatorRef::new(
+                Some(id.clone()),
+                skeleton,
+            )));
         out.anim_graphs.push(IxAnimGraph {
             id,
             name: graph_name(node),
             graph,
             animations,
         });
+    }
+}
+
+/// The `AnimationPlayer` the tree's `anim_player` names (one inside an instanced model is the
+/// player its import made from the model's animations); none is reported, saying why.
+fn named_player<'v>(tree: &NodeView<'v>, out: &mut MappedNode) -> Option<NodeView<'v>> {
+    let why = match tree.node_path("anim_player") {
+        None => {
+            "the tree names no AnimationPlayer in its scene; its clips can't be found".to_owned()
+        }
+        Some(path) => match tree.at(&path) {
+            Some(p) if p.type_name == "AnimationPlayer" => return Some(p),
+            Some(p) => format!(
+                "anim_player names {path}, a {}, not an AnimationPlayer; the tree's clips can't be found",
+                p.type_name
+            ),
+            None => format!(
+                "anim_player names {path}, which is not in the scene (an instanced model has an AnimationPlayer only when it has animations); the tree's clips can't be found"
+            ),
+        },
+    };
+    out.note(
+        Severity::NeedsAgent,
+        ReportCategory::Animation,
+        "anim_player",
+        "anim_player",
+        why,
+    );
+    None
+}
+
+/// The skeleton the tree drives: its player's `root_node` and tracks rule when it names one
+/// (Godot binds them to the player's), else its own `root_node`; none is reported unless its
+/// clips key node properties (the graph then plays on the tree's own entity).
+fn driven(
+    tree: &NodeView<'_>,
+    player: Option<&NodeView<'_>>,
+    found: &PlayerClips,
+    out: &mut MappedNode,
+) -> Option<IxId> {
+    let mixer = player.unwrap_or(tree);
+    match driven_skeleton(mixer, &found.track_nodes) {
+        Ok(path) => Some(skeleton_id(tree, &path)),
+        // Clips of property tracks play on the tree's own entity (M21 21.20).
+        Err(_) if found.clips.values().any(keys_properties) => None,
+        Err(why) => {
+            out.note(
+                Severity::NeedsAgent,
+                ReportCategory::Animation,
+                "root_node",
+                "root_node",
+                format!("the graph plays on no skeleton: {why}"),
+            );
+            None
+        }
     }
 }
 

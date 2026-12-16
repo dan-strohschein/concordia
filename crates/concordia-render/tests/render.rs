@@ -914,6 +914,7 @@ fn overlays_draw_the_selection_and_gizmo_on_top_and_are_off_by_default() {
         }),
         grid: false,
         skeleton: false,
+        selected_bone: None,
         rig: None,
         auto_key: false,
         scale: None,
@@ -1052,6 +1053,9 @@ fn reload_scene(mesh: &str, color: [u8; 4], sky: [u8; 4]) -> Scene {
                 map,
                 intensity: 1.0,
                 skybox: true,
+                material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

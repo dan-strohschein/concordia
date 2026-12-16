@@ -1,6 +1,5 @@
 Material(
     alpha_mode: Opaque,
-    double_sided: false,
     nodes: {
         "puddle": Slab((
             base_color: (0.05, 0.05, 0.06, 1.0),

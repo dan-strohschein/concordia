@@ -174,3 +174,43 @@ fn world_roots_draw_far_to_near_under_screen_roots() {
         .collect();
     assert_eq!(order, [far_root, near_root, screen]);
 }
+
+/// The inactive state (M21 21.6): a hidden or inactive entity, or one under it, shows no UI.
+#[test]
+fn hidden_and_inactive_entities_show_no_ui() {
+    let mut t = Tree::new();
+    let holder = at(&mut t, [1.0, 1.0, 0.0], None);
+    let root = world_root(&mut t, [2.0, 0.0, 0.0], Some(holder), [0.0; 3], 1.0);
+    let screen = t.root(UiRoot::default(), UiNode::default());
+    let panel = t.child(screen, UiNode::default());
+    let roots = |t: &Tree| -> Vec<EntityId> {
+        UiScene::gather(&t.world)
+            .trees
+            .iter()
+            .map(|tree| tree.element.entity)
+            .collect()
+    };
+    let children = |t: &Tree| UiScene::gather(&t.world).trees[0].element.children.len();
+    assert_eq!(roots(&t).len(), 2);
+    t.world
+        .insert(holder, concordia_scene::builtin::Hidden {})
+        .unwrap();
+    assert_eq!(
+        roots(&t),
+        [screen],
+        "a world root under a hidden entity is hidden"
+    );
+    assert_eq!(children(&t), 1);
+    t.world
+        .insert(panel, concordia_scene::builtin::Inactive {})
+        .unwrap();
+    assert_eq!(children(&t), 0, "an inactive node is left out");
+    t.world
+        .remove::<concordia_scene::builtin::Hidden>(holder)
+        .unwrap();
+    t.world
+        .remove::<concordia_scene::builtin::Inactive>(panel)
+        .unwrap();
+    assert_eq!(roots(&t).len(), 2, "both come back");
+    assert!(roots(&t).contains(&root));
+}

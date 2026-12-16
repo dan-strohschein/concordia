@@ -12,7 +12,7 @@ use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::{Deserialize, Serialize};
 
-use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
+use crate::contract::{ALIVE, COLLIDED, StackModule, Stacks, check_stacks};
 use crate::format::{
     AttrType, Blend, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing,
     RibbonUv, SpawnRule, Value,
@@ -25,8 +25,8 @@ use crate::module::{
 };
 
 /// Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's
-/// compaction scans.
-pub const INTERNAL_ATTRIBUTES: &[&str] = &[ALIVE];
+/// compaction scans, and `collided`, the collision events' flag (M21 21.56).
+pub const INTERNAL_ATTRIBUTES: &[&str] = &[ALIVE, COLLIDED];
 
 /// Whether an emitter may not declare `name` as a custom attribute, in any case: a built-in
 /// ([`Builtin::ALL`], the layout's list) or an [`INTERNAL_ATTRIBUTES`] name.
@@ -618,6 +618,9 @@ pub fn validate(effect: &Effect) -> Vec<VfxDiagnostic> {
     for name in effect.params.keys() {
         check_name(name, &pointer(&["params", name]), &mut out);
     }
+    if let Some(warmup) = effect.warmup {
+        check_positive(warmup, "/warmup", "a warmup", &mut out);
+    }
     for (name, emitter) in &effect.emitters {
         let at = pointer(&["emitters", name]);
         check_name(name, &at, &mut out);
@@ -631,6 +634,12 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     if let Some(duration) = emitter.duration {
         check_positive(duration, &format!("{at}/duration"), "a duration", out);
     }
+    if let Some(delay) = emitter.delay.filter(|d| !(d.is_finite() && *d >= 0.0)) {
+        out.push(VfxDiagnostic::schema(
+            format!("{at}/delay"),
+            format!("a delay must be finite and at least 0, found {delay}"),
+        ));
+    }
     if let Some(cull) = emitter.cull {
         check_positive(
             cull.distance,
@@ -639,9 +648,13 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
             out,
         );
     }
+    if let Some(scale) = emitter.time_scale {
+        check_positive(scale, &format!("{at}/time_scale"), "a time scale", out);
+    }
     for (i, rule) in emitter.spawn.iter().enumerate() {
         check_spawn(effect, rule, &format!("{at}/spawn/{i}"), out);
     }
+    check_source(effect, emitter, at, out);
     for name in emitter.attributes.keys() {
         let here = format!("{at}{}", pointer(&["attributes", name]));
         check_name(name, &here, out);
@@ -681,9 +694,23 @@ fn check_renderer(
             soft_fade,
             blend,
             cast_shadows,
+            pivot,
+            param_attr,
             ..
         } => {
             let at = format!("{at}/Sprite");
+            if !pivot.iter().all(|c| c.is_finite()) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/pivot"),
+                    format!("a sprite pivot must be finite, found {pivot:?}"),
+                ));
+            }
+            if param_attr != crate::format::PARAM_ATTR
+                || emitter.attributes.contains_key(param_attr)
+            {
+                let here = format!("{at}/param_attr");
+                check_drawn_attribute(emitter, param_attr, &[AttrType::Float4], &here, out);
+            }
             if *cast_shadows && *blend == Blend::Additive {
                 out.push(VfxDiagnostic::schema(
                     format!("{at}/cast_shadows"),
@@ -698,8 +725,13 @@ fn check_renderer(
                 let here = format!("{at}/soft_fade");
                 check_positive(*fade, &here, "a soft fade distance", out);
             }
-            if let Facing::Axis(axis) = facing {
-                check_axis(axis, &format!("{at}/facing/Axis"), out);
+            match facing {
+                Facing::Axis(axis) => check_axis(axis, &format!("{at}/facing/Axis"), out),
+                Facing::Custom { up, normal } => {
+                    check_axis(up, &format!("{at}/facing/Custom/up"), out);
+                    check_axis(normal, &format!("{at}/facing/Custom/normal"), out);
+                }
+                Facing::Camera | Facing::Velocity => {}
             }
         }
         RendererDesc::Ribbon {
@@ -724,7 +756,28 @@ fn check_renderer(
             }
             check_positive(*max_gap, &format!("{at}/max_gap"), "a ribbon's gap", out);
         }
-        RendererDesc::Mesh { .. } => {}
+        RendererDesc::Mesh {
+            rotation,
+            scale,
+            spin_axis,
+            ..
+        } => {
+            let at = format!("{at}/Mesh");
+            let length = rotation.iter().map(|c| c * c).sum::<f32>().sqrt();
+            if !rotation.iter().all(|c| c.is_finite()) || (length - 1.0).abs() > 1e-3 {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/rotation"),
+                    format!("a mesh rotation must be a unit quaternion, found {rotation:?}"),
+                ));
+            }
+            if !scale.iter().all(|c| c.is_finite()) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/scale"),
+                    format!("a mesh scale must be finite, found {scale:?}"),
+                ));
+            }
+            check_axis(spin_axis, &format!("{at}/spin_axis"), out);
+        }
     }
 }
 
@@ -819,14 +872,87 @@ fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDia
                 out,
             );
         }
-        SpawnRule::Burst { at: time, .. } => {
+        SpawnRule::FromParticles { count, .. } => {
+            if !(1..=64).contains(count) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/FromParticles/count"),
+                    format!("particles per source particle must be 1..=64, found {count}"),
+                ));
+            }
+        }
+        SpawnRule::Burst {
+            at: time,
+            every,
+            count,
+            most,
+        } => {
+            if let Some(most) = most.filter(|m| m < count) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/Burst/most"),
+                    format!("a burst's most ({most}) must be at least its count ({count})"),
+                ));
+            }
             if !(time.is_finite() && *time >= 0.0) {
                 out.push(VfxDiagnostic::schema(
                     format!("{at}/Burst/at"),
                     format!("a burst time must be finite and at least 0, found {time}"),
                 ));
             }
+            if let Some(every) = every {
+                check_positive(*every, &format!("{at}/Burst/every"), "a burst period", out);
+            }
         }
+    }
+}
+
+/// An emitter spawning from another's particles (`SpawnRule::FromParticles`) has that one rule,
+/// and its source is another emitter of the effect, in the same space, with no source itself.
+fn check_source(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let sourced: Vec<usize> = emitter
+        .spawn
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, SpawnRule::FromParticles { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let Some(&first) = sourced.first() else {
+        return;
+    };
+    let here = format!("{at}/spawn/{first}/FromParticles/emitter");
+    if emitter.spawn.len() > 1 {
+        out.push(
+            VfxDiagnostic::schema(
+                format!("{at}/spawn"),
+                "an emitter spawning from another emitter's particles has no other spawn rule",
+            )
+            .suggesting(Some("move the other rules to a separate emitter".into())),
+        );
+    }
+    let name = emitter.source().unwrap_or_default();
+    let Some(source) = effect.emitters.get(name) else {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!("the effect has no emitter `{name}` to spawn from"),
+        ));
+        return;
+    };
+    if std::ptr::eq(source, emitter) {
+        out.push(VfxDiagnostic::schema(
+            here,
+            "an emitter can't spawn from itself",
+        ));
+    } else if source.source().is_some() {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!(
+                "`{name}` spawns from another emitter's particles itself; chains aren't supported"
+            ),
+        ));
+    } else if source.sim_space != emitter.sim_space {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!("`{name}` simulates in another space; a source must share the emitter's space"),
+        ));
     }
 }
 

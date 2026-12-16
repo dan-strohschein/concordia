@@ -296,12 +296,12 @@ impl MetalDevice {
             if !writes.writes(i) {
                 attachment.setWriteMask(MTLColorWriteMask::None);
             }
-            if let Some((src, dst)) = convert::blend(blend) {
+            if let Some(f) = blend.factors() {
                 attachment.setBlendingEnabled(true);
-                attachment.setSourceRGBBlendFactor(src);
-                attachment.setDestinationRGBBlendFactor(dst);
-                attachment.setSourceAlphaBlendFactor(src);
-                attachment.setDestinationAlphaBlendFactor(dst);
+                attachment.setSourceRGBBlendFactor(convert::blend_factor(f.src_color));
+                attachment.setDestinationRGBBlendFactor(convert::blend_factor(f.dst_color));
+                attachment.setSourceAlphaBlendFactor(convert::blend_factor(f.src_alpha));
+                attachment.setDestinationAlphaBlendFactor(convert::blend_factor(f.dst_alpha));
             }
         }
         Ok(())

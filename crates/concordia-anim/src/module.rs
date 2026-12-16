@@ -16,7 +16,7 @@ use crate::processors::{add_processors, insert_rest_poses};
 use crate::source::PoseSource;
 
 /// Registers the animation types and the `anim.*` methods; keeps the edit-world previews; at play
-/// start loads the library and adds the tween system and the processors.
+/// start loads the library and adds the tween system, the processors and the property writer.
 #[derive(Debug, Default)]
 pub struct AnimModule {
     previews: Arc<Previews>,
@@ -60,6 +60,15 @@ impl EngineModule for AnimModule {
             MethodInfo::of::<crate::key_methods::AnimKeyDelete>(),
             MethodInfo::of::<crate::key_methods::AnimKeyGet>(),
             MethodInfo::of::<crate::preview::AnimPreview>(),
+            MethodInfo::of::<crate::reads::AnimClipGet>(),
+            MethodInfo::of::<crate::edits::AnimClipApply>(),
+            MethodInfo::of::<crate::edits::AnimClipCopy>(),
+            MethodInfo::of::<crate::reads::AnimSkeleton>(),
+            MethodInfo::of::<crate::reads::AnimClips>(),
+            MethodInfo::of::<crate::reads::AnimCurveSample>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphRead>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphValidate>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphApply>(),
         ]
     }
 
@@ -69,6 +78,13 @@ impl EngineModule for AnimModule {
 
     fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
         let paths: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+        // A graph preview sees its own graph's edits; anything else may be a clip it plays.
+        if paths
+            .iter()
+            .any(|p| !p.ends_with(crate::graph_edits::ANIMGRAPH_EXTENSION))
+        {
+            self.previews.graphs().mark_stale();
+        }
         self.previews.refresh(engine, &paths);
     }
 
@@ -91,7 +107,10 @@ impl EngineModule for AnimModule {
         let mut setup = PlaySetup::default();
         // Tweens first, so a tweened graph parameter is seen by `anim.sample` the same tick.
         crate::tween::add_tweens(&mut setup.schedule, registry);
-        add_processors(&mut setup.schedule, library);
+        add_processors(&mut setup.schedule, library.clone());
+        crate::bones::add_bones(&mut setup.schedule, world, library.clone());
+
+        crate::property::add_property_writer(&mut setup.schedule, registry, library);
         Ok(setup)
     }
 }

@@ -13,9 +13,13 @@ concordia-core.workspace = true
 concordia-reflect.workspace = true
 concordia-script-abi.workspace = true
 concordia-script-protocol.workspace = true
+fastnoise-lite.workspace = true
+half = "2.7.1"
 libm.workspace = true
+regex.workspace = true
 serde_json.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

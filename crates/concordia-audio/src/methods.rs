@@ -176,9 +176,10 @@ impl Method for AudioStop {
     }
 }
 
-/// List the buses (send, gain, mute and peak level since the last call), optionally changing
-/// gains and mutes first. Changes last until the engine closes; the `.buses.ron` file named by
-/// `[audio] buses` is the saved mix.
+/// List the buses (send, gain, mute, effect chain and peak level since the last call),
+/// optionally changing gains, mutes and effects first (an effect slot: put, bypass or remove).
+/// Changes last until the engine closes; the `.buses.ron` file named by `[audio] buses` is the
+/// saved mix.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct AudioBuses;
 
@@ -194,6 +195,9 @@ pub struct BusChange {
     /// New mute.
     #[serde(default)]
     pub mute: Option<bool>,
+    /// Effect-chain changes, in order (M21 21.48; Unreal's submix effect chain).
+    #[serde(default)]
+    pub effects: Vec<crate::effect::BusEffectSet>,
 }
 
 /// `audio.buses` params.
@@ -215,6 +219,8 @@ pub struct BusReport {
     pub gain_db: f32,
     /// Silenced.
     pub mute: bool,
+    /// The effect slots, in chain order (empty slots are none).
+    pub effects: Vec<Option<crate::effect::BusEffectDef>>,
     /// Peak level since the last `audio.buses`, in dBFS (−80 is silence).
     pub peak_dbfs: f32,
 }
@@ -254,6 +260,12 @@ impl Method for AudioBuses {
             }
             core.set_bus(bus, change.gain_db, change.mute)
                 .map_err(internal)?;
+            for (k, set) in change.effects.iter().enumerate() {
+                set.check()
+                    .map_err(|e| invalid(e, &format!("{at}/effects/{k}")))?;
+                core.set_bus_effect(bus, set)
+                    .map_err(|e| invalid(e.to_string(), &format!("{at}/effects/{k}")))?;
+            }
         }
         Ok(AudioBusesResult {
             buses: core.bus_reports(),

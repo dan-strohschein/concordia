@@ -1,0 +1,12 @@
+; A project whose slice reaches scripts no scene attaches (M21 21.24). MIT, written by hand.
+
+config_version=5
+
+[application]
+
+config/name="Reach"
+run/main_scene="res://scenes/main.tscn"
+
+[autoload]
+
+Bus="*res://autoload/bus.gd"

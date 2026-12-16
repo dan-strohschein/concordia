@@ -227,15 +227,80 @@ fn import_without_the_vfx_module_names_it() {
         ],
         project.path(),
     );
+    // Since M21 21.3 the effects are Blocked entries naming the module; the rest imports.
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(!out.contains(" 0 blocked"), "{out}");
+    let report =
+        std::fs::read_to_string(project.path().join("imported/sample/import-report.ron")).unwrap();
     assert!(
-        !output.status.success(),
-        "the sample's particles need [vfx]"
+        report.contains("need the `[vfx]` module") && report.contains("concordia.toml"),
+        "{report}"
     );
-    let err = stderr(&output);
     assert!(
-        err.contains("need the `[vfx]` module") && err.contains("concordia.toml"),
-        "{err}"
+        project
+            .path()
+            .join("imported/sample/scenes/grove.scene.ron")
+            .is_file(),
+        "the scenes still import"
     );
+}
+
+/// M21 21.3: a model that reads but fails to import (its buffer is gone) is a `Blocked` entry
+/// naming it and the error; everything else imports, and the report is written.
+#[test]
+fn godot_corrupt_asset_is_blocked_and_the_rest_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = tempfile::tempdir().unwrap();
+    copy_tree(&godot_fixture("external_gltf"), source.path());
+    std::fs::create_dir_all(source.path().join("broken")).unwrap();
+    let model = std::fs::read_to_string(source.path().join("models/tri.gltf")).unwrap();
+    std::fs::write(
+        source.path().join("broken/bad.gltf"),
+        model.replace("tri%2Bdata.bin", "gone.bin"),
+    )
+    .unwrap();
+    std::fs::write(
+        source.path().join("scenes/bad.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://broken/bad.gltf\" id=\"1_bad\"]\n\n[node name=\"Bad\" type=\"Node3D\"]\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"1_bad\")]\n",
+    )
+    .unwrap();
+    let output = import_godot(project.path(), source.path(), "imported/ext");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(" 1 blocked"),
+        "{}",
+        stdout(&output)
+    );
+    let dest = project.path().join("imported/ext");
+    let report = std::fs::read_to_string(dest.join("import-report.ron")).unwrap();
+    assert!(
+        report.contains("Blocked")
+            && report.contains("feature: \"import\"")
+            && report.contains("broken/bad.gltf")
+            && report.contains("gone.bin"),
+        "{report}"
+    );
+    assert!(!dest.join("assets/broken/bad.gltf").exists());
+    assert!(dest.join("assets/models/tri.gltf.import.ron").is_file());
+    assert!(dest.join("scenes/main.scene.ron").is_file());
+}
+
+/// Copies the folder `from` into `to`, recursively.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        match entry.path().is_dir() {
+            true => {
+                std::fs::create_dir_all(&target).unwrap();
+                copy_tree(&entry.path(), &target);
+            }
+            false => {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
 }
 
 /// `concordia import unreal tests/fixtures/unreal/sample.ixbundle` (M5 5.11): the bundle imports
@@ -478,4 +543,180 @@ fn import_help_names_the_project_formats_and_file_kinds() {
             );
         }
     }
+}
+
+/// `concordia import godot <source>` into `project` under `dest` (M21 regressions).
+fn import_godot(
+    project: &std::path::Path,
+    source: &std::path::Path,
+    dest: &str,
+) -> std::process::Output {
+    run(
+        &[
+            "import",
+            "godot",
+            source.to_str().unwrap(),
+            "--dest",
+            dest,
+            "--project",
+            project.to_str().unwrap(),
+        ],
+        project,
+    )
+}
+
+/// A fixture Godot project under `tests/fixtures/godot/`.
+fn godot_fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/godot")
+        .join(name)
+}
+
+/// M21 21.1: a text `.gltf` whose buffer (a percent-encoded name) and texture (in `../textures/`)
+/// are separate files imports whole; both are copied beside the model, and re-importing over the
+/// committed files changes nothing.
+#[test]
+fn godot_gltf_with_external_buffer_and_texture_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = godot_fixture("external_gltf");
+    let output = import_godot(project.path(), &source, "imported/ext");
+    assert!(output.status.success(), "{}", stderr(&output));
+    let assets = project.path().join("imported/ext/assets");
+    for file in [
+        "models/tri.gltf",
+        "models/tri.gltf.import.ron",
+        "models/tri+data.bin",
+        "textures/tri.png",
+    ] {
+        assert!(assets.join(file).is_file(), "{file}\n{}", stdout(&output));
+    }
+    assert!(
+        !project.path().join(".concordia/import-staging").exists(),
+        "staging is cleaned up"
+    );
+    let sidecar = std::fs::read_to_string(assets.join("models/tri.gltf.import.ron")).unwrap();
+    assert!(sidecar.contains("texture/tri"), "{sidecar}");
+    let again = import_godot(project.path(), &source, "imported/ext");
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert!(
+        stdout(&again).contains("0 files written"),
+        "{}",
+        stdout(&again)
+    );
+}
+
+/// M21 21.2: a vendored project's `project.godot` folder and a `.gdignore` folder are left out
+/// (one `Info` entry each), and two scenes that map to one output path are one `Blocked` entry
+/// naming both instead of aborting the import.
+#[test]
+fn godot_nested_project_and_gdignore_folder_are_skipped() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let output = import_godot(
+        project.path(),
+        &godot_fixture("nested_project"),
+        "imported/nested",
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let dest = project.path().join("imported/nested");
+    assert!(dest.join("scenes/Main.scene.ron").is_file());
+    assert!(dest.join("scenes/x-2.scene.ron").is_file());
+    let scenes = std::fs::read_dir(dest.join("scenes")).unwrap().count();
+    assert_eq!(
+        scenes, 2,
+        "the nested project's main and the clash aren't written"
+    );
+    let report = std::fs::read_to_string(dest.join("import-report.ron")).unwrap();
+    for needle in [
+        "res://addons/lib/test/project/",
+        "nested_project",
+        "res://art/source/",
+        "gdignore",
+        "output_path",
+        "godot:res://levels/a/x.tscn",
+        "godot:res://levels/c/x-1.tscn",
+    ] {
+        assert!(report.contains(needle), "{needle} in\n{report}");
+    }
+    assert!(!report.contains("sketch.tscn"), "{report}");
+    assert_eq!(report.matches("nested_project").count(), 1, "{report}");
+    assert!(stdout(&output).contains(" 2 scenes"), "{}", stdout(&output));
+}
+
+/// M21 cleanup of 21.1: an instanced `.obj` imports with its `.mtl` and the texture the `.mtl`
+/// names (in `../textures/`) copied beside it; re-importing changes nothing.
+#[test]
+fn godot_obj_with_mtl_and_texture_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = godot_fixture("external_obj");
+    let output = import_godot(project.path(), &source, "imported/obj");
+    assert!(output.status.success(), "{}", stderr(&output));
+    let dest = project.path().join("imported/obj");
+    for file in [
+        "assets/models/box.obj",
+        "assets/models/box.obj.import.ron",
+        "assets/models/box.mtl",
+        "assets/textures/box.png",
+    ] {
+        assert!(dest.join(file).is_file(), "{file}\n{}", stdout(&output));
+    }
+    let sidecar = std::fs::read_to_string(dest.join("assets/models/box.obj.import.ron")).unwrap();
+    assert!(sidecar.contains("texture/box"), "{sidecar}");
+    let scene = std::fs::read_to_string(dest.join("scenes/main.scene.ron")).unwrap();
+    assert!(scene.contains("mesh/Box/0"), "{scene}");
+    assert!(
+        stdout(&output).contains(" 0 blocked"),
+        "{}",
+        stdout(&output)
+    );
+    let again = import_godot(project.path(), &source, "imported/obj");
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert!(
+        stdout(&again).contains("0 files written"),
+        "{}",
+        stdout(&again)
+    );
+}
+
+/// M21 cleanup of 21.3: each `Blocked` entry is printed under the summary line, with where it
+/// is and why.
+#[test]
+fn godot_blocked_entries_are_printed_with_their_source_and_reason() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let output = import_godot(
+        project.path(),
+        &godot_fixture("nested_project"),
+        "imported/nested",
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains(" 1 blocked)"), "the summary line stays: {out}");
+    let blocked: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("  blocked: "))
+        .collect();
+    let [line] = blocked.as_slice() else {
+        panic!("one Blocked line: {out}")
+    };
+    for needle in [
+        "imported/nested/scenes/x-1.scene.ron",
+        "godot:res://levels/a/x.tscn",
+        "godot:res://levels/c/x-1.tscn",
+        "none of them is written",
+    ] {
+        assert!(line.contains(needle), "{needle} in {line}");
+    }
+    let clean = import_godot(
+        project.path(),
+        &godot_fixture("external_gltf"),
+        "imported/ext",
+    );
+    assert!(
+        !stdout(&clean).contains("blocked:"),
+        "nothing listed without Blocked entries: {}",
+        stdout(&clean)
+    );
 }

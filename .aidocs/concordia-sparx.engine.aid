@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect` component, the `VfxBurst`...
-@depends [concordia-api, concordia-api/methods, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/interface, concordia-terra, concordia-terra/query]
+@depends [concordia-api, concordia-api/methods, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-scene/builtin, concordia-script-protocol, concordia-sparx, concordia-sparx/codegen, concordia-sparx/interface, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -25,6 +24,15 @@
 @value "kill_by_age"
 @source_file crates/concordia-sparx/src/engine/duration.rs
 @source_line 18
+
+---
+
+@const FINISH
+@purpose The system's name
+@type str
+@value "vfx.finish"
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 21
 
 ---
 
@@ -51,7 +59,7 @@
 @type str
 @value "vfx.triggers"
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -166,42 +174,15 @@
 
 ---
 
-@type VfxEffect
+@type VfxAge
 @kind struct
-@purpose Plays a `.vfx.ron` effect at the entity
+@purpose An effect's simulated age since it (re)started (M21 21.40): the sum of game-time steps while it plays, so a finite...
 @fields
-  effect: AssetRef — The `.vfx.ron` effect
-  playing: bool — Spawning (default true); turning it back on restarts the effect
-  params: dict[str, ParamValue] — Overrides of the effect's parameters, by name
-  seed: u64? — A fixed random seed (none: derived from the session seed and the entity)
-  cull: EffectCull — What happens while it is off screen
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 16
-
----
-
-@type EffectCull
-@kind enum
-@purpose What an effect does while none of it is visible
-@variants
-  | Simulate — Keep simulating (not drawn)
-  | PauseWhenHidden — Pause until it is visible again
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 40
-
----
-
-@type VfxBurst
-@kind struct
-@purpose A signal: spawn `count` particles at once from emitter `emitter` of the target's `VfxEffect`
-@fields
-  emitter: str — The emitter's name in the effect
-  count: u32 — Particles to spawn
+  seconds: f64 — Seconds since it (re)started
+  playing: bool — Whether it was playing last tick (a restart begins again from zero)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 53
+@source_line 16
 
 ---
 
@@ -214,7 +195,7 @@
   step: u64 — The particle step ([`crate::engine::ParticleStep::step`]) it spawns on
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 64
+@source_line 27
 
 ---
 
@@ -228,7 +209,7 @@
   session_seed: u64 — The session seed instance seeds derive from (`[sim] seed`)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 78
+@source_line 41
 
 ---
 
@@ -270,6 +251,7 @@
   seed: u64? — The fixed seed, if any
   cull: EffectCull — Off-screen behaviour
   runtime: VfxRuntime — Local time, bursts and generation
+  prewarm: bool — Runs the effect's warmup when the instance starts
 @methods extract, emitter_seed, random_key
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/engine/extract.rs
@@ -282,7 +264,7 @@
 @sig (world: World, entity: EntityId, matrix: Mat4) -> EffectInstance?
 @calls [concordia-terra.World.get, concordia-sparx/interface.read_bound_json, concordia-scene.world_transform]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 48
+@source_line 50
 
 ---
 
@@ -291,7 +273,7 @@
 @sig (self, emitter: str) -> u64
 @calls [instance_seed]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -300,7 +282,53 @@
 @sig (self, emitter: str, id: u32, module: u32, tick: u32) -> RandomKey
 @calls [EffectInstance.emitter_seed]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 90
+@source_line 93
+
+---
+
+@type EffectLibrary
+@kind newtype
+@purpose The effect assets `vfx.finish` measures, loaded outside the tick by the module (after each advance) from the asset...
+@fields
+  0: Arc[Mutex[dict[AssetRef, Arc[Effect]?]]]
+@methods lock, get, insert, load_missing
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 26
+
+---
+
+@fn EffectLibrary.lock
+@sig (self) -> MutexGuard[dict[AssetRef, Arc[Effect]?]]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 29
+
+---
+
+@fn EffectLibrary.get
+@purpose The effect `reference` names, once loaded
+@sig (self, reference: AssetRef) -> Arc[Effect]?
+@calls [EffectLibrary.lock]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 36
+
+---
+
+@fn EffectLibrary.insert
+@purpose Adds `effect` under `reference` (tests and hosts without a database)
+@sig (self, reference: AssetRef, effect: Effect) -> None
+@calls [EffectLibrary.lock]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 41
+
+---
+
+@fn EffectLibrary.load_missing
+@purpose Loads, from `source` (the asset database, with the play world's transient effects in front), every effect in...
+@sig (self, wanted: [AssetRef], source: dyn AssetSource) -> None
+@calls [EffectLibrary.lock, concordia-assets.AssetSource.artifact, concordia-assets.importer::decode]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 47
 
 ---
 
@@ -384,7 +412,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 52
+@source_line 56
 
 ---
 
@@ -392,7 +420,7 @@
 @sig () -> VfxSettings
 @trait_impl Default
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 58
+@source_line 62
 
 ---
 
@@ -406,10 +434,11 @@
   reloads: Arc[Mutex[Reloads]]
   telemetry: Arc[dyn VfxTelemetry]?
   drops: DropLog
+  library: EffectLibrary
 @methods new, with_compiler, with_telemetry, with_requirements, settings, interfaces, lock, name, register_types, methods, engine_state, after_sim, poll, start_play_in
 @implements [Debug, Clone, Default, EngineModule]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 117
+@source_line 139
 
 ---
 
@@ -417,7 +446,7 @@
 @purpose The module with `settings`: no kernel compiler (kernels are generated, not compiled), and every built-in data...
 @sig (settings: VfxSettings) -> VfxModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 129
+@source_line 152
 
 ---
 
@@ -425,7 +454,7 @@
 @purpose Compiles kernels with `compiler` (in `vfx.validate` and reloads)
 @sig (self, compiler: VfxCompiler) -> VfxModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 137
+@source_line 160
 
 ---
 
@@ -433,7 +462,7 @@
 @purpose Reads the renderer's particle counts through `telemetry` (`vfx.stats`); without one the counts are null
 @sig (self, telemetry: Arc[dyn VfxTelemetry]) -> VfxModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 144
+@source_line 167
 
 ---
 
@@ -442,7 +471,7 @@
 @sig (self, provided: set[Requirement]) -> VfxModule
 @calls [concordia-sparx.InterfaceEnv.of, concordia-sparx/interface.InterfaceRegistry.builtins]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 151
+@source_line 174
 
 ---
 
@@ -450,21 +479,21 @@
 @purpose Its settings
 @sig (self) -> VfxSettings
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 157
+@source_line 180
 
 ---
 
 @fn VfxModule.interfaces
 @sig (self) -> InterfaceEnv
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 161
+@source_line 184
 
 ---
 
 @fn VfxModule.lock
 @sig (self) -> MutexGuard[Reloads]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 167
+@source_line 190
 
 ---
 
@@ -472,7 +501,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 228
+@source_line 275
 
 ---
 
@@ -481,7 +510,7 @@
 @calls [register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 232
+@source_line 279
 
 ---
 
@@ -490,7 +519,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 236
+@source_line 283
 
 ---
 
@@ -499,16 +528,16 @@
 @calls [VfxModule.interfaces]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 243
+@source_line 290
 
 ---
 
 @fn VfxModule.after_sim
 @sig (self, engine: Engine) -> None
-@calls [sync_effects, report_drops]
+@calls [sync_effects, report_drops, load_finishing_effects]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 253
+@source_line 301
 
 ---
 
@@ -518,16 +547,16 @@
 @calls [sync_effects, report_drops]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 260
+@source_line 309
 
 ---
 
 @fn VfxModule.start_play_in
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
-@calls [VfxModule.lock, Reloads.generations, play_setup_with, concordia-api.Engine.sim_seed]
+@calls [VfxModule.lock, Reloads.generations, concordia-api.Engine.state_mut, finishing_effects, play_setup_with, concordia-api.Engine.sim_seed]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 265
+@source_line 314
 
 ---
 
@@ -540,10 +569,11 @@
   telemetry: Arc[dyn VfxTelemetry]? — The renderer's particle counts, when a renderer reports them
   reloads: Arc[Mutex[Reloads]]
   drops: DropLog
+  library: EffectLibrary
 @methods reloads
 @implements [Debug, Clone]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 175
+@source_line 198
 
 ---
 
@@ -551,7 +581,7 @@
 @purpose The reload state of every effect seen in play
 @sig (self) -> MutexGuard[Reloads]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 188
+@source_line 212
 
 ---
 
@@ -939,14 +969,14 @@
 @methods of, restarts
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 23
+@source_line 25
 
 ---
 
 @fn Seen.of
 @sig (effect: VfxEffect) -> Seen
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 30
+@source_line 32
 
 ---
 
@@ -954,7 +984,7 @@
 @purpose Whether going from `self` to `now` restarts the instance
 @sig (self, now: Seen) -> bool
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 39
+@source_line 41
 
 ---
 
@@ -969,23 +999,23 @@
 @methods new, tick, drop_gone
 @implements [Debug]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 46
+@source_line 58
 
 ---
 
 @fn Triggers.new
 @sig (play: VfxPlay, session_seed: u64, kernels: KernelGenerations) -> Triggers
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 54
+@source_line 66
 
 ---
 
 @fn Triggers.tick
-@purpose One tick: delivered bursts join their instances, then the clock and every instance's time advance by the scaled step...
+@purpose One tick: delivered bursts join their active instances, then the clock and every active instance's time advance by...
 @sig (mut self, world: World, ctx: SystemCtx) -> None
-@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, Seen.of, KernelGenerations.set_in_play, Triggers.drop_gone, concordia-terra.World.signals, VfxPlay.next_step, VfxPlay.advance, VfxPlay.steps, VfxPlay.max_catch_up_ticks, concordia-terra.World.get, Seen.restarts, concordia-terra.World.insert]
+@calls [effects, KernelGenerations.set_in_play, Triggers.drop_gone, concordia-terra.World.signals, VfxPlay.next_step, VfxPlay.advance, VfxPlay.steps, VfxPlay.max_catch_up_ticks, concordia-terra.World.get, Seen.restarts, concordia-terra.World.insert]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 65
+@source_line 77
 
 ---
 
@@ -994,7 +1024,7 @@
 @sig (mut self, world: World, effects: [(EntityId, Seen)]) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.remove]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 125
+@source_line 140
 
 ---
 
@@ -1017,19 +1047,21 @@
 
 ---
 
-@fn yes
-@sig () -> bool
-@source_file crates/concordia-sparx/src/engine/component.rs
-@source_line 33
-
----
-
 @fn effect_duration
 @purpose `effect`'s duration with the `VfxEffect` component's parameter `overrides` applied
 @sig (effect: Effect, overrides: dict[str, ParamValue]) -> EffectDuration ! DurationError
-@calls [last_spawn, is_builtin, max_lifetime]
+@calls [emitter_end]
 @source_file crates/concordia-sparx/src/engine/duration.rs
 @source_line 45
+
+---
+
+@fn emitter_end
+@purpose When the emitter's last particle dies, in instance seconds (0 when it never spawns), or why it never ends;...
+@sig (effect: Effect, name: str, emitter: Emitter, source_end: f64?, overrides: dict[str, ParamValue]) -> Result[f64, EffectDuration] ! DurationError
+@calls [concordia-sparx.Emitter.time_scale, concordia-sparx.Emitter.source, last_spawn, is_builtin, max_lifetime]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 70
 
 ---
 
@@ -1037,14 +1069,14 @@
 @purpose When the emitter last spawns: `None` if never ending, `Some(None)` if it never spawns
 @sig (emitter: Emitter) -> f64??
 @source_file crates/concordia-sparx/src/engine/duration.rs
-@source_line 81
+@source_line 113
 
 ---
 
 @fn is_builtin
 @sig (reference: str, name: str) -> bool
 @source_file crates/concordia-sparx/src/engine/duration.rs
-@source_line 100
+@source_line 139
 
 ---
 
@@ -1053,16 +1085,78 @@
 @sig (effect: Effect, emitter: Emitter, overrides: dict[str, ParamValue]) -> f64 ! str
 @calls [concordia-sparx.builtin_module, concordia-sparx.read_module, upper_bound]
 @source_file crates/concordia-sparx/src/engine/duration.rs
-@source_line 105
+@source_line 144
 
 ---
 
 @fn upper_bound
 @purpose The largest value argument `arg` can take: its literal, the top of its range, or the parameter it names (overridden...
 @sig (effect: Effect, descriptor: ModuleDescriptor, args: dict[str, ParamValue], arg: str, overrides: dict[str, ParamValue]) -> f64 ! str
-@calls [concordia-sparx.Value.ty]
+@calls [concordia-script-protocol.vfx::Value.ty]
 @source_file crates/concordia-sparx/src/engine/duration.rs
-@source_line 136
+@source_line 175
+
+---
+
+@fn finishing_effects
+@purpose The effects with a `finish` other than `Keep` in `world` (their assets, for loading)
+@sig (world: World) -> [AssetRef]
+@calls [concordia-terra.World.entities_with, concordia-terra.World.get]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 67
+
+---
+
+@fn tick
+@purpose One tick: every active effect with a `finish` ages by the tick's game seconds while it plays (from zero after a...
+@sig (world: World, ctx: SystemCtx, library: EffectLibrary) -> None
+@calls [reset, concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, aged, is_finished, concordia-terra.World.get_mut, set_age, concordia-scene/builtin.subtree, concordia-terra.World.despawn]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 81
+
+---
+
+@fn reset
+@purpose Turns on every effect a `VfxReset` names (`vfx.triggers` restarts it from the beginning this tick); the ids, sorted
+@sig (world: World) -> [EntityId]
+@calls [concordia-terra.World.signals, concordia-terra.World.get_mut]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 124
+
+---
+
+@fn aged
+@purpose The age after a tick of `dt` seconds: zero on the tick it starts playing
+@sig (before: VfxAge, playing: bool, dt: f64) -> VfxAge
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 143
+
+---
+
+@fn is_finished
+@purpose Whether `effect`, `seconds` old, is past its finite duration (unknown or endless: never); a prewarmed effect started...
+@sig (effect: VfxEffect, seconds: f64, library: EffectLibrary) -> bool
+@calls [EffectLibrary.get, warmup_seconds]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 159
+
+---
+
+@fn warmup_seconds
+@purpose The seconds an effect's warmup simulates (its steps times their length)
+@sig (effect: Effect) -> f64
+@calls [concordia-sparx.warmup_steps]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 171
+
+---
+
+@fn set_age
+@purpose Writes `age` when it changed (an unchanged component isn't rewritten)
+@sig (world: World, id: EntityId, before: VfxAge, age: VfxAge) -> None
+@calls [concordia-terra.World.get, concordia-terra.World.insert]
+@source_file crates/concordia-sparx/src/engine/finish.rs
+@source_line 176
 
 ---
 
@@ -1088,7 +1182,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 67
+@source_line 71
 
 ---
 
@@ -1097,7 +1191,7 @@
 @sig () -> [Arc[dyn Importer]]
 @calls [concordia-sparx.EffectImporter.default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 77
+@source_line 83
 
 ---
 
@@ -1106,16 +1200,16 @@
 @sig (settings: VfxSettings, session_seed: u64, world: World) -> PlaySetup
 @calls [play_setup_with]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 86
+@source_line 92
 
 ---
 
 @fn play_setup_with
 @purpose [`play_setup`] with the kernel generations reloads bump (each bump becomes a `VfxRuntime` generation bump on the...
-@sig (settings: VfxSettings, session_seed: u64, world: World, kernels: KernelGenerations) -> PlaySetup
-@calls [concordia-terra.World.register_presentation, VfxPlay.new, Triggers.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Triggers.tick]
+@sig (settings: VfxSettings, session_seed: u64, world: World, kernels: KernelGenerations, library: EffectLibrary) -> PlaySetup
+@calls [concordia-terra.World.register_presentation, concordia-terra.World.insert_resource, VfxPlay.new, Triggers.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, tick, Triggers.tick]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 92
+@source_line 104
 
 ---
 
@@ -1124,7 +1218,7 @@
 @sig (engine: Engine) -> None
 @calls [concordia-api.Engine.state]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 195
+@source_line 219
 
 ---
 
@@ -1133,14 +1227,23 @@
 @sig (engine: Engine) -> [AssetRef]
 @calls [concordia-api.Engine.state, concordia-api.Engine.world, concordia-api.Engine.project, concordia-api.Engine.state_mut]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 206
+@source_line 230
+
+---
+
+@fn load_finishing_effects
+@purpose Loads the effects of the play world's finishing effects that `vfx.finish` hasn't measured (M21 21.40); an effect...
+@sig (engine: Engine) -> None
+@calls [concordia-api.Engine.state, concordia-api.Engine.world, finishing_effects, concordia-api.Engine.state_and_play_mut, concordia-terra.World.resource]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 253
 
 ---
 
 @fn check_effect_params
 @purpose Every problem in an entity's parameter overrides, against `effect` and, for `Bind(..)`, the components `registry`...
 @sig (params: dict[str, ParamValue], effect: Effect, registry: TypeRegistry) -> [VfxDiagnostic]
-@calls [concordia-sparx.pointer, concordia-core.did_you_mean, concordia-sparx.VfxDiagnostic.schema, concordia-sparx.VfxDiagnostic.suggesting, concordia-sparx.Value.ty, concordia-sparx/interface.check_bind_path]
+@calls [concordia-sparx.pointer, concordia-core.did_you_mean, concordia-sparx.VfxDiagnostic.schema, concordia-sparx.VfxDiagnostic.suggesting, concordia-script-protocol.vfx::Value.ty, concordia-sparx/interface.check_bind_path]
 @source_file crates/concordia-sparx/src/engine/params.rs
 @source_line 18
 
@@ -1149,7 +1252,7 @@
 @fn resolve_params
 @purpose The instance's effect parameters this frame, in name order: a literal override of the right type, a bound field read...
 @sig (effect: Effect, instance: EffectInstance) -> dict[str, Value]
-@calls [concordia-sparx.Value.ty, concordia-sparx/interface.bound_value]
+@calls [concordia-script-protocol.vfx::Value.ty, concordia-sparx/interface.bound_value]
 @source_file crates/concordia-sparx/src/engine/params.rs
 @source_line 78
 
@@ -1251,3 +1354,12 @@
 @sig (entity: EntityId, effect: VfxEffect, status: EffectStatus?, telemetry: TelemetryFrame?) -> InstanceStats
 @source_file crates/concordia-sparx/src/engine/stats.rs
 @source_line 161
+
+---
+
+@fn effects
+@purpose Every effect passing `F`, with what the system sees of it, in id order
+@sig [F: QueryFilter](world: World) -> [(EntityId, Seen)]
+@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, Seen.of]
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 47

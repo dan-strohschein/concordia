@@ -8,8 +8,8 @@ use concordia_core::id::AssetId;
 use concordia_core::jobs::JobSystem;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::error::AssetError;
-use crate::reference::AssetRef;
 
 /// What an artifact contains (decides how it is decoded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,16 +185,54 @@ pub trait Importer: Send + Sync {
     fn extensions(&self) -> &'static [&'static str];
     /// Settings for a new sidecar.
     fn default_settings(&self) -> serde_json::Value;
-    /// Files beside the source (names relative to its directory) that are part of the import key,
-    /// so editing one re-imports it (a VFX module's `.slang` beside its descriptor).
-    fn companions(&self, _path: &Path) -> Vec<String> {
+    /// Files the source reads beside it, from its bytes (names relative to its directory, `..`
+    /// allowed within the project): part of the import key and watched, so editing one
+    /// re-imports it, and copied with the source by project imports (a VFX module's `.slang`, a
+    /// `.gltf`'s external buffers and images). See [`crate::companion_path`].
+    fn companions(&self, _path: &Path, _bytes: &[u8]) -> Vec<String> {
         Vec::new()
+    }
+    /// Files companion `companion` of `path` names in turn (an `.obj`'s `.mtl` names its
+    /// textures), relative to the source's directory like companions; `load` reads the companion
+    /// (call it only for one that can name files).
+    fn nested_companions(
+        &self,
+        _path: &Path,
+        _companion: &str,
+        _load: &dyn Fn() -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        Vec::new()
+    }
+    /// Every file the source reads beside it, each once: its companions, then the files those
+    /// name ([`Importer::nested_companions`]); `read` loads a companion by name.
+    fn all_companions(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        let mut all = self.companions(path, bytes);
+        let nested: Vec<String> = all
+            .iter()
+            .flat_map(|name| self.nested_companions(path, name, &|| read(name)))
+            .collect();
+        for name in nested {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+        all
     }
     /// Imported assets the source reads (a VFX effect's project modules), from its bytes: their
     /// sources are part of the import key, the importer sees their artifacts in
     /// [`ImportInput::dependencies`], and editing one re-imports this asset.
     fn dependencies(&self, _path: &Path, _bytes: &[u8]) -> Vec<AssetRef> {
         Vec::new()
+    }
+    /// Whether the output depends on the source's own path or asset id (names or targets derived
+    /// from them): then both are part of the import key, so identical files never share output.
+    fn keys_on_identity(&self) -> bool {
+        false
     }
     /// Imports one file; must be deterministic.
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError>;

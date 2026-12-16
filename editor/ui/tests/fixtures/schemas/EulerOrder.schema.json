@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The order Euler angles apply in (the first letter first).",
+  "oneOf": [
+    {
+      "const": "Xyz",
+      "description": "X, then Y, then Z."
+    },
+    {
+      "const": "Xzy",
+      "description": "X, then Z, then Y."
+    },
+    {
+      "const": "Yxz",
+      "description": "Y, then X, then Z."
+    },
+    {
+      "const": "Yzx",
+      "description": "Y, then Z, then X."
+    },
+    {
+      "const": "Zxy",
+      "description": "Z, then X, then Y."
+    },
+    {
+      "const": "Zyx",
+      "description": "Z, then Y, then X."
+    }
+  ],
+  "title": "EulerOrder",
+  "x-concordia-type": "EulerOrder"
+}

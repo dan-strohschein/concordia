@@ -27,6 +27,8 @@ impl Technique for Capturing {
     fn holds_mesh(&self, reference: &AssetRef) -> bool {
         self.cache.holds(reference)
     }
+    fn forget_mesh(&mut self, _: &AssetRef) {}
+
     fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
         self.cache.add_mesh(reference, mesh)
     }

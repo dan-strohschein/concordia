@@ -1,7 +1,10 @@
 //! Textures and materials: glTF-style metallic-roughness inputs on the wire (D2), lowered to a
 //! Substrate slab.
 
-use concordia_assets::ChannelMap;
+use std::collections::BTreeMap;
+
+use concordia_assets::{ChannelMap, DepthWrite, FaceCull, ParamValue};
+use concordia_material_graph::{ParamValue as SlangValue, ShaderGraph, StandIn};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +41,57 @@ pub struct IxMaterial {
     /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_model: Option<super::document::IxMeshRef>,
+    /// Slang code translated from the source's shader, run on `model`'s slab (its drives name it
+    /// `base`) with its stand-in graph for the CPU (since 1.16, M21 21.14b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slang: Option<IxSlang>,
+    /// Per-instance parameters the material declares for its PBR inputs, e.g. a colour an
+    /// animation keys per node (since 1.20; a fallback's are in `fallback`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_parameters: Vec<IxInstanceParameter>,
+}
+
+/// A material's Slang code, translated from its source shader (since 1.16).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSlang {
+    /// The shader's source-stable id: materials sharing a shader share one `.slang` file.
+    pub shader: IxId,
+    /// The `.slang` file's name stem.
+    pub name: String,
+    /// The `.slang` file's text (its header declares the parameters and drives).
+    pub code: String,
+    /// The CPU stand-in graph (drives exactly what the header declares).
+    pub graph: ShaderGraph,
+    /// How the stand-in compares with the Slang.
+    pub stand_in: StandIn,
+    /// This material's values for the shader's parameters (textures are in `textures`).
+    #[serde(default)]
+    pub parameters: BTreeMap<String, SlangValue>,
+    /// This material's textures for the shader's texture parameters.
+    #[serde(default)]
+    pub textures: BTreeMap<String, IxParamTexture>,
+}
+
+/// A texture a Slang parameter names, and how its image decodes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxParamTexture {
+    /// The texture.
+    pub texture: IxTextureRef,
+    /// How the shader reads it.
+    pub usage: IxTextureUsage,
+}
+
+/// How a shader reads a texture, which decides how its image decodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxTextureUsage {
+    /// Colour (sRGB).
+    Color,
+    /// Data (linear).
+    Data,
+    /// A normal map (linear, renormalized mips).
+    Normal,
 }
 
 /// Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).
@@ -89,9 +143,25 @@ pub struct IxPbr {
     /// Render both faces.
     #[serde(default)]
     pub double_sided: bool,
+    /// Which faces are culled, when the source says more than `double_sided` can (front faces);
+    /// overrides it when given (since 1.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cull: Option<FaceCull>,
+    /// Test depth against what is drawn before (since 1.10).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub depth_test: bool,
+    /// Whether depth is written (since 1.10).
+    #[serde(default, skip_serializing_if = "is_auto")]
+    pub depth_write: DepthWrite,
     /// Ignore lighting.
     #[serde(default)]
     pub unlit: bool,
+    /// Seen through the fog (since 1.37, M21 21.48; Unreal's "Apply Fogging").
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub fog: bool,
+    /// Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub receive_shadows: bool,
     /// Project textures from three axes instead of reading UVs (since 1.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triplanar: Option<IxTriplanar>,
@@ -113,6 +183,18 @@ fn one() -> f32 {
     1.0
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
+}
+
+fn is_auto(value: &DepthWrite) -> bool {
+    *value == DepthWrite::Auto
+}
+
 impl Default for IxPbr {
     fn default() -> Self {
         Self {
@@ -132,7 +214,12 @@ impl Default for IxPbr {
             transmission: 0.0,
             alpha_mode: IxAlphaMode::Opaque,
             double_sided: false,
+            cull: None,
+            depth_test: true,
+            depth_write: DepthWrite::Auto,
             unlit: false,
+            fog: true,
+            receive_shadows: true,
             triplanar: None,
         }
     }
@@ -161,6 +248,12 @@ pub enum IxAlphaMode {
     },
     /// Alpha-blended.
     Blend,
+    /// Added to what is behind, scaled by alpha (since 1.10).
+    Additive,
+    /// Premultiplied-alpha over (since 1.10).
+    Premultiplied,
+    /// Multiplies what is behind by the colour faded by alpha (since 1.18).
+    Modulate,
 }
 
 /// A texture slot: which texture, which UV set, its UV transform and channel repacking.
@@ -215,4 +308,34 @@ pub struct IxFallback {
     pub reason: String,
     /// The closest PBR inputs.
     pub nearest: IxPbr,
+    /// The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_parameters: Vec<IxInstanceParameter>,
+}
+
+/// A parameter each drawn instance may set (Godot's `instance uniform`, Unreal's Per-Instance
+/// Custom Data; since 1.14). Entities set it with an `IxComponent::MaterialParams`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxInstanceParameter {
+    /// Its name in the source shader.
+    pub name: String,
+    /// Its default value (and type).
+    pub default: ParamValue,
+    /// The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported).
+    #[serde(default)]
+    pub drives: Option<IxPbrInput>,
+}
+
+/// A PBR input a per-instance parameter can drive in a stand-in material (since 1.14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxPbrInput {
+    /// Linear base colour (a `Color` or `Vec3` parameter).
+    BaseColor,
+    /// Linear emission (a `Color` or `Vec3` parameter).
+    Emissive,
+    /// Metalness (a `Float` parameter).
+    Metallic,
+    /// Perceptual roughness (a `Float` parameter).
+    Roughness,
 }

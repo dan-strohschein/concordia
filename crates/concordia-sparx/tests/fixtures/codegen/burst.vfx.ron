@@ -1,0 +1,25 @@
+// A burst for the codegen tests (M21 21.22): radial speed drawn per particle and shaped by a
+// curve, from a pivot following the emitter, and a speed limit over life.
+Effect(
+  version: 1,
+  params: {},
+  emitters: {
+    "burst": Emitter(
+      capacity: 256,
+      bounds: (min: (-3.0, -3.0, -3.0), max: (3.0, 3.0, 3.0)),
+      spawn: [Burst(at: 0.0, count: 64)],
+      spawn_stack: [
+        (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.2)) }),
+        (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.0)), "longest": Lit(F32(1.5)) }),
+        (module: "builtin:vfx-module/init_velocity_cone", args: { "slowest": Lit(F32(4.0)), "fastest": Lit(F32(6.0)) }),
+      ],
+      update_stack: [
+        (module: "builtin:vfx-module/gravity", args: {}),
+        (module: "builtin:vfx-module/limit_speed", args: { "limit": Curve("0.0: (6.0), 0.5: (1.0), 1.0: (0.5)") }),
+        (module: "builtin:vfx-module/radial_velocity", args: { "follow": Lit(U32(1)), "speed": Random(min: F32(1.0), max: F32(2.0)), "scale": Curve("0.0: (1.0), 1.0: (0.0)") }),
+        (module: "builtin:vfx-module/kill_by_age", args: {}),
+      ],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000004", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
+    ),
+  },
+)

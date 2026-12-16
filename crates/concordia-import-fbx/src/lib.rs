@@ -22,6 +22,11 @@ use concordia_import_model::ModelSettings;
 pub struct FbxImporter;
 
 impl Importer for FbxImporter {
+    /// The prefab and materials are named from the file's stem and reference its own sub-assets.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "fbx"
     }
@@ -32,7 +37,9 @@ impl Importer for FbxImporter {
         // 4 (M4 4.2): meshlets (`meshlets: auto | true | false`).
         // 5 (M5 5.0): the second UV set; materials carry UV settings.
         // 6 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
-        6
+        // 7 (M21 21.12): materials' cull and depth state.
+        // 8 (M21 21.20): clips carry property tracks (`ClipData.properties`).
+        8
     }
 
     fn extensions(&self) -> &'static [&'static str] {

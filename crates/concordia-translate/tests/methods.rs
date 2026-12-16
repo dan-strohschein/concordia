@@ -146,3 +146,64 @@ fn translate_oracle_trace_names_may_have_dashes_but_not_slashes() {
         .unwrap_err();
     assert!(err.message.contains("trace name"), "{err:?}");
 }
+
+/// A unit records why it stops short of its next status (M21 21.34): `translate.mark` sets the
+/// note with or without a status change, a status change clears it unless a new one is given,
+/// `""` clears it, and `translate.list` shows it.
+#[test]
+fn translate_mark_records_why_a_unit_stops_short() {
+    let id = "scripts/hero.gd";
+    let mut rig = rig_with_units(&[id]);
+    let note = "needs a sound-position query the engine lacks";
+    let marked = rig.ok(
+        "translate.mark",
+        json!({"unit": id, "status": "Scaffolded", "note": format!("  {note} "), "actor": ACTOR}),
+    );
+    assert_eq!(marked["note"], note, "{marked:#}");
+    let unit_of = |list: &Value| list["units"][0].clone();
+    let listed = rig.ok("translate.list", json!({}));
+    assert_eq!(unit_of(&listed)["note"], note, "{listed:#}");
+    let text = rig.read(&concordia_interchange::unit_path(id).unwrap());
+    assert!(text.contains(note), "{text}");
+
+    let moved = rig.ok(
+        "translate.mark",
+        json!({"unit": id, "status": "Translated", "actor": ACTOR}),
+    );
+    assert_eq!(moved["note"], Value::Null, "a status change clears it");
+    let noted = rig.ok(
+        "translate.mark",
+        json!({"unit": id, "note": "oracle suite waits on save slots", "actor": ACTOR}),
+    );
+    assert_eq!(noted["status"], "Translated");
+    assert_eq!(noted["history"], 2, "a note alone is no status change");
+    let cleared = rig.ok(
+        "translate.mark",
+        json!({"unit": id, "note": "", "actor": ACTOR}),
+    );
+    assert_eq!(cleared["note"], Value::Null);
+    assert_eq!(
+        unit_of(&rig.ok("translate.list", json!({})))["note"],
+        Value::Null
+    );
+    let text = rig.read(&concordia_interchange::unit_path(id).unwrap());
+    assert!(!text.contains("note"), "an empty note is left out: {text}");
+}
+
+#[test]
+fn translate_mark_refuses_notes_a_unit_cant_carry() {
+    let id = "scripts/hero.gd";
+    let mut rig = rig_with_units(&[id]);
+    let long = "x".repeat(concordia_translate::unit::NOTE_MAX_CHARS + 1);
+    let err = rig
+        .call(
+            "translate.mark",
+            json!({"unit": id, "note": long, "actor": ACTOR}),
+        )
+        .unwrap_err();
+    assert!(err.message.contains("at most"), "{err:?}");
+    let err = rig
+        .call("translate.mark", json!({"unit": id, "actor": ACTOR}))
+        .unwrap_err();
+    assert!(err.message.contains("a note"), "{err:?}");
+}

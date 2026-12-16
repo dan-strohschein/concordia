@@ -6,7 +6,6 @@
 @purpose Terra templates, traits and spawners (M2 phase 2.0c): Mass-style traits are Rust types with reflected parameters...
 @depends [concordia-core, concordia-reflect, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -250,7 +249,7 @@
   name: str — The template's name
   parts: [(str, Part)]
   requires: [str]
-@methods fmt, component_names, requires, missing_processors, components_json, spawn, record, spawn_batch
+@methods fmt, component_names, requires, missing_processors, components_json, spawn, record, record_onto, spawn_batch
 @implements [Debug]
 @source_file crates/concordia-terra-sim/src/template.rs
 @source_line 165
@@ -310,9 +309,18 @@
 @fn CompiledTemplate.record
 @purpose Records spawning one entity from this template into `commands` (applied with the buffer, at phase end for processors)
 @sig (self, commands: CommandBuffer) -> Pending
-@calls [concordia-terra.CommandBuffer.spawn, concordia-terra.CommandBuffer.insert_reflect, concordia-reflect.DynReflect.clone_dyn]
+@calls [concordia-terra.CommandBuffer.spawn, CompiledTemplate.record_onto]
 @source_file crates/concordia-terra-sim/src/template.rs
 @source_line 231
+
+---
+
+@fn CompiledTemplate.record_onto
+@purpose Records inserting this template's components onto `entity`, a spawn of `commands` (M21 21.38: a spawn with a...
+@sig (self, commands: CommandBuffer, entity: Pending) -> None
+@calls [concordia-terra.CommandBuffer.insert_reflect, concordia-reflect.DynReflect.clone_dyn]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 239
 
 ---
 
@@ -321,7 +329,7 @@
 @sig (self, world: World, ids: impl IdSource, count: u32, place: fn(usize) -> Vec3?) -> [EntityId] ! TemplateError
 @calls [concordia-core.IdSource.next_id, CompiledTemplate.spawn, concordia-terra.World.get, concordia-terra.World.insert]
 @source_file crates/concordia-terra-sim/src/template.rs
-@source_line 240
+@source_line 246
 
 ---
 
@@ -393,7 +401,7 @@
   shared: bool
   from: str — The trait that added it, or `components` for an explicit value
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 194
+@source_line 196
 
 ---
 
@@ -406,14 +414,14 @@
   parts: dict[str, Part]
 @methods new, source, add, add_shared, put
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 203
+@source_line 205
 
 ---
 
 @fn TemplateBuilder.new
 @sig (registry: TypeRegistry) -> TemplateBuilder
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 210
+@source_line 212
 
 ---
 
@@ -421,7 +429,7 @@
 @purpose Following adds come from `source` (a trait name, or `components`)
 @sig (mut self, source: str) -> None
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 219
+@source_line 221
 
 ---
 
@@ -430,7 +438,7 @@
 @sig [C: Component](mut self, value: C) -> None ! TemplateError
 @calls [TemplateBuilder.put]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 224
+@source_line 226
 
 ---
 
@@ -439,7 +447,7 @@
 @sig [C: Component](mut self, value: C) -> None ! TemplateError
 @calls [TemplateBuilder.put]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 229
+@source_line 231
 
 ---
 
@@ -448,7 +456,7 @@
 @sig (mut self, value: dyn DynReflect, shared: bool) -> None ! TemplateError
 @calls [concordia-reflect.DynReflect.info, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, ordered]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 235
+@source_line 237
 
 ---
 
@@ -633,7 +641,7 @@
 @sig (registry: TypeRegistry, name: str) -> dyn DynReflect ! TemplateError
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 142
+@source_line 144
 
 ---
 
@@ -642,7 +650,7 @@
 @sig (registry: TypeRegistry) -> impl Iterator[Item=str]
 @calls [concordia-reflect.TypeRegistry.names, is_trait]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 174
+@source_line 176
 
 ---
 
@@ -651,7 +659,7 @@
 @sig (registry: TypeRegistry, name: str) -> Value?
 @calls [is_trait, concordia-reflect.TypeRegistry.schema_for]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 181
+@source_line 183
 
 ---
 
@@ -659,11 +667,11 @@
 @sig (registry: TypeRegistry, name: str) -> bool
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 187
+@source_line 189
 
 ---
 
 @fn ordered
 @sig (a: str, b: str) -> (str, str)
 @source_file crates/concordia-terra-sim/src/traits.rs
-@source_line 274
+@source_line 276

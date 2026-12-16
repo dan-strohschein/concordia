@@ -22,6 +22,10 @@ export interface MethodTranslateMarkResult {
    */
   id: string;
   /**
+   * Its note now.
+   */
+  note?: null | string;
+  /**
    * Its oracle suites now.
    */
   oracle_suites: string[];

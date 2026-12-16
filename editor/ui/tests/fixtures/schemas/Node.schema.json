@@ -168,6 +168,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/Input"
       },
+      "default": {},
       "description": "Data inputs by pin: a link from another node's output, or a value.",
       "type": "object"
     },

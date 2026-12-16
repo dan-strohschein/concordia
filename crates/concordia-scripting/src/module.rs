@@ -3,11 +3,13 @@
 use std::any::Any;
 
 use concordia_api::{
-    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, MethodInfo, PlaySetup,
+    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, LevelChange, MethodInfo, PlaySetup,
 };
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_script::{HostConfig, ScriptHost, TestBackend, schedule_hosts};
+use concordia_script::{
+    HostConfig, ScriptHost, TestBackend, carry_subsystems, schedule_hosts, spawn_subsystems,
+};
 use concordia_script_guest::Module;
 use concordia_terra::World;
 
@@ -105,12 +107,26 @@ impl EngineModule for ScriptsModule {
         Ok(())
     }
 
+    /// Each module that failed to load (or reload), with its file and why.
+    fn load_errors(&self) -> Vec<String> {
+        self.handle
+            .lock()
+            .failed
+            .iter()
+            .map(|(source, reason)| {
+                format!("script module {} failed to load: {reason}", source.label())
+            })
+            .collect()
+    }
+
     fn methods(&self) -> Vec<MethodInfo> {
         use crate::graph_api::{
             GraphApply, GraphCheck, GraphCompile, GraphListNodes, GraphRead, GraphTrace,
         };
         vec![
             MethodInfo::of::<crate::reload::ScriptReload>(),
+            MethodInfo::of::<crate::signal_api::ScriptSignal>(),
+            MethodInfo::of::<crate::level_api::LevelOpen>(),
             MethodInfo::of::<crate::build_api::ScriptBuild>(),
             MethodInfo::of::<crate::build_api::ScriptModules>(),
             MethodInfo::of::<GraphListNodes>(),
@@ -141,18 +157,33 @@ impl EngineModule for ScriptsModule {
         Some(Box::new(ScriptsState(self.handle.clone())))
     }
 
-    /// Every module's processors, in load order; faulted processors get a fresh start.
-    fn start_play_in(
+    /// Game-instance subsystems, applied user settings and the wall-clock start (M21 21.37)
+    /// outlive a level (M21 21.35): world
+    /// subsystems keep the new level's value.
+    fn carry_level(
         &self,
         engine: &mut Engine,
-        _world: &mut World,
-    ) -> Result<PlaySetup, ApiError> {
+        change: &mut LevelChange<'_>,
+    ) -> Result<(), ApiError> {
+        change.carry::<concordia_script::protocol::AppliedSettings>();
+        change.carry::<concordia_script::protocol::WallClock>();
+        carry_subsystems(change.from, change.to, engine.registry())
+            .map(|_| ())
+            .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
+    }
+
+    /// Every subsystem's entity (M21 21.32), then every module's processors, in load order;
+    /// faulted processors get a fresh start.
+    fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        spawn_subsystems(world, engine.registry())
+            .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
         let scripts = self.handle.lock();
         let mut setup = PlaySetup::default();
         if scripts.loaded.is_empty() {
             return Ok(setup);
         }
         let templates = engine.compiled_templates()?;
+        crate::wall_clock::schedule(&mut setup.schedule);
         let hosts: Vec<ScriptHost> = scripts.loaded.iter().map(|l| l.host.clone()).collect();
         schedule_hosts(
             &hosts,

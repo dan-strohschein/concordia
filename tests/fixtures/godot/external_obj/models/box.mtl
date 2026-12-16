@@ -1,0 +1,4 @@
+# The material for box.obj; its texture is in ../textures/.
+newmtl Paint
+Kd 1 1 1
+map_Kd ../textures/box.png

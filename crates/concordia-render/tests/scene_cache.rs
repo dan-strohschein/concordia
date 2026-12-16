@@ -199,6 +199,9 @@ fn an_environment_needs_no_transform() {
             .unwrap(),
         intensity: 2.0,
         skybox: true,
+        material: None,
+        background: None,
+        ambient: Default::default(),
     };
     world.insert(sky, environment.clone()).unwrap();
     assert_eq!(
@@ -228,6 +231,8 @@ fn effect_instances_reach_the_renderer_through_the_scene_cache() {
                 params: Default::default(),
                 seed: None,
                 cull: EffectCull::Simulate,
+                finish: Default::default(),
+                prewarm: true,
             },
         )
         .unwrap();

@@ -28,6 +28,7 @@ impl From<&PresentedPose> for Pose {
     fn from(presented: &PresentedPose) -> Self {
         Pose {
             bones: presented.bones.clone(),
+            properties: Vec::new(),
         }
     }
 }

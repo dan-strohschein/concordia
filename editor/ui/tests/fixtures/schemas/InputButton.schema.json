@@ -14,14 +14,17 @@
       "type": "string"
     },
     "just_pressed": {
+      "default": false,
       "description": "Went down this tick.",
       "type": "boolean"
     },
     "just_released": {
+      "default": false,
       "description": "Went up this tick.",
       "type": "boolean"
     },
     "pressed": {
+      "default": false,
       "description": "Held this tick.",
       "type": "boolean"
     }

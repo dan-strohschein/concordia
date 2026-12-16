@@ -3,12 +3,16 @@
 //! `SkeletonIK3D`/`LookAtModifier3D` → `.rig.ron` units (D10). Godot's conventions that differ
 //! from the engine's (ADR-0282) are written explicitly.
 
+mod bone_attachment;
 mod clips;
 mod curve;
 mod expression;
 mod graph;
+mod material_track;
 mod player;
+mod property;
 mod rig;
+pub(crate) mod skeleton;
 mod track;
 mod tree;
 
@@ -29,6 +33,8 @@ pub(crate) fn mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(rig::SkeletonIk),
         Arc::new(rig::LookAt),
         Arc::new(rig::Modifier),
+        Arc::new(skeleton::Skeleton3d),
+        Arc::new(bone_attachment::BoneAttachment),
     ]
 }
 

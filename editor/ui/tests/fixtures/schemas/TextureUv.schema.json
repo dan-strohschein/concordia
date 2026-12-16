@@ -18,6 +18,18 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "offset": [
+      0.0,
+      0.0
+    ],
+    "rotation": 0.0,
+    "scale": [
+      1.0,
+      1.0
+    ],
+    "set": "Uv0"
+  },
   "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
   "properties": {
     "offset": {

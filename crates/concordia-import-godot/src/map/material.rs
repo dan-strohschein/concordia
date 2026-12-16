@@ -4,16 +4,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_assets::{ChannelMap, ChannelSource};
+use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr, IxTexture,
     IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
+use super::mappers::DecalTextures;
+use super::render_mode;
 use super::scene::entry;
-use super::value::{file_asset, file_id, number, srgb_to_linear};
-use super::view::{MapContext, Resolved, ResourceView};
+use super::shader_material::{self, ShaderSource};
+use super::value::{file_asset, file_id, number};
+use super::view::{MapContext, Resolved, ResourceView, SpriteTexture};
 use crate::res_path::ResPath;
+use crate::shader::translate::{AlphaUse, Nearest, Outcome, Translation};
 use crate::text::GodotVariant;
 
 /// Image files a texture may name.
@@ -30,6 +35,8 @@ pub(crate) struct Materials {
     pub assets: Vec<IxAsset>,
     /// Report entries.
     pub entries: Vec<ReportEntry>,
+    /// Shaders translated so far, by id (each translated and reported once).
+    shaders: BTreeMap<String, Translation>,
 }
 
 impl Materials {
@@ -44,6 +51,7 @@ impl Materials {
         let material = match view.type_name {
             "StandardMaterial3D" | "ORMMaterial3D" => self.standard(&view, ctx),
             "ShaderMaterial" => self.shader(&view, ctx),
+            "FogMaterial" => fog_material(&view),
             _ => return,
         };
         self.materials.insert(id.to_owned(), material);
@@ -60,31 +68,319 @@ impl Materials {
             fallback: None,
             source_shader: view.type_name.to_owned(),
             from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
         }
     }
 
     fn shader(&mut self, view: &ResourceView<'_>, ctx: &MapContext<'_>) -> IxMaterial {
-        let shader = match view.resource("shader", ctx) {
+        let resolved = view.resource("shader", ctx);
+        let shader = match &resolved {
             Some(Resolved::External { path, .. }) => path.to_string(),
             Some(Resolved::Internal { file, resource }) => format!("{file}::{}", resource.id),
             None => "no shader".to_owned(),
         };
+        let source = resolved.as_ref().and_then(|r| ShaderSource::of(r, ctx));
+        self.shader_of(view, ctx, view.id(), &shader, resolved.as_ref(), source)
+    }
+
+    /// A `ShaderMaterial` (`view`, under `id`) drawn with the shader `source`, named `shader` in
+    /// reports: translated to Slang, else a stand-in guessed from its uniforms.
+    fn shader_of(
+        &mut self,
+        view: &ResourceView<'_>,
+        ctx: &MapContext<'_>,
+        id: IxId,
+        shader: &str,
+        resolved: Option<&Resolved<'_>>,
+        source: Option<ShaderSource>,
+    ) -> IxMaterial {
         let mut m = Reader::new(self, view, ctx);
         let (nearest, guessed, unguessed) = m.nearest();
-        let reason = format!(
-            "custom shader {shader}: the stand-in is guessed from its uniforms ({}); not guessed: \
-             {}",
-            list(&guessed),
-            list(&unguessed)
-        );
-        IxMaterial {
-            id: view.id(),
+        let translation = source
+            .as_ref()
+            .map(|s| m.out.translation(s, ctx, &nearest_of(&nearest)));
+        let modes = translation
+            .as_ref()
+            .map(|t| t.render_modes.clone())
+            .unwrap_or_default();
+        let source_shader = format!("ShaderMaterial:{shader}");
+        let material = |model, fallback, slang| IxMaterial {
+            id: id.clone(),
             name: name(view),
-            model: None,
-            fallback: Some(IxFallback { reason, nearest }),
-            source_shader: format!("ShaderMaterial:{shader}"),
+            model,
+            fallback,
+            source_shader: source_shader.clone(),
             from_model: None,
+            slang,
+            instance_parameters: Vec::new(),
+        };
+        match (translation.map(|t| t.outcome), &source) {
+            (Some(Outcome::Slang(s)), Some(source)) => {
+                let mut pbr = shader_material::slab(s.alpha);
+                m.shader_render_modes(&modes, &mut pbr);
+                shader_material::settle_alpha(s.alpha, &mut pbr);
+                let out = &mut *m.out;
+                let slang =
+                    shader_material::slang_of(source, &s, view, ctx, &mut |r| out.texture(r).ok());
+                material(Some(pbr), None, Some(slang))
+            }
+            (Some(Outcome::Plain), _) => {
+                let mut pbr = shader_material::slab(AlphaUse::Opaque);
+                m.shader_render_modes(&modes, &mut pbr);
+                material(Some(pbr), None, None)
+            }
+            (outcome, _) => {
+                let mut nearest = nearest;
+                let modes = match source.as_ref() {
+                    Some(s) if modes.is_empty() => crate::shader::render_modes(&s.code),
+                    _ => modes,
+                };
+                m.shader_render_modes(&modes, &mut nearest);
+                let why = match outcome {
+                    Some(Outcome::Untranslated(u)) => {
+                        format!(" (not translated: line {}: {})", u.at.line, u.message)
+                    }
+                    _ => shader_material::unread_reason(resolved, ctx),
+                };
+                let reason = format!(
+                    "custom shader {shader}{why}: the stand-in is guessed from its uniforms ({}); \
+                     not guessed: {}",
+                    list(&guessed),
+                    list(&unguessed)
+                );
+                let instance_parameters = source
+                    .as_ref()
+                    .map(|s| instance_uniforms(&s.code))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(InstanceUniform::parameter)
+                    .collect();
+                let fallback = IxFallback {
+                    reason,
+                    nearest,
+                    instance_parameters,
+                };
+                material(None, Some(fallback), None)
+            }
         }
+    }
+
+    /// The material a script makes from the `.gdshader` at `path` (M21 21.45: `ShaderMaterial.new()`
+    /// with `shader = preload(path)`), mapped as a `ShaderMaterial` naming it with no values set,
+    /// under the shader's own id so scripts resolve it by the shader's path.
+    pub(crate) fn shader_file(&mut self, path: &ResPath, ctx: &MapContext<'_>) {
+        let id = file_id(path);
+        if self.materials.contains_key(id.as_str()) {
+            return;
+        }
+        let text = format!(
+            "[gd_resource type=\"ShaderMaterial\" load_steps=2 format=3]\n\n\
+             [ext_resource type=\"Shader\" path=\"{path}\" id=\"1\"]\n\n\
+             [resource]\nshader = ExtResource(\"1\")\n"
+        );
+        let Ok(doc) = crate::document::ResourceDocument::parse(&text) else {
+            return;
+        };
+        let Some(main) = doc.resource.as_ref() else {
+            return;
+        };
+        let view = ResourceView {
+            file: path,
+            doc: &doc,
+            sub_id: None,
+            type_name: "ShaderMaterial",
+            properties: &main.properties,
+        };
+        let material = self.shader(&view, ctx);
+        self.materials.insert(id.to_string(), material);
+    }
+
+    /// The material a script makes from shader code it holds in a constant (M21 21.55:
+    /// `Shader.new()` with `code = NAME`), mapped as a `ShaderMaterial` with no values set under
+    /// `godot:res://<script>#<NAME>`, so scripts resolve it by `res://<script>#<NAME>`.
+    pub(crate) fn shader_code(
+        &mut self,
+        script: &ResPath,
+        name: &str,
+        code: &str,
+        ctx: &MapContext<'_>,
+    ) {
+        let id = script_shader_id(script, name);
+        if self.materials.contains_key(id.as_str()) {
+            return;
+        }
+        let text = format!(
+            "[gd_resource type=\"ShaderMaterial\" format=3]\n\n[resource]\nresource_name = \"{name}\"\n"
+        );
+        let Ok(doc) = crate::document::ResourceDocument::parse(&text) else {
+            return;
+        };
+        let Some(main) = doc.resource.as_ref() else {
+            return;
+        };
+        let view = ResourceView {
+            file: script,
+            doc: &doc,
+            sub_id: None,
+            type_name: "ShaderMaterial",
+            properties: &main.properties,
+        };
+        let source = ShaderSource {
+            id: format!("{}::{name}", file_id(script)),
+            file: script.to_string(),
+            code: code.to_owned(),
+        };
+        let label = format!("{script}#{name}");
+        let material = self.shader_of(&view, ctx, id.clone(), &label, None, Some(source));
+        self.materials.insert(id.to_string(), material);
+        let at = SourceRef {
+            file: file_id(script).to_string(),
+            object: id.to_string(),
+            property_path: String::new(),
+        };
+        self.entries.push(entry(
+            Severity::Info,
+            ReportCategory::Material,
+            at,
+            "script_shader_code",
+            format!(
+                "the shader code in {script}'s constant {name} (built with Shader.new()) is a \
+                 material; scripts resolve it by path (asset_ref(\"{label}\"))"
+            ),
+        ));
+    }
+
+    /// The material a `Decal`'s textures make (M21 21.18): white, its albedo's alpha as
+    /// coverage, its ORM as occlusion, roughness and metallic, emissive when it has an emission
+    /// texture. Interchange lowers it in the Decal domain.
+    pub(crate) fn decal(&mut self, d: &DecalTextures) {
+        if self.materials.contains_key(d.id.as_str()) {
+            return;
+        }
+        let mut slot = |k: usize| {
+            let path = d.slots[k].clone()?;
+            self.image_ref(&path, &d.id)
+        };
+        let [albedo, normal, orm, emission] = [0, 1, 2, 3].map(&mut slot);
+        let pbr = IxPbr {
+            base_color: [1.0; 4],
+            base_color_texture: albedo,
+            metallic: 1.0,
+            roughness: 1.0,
+            metallic_roughness_texture: orm.clone(),
+            occlusion_texture: orm,
+            normal_texture: normal,
+            emissive: if emission.is_some() {
+                [1.0; 3]
+            } else {
+                [0.0; 3]
+            },
+            emissive_texture: emission,
+            ..IxPbr::default()
+        };
+        let name = d
+            .slots
+            .iter()
+            .flatten()
+            .next()
+            .map_or("decal".to_owned(), |p| {
+                let file = p
+                    .relative()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("decal")
+                    .to_owned();
+                format!("decal-{}", file.split('.').next().unwrap_or("decal"))
+            });
+        let material = IxMaterial {
+            id: d.id.clone(),
+            name,
+            model: Some(pbr),
+            fallback: None,
+            source_shader: "Decal".to_owned(),
+            from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
+        };
+        self.materials.insert(d.id.to_string(), material);
+    }
+
+    /// The engine's textured sprite material for a particle texture drawn without a material
+    /// (M21 21.47): white, unlit, blended, the image as its colour and coverage; the particles'
+    /// own blend and shading override it. Niagara's default sprite material with its texture.
+    pub(crate) fn sprite_texture(&mut self, t: &SpriteTexture) {
+        if self.materials.contains_key(t.id.as_str()) {
+            return;
+        }
+        let pbr = IxPbr {
+            base_color: [1.0; 4],
+            base_color_texture: self.image_ref(&t.path, &t.id),
+            alpha_mode: IxAlphaMode::Blend,
+            unlit: true,
+            ..IxPbr::default()
+        };
+        let file = t.path.relative().rsplit('/').next().unwrap_or("sprite");
+        let material = IxMaterial {
+            id: t.id.clone(),
+            name: format!("sprite-{}", file.split('.').next().unwrap_or("sprite")),
+            model: Some(pbr),
+            fallback: None,
+            source_shader: "ParticleSprite".to_owned(),
+            from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
+        };
+        self.materials.insert(t.id.to_string(), material);
+    }
+
+    /// The image file `path` as a texture slot of material `owner`; `None` (reported Dropped)
+    /// when it isn't an image.
+    fn image_ref(&mut self, path: &ResPath, owner: &IxId) -> Option<IxTextureRef> {
+        let r = Resolved::External {
+            path: path.clone(),
+            type_name: "Texture2D",
+        };
+        match self.texture(&r) {
+            Ok(texture) => Some(IxTextureRef {
+                texture,
+                uv_set: 0,
+                transform: IxUvTransform::default(),
+                channels: ChannelMap::IDENTITY,
+            }),
+            Err(why) => {
+                let at = SourceRef {
+                    file: path.to_string(),
+                    object: owner.to_string(),
+                    property_path: String::new(),
+                };
+                let e = entry(
+                    Severity::Dropped,
+                    ReportCategory::Material,
+                    at,
+                    "texture",
+                    why,
+                );
+                self.entries.push(e);
+                None
+            }
+        }
+    }
+
+    /// The translation of `source`, translated (and its notes reported) the first time.
+    fn translation(
+        &mut self,
+        source: &ShaderSource,
+        ctx: &MapContext<'_>,
+        nearest: &Nearest,
+    ) -> Translation {
+        if let Some(t) = self.shaders.get(&source.id) {
+            return t.clone();
+        }
+        let t = shader_material::translate_shader(source, ctx, nearest);
+        self.entries.extend(shader_material::report(source, &t));
+        self.shaders.insert(source.id.clone(), t.clone());
+        t
     }
 
     /// The texture `r` names, as an image asset and texture; `None` (reported) otherwise.
@@ -121,6 +417,56 @@ impl Materials {
     }
 }
 
+/// The `instance uniform`s of the shader material `id` names (none for other materials;
+/// M21 21.10).
+pub(crate) fn material_instance_uniforms(id: &str, ctx: &MapContext<'_>) -> Vec<InstanceUniform> {
+    let Some(view) = view_of(id, ctx).filter(|v| v.type_name == "ShaderMaterial") else {
+        return Vec::new();
+    };
+    view.resource("shader", ctx)
+        .and_then(|r| ShaderSource::of(&r, ctx))
+        .map(|s| instance_uniforms(&s.code))
+        .unwrap_or_default()
+}
+
+/// The stand-in constants of the uniforms' guess.
+fn nearest_of(pbr: &IxPbr) -> Nearest {
+    Nearest {
+        base_color: pbr.base_color,
+        metallic: pbr.metallic,
+        roughness: pbr.roughness,
+        emissive: pbr.emissive,
+    }
+}
+
+/// A `FogMaterial` (M21 21.17): its albedo and emission on the slab (interchange lowers it in
+/// the Fog domain); its density and edge fade go to the volume (`fog_volume` mapper).
+fn fog_material(view: &ResourceView<'_>) -> IxMaterial {
+    let color = |key: &str, default: [f64; 4]| -> [f64; 4] {
+        match view.get(key) {
+            Some(crate::text::GodotVariant::Color(c)) if c.iter().all(|x| x.is_finite()) => *c,
+            _ => default,
+        }
+    };
+    let lin = |c: [f64; 4]| [0, 1, 2].map(|i| super::value::srgb_to_linear(c[i]) as f32);
+    let [r, g, b] = lin(color("albedo", [1.0; 4]));
+    let pbr = IxPbr {
+        base_color: [r, g, b, 1.0],
+        emissive: lin(color("emission", [0.0, 0.0, 0.0, 1.0])),
+        ..IxPbr::default()
+    };
+    IxMaterial {
+        id: view.id(),
+        name: name(view),
+        model: Some(pbr),
+        fallback: None,
+        source_shader: "FogMaterial".to_owned(),
+        from_model: None,
+        slang: None,
+        instance_parameters: Vec::new(),
+    }
+}
+
 /// The material `id` names: a resource file's main resource or a scene's sub-resource.
 fn view_of<'a>(id: &str, ctx: &MapContext<'a>) -> Option<ResourceView<'a>> {
     let rest = id.strip_prefix("godot:")?;
@@ -146,6 +492,11 @@ fn view_of<'a>(id: &str, ctx: &MapContext<'a>) -> Option<ResourceView<'a>> {
             })
         }
     }
+}
+
+/// The id of the material a script's shader-code constant `name` makes (M21 21.55).
+pub(crate) fn script_shader_id(script: &ResPath, name: &str) -> IxId {
+    IxId::new(format!("{}#{name}", file_id(script)))
 }
 
 fn name(view: &ResourceView<'_>) -> String {
@@ -176,15 +527,6 @@ fn channel(value: Option<&GodotVariant>) -> ChannelSource {
         Some(GodotVariant::Int(3)) => ChannelSource::A,
         _ => ChannelSource::R,
     }
-}
-
-fn linear(c: [f64; 4]) -> [f32; 4] {
-    [
-        srgb_to_linear(c[0]) as f32,
-        srgb_to_linear(c[1]) as f32,
-        srgb_to_linear(c[2]) as f32,
-        c[3] as f32,
-    ]
 }
 
 /// Reads one material's properties, remembering which it used.
@@ -411,37 +753,23 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             0 => IxAlphaMode::Opaque,
             1 => IxAlphaMode::Blend,
             2 => IxAlphaMode::Mask { cutoff },
-            mode => {
-                let (alpha, what) = match mode {
-                    3 => (
-                        IxAlphaMode::Mask { cutoff: 0.5 },
-                        "alpha hash is alpha-tested at 0.5",
-                    ),
-                    _ => (IxAlphaMode::Blend, "depth pre-pass transparency is blended"),
-                };
+            3 => {
                 self.report(
                     Severity::Approximated,
                     "transparency",
                     "transparency",
-                    what.to_owned(),
+                    "alpha hash is alpha-tested at 0.5".to_owned(),
                 );
-                alpha
+                IxAlphaMode::Mask { cutoff: 0.5 }
+            }
+            // Depth pre-pass transparency (M21 21.50).
+            _ => {
+                pbr.depth_write = DepthWrite::Prepass;
+                IxAlphaMode::Blend
             }
         };
         self.read.insert("alpha_hash_scale");
-        pbr.double_sided = match self.int("cull_mode") {
-            0 => false,
-            2 => true,
-            _ => {
-                self.report(
-                    Severity::Approximated,
-                    "cull_mode",
-                    "cull_mode",
-                    "front-face culling draws both faces".to_owned(),
-                );
-                true
-            }
-        };
+        self.render_state(pbr);
         let shading = self.get("shading_mode").map_or(1, |v| match v {
             GodotVariant::Int(i) => *i,
             _ => 1,
@@ -462,6 +790,70 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             });
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
+    }
+
+    /// Blend mode, culling, depth, fog and shadow receiving (`blend_mode`, `cull_mode`,
+    /// `depth_draw_mode`, `no_depth_test`, `disable_fog`, `disable_receive_shadows`), mapped as
+    /// their shader render modes are.
+    fn render_state(&mut self, pbr: &mut IxPbr) {
+        let modes = [
+            (
+                "blend_mode",
+                render_mode::blend_mode(self.int("blend_mode")),
+            ),
+            ("cull_mode", render_mode::cull_mode(self.int("cull_mode"))),
+            (
+                "depth_draw_mode",
+                render_mode::depth_draw_mode(self.int("depth_draw_mode")),
+            ),
+            (
+                "no_depth_test",
+                self.flag("no_depth_test").then_some("depth_test_disabled"),
+            ),
+            (
+                "disable_fog",
+                self.flag("disable_fog").then_some("fog_disabled"),
+            ),
+            (
+                "disable_receive_shadows",
+                self.flag("disable_receive_shadows")
+                    .then_some("shadows_disabled"),
+            ),
+        ];
+        for (property, mode) in modes {
+            if let Some(mode) = mode {
+                self.render_mode(property, mode, pbr);
+            }
+        }
+    }
+
+    /// Applies one render mode, reporting a blend the engine lacks, or a mode it doesn't keep,
+    /// against `property`.
+    fn render_mode(&mut self, property: &str, mode: &str, pbr: &mut IxPbr) {
+        match render_mode::apply(mode, pbr) {
+            render_mode::Applied::Unsupported => self.report(
+                Severity::Approximated,
+                property,
+                "blend_mode",
+                format!(
+                    "{mode} has no engine blend mode; the surface blends as its transparency says"
+                ),
+            ),
+            render_mode::Applied::Other if !render_mode::is_translated(mode) => self.report(
+                render_mode::other_severity(mode),
+                property,
+                "render_mode",
+                format!("render_mode {mode} isn't kept"),
+            ),
+            _ => {}
+        }
+    }
+
+    /// A shader's render modes that set the surface's blend, cull, depth and shading.
+    fn shader_render_modes(&mut self, modes: &[String], pbr: &mut IxPbr) {
+        for mode in modes {
+            self.render_mode("shader", mode, pbr);
+        }
     }
 
     fn triplanar(&mut self, pbr: &mut IxPbr) {
@@ -495,11 +887,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 continue;
             };
             let lower = uniform.to_ascii_lowercase();
-            let colourish = [
-                "albedo", "base", "color", "colour", "tint", "diffuse", "main",
-            ]
-            .iter()
-            .any(|w| lower.contains(w));
+            let colourish = COLOURISH.iter().any(|w| lower.contains(w));
             let used = match &p.value {
                 GodotVariant::Color(c) if lower.contains("emissi") => {
                     let l = linear(*c);

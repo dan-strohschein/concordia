@@ -1,0 +1,1014 @@
+{
+  "$defs": {
+    "ActionEvent": {
+      "additionalProperties": false,
+      "description": "One action's trigger event this tick, with the action's value.",
+      "properties": {
+        "action": {
+          "description": "The action.",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/TriggerEvent",
+          "description": "What happened."
+        },
+        "value": {
+          "$ref": "#/$defs/ActionValue",
+          "description": "The action's value this tick."
+        }
+      },
+      "required": [
+        "action",
+        "trigger",
+        "value"
+      ],
+      "title": "ActionEvent",
+      "type": "object",
+      "x-concordia-type": "ActionEvent"
+    },
+    "ActionValue": {
+      "description": "An action's value, shaped by its kind.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Button state.",
+          "properties": {
+            "Button": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Button"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One axis.",
+          "properties": {
+            "Axis1d": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Axis1d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two axes.",
+          "properties": {
+            "Axis2d": {
+              "description": "2D vector as [x, y].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Axis2d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A world-space ray (the direction is normalized; zero before any ray arrives).",
+          "properties": {
+            "Ray": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "description": "Unit direction.\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                },
+                "origin": {
+                  "description": "Start point.\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                }
+              },
+              "required": [
+                "origin",
+                "direction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ray"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ActionValue",
+      "x-concordia-type": "ActionValue"
+    },
+    "EditKey": {
+      "description": "An editing command.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "One character back."
+        },
+        {
+          "const": "Right",
+          "description": "One character on."
+        },
+        {
+          "const": "Up",
+          "description": "The line above."
+        },
+        {
+          "const": "Down",
+          "description": "The line below."
+        },
+        {
+          "const": "Home",
+          "description": "The line's start."
+        },
+        {
+          "const": "End",
+          "description": "The line's end."
+        },
+        {
+          "const": "Backspace",
+          "description": "Delete back."
+        },
+        {
+          "const": "Delete",
+          "description": "Delete on."
+        },
+        {
+          "const": "SelectAll",
+          "description": "Select everything."
+        },
+        {
+          "const": "Copy",
+          "description": "Copy the selection to the clipboard."
+        },
+        {
+          "const": "Cut",
+          "description": "Cut the selection to the clipboard."
+        },
+        {
+          "const": "Paste",
+          "description": "Insert the clipboard."
+        },
+        {
+          "const": "Enter",
+          "description": "Submit, or a new line when multi-line."
+        }
+      ],
+      "title": "EditKey",
+      "x-concordia-type": "EditKey"
+    },
+    "GamepadAxis": {
+      "description": "A gamepad axis on the standard layout: sticks are -1..1 with up and right positive, triggers\n0..1.",
+      "oneOf": [
+        {
+          "const": "LeftX",
+          "description": "Left stick, right is +1."
+        },
+        {
+          "const": "LeftY",
+          "description": "Left stick, up is +1."
+        },
+        {
+          "const": "RightX",
+          "description": "Right stick, right is +1."
+        },
+        {
+          "const": "RightY",
+          "description": "Right stick, up is +1."
+        },
+        {
+          "const": "LeftTrigger",
+          "description": "Left trigger, released 0 to pulled 1."
+        },
+        {
+          "const": "RightTrigger",
+          "description": "Right trigger, released 0 to pulled 1."
+        }
+      ],
+      "title": "GamepadAxis",
+      "x-concordia-type": "GamepadAxis"
+    },
+    "GamepadButton": {
+      "description": "A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross).",
+      "oneOf": [
+        {
+          "const": "South",
+          "description": "Bottom face button."
+        },
+        {
+          "const": "East",
+          "description": "Right face button."
+        },
+        {
+          "const": "West",
+          "description": "Left face button."
+        },
+        {
+          "const": "North",
+          "description": "Top face button."
+        },
+        {
+          "const": "LeftShoulder",
+          "description": "Left bumper."
+        },
+        {
+          "const": "RightShoulder",
+          "description": "Right bumper."
+        },
+        {
+          "const": "LeftStick",
+          "description": "Left stick pressed in."
+        },
+        {
+          "const": "RightStick",
+          "description": "Right stick pressed in."
+        },
+        {
+          "const": "DPadUp",
+          "description": "D-pad up."
+        },
+        {
+          "const": "DPadDown",
+          "description": "D-pad down."
+        },
+        {
+          "const": "DPadLeft",
+          "description": "D-pad left."
+        },
+        {
+          "const": "DPadRight",
+          "description": "D-pad right."
+        },
+        {
+          "const": "Start",
+          "description": "Start / Options / Menu."
+        },
+        {
+          "const": "Select",
+          "description": "Select / Back / Share / View."
+        },
+        {
+          "const": "Guide",
+          "description": "Guide / Home / PS."
+        }
+      ],
+      "title": "GamepadButton",
+      "x-concordia-type": "GamepadButton"
+    },
+    "InputEvent": {
+      "description": "One input event, from the OS or injected through `input.inject`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A key changed.",
+          "properties": {
+            "Key": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "$ref": "#/$defs/KeyCode",
+                  "description": "The key."
+                },
+                "pressed": {
+                  "description": "Down (true) or up.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "pressed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Key"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A mouse button changed.",
+          "properties": {
+            "MouseButton": {
+              "additionalProperties": false,
+              "properties": {
+                "button": {
+                  "$ref": "#/$defs/MouseButton",
+                  "description": "The button."
+                },
+                "pressed": {
+                  "description": "Down (true) or up.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "button",
+                "pressed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MouseButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The pointer moved to a position in logical pixels (origin top-left of the viewport).",
+          "properties": {
+            "PointerMove": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "description": "X in logical pixels.",
+                  "type": "number"
+                },
+                "y": {
+                  "description": "Y in logical pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PointerMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The pointer as a world-space ray, from the camera the pointer is over.",
+          "properties": {
+            "PointerRay": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "description": "Direction (any non-zero length).\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                },
+                "origin": {
+                  "description": "Start point.\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                }
+              },
+              "required": [
+                "origin",
+                "direction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PointerRay"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Relative mouse motion.",
+          "properties": {
+            "MouseMotion": {
+              "additionalProperties": false,
+              "properties": {
+                "dx": {
+                  "description": "Horizontal motion.",
+                  "type": "number"
+                },
+                "dy": {
+                  "description": "Vertical motion.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "dx",
+                "dy"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MouseMotion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Scroll wheel or trackpad scroll.",
+          "properties": {
+            "Scroll": {
+              "additionalProperties": false,
+              "properties": {
+                "dx": {
+                  "description": "Horizontal scroll.",
+                  "type": "number"
+                },
+                "dy": {
+                  "description": "Vertical scroll.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "dx",
+                "dy"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Scroll"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The viewport's size in logical pixels (window open, resize, scale change); it holds\nuntil the next.",
+          "properties": {
+            "Viewport": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "description": "Height in logical pixels.",
+                  "type": "number"
+                },
+                "width": {
+                  "description": "Width in logical pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "width",
+                "height"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Viewport"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad button changed.",
+          "properties": {
+            "GamepadButton": {
+              "additionalProperties": false,
+              "properties": {
+                "button": {
+                  "$ref": "#/$defs/GamepadButton",
+                  "description": "The button."
+                },
+                "gamepad": {
+                  "description": "Which gamepad (stable while it stays connected).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pressed": {
+                  "description": "Down (true) or up.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "gamepad",
+                "button",
+                "pressed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad axis moved (sticks -1..1, up and right positive; triggers 0..1); it holds until\nthe next.",
+          "properties": {
+            "GamepadAxis": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/GamepadAxis",
+                  "description": "The axis."
+                },
+                "gamepad": {
+                  "description": "Which gamepad.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "description": "The new raw value (dead zones apply when bindings read it).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gamepad",
+                "axis",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadAxis"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad was unplugged: its buttons release and its axes return to rest.",
+          "properties": {
+            "GamepadDisconnected": {
+              "additionalProperties": false,
+              "properties": {
+                "gamepad": {
+                  "description": "Which gamepad.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "gamepad"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadDisconnected"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Typed text or an editing command (text fields).",
+          "properties": {
+            "Text": {
+              "$ref": "#/$defs/TextInput"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Set an action's value directly, bypassing bindings (it holds until set again).",
+          "properties": {
+            "Action": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "Action name.",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/$defs/ActionValue",
+                  "description": "New value (must match the action's kind)."
+                }
+              },
+              "required": [
+                "action",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Action"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "InputEvent",
+      "x-concordia-type": "InputEvent"
+    },
+    "KeyCode": {
+      "description": "A physical key, named by its US-layout position.",
+      "oneOf": [
+        {
+          "const": "A"
+        },
+        {
+          "const": "B"
+        },
+        {
+          "const": "C"
+        },
+        {
+          "const": "D"
+        },
+        {
+          "const": "E"
+        },
+        {
+          "const": "F"
+        },
+        {
+          "const": "G"
+        },
+        {
+          "const": "H"
+        },
+        {
+          "const": "I"
+        },
+        {
+          "const": "J"
+        },
+        {
+          "const": "K"
+        },
+        {
+          "const": "L"
+        },
+        {
+          "const": "M"
+        },
+        {
+          "const": "N"
+        },
+        {
+          "const": "O"
+        },
+        {
+          "const": "P"
+        },
+        {
+          "const": "Q"
+        },
+        {
+          "const": "R"
+        },
+        {
+          "const": "S"
+        },
+        {
+          "const": "T"
+        },
+        {
+          "const": "U"
+        },
+        {
+          "const": "V"
+        },
+        {
+          "const": "W"
+        },
+        {
+          "const": "X"
+        },
+        {
+          "const": "Y"
+        },
+        {
+          "const": "Z"
+        },
+        {
+          "const": "Digit0"
+        },
+        {
+          "const": "Digit1"
+        },
+        {
+          "const": "Digit2"
+        },
+        {
+          "const": "Digit3"
+        },
+        {
+          "const": "Digit4"
+        },
+        {
+          "const": "Digit5"
+        },
+        {
+          "const": "Digit6"
+        },
+        {
+          "const": "Digit7"
+        },
+        {
+          "const": "Digit8"
+        },
+        {
+          "const": "Digit9"
+        },
+        {
+          "const": "F1"
+        },
+        {
+          "const": "F2"
+        },
+        {
+          "const": "F3"
+        },
+        {
+          "const": "F4"
+        },
+        {
+          "const": "F5"
+        },
+        {
+          "const": "F6"
+        },
+        {
+          "const": "F7"
+        },
+        {
+          "const": "F8"
+        },
+        {
+          "const": "F9"
+        },
+        {
+          "const": "F10"
+        },
+        {
+          "const": "F11"
+        },
+        {
+          "const": "F12"
+        },
+        {
+          "const": "Space"
+        },
+        {
+          "const": "Enter"
+        },
+        {
+          "const": "Escape"
+        },
+        {
+          "const": "Tab"
+        },
+        {
+          "const": "Backspace"
+        },
+        {
+          "const": "Delete"
+        },
+        {
+          "const": "Minus"
+        },
+        {
+          "const": "Equal"
+        },
+        {
+          "const": "Comma"
+        },
+        {
+          "const": "Period"
+        },
+        {
+          "const": "Slash"
+        },
+        {
+          "const": "ArrowUp"
+        },
+        {
+          "const": "ArrowDown"
+        },
+        {
+          "const": "ArrowLeft"
+        },
+        {
+          "const": "ArrowRight"
+        },
+        {
+          "const": "PageUp"
+        },
+        {
+          "const": "PageDown"
+        },
+        {
+          "const": "Home"
+        },
+        {
+          "const": "End"
+        },
+        {
+          "const": "ShiftLeft"
+        },
+        {
+          "const": "ShiftRight"
+        },
+        {
+          "const": "ControlLeft"
+        },
+        {
+          "const": "ControlRight"
+        },
+        {
+          "const": "AltLeft"
+        },
+        {
+          "const": "AltRight"
+        },
+        {
+          "const": "SuperLeft"
+        },
+        {
+          "const": "SuperRight"
+        }
+      ],
+      "title": "KeyCode",
+      "x-concordia-type": "KeyCode"
+    },
+    "MouseButton": {
+      "description": "A mouse button.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Primary button."
+        },
+        {
+          "const": "Right",
+          "description": "Secondary button."
+        },
+        {
+          "const": "Middle",
+          "description": "Wheel button."
+        },
+        {
+          "const": "Back",
+          "description": "Back side button."
+        },
+        {
+          "const": "Forward",
+          "description": "Forward side button."
+        }
+      ],
+      "title": "MouseButton",
+      "x-concordia-type": "MouseButton"
+    },
+    "TextInput": {
+      "description": "One piece of typed input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Text to insert (typed characters or a paste).",
+          "properties": {
+            "Insert": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Insert"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An editing command; `select` extends the selection (Shift).",
+          "properties": {
+            "Edit": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "$ref": "#/$defs/EditKey",
+                  "description": "The command."
+                },
+                "select": {
+                  "description": "Extend the selection instead of moving it.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "select"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Edit"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TextInput",
+      "x-concordia-type": "TextInput"
+    },
+    "TriggerEvent": {
+      "description": "What happened to an action this tick (Enhanced Input's `ETriggerEvent`).",
+      "oneOf": [
+        {
+          "const": "Started",
+          "description": "Evaluation began (the first tick off `None`)."
+        },
+        {
+          "const": "Ongoing",
+          "description": "Still being evaluated (e.g. a hold below its threshold)."
+        },
+        {
+          "const": "Triggered",
+          "description": "The trigger fired."
+        },
+        {
+          "const": "Completed",
+          "description": "It stopped after firing."
+        },
+        {
+          "const": "Canceled",
+          "description": "It stopped without firing."
+        }
+      ],
+      "title": "TriggerEvent",
+      "x-concordia-type": "TriggerEvent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One input event as gameplay hears it.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "A device event (Godot's `InputEventKey`, `InputEventMouseButton`, …; Unreal's `InputKey`),\nwith the actions whose bindings read it.",
+      "properties": {
+        "Device": {
+          "additionalProperties": false,
+          "properties": {
+            "actions": {
+              "description": "Actions bound to it, in name order (Godot's `is_action`).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "event": {
+              "$ref": "#/$defs/InputEvent",
+              "description": "The event."
+            }
+          },
+          "required": [
+            "event",
+            "actions"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Device"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "An action's trigger event (Enhanced Input's `ETriggerEvent`).",
+      "properties": {
+        "Action": {
+          "$ref": "#/$defs/ActionEvent"
+        }
+      },
+      "required": [
+        "Action"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "InputMessage",
+  "x-concordia-type": "InputMessage"
+}

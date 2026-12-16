@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A physical key, named by its US-layout position.",
+  "oneOf": [
+    {
+      "const": "A"
+    },
+    {
+      "const": "B"
+    },
+    {
+      "const": "C"
+    },
+    {
+      "const": "D"
+    },
+    {
+      "const": "E"
+    },
+    {
+      "const": "F"
+    },
+    {
+      "const": "G"
+    },
+    {
+      "const": "H"
+    },
+    {
+      "const": "I"
+    },
+    {
+      "const": "J"
+    },
+    {
+      "const": "K"
+    },
+    {
+      "const": "L"
+    },
+    {
+      "const": "M"
+    },
+    {
+      "const": "N"
+    },
+    {
+      "const": "O"
+    },
+    {
+      "const": "P"
+    },
+    {
+      "const": "Q"
+    },
+    {
+      "const": "R"
+    },
+    {
+      "const": "S"
+    },
+    {
+      "const": "T"
+    },
+    {
+      "const": "U"
+    },
+    {
+      "const": "V"
+    },
+    {
+      "const": "W"
+    },
+    {
+      "const": "X"
+    },
+    {
+      "const": "Y"
+    },
+    {
+      "const": "Z"
+    },
+    {
+      "const": "Digit0"
+    },
+    {
+      "const": "Digit1"
+    },
+    {
+      "const": "Digit2"
+    },
+    {
+      "const": "Digit3"
+    },
+    {
+      "const": "Digit4"
+    },
+    {
+      "const": "Digit5"
+    },
+    {
+      "const": "Digit6"
+    },
+    {
+      "const": "Digit7"
+    },
+    {
+      "const": "Digit8"
+    },
+    {
+      "const": "Digit9"
+    },
+    {
+      "const": "F1"
+    },
+    {
+      "const": "F2"
+    },
+    {
+      "const": "F3"
+    },
+    {
+      "const": "F4"
+    },
+    {
+      "const": "F5"
+    },
+    {
+      "const": "F6"
+    },
+    {
+      "const": "F7"
+    },
+    {
+      "const": "F8"
+    },
+    {
+      "const": "F9"
+    },
+    {
+      "const": "F10"
+    },
+    {
+      "const": "F11"
+    },
+    {
+      "const": "F12"
+    },
+    {
+      "const": "Space"
+    },
+    {
+      "const": "Enter"
+    },
+    {
+      "const": "Escape"
+    },
+    {
+      "const": "Tab"
+    },
+    {
+      "const": "Backspace"
+    },
+    {
+      "const": "Delete"
+    },
+    {
+      "const": "Minus"
+    },
+    {
+      "const": "Equal"
+    },
+    {
+      "const": "Comma"
+    },
+    {
+      "const": "Period"
+    },
+    {
+      "const": "Slash"
+    },
+    {
+      "const": "ArrowUp"
+    },
+    {
+      "const": "ArrowDown"
+    },
+    {
+      "const": "ArrowLeft"
+    },
+    {
+      "const": "ArrowRight"
+    },
+    {
+      "const": "PageUp"
+    },
+    {
+      "const": "PageDown"
+    },
+    {
+      "const": "Home"
+    },
+    {
+      "const": "End"
+    },
+    {
+      "const": "ShiftLeft"
+    },
+    {
+      "const": "ShiftRight"
+    },
+    {
+      "const": "ControlLeft"
+    },
+    {
+      "const": "ControlRight"
+    },
+    {
+      "const": "AltLeft"
+    },
+    {
+      "const": "AltRight"
+    },
+    {
+      "const": "SuperLeft"
+    },
+    {
+      "const": "SuperRight"
+    }
+  ],
+  "title": "KeyCode",
+  "x-concordia-type": "KeyCode"
+}

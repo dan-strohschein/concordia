@@ -35,6 +35,14 @@ impl Source {
             Self::Linked(_) => "linked",
         }
     }
+
+    /// Where it comes from: the file, or the linked module's name.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::File(entry) => entry.file().display().to_string(),
+            Self::Linked(name) => name.clone(),
+        }
+    }
 }
 
 /// One loaded module.
@@ -182,10 +190,19 @@ impl Scripts {
         }
     }
 
+    /// The backends' settings: the project's fuel and memory cap.
+    fn wasm_config(&self) -> WasmConfig {
+        WasmConfig {
+            memory_cap: self.config.memory_cap,
+            ..WasmConfig::with_fuel(self.config.fuel)
+        }
+    }
+
     /// The graph backend, created on first use.
     fn graph(&mut self) -> Result<&GraphBackend, String> {
         if self.graph.is_none() {
-            self.graph = Some(GraphBackend::new(Mode::default()).map_err(|e| e.to_string())?);
+            let mode = Mode::Wasm(self.wasm_config());
+            self.graph = Some(GraphBackend::new(mode).map_err(|e| e.to_string())?);
         }
         self.graph
             .as_ref()
@@ -195,7 +212,7 @@ impl Scripts {
     /// The WASM backend, created on first use.
     fn wasm(&mut self) -> Result<&WasmBackend, String> {
         if self.wasm.is_none() {
-            let mut backend = WasmBackend::new(WasmConfig::default()).map_err(|e| e.to_string())?;
+            let mut backend = WasmBackend::new(self.wasm_config()).map_err(|e| e.to_string())?;
             if let Some(dir) = &self.config.cache {
                 backend = backend.with_cache(concordia_core::ddc::Ddc::new(dir.clone()));
             }

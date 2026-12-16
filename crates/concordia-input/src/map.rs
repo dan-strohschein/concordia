@@ -8,19 +8,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::{KeyCode, Modifier, MouseButton};
 use crate::error::InputError;
+use crate::event::InputEvent;
+use crate::gamepad::{
+    AxisSide, GamepadAxis, GamepadButton, GamepadStick, default_dead_zone, is_valid_dead_zone,
+};
+use crate::trigger::Trigger;
 
-/// What an action produces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-pub enum ActionKind {
-    /// Pressed or not.
-    Button,
-    /// One value (keys give -1..1, scroll adds its delta).
-    Axis1d,
-    /// Two values (key axes are normalized; pointer is in logical pixels).
-    Axis2d,
-    /// A world-space ray (the pointer through the camera).
-    Ray,
-}
+/// The left stick's dead zone for the UI's moves: a firm push, so a resting stick never drifts
+/// focus.
+const UI_STICK_DEAD_ZONE: f32 = 0.5;
+
+pub use concordia_script_protocol::input::ActionKind;
 
 /// A device input that drives an action.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -64,13 +62,79 @@ pub enum Binding {
     PointerRay,
     /// The viewport's size in logical pixels (Axis2d; zero until the first `Viewport` event).
     Viewport,
+    /// A button on any gamepad (Button: pressed; Axis1d: +1).
+    GamepadButton(GamepadButton),
+    /// A gamepad axis, or one side of it, after an axial dead zone (Button: pushed past the dead
+    /// zone; Axis1d: the value, rescaled to 0..1 beyond the dead zone).
+    GamepadAxis {
+        /// The axis.
+        axis: GamepadAxis,
+        /// The part of the axis read (`Positive` and `Negative` read 0..1).
+        side: AxisSide,
+        /// Values up to this magnitude read 0 (0..1; default 0.2).
+        #[serde(default = "default_dead_zone")]
+        dead_zone: f32,
+    },
+    /// A thumbstick after a radial dead zone (Axis2d; up and right positive).
+    GamepadStick {
+        /// The stick.
+        stick: GamepadStick,
+        /// Deflections up to this length read zero (0..1; default 0.2).
+        #[serde(default = "default_dead_zone")]
+        dead_zone: f32,
+    },
 }
 
 impl Binding {
+    /// The binding's dead zone, if it reads an analog gamepad input.
+    pub fn dead_zone(&self) -> Option<f32> {
+        match self {
+            Self::GamepadAxis { dead_zone, .. } | Self::GamepadStick { dead_zone, .. } => {
+                Some(*dead_zone)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `event` is input this binding reads (Godot's `InputEvent.is_action`).
+    pub fn reads(&self, event: &InputEvent) -> bool {
+        match (self, event) {
+            (Self::Key(k) | Self::Chord { key: k, .. }, InputEvent::Key { key, .. }) => k == key,
+            (Self::KeyAxis { negative, positive }, InputEvent::Key { key, .. }) => {
+                key == negative || key == positive
+            }
+            (
+                Self::KeyAxis2d {
+                    up,
+                    down,
+                    left,
+                    right,
+                },
+                InputEvent::Key { key, .. },
+            ) => [up, down, left, right].contains(&key),
+            (Self::MouseButton(b), InputEvent::MouseButton { button, .. }) => b == button,
+            (Self::GamepadButton(b), InputEvent::GamepadButton { button, .. }) => b == button,
+            (Self::GamepadAxis { axis: a, .. }, InputEvent::GamepadAxis { axis, .. }) => a == axis,
+            (Self::GamepadStick { stick, .. }, InputEvent::GamepadAxis { axis, .. }) => {
+                let (x, y) = stick.axes();
+                *axis == x || *axis == y
+            }
+            (Self::PointerPosition, InputEvent::PointerMove { .. })
+            | (Self::MouseDelta, InputEvent::MouseMotion { .. })
+            | (Self::Scroll, InputEvent::Scroll { .. })
+            | (Self::PointerRay, InputEvent::PointerRay { .. })
+            | (Self::Viewport, InputEvent::Viewport { .. }) => true,
+            _ => false,
+        }
+    }
+
     fn fits(&self, kind: ActionKind) -> bool {
         use ActionKind::{Axis1d, Axis2d, Button};
         match self {
-            Self::Key(_) => matches!(kind, Button | Axis1d),
+            Self::Key(_) | Self::GamepadButton(_) | Self::GamepadAxis { .. } => {
+                matches!(kind, Button | Axis1d)
+            }
+            Self::GamepadStick { .. } => kind == Axis2d,
             Self::MouseButton(_) | Self::Chord { .. } => kind == Button,
             Self::KeyAxis { .. } => kind == Axis1d,
             Self::KeyAxis2d { .. } | Self::PointerPosition | Self::MouseDelta | Self::Viewport => {
@@ -90,6 +154,20 @@ pub struct ActionDef {
     pub kind: ActionKind,
     /// Inputs that drive it (any of them).
     pub bindings: Vec<Binding>,
+    /// When it triggers (M21 21.28; default `Down`, every tick it is actuated).
+    #[serde(default, skip_serializing_if = "Trigger::is_down")]
+    pub trigger: Trigger,
+}
+
+impl ActionDef {
+    /// An action of `kind` with `bindings` and the implicit `Down` trigger.
+    pub fn new(kind: ActionKind, bindings: Vec<Binding>) -> Self {
+        Self {
+            kind,
+            bindings,
+            trigger: Trigger::Down,
+        }
+    }
 }
 
 /// Actions by name; the contents of an `.input.ron` file.
@@ -115,7 +193,7 @@ impl InputMap {
         bindings: Vec<Binding>,
     ) -> Result<Self, InputError> {
         let map = Self {
-            actions: BTreeMap::from([(name.to_owned(), ActionDef { kind, bindings })]),
+            actions: BTreeMap::from([(name.to_owned(), ActionDef::new(kind, bindings))]),
         };
         map.validate()?;
         Ok(map)
@@ -126,7 +204,7 @@ impl InputMap {
         write_document(self).map_err(|e| InputError::Parse(e.to_string()))
     }
 
-    /// Checks action names and that every binding fits its action's kind.
+    /// Checks action names, that every binding fits its action's kind, and dead zones (0..1).
     pub fn validate(&self) -> Result<(), InputError> {
         for (name, def) in &self.actions {
             validate_name(name)?;
@@ -137,23 +215,66 @@ impl InputMap {
                     binding: format!("{bad:?}"),
                 });
             }
+            validate_dead_zones(name, def)?;
+            if !def.trigger.is_valid() {
+                return Err(InputError::Trigger {
+                    action: name.clone(),
+                    trigger: format!("{:?}", def.trigger),
+                });
+            }
         }
         Ok(())
     }
 
     /// The map new projects start with: `move` (left click) and `pointer_ray` (the pointer as a
     /// world ray), the actions `ClickToMove` uses by default, plus the in-game UI's `ui_*`
-    /// actions (pointer, click, scroll, viewport, focus and page keys).
+    /// actions ([`InputMap::engine_ui_actions`]).
     pub fn starter() -> Self {
-        use ActionKind::{Axis2d, Button, Ray};
-        let key = |k| Binding::Key(k);
-        let actions = [
-            (
-                "move",
-                Button,
+        let mut map = Self::engine_ui_actions();
+        map.actions.insert(
+            "move".to_owned(),
+            ActionDef::new(
+                ActionKind::Button,
                 vec![Binding::MouseButton(MouseButton::Left)],
             ),
-            ("pointer_ray", Ray, vec![Binding::PointerRay]),
+        );
+        map.actions.insert(
+            "pointer_ray".to_owned(),
+            ActionDef::new(ActionKind::Ray, vec![Binding::PointerRay]),
+        );
+        map
+    }
+
+    /// This map with the engine's built-in UI actions added where it lacks them (M21 21.41,
+    /// ADR-0456): the in-game UI takes clicks, scrolls and focus keys with no project mapping,
+    /// as Slate and Godot's Controls do. The project's own definitions win.
+    pub fn with_engine_ui_actions(mut self) -> Self {
+        for (name, def) in Self::engine_ui_actions().actions {
+            self.actions.entry(name).or_insert(def);
+        }
+        self
+    }
+
+    /// The in-game UI's own actions: `ui_pointer`, `ui_click`, `ui_scroll`, `ui_viewport`, the
+    /// focus keys (`ui_up`/`down`/`left`/`right`, `ui_accept`, `ui_cancel`, `ui_next`,
+    /// `ui_prev`), the page keys and the `ui_shift`/`ui_ctrl` modifiers. Since M21 21.49 the
+    /// moves also read the gamepad's d-pad and left stick, accept its bottom face button and
+    /// cancel its right one (Unreal's default UI navigation keys).
+    pub fn engine_ui_actions() -> Self {
+        use ActionKind::{Axis2d, Button};
+        let key = |k| Binding::Key(k);
+        let nav = |k, button, axis, side| {
+            vec![
+                Binding::Key(k),
+                Binding::GamepadButton(button),
+                Binding::GamepadAxis {
+                    axis,
+                    side,
+                    dead_zone: UI_STICK_DEAD_ZONE,
+                },
+            ]
+        };
+        let actions = [
             ("ui_pointer", Axis2d, vec![Binding::PointerPosition]),
             (
                 "ui_click",
@@ -162,16 +283,63 @@ impl InputMap {
             ),
             ("ui_scroll", Axis2d, vec![Binding::Scroll]),
             ("ui_viewport", Axis2d, vec![Binding::Viewport]),
-            ("ui_up", Button, vec![key(KeyCode::ArrowUp)]),
-            ("ui_down", Button, vec![key(KeyCode::ArrowDown)]),
-            ("ui_left", Button, vec![key(KeyCode::ArrowLeft)]),
-            ("ui_right", Button, vec![key(KeyCode::ArrowRight)]),
+            (
+                "ui_up",
+                Button,
+                nav(
+                    KeyCode::ArrowUp,
+                    GamepadButton::DPadUp,
+                    GamepadAxis::LeftY,
+                    AxisSide::Positive,
+                ),
+            ),
+            (
+                "ui_down",
+                Button,
+                nav(
+                    KeyCode::ArrowDown,
+                    GamepadButton::DPadDown,
+                    GamepadAxis::LeftY,
+                    AxisSide::Negative,
+                ),
+            ),
+            (
+                "ui_left",
+                Button,
+                nav(
+                    KeyCode::ArrowLeft,
+                    GamepadButton::DPadLeft,
+                    GamepadAxis::LeftX,
+                    AxisSide::Negative,
+                ),
+            ),
+            (
+                "ui_right",
+                Button,
+                nav(
+                    KeyCode::ArrowRight,
+                    GamepadButton::DPadRight,
+                    GamepadAxis::LeftX,
+                    AxisSide::Positive,
+                ),
+            ),
             (
                 "ui_accept",
                 Button,
-                vec![key(KeyCode::Enter), key(KeyCode::Space)],
+                vec![
+                    key(KeyCode::Enter),
+                    key(KeyCode::Space),
+                    Binding::GamepadButton(GamepadButton::South),
+                ],
             ),
-            ("ui_cancel", Button, vec![key(KeyCode::Escape)]),
+            (
+                "ui_cancel",
+                Button,
+                vec![
+                    key(KeyCode::Escape),
+                    Binding::GamepadButton(GamepadButton::East),
+                ],
+            ),
             ("ui_next", Button, vec![key(KeyCode::Tab)]),
             (
                 "ui_prev",
@@ -202,9 +370,33 @@ impl InputMap {
         Self {
             actions: actions
                 .into_iter()
-                .map(|(name, kind, bindings)| (name.to_owned(), ActionDef { kind, bindings }))
+                .map(|(name, kind, bindings)| (name.to_owned(), ActionDef::new(kind, bindings)))
                 .collect(),
         }
+    }
+
+    /// Gives each of the engine's `ui_*` actions this map has, but binds to no gamepad input, the
+    /// engine's gamepad bindings (M21 21.49: an imported project that binds its UI actions to keys
+    /// only still navigates with a gamepad).
+    pub fn with_engine_ui_gamepad(mut self) -> Self {
+        for (name, def) in Self::engine_ui_actions().actions {
+            let pads: Vec<Binding> = def.bindings.into_iter().filter(Self::is_gamepad).collect();
+            if let Some(own) = self.actions.get_mut(&name)
+                && !pads.is_empty()
+                && !own.bindings.iter().any(Self::is_gamepad)
+            {
+                own.bindings.extend(pads);
+            }
+        }
+        self
+    }
+
+    /// Whether `binding` reads a gamepad.
+    pub fn is_gamepad(binding: &Binding) -> bool {
+        matches!(
+            binding,
+            Binding::GamepadButton(_) | Binding::GamepadAxis { .. } | Binding::GamepadStick { .. }
+        )
     }
 
     /// Whether `binding` reads the keyboard.
@@ -239,6 +431,49 @@ impl InputMap {
     pub fn action(&self, name: &str) -> Option<&ActionDef> {
         self.actions.get(name)
     }
+
+    /// The actions with a binding that reads `event`, in name order.
+    pub fn actions_reading(&self, event: &InputEvent) -> Vec<String> {
+        self.actions
+            .iter()
+            .filter(|(_, def)| def.bindings.iter().any(|b| b.reads(event)))
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+}
+
+fn validate_dead_zones(action: &str, def: &ActionDef) -> Result<(), InputError> {
+    let bad = def
+        .bindings
+        .iter()
+        .filter_map(Binding::dead_zone)
+        .find(|dz| !is_valid_dead_zone(*dz));
+    match bad {
+        Some(dead_zone) => Err(InputError::DeadZone {
+            action: action.to_owned(),
+            dead_zone,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The engine's name for an action named `source` elsewhere (an imported Godot action, M21 21.38):
+/// ASCII letters and digits lowercased, anything else `_`, and `action_` in front unless it then
+/// starts with a letter (`Respawn` → `respawn`, `ZoomIn` → `zoomin`, `Zoom In` → `zoom_in`).
+/// The import and translated scripts share it, so both name the action the same.
+pub fn engine_action_name(source: &str) -> String {
+    let mut name: String = source
+        .chars()
+        .map(|c| match c.is_ascii_alphanumeric() {
+            true => c.to_ascii_lowercase(),
+            false => '_',
+        })
+        .collect();
+    if !name.starts_with(|c: char| c.is_ascii_lowercase()) {
+        name.insert_str(0, "action_");
+    }
+    debug_assert!(name.len() > 64 || validate_name(&name).is_ok());
+    name
 }
 
 fn validate_name(name: &str) -> Result<(), InputError> {

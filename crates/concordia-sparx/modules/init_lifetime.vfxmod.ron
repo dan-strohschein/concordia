@@ -28,4 +28,5 @@ ModuleDescriptor(
     writes: {
         "lifetime": F32,
     },
+    zeroed: [],
 )

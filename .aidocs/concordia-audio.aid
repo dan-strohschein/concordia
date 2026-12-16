@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia audio (M2 phase 2.7a, ADR-0066): WAV (hound) and Ogg Vorbis (lewton) decoding, the `sound` and `cue`...
-@depends [concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-terra]
+@depends [concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-script-protocol, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -15,7 +14,7 @@
 @type str
 @value "Master"
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 10
+@source_line 11
 
 ---
 
@@ -24,7 +23,7 @@
 @type str
 @value "audio.collect"
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 21
+@source_line 24
 
 ---
 
@@ -33,7 +32,7 @@
 @type usize
 @value 30
 @source_file crates/concordia-audio/src/core.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -103,6 +102,42 @@
 
 ---
 
+@const MAX_SOURCE_CHANNELS
+@purpose The most channels a source may have
+@type u16
+@value 8
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 11
+
+---
+
+@const MINUS_3DB
+@purpose −3 dB, the BS.775 weight of the centre and surround channels
+@type f32
+@value std::f32::consts::FRAC_1_SQRT_2
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 14
+
+---
+
+@const PITCH_WINDOW_FRAMES
+@purpose The pitch shifter's window, in frames (≈43 ms at 48 kHz)
+@type usize
+@value 2048
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 13
+
+---
+
+@const RING_FRAMES
+@purpose The pitch shifter's delay ring, in frames (a power of two above the window)
+@type usize
+@value 4096
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 15
+
+---
+
 @const SILENCE_DB
 @purpose At or below this level a gain is silence
 @type f32
@@ -126,7 +161,7 @@
 @type u32
 @value 48_000
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -135,7 +170,7 @@
 @type usize
 @value 256
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -144,7 +179,7 @@
 @type usize
 @value 1024
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 24
+@source_line 25
 
 ---
 
@@ -153,7 +188,7 @@
 @type u32
 @value 240
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -163,6 +198,15 @@
 @value "audio"
 @source_file crates/concordia-audio/src/module.rs
 @source_line 16
+
+---
+
+@const PLAYBACK
+@purpose The processor's name
+@type str
+@value "audio.playback"
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 22
 
 ---
 
@@ -183,9 +227,10 @@
   gain_db: f32 — Gain in decibels, in [−80, 24]
   mute: bool — Silenced
   send: str? — The parent bus; none is Master (Master itself has none)
+  effects: [BusEffectDef] — The effect chain, slot by slot, applied before the gain (M21 21.48; Unreal's submix effect chain, Godot's bus...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -197,7 +242,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 32
+@source_line 37
 
 ---
 
@@ -205,7 +250,7 @@
 @sig () -> BusLayout
 @trait_impl Default
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 38
+@source_line 43
 
 ---
 
@@ -217,7 +262,7 @@
 @methods get
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 53
+@source_line 59
 
 ---
 
@@ -225,7 +270,7 @@
 @purpose The raw index
 @sig (self) -> usize
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 60
+@source_line 66
 
 ---
 
@@ -237,20 +282,21 @@
   parents: [usize?]
   gains_db: [f32]
   mutes: [bool]
+  effects: [[BusEffectDef]]
   order: [usize]
-@methods new, children_first, index, names, parent, gain_db, muted, len, is_empty
+@methods new, children_first, index, names, parent, gain_db, muted, effects, len, is_empty
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 67
+@source_line 73
 
 ---
 
 @fn BusGraph.new
 @purpose Validates `layout`: unique names, known sends, no cycles, gains in range
 @sig (layout: BusLayout) -> BusGraph ! AudioError
-@calls [check_gain, BusGraph.children_first]
+@calls [check_gain, check_effects, BusGraph.children_first]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 77
+@source_line 84
 
 ---
 
@@ -258,7 +304,7 @@
 @purpose Every bus after all of its children, Master last; a cycle is an error naming it
 @sig (self) -> [usize] ! AudioError
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 131
+@source_line 142
 
 ---
 
@@ -266,7 +312,7 @@
 @purpose The bus named `name`
 @sig (self, name: str) -> BusIndex?
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 160
+@source_line 171
 
 ---
 
@@ -274,7 +320,7 @@
 @purpose Every bus name, Master first
 @sig (self) -> [str]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 165
+@source_line 176
 
 ---
 
@@ -282,7 +328,7 @@
 @purpose A bus's parent (none for Master)
 @sig (self, bus: BusIndex) -> BusIndex?
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 170
+@source_line 181
 
 ---
 
@@ -290,7 +336,7 @@
 @purpose A bus's layout gain in decibels
 @sig (self, bus: BusIndex) -> f32
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 175
+@source_line 186
 
 ---
 
@@ -298,7 +344,15 @@
 @purpose Whether a bus is muted in the layout
 @sig (self, bus: BusIndex) -> bool
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 180
+@source_line 191
+
+---
+
+@fn BusGraph.effects
+@purpose A bus's layout effect chain, slot by slot
+@sig (self, bus: BusIndex) -> [BusEffectDef]
+@source_file crates/concordia-audio/src/bus.rs
+@source_line 196
 
 ---
 
@@ -306,7 +360,7 @@
 @purpose The number of buses
 @sig (self) -> usize
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 185
+@source_line 201
 
 ---
 
@@ -314,7 +368,7 @@
 @purpose Never true: Master always exists
 @sig (self) -> bool
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 190
+@source_line 206
 
 ---
 
@@ -327,7 +381,7 @@
   was_playing: bool
 @implements [Debug, Clone]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 25
+@source_line 28
 
 ---
 
@@ -343,11 +397,13 @@
   plays: [(EntityId, PlayCue)]
   stops: [(EntityId, StopCue)]
   gains: [(EntityId, SetBusGain)]
+  mutes: [(EntityId, SetBusMute)]
+  effects: [(EntityId, SetBusEffect)]
   events: [(EntityId, str)]
 @methods matrix, position
 @implements [Default]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 33
+@source_line 36
 
 ---
 
@@ -355,7 +411,7 @@
 @sig (self, id: EntityId) -> Mat4?
 @calls [concordia-scene.world_matrix_with]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 46
+@source_line 51
 
 ---
 
@@ -363,7 +419,7 @@
 @sig (self, id: EntityId) -> Vec3?
 @calls [Gathered.matrix]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 52
+@source_line 57
 
 ---
 
@@ -382,7 +438,7 @@
 @methods fmt, new, gather, listen, gains, start, emitters, signals, follow, decl, run
 @implements [Debug, Processor]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 58
+@source_line 63
 
 ---
 
@@ -390,7 +446,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 70
+@source_line 75
 
 ---
 
@@ -398,7 +454,7 @@
 @purpose The processor at `tick_rate`; with `anim_events`, it also receives `AnimEvent` (when `[anim]` is on)
 @sig (shared: AudioShared, anim_events: bool, tick_rate: NonZeroU32) -> Collector
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 80
+@source_line 85
 
 ---
 
@@ -406,7 +462,7 @@
 @sig (self, view: View) -> Gathered
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.signals]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 105
+@source_line 112
 
 ---
 
@@ -415,16 +471,16 @@
 @sig (mut self, g: Gathered, core: AudioCore) -> None
 @calls [Gathered.matrix, Listener.new]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 152
+@source_line 167
 
 ---
 
 @fn Collector.gains
-@purpose Applies gameplay's `SetBusGain`s in delivery order, warning once per bad request
+@purpose Applies gameplay's `SetBusGain`s, `SetBusMute`s and `SetBusEffect`s in delivery order, warning once per bad request
 @sig (mut self, g: Gathered, core: AudioCore) -> None
-@calls [AudioCore.buses, BusGraph.index, AudioCore.set_bus]
+@calls [AudioCore.buses, BusGraph.index, AudioCore.set_bus, AudioCore.set_bus_effect]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 170
+@source_line 186
 
 ---
 
@@ -433,7 +489,7 @@
 @sig (mut self, core: AudioCore, start: Start) -> VoiceId?
 @calls [AudioCore.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 188
+@source_line 228
 
 ---
 
@@ -441,7 +497,7 @@
 @sig (mut self, g: Gathered, core: AudioCore, tick: u64, n: dict[EntityId, u32]) -> None
 @calls [AudioCore.stop, Gathered.position, key, Collector.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 200
+@source_line 240
 
 ---
 
@@ -449,7 +505,7 @@
 @sig (mut self, g: Gathered, core: AudioCore, tick: u64, n: dict[EntityId, u32]) -> None
 @calls [AudioCore.stop, Gathered.position, key, Collector.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 257
+@source_line 297
 
 ---
 
@@ -458,7 +514,7 @@
 @sig (g: Gathered, core: AudioCore) -> None
 @calls [Gathered.position, AudioCore.move_voice]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 301
+@source_line 341
 
 ---
 
@@ -466,7 +522,7 @@
 @sig (self) -> ProcessorDecl
 @trait_impl Processor
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 335
+@source_line 376
 
 ---
 
@@ -475,86 +531,7 @@
 @calls [Collector.gather, AudioShared.lock, AudioCore.prune, Collector.listen, Collector.gains, Collector.emitters, Collector.signals, Collector.follow, OfflineBackend.render_tick]
 @trait_impl Processor
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 339
-
----
-
-@type AudioEmitter
-@kind struct
-@purpose Plays a cue while `playing` is true: a looping cue loops; a one-shot cue plays once each time `playing` turns true
-@fields
-  cue: AssetRef — The `.cue.ron` cue
-  playing: bool — Sounding (default true)
-  volume_db: f32 — Extra volume in decibels, in [−80, 24]
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 16
-
----
-
-@type AudioListener
-@kind struct
-@purpose Where sound is heard from: the lowest-id entity with one (its `Transform`: right +x, forward −z)
-@fields
-  gain: f32 — Scales every positioned sound's gain (default 1)
-@methods default
-@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 37
-
----
-
-@fn AudioListener.default
-@sig () -> AudioListener
-@trait_impl Default
-@source_file crates/concordia-audio/src/components.rs
-@source_line 44
-
----
-
-@type AnimEventCues
-@kind struct
-@purpose Animation clip events that sound: event name → cue, played at the entity (2.4.4's `AnimEvent`)
-@fields
-  cues: dict[str, AssetRef] — Event name → cue
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 54
-
----
-
-@type PlayCue
-@kind struct
-@purpose A signal: play a cue once at the target entity (unpositioned if it has no `Transform`)
-@fields
-  cue: AssetRef — The cue
-  volume_db: f32 — Extra volume in decibels
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 64
-
----
-
-@type StopCue
-@kind struct
-@purpose A signal: stop what the target entity started (that cue only, or everything), with the 5 ms ramp
-@fields
-  cue: AssetRef? — Only this cue (none: all of them)
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 77
-
----
-
-@type SetBusGain
-@kind struct
-@purpose A signal: set bus `bus`'s gain to `gain_db` (in [−80, 24]) from gameplay, as `audio.buses` does; applied the tick it...
-@fields
-  bus: str — The bus
-  gain_db: f32 — The gain in decibels
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-audio/src/components.rs
-@source_line 101
+@source_line 380
 
 ---
 
@@ -565,7 +542,7 @@
   handle: MixerHandle — Queues commands to the device's mixer
   guard: dyn Any + Send — Dropping it closes the device
 @source_file crates/concordia-audio/src/core.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -578,7 +555,7 @@
   | None — No mixing at all (`[audio] backend = "none"`)
 @implements [Debug, Clone]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -592,7 +569,7 @@
 @methods default
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 57
+@source_line 58
 
 ---
 
@@ -601,7 +578,7 @@
 @calls [BusLayout.default]
 @trait_impl Default
 @source_file crates/concordia-audio/src/core.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -613,7 +590,7 @@
   | Device(DeviceOutput)
   | None
 @source_file crates/concordia-audio/src/core.rs
-@source_line 77
+@source_line 78
 
 ---
 
@@ -624,7 +601,7 @@
   handle: MixerHandle
   _guard: dyn Any + Send
 @source_file crates/concordia-audio/src/core.rs
-@source_line 84
+@source_line 85
 
 ---
 
@@ -640,7 +617,7 @@
   position: Vec3? — Where it is (positioned voices)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 91
+@source_line 92
 
 ---
 
@@ -659,10 +636,11 @@
   previews: u64
   bus_gain_db: [f32]
   bus_mute: [bool]
-@methods fmt, new, backend_name, handle, buses, library, playing, listener, render_stats, capture, start_play, stop_all, start, gains_at, move_voice, stop, set_bus, bus_reports, render_cue, prune
+  bus_effects: [[BusEffectDef?]] — Each bus's runtime effect slots (M21 21.48).
+@methods fmt, new, backend_name, handle, buses, library, playing, listener, render_stats, capture, start_play, stop_all, start, gains_at, move_voice, stop, set_bus, set_bus_effect, resync_buses, bus_reports, render_cue, prune
 @implements [Debug]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -671,16 +649,16 @@
 @calls [AudioCore.backend_name]
 @trait_impl Debug
 @source_file crates/concordia-audio/src/core.rs
-@source_line 139
+@source_line 142
 
 ---
 
 @fn AudioCore.new
 @purpose Opens the output `settings` asks for; a device that fails is a warning, and offline
 @sig (settings: AudioSettings) -> AudioCore ! AudioError
-@calls [BusGraph.new, offline, AudioDevice.open, BusGraph.len, BusGraph.gain_db, BusGraph.muted]
+@calls [BusGraph.new, offline, AudioDevice.open, BusGraph.len, BusGraph.gain_db, BusGraph.muted, layout_slots]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 149
+@source_line 152
 
 ---
 
@@ -688,7 +666,7 @@
 @purpose `"offline"`, `"device"` or `"none"`
 @sig (self) -> str
 @source_file crates/concordia-audio/src/core.rs
-@source_line 183
+@source_line 189
 
 ---
 
@@ -697,7 +675,7 @@
 @sig (mut self) -> MixerHandle?
 @calls [OfflineBackend.handle]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 192
+@source_line 198
 
 ---
 
@@ -705,7 +683,7 @@
 @purpose The bus layout
 @sig (self) -> BusGraph
 @source_file crates/concordia-audio/src/core.rs
-@source_line 201
+@source_line 207
 
 ---
 
@@ -713,7 +691,7 @@
 @purpose The loaded cues and sounds
 @sig (self) -> AudioLibrary
 @source_file crates/concordia-audio/src/core.rs
-@source_line 206
+@source_line 212
 
 ---
 
@@ -721,7 +699,7 @@
 @purpose The voices playing, by id
 @sig (self) -> dict[VoiceId, VoiceInfo]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 211
+@source_line 217
 
 ---
 
@@ -729,7 +707,7 @@
 @purpose The listener (its entity and pose), if any
 @sig (self) -> (EntityId, Listener)?
 @source_file crates/concordia-audio/src/core.rs
-@source_line 216
+@source_line 222
 
 ---
 
@@ -738,7 +716,7 @@
 @sig (self) -> RenderStats?
 @calls [OfflineBackend.stats]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 221
+@source_line 227
 
 ---
 
@@ -747,16 +725,16 @@
 @sig (mut self) -> [f32]
 @calls [OfflineBackend.captured]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 229
+@source_line 235
 
 ---
 
 @fn AudioCore.start_play
 @purpose A new play session: an empty offline render, no voices, the library given
 @sig (mut self, library: AudioLibrary) -> None ! AudioError
-@calls [AudioCore.stop_all, offline, BusGraph.len, AudioCore.set_bus]
+@calls [AudioCore.stop_all, offline, AudioCore.resync_buses]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 237
+@source_line 243
 
 ---
 
@@ -765,7 +743,7 @@
 @sig (mut self) -> None
 @calls [AudioCore.handle, MixerHandle.stop_all]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 253
+@source_line 257
 
 ---
 
@@ -774,7 +752,7 @@
 @sig (mut self, start: Start) -> VoiceId ! AudioError
 @calls [AudioLibrary.cue, AudioLibrary.sound, BusGraph.index, AudioCore.gains_at, db_to_gain, group_key, PlayRequest.new, AudioCore.handle]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 262
+@source_line 266
 
 ---
 
@@ -783,7 +761,7 @@
 @sig (self, position: Vec3, cue: Cue) -> [f32; 2]
 @calls [spatial_gains]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 312
+@source_line 316
 
 ---
 
@@ -792,7 +770,7 @@
 @sig (mut self, voice: VoiceId, position: Vec3) -> None
 @calls [AudioLibrary.cue, AudioCore.gains_at, AudioCore.handle, MixerHandle.set_gains]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 319
+@source_line 323
 
 ---
 
@@ -801,7 +779,7 @@
 @sig (mut self, voice: VoiceId) -> None
 @calls [AudioCore.handle, MixerHandle.stop]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 337
+@source_line 341
 
 ---
 
@@ -810,7 +788,25 @@
 @sig (mut self, bus: BusIndex, gain_db: f32?, mute: bool?) -> None ! AudioError
 @calls [BusIndex.get, AudioCore.handle, MixerHandle.set_bus]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 345
+@source_line 349
+
+---
+
+@fn AudioCore.set_bus_effect
+@purpose Changes one slot of a bus's runtime effect chain (M21 21.48): a new kind is a fresh unit, the same kind keeps its...
+@sig (mut self, bus: BusIndex, set: BusEffectSet) -> None ! AudioError
+@calls [concordia-script-protocol.BusEffectSet.check, BusIndex.get, BusGraph.names, AudioCore.handle, MixerHandle.tune_effect, MixerHandle.set_effect]
+@source_file crates/concordia-audio/src/core.rs
+@source_line 371
+
+---
+
+@fn AudioCore.resync_buses
+@purpose Sends every bus's runtime gain, mute and effect chain to a fresh output
+@sig (mut self) -> None ! AudioError
+@calls [BusGraph.len, AudioCore.set_bus, AudioCore.handle, MixerHandle.set_effect]
+@source_file crates/concordia-audio/src/core.rs
+@source_line 411
 
 ---
 
@@ -819,16 +815,16 @@
 @sig (mut self) -> [BusReport]
 @calls [BusGraph.names, AudioCore.handle, MixerHandle.stats, MixerStats.take_peak, BusGraph.parent, BusIndex.get, gain_to_db]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 366
+@source_line 425
 
 ---
 
 @fn AudioCore.render_cue
 @purpose Renders `cue` alone for `seconds` through a fresh offline mixer with this layout and the runtime bus settings: its...
 @sig (self, cue: AssetRef, seconds: f32) -> (RenderStats, [f32]) ! AudioError
-@calls [offline, BusGraph.len, AudioCore.set_bus, OfflineBackend.start_capture, AudioCore.start, OfflineBackend.render_frames, OfflineBackend.stats, OfflineBackend.take_capture]
+@calls [offline, AudioCore.resync_buses, OfflineBackend.start_capture, AudioCore.start, OfflineBackend.render_frames, OfflineBackend.stats, OfflineBackend.take_capture]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 392
+@source_line 452
 
 ---
 
@@ -837,7 +833,7 @@
 @sig (mut self) -> None
 @calls [AudioCore.handle, MixerHandle.collect, MixerHandle.live]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 434
+@source_line 493
 
 ---
 
@@ -851,7 +847,7 @@
   volume_db: f32
   key: DrawKey
 @source_file crates/concordia-audio/src/core.rs
-@source_line 122
+@source_line 125
 
 ---
 
@@ -863,7 +859,7 @@
 @methods new, lock, downgrade
 @implements [Debug, Clone]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 456
+@source_line 523
 
 ---
 
@@ -871,7 +867,7 @@
 @purpose Shares `core`
 @sig (core: AudioCore) -> AudioShared
 @source_file crates/concordia-audio/src/core.rs
-@source_line 460
+@source_line 527
 
 ---
 
@@ -879,14 +875,14 @@
 @purpose Locks it (a poisoned lock is recovered: audio state is never left half-written)
 @sig (self) -> MutexGuard[AudioCore]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 465
+@source_line 532
 
 ---
 
 @fn AudioShared.downgrade
 @sig (self) -> Weak[Mutex[AudioCore]]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 469
+@source_line 536
 
 ---
 
@@ -1049,29 +1045,31 @@
 @purpose An Ogg Vorbis reader that decodes packet by packet (for streaming)
 @fields
   reader: OggStreamReader[Cursor[Arc[bytes]]]
-  channels: Channels
+  downmix: Downmix
   frames: u64
-@methods fmt, open, rate, channels, read_packet
+  scratch: [f32] — One packet's samples before the fold
+@methods fmt, open, rate, channels, downmix, read_packet
 @implements [Debug]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 64
+@source_line 81
 
 ---
 
 @fn OggStream.fmt
 @sig (self, f: Formatter) -> None ! fmt.Error
+@calls [Downmix.channels, Downmix.source_channels]
 @trait_impl Debug
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 71
+@source_line 90
 
 ---
 
 @fn OggStream.open
 @purpose Opens `bytes` and reads its headers
 @sig (bytes: Arc[bytes]) -> OggStream ! AudioError
-@calls [Channels.from_count]
+@calls [Downmix.new]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 81
+@source_line 101
 
 ---
 
@@ -1079,24 +1077,33 @@
 @purpose Frames per second
 @sig (self) -> u32
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 98
+@source_line 122
 
 ---
 
 @fn OggStream.channels
-@purpose Mono or stereo
+@purpose Mono or stereo: what [`OggStream::read_packet`] appends
 @sig (self) -> Channels
+@calls [Downmix.channels]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 103
+@source_line 127
+
+---
+
+@fn OggStream.downmix
+@purpose How the source's channels fold to [`OggStream::channels`]
+@sig (self) -> Downmix
+@source_file crates/concordia-audio/src/decode.rs
+@source_line 132
 
 ---
 
 @fn OggStream.read_packet
-@purpose Appends the next packet's interleaved samples to `out`; false at the end of the stream
+@purpose Appends the next packet's interleaved samples (in [`OggStream::channels`]) to `out`; false at the end of the stream
 @sig (mut self, out: [f32]) -> bool ! AudioError
-@calls [Channels.count]
+@calls [Downmix.source_channels, Downmix.folds, Downmix.apply]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 109
+@source_line 139
 
 ---
 
@@ -1112,10 +1119,239 @@
 
 @fn CpalDevice.open
 @sig (self, buses: BusGraph, voices: NonZeroUsize) -> OpenDevice ! AudioError
-@calls [start, device_error]
+@calls [device::start, device_error]
 @trait_impl AudioDevice
 @source_file crates/concordia-audio/src/device.rs
 @source_line 31
+
+---
+
+@type Speaker
+@kind enum
+@purpose Where one source channel plays
+@variants
+  | Left
+  | Right
+  | Centre
+  | LeftSurround
+  | RightSurround
+  | BackCentre
+  | Lfe
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 18
+
+---
+
+@type ChannelOrder
+@kind enum
+@purpose A container's channel order
+@variants
+  | Vorbis — Ogg Vorbis (Vorbis I specification §4.3.9).
+  | Wav — WAV (`WAVEFORMATEXTENSIBLE`'s default speaker order)
+@methods speakers
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 30
+
+---
+
+@fn ChannelOrder.speakers
+@sig (self, count: u16) -> [Speaker]?
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 38
+
+---
+
+@type Downmix
+@kind struct
+@purpose How a source's channels become the engine's mono or stereo
+@fields
+  source: u16
+  out: Channels
+  weights: [(f32, f32)] — Per source channel, its (left, right) weights, already normalised (stereo folds only)
+@methods new, source_channels, channels, folds, apply, note
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 93
+
+---
+
+@fn Downmix.new
+@purpose The fold for `count` channels in `order`: mono and stereo pass through, 3 to 8 fold to stereo, anything else is an error
+@sig (count: u16, order: ChannelOrder) -> Downmix ! AudioError
+@calls [Channels.from_count, ChannelOrder.speakers, weight]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 103
+
+---
+
+@fn Downmix.source_channels
+@purpose The source's channel count
+@sig (self) -> u16
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 129
+
+---
+
+@fn Downmix.channels
+@purpose What the engine plays
+@sig (self) -> Channels
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 134
+
+---
+
+@fn Downmix.folds
+@purpose Whether the source is folded (more than two channels)
+@sig (self) -> bool
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 139
+
+---
+
+@fn Downmix.apply
+@purpose Appends `interleaved` (whole source frames) to `out` in the engine's channels
+@sig (self, interleaved: [f32], out: [f32]) -> None
+@calls [Downmix.folds]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 144
+
+---
+
+@fn Downmix.note
+@purpose One line on the fold, for import notes (none when nothing folds)
+@sig (self) -> str?
+@calls [Downmix.folds]
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 163
+
+---
+
+@type EffectUnit
+@kind struct
+@purpose One slot's effect and its state
+@fields
+  def: BusEffectDef
+  rate: f64
+  dsp: Dsp
+@methods new, tune, process
+@implements [Debug]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 19
+
+---
+
+@fn EffectUnit.new
+@purpose A unit for `def` at `rate` frames per second (allocates: engine thread only)
+@sig (def: BusEffectDef, rate: u32) -> EffectUnit
+@calls [Biquad.new, PitchShifter.new]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 33
+
+---
+
+@fn EffectUnit.tune
+@purpose Changes parameters (same kind) and bypass, keeping the state
+@sig (mut self, def: BusEffectDef) -> None
+@calls [concordia-script-protocol.BusEffect.same_kind, Biquad.set]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 47
+
+---
+
+@fn EffectUnit.process
+@purpose Processes interleaved stereo in place, unless bypassed
+@sig (mut self, buf: [f32]) -> None
+@calls [Biquad.process, PitchShifter.process]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 60
+
+---
+
+@type Dsp
+@kind enum
+@variants
+  | Biquad(Biquad)
+  | Pitch(PitchShifter)
+@implements [Debug]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 26
+
+---
+
+@type Biquad
+@kind struct
+@purpose A transposed direct form II biquad per channel, in `f64`
+@fields
+  b: [f64; 3]
+  a: [f64; 2]
+  z: [[f64; 2]; 2]
+@methods new, set, process
+@implements [Debug]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 73
+
+---
+
+@fn Biquad.new
+@sig (effect: BusEffect, rate: f64) -> Biquad
+@calls [Biquad.set]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 80
+
+---
+
+@fn Biquad.set
+@purpose The RBJ cookbook coefficients, normalised by a0; the cutoff stays below Nyquist
+@sig (mut self, effect: BusEffect, rate: f64) -> None
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 91
+
+---
+
+@fn Biquad.process
+@sig (mut self, buf: [f32]) -> None
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 110
+
+---
+
+@type PitchShifter
+@kind struct
+@purpose A delay-line pitch shifter: two read taps a half window apart sweep through the delay at `1 − ratio` frames per...
+@fields
+  ratio: f64
+  ring: [f32]
+  write: usize
+  phase: f64
+@methods new, process, read
+@implements [Debug]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 127
+
+---
+
+@fn PitchShifter.new
+@sig (ratio: f64) -> PitchShifter
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 135
+
+---
+
+@fn PitchShifter.process
+@sig (mut self, buf: [f32]) -> None
+@calls [PitchShifter.read]
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 144
+
+---
+
+@fn PitchShifter.read
+@purpose Channel `c`, `delay` frames behind the newest, linearly interpolated
+@sig (self, delay: f64, c: usize) -> f64
+@source_file crates/concordia-audio/src/effect.rs
+@source_line 167
 
 ---
 
@@ -1226,7 +1462,7 @@
 
 @fn SoundImporter.import
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
-@calls [decode_ogg, decode_wav, SoundSettings.check, SoundSettings.streams, concordia-assets.encode]
+@calls [decode_ogg, decode_wav, SoundSettings.check, SoundSettings.streams, source_downmix, Downmix.note, concordia-assets.encode]
 @trait_impl Importer
 @source_file crates/concordia-audio/src/import.rs
 @source_line 81
@@ -1238,37 +1474,56 @@
 @purpose Loaded cues and their sounds, by reference
 @fields
   cues: dict[AssetRef, Arc[Cue]]
+  sound_cues: dict[AssetRef, Arc[Cue]] — Imported sounds as one-sound cues, by the sound's reference
   sounds: dict[AssetRef, LoadedSound]
-@methods load_all, ensure, cue, sound, cues
+@methods load_all, ensure, ensure_sound_cue, ensure_sound, cue, sound, cues
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-audio/src/library.rs
-@source_line 14
+@source_line 17
 
 ---
 
 @fn AudioLibrary.load_all
-@purpose Every imported cue and the sounds they name; problems (a missing sound, a bad artifact) are described and the cue is...
+@purpose Every imported cue and sound and the sounds they name; problems (a missing sound, a bad artifact) are described and...
 @sig (db: AssetDb) -> (AudioLibrary, [str])
 @calls [concordia-assets.AssetDb.list]
 @source_file crates/concordia-audio/src/library.rs
-@source_line 22
+@source_line 27
 
 ---
 
 @fn AudioLibrary.ensure
 @purpose Loads `cue` and its sounds unless already loaded
 @sig (mut self, db: AssetDb, cue: AssetRef) -> Arc[Cue] ! str
+@calls [concordia-assets.AssetDb.load, AudioLibrary.ensure_sound]
+@source_file crates/concordia-audio/src/library.rs
+@source_line 49
+
+---
+
+@fn AudioLibrary.ensure_sound_cue
+@purpose Loads `sound` and makes it playable as a cue of its own: one sound on Master, positioned when its entity has a...
+@sig (mut self, db: AssetDb, sound: AssetRef) -> None ! str
+@calls [AudioLibrary.ensure_sound, Spatial.default, Cue.default]
+@source_file crates/concordia-audio/src/library.rs
+@source_line 67
+
+---
+
+@fn AudioLibrary.ensure_sound
+@purpose Loads `sound` unless already loaded
+@sig (mut self, db: AssetDb, sound: AssetRef) -> None ! str
 @calls [concordia-assets.AssetDb.load]
 @source_file crates/concordia-audio/src/library.rs
-@source_line 40
+@source_line 85
 
 ---
 
 @fn AudioLibrary.cue
-@purpose A loaded cue
+@purpose A loaded cue (an imported sound is its own cue)
 @sig (self, cue: AssetRef) -> Arc[Cue]?
 @source_file crates/concordia-audio/src/library.rs
-@source_line 62
+@source_line 97
 
 ---
 
@@ -1276,15 +1531,15 @@
 @purpose A loaded sound
 @sig (self, sound: AssetRef) -> LoadedSound?
 @source_file crates/concordia-audio/src/library.rs
-@source_line 67
+@source_line 102
 
 ---
 
 @fn AudioLibrary.cues
-@purpose How many cues are loaded
+@purpose How many cues are loaded (imported sounds' own cues aside)
 @sig (self) -> usize
 @source_file crates/concordia-audio/src/library.rs
-@source_line 72
+@source_line 107
 
 ---
 
@@ -1374,20 +1629,20 @@
 
 @type AudioBuses
 @kind struct
-@purpose List the buses (send, gain, mute and peak level since the last call), optionally changing gains and mutes first
+@purpose List the buses (send, gain, mute, effect chain and peak level since the last call), optionally changing gains, mutes...
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 183
+@source_line 184
 
 ---
 
 @fn AudioBuses.call
 @sig (engine: Engine, _: CallCtx, p: AudioBusesParams) -> AudioBusesResult ! ApiError
-@calls [shared, AudioShared.lock, AudioCore.buses, BusGraph.index, invalid, AudioCore.set_bus, AudioCore.bus_reports]
+@calls [shared, AudioShared.lock, AudioCore.buses, BusGraph.index, invalid, AudioCore.set_bus, concordia-script-protocol.BusEffectSet.check, AudioCore.set_bus_effect, AudioCore.bus_reports]
 @trait_impl Method
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 235
+@source_line 241
 
 ---
 
@@ -1398,9 +1653,10 @@
   name: str — The bus
   gain_db: f32? — New gain in decibels, in [−80, 24]
   mute: bool? — New mute
+  effects: [BusEffectSet] — Effect-chain changes, in order (M21 21.48; Unreal's submix effect chain)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 188
+@source_line 189
 
 ---
 
@@ -1411,7 +1667,7 @@
   set: [BusChange] — Changes to apply first
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 202
+@source_line 206
 
 ---
 
@@ -1423,10 +1679,11 @@
   send: str? — Its parent (none for Master)
   gain_db: f32 — Gain in decibels
   mute: bool — Silenced
+  effects: [BusEffectDef?] — The effect slots, in chain order (empty slots are none)
   peak_dbfs: f32 — Peak level since the last `audio.buses`, in dBFS (−80 is silence)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 209
+@source_line 213
 
 ---
 
@@ -1437,7 +1694,7 @@
   buses: [BusReport] — Master first
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 224
+@source_line 230
 
 ---
 
@@ -1447,7 +1704,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 269
+@source_line 281
 
 ---
 
@@ -1456,7 +1713,7 @@
 @calls [concordia-api.Engine.project_file, invalid, ensure_cue, AudioShared.lock, AudioCore.render_cue, shared, AudioCore.render_stats, AudioCore.backend_name, AudioCore.capture, write_wav16, gain_to_db]
 @trait_impl Method
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 304
+@source_line 316
 
 ---
 
@@ -1469,7 +1726,7 @@
   path: str? — A project-relative `.wav` to write
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 274
+@source_line 286
 
 ---
 
@@ -1484,7 +1741,7 @@
   path: str? — The WAV written, if any
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 285
+@source_line 297
 
 ---
 
@@ -1494,7 +1751,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 357
+@source_line 369
 
 ---
 
@@ -1503,7 +1760,7 @@
 @calls [shared, AudioShared.lock, AudioCore.prune, AudioCore.playing, gain_to_db, AudioCore.listener, AudioCore.library, AudioLibrary.cues, AudioCore.backend_name, AudioCore.handle, MixerHandle.stats, MixerStats.steals, MixerStats.drops, MixerStats.underruns, MixerHandle.streams]
 @trait_impl Method
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 421
+@source_line 433
 
 ---
 
@@ -1512,7 +1769,7 @@
 @purpose `audio.inspect` params (none)
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 362
+@source_line 374
 
 ---
 
@@ -1529,7 +1786,7 @@
   position: Vec3? — Where it is (positioned voices)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 366
+@source_line 378
 
 ---
 
@@ -1542,7 +1799,7 @@
   forward: Vec3 — Which way it faces
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 385
+@source_line 397
 
 ---
 
@@ -1560,7 +1817,7 @@
   streams: u32 — Live streams
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-audio/src/methods.rs
-@source_line 396
+@source_line 408
 
 ---
 
@@ -1575,7 +1832,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -1583,7 +1840,7 @@
 @purpose 48 kHz, 32 voices, 1,024-frame blocks
 @sig (buses: BusGraph) -> MixerConfig
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -1594,7 +1851,7 @@
   0: u64
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -1614,7 +1871,7 @@
 @methods new
 @implements [Debug, Clone]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -1622,7 +1879,7 @@
 @purpose Unit volume and pitch, priority 128, unpositioned, no loop or limit
 @sig (sound: LoadedSound, bus: BusIndex) -> PlayRequest
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 82
+@source_line 83
 
 ---
 
@@ -1638,14 +1895,14 @@
 @methods new, steals, drops, underruns, active, take_peak, add_steal, add_drop, add_underrun, set_active, note_peak
 @implements [Debug]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 99
+@source_line 100
 
 ---
 
 @fn MixerStats.new
 @sig (buses: usize) -> MixerStats
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 108
+@source_line 109
 
 ---
 
@@ -1653,7 +1910,7 @@
 @purpose Voices stolen for new ones
 @sig (self) -> u64
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 119
+@source_line 120
 
 ---
 
@@ -1661,7 +1918,7 @@
 @purpose Requests dropped because every voice outranked them
 @sig (self) -> u64
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 124
+@source_line 125
 
 ---
 
@@ -1669,7 +1926,7 @@
 @purpose Stream samples that weren't ready in time
 @sig (self) -> u64
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -1677,7 +1934,7 @@
 @purpose Voices playing after the last render
 @sig (self) -> u32
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 134
+@source_line 135
 
 ---
 
@@ -1686,42 +1943,42 @@
 @sig (self, bus: BusIndex) -> f32
 @calls [BusIndex.get]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 139
+@source_line 140
 
 ---
 
 @fn MixerStats.add_steal
 @sig (self) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 145
+@source_line 146
 
 ---
 
 @fn MixerStats.add_drop
 @sig (self) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 149
+@source_line 150
 
 ---
 
 @fn MixerStats.add_underrun
 @sig (self) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 153
+@source_line 154
 
 ---
 
 @fn MixerStats.set_active
 @sig (self, n: u32) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 157
+@source_line 158
 
 ---
 
 @fn MixerStats.note_peak
 @sig (self, bus: usize, peak: f32) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -1732,9 +1989,11 @@
   | Stop(VoiceId)
   | Gains(VoiceId, [f32; 2])
   | Bus(bus: usize, gain: f32, mute: bool)
+  | Effect(bus: usize, slot: usize, unit: EffectUnit?) — Puts a new unit in (or empties) a slot; the old one is retired
+  | Tune(bus: usize, slot: usize, def: BusEffectDef) — Changes a slot's parameters (same kind) or bypass, keeping its state
   | StopAll
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 229
+@source_line 237
 
 ---
 
@@ -1742,8 +2001,9 @@
 @kind enum
 @variants
   | Voice(Voice)
+  | Effect(EffectUnit)
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 237
+@source_line 263
 
 ---
 
@@ -1759,12 +2019,13 @@
   bus_gain: [f32]
   bus_mute: [bool]
   bus_buf: [[f32]]
+  bus_fx: [[EffectUnit?]] — Each bus's effect slots, in chain order
   max_block: usize
   order: u64
-@methods fmt, new, render, apply_commands, with_voice, start, limit_group, render_block, retire, send_back
+@methods fmt, new, render, apply_commands, put_effect, with_voice, start, limit_group, render_block, retire, send_back_effect, send_back
 @implements [Debug]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 242
+@source_line 269
 
 ---
 
@@ -1773,16 +2034,16 @@
 @calls [BusGraph.names]
 @trait_impl Debug
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 256
+@source_line 285
 
 ---
 
 @fn Mixer.new
 @purpose A mixer and its handle
 @sig (config: MixerConfig) -> (Mixer, MixerHandle) ! AudioError
-@calls [MixerStats.new, BusGraph.len, db_to_gain, BusGraph.gain_db, BusGraph.muted]
+@calls [MixerStats.new, BusGraph.len, db_to_gain, BusGraph.gain_db, BusGraph.muted, initial_effects, BusGraph.effects]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 287
+@source_line 316
 
 ---
 
@@ -1791,22 +2052,31 @@
 @sig (mut self, out: [f32]) -> None
 @calls [Mixer.apply_commands, Mixer.render_block, MixerStats.set_active]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 329
+@source_line 361
 
 ---
 
 @fn Mixer.apply_commands
 @sig (mut self) -> None
-@calls [Mixer.start, Mixer.with_voice]
+@calls [Mixer.start, Mixer.with_voice, Mixer.put_effect]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 339
+@source_line 371
+
+---
+
+@fn Mixer.put_effect
+@purpose Swaps a slot's unit, retiring the old one (freed on the engine thread)
+@sig (mut self, bus: usize, slot: usize, unit: EffectUnit?) -> None
+@calls [Mixer.send_back_effect]
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 399
 
 ---
 
 @fn Mixer.with_voice
 @sig (mut self, id: VoiceId, f: fn(Voice) -> None) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 358
+@source_line 411
 
 ---
 
@@ -1815,7 +2085,7 @@
 @sig (mut self, voice: Voice) -> None
 @calls [Mixer.limit_group, MixerStats.add_steal, Mixer.retire, MixerStats.add_drop, Mixer.send_back]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 365
+@source_line 418
 
 ---
 
@@ -1824,7 +2094,7 @@
 @sig (mut self, group: u64, max: u16) -> None
 @calls [Voice.counts, Voice.stop]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 398
+@source_line 451
 
 ---
 
@@ -1832,7 +2102,7 @@
 @sig (mut self, out: [f32]) -> None
 @calls [Voice.mix, Mixer.retire, MixerStats.note_peak, two]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 424
+@source_line 477
 
 ---
 
@@ -1841,14 +2111,21 @@
 @sig (mut self, slot: usize) -> None
 @calls [Mixer.send_back]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 462
+@source_line 518
+
+---
+
+@fn Mixer.send_back_effect
+@sig (mut self, unit: EffectUnit) -> None
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 524
 
 ---
 
 @fn Mixer.send_back
 @sig (mut self, voice: Voice) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 468
+@source_line 533
 
 ---
 
@@ -1864,10 +2141,10 @@
   rate: NonZeroU32
   next: u64
   live: set[VoiceId]
-@methods fmt, play, stop, stop_all, set_gains, set_bus, pump_streams, collect, is_live, live, streams, push, stats, buses, rate
+@methods fmt, play, stop, stop_all, set_gains, set_bus, set_effect, tune_effect, check_slot, pump_streams, collect, is_live, live, streams, push, stats, buses, rate
 @implements [Debug]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 265
+@source_line 294
 
 ---
 
@@ -1875,7 +2152,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 277
+@source_line 306
 
 ---
 
@@ -1884,7 +2161,7 @@
 @sig (mut self, request: PlayRequest) -> VoiceId ! AudioError
 @calls [check_request, SoundData.frames, SoundData.rate, open, Voice.new, BusIndex.get, MixerHandle.push]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 481
+@source_line 546
 
 ---
 
@@ -1893,7 +2170,7 @@
 @sig (mut self, voice: VoiceId) -> None ! AudioError
 @calls [MixerHandle.push]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 537
+@source_line 602
 
 ---
 
@@ -1902,7 +2179,7 @@
 @sig (mut self) -> None ! AudioError
 @calls [MixerHandle.push]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 542
+@source_line 607
 
 ---
 
@@ -1911,7 +2188,7 @@
 @sig (mut self, voice: VoiceId, gains: [f32; 2]) -> None ! AudioError
 @calls [check_gains, MixerHandle.push]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 547
+@source_line 612
 
 ---
 
@@ -1920,7 +2197,33 @@
 @sig (mut self, bus: BusIndex, gain_db: f32, mute: bool) -> None ! AudioError
 @calls [BusIndex.get, BusGraph.len, MixerHandle.push, db_to_gain]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 553
+@source_line 618
+
+---
+
+@fn MixerHandle.set_effect
+@purpose Puts `def` in slot `slot` of `bus`'s effect chain, or empties it (`None`): a fresh unit with no state
+@sig (mut self, bus: BusIndex, slot: usize, def: BusEffectDef?) -> None ! AudioError
+@calls [MixerHandle.check_slot, EffectUnit.new, MixerHandle.push, BusIndex.get]
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 636
+
+---
+
+@fn MixerHandle.tune_effect
+@purpose Changes the parameters or bypass of the effect in slot `slot` of `bus`, keeping its state (ignored unless the slot...
+@sig (mut self, bus: BusIndex, slot: usize, def: BusEffectDef) -> None ! AudioError
+@calls [MixerHandle.check_slot, MixerHandle.push, BusIndex.get]
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 653
+
+---
+
+@fn MixerHandle.check_slot
+@sig (self, bus: BusIndex, slot: usize, def: BusEffectDef?) -> None ! AudioError
+@calls [BusIndex.get, BusGraph.len, concordia-script-protocol.BusEffect.check]
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 667
 
 ---
 
@@ -1929,7 +2232,7 @@
 @sig (mut self) -> [AudioError]
 @calls [StreamPump.pump]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 570
+@source_line 688
 
 ---
 
@@ -1937,7 +2240,7 @@
 @purpose Drops what the mixer has retired (here, on the engine thread)
 @sig (mut self) -> None
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 575
+@source_line 693
 
 ---
 
@@ -1945,7 +2248,7 @@
 @purpose Whether `voice` still plays (until the mixer retires it and `collect` sees it)
 @sig (self, voice: VoiceId) -> bool
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 582
+@source_line 702
 
 ---
 
@@ -1953,7 +2256,7 @@
 @purpose Every live voice, oldest first
 @sig (self) -> impl Iterator[Item=VoiceId]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 587
+@source_line 707
 
 ---
 
@@ -1962,14 +2265,14 @@
 @sig (self) -> usize
 @calls [StreamPump.len]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 592
+@source_line 712
 
 ---
 
 @fn MixerHandle.push
 @sig (mut self, command: Command) -> None ! AudioError
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 596
+@source_line 716
 
 ---
 
@@ -1977,7 +2280,7 @@
 @purpose The shared counters
 @sig (self) -> MixerStats
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 603
+@source_line 723
 
 ---
 
@@ -1985,7 +2288,7 @@
 @purpose The bus layout
 @sig (self) -> BusGraph
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 608
+@source_line 728
 
 ---
 
@@ -1993,7 +2296,7 @@
 @purpose Output frames per second
 @sig (self) -> NonZeroU32
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 613
+@source_line 733
 
 ---
 
@@ -2062,7 +2365,7 @@
 
 @fn AudioModule.start_play_in
 @sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
-@calls [concordia-api.Engine.registry_and_state_mut, concordia-reflect.TypeRegistry.get_by_name, AudioLibrary.load_all, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, AudioShared.lock, AudioCore.handle, AudioCore.start_play, concordia-api.ApiError.new, Collector.new]
+@calls [concordia-api.Engine.registry_and_state_mut, concordia-reflect.TypeRegistry.get_by_name, AudioLibrary.load_all, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, AudioShared.lock, AudioCore.handle, AudioCore.start_play, concordia-api.ApiError.new, add_playback, Collector.new]
 @trait_impl EngineModule
 @source_file crates/concordia-audio/src/module.rs
 @source_line 66
@@ -2073,7 +2376,7 @@
 @sig (self) -> [str]
 @trait_impl EngineModule
 @source_file crates/concordia-audio/src/module.rs
-@source_line 103
+@source_line 104
 
 ---
 
@@ -2082,7 +2385,7 @@
 @calls [concordia-api.Engine.world, geometry, AudioShared.lock]
 @trait_impl EngineModule
 @source_file crates/concordia-audio/src/module.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -2232,6 +2535,44 @@
 
 ---
 
+@type Inputs
+@kind struct
+@purpose What one entity's tick brings: its emitter, and the plays and stops delivered to it
+@fields
+  emitter: AudioEmitter?
+  plays: [PlayCue]
+  stops: [StopCue]
+@implements [Default]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 26
+
+---
+
+@type Shape
+@kind struct
+@purpose What a tracked sound is: its length in its own seconds, its pitch and whether it loops
+@fields
+  length: f64
+  pitch: f64
+  looping: bool
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 34
+
+---
+
+@type Step
+@kind struct
+@purpose One entity's playback this tick, and what it raises
+@fields
+  id: EntityId
+  playback: AudioPlayback
+  finished: AssetRef?
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 41
+
+---
+
 @type Channels
 @kind enum
 @purpose Mono or stereo (more is an import error)
@@ -2351,7 +2692,7 @@
   gain: f32 — Linear import gain
   loop_start: u64 — Where a loop restarts, in frames
   loop_end: u64? — Where a loop wraps (exclusive), in frames; none is the end
-@methods from, memory
+@methods from, frames_and_rate, memory
 @implements [Debug, Clone, From[Sound]]
 @source_file crates/concordia-audio/src/sound.rs
 @source_line 118
@@ -2367,11 +2708,20 @@
 
 ---
 
+@fn LoadedSound.frames_and_rate
+@purpose Its length in frames and its rate (M21 21.38): decoded sounds count their frames; a stream reads its rate from the...
+@sig (self) -> (u64, u32)?
+@calls [SoundData.frames, SoundData.rate, OggStream.open, OggStream.rate, last_granule]
+@source_file crates/concordia-audio/src/sound.rs
+@source_line 156
+
+---
+
 @fn LoadedSound.memory
 @purpose Decoded samples at unit gain with no loop points
 @sig (data: SoundData) -> LoadedSound
 @source_file crates/concordia-audio/src/sound.rs
-@source_line 154
+@source_line 167
 
 ---
 
@@ -2671,7 +3021,7 @@
   fn open(self, buses: BusGraph, voices: NonZeroUsize) -> OpenDevice ! AudioError
 @implementors [CpalDevice]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -2679,14 +3029,22 @@
 @purpose Opens the device and starts a mixer on it; it plays until the guard is dropped
 @sig (self, buses: BusGraph, voices: NonZeroUsize) -> OpenDevice ! AudioError
 @source_file crates/concordia-audio/src/core.rs
-@source_line 33
+@source_line 34
 
 ---
 
 @fn check_gain
 @sig (def: BusDef) -> None ! AudioError
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 195
+@source_line 211
+
+---
+
+@fn check_effects
+@sig (def: BusDef) -> None ! AudioError
+@calls [concordia-script-protocol.BusEffect.check]
+@source_file crates/concordia-audio/src/bus.rs
+@source_line 222
 
 ---
 
@@ -2695,7 +3053,7 @@
 @sig (text: str) -> BusLayout ! AudioError
 @calls [concordia-scene.read_document, BusGraph.new]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 207
+@source_line 242
 
 ---
 
@@ -2704,7 +3062,7 @@
 @sig (layout: BusLayout) -> str ! AudioError
 @calls [BusGraph.new, concordia-scene.write_document]
 @source_file crates/concordia-audio/src/bus.rs
-@source_line 215
+@source_line 250
 
 ---
 
@@ -2713,21 +3071,15 @@
 @sig (id: EntityId, tick: u64, n: dict[EntityId, u32]) -> DrawKey
 @calls [fold]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 318
+@source_line 358
 
 ---
 
 @fn fold
+@purpose An entity's id folded to 64 bits (the draw key's entity)
 @sig (id: EntityId) -> u64
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 329
-
----
-
-@fn yes
-@sig () -> bool
-@source_file crates/concordia-audio/src/components.rs
-@source_line 28
+@source_line 370
 
 ---
 
@@ -2736,7 +3088,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-audio/src/components.rs
-@source_line 83
+@source_line 14
 
 ---
 
@@ -2744,7 +3096,16 @@
 @purpose A cue's instance-limit group: the first 8 bytes of BLAKE3 of its reference
 @sig (cue: AssetRef) -> u64
 @source_file crates/concordia-audio/src/core.rs
-@source_line 131
+@source_line 134
+
+---
+
+@fn layout_slots
+@purpose A bus's layout chain as its slots
+@sig (buses: BusGraph, bus: BusIndex) -> [BusEffectDef?]
+@calls [BusGraph.effects]
+@source_file crates/concordia-audio/src/core.rs
+@source_line 506
 
 ---
 
@@ -2752,7 +3113,7 @@
 @sig (buses: BusGraph, voices: NonZeroUsize) -> OfflineBackend ! AudioError
 @calls [MixerConfig.new, OfflineBackend.new, OfflineBackend.keep_last]
 @source_file crates/concordia-audio/src/core.rs
-@source_line 446
+@source_line 513
 
 ---
 
@@ -2828,12 +3189,21 @@
 
 ---
 
-@fn decode_wav
-@purpose Decodes a whole WAV file (8/16/24/32-bit integer or 32-bit float; mono or stereo)
-@sig (bytes: bytes) -> SoundData ! AudioError
-@calls [Channels.from_count, int_scale, SoundData.new]
+@fn source_downmix
+@purpose How a source file's channels play: its count and the fold to the engine's channels
+@sig (bytes: bytes, is_ogg: bool) -> Downmix ! AudioError
+@calls [OggStream.open, Downmix.new]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 11
+@source_line 13
+
+---
+
+@fn decode_wav
+@purpose Decodes a whole WAV file (8/16/24/32-bit integer or 32-bit float; mono, stereo, or 3 to 8 channels folded to stereo)
+@sig (bytes: bytes) -> SoundData ! AudioError
+@calls [Downmix.new, int_scale, Downmix.apply, SoundData.new, Downmix.channels]
+@source_file crates/concordia-audio/src/decode.rs
+@source_line 25
 
 ---
 
@@ -2841,30 +3211,30 @@
 @purpose 1 / 2^(bits−1) for 8–32-bit integers
 @sig (bits: u16) -> f64 ! AudioError
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 37
+@source_line 54
 
 ---
 
 @fn wav
 @sig (e: hound.Error) -> AudioError
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 47
+@source_line 64
 
 ---
 
 @fn decode_ogg
 @purpose Decodes a whole Ogg Vorbis file
 @sig (bytes: bytes) -> SoundData ! AudioError
-@calls [OggStream.open, OggStream.read_packet, OggStream.rate, SoundData.new]
+@calls [OggStream.open, OggStream.read_packet, OggStream.rate, SoundData.new, OggStream.channels]
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 55
+@source_line 72
 
 ---
 
 @fn ogg
 @sig (e: VorbisError) -> AudioError
 @source_file crates/concordia-audio/src/decode.rs
-@source_line 125
+@source_line 163
 
 ---
 
@@ -2875,7 +3245,7 @@
 
 ---
 
-@fn start
+@fn device::start
 @purpose Opens the default device and starts its stream
 @sig (buses: BusGraph, voices: NonZeroUsize) -> (Stream, MixerHandle) ! AudioError
 @calls [device_error, MixerConfig.new, Mixer.new, build]
@@ -2910,6 +3280,14 @@
 
 ---
 
+@fn weight
+@purpose A speaker's (left, right) weight before normalising
+@sig (s: Speaker) -> (f32, f32)
+@source_file crates/concordia-audio/src/downmix.rs
+@source_line 180
+
+---
+
 @fn db_to_gain
 @purpose An amplitude gain from decibels (10^(dB/20)); `SILENCE_DB` and below (or NaN) is 0
 @sig (db: f32) -> f32
@@ -2938,7 +3316,7 @@
 @purpose The importers every project registers for audio (`sound`: wav, ogg; `cue`: .cue.ron).
 @sig () -> [Arc[dyn Importer]]
 @source_file crates/concordia-audio/src/lib.rs
-@source_line 64
+@source_line 73
 
 ---
 
@@ -2988,7 +3366,7 @@
 @fn check_gains
 @sig (gains: [f32; 2]) -> None ! AudioError
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 169
+@source_line 170
 
 ---
 
@@ -2996,7 +3374,16 @@
 @sig (r: PlayRequest, buses: BusGraph) -> None ! AudioError
 @calls [BusIndex.get, BusGraph.len, check_gains, SoundData.frames]
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 179
+@source_line 180
+
+---
+
+@fn initial_effects
+@purpose A bus's slots, filled from its layout chain (engine thread, at construction)
+@sig (chain: [BusEffectDef], rate: u32) -> [EffectUnit?]
+@calls [EffectUnit.new]
+@source_file crates/concordia-audio/src/mixer.rs
+@source_line 219
 
 ---
 
@@ -3004,7 +3391,7 @@
 @purpose Two distinct buffers, the first read and the second written
 @sig (bufs: [[f32]], a: usize, b: usize) -> ([f32], [f32])
 @source_file crates/concordia-audio/src/mixer.rs
-@source_line 218
+@source_line 226
 
 ---
 
@@ -3020,6 +3407,85 @@
 @sig (block: [f32]) -> bytes
 @source_file crates/concordia-audio/src/offline.rs
 @source_line 166
+
+---
+
+@fn add_playback
+@purpose Adds `audio.playback` to `FrameEnd` (every play session, whatever the output)
+@sig (schedule: Schedule, shared: AudioShared, rate: NonZeroU32) -> None
+@calls [concordia-terra.Schedule.add_processor, run]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 48
+
+---
+
+@fn run
+@purpose Updates every `AudioPlayback`, then raises `AudioFinished` and despawns auto-destroyed ones
+@sig (view: View, shared: AudioShared, tick: u64, step: f64) -> None
+@calls [gather, AudioShared.lock, advance, AudioCore.library, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, concordia-terra.View.commands, concordia-terra.CommandBuffer.signal, concordia-terra.CommandBuffer.despawn]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 63
+
+---
+
+@fn gather
+@purpose Every `AudioPlayback` with its emitter and delivered signals, by entity
+@sig (view: View) -> dict[EntityId, (AudioPlayback, Inputs)]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.signals]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 97
+
+---
+
+@fn advance
+@purpose One entity's tick, in `audio.collect`'s order: the emitter (stop or start), stops, then plays; then the position,...
+@sig (id: EntityId, playback: AudioPlayback, inputs: Inputs, library: AudioLibrary, tick: u64, step: f64) -> Step
+@calls [clear, playback::start, position]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 129
+
+---
+
+@fn playback::start
+@purpose Starts tracking `cue`, drawn as the `n`-th play of `tick` on `id`
+@sig (playback: AudioPlayback, id: EntityId, cue: AssetRef, library: AudioLibrary, (tick,n): (u64, u32)) -> None
+@calls [shape]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 167
+
+---
+
+@fn clear
+@purpose Stops tracking
+@sig (playback: AudioPlayback) -> None
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 185
+
+---
+
+@fn position
+@purpose Moves the position to `tick`; returns the cue when a one-shot just ended
+@sig (playback: AudioPlayback, tick: u64, step: f64) -> AssetRef?
+@calls [concordia-script-protocol.AudioPlayback.is_playing]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 192
+
+---
+
+@fn shape
+@purpose The drawn sound's length and the drawn pitch (none if the cue or its sound isn't loaded)
+@sig (library: AudioLibrary, cue: AssetRef, id: EntityId, tick: u64, n: u32) -> Shape?
+@calls [AudioLibrary.cue, Cue.draw, fold, AudioLibrary.sound, LoadedSound.frames_and_rate]
+@source_file crates/concordia-audio/src/playback.rs
+@source_line 213
+
+---
+
+@fn last_granule
+@purpose The granule position of the last Ogg page in `bytes` (a Vorbis stream's frame count)
+@sig (bytes: bytes) -> u64?
+@source_file crates/concordia-audio/src/sound.rs
+@source_line 178
 
 ---
 

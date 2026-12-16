@@ -14,8 +14,10 @@ conformance = []
 
 [dependencies]
 blake3.workspace = true
+concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-reflect.workspace = true
+concordia-scene.workspace = true
 concordia-script-guest.workspace = true
 concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
@@ -23,10 +25,13 @@ concordia-terra-sim.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 concordia-script = { path = ".", features = ["conformance"] }
 conformance-guest = { path = "../../tests/fixtures/script/conformance-guest" }
+concordia-assets.workspace = true
+concordia-render-types.workspace = true
 concordia-script-guest.workspace = true
 concordia-reflect.workspace = true
 serde.workspace = true

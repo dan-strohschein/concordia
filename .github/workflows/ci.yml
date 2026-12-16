@@ -32,7 +32,7 @@ jobs:
         with:
           tool: just,wasm-tools
       - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
       - name: Lint (rustfmt, clippy)
         run: just lint
       - name: Build WASM fixtures

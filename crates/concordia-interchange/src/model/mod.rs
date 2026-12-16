@@ -2,13 +2,17 @@
 
 pub mod anim;
 pub mod audio;
+pub mod billboard;
 pub mod coords;
 pub mod data;
+pub mod decal;
 pub mod document;
 pub mod effects;
 pub mod environment;
+pub mod fog_volume;
 pub mod light;
 pub mod material;
+pub mod mesh;
 pub mod nav;
 pub mod physics;
 pub mod post;
@@ -17,28 +21,40 @@ pub mod scene;
 pub mod script;
 pub mod terrain;
 pub mod ui;
+pub mod wiring;
 
 pub use anim::{
     ANIMATION_REF_KIND, IxAnimCondition, IxAnimController, IxAnimGraph, IxAnimLayer,
-    IxAnimParameter, IxAnimParameterKind, IxAnimState, IxAnimTransition, IxAnimation,
-    IxAnimatorRef, IxBlendChild, IxBoneSamples, IxCompare, IxMotion, IxRig, IxSampledClip,
-    IxSkeleton,
+    IxAnimParameter, IxAnimParameterKind, IxAnimProperty, IxAnimState, IxAnimTransition,
+    IxAnimation, IxAnimatorRef, IxBlendChild, IxBoneRest, IxBoneSamples, IxCompare, IxLightType,
+    IxMotion, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig, IxSampledClip, IxSkeleton,
+    IxSkinBind, IxTrackInterpolation,
 };
-pub use audio::IxAudioBus;
+pub use audio::{IxAudioBus, IxAudioBusEffect, IxBusEffect};
+pub use billboard::{IxBillboard, IxFacing, IxSpriteDraw, IxText3d, IxTextAlign};
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
+pub use decal::IxDecal;
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
-pub use effects::{IxEmission, IxGradientStop, IxParticles};
-pub use environment::{IxEnvironment, IxFog, IxSky};
-pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
-pub use material::{
-    IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxTriplanar,
-    IxUvTransform,
+pub use effects::{
+    IxEffect, IxEmission, IxFlipbook, IxFollow, IxFrames, IxGradientStop, IxMaterialParams,
+    IxMeshPose, IxOrbit, IxParticleForce, IxParticleSystem, IxParticles, IxPointVelocity, IxSpawn,
+    IxSpawnEvent, IxTrail, IxTurbulence, IxVelocityScale,
 };
+pub use environment::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
+pub use fog_volume::{IxFogShape, IxFogVolume};
+pub use light::{
+    IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection, IxSunShadow,
+};
+pub use material::{
+    IxAlphaMode, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial, IxParamTexture, IxPbr,
+    IxPbrInput, IxSlang, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
+};
+pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
-    IxShapeAxis,
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents, IxPhysicsMaterial,
+    IxPhysicsSettings, IxShape, IxShapeAxis,
 };
 pub use post::{
     IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,
@@ -49,13 +65,18 @@ pub use project::{
     IxModifier, IxMouseButton, IxStretch, IxUiScaling,
 };
 pub use scene::{
-    IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
+    IxBoneAttachment, IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab,
+    IxPrefabInstance, IxScene,
 };
 pub use script::{
-    IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,
+    ASSET_PATH, ASSET_REF, IxAssetValue, IxBehaviorTrace, IxScriptLanguage, IxScriptRef,
+    IxTraceFrame, IxTraceSample, NODE_REF,
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
-    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer, IxUiStyle,
-    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxTextOutline, IxTextShadow, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode,
+    IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle,
+    IxUiText, IxUiTextAlign, IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress,
+    IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
+pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

@@ -48,6 +48,7 @@ fn ramp(name: &str, duration: f32, offset: f32) -> ClipData {
             times: vec![0.0, duration],
             values: vec![offset, 0.0, 0.0, offset + duration, 0.0, 0.0],
         }],
+        properties: Vec::new(),
     }
 }
 
@@ -128,6 +129,7 @@ fn transition_graph(inputs: &[In], node: Node) -> AnimGraph {
             let clip = AnimNode::Clip {
                 clip: clip_ref(i.clip),
                 looping: i.looping,
+                start_position: 0.0,
             };
             (name.to_owned(), clip)
         })
@@ -161,6 +163,7 @@ fn transition_graph(inputs: &[In], node: Node) -> AnimGraph {
         parameters,
         nodes,
         root: "root".to_owned(),
+        layout: Default::default(),
     }
 }
 

@@ -204,6 +204,42 @@ fn interface_kernels_snapshot() {
     }
 }
 
+/// M21 21.22: `limit_speed` and `radial_velocity` in an Update kernel, with `Random` and `Curve`
+/// arguments and the `transform` interface the followed pivot reads; compiled for both targets.
+#[test]
+fn speed_shaping_kernel_snapshot() {
+    let effect =
+        read_effect(include_str!("fixtures/codegen/burst.vfx.ron")).expect("a valid fixture");
+    let inputs = KernelInputs::builtins();
+    let kernels = generate(&effect, "assets/vfx/burst.vfx.ron", "burst", &inputs);
+    assert_eq!(kernels.update.interfaces, ["curve", "transform"]);
+    insta::assert_snapshot!("kernel_burst_update", kernels.update.source);
+    let (compiler, store) = shared();
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+            panic!("{target:?}: {e:#?}");
+        }
+    }
+}
+
+/// M21 21.22: the base-attribute modules (drawn colour and size scaled over life, added
+/// velocities, a random cell) in Spawn and Update kernels; compiled for both targets.
+#[test]
+fn base_attribute_kernel_snapshot() {
+    let effect =
+        read_effect(include_str!("fixtures/codegen/based.vfx.ron")).expect("a valid fixture");
+    let inputs = KernelInputs::builtins();
+    let kernels = generate(&effect, "assets/vfx/based.vfx.ron", "based", &inputs);
+    insta::assert_snapshot!("kernel_based_spawn", kernels.spawn.source);
+    insta::assert_snapshot!("kernel_based_update", kernels.update.source);
+    let (compiler, store) = shared();
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+            panic!("{target:?}: {e:#?}");
+        }
+    }
+}
+
 #[test]
 fn module_order_is_preserved_in_the_kernel() {
     let inputs = KernelInputs::builtins();
@@ -372,7 +408,13 @@ fn every_builtin_module_compiles_in_a_generated_kernel() {
         "everything",
         in_stage(Stage::Spawn),
         in_stage(Stage::Update),
-        &[("frame", AttrType::U32)],
+        &[
+            ("frame", AttrType::U32),
+            ("base_color", AttrType::Float4),
+            ("base_size", AttrType::Float2),
+            ("base_velocity", AttrType::Float3),
+            ("dynamic_param", AttrType::Float4),
+        ],
     );
     let inputs = KernelInputs::builtins();
     let kernels = generate(
@@ -804,6 +846,7 @@ fn probe_module(name: &str, writes: &[&str], body: &str) -> ModuleCode {
                 .iter()
                 .map(|w| ((*w).to_owned(), AttrType::F32))
                 .collect(),
+            zeroed: Vec::new(),
             params: BTreeMap::from([("a".to_owned(), param("A.")), ("b".to_owned(), param("B."))]),
             interfaces: Vec::new(),
             doc: "A probe.".to_owned(),
@@ -1002,4 +1045,43 @@ fn random_arguments_are_fixed_for_a_particles_life() {
         capacity as usize,
         "every particle draws its own value"
     );
+}
+
+#[test]
+fn emitters_spawning_at_another_emitters_particles_compile_in_both_spaces() {
+    // M21 21.51: a sourced emitter's Spawn kernel reads the source pool through its record and
+    // starts each ribbon at the source particle's Id.
+    let (compiler, store) = shared();
+    for space in ["World", "Local"] {
+        let text = format!(
+            r#"Effect(version: 1, emitters: {{
+            "src": (capacity: 8, sim_space: {space}, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                spawn: [Burst(at: 0.0, count: 3)]),
+            "trail": (capacity: 64, sim_space: {space}, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                spawn: [FromParticles(emitter: "src", count: 2)],
+                renderers: [Ribbon(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                    blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera,
+                    max_segments: 64, max_gap: 10.0)]),
+        }})"#
+        );
+        let effect = read_effect(&text).expect("a valid effect");
+        let inputs = KernelInputs::builtins();
+        let kernels = generate(&effect, "assets/vfx/trail.vfx.ron", "trail", &inputs);
+        let spawn = &kernels.spawn.source;
+        assert!(spawn.contains("SPARX_RECORD_SOURCE_EACH"), "{spawn}");
+        assert!(
+            spawn.contains("uint a_ribbon_id = sparx_sourced != 0u ? sparx_source_id : 0u;"),
+            "{spawn}"
+        );
+        let own = generate(&effect, "assets/vfx/trail.vfx.ron", "src", &inputs);
+        assert!(
+            !own.spawn.source.contains("SPARX_RECORD_SOURCE_EACH"),
+            "an emitter with no source keeps the plain entry"
+        );
+        for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+            if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+                panic!("{space} {target:?}: {e:#?}");
+            }
+        }
+    }
 }

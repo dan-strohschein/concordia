@@ -38,10 +38,10 @@ pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
 pub use methods::{
     BakeTo, ControlSummary, PoseClipTarget, RigApply, RigApplyParams, RigApplyResult, RigBake,
-    RigBakeParams, RigBakeResult, RigEvaluate, RigEvaluateParams, RigEvaluateResult, RigPoseApply,
-    RigPoseApplyParams, RigPoseApplyResult, RigPoseSave, RigPoseSaveParams, RigPoseSaveResult,
-    RigRead, RigReadParams, RigReadResult, RigState, RigValidate, RigValidateParams,
-    RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
+    RigBakeParams, RigBakeResult, RigChannel, RigEvaluate, RigEvaluateParams, RigEvaluateResult,
+    RigPoseApply, RigPoseApplyParams, RigPoseApplyResult, RigPoseSave, RigPoseSaveParams,
+    RigPoseSaveResult, RigRead, RigReadParams, RigReadResult, RigState, RigValidate,
+    RigValidateParams, RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
 };
 pub use play::PlayRigs;
 pub use preview::RigClipRig;

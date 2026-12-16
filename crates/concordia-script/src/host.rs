@@ -4,11 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 use concordia_reflect::{TypeInfo, TypeRegistry};
+use concordia_script_protocol::{Access, LogLevel};
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
 
-use crate::processor::{ScriptProcessor, Types};
+use crate::processor::{SaveAccess, ScriptProcessor, Side, Types};
 use crate::protocol::Phase as WirePhase;
+use crate::saves::PlaySaveCache;
 use crate::{ModuleDesc, ModuleStats, ProcessorDesc, ScriptError, ScriptFault, ScriptModule};
 
 /// Compiled templates by name, for `spawn-template` commands.
@@ -43,6 +45,8 @@ pub struct LogLine {
     pub processor: String,
     /// The tick.
     pub tick: u64,
+    /// Its severity (M21 21.33).
+    pub level: LogLevel,
     /// The text.
     pub message: String,
 }
@@ -117,14 +121,33 @@ impl Shared {
             return;
         }
         let mut logs = lock(&self.logs);
-        for message in lines {
+        for line in lines {
+            let (level, message) = concordia_script_protocol::log::decode(&line);
             logs.push(LogLine {
                 actor: self.actor.clone(),
                 processor: processor.to_owned(),
                 tick,
-                message,
+                level,
+                message: message.to_owned(),
             });
         }
+    }
+}
+
+/// Sends a script log line to `tracing` at its level (errors at ERROR, so the oracle harness
+/// and `log.tail` see them as errors).
+fn emit_line(l: &LogLine) {
+    macro_rules! emit {
+        ($macro:ident) => {
+            tracing::$macro!(target: "concordia::script", actor = %l.actor, processor = %l.processor, tick = l.tick, "{}", l.message)
+        };
+    }
+    match l.level {
+        LogLevel::Error => emit!(error),
+        LogLevel::Warning => emit!(warn),
+        LogLevel::Info => emit!(info),
+        LogLevel::Verbose => emit!(debug),
+        LogLevel::VeryVerbose => emit!(trace),
     }
 }
 
@@ -169,6 +192,59 @@ fn resolve(
                 })
         })
         .collect()
+}
+
+/// One access list (`reads` or `writes`) split by kind.
+#[derive(Default)]
+struct Declared {
+    components: Vec<String>,
+    saves: bool,
+    subsystems: Vec<String>,
+    lookups: Vec<String>,
+}
+
+impl Declared {
+    fn of(list: &[String]) -> Self {
+        let mut d = Self::default();
+        for name in list {
+            match Access::parse(name) {
+                Access::Component(c) => d.components.push(c.to_owned()),
+                Access::SaveCache => d.saves = true,
+                Access::Subsystem(c) => d.subsystems.push(c.to_owned()),
+                Access::Lookup(c) => d.lookups.push(c.to_owned()),
+            }
+        }
+        d
+    }
+}
+
+/// `p`'s side columns: subsystem reads and writes (each a registered subsystem), then lookups.
+fn side_columns(
+    registry: &TypeRegistry,
+    types: &Types,
+    p: &ProcessorDesc,
+    reads: &Declared,
+    writes: &Declared,
+) -> Result<Vec<Side>, ScriptError> {
+    let mut sides = Vec::new();
+    for (names, write) in [(&reads.subsystems, false), (&writes.subsystems, true)] {
+        for info in resolve(types, p, names)? {
+            if crate::subsystem_scope(registry, info.name).is_none() {
+                return Err(ScriptError::Subsystem {
+                    name: info.name.to_owned(),
+                    reason: format!(
+                        "processor {} reaches it as a subsystem, but no module declares it as one",
+                        p.name
+                    ),
+                });
+            }
+            sides.push(Side::subsystem(info, write));
+        }
+    }
+    for info in resolve(types, p, &reads.lookups)? {
+        sides.push(Side::lookup(info));
+    }
+    Ok(sides)
 }
 
 fn names(infos: &[&'static TypeInfo]) -> Vec<&'static str> {
@@ -262,7 +338,7 @@ impl ScriptHost {
         self.desc()
             .processors
             .iter()
-            .map(|p| self.processor(p, &types, &templates))
+            .map(|p| self.processor(registry, p, &types, &templates))
             .collect()
     }
 
@@ -274,25 +350,60 @@ impl ScriptHost {
 
     fn processor(
         &self,
+        registry: &TypeRegistry,
         p: &ProcessorDesc,
         types: &Arc<Types>,
         templates: &Arc<Templates>,
     ) -> Result<ScriptProcessor, ScriptError> {
-        let reads = names(&resolve(types, p, &p.reads)?);
-        let writes = names(&resolve(types, p, &p.writes)?);
+        let read_access = Declared::of(&p.reads);
+        let write_access = Declared::of(&p.writes);
+        let sides = side_columns(registry, types, p, &read_access, &write_access)?;
+        let (reads_saves, writes_saves) = (read_access.saves, write_access.saves);
+        let reads = names(&resolve(types, p, &read_access.components)?);
+        let writes = names(&resolve(types, p, &write_access.components)?);
         let with = names(&resolve(types, p, &p.with)?);
         let without = names(&resolve(types, p, &p.without)?);
         let receives = resolve(types, p, &p.receives)?;
-        let mut decl = processor(&p.name, phase(p.phase)).reads_resource::<SimClock>();
-        for &name in reads.iter().chain(&with).chain(&without) {
+        let mut decl = processor(&p.name, phase(p.phase))
+            .reads_resource::<SimClock>()
+            .reads_resource::<concordia_script_protocol::QueryServices>()
+            .reads_resource::<concordia_scene::PrefabLibrary>()
+            .reads_resource::<concordia_terra::GamePause>()
+            .reads_resource::<concordia_terra::Level>()
+            .reads_resource::<concordia_script_protocol::WallClock>();
+        let written: BTreeSet<&'static str> = writes
+            .iter()
+            .copied()
+            .chain(sides.iter().filter(|s| s.write).map(|s| s.info.name))
+            .collect();
+        let read: BTreeSet<&'static str> = reads
+            .iter()
+            .chain(&with)
+            .chain(&without)
+            .copied()
+            .chain(sides.iter().map(|s| s.info.name))
+            .filter(|n| !written.contains(n))
+            .collect();
+        for &name in &read {
             decl = decl.reads_named(name);
         }
-        for &name in &writes {
+        for &name in &written {
             decl = decl.writes_named(name);
         }
         for info in &receives {
             decl = decl.receives_named(info.name);
         }
+        let saves = match (reads_saves, writes_saves) {
+            (_, true) => {
+                decl = decl.writes_resource::<PlaySaveCache>();
+                SaveAccess::Write
+            }
+            (true, false) => {
+                decl = decl.reads_resource::<PlaySaveCache>();
+                SaveAccess::Read
+            }
+            (false, false) => SaveAccess::None,
+        };
         for name in &p.after {
             decl = decl.after(name);
         }
@@ -307,6 +418,8 @@ impl ScriptHost {
             shared: Arc::clone(&self.shared),
             query,
             writes,
+            saves,
+            sides,
             receive_names: names(&receives),
             receives,
             types: Arc::clone(types),
@@ -349,10 +462,7 @@ impl ScriptHost {
         events.sort_unstable();
         for (_, _, kind, i) in events {
             match kind {
-                0 => {
-                    let l = &logs[i];
-                    tracing::info!(target: "concordia::script", actor = %l.actor, processor = %l.processor, tick = l.tick, "{}", l.message);
-                }
+                0 => emit_line(&logs[i]),
                 _ => {
                     let f = &faults[i];
                     tracing::warn!(target: "concordia::script", actor = %f.actor, processor = %f.processor, tick = f.tick, fault = %f.fault, "script processor faulted and was disabled");
@@ -414,6 +524,9 @@ fn check_reload(old: &ModuleDesc, new: &ModuleDesc) -> Result<(), ScriptError> {
     }
     if old.processors != new.processors {
         return Err(refuse("its processors or their access changed".into()));
+    }
+    if old.subsystems != new.subsystems {
+        return Err(refuse("its subsystems changed".into()));
     }
     let kept: Vec<&str> = crate::register::declared_types(new)
         .map(|t| t.name.as_str())

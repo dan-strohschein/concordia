@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A key's value.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "One or more numbers (a scalar is one).",
+      "properties": {
+        "Numbers": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "Numbers"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A bool; on a whole component (`field` empty), whether the entity has it.",
+      "properties": {
+        "Bool": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "Bool"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Text, or an enum variant's name.",
+      "properties": {
+        "Text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Text"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "TrackValue",
+  "x-concordia-type": "TrackValue"
+}

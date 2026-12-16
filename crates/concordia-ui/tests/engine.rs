@@ -289,3 +289,69 @@ fn ui_never_changes_the_world_hash_at_1_and_8_threads() {
     assert_eq!(run(1, true), plain);
     assert_eq!(run(8, true), plain);
 }
+
+/// Custom painting (M21 21.31) is an ordinary component edit: setting a `UiCanvas` is a
+/// journaled commit by the actor, undo restores the old list, the draw hook paints its
+/// triangles, and in play a repaint is world state (hashed) that steps the same at 1 and 8
+/// threads.
+#[test]
+fn ui_canvas_edits_are_commands_undone_drawn_and_hashed() {
+    let canvas = |y: f32| {
+        json!({"elements": [
+            {"Line": {"from": [0.0, y], "to": [100.0, y], "color": [1.0, 0.0, 0.0, 1.0], "width": 2.0, "antialiased": true}},
+            {"Circle": {"center": [20.0, 20.0], "radius": 8.0, "color": [0.0, 1.0, 0.0, 1.0], "filled": true, "width": -1.0, "antialiased": false}},
+        ]})
+    };
+    let mut rig = Rig::new(1);
+    let (_, label, _) = rig.hud();
+    rig.ok(
+        "component.set",
+        json!({"entity": label, "component": "UiCanvas", "value": canvas(10.0)}),
+    );
+    rig.ok(
+        "component.set",
+        json!({"entity": label, "component": "UiCanvas", "value": canvas(20.0)}),
+    );
+    let history = rig.ok("txn.history", json!({}));
+    let last = history["entries"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(last["actor"], ACTOR, "{history}");
+    rig.ok("txn.undo", json!({"actor": ACTOR}));
+    let got = rig.ok(
+        "component.get",
+        json!({"entity": label, "component": "UiCanvas"}),
+    )["value"]
+        .clone();
+    assert_eq!(got["elements"][0]["Line"]["from"][1], 10.0, "{got}");
+    let list = rig.engine.ui_draw(WorldSel::edit, &UiFrame::new(400, 300));
+    let triangles = list
+        .quads
+        .iter()
+        .filter(|q| matches!(q.paint, concordia_api::UiPaint::Triangle { .. }))
+        .count();
+    assert!(triangles > 6, "{triangles}");
+
+    let run = |threads: usize, repaint: bool| -> Vec<Value> {
+        let mut rig = Rig::new(threads);
+        let (_, label, _) = rig.hud();
+        rig.ok("sim.step", json!({"ticks": 1}));
+        (0..6)
+            .map(|i| {
+                if repaint && i == 2 {
+                    rig.ok(
+                        "component.set",
+                        json!({"entity": label, "component": "UiCanvas", "value": canvas(30.0), "world": "play"}),
+                    );
+                }
+                rig.ok("sim.step", json!({"ticks": 2}))["world_hash"].clone()
+            })
+            .collect()
+    };
+    let painted = run(1, true);
+    assert_eq!(run(8, true), painted);
+    assert_ne!(run(1, false), painted, "the canvas is hashed world state");
+}

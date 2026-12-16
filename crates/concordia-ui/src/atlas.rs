@@ -8,6 +8,8 @@ use swash::FontRef;
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Format, Vector};
 
+use crate::outline::{MAX_OUTLINE, dilate};
+
 /// The default page side.
 pub const PAGE_SIZE: u32 = 1024;
 /// Empty pixels around each glyph.
@@ -60,6 +62,8 @@ struct Key {
     glyph: u32,
     quarter_px: u32,
     sub: u8,
+    /// The outline radius in quarter pixels (0: the glyph itself; M21 21.40).
+    outline: u32,
 }
 
 /// Rasterized glyphs, packed.
@@ -120,7 +124,21 @@ impl GlyphAtlas {
         size: f32,
         subpixel: f32,
     ) -> Option<GlyphSlot> {
-        if !(size.is_finite() && size > 0.0) {
+        self.outlined_glyph(font, id, size, subpixel, 0.0)
+    }
+
+    /// [`GlyphAtlas::glyph`] dilated by `outline` pixels (quantized to quarters, at most
+    /// [`MAX_OUTLINE`]): the mask an outlined glyph draws beneath its fill (M21 21.40). An
+    /// outline of zero is the glyph itself.
+    pub fn outlined_glyph(
+        &mut self,
+        font: &FontData,
+        id: u32,
+        size: f32,
+        subpixel: f32,
+        outline: f32,
+    ) -> Option<GlyphSlot> {
+        if !(size.is_finite() && size > 0.0 && outline.is_finite()) {
             return None;
         }
         let sub = (subpixel.clamp(0.0, 0.999) * 4.0).floor() as u8;
@@ -130,16 +148,73 @@ impl GlyphAtlas {
             glyph: id,
             quarter_px: (size * 4.0).round() as u32,
             sub,
+            outline: (outline.clamp(0.0, MAX_OUTLINE) * 4.0).round() as u32,
         };
         if let Some(hit) = self.slots.get(&key) {
             return *hit;
         }
-        let slot = self.rasterize(font, id, key.quarter_px as f32 / 4.0, f32::from(sub) / 4.0);
+        let slot = self.rasterize(
+            font,
+            id,
+            key.quarter_px as f32 / 4.0,
+            f32::from(sub) / 4.0,
+            key.outline as f32 / 4.0,
+        );
         self.slots.insert(key, slot);
         slot
     }
 
-    fn rasterize(&mut self, font: &FontData, id: u32, size: f32, offset: f32) -> Option<GlyphSlot> {
+    /// Glyph `id` of `font` at `size` pixels with its pen at `pen` (pixels, y down): its slot, its
+    /// rectangle snapped to the pixel grid (left, top, width, height) and its page UVs (u0, v0,
+    /// u1, v1); `None` without a mask. The UI and 3D text (M21 21.19) place glyphs with it.
+    pub fn quad(
+        &mut self,
+        font: &FontData,
+        id: u32,
+        size: f32,
+        pen: [f32; 2],
+    ) -> Option<(GlyphSlot, [f32; 4], [f32; 4])> {
+        self.outlined_quad(font, id, size, pen, 0.0)
+    }
+
+    /// [`GlyphAtlas::quad`] of the glyph's outline mask, dilated by `outline` pixels: it covers
+    /// the fill's rectangle grown by the outline on every side (M21 21.40).
+    pub fn outlined_quad(
+        &mut self,
+        font: &FontData,
+        id: u32,
+        size: f32,
+        [x, y]: [f32; 2],
+        outline: f32,
+    ) -> Option<(GlyphSlot, [f32; 4], [f32; 4])> {
+        let slot = self.outlined_glyph(font, id, size, x - x.floor(), outline)?;
+        let (pw, ph) = self
+            .pages
+            .get(slot.page as usize)
+            .map_or((1.0, 1.0), |p| (p.width as f32, p.height as f32));
+        let rect = [
+            x.floor() + slot.left as f32,
+            y.round() - slot.top as f32,
+            slot.w as f32,
+            slot.h as f32,
+        ];
+        let uv = [
+            slot.x as f32 / pw,
+            slot.y as f32 / ph,
+            (slot.x + slot.w) as f32 / pw,
+            (slot.y + slot.h) as f32 / ph,
+        ];
+        Some((slot, rect, uv))
+    }
+
+    fn rasterize(
+        &mut self,
+        font: &FontData,
+        id: u32,
+        size: f32,
+        offset: f32,
+        outline: f32,
+    ) -> Option<GlyphSlot> {
         let font_ref = FontRef::from_index(font.data.data(), font.index as usize)?;
         let glyph = u16::try_from(id).ok()?;
         let mut scaler = self
@@ -156,13 +231,19 @@ impl GlyphAtlas {
         if w == 0 || h == 0 {
             return None;
         }
+        let (mask, w, h, grow) = match outline > 0.0 {
+            true => {
+                let d = dilate(&image.data, w, h, outline);
+                (d.pixels, d.w, d.h, d.grow)
+            }
+            false => (image.data, w, h, 0),
+        };
         let (page, x, y) = self.place(w, h)?;
         let target = &mut self.pages[page as usize];
         for row in 0..h {
             let src = (row * w) as usize;
             let dst = ((y + row) * target.width + x) as usize;
-            target.pixels[dst..dst + w as usize]
-                .copy_from_slice(&image.data[src..src + w as usize]);
+            target.pixels[dst..dst + w as usize].copy_from_slice(&mask[src..src + w as usize]);
         }
         target.generation += 1;
         Some(GlyphSlot {
@@ -171,8 +252,8 @@ impl GlyphAtlas {
             y,
             w,
             h,
-            left: image.placement.left,
-            top: image.placement.top,
+            left: image.placement.left - grow as i32,
+            top: image.placement.top + grow as i32,
         })
     }
 

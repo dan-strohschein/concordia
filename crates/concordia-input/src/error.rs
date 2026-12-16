@@ -46,7 +46,26 @@ pub enum InputError {
         /// First tick that can still take input.
         next: u64,
     },
+    /// A trigger with a zero duration.
+    #[error("action {action:?} has trigger {trigger}; hold and tap need at least 1 tick")]
+    Trigger {
+        /// The action.
+        action: String,
+        /// The trigger.
+        trigger: String,
+    },
     /// A pointer position or viewport was not usable.
     #[error("invalid pointer input: {0}")]
     Pointer(String),
+    /// A gamepad event's value was not usable.
+    #[error("invalid gamepad input: {0}")]
+    Gamepad(String),
+    /// A gamepad binding's dead zone is outside 0..1.
+    #[error("action {action:?} has dead zone {dead_zone}; give a value at least 0 and below 1")]
+    DeadZone {
+        /// Action name.
+        action: String,
+        /// The dead zone given.
+        dead_zone: f32,
+    },
 }

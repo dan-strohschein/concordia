@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A mouse button.",
+  "oneOf": [
+    {
+      "const": "Left",
+      "description": "Primary button."
+    },
+    {
+      "const": "Right",
+      "description": "Secondary button."
+    },
+    {
+      "const": "Middle",
+      "description": "Wheel button."
+    },
+    {
+      "const": "Back",
+      "description": "Back side button."
+    },
+    {
+      "const": "Forward",
+      "description": "Forward side button."
+    }
+  ],
+  "title": "MouseButton",
+  "x-concordia-type": "MouseButton"
+}

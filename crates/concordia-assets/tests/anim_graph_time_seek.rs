@@ -25,6 +25,7 @@ fn seeking(request: Parameter) -> AnimGraph {
                 AnimNode::Clip {
                     clip: CLIP.parse().unwrap(),
                     looping: true,
+                    start_position: 0.0,
                 },
             ),
         ]

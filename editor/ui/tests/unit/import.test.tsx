@@ -18,7 +18,7 @@ const scan = {
 };
 
 test("the_default_folder_and_its_checks", () => {
-  expect(defaultDest("/Users/me/Games/Storm Clash")).toBe("imported/storm_clash");
+  expect(defaultDest("C:/Games/Night Market")).toBe("imported/night_market");
   expect(defaultDest("/exports/Level1.ixbundle/")).toBe("imported/level1");
   expect(defaultDest("/")).toBe("imported/project");
   expect(destProblem("imported/a")).toBeUndefined();

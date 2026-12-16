@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A rectangle.",
+  "properties": {
+    "h": {
+      "description": "Height.",
+      "type": "number"
+    },
+    "w": {
+      "description": "Width.",
+      "type": "number"
+    },
+    "x": {
+      "description": "Left.",
+      "type": "number"
+    },
+    "y": {
+      "description": "Top.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+  ],
+  "title": "Rect",
+  "type": "object",
+  "x-concordia-type": "Rect"
+}

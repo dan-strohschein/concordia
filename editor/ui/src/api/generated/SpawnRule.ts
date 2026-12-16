@@ -16,9 +16,31 @@ export type SpawnRule =
          */
         at: number;
         /**
-         * Particles spawned.
+         * Particles spawned (the least, when `most` is set).
          */
         count: number;
+        /**
+         * Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
+         */
+        every?: null | number;
+        /**
+         * The most particles a burst spawns: each firing draws its count from `count..=most`
+         * by the instance seed (Niagara's random Spawn Count; none: always `count`).
+         */
+        most?: null | number;
+      };
+    }
+  | {
+      FromParticles: {
+        /**
+         * Particles per source particle per step (1..=64).
+         */
+        count: number;
+        /**
+         * The source emitter's name.
+         */
+        emitter: string;
+        on?: SourceEvent;
       };
     }
   | {
@@ -168,6 +190,10 @@ export type Value2 =
   | {
       I32: number;
     };
+/**
+ * Which source particles it spawns at (M21 21.52; default: every live one).
+ */
+export type SourceEvent = "Location" | "Death" | "Collision";
 /**
  * Particles per metre (finite, ≥ 0).
  */

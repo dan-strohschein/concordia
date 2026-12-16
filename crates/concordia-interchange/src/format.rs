@@ -15,6 +15,24 @@ pub trait IxFormat: Send + Sync {
     fn describe(&self) -> &'static str;
     /// Reads the project at `source` into a document (its own report included).
     fn read(&self, source: &Path) -> Result<IxDocument, IxError>;
+    /// Reads `source` with the project's `[import.<name>]` settings (M21 21.42); a format that
+    /// takes none refuses any.
+    fn read_with(
+        &self,
+        source: &Path,
+        settings: Option<&serde_json::Value>,
+    ) -> Result<IxDocument, IxError> {
+        match settings {
+            None => self.read(source),
+            Some(_) => Err(IxError::Option {
+                option: "settings",
+                problem: format!(
+                    "the {0} format takes no [import.{0}] settings in concordia.toml",
+                    self.name()
+                ),
+            }),
+        }
+    }
     /// Licence evidence in the project at `source` (none by default). Reads only; `scan` says
     /// which optional local caches the user opted into.
     fn license_evidence(

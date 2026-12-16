@@ -2,12 +2,12 @@
 //! approximates.
 
 use concordia_render_types::{
-    CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight, Projection, SpotLight,
-    lumens,
+    CascadeDistribution, CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight,
+    Projection, SpotLight, lumens,
 };
 
 use super::ctx::Ctx;
-use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection};
+use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection, IxSunShadow};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// Lux per unit of a unitless directional intensity (a unitless 1.0 is full sun).
@@ -42,8 +42,14 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     lux,
                     (0.0, 200_000.0),
                 ),
-                shadows: l.shadows.then(CascadeSettings::default),
-                ..DirectionalLight::default()
+                shadows: l.shadows.then(|| cascades(l.shadow.as_ref(), at, ctx)),
+                angular_radius: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "angular_radius",
+                    l.angular_radius,
+                    (0.0, 0.2),
+                ),
             })
         }
         IxLightKind::Point { range } => {
@@ -100,10 +106,77 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
     }
 }
 
+/// A sun's cascades (since 1.34): the engine's defaults with the source's placement and
+/// softness; a distribution the engine refuses keeps the default splits, reported.
+fn cascades(shadow: Option<&IxSunShadow>, at: &SourceRef, ctx: &mut Ctx<'_>) -> CascadeSettings {
+    let base = CascadeSettings::default();
+    let Some(s) = shadow else {
+        return base;
+    };
+    let c = ReportCategory::Light;
+    let distribution = match (&s.split_fractions, s.distribution_exponent) {
+        (Some(f), _) => Some(CascadeDistribution::Fractions(
+            f.iter().map(|v| *v as f32).collect(),
+        )),
+        (None, Some(e)) => Some(CascadeDistribution::Exponent(e as f32)),
+        (None, None) => None,
+    };
+    let out = CascadeSettings {
+        cascades: s.cascades.map_or(base.cascades, |n| n.clamp(1, 4)),
+        max_distance: s.max_distance.map_or(base.max_distance, |d| {
+            ctx.clamp(c, at, "shadow.max_distance", d, (0.1, 10_000.0))
+        }),
+        transition: ctx.clamp(c, at, "shadow.transition", s.transition, (0.0, 0.5)),
+        softness: ctx.clamp(c, at, "shadow.softness", s.softness, (0.0, 8.0)),
+        distribution,
+        ..base
+    };
+    match out.validate() {
+        Ok(()) => out,
+        Err(why) => {
+            ctx.report(ReportEntry::new(
+                Severity::Approximated,
+                c,
+                at.clone(),
+                "shadow_splits",
+                format!("{why}; the engine's default splits are used"),
+            ));
+            CascadeSettings {
+                distribution: None,
+                ..out
+            }
+        }
+    }
+}
+
+/// The unit an engine light's intensity is in.
 #[derive(Clone, Copy)]
-enum Want {
+pub(crate) enum Want {
+    /// Directional lights.
     Lux,
+    /// Point and spot lights.
     Lumens,
+}
+
+impl Want {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Lux => "lux",
+            Self::Lumens => "lumens",
+        }
+    }
+}
+
+/// Engine units per unit of `unit`, for a light wanting `want` (`None`: no conversion; a
+/// pipeline's unitless scale converts at [`UNITLESS_LUX`] or [`UNITLESS_LUMENS`]).
+pub(crate) fn unit_scale(unit: &IxLightUnit, want: Want) -> Option<f64> {
+    match (unit, want) {
+        (IxLightUnit::Lux, Want::Lux) | (IxLightUnit::Lumen, Want::Lumens) => Some(1.0),
+        (IxLightUnit::Candela, Want::Lumens) => Some(f64::from(lumens(1.0))),
+        (IxLightUnit::Unitless { .. }, Want::Lux) => Some(UNITLESS_LUX),
+        (IxLightUnit::Unitless { .. }, Want::Lumens) => Some(UNITLESS_LUMENS),
+        _ => None,
+    }
 }
 
 /// The intensity in the unit the engine light wants.
@@ -119,14 +192,9 @@ fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 
         )
         .with_fallback(fallback)
     };
-    match (&l.intensity.unit, want) {
-        (IxLightUnit::Lux, Want::Lux) | (IxLightUnit::Lumen, Want::Lumens) => v,
-        (IxLightUnit::Candela, Want::Lumens) => f64::from(lumens(v as f32)),
-        (IxLightUnit::Unitless { source_pipeline }, want) => {
-            let (scale, unit) = match want {
-                Want::Lux => (UNITLESS_LUX, "lux"),
-                Want::Lumens => (UNITLESS_LUMENS, "lumens"),
-            };
+    match (&l.intensity.unit, unit_scale(&l.intensity.unit, want)) {
+        (IxLightUnit::Unitless { source_pipeline }, Some(scale)) => {
+            let unit = want.name();
             ctx.report(approximated(
                 format!(
                     "unitless intensity {v} from {source_pipeline} converted at {scale} {unit} \
@@ -136,7 +204,9 @@ fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 
             ));
             v * scale
         }
-        (unit, want) => {
+        (IxLightUnit::Candela, Some(_)) => f64::from(lumens(v as f32)),
+        (_, Some(scale)) => v * scale,
+        (unit, None) => {
             let (default, name) = match want {
                 Want::Lux => (DirectionalLight::default().illuminance_lux, "lux"),
                 Want::Lumens => (PointLight::default().intensity_lumens, "lumens"),

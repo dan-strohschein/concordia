@@ -224,6 +224,51 @@
             "TriMesh"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A grid of heights (static or kinematic bodies only; M21 21.41): Unreal's landscape\ncollision, Godot's `HeightMapShape3D`. Centred on the entity; collides as its triangle\nmesh ([`height_field_mesh`]).",
+          "properties": {
+            "HeightField": {
+              "additionalProperties": false,
+              "properties": {
+                "cell_size": {
+                  "description": "Metres between samples.",
+                  "type": "number"
+                },
+                "depth": {
+                  "description": "Samples along Z (2..=4096).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "heights": {
+                  "description": "Heights in metres, row by row along X (`heights[z * width + x]`).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "width": {
+                  "description": "Samples along X (2..=4096).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "width",
+                "depth",
+                "cell_size",
+                "heights"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "HeightField"
+          ],
+          "type": "object"
         }
       ],
       "title": "ColliderShape",
@@ -261,16 +306,23 @@
   "description": "The shape a rigid body collides with. `Transform.scale` does not scale it.",
   "properties": {
     "is_sensor": {
+      "default": false,
       "description": "Detects overlaps (contact signals) without pushing anything.",
       "type": "boolean"
     },
     "layer": {
       "$ref": "#/$defs/PhysicsLayer",
+      "default": 0,
       "description": "Collision layer (0..=15).",
       "maximum": 15.0,
       "minimum": 0.0
     },
     "offset": {
+      "default": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "description": "Shape offset from the entity's origin, in local space.\n\n3D vector as [x, y, z].",
       "items": {
         "type": "number"

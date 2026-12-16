@@ -150,6 +150,7 @@ pub fn clip(
             times: times.to_vec(),
             values: values.to_vec(),
         }],
+        properties: Vec::new(),
     }
 }
 

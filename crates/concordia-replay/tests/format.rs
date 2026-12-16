@@ -78,6 +78,7 @@ fn sample() -> Replay {
                     ("select".to_owned(), state(true, ActionValue::Button(true))),
                 ]),
                 text: Vec::new(),
+                events: Vec::new(),
             },
             InputChange {
                 tick: 11,
@@ -86,6 +87,7 @@ fn sample() -> Replay {
                     state(false, ActionValue::Button(false)),
                 )]),
                 text: Vec::new(),
+                events: Vec::new(),
             },
         ],
         checkpoints: vec![checkpoint(0, H1), checkpoint(60, H2), checkpoint(120, H1)],
@@ -178,6 +180,7 @@ fn typed_text_round_trips_and_is_omitted_when_empty() {
                 select: false,
             },
         ],
+        events: Vec::new(),
     });
     let text = write_replay(&replay).unwrap();
     assert_eq!(text.matches("text:").count(), 1, "{text}");
@@ -266,6 +269,7 @@ proptest::proptest! {
                         ("pan".to_owned(), state(pressed, ActionValue::Axis2d(Vec2::new(x, y)))),
                     ]),
                     text: if typed.is_empty() { Vec::new() } else { vec![TextInput::Insert(typed)] },
+                    events: Vec::new(),
                 }
             })
             .collect();

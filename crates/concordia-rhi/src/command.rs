@@ -214,7 +214,7 @@ pub enum Command {
         /// Bytes.
         size: u64,
     },
-    /// Copy tightly packed rows from a buffer into a texture mip.
+    /// Copy rows from a buffer into a texture mip: all of it, or a rectangle of each slice.
     CopyBufferToTexture {
         /// Source.
         src: Buffer,
@@ -226,6 +226,9 @@ pub enum Command {
         dst: Texture,
         /// Destination mip.
         mip: u32,
+        /// The rectangle of the mip written, in every slice (`None`: the whole mip); the buffer
+        /// holds only its rows.
+        region: Option<Rect>,
     },
     /// Copy a texture mip into a buffer as rows of `bytes_per_row`.
     CopyTextureToBuffer {

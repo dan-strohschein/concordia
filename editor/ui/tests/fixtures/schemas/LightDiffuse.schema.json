@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a custom-lit slab's diffuse light follows the light (x = max(N·L, 0) × attenuation).",
+  "oneOf": [
+    {
+      "const": "Lambert",
+      "description": "x: the BSDF's own Lambert falloff."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Wrapped: max((N·L + wrap) / (1 + wrap), 0) × attenuation, lighting past the terminator.",
+      "properties": {
+        "Wrap": {
+          "additionalProperties": false,
+          "properties": {
+            "wrap": {
+              "description": "How far past the terminator light reaches, 0..1.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "wrap"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Wrap"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Cel bands: x quantized to `bands` steps, each edge softened over `smoothness` of a band.",
+      "properties": {
+        "Toon": {
+          "additionalProperties": false,
+          "properties": {
+            "bands": {
+              "description": "Lit steps above black, 1..=16.",
+              "maximum": 16.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "smoothness": {
+              "description": "Edge softness, 0 (hard) ..1 (a whole band).",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "bands",
+            "smoothness"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Toon"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A ramp texture's RGB read at u = x (v = 0.5; linear).",
+      "properties": {
+        "Ramp": {
+          "additionalProperties": false,
+          "properties": {
+            "texture": {
+              "description": "The ramp (left: unlit, right: fully lit).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "texture"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Ramp"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "Function",
+      "description": "The material's light function's `light.diffuse`."
+    },
+    {
+      "const": "None",
+      "description": "No diffuse light from lights."
+    }
+  ],
+  "title": "LightDiffuse",
+  "x-concordia-type": "LightDiffuse"
+}

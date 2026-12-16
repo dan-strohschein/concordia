@@ -347,6 +347,11 @@ impl PluginImporter {
 }
 
 impl Importer for PluginImporter {
+    /// The plugin sees the path, so its output may depend on it.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         self.name
     }

@@ -270,7 +270,7 @@ fn opaque_shadows_are_bitwise_unchanged() {
                 ..concordia_assets::Slab::default()
             });
             glass.alpha_mode = concordia_assets::AlphaMode::Blend;
-            glass.double_sided = true;
+            glass.cull = concordia_assets::FaceCull::Disabled;
             let glass = s.material("glass", glass);
             let id = s.mesh(
                 "plane",

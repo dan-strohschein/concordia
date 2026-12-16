@@ -36,6 +36,26 @@ pub enum ApiStatus {
     Unmapped,
     /// Not a known API (structure output only; never valid in a map).
     Unresolved,
+    /// A call into the project's own scripts (structure output only; never valid in a map).
+    Project,
+}
+
+/// What kind of member an entry is (`ByName` resolution matches methods only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum MemberKind {
+    /// A method or constructor.
+    #[default]
+    Method,
+    /// A property, read or written.
+    Property,
+    /// A signal.
+    Signal,
+}
+
+impl MemberKind {
+    fn is_method(&self) -> bool {
+        *self == Self::Method
+    }
 }
 
 /// What an entry translates to.
@@ -57,6 +77,9 @@ pub struct ApiEntry {
     pub godot: String,
     /// How well it maps.
     pub status: ApiStatus,
+    /// Method (the default), property or signal.
+    #[serde(default, skip_serializing_if = "MemberKind::is_method")]
+    pub member: MemberKind,
     /// What it maps to.
     #[serde(default)]
     pub engine: Vec<EngineTarget>,
@@ -81,6 +104,9 @@ pub struct ApiMap {
     pub version: u32,
     /// Godot classes the map knows, with their parent ("" for a root).
     pub classes: BTreeMap<String, String>,
+    /// Godot's built-in Variant types among `classes` (they translate to Rust std and glam).
+    #[serde(default)]
+    pub variants: Vec<String>,
     /// The entries.
     pub entries: Vec<ApiEntry>,
 }
@@ -122,6 +148,11 @@ impl ApiMap {
             .find_map(|c| self.entry(&format!("{c}.{member}")))
     }
 
+    /// Whether `class` is one of Godot's built-in Variant types (`Array`, `Vector3`).
+    pub fn is_variant(&self, class: &str) -> bool {
+        self.variants.iter().any(|v| v == class)
+    }
+
     /// Entries for `member` on any class (global functions excluded).
     pub fn by_member(&self, member: &str) -> Vec<&ApiEntry> {
         self.entries
@@ -130,6 +161,33 @@ impl ApiMap {
             .filter(|e| e.godot.rsplit_once('.').is_some_and(|(_, m)| m == member))
             .collect()
     }
+
+    /// The entry a call to `member` on an unknown receiver may take: the only entry by that
+    /// name, if it is a method of an engine class (a Variant type's member, or a property, could
+    /// be any receiver's).
+    pub fn method_by_name(&self, member: &str) -> Option<&ApiEntry> {
+        match self.by_member(member).as_slice() {
+            [e] if e.member == MemberKind::Method && !self.is_variant(class_of(&e.godot)) => {
+                Some(e)
+            }
+            _ => None,
+        }
+    }
+
+    /// The global function `name` (`@GlobalScope`, then `@GDScript`).
+    pub fn global(&self, name: &str) -> Option<&ApiEntry> {
+        GLOBALS
+            .iter()
+            .find_map(|g| self.entry(&format!("{g}.{name}")))
+    }
+}
+
+/// Global pseudo-classes searched for bare calls, in order.
+pub const GLOBALS: [&str; 2] = ["@GlobalScope", "@GDScript"];
+
+/// The class part of a `Class.member` key.
+pub fn class_of(key: &str) -> &str {
+    key.rsplit_once('.').map_or(key, |(c, _)| c)
 }
 
 /// One GDScript idiom and its translation rule.

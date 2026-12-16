@@ -1,11 +1,15 @@
 //! Keyboard focus: Tab order and arrow moves (WAI-ARIA's keyboard patterns, Godot's focus
 //! neighbours, for semantics).
 
+use std::collections::BTreeMap;
+
 use concordia_core::id::EntityId;
+use concordia_script_protocol::ui::{FocusMode, UiNavigation};
+use concordia_terra::World;
 
 use crate::hit::Index;
 use crate::layout::UiLayout;
-use crate::scene::UiElement;
+use crate::scene::{UiElement, UiScene};
 
 /// An arrow direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,12 +24,30 @@ pub enum Dir {
     Right,
 }
 
-/// Whether `el` can take focus: an enabled button, toggle, slider, dropdown or tabs.
+/// Whether `el` can take focus (by click or a script): an enabled button, toggle, slider,
+/// dropdown, tabs, text box or list whose `UiFocus.mode` isn't `None`, or any other enabled
+/// widget that opts in ([`opts_in`]) (Unreal's `IsFocusable`).
 pub fn focusable(el: &UiElement) -> bool {
-    el.is_interactive() && !el.disabled()
+    (el.is_interactive() || opts_in(el)) && !el.disabled() && mode(el) != FocusMode::None
 }
 
-/// Focusable widgets that were laid out, in Tab order: those with a `UiFocus.order` first
+/// Whether a non-interactive widget (a container, a canvas) is a focus stop: it carries a
+/// `UiFocus` whose mode isn't `None` (M21 21.55; Unreal's `SetIsFocusable(true)`, Godot's
+/// `focus_mode` on any `Control`).
+pub fn opts_in(el: &UiElement) -> bool {
+    !el.is_interactive() && el.focus.is_some_and(|f| f.mode != FocusMode::None)
+}
+
+/// Whether Tab and the arrows reach `el`: focusable, and its mode is `All`.
+pub fn navigable(el: &UiElement) -> bool {
+    focusable(el) && mode(el) == FocusMode::All
+}
+
+fn mode(el: &UiElement) -> FocusMode {
+    el.focus.map_or(FocusMode::All, |f| f.mode)
+}
+
+/// Navigable widgets ([`navigable`]) that were laid out, in Tab order: those with a `UiFocus.order` first
 /// (ascending), then tree order.
 pub fn tab_order(index: &Index<'_>, layout: &UiLayout) -> Vec<EntityId> {
     let mut ids: Vec<(usize, EntityId)> = index
@@ -33,7 +55,7 @@ pub fn tab_order(index: &Index<'_>, layout: &UiLayout) -> Vec<EntityId> {
         .iter()
         .enumerate()
         .filter(|(_, id)| layout.nodes.contains_key(id))
-        .filter(|(_, id)| index.elements.get(id).is_some_and(|e| focusable(e)))
+        .filter(|(_, id)| index.elements.get(id).is_some_and(|e| navigable(e)))
         .map(|(i, id)| (i, *id))
         .collect();
     let order = |id: &EntityId| index.elements[id].focus.and_then(|f| f.order);
@@ -118,4 +140,43 @@ fn center(layout: &UiLayout, id: EntityId) -> Option<[f32; 2]> {
     let map = layout.roots.iter().find(|r| r.entity == node.root)?.map;
     let r = node.rect;
     Some(map.apply([r.x + r.w / 2.0, r.y + r.h / 2.0]))
+}
+
+/// Every focusable laid-out widget's resolved navigation (M21 21.49): arrows as [`arrow`], next
+/// and previous as [`step`].
+pub fn navigations(index: &Index<'_>, layout: &UiLayout) -> BTreeMap<EntityId, UiNavigation> {
+    tab_order(index, layout)
+        .into_iter()
+        .map(|id| {
+            let nav = UiNavigation {
+                up: arrow(index, layout, id, Dir::Up),
+                down: arrow(index, layout, id, Dir::Down),
+                left: arrow(index, layout, id, Dir::Left),
+                right: arrow(index, layout, id, Dir::Right),
+                next: step(index, layout, Some(id), false),
+                prev: step(index, layout, Some(id), true),
+            };
+            (id, nav)
+        })
+        .collect()
+}
+
+/// Writes each focusable widget's [`UiNavigation`] where it changed, and drops it from widgets
+/// that can no longer take focus (simulation state, beside `UiGeometry`).
+pub fn publish_navigation(world: &mut World, scene: &UiScene, layout: &UiLayout) {
+    let index = Index::new(scene);
+    let navs = navigations(&index, layout);
+    for id in index.elements.keys() {
+        match (navs.get(id), world.get_mut::<UiNavigation>(*id)) {
+            (Some(new), Some(old)) if old == new => {}
+            (Some(new), Some(old)) => *old = *new,
+            (Some(new), None) => {
+                let _ = world.insert(*id, *new);
+            }
+            (None, Some(_)) => {
+                let _ = world.remove::<UiNavigation>(*id);
+            }
+            (None, None) => {}
+        }
+    }
 }

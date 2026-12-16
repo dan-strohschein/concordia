@@ -167,6 +167,20 @@ impl ResourceDocument {
         Self::from_text(&parse_document(src)?)
     }
 
+    /// Parses a file's bytes: a binary resource (`RSRC`) or UTF-8 tscn/tres text.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParseError> {
+        if crate::binary::is_binary(bytes) {
+            return Self::from_text(&crate::binary::parse_binary(bytes)?);
+        }
+        let text = std::str::from_utf8(bytes).map_err(|e| {
+            ParseError::new(
+                ParseErrorKind::Binary(format!("neither UTF-8 text nor a binary resource: {e}")),
+                Span::default(),
+            )
+        })?;
+        Self::parse(text)
+    }
+
     /// Builds the model from an already-parsed text document.
     pub fn from_text(text: &TextDocument) -> Result<Self, ParseError> {
         if let Some(stray) = text.preamble.first() {

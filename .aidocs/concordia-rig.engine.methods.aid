@@ -6,7 +6,6 @@
 @purpose The `rig.*` methods (12.9, 12.11, 12.12, 12.13b): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.bake`,...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/pose_library, concordia-rig/program, concordia-rig/validate, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -171,7 +170,7 @@
 @fn Source.into_clip
 @purpose As a text clip; an imported one sampled at its own rate on `bound`'s skeleton
 @sig (self, bound: BoundRig) -> Clip ! ApiError
-@calls [concordia-rig.sampled_clip, concordia-rig/engine.BoundRig.skeleton]
+@calls [concordia-anim.sampled_clip, concordia-rig/engine.BoundRig.skeleton, bake_error]
 @source_file crates/concordia-rig/src/engine/methods/bake.rs
 @source_line 162
 
@@ -371,7 +370,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-rig/src/engine/methods/read.rs
-@source_line 15
+@source_line 17
 
 ---
 
@@ -380,7 +379,7 @@
 @calls [concordia-api.Engine.read_text, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-rig/engine.rig_state, concordia-rig/engine.check_text, concordia-rig/engine.RigState.units]
 @trait_impl Method
 @source_file crates/concordia-rig/src/engine/methods/read.rs
-@source_line 41
+@source_line 54
 
 ---
 
@@ -391,7 +390,7 @@
   path: str — Project-relative `.rig.ron` path, e.g. "assets/anim/rigs/hero.rig.ron".
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods/read.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -401,9 +400,22 @@
 @fields
   rig: Rig? — The rig (null when the file doesn't parse)
   diagnostics: [RigDiagnostic] — Its problems, as `rig.validate` reports them
+  channels: [RigChannel] — The clip channels its animatable controls key, in control order (Add Curve's list)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods/read.rs
-@source_line 27
+@source_line 29
+
+---
+
+@type RigChannel
+@kind struct
+@purpose One clip channel an animatable control keys
+@fields
+  channel: str — `<control>.<field>[.<axis>]`, as clips key it
+  value: f32 — Its value before anything keys it (from the control's initial value)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 40
 
 ---
 
@@ -476,7 +488,7 @@
 @sig (engine: Engine, units: UnitRegistry, rig: AssetRef) -> BoundRig ! ApiError
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-anim.load_skeleton, concordia-rig/engine.BoundRig.compile]
 @source_file crates/concordia-rig/src/engine/methods/bake.rs
-@source_line 179
+@source_line 180
 
 ---
 
@@ -485,7 +497,7 @@
 @sig (bound: BoundRig, clip: Clip, rig: AssetRef, tolerance: f32?) -> Clip ! ApiError
 @calls [concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig.clip_poses, concordia-rig/engine.BoundRig.skeleton, concordia-rig.bake_controls, bake_error]
 @source_file crates/concordia-rig/src/engine/methods/bake.rs
-@source_line 192
+@source_line 193
 
 ---
 
@@ -493,14 +505,14 @@
 @sig (e: BakeError) -> ApiError
 @calls [concordia-rig/engine.invalid]
 @source_file crates/concordia-rig/src/engine/methods/bake.rs
-@source_line 223
+@source_line 229
 
 ---
 
 @fn count
 @sig (n: usize) -> u32
 @source_file crates/concordia-rig/src/engine/methods/bake.rs
-@source_line 227
+@source_line 233
 
 ---
 
@@ -581,7 +593,7 @@
 @sig (engine: Engine, target: PoseClipTarget, library: PoseLibrary, rig: Rig) -> ControlPose ! ApiError
 @calls [concordia-rig/pose_library.initial_values, concordia-anim.read_clip_file, same_rig, concordia-anim/clip_text.ClipCurves.new, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-rig/engine.ClipControls.new, concordia-rig/engine.ClipControls.values, concordia-rig/pose_library.current_values]
 @source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
-@source_line 173
+@source_line 174
 
 ---
 
@@ -590,7 +602,7 @@
 @sig (w: f32?) -> Weight ! ApiError
 @calls [concordia-rig/engine.invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
-@source_line 203
+@source_line 204
 
 ---
 
@@ -599,7 +611,7 @@
 @sig (engine: Engine, path: str) -> PoseLibrary ! ApiError
 @calls [read_library, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
 @source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
-@source_line 209
+@source_line 210
 
 ---
 
@@ -608,7 +620,7 @@
 @sig (library: PoseLibrary, rig: Rig, p: RigPoseApplyParams) -> ControlPose ! ApiError
 @calls [concordia-rig.PoseLibrary.pose, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig/pose_library.mirror_pose, concordia-rig/pose_library.select, refused, concordia-rig/pose_library.validate_pose, concordia-rig/validate.ptr]
 @source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
-@source_line 218
+@source_line 219
 
 ---
 
@@ -672,3 +684,12 @@
 @calls [concordia-api.Engine.world, concordia-terra.World.get, concordia-rig/engine.rig_state, concordia-rig/engine.RigState.edit, concordia-rig/engine.EditRigs.library, concordia-rig/engine.RigLibrary.get, concordia-rig/pose_library.initial_values]
 @source_file crates/concordia-rig/src/engine/methods/poses.rs
 @source_line 93
+
+---
+
+@fn channels
+@purpose The channels of `rig`'s animatable controls
+@sig (rig: Rig) -> [RigChannel]
+@calls [concordia-rig.Value.kind, concordia-rig/program.zero, concordia-rig/engine.control_keys]
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 69

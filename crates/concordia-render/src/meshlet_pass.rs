@@ -538,6 +538,7 @@ mod tests {
             tangents: 0,
             uvs: 0,
             uv1s: 0,
+            colors: crate::gpu::NO_BUFFER,
         };
         let bounds = (Vec3::splat(-1.0), Vec3::splat(17.0));
         let mut meshes = Vec::new();
@@ -551,6 +552,7 @@ mod tests {
                 previous: model,
                 skin: [0, 0, 0, 1],
                 motion: [0; 4],
+                color: concordia_core::math::Vec4::ONE,
             }
             .write(&mut rows);
         }

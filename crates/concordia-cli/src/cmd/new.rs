@@ -165,6 +165,11 @@ fn manifest(name: &str, features: &Features) -> String {
             "[vfx]\n",
             "# max_catch_up_ticks = 4  # particle steps one rendered frame simulates at most\n",
         ));
+        text.push_str(concat!(
+            "\n# Networking: standalone until role = \"server\" or \"client\" (or net.session.start);\n",
+            "# #[reflect(replicated)] fields and #[reflect(rpc(..))] signals cross the network.\n",
+            "[net]\n",
+        ));
     }
     if features.studio {
         text.push_str(

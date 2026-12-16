@@ -8,6 +8,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/DataValue"
           },
+          "default": {},
           "description": "Its fields.",
           "type": "object"
         },
@@ -168,8 +169,20 @@
       "additionalProperties": {
         "$ref": "#/$defs/DataValue"
       },
+      "default": {},
       "description": "Fields by name.",
       "type": "object"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "What it was imported from (an interchange source id such as `godot:res://items/sword.tres`),\nso scripts can load it by its source path; none for documents written by hand."
     },
     "type": {
       "description": "The document's type (e.g. the source's script class).",

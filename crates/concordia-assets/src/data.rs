@@ -3,11 +3,11 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::error::AssetError;
-use crate::reference::AssetRef;
 
 /// Pixel format of imported textures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum TextureFormat {
     /// 8-bit RGBA, sRGB-encoded (color).
     Rgba8Srgb,
@@ -133,9 +133,27 @@ pub struct MeshData {
     pub aabb: ([f32; 3], [f32; 3]),
     /// Meshlets for virtualized geometry (empty until M4).
     pub meshlets: Vec<u8>,
+    /// Custom vertex data, four floats a vertex (Godot's `ARRAY_CUSTOM0`, Unreal's extra UV
+    /// channels; M21 21.50), or empty. Run-time meshes only: import artifacts don't carry it.
+    #[serde(skip)]
+    pub custom0: Vec<[f32; 4]>,
+    /// Custom streams 1–3 (`ARRAY_CUSTOM1`–`3`, `CUSTOM1`–`3`; M21 21.56), as `custom0`.
+    #[serde(skip)]
+    pub custom1: Vec<[f32; 4]>,
+    /// The third custom stream.
+    #[serde(skip)]
+    pub custom2: Vec<[f32; 4]>,
+    /// The fourth custom stream.
+    #[serde(skip)]
+    pub custom3: Vec<[f32; 4]>,
 }
 
 impl MeshData {
+    /// The four custom streams, `custom0` first.
+    pub fn customs(&self) -> [&Vec<[f32; 4]>; 4] {
+        [&self.custom0, &self.custom1, &self.custom2, &self.custom3]
+    }
+
     /// Checks stream lengths and index range.
     pub fn validate(&self) -> Result<(), AssetError> {
         let n = self.positions.len();
@@ -157,6 +175,10 @@ impl MeshData {
             ("colors", self.colors.len()),
             ("joints", self.joints.len()),
             ("weights", self.weights.len()),
+            ("custom0", self.custom0.len()),
+            ("custom1", self.custom1.len()),
+            ("custom2", self.custom2.len()),
+            ("custom3", self.custom3.len()),
         ] {
             if len != 0 && len != n {
                 return bad(&format!("{name} has {len} entries for {n} positions"));
@@ -181,7 +203,7 @@ impl MeshData {
     }
 }
 
-/// How alpha is used.
+/// How alpha is used: the blend mode.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum AlphaMode {
     /// Fully opaque.
@@ -190,11 +212,113 @@ pub enum AlphaMode {
     /// Alpha-tested at a cutoff.
     Mask {
         /// Cutoff (glTF default 0.5).
+        #[reflect(range(min = 0.0, max = 1.0))]
         cutoff: f32,
     },
     /// Alpha-blended (sorted back to front).
     Blend,
+    /// Added to what is behind, scaled by alpha; casts no shadow.
+    Additive,
+    /// Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind.
+    Premultiplied,
+    /// Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow.
+    Modulate,
 }
+
+impl AlphaMode {
+    /// Drawn after the opaque surfaces, back to front, blended over them.
+    pub fn is_translucent(self) -> bool {
+        matches!(
+            self,
+            Self::Blend | Self::Additive | Self::Premultiplied | Self::Modulate
+        )
+    }
+
+    /// Whether shading is scaled by alpha before blending (premultiplied by the program).
+    pub fn scales_by_alpha(self) -> bool {
+        matches!(self, Self::Blend | Self::Additive)
+    }
+
+    /// Whether decals project onto it (opaque and masked surfaces; Unreal's decals skip
+    /// translucent ones; M21 21.18).
+    pub fn takes_decals(self) -> bool {
+        matches!(self, Self::Opaque | Self::Mask { .. })
+    }
+
+    /// Whether it casts shadows (additive and modulating surfaces block no light).
+    pub fn casts_shadow(self) -> bool {
+        !matches!(self, Self::Additive | Self::Modulate)
+    }
+}
+
+/// Which faces of a material are culled.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    Reflect,
+)]
+pub enum FaceCull {
+    /// Back faces (counter-clockwise is front).
+    #[default]
+    Back,
+    /// Front faces.
+    Front,
+    /// None: both faces are drawn.
+    Disabled,
+}
+
+impl FaceCull {
+    /// M1 and glTF's `double_sided`: both faces, else back faces culled.
+    pub fn from_double_sided(double_sided: bool) -> Self {
+        match double_sided {
+            true => Self::Disabled,
+            false => Self::Back,
+        }
+    }
+}
+
+/// Whether a material writes depth.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    Reflect,
+)]
+pub enum DepthWrite {
+    /// By the alpha mode: opaque and masked surfaces write, translucent ones don't.
+    #[default]
+    Auto,
+    /// Always.
+    On,
+    /// Never.
+    Off,
+    /// A translucent surface's pixels at least [`PREPASS_ALPHA`] opaque write depth in a pass of
+    /// their own just before it blends, so it sorts against itself (M21 21.50; Unreal's
+    /// translucent "Output Depth and Velocity", Godot's `depth_prepass_alpha`); the blended
+    /// draw writes none. An opaque or masked surface writes as `Auto`.
+    Prepass,
+}
+
+/// How opaque a translucent pixel must be to write depth in its material's pre-pass
+/// ([`DepthWrite::Prepass`]).
+pub const PREPASS_ALPHA: f32 = 0.99;
 
 /// Draws an imported or built-in mesh with a material (read by the renderer).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -338,6 +462,27 @@ pub struct ClipData {
     pub channels: Vec<Channel>,
     /// Named moments (footsteps, hits), sorted by time; from the import settings (2.4.4).
     pub events: Vec<ClipEvent>,
+    /// Keys on reflected fields of the animated entity and those below it (M21 21.20).
+    #[serde(default)]
+    pub properties: Vec<crate::PropertyTrack>,
+}
+
+/// Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback
+/// ignores it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct NotifyLayout {
+    /// Track names, top to bottom.
+    pub tracks: Vec<String>,
+    /// Each event's track per firing, parallel to the event's firings (missing: the first track).
+    pub placed: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+impl NotifyLayout {
+    /// Whether it says nothing (no tracks, nothing placed).
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.placed.is_empty()
+    }
 }
 
 /// A named moment in a clip, raised as a signal when playback crosses it (M2 phase 2.4.4).

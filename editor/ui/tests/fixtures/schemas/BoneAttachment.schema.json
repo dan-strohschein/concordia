@@ -1,11 +1,110 @@
 {
+  "$defs": {
+    "BoneOffset": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "description": "An entity's offset from the bone it follows (an Unreal socket's relative transform).",
+      "properties": {
+        "rotation": {
+          "description": "Rotation in the bone's space.\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "quat"
+        },
+        "scale": {
+          "description": "Scale.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        },
+        "translation": {
+          "description": "Translation in the bone's space, metres.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "title": "BoneOffset",
+      "type": "object",
+      "x-concordia-type": "BoneOffset"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Follows bone `bone` of the posed character that is this entity's `Parent`: its `Transform`\nbecomes the bone's transform in the character's space every tick.",
+  "description": "Follows bone `bone` of a posed character: its `Transform` becomes the bone's transform (times\n`offset`) every tick. The character is `target` (Godot's external skeleton, Unreal's parent\ncomponent), else this entity's `Parent`; with a `target` that isn't the parent, the transform\nis expressed in the parent's space.",
   "properties": {
     "bone": {
-      "description": "The bone's name (a joint of the parent's skeleton).",
+      "description": "The bone's name (a joint of the character's skeleton).",
       "type": "string"
+    },
+    "offset": {
+      "$ref": "#/$defs/BoneOffset",
+      "default": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "description": "The offset from the bone."
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The posed character, when it isn't the parent."
     }
   },
   "required": [

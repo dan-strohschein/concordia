@@ -7,12 +7,16 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - `ScriptsModule` (`new(ScriptsConfig)`, `link::<M>()` for statically linked modules); an `EngineModule` named `scripts`
 - `ScriptsConfig` (`modules`, `cache`, `copies`, `session_seed`; `for_project`), `ScriptEntry` (`kind`, `path`, `source`; `file`), `ScriptKind` (`Wasm`, `Native`)
 - `script.reload`: `ScriptReload`, `ScriptReloadParams` (`module`, `actor`), `ScriptReloadResult` (`ReloadedModule`: name, backend, version, `MigratedType`s, `edit_txn`)
+- `script.signal` (M21 21.32): `ScriptSignal`, `ScriptSignalParams` (`signal`, `value?`, `target?` or `subsystem?`, `actor?`), `ScriptSignalResult` (`target`, `deliver_tick`); raises a script signal into the play world (Unreal's `CallFunctionByNameWithArguments`), delivered next tick; missing value fields take the type's defaults (`src/signal_api.rs`)
 - `script.build` / `script.modules` (editor only, ADR-0384): `ScriptBuild`, `ScriptModules`, `BuildOutcome`, `BuildDiagnostic`; `cargo_args`, `read_line`, `pick_artifact` (`src/build.rs`, `src/build_api.rs`)
+- M21 21.35 (ADR-0450): `level.open` (`LevelOpen`, `src/level_api.rs`) travels the play world through `Engine::open_level`; `carry_level` carries game-instance subsystems and `AppliedSettings`; `ScriptsConfig::fuel` (`[scripts] fuel_per_run`/`fuel_per_row`) sets the WASM and graph backends' fuel.
 
 ## Invariants
 - **Fingerprints (2.8, ADR-0072):** `fingerprints()` reports each loaded module as `scripts/<name>` with its backend and a BLAKE3 hash of the build it loaded: a WASM file's bytes; a native module's description JSON plus its declared source folder's `.rs` files (not the library's bytes, which differ between builds; `fingerprint.rs`, M4's end); or the JSON of a linked module's description. A reload updates the hash; replays use it to refuse a recording made with other code.
 - **Load at engine start:** every configured module (files, then linked modules) is loaded in `register_types`, so script components work in scenes and the API before play. A module that fails to load (missing file, bad ABI, hidden state in a native module's `source`) is logged at error level and skipped; the engine still starts, and `script.reload` reports it (`ScriptFailed`) or loads it once fixed.
 - The app adds this module last, so script types may refer to every other module's types.
+- **Subsystems (M21 21.32):** `start_play_in` calls `concordia_script::spawn_subsystems` on the play world first (even with no module loaded), so every declared subsystem has its one entity before tick 1.
+- **`script.signal` is a verification tool:** the signal is raised directly in the play world; replays don't record it (drive recorded sessions with `input.inject`).
 - **Play:** each session gets every module's processors (after `enable_all`, so faulted processors get a fresh start) and one exclusive `Presentation` system, `scripts.emit_logs`, that sends script log lines and faults to the log on the engine thread in tick, then processor declaration order (the same at any thread count).
 - **`script.reload` never builds:** it loads what is on disk. Per module:
   1. the changed component and signal types the edit world has stored are migrated as one transaction by `script:<module>` (`EditOp::MigrateType`, undoable to the exact previous version and values);
@@ -22,6 +26,7 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - WASM modules are precompiled into the project's DDC (`.concordia/ddc`); native libraries are copied to `.concordia/native` before loading.
 - Session seeds come from `[sim] seed`.
 - **Build & Reload (M18 18.22, ADR-0384):** `script.build {path}` finds the module whose `source` crate (the folder with a `Cargo.toml` at or above `source`) holds `path`, and runs the user's own cargo on a worker thread: `--message-format=json`, `--target-dir <project>/.concordia/build`, `wasm32-wasip2 --release` for WASM, `--features dylib` for native. One build at a time. The module's `poll` finishes it: a good build is copied to the module's file and reloaded (or loaded for the first time); compiler messages come back project-relative on the `build` topic and in the log (`concordia::script`). A failure that isn't a compiler error carries the end of cargo's stderr.
+- M21 21.46 (ADR-0481): `load_errors` reports each module that failed to load (or reload), with its file (`Source::label`) and why, so the Engine API names it as the cause of later unknown-component errors.
 
 ## How to test
 `just wasm` and `just native-fixtures`, then `cargo nextest run -p concordia-scripting` (`tests/build.rs` builds a tiny crate: it needs cargo and the `wasm32-wasip2` target): loading, play, faults across sessions, failed loads, the hidden-state check, reload logging, edit-world migration with undo/redo, the native edit-and-reload done criterion, and the `wanderers` sample on every backend (identical hashes at 1 and 8 threads). The app side: `concordia-app`'s `scripts_section_*` and `m2_scripting_example_*` tests; MCP: `binary_serves_script_reload_when_scripts_are_configured`.
@@ -40,6 +45,8 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 ## References
 - ADR-0061 (native tier, migration), ADR-0062 (protocol, WASM), ADR-0032 (edit world vs play world), ADR-0046 (engine modules).
 - Unreal Engine's public documentation on Live Coding and hot reload (the developer builds, the editor swaps code), concepts only; no Unreal source.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
 
 ## Status
 M2 phase 2.6d complete (2026-11-20); 2.8 added fingerprints.

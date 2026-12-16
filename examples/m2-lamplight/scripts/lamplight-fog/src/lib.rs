@@ -152,6 +152,7 @@ impl Module for FogModule {
                     .after("crowd.move")
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

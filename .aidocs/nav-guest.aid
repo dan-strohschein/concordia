@@ -6,7 +6,6 @@
 @purpose The nav guest module (`navg`, M2 phase 2.5b.1): a WASM guest that drives an engine component and hears engine...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -104,7 +103,7 @@
 @calls [go, listen]
 @trait_impl Module
 @source_file tests/fixtures/script/nav-guest/src/lib.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -112,7 +111,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/nav-guest/src/lib.rs
-@source_line 119
+@source_line 120
 
 ---
 
@@ -120,4 +119,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/nav-guest/src/lib.rs
-@source_line 128
+@source_line 129

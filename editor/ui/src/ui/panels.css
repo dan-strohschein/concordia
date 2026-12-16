@@ -768,3 +768,1018 @@
   border-radius: 3px;
   border: 1px solid var(--c-rim);
 }
+
+/* Splitters (M20 20.4): a thin rule with a wide grab area. */
+.cn-splitter {
+  position: relative;
+  background: var(--c-rim);
+  flex: none;
+  z-index: 1;
+}
+.cn-splitter[data-orientation="vertical"] {
+  width: 1px;
+  cursor: col-resize;
+}
+.cn-splitter[data-orientation="horizontal"] {
+  height: 1px;
+  cursor: row-resize;
+}
+.cn-splitter::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.cn-splitter:hover,
+.cn-splitter:focus-visible {
+  background: var(--c-ion);
+}
+
+/* The Animation Sequence editor (M20 20.4). */
+.cn-anim {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+}
+.cn-anim-loading,
+.cn-anim-empty {
+  padding: var(--space-3);
+  color: var(--c-haze);
+}
+.cn-anim-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  flex-wrap: wrap;
+}
+.cn-anim-spacer {
+  flex: 1;
+}
+.cn-anim-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: color-mix(in srgb, var(--c-amber) 14%, transparent);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-starlight);
+}
+.cn-anim-banner > span {
+  flex: 1;
+}
+.cn-anim-error-bar {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--c-plasma);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-anim-top,
+.cn-anim-bottom {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.cn-anim-top {
+  flex: 1;
+}
+.cn-anim-bottom {
+  flex: none;
+}
+.cn-anim-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+}
+.cn-anim-pane-title,
+.cn-anim-panetabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-haze);
+}
+.cn-anim-panetabs > button {
+  background: none;
+  border: none;
+  color: var(--c-haze);
+  padding: 2px var(--space-1);
+  cursor: pointer;
+}
+.cn-anim-panetabs > button[aria-selected="true"] {
+  color: var(--c-starlight);
+  box-shadow: inset 0 -2px 0 var(--c-ion);
+}
+.cn-anim-panebody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cn-anim-centre,
+.cn-anim-timeline {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cn-anim-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+.cn-anim-stage > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cn-anim-error {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  color: var(--c-plasma);
+}
+.cn-anim-groups {
+  flex: 1;
+  overflow: auto;
+}
+.cn-anim-group {
+  padding: 2px var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-haze);
+}
+.cn-anim-infobar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--c-rim);
+}
+.cn-anim-transport {
+  display: flex;
+  gap: 2px;
+}
+.cn-anim-transport [data-loop="on"] {
+  color: var(--c-plasma);
+}
+.cn-anim-frame,
+.cn-anim-rate {
+  font-family: var(--font-mono);
+  color: var(--c-haze);
+}
+.cn-flip {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+.cn-anim-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.cn-anim-facts {
+  margin: 0;
+}
+.cn-anim-facts > div {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.cn-anim-facts dt {
+  color: var(--c-haze);
+}
+.cn-anim-facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-anim-bones {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+.cn-row-caret {
+  display: inline-flex;
+  width: 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+.cn-skel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.cn-skel-bar {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+.cn-skel-bar > input {
+  flex: 1;
+  min-width: 0;
+}
+.cn-skel-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.cn-skel-keyed {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--c-amber);
+}
+.cn-anim-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.cn-anim-setting {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--c-haze);
+}
+.cn-anim-layer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--c-haze);
+}
+.cn-anim-axes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.cn-dragnum {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.cn-dragnum-handle {
+  cursor: ew-resize;
+  user-select: none;
+  padding: 0 var(--space-1);
+  color: var(--c-ion);
+  font-weight: 600;
+}
+.cn-dragnum:nth-child(1) .cn-dragnum-handle {
+  color: var(--c-pulse);
+}
+.cn-dragnum:nth-child(2) .cn-dragnum-handle {
+  color: var(--c-synapse);
+}
+.cn-browser {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.cn-browser-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  flex: 1;
+}
+.cn-browser-kind {
+  margin-left: auto;
+  margin-right: var(--space-2);
+  color: var(--c-mute);
+  font-size: 0.85em;
+}
+.cn-browser-all {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--c-haze);
+}
+.cn-anim-previewing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  color: var(--c-amber);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-anim-setting-stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.cn-anim-setting-stack > [role="radiogroup"] {
+  display: flex;
+}
+.cn-anim-setting-stack > [role="radiogroup"] > button {
+  flex: 1;
+  min-width: 0;
+}
+.cn-tl {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  outline: none;
+}
+.cn-tl-heads {
+  flex: none;
+  overflow: hidden;
+  border-right: 1px solid var(--c-rim);
+}
+.cn-tl-heads > .cn-anim-group,
+.cn-tl-band {
+  box-sizing: border-box;
+  height: 22px;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-heads > .cn-anim-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--c-rim);
+  text-align: left;
+  font: inherit;
+}
+.cn-tl-ruler-head,
+.cn-tl-ruler {
+  box-sizing: border-box;
+  height: 20px;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-track-head {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: var(--space-4);
+  color: var(--c-haze);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-area {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+.cn-tl-ruler {
+  position: relative;
+  cursor: ew-resize;
+  background: var(--c-deck);
+  user-select: none;
+}
+.cn-tl-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 3px;
+  border-left: 1px solid var(--c-rim);
+  color: var(--c-mute);
+  font-size: 0.8em;
+  line-height: 20px;
+}
+.cn-tl-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--c-haze);
+}
+.cn-tl-lane {
+  box-sizing: border-box;
+  position: relative;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-notify {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  transform: translateX(-5px);
+  cursor: grab;
+  white-space: nowrap;
+  color: var(--c-starlight);
+  user-select: none;
+}
+.cn-tl-notify[data-dragging="true"] {
+  cursor: grabbing;
+  opacity: 0.8;
+  z-index: 2;
+}
+.cn-tl-diamond {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--c-ion);
+  border: 1px solid var(--c-void);
+}
+.cn-tl-notify[data-selected="true"] .cn-tl-diamond {
+  background: var(--c-amber);
+}
+.cn-tl-notify[data-selected="true"] .cn-tl-name {
+  color: var(--c-amber);
+}
+.cn-tl-notify[data-fired="true"] .cn-tl-diamond {
+  background: var(--c-starlight);
+  box-shadow: 0 0 8px var(--c-ion);
+}
+.cn-tl-name {
+  font-size: 0.85em;
+}
+.cn-tl-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--c-plasma);
+  pointer-events: none;
+  z-index: 3;
+}
+.cn-prompt {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--c-haze);
+}
+.cn-prompt-error {
+  margin: var(--space-1) 0 0;
+  color: var(--c-plasma);
+}
+.cn-tl-keys {
+  position: relative;
+  user-select: none;
+}
+.cn-tl-key {
+  position: absolute;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-5px) rotate(45deg);
+  background: var(--c-haze);
+  border: 1px solid var(--c-void);
+  cursor: pointer;
+}
+.cn-tl-key[data-interp="Constant"] {
+  border-radius: 0;
+  background: var(--c-mute);
+}
+.cn-tl-key[data-interp="Linear"] {
+  background: var(--c-synapse);
+}
+.cn-tl-key[data-selected="true"] {
+  background: var(--c-amber);
+}
+.cn-tl-box {
+  position: absolute;
+  border: 1px dashed var(--c-ion);
+  background: color-mix(in srgb, var(--c-ion) 12%, transparent);
+  pointer-events: none;
+}
+.cn-tl-track-head[data-selected="true"] {
+  color: var(--c-amber);
+}
+.cn-tl-track-head > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-tl-editing {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+.cn-tl-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cn-tl-group-row > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+.cn-curve {
+  position: relative;
+  border-bottom: 1px solid var(--c-rim);
+  background: var(--c-deck);
+}
+.cn-curve svg {
+  display: block;
+}
+.cn-curve-line {
+  fill: none;
+  stroke: var(--c-ion);
+  stroke-width: 1.5;
+}
+.cn-curve-zero {
+  stroke: var(--c-rim);
+}
+.cn-curve-playhead {
+  stroke: var(--c-plasma);
+  stroke-width: 2;
+}
+.cn-curve-key {
+  fill: var(--c-haze);
+  stroke: var(--c-void);
+  cursor: move;
+}
+.cn-curve-key[data-selected="true"] {
+  fill: var(--c-amber);
+}
+.cn-curve-handle-line {
+  stroke: var(--c-mute);
+}
+.cn-curve-handle {
+  fill: var(--c-starlight);
+  cursor: pointer;
+}
+.cn-curve-range {
+  position: absolute;
+  top: 2px;
+  right: var(--space-2);
+  color: var(--c-mute);
+  font-size: 0.8em;
+}
+.cn-addcurve {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-height: 320px;
+  min-width: 320px;
+  overflow: auto;
+}
+.cn-anim-autokey {
+  color: var(--c-plasma);
+  border-color: var(--c-plasma);
+}
+
+/* The Animation Blueprint editor (M20 20.12, ADR-0422). */
+.cn-animgraph .cn-graph-body {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+.cn-animgraph .cn-graph-option > span {
+  white-space: normal;
+}
+.cn-animgraph-left,
+.cn-animgraph-right {
+  display: flex;
+  flex-direction: column;
+}
+.cn-animgraph-viewport {
+  display: flex;
+  flex: none;
+  min-height: 0;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-animgraph-details {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.cn-animgraph-browser {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+}
+.cn-animgraph-centre .cn-graph-body {
+  flex: 1;
+}
+.cn-animgraph-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-mute);
+}
+.cn-animgraph-crumbs button {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: var(--c-haze);
+  cursor: pointer;
+}
+.cn-animgraph-crumbs [aria-current="page"] {
+  color: var(--c-starlight);
+}
+.cn-animgraph-compile[data-status="ok"] {
+  color: var(--c-pulse);
+}
+.cn-animgraph-compile[data-status="warn"] {
+  color: var(--c-amber);
+}
+.cn-animgraph-compile[data-status="error"] {
+  color: var(--c-plasma);
+}
+.cn-animgraph-status {
+  font-size: var(--size-xs);
+  color: var(--c-haze);
+}
+.cn-animgraph-status[data-status="error"] {
+  color: var(--c-plasma);
+}
+.cn-animgraph-status[data-status="warn"] {
+  color: var(--c-amber);
+}
+.cn-animgraph-problems {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-2);
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+  color: var(--c-starlight);
+}
+.cn-animgraph-problems ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.cn-animgraph-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--c-haze);
+}
+.cn-animgraph-find input {
+  width: 160px;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-anim-card {
+  min-width: 200px;
+}
+.cn-anim-card[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--c-ion);
+}
+.cn-anim-card[data-loose="true"] {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.cn-anim-card-kind {
+  margin-left: auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--node);
+}
+.cn-anim-card-summary {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--c-haze);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.cn-anim-card-problem {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--c-plasma);
+  max-width: 260px;
+}
+.react-flow__node.cn-anim-dim {
+  opacity: 0.3;
+}
+.cn-anim-blueprint {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cn-anim-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-mute);
+}
+.cn-anim-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-1);
+}
+.cn-anim-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  color: var(--c-starlight);
+  cursor: pointer;
+}
+.cn-anim-list-row:hover {
+  background: var(--c-deck);
+}
+.cn-anim-list-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--c-ion) 18%, transparent);
+}
+.cn-anim-var-kind {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--t-generic);
+}
+.cn-anim-var-kind[data-kind="float"] {
+  background: var(--t-float);
+}
+.cn-anim-var-kind[data-kind="int"] {
+  background: var(--t-int);
+}
+.cn-anim-var-kind[data-kind="bool"] {
+  background: var(--t-bool);
+}
+.cn-anim-var-kind[data-kind="trigger"] {
+  background: var(--t-exec);
+}
+.cn-anim-hint {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--c-mute);
+  font-size: var(--size-xs);
+}
+.cn-anim-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+}
+.cn-anim-details select {
+  min-width: 0;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  color: var(--c-starlight);
+}
+.cn-anim-details select[aria-invalid="true"] {
+  border-color: var(--c-plasma);
+}
+
+/* State machines (M20 20.13): rounded states with a rim to drag transitions from, Entry, arrows. */
+.cn-state {
+  position: relative;
+  min-width: 150px;
+  border-radius: 14px;
+  background: var(--c-deck);
+  border: 2px solid var(--n-machine);
+  color: var(--c-starlight);
+}
+.cn-state[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--c-ion);
+}
+.cn-state[data-state="invalid"] {
+  border-color: var(--c-plasma);
+}
+.cn-state-entry {
+  min-width: 80px;
+  border-radius: var(--radius-lg);
+  border-color: var(--c-haze);
+}
+.cn-state-body {
+  position: relative;
+  z-index: 1;
+  padding: 6px 10px 8px;
+  border-radius: 12px;
+  background: var(--c-deck);
+}
+.cn-state-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.cn-state-title > span {
+  flex: 1;
+}
+.cn-state-plays {
+  font-size: 11px;
+  color: var(--c-haze);
+}
+.react-flow__node .cn-state-rim,
+.react-flow__node .cn-state-landing {
+  position: absolute;
+  inset: -12px;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: none;
+  border-radius: 24px;
+  background: transparent;
+}
+.react-flow__node .cn-state-rim {
+  z-index: 0;
+  cursor: crosshair;
+}
+.react-flow__node .cn-state-rim:hover {
+  background: color-mix(in srgb, var(--n-machine) 30%, transparent);
+}
+.react-flow__node .cn-state-landing {
+  z-index: 2;
+  opacity: 0;
+}
+.cn-transition {
+  fill: none;
+  stroke: var(--n-machine);
+  stroke-width: 2;
+}
+.cn-transition-head {
+  fill: var(--n-machine);
+}
+.cn-transition[data-selected="true"] {
+  stroke: var(--c-ion);
+}
+.cn-transition-head[data-selected="true"] {
+  fill: var(--c-ion);
+}
+.cn-transition[data-problem="true"] {
+  stroke: var(--c-plasma);
+}
+.cn-transition-rule {
+  position: absolute;
+  pointer-events: all;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--n-machine);
+  background: var(--c-deck);
+  color: var(--n-machine);
+  cursor: pointer;
+}
+.cn-transition-rule[data-selected="true"] {
+  border-color: var(--c-ion);
+  color: var(--c-ion);
+}
+.cn-transition-rule[data-problem="true"] {
+  border-color: var(--c-plasma);
+  color: var(--c-plasma);
+}
+.cn-animgraph-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cn-animgraph-expression {
+  min-width: 0;
+  font-family: var(--font-mono);
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-animgraph-expression[aria-invalid="true"] {
+  border-color: var(--c-plasma);
+}
+.cn-animgraph-check {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: var(--size-xs);
+  color: var(--c-mute);
+}
+.cn-animgraph-check[data-state="ok"] {
+  color: var(--c-pulse);
+}
+.cn-animgraph-check[data-state="error"] {
+  color: var(--c-plasma);
+}
+.cn-anim-actions {
+  display: flex;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+.cn-anim-dim-text {
+  color: var(--c-mute);
+  font-size: var(--size-xs);
+}
+.cn-machine-canvas .react-flow__edgelabel-renderer {
+  z-index: 5;
+}
+
+/* The live preview (M20 20.14): the active state glows, the state fading out dims its glow, a
+   running cross-fade fills its arrow, and each card shows the weight it played with. */
+.cn-state[data-live="active"] {
+  border-color: var(--c-pulse);
+  box-shadow: 0 0 14px 2px color-mix(in srgb, var(--c-pulse) 55%, transparent);
+}
+.cn-state[data-live="fading"] {
+  border-color: color-mix(in srgb, var(--c-pulse) 55%, var(--n-machine));
+}
+.cn-transition-progress {
+  fill: none;
+  stroke: var(--c-pulse);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.cn-transition-rule[data-live="true"] {
+  border-color: var(--c-pulse);
+  color: var(--c-pulse);
+}
+.cn-anim-card[data-live="true"] {
+  box-shadow: 0 0 calc(4px + 12px * var(--weight)) 0 color-mix(in srgb, var(--c-pulse) 45%, transparent);
+}
+.cn-anim-card[data-live="true"][data-selected="true"] {
+  box-shadow:
+    0 0 0 2px var(--c-ion),
+    0 0 calc(4px + 12px * var(--weight)) 0 color-mix(in srgb, var(--c-pulse) 45%, transparent);
+}
+.cn-anim-card-weight {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--c-pulse);
+}
+.cn-preview-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.cn-preview-editor-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-preview-editor-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+}
+.cn-preview-editor-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) 2fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.cn-preview-editor-row[data-changed="true"] .cn-preview-editor-name {
+  color: var(--c-amber);
+}
+.cn-preview-editor-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-preview-editor-float {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  gap: var(--space-1);
+  align-items: center;
+}
+.cn-preview-editor-row input[type="number"] {
+  min-width: 0;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-preview-editor-row input[type="range"] {
+  min-width: 0;
+  accent-color: var(--c-ion);
+}

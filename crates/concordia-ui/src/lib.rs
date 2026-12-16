@@ -4,51 +4,93 @@
 //! Layout, text and atlases are derived presentation data; only the components are hashed.
 #![forbid(unsafe_code)]
 
-mod anchor;
+mod anchor {
+    pub use concordia_script_protocol::ui::anchor::*;
+}
 mod assets;
 mod atlas;
+mod canvas {
+    pub use concordia_script_protocol::ui::canvas::*;
+}
 mod components;
 mod context;
-mod controls;
+mod controls {
+    pub use concordia_script_protocol::ui::controls::*;
+}
 mod draw;
-mod error;
+mod error {
+    pub use concordia_script_protocol::ui::error::*;
+}
 mod focus;
 mod fonts;
-mod geom;
+mod geom {
+    pub use concordia_script_protocol::ui::geom::*;
+}
+mod geometry;
 mod hit;
 mod interact;
 mod layout;
+mod material;
 mod methods;
 mod module;
-mod node;
+mod outline;
+mod node {
+    pub use concordia_script_protocol::ui::node::*;
+}
 mod paint;
 mod parts;
 mod play;
-mod root;
+mod root {
+    pub use concordia_script_protocol::ui::root::*;
+}
 mod scene;
-mod style;
+mod style {
+    pub use concordia_script_protocol::ui::style::*;
+}
 mod text;
-mod textbox;
+mod text_effect {
+    pub use concordia_script_protocol::ui::text_effect::*;
+}
+mod text_fx;
+mod textbox {
+    pub use concordia_script_protocol::ui::textbox::*;
+}
 mod theme;
-mod widgets;
+mod widgets {
+    pub use concordia_script_protocol::ui::widgets::*;
+}
+mod world_text;
 
 pub use anchor::{PRESETS, Preset, anchored_rect};
 pub use assets::{AssetCache, DbAssets, ImageData, MemoryAssets, UiAssets};
 pub use atlas::{AtlasPage, GlyphAtlas, GlyphSlot, PAGE_SIZE};
+pub use canvas::{
+    Affine, DEFAULT_TEXT_SIZE, DrawElement, IDENTITY, MAX_ARC_POINTS, MAX_ELEMENTS, MAX_POINTS,
+    Tri, UiCanvas, arc_points, band, circle_segments, fill_polygon, hairline_width, stroke,
+};
 pub use components::register_types;
+pub use concordia_script_protocol::ui::UiGeometry;
+pub use concordia_script_protocol::ui::{
+    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, NavDir, RenderTransform, UiFocusRequest,
+    UiNavigation, WHITE, check_modulate,
+};
 pub use context::UiContext;
 pub use controls::{
-    ActionOn, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES, ScrollBar,
-    ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiPressed, UiScroll, UiSelected,
-    UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged,
+    ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
+    ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiPressed, UiScroll,
+    UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip,
+    UiValueChanged,
 };
 pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
 };
 pub use error::UiError;
-pub use focus::{Dir, arrow, focusable, step, tab_order};
+pub use focus::{
+    Dir, arrow, focusable, navigable, navigations, opts_in, publish_navigation, step, tab_order,
+};
 pub use fonts::{Font, FontImporter, FontSource, NoFonts, UiFonts, font_families, read_font};
 pub use geom::{Edges, Rect};
+pub use geometry::{geometries, publish_geometry};
 pub use hit::{Hit, HitPart, Index, hit_test, hit_with, stops};
 pub use interact::{
     CLICK, CTRL, Consumed, KEYS, Keys, POINTER, Press, SCROLL, SHIFT, UiInput, VIEWPORT, interact,
@@ -57,6 +99,7 @@ pub use interact::{
 pub use layout::{
     NodeLayout, RootLayout, UiLayout, compute_layout, compute_layout_seen, widget_state,
 };
+pub use material::{BakeIn, MAX_BAKE, UI_TEXTURE, UiPainter, bake, bake_key};
 pub use methods::{
     LineReport, NodeReport, ProblemReport, RootReport, UiClipboardGet, UiClipboardParams,
     UiClipboardResult, UiHitTest, UiHitTestParams, UiHitTestResult, UiInspect, UiInspectParams,
@@ -67,6 +110,7 @@ pub use node::{
     Align, Anchored, Direction, Flex, Grid, Grow, Justify, Layout, Length, MAX_TRACKS,
     PointerFilter, Position, Track, UiNode,
 };
+pub use outline::{Dilated, MAX_OUTLINE, dilate};
 pub use paint::{
     Piece, background_paint, image_quads, nine_patch_quads, progress_fill, separator_rect,
 };
@@ -80,10 +124,12 @@ pub use play::{INTERACT, add_interact, preload, preload_templates};
 pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};
 pub use scene::{UiElement, UiScene, UiTree};
 pub use style::{
-    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MIN_STOPS, MONO,
-    ResolvedStyle, SANS, UiStyle, UiThemed, WidgetState,
+    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,
+    MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,
 };
 pub use text::{ELLIPSIS, PlacedGlyph, TextBlock, TextLine, byte_at, caret_x, shape};
+pub use text_effect::{MAX_EFFECT_OFFSET, MAX_EFFECT_RATE, MAX_TEXT_EFFECTS, TextEffect};
+pub use text_fx::{GlyphAt, GlyphFx, glyph_fx};
 pub use textbox::{
     EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,
     UiTextBox, UiTextChanged, UiTextSubmitted, edit,
@@ -93,6 +139,7 @@ pub use widgets::{
     AxisStretch, FillMode, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation, Overflow, RadialFill,
     TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator, UiText, VAlign, Wrap,
 };
+pub use world_text::WorldText;
 
 /// The importers every project registers for UI (`font`: ttf, otf; `theme`: .theme.ron).
 pub fn importers() -> Vec<std::sync::Arc<dyn concordia_assets::Importer>> {

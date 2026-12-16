@@ -1,0 +1,116 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module save-guest
+@lang rust
+@version 0.0.0
+@purpose The save guest module (`saver`, M21 21.26): the save API from a script, read synchronously
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@const SLOT
+@purpose The slot the module writes
+@type str
+@value "slot1"
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 15
+
+---
+
+@const SAVED
+@purpose The saved progress
+@type Progress
+@value Progress { gold: 42, level: 3 }
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 27
+
+---
+
+@type Progress
+@kind struct
+@purpose What the module saves: the script's own struct, as JSON
+@fields
+  gold: i64 — Gold
+  level: u32 — Level
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 19
+
+---
+
+@type Book
+@kind struct
+@purpose The module's state and what its reads said
+@fields
+  step: u32 — The next step
+  before: i64 — The slot's gold before the first write (-1: not found, -2: not read yet)
+  gold: i64 — The slot's gold at the last read (-1: not found, -2: not read yet)
+  slots: [str] — The listed slots
+  volume: f32 — The settings' `audio.volume` (-1: not read yet)
+  seen: bool — Whether `saver.watch` saw the slot this tick
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 32
+
+---
+
+@fn Book.default
+@sig () -> Book
+@trait_impl Default
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 48
+
+---
+
+@type Saver
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 61
+
+---
+
+@fn Saver.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.reads]
+@trait_impl Module
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 64
+
+---
+
+@fn Saver.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [drive, watch]
+@trait_impl Module
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 83
+
+---
+
+@fn gold
+@purpose The slot's gold, or -1 when it doesn't exist
+@sig (ctx: RunCtx) -> i64 ! str
+@calls [concordia-script-guest/ctx.RunCtx.load_json_from_slot]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 93
+
+---
+
+@fn drive
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, gold, concordia-script-guest/ctx.RunCtx.save_json_to_slot, concordia-script-protocol.UserSettings.default, concordia-script-protocol.UserSettings.set, concordia-script-guest/ctx.RunCtx.save_user_settings, concordia-script-guest/ctx.RunCtx.load_user_settings, concordia-script-protocol.UserSettings.get, concordia-script-guest/ctx.RunCtx.delete_game_in_slot, concordia-script-guest/ctx.RunCtx.list_save_games, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 99
+
+---
+
+@fn watch
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest/ctx.RunCtx.does_save_game_exist, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/save-guest/src/lib.rs
+@source_line 126

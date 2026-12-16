@@ -1,0 +1,259 @@
+//! M21 21.29: `noise::FastNoiseLite` against Godot 4.7's own (`tests/fixtures/godot_noise.json`,
+//! made by `just godot-noise-oracle`): every noise type, fractal, cellular option, offset and
+//! domain warp the oracle samples agrees with Godot bit for bit, as do `get_image`'s bytes.
+
+use concordia_script_guest::image::ImageFormat;
+use concordia_script_guest::noise::{
+    CellularDistance, CellularReturn, DomainWarpFractal, DomainWarpType, FastNoiseLite,
+    FractalType, NoiseSettings, NoiseType,
+};
+use serde_json::Value;
+
+fn oracle() -> Value {
+    serde_json::from_str(include_str!("fixtures/godot_noise.json")).unwrap()
+}
+
+fn f(v: &Value) -> f32 {
+    v.as_f64().unwrap() as f32
+}
+
+fn i(v: &Value) -> i64 {
+    v.as_f64().unwrap() as i64
+}
+
+/// Godot's property dictionary as settings.
+fn settings(godot: &Value) -> NoiseSettings {
+    let mut s = NoiseSettings::default();
+    for (key, v) in godot.as_object().unwrap() {
+        match key.as_str() {
+            "seed" => s.seed = i(v) as i32,
+            "frequency" => s.frequency = f(v),
+            "offset" => s.offset = [0, 1, 2].map(|k| f(&v[k])),
+            "noise_type" => {
+                s.noise_type = [
+                    NoiseType::Simplex,
+                    NoiseType::SimplexSmooth,
+                    NoiseType::Cellular,
+                    NoiseType::Perlin,
+                    NoiseType::ValueCubic,
+                    NoiseType::Value,
+                ][i(v) as usize]
+            }
+            "fractal_type" => {
+                s.fractal_type = [
+                    FractalType::None,
+                    FractalType::Fbm,
+                    FractalType::Ridged,
+                    FractalType::PingPong,
+                ][i(v) as usize]
+            }
+            "fractal_octaves" => s.fractal_octaves = i(v) as i32,
+            "fractal_lacunarity" => s.fractal_lacunarity = f(v),
+            "fractal_gain" => s.fractal_gain = f(v),
+            "fractal_weighted_strength" => s.fractal_weighted_strength = f(v),
+            "fractal_ping_pong_strength" => s.fractal_ping_pong_strength = f(v),
+            "cellular_distance_function" => {
+                s.cellular_distance_function = [
+                    CellularDistance::Euclidean,
+                    CellularDistance::EuclideanSquared,
+                    CellularDistance::Manhattan,
+                    CellularDistance::Hybrid,
+                ][i(v) as usize]
+            }
+            "cellular_return_type" => {
+                s.cellular_return_type = [
+                    CellularReturn::CellValue,
+                    CellularReturn::Distance,
+                    CellularReturn::Distance2,
+                    CellularReturn::Distance2Add,
+                    CellularReturn::Distance2Sub,
+                    CellularReturn::Distance2Mul,
+                    CellularReturn::Distance2Div,
+                ][i(v) as usize]
+            }
+            "cellular_jitter" => s.cellular_jitter = f(v),
+            "domain_warp_enabled" => s.domain_warp_enabled = v.as_bool().unwrap(),
+            "domain_warp_type" => {
+                s.domain_warp_type = [
+                    DomainWarpType::Simplex,
+                    DomainWarpType::SimplexReduced,
+                    DomainWarpType::BasicGrid,
+                ][i(v) as usize]
+            }
+            "domain_warp_amplitude" => s.domain_warp_amplitude = f(v),
+            "domain_warp_frequency" => s.domain_warp_frequency = f(v),
+            "domain_warp_fractal_type" => {
+                s.domain_warp_fractal_type = [
+                    DomainWarpFractal::None,
+                    DomainWarpFractal::Progressive,
+                    DomainWarpFractal::Independent,
+                ][i(v) as usize]
+            }
+            "domain_warp_fractal_octaves" => s.domain_warp_fractal_octaves = i(v) as i32,
+            other => panic!("the oracle set {other}, which the test doesn't map"),
+        }
+    }
+    s
+}
+
+#[test]
+fn samples_match_godot_bit_for_bit() {
+    let oracle = oracle();
+    let cases = oracle["cases"].as_array().unwrap();
+    assert!(cases.len() >= 16, "the oracle covers every option");
+    let mut checked = 0;
+    let mut wrong = Vec::new();
+    for case in cases {
+        let noise = FastNoiseLite::new(settings(&case["settings"]));
+        for s in case["samples"].as_array().unwrap() {
+            let [x, y, z] = [0, 1, 2].map(|k| f(&s["at"][k]));
+            let got = [
+                noise.get_noise_1d(x),
+                noise.get_noise_2d(x, y),
+                noise.get_noise_3d(x, y, z),
+            ];
+            let want = [f(&s["n1"]), f(&s["n2"]), f(&s["n3"])];
+            for d in 0..3 {
+                if got[d].to_bits() != want[d].to_bits() {
+                    wrong.push(format!(
+                        "{} {}D at {:?}: {} vs Godot {}",
+                        case["settings"],
+                        d + 1,
+                        [x, y, z],
+                        got[d],
+                        want[d]
+                    ));
+                }
+            }
+            checked += 3;
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(checked > 300);
+}
+
+#[test]
+fn get_image_matches_godot_bytes() {
+    let oracle = oracle();
+    for case in oracle["images"].as_array().unwrap() {
+        let noise = FastNoiseLite::new(settings(&case["settings"]));
+        let image = noise
+            .get_image(
+                i(&case["width"]) as u32,
+                i(&case["height"]) as u32,
+                case["invert"].as_bool().unwrap(),
+                case["in_3d_space"].as_bool().unwrap(),
+                case["normalize"].as_bool().unwrap(),
+            )
+            .unwrap();
+        let want: Vec<u8> = case["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| i(b) as u8)
+            .collect();
+        assert_eq!(image.format(), ImageFormat::L8);
+        assert_eq!(image.data(), want.as_slice(), "{case}");
+    }
+}
+
+#[test]
+fn defaults_are_godots() {
+    let s = NoiseSettings::default();
+    assert_eq!(
+        (
+            s.noise_type,
+            s.seed,
+            s.frequency,
+            s.fractal_type,
+            s.fractal_octaves
+        ),
+        (NoiseType::SimplexSmooth, 0, 0.01, FractalType::Fbm, 5)
+    );
+    assert_eq!(
+        (
+            s.domain_warp_amplitude,
+            s.domain_warp_frequency,
+            s.domain_warp_fractal_lacunarity
+        ),
+        (30.0, 0.05, 6.0)
+    );
+}
+
+#[test]
+fn settings_round_trip_and_rebuild_the_sampler() {
+    let mut noise = FastNoiseLite::default();
+    let before = noise.get_noise_2d(12.5, -3.0);
+    let changed = NoiseSettings {
+        seed: 99,
+        ..NoiseSettings::default()
+    };
+    noise.set_settings(changed.clone());
+    assert_eq!(noise.settings(), &changed);
+    assert_ne!(
+        noise.get_noise_2d(12.5, -3.0),
+        before,
+        "a new seed, new noise"
+    );
+    let copy = noise.clone();
+    assert_eq!(
+        copy.get_noise_3d(1.0, 2.0, 3.0),
+        noise.get_noise_3d(1.0, 2.0, 3.0)
+    );
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(
+        serde_json::from_str::<NoiseSettings>(&json).unwrap(),
+        changed
+    );
+}
+
+#[test]
+fn odd_settings_never_panic() {
+    for octaves in [-5, 0, 1, 64] {
+        let noise = FastNoiseLite::new(NoiseSettings {
+            fractal_octaves: octaves,
+            frequency: f32::NAN,
+            domain_warp_enabled: true,
+            domain_warp_fractal_octaves: octaves,
+            ..NoiseSettings::default()
+        });
+        let _ = noise.get_noise_2d(f32::INFINITY, -1.0);
+        let _ = noise.get_noise_3d(1e30, f32::NAN, 0.0);
+    }
+    assert!(
+        FastNoiseLite::default()
+            .get_image(0, 4, false, false, true)
+            .is_err()
+    );
+}
+
+/// A terrain-sized field (the port's height fields are a few hundred cells a side): 256² samples
+/// of 3-octave smooth simplex stay well inside a level build's budget, even unoptimized.
+#[test]
+fn a_terrain_field_samples_quickly() {
+    let noise = FastNoiseLite::new(NoiseSettings {
+        seed: 1234,
+        frequency: 0.006,
+        fractal_octaves: 3,
+        fractal_gain: 0.45,
+        ..NoiseSettings::default()
+    });
+    let started = std::time::Instant::now();
+    let mut sum = 0.0f64;
+    for y in 0..256 {
+        for x in 0..256 {
+            sum += f64::from(noise.get_noise_2d(x as f32, y as f32));
+        }
+    }
+    let took = started.elapsed();
+    assert!(sum.is_finite());
+    assert!(
+        took < std::time::Duration::from_secs(2),
+        "65536 samples took {took:?}"
+    );
+}

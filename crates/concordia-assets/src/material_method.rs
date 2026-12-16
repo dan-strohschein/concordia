@@ -61,8 +61,9 @@ impl Method for MaterialGet {
                 format!("cannot read material {}: {e}", p.path),
             )
         })?;
-        let (material, format) = read_material_with_format(&text)
+        let (mut material, format) = read_material_with_format(&text)
             .map_err(|e| ApiError::new(ApiErrorKind::SceneParse, format!("{}: {e}", p.path)))?;
+        reflect_slang(engine.project(), &rel, &mut material);
         Ok(MaterialGetResult {
             material,
             migrated: format == MaterialFormat::M1,
@@ -193,6 +194,20 @@ fn write_file(abs: &Path, text: &str) -> Result<(), ApiError> {
     std::fs::write(abs, text).map_err(io)
 }
 
+/// Reads a Slang material's file into its `module` (its reflected parameters, for the Details
+/// panel); a file that can't be read or parsed leaves it absent (the import reports why).
+fn reflect_slang(project: &Path, rel: &Path, material: &mut Material) {
+    let Some(slang) = material.slang.as_mut() else {
+        return;
+    };
+    let Ok(path) = crate::db::companion_path(rel, &slang.file) else {
+        return;
+    };
+    slang.module = std::fs::read_to_string(project.join(&path))
+        .ok()
+        .and_then(|code| crate::material_slang::read_slang_module(&path, &code).ok());
+}
+
 /// An invalid material, with the node, the `node.field` and a pointer into the params.
 fn refused(e: &MaterialError, material: &Material) -> ApiError {
     let mut err = ApiError::new(ApiErrorKind::InvalidParams, format!("material: {e}"))
@@ -202,6 +217,9 @@ fn refused(e: &MaterialError, material: &Material) -> ApiError {
     }
     if let Some(field) = e.field() {
         err = err.with("field", json!(field));
+        if field == "slang" {
+            err = err.at("/material/slang");
+        }
     }
     if let Some(node) = e.node() {
         err = err.with("node", json!(node));

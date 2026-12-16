@@ -1972,6 +1972,10 @@ export type Input62 =
  */
 export interface MethodRigReadResult {
   /**
+   * The clip channels its animatable controls key, in control order (Add Curve's list).
+   */
+  channels: RigChannel[];
+  /**
    * Its problems, as `rig.validate` reports them.
    */
   diagnostics: RigDiagnostic[];
@@ -1979,6 +1983,19 @@ export interface MethodRigReadResult {
    * The rig (null when the file doesn't parse).
    */
   rig?: null | Rig;
+}
+/**
+ * One clip channel an animatable control keys.
+ */
+export interface RigChannel {
+  /**
+   * `<control>.<field>[.<axis>]`, as clips key it.
+   */
+  channel: string;
+  /**
+   * Its value before anything keys it (from the control's initial value).
+   */
+  value: number;
 }
 /**
  * One problem in a rig: where (a JSON Pointer), what, and how to fix it.

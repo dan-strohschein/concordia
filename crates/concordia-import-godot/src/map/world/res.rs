@@ -61,6 +61,16 @@ impl<'a> Res<'a> {
         self.view.get(key)
     }
 
+    /// What the resource property `key` names (a model's sub-resource stays a reference).
+    pub fn resolved(&self, key: &str) -> Option<Resolved<'a>> {
+        self.view.resource(key, self.ctx)
+    }
+
+    /// The context this resource's references resolve in.
+    pub fn ctx(&self) -> &'a MapContext<'a> {
+        self.ctx
+    }
+
     /// The resource property `key` names, in this resource's file.
     pub fn sub(&self, key: &str) -> Option<Self> {
         Self::from_resolved(&self.view.resource(key, self.ctx)?, self.ctx)
@@ -116,6 +126,38 @@ impl<'a> Res<'a> {
             Some(GodotVariant::Color(c)) => *c,
             _ => default,
         }
+    }
+
+    /// A `Vector2`, `default` when absent.
+    pub fn vec2(&self, key: &str, default: [f64; 2]) -> [f64; 2] {
+        match self.get(key) {
+            Some(GodotVariant::Vector2(v)) => *v,
+            _ => default,
+        }
+    }
+
+    /// A `Vector3`, `default` when absent.
+    pub fn vec3(&self, key: &str, default: [f64; 3]) -> [f64; 3] {
+        match self.get(key) {
+            Some(GodotVariant::Vector3(v)) => *v,
+            _ => default,
+        }
+    }
+
+    /// The file name of the script the resource carries (`script = ExtResource(...)`).
+    pub fn script_file(&self) -> Option<String> {
+        let path = self.external_path(self.get("script")?)?;
+        path.relative().rsplit('/').next().map(str::to_owned)
+    }
+
+    /// The resources an array property lists, in order (items that don't resolve are skipped).
+    pub fn list(&self, key: &str) -> Vec<Self> {
+        self.get(key)
+            .and_then(GodotVariant::as_array)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|v| self.follow_value(v))
+            .collect()
     }
 
     /// Reports every property not in `read` (each an entry at `<prefix>/<key>` whose severity

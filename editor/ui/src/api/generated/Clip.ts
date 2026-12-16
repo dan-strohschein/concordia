@@ -17,9 +17,61 @@ export type Tangent =
        */
       User: never[];
     };
+/**
+ * How numbers between keys are found (discrete tracks always hold).
+ */
+export type Interp1 = "Constant" | "Linear" | "Cubic";
+/**
+ * A key's slopes into and out of it (value units per domain unit).
+ */
+export type Tangent1 =
+  | "Auto"
+  | "Flat"
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      User: never[];
+    };
+/**
+ * The value.
+ */
+export type TrackValue =
+  | {
+      Numbers: number[];
+    }
+  | {
+      Bool: boolean;
+    }
+  | {
+      Text: string;
+    };
+/**
+ * What the values are.
+ */
+export type TrackKind =
+  | "Numbers"
+  | "Quaternion"
+  | {
+      Euler: EulerOrder;
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      EulerAngle: never[];
+    }
+  | "Discrete";
+/**
+ * The order Euler angles apply in (the first letter first).
+ */
+export type EulerOrder = "Xyz" | "Xzy" | "Yxz" | "Yzx" | "Zxy" | "Zyx";
 
 /**
- * A clip as text: control curves (baked through the clip's rig), bone tracks and events.
+ * A clip as text: control curves (baked through the clip's rig), bone tracks, events and
+ * property tracks.
  */
 export interface Clip {
   /**
@@ -45,9 +97,25 @@ export interface Clip {
    */
   frames: number;
   /**
+   * Additive bone channels (`"<bone>.<translation|rotation|scale>.<x|y|z>"`, rotations in
+   * degrees) laid over the bone tracks.
+   */
+  layers?: {
+    [k: string]: Key[];
+  };
+  /**
    * Whether it loops; a looping clip's last frame is its frame 0.
    */
   looping: boolean;
+  notifies?: NotifyLayout;
+  /**
+   * The model the editor previews it on.
+   */
+  preview_mesh?: null | string;
+  /**
+   * Keys on reflected fields of the animated entity and those below it (ADR-0443).
+   */
+  properties?: PropertyTrack[];
   /**
    * Frames per second.
    */
@@ -56,6 +124,10 @@ export interface Clip {
    * The rig whose controls `curves` key (needed when there are curves).
    */
   rig?: null | string;
+  /**
+   * The imported clip Create Editable Copy sampled it from.
+   */
+  source?: null | string;
   /**
    * The format version ([`CLIP_VERSION`]).
    */
@@ -92,4 +164,61 @@ export interface Key {
    * The value (degrees for rotation axes).
    */
   value: number;
+}
+/**
+ * Which notify track each event firing sits in (cosmetic; ADR-0421).
+ */
+export interface NotifyLayout {
+  /**
+   * Each event's track per firing, parallel to the event's firings (missing: the first track).
+   */
+  placed?: {
+    [k: string]: string[];
+  };
+  /**
+   * Track names, top to bottom.
+   */
+  tracks?: string[];
+}
+/**
+ * Keys on one reflected field of the animated entity or an entity below it.
+ */
+export interface PropertyTrack {
+  /**
+   * The component's name, e.g. `Transform`.
+   */
+  component: string;
+  /**
+   * JSON pointer to the field, e.g. `/translation` or `/translation/1`; empty with bool keys:
+   * the component's presence.
+   */
+  field?: string;
+  interp?: Interp1;
+  /**
+   * Keys at strictly increasing times.
+   */
+  keys: PropertyKey[];
+  kind?: TrackKind;
+  /**
+   * The entity, by `Name`s from the animated one (`/`-separated, `..` goes up; empty: itself).
+   */
+  path?: string;
+  /**
+   * The numbers are angles in degrees, interpolated the short way round.
+   */
+  wrap?: boolean;
+}
+/**
+ * One key of a property track.
+ */
+export interface PropertyKey {
+  /**
+   * Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.
+   */
+  tangents?: Tangent1[];
+  /**
+   * Seconds from the clip's start (keys may lie outside it, to shape a loop's wrap).
+   */
+  time: number;
+  value: TrackValue;
 }

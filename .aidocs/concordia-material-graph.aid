@@ -1,0 +1,2037 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material-graph
+@lang rust
+@version 0.0.0
+@purpose Material shader graphs (ADR-0386): per-pixel expression nodes that drive a material's inputs
+@depends [concordia-material-graph/ops, concordia-material-graph/slang]
+@env
+  CARGO_MANIFEST_DIR: str — read by shader_dir
+@aid_version 0.2
+
+---
+
+@const DOMAIN_ROWS
+@purpose Rows of [`ShaderIn::domain`]: the sky's or the fog volume's own inputs
+@type usize
+@value 3
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 13
+
+---
+
+@const FOG_DENSITY
+@purpose The fog domain's density drive (extinction per metre before the volume's multiplier), 1 wide
+@type str
+@value "fog.density"
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 16
+
+---
+
+@const SKY_FAMILY
+@purpose The op family reading the sky's inputs
+@type str
+@value "sky"
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 19
+
+---
+
+@const FOG_FAMILY
+@purpose The op family reading the fog volume's inputs
+@type str
+@value "fog"
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 22
+
+---
+
+@const UI_FAMILY
+@purpose The op family reading a UI widget's inputs (M21 21.40).
+@type str
+@value "ui"
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 25
+
+---
+
+@const EMIT_VERSION
+@purpose The emitted code's format version (part of every cache key that holds generated code)
+@type u32
+@value 1
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 16
+
+---
+
+@const LIGHT_HEAD
+@purpose The light function's signature line, shared by graphs and Slang materials (M21 21.16).
+@type str
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 153
+
+---
+
+@const IDENTITY4
+@purpose The 4×4 identity, as columns
+@type [[f32; 4]; 4]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 85
+
+---
+
+@const IDENTITY3
+@purpose The 3×3 identity, as columns
+@type [[f32; 3]; 3]
+@value [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 93
+
+---
+
+@const MAX_INSTANCE_PARAMS
+@purpose The most per-instance parameters one material declares (Godot allows as many per shader)
+@type usize
+@value 16
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 10
+
+---
+
+@const INSTANCE_ROWS
+@purpose Rows of the largest per-instance block: the custom data and every parameter
+@type usize
+@value 1 + MAX_INSTANCE_PARAMS
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 13
+
+---
+
+@const INSTANCE_CUSTOM_ROW
+@purpose The block row holding the instance's custom data (`input.instance_custom`).
+@type usize
+@value 0
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 16
+
+---
+
+@const INSTANCE_FAMILY
+@purpose The op family declaring per-instance parameters (`instance.float` and the rest)
+@type str
+@value "instance"
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 19
+
+---
+
+@const INSTANCE_CUSTOM_OP
+@purpose The op reading the instance's custom data
+@type str
+@value "input.instance_custom"
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 22
+
+---
+
+@const PER_FRAME_INPUTS
+@purpose Shader inputs that change between frames on a still surface, as op templates read them
+@type [str; 6]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 128
+
+---
+
+@const WORLD_POSITION_OFFSET
+@purpose The drive target offsetting each vertex's world position (World Position Offset), 3 wide
+@type str
+@value "vertex.world_position_offset"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 8
+
+---
+
+@const LIGHT_DIFFUSE
+@purpose The light function's diffuse response (M21 21.16), 3 wide: multiplied by the slab's diffuse albedo (Godot's...
+@type str
+@value "light.diffuse"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 12
+
+---
+
+@const LIGHT_SPECULAR
+@purpose The light function's specular response (M21 21.16), 3 wide: added as it is (Godot's SPECULAR_LIGHT)
+@type str
+@value "light.specular"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 16
+
+---
+
+@const PIXEL_FAMILIES
+@purpose Op families that read pixel-stage data (textures need derivatives; scene reads need the frame)
+@type [str; 1]
+@value ["texture"]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 52
+
+---
+
+@const PIXEL_SLANG
+@purpose Slang that only the pixel stage has: screen-space derivatives
+@type [str; 3]
+@value ["ddx", "ddy", "fwidth"]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 55
+
+---
+
+@const TEXTURE_SLANG
+@purpose Slang that samples a texture: `IShaderData::sample` and the texture objects' methods
+@type [str; 4]
+@value [".sample(", ".Sample(", ".SampleBias(", ".SampleGrad("]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 58
+
+---
+
+@const SCENE_SLANG
+@purpose Slang that reads the scene or the pixel's place (M21 21.15).
+@type [str; 4]
+@value [".scene_color(", ".scene_depth(", "i.pixel", "sg_screen_uv("]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 61
+
+---
+
+@const READS_SCENE
+@purpose Why scene reads are pixel-only
+@type str
+@value "reads the scene or the pixel's place, which only the pixel stage has"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 64
+
+---
+
+@const READS_LIGHT
+@purpose Why light inputs are light-stage only (M21 21.16).
+@type str
+@value "reads the light being applied, which only light.diffuse and light.specular (the light stage) have"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 67
+
+---
+
+@const READS_TEXTURE
+@purpose Why texture reads are pixel-only
+@type str
+@value "reads a texture, which needs the pixel stage's derivatives"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 70
+
+---
+
+@const TAKES_DERIVATIVES
+@purpose Why derivatives are pixel-only
+@type str
+@value "takes screen-space derivatives, which only the pixel stage has"
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 73
+
+---
+
+@type ShaderDomain
+@kind enum
+@purpose What a material's graph shades
+@variants
+  | Surface — A mesh's surface (and a decal's, which runs no graph)
+  | Sky — The sky's radiance toward a view direction (Unreal's IsSky, Godot's `shader_type sky`)
+  | Fog — Participating media inside a fog volume (Unreal's Volume domain, Godot's `shader_type fog`)
+  | Ui — A UI widget's box (M21 21.40: Unreal's User Interface domain, Godot's `shader_type canvas_item`)
+@methods name, has, lacks, pixel_lacks, refusal, has_fallback
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 29
+
+---
+
+@fn ShaderDomain.name
+@purpose The domain's name, for messages
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 44
+
+---
+
+@fn ShaderDomain.has
+@purpose What the domain reads instead of a surface, for messages
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 54
+
+---
+
+@fn ShaderDomain.lacks
+@purpose The Slang inputs the domain lacks (whole tokens), with what each is
+@sig (self) -> [(str, str)]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 67
+
+---
+
+@fn ShaderDomain.pixel_lacks
+@purpose What the domain lacks of the pixel stage: sky captures and fog froxels have no neighbouring pixels and no scene...
+@sig (self) -> [PixelNeed]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 111
+
+---
+
+@fn ShaderDomain.refusal
+@purpose `why` an input is refused, followed by what the domain has instead
+@sig (self, why: str) -> str
+@calls [ShaderDomain.name, ShaderDomain.has]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 120
+
+---
+
+@fn ShaderDomain.has_fallback
+@purpose Whether an unconnected pin falling back to `fallback` has a value here
+@sig (self, fallback: Fallback) -> bool
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 125
+
+---
+
+@type SkyIn
+@kind struct
+@purpose What a sky material sees toward one direction (`sky.*` ops; `input.camera_position` and `input.time`).
+@fields
+  eye: [f32; 3] — Unit direction from the camera toward the sky
+  sun_direction: [f32; 3] — Unit direction toward the sun (the first directional light; straight up without one)
+  sun_color: [f32; 3] — The sun's linear colour × illuminance in lux (black without one)
+  camera: [f32; 3] — The camera's world position
+  time: f32 — Seconds since the world started
+@methods shader_in
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 212
+
+---
+
+@fn SkyIn.shader_in
+@purpose The shader input for this direction (every other field its default)
+@sig (self) -> ShaderIn
+@calls [row, ShaderIn.default]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 227
+
+---
+
+@type FogIn
+@kind struct
+@purpose What a fog-volume material sees at one point of its volume (`fog.*` ops; `input.position`, `input.object_position`,...
+@fields
+  world: [f32; 3] — The point in the world
+  object: [f32; 3] — The point in the volume's own space (metres from its centre)
+  model: [[f32; 4]; 4] — The volume's world matrix (as columns, its scale removed)
+  uvw: [f32; 3] — The point in the volume's box, 0..1 on each axis
+  size: [f32; 3] — The volume's size in metres
+  sdf: f32 — Signed distance to the volume's surface in metres (negative inside)
+  camera: [f32; 3] — The camera's world position
+  time: f32 — Seconds since the world started
+@methods shader_in
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 244
+
+---
+
+@fn FogIn.shader_in
+@purpose The shader input at this point (every other field its default)
+@sig (self) -> ShaderIn
+@calls [concordia-material-graph/ops.snorm, row, ShaderIn.default]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 265
+
+---
+
+@type UiIn
+@kind struct
+@purpose What a UI material sees at one pixel of its widget (`ui.*` ops; `input.uv`, the vertex colour as the tint, the...
+@fields
+  uv: [f32; 2] — The point in the widget's box, 0..1 from its top left
+  size: [f32; 2] — The box's size in pixels
+  tint: [f32; 4] — The widget's tint (linear RGBA; Godot's `COLOR` on entry, its `modulate`)
+  pixel: [f32; 2] — The pixel's position on the screen, in pixels from its top left
+  viewport: [f32; 2] — The screen's size in pixels
+  time: f32 — Seconds since the world started
+@methods shader_in
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 287
+
+---
+
+@fn UiIn.shader_in
+@purpose The shader input at this pixel (every other field its default)
+@sig (self) -> ShaderIn
+@calls [ShaderIn.default]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 304
+
+---
+
+@type ShaderError
+@kind struct
+@purpose A shader graph problem
+@fields
+  node: str? — The node at fault
+  pin: str? — Its pin
+  drive: str? — The drive at fault (`<node>.<field>`).
+  message: str — What's wrong
+@methods at, drive, pointer
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-material-graph/src/error.rs
+@source_line 6
+
+---
+
+@fn ShaderError.at
+@purpose A problem at `node`'s `pin` (or the node)
+@sig (node: str, pin: str?, message: impl Into[str]) -> ShaderError
+@source_file crates/concordia-material-graph/src/error.rs
+@source_line 19
+
+---
+
+@fn ShaderError.drive
+@purpose A problem with the drive of `target`
+@sig (target: str, message: impl Into[str]) -> ShaderError
+@source_file crates/concordia-material-graph/src/error.rs
+@source_line 29
+
+---
+
+@fn ShaderError.pointer
+@purpose Where, as a field path: `shader.nodes.<node>.<pin>` or `shader.drives.<target>`.
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/error.rs
+@source_line 39
+
+---
+
+@type ShaderIn
+@kind struct
+@purpose A surface point, as the shader sees it
+@fields
+  uv0: [f32; 2] — First UV set
+  uv1: [f32; 2] — Second UV set (the first when the mesh has one)
+  world: [f32; 3] — World position
+  object: [f32; 3] — Object-space position
+  normal: [f32; 3] — World normal (unit length)
+  object_normal: [f32; 3] — Object-space normal
+  view: [f32; 3] — Unit direction from the surface toward the camera
+  camera: [f32; 3] — Camera position
+  time: f32 — Seconds since the world started
+  random: f32 — A stable random number per object, 0..1.
+  instance: [[f32; 4]; INSTANCE_ROWS] — The drawn instance's block (M21 21.10): its custom data, then its per-instance parameters...
+  color: [f32; 4] — The mesh's vertex colour, linear RGBA (white for a mesh without one; M21 21.13).
+  model: [[f32; 4]; 4] — Object to world, as columns (the drawn instance's world matrix)
+  model_normal: [[f32; 3]; 3] — Object normals to world normals (the inverse transpose of `model`'s 3×3), as columns
+  view_matrix: [[f32; 4]; 4] — World to view (the camera's view matrix), as columns
+  inv_view_matrix: [[f32; 4]; 4] — View to world (the camera's world matrix without scale), as columns
+  projection: [[f32; 4]; 4] — View to clip (the camera's projection, reverse-Z), as columns
+  inv_projection: [[f32; 4]; 4] — Clip to view, as columns
+  viewport: [f32; 2] — The viewport's size in pixels
+  pixel: [f32; 2] — The pixel's position in the viewport, from its top left (pixel centres at .5; M21 21.15).
+  domain: [[f32; 4]; crate::DOMAIN_ROWS] — The sky's or fog volume's own inputs (M21 21.17; [`crate::SkyIn`], [`crate::FogIn`])
+  light: ShaderLight — The light being applied, in the light stage only (M21 21.16; zero elsewhere)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 12
+
+---
+
+@fn ShaderIn.default
+@purpose A point at the origin of a mesh without vertex colours (white), every matrix the identity and a 1×1 viewport whose...
+@sig () -> ShaderIn
+@trait_impl Default
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 98
+
+---
+
+@type ShaderLight
+@kind struct
+@purpose One light at a surface point, as a material's light function reads it (M21 21.16): Godot's `light()` inputs (`li` on...
+@fields
+  direction: [f32; 3] — Unit direction toward the light
+  color: [f32; 3] — Colour × intensity reaching a surface facing the light, before attenuation
+  attenuation: f32 — Distance (inverse square included), cone and shadow attenuation
+  directional: f32 — 1 for a directional light, else 0
+  normal: [f32; 3] — The slab's shading normal (unit length)
+  albedo: [f32; 3] — The slab's base colour
+  roughness: f32 — The slab's roughness
+  metallic: f32 — The slab's metallic
+  specular: f32 — The slab's dielectric specular amount
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 63
+
+---
+
+@type Driven
+@kind struct
+@purpose One driven input's value: `target` (`<node>.<field>`) and its components
+@fields
+  target: str — `<node>.<field>`.
+  value: Value — The value, at the target's width (a scalar splats; a colour without alpha gets alpha 1)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 128
+
+---
+
+@type NoScene
+@kind struct
+@purpose No scene to read (shadow passes, the vertex stage, opaque draws): black, at the far plane
+@methods color, depth
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, SceneSource]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 146
+
+---
+
+@fn NoScene.color
+@sig (self, _: [f32; 2]) -> [f32; 3]
+@trait_impl SceneSource
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 149
+
+---
+
+@fn NoScene.depth
+@sig (self, _: [f32; 2]) -> f32
+@trait_impl SceneSource
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 153
+
+---
+
+@type Sampler
+@kind alias
+@purpose A texture reader: texture `k` at a UV
+@fields
+  (alias): dyn fn(usize, [f32; 2]) -> [f32; 4]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 159
+
+---
+
+@type ShaderGraph
+@kind struct
+@purpose Expression nodes and what they drive
+@fields
+  nodes: dict[str, Node] — Nodes by name: an op from the material library and its inputs
+  drives: dict[str, Input] — Driven material inputs, as `<node>.<field>` (a slab's field, a blend's `mix`, a coverage's `coverage`), each taking...
+@methods is_empty, with_parameters
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-material-graph/src/format.rs
+@source_line 13
+
+---
+
+@fn ShaderGraph.is_empty
+@purpose No nodes and no drives
+@sig (self) -> bool
+@source_file crates/concordia-material-graph/src/format.rs
+@source_line 23
+
+---
+
+@type InstanceParam
+@kind struct
+@purpose A per-instance parameter a program declares: an `instance.*` node a drive reaches
+@fields
+  name: str — The node's name, which instances override it by
+  width: u8 — Its width (1–4; 4 for a colour)
+  default: [f32; 4] — The value an instance that doesn't override it reads (unused components zero)
+  row: usize — Its row in the instance's block
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 26
+
+---
+
+@type ArgKind
+@kind enum
+@purpose Where an argument comes from
+@variants
+  | Step(step: usize, sel: Sel) — An earlier step's output
+  | Slot(usize) — A literal value: slot `n` of the program's values
+  | Const([f32; 4]) — A fallback constant (part of the code)
+  | Input(Fallback) — A fallback read from the surface point
+  | Texture(usize) — Texture `n` of the program
+  | Instance(usize) — Row `n` of the drawn instance's block (M21 21.10; [`crate::INSTANCE_ROWS`])
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 20
+
+---
+
+@type Arg
+@kind struct
+@purpose An argument and its width
+@fields
+  kind: ArgKind — Where it comes from
+  width: u8 — Its width (1–4; 0 for a texture)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 42
+
+---
+
+@type Step
+@kind struct
+@purpose One op applied
+@fields
+  node: str — The node it comes from
+  op: OpSpec — The op
+  args: [Arg] — One argument per input of the op, in its order
+  generic: u8 — The generic width
+  width: u8 — The result's width
+@methods eq
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 51
+
+---
+
+@fn Step.eq
+@sig (self, other: Step) -> bool
+@trait_impl PartialEq
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 65
+
+---
+
+@type Drive
+@kind struct
+@purpose A driven material input and what it takes
+@fields
+  target: str — `<node>.<field>`.
+  arg: Arg — The value
+  width: u8 — The target's width
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 75
+
+---
+
+@type SceneReads
+@kind struct
+@purpose What a program reads of the scene behind the pixel (M21 21.15, ADR-0441)
+@fields
+  color: bool — SceneColor: the lit opaque scene's colour
+  depth: bool — SceneDepth: the opaque scene's depth
+@methods any, names, bitor
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, BitOr]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 86
+
+---
+
+@fn SceneReads.any
+@purpose Whether it reads anything (only translucent materials may)
+@sig (self) -> bool
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 101
+
+---
+
+@fn SceneReads.names
+@purpose The reads, as Unreal names them (`SceneColor`, `SceneDepth`), for messages
+@sig (self) -> [str]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 106
+
+---
+
+@fn SceneReads.bitor
+@purpose What either reads
+@sig (self, other: SceneReads) -> SceneReads
+@trait_impl BitOr
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 118
+
+---
+
+@type ShaderProgram
+@kind struct
+@purpose A compiled shader graph; for a Slang material (M21 21.14a), the graph is its CPU stand-in and the GPU runs the...
+@fields
+  steps: [Step]
+  slots: [[f32; 4]]
+  textures: [str]
+  drives: [Drive]
+  slang: Arc[SlangPart]?
+  instance: [InstanceParam]
+@methods check_domain, eval, eval_in, eval_light, eval_offset, run, read, reads_instance, instance_param, instance_rows, instance_block, compile, steps, slots, textures, instance_params, drives, drives_target, per_frame, reached, vertex_drive, light_drives, lights, scene_reads, slang, shape, with_slang, check_drives, shift
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 140
+
+---
+
+@fn ShaderProgram.check_domain
+@purpose Refuses the steps (and unconnected pins) that read what `domain` lacks, at their nodes
+@sig (self, domain: ShaderDomain) -> None ! [ShaderError]
+@calls [OpSpec.domain_problem, ShaderError.at, ShaderDomain.has_fallback, ShaderDomain.name]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 172
+
+---
+
+@fn ShaderProgram.eval
+@purpose Runs the program at `input`; `sample(k, uv)` reads texture `k` of [`Self::textures`]
+@sig (self, input: ShaderIn, sample: dyn fn(usize, [f32; 2]) -> [f32; 4]) -> [Driven]
+@calls [ShaderProgram.eval_in]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 164
+
+---
+
+@fn ShaderProgram.eval_in
+@purpose [`Self::eval`] with scene reads from `scene` (M21 21.15).
+@sig (self, input: ShaderIn, sample: dyn fn(usize, [f32; 2]) -> [f32; 4], scene: dyn SceneSource) -> [Driven]
+@calls [ShaderProgram.run, ShaderProgram.drives, ShaderProgram.read, Value.build, Value.at]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 173
+
+---
+
+@fn ShaderProgram.eval_light
+@purpose The light function at `input` (its `light` set): `light.diffuse` and `light.specular`, zero where undriven (`None`...
+@sig (self, input: ShaderIn, sample: dyn fn(usize, [f32; 2]) -> [f32; 4]) -> [[f32; 3]; 2]?
+@calls [ShaderProgram.light_drives, ShaderProgram.drives, ShaderProgram.run, ShaderProgram.reached, ShaderProgram.read, Value.at]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 198
+
+---
+
+@fn ShaderProgram.eval_offset
+@purpose The World Position Offset at vertex `input`, its length clamped to `bound` as the GPU's `shader_wpo` does (`None`...
+@sig (self, input: ShaderIn, bound: f32) -> [f32; 3]?
+@calls [ShaderProgram.drives, ShaderProgram.vertex_drive, ShaderProgram.run, ShaderProgram.reached, ShaderProgram.read, clamp_length, Value.at]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 219
+
+---
+
+@fn ShaderProgram.run
+@purpose Every step marked in `reached`, in order (the rest read as zero)
+@sig (self, input: ShaderIn, (sample,scene): (Sampler, dyn SceneSource), reached: [bool]) -> [Value]
+@calls [ShaderProgram.steps, Value.splat, ShaderProgram.read]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 228
+
+---
+
+@fn ShaderProgram.read
+@sig (self, arg: Arg, results: [Value], input: ShaderIn) -> Value
+@calls [Sel.read, Value.of, ShaderProgram.slots, Value.scalar, fallback_value]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 257
+
+---
+
+@fn ShaderProgram.reads_instance
+@purpose Whether the program reads per-instance data (custom data or a per-instance parameter)
+@sig (self) -> bool
+@calls [ShaderProgram.instance_params, ShaderProgram.steps]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 39
+
+---
+
+@fn ShaderProgram.instance_param
+@purpose The per-instance parameter `name`, if the program declares it
+@sig (self, name: str) -> InstanceParam?
+@calls [ShaderProgram.instance_params]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 45
+
+---
+
+@fn ShaderProgram.instance_rows
+@purpose Rows of each instance's block (0 when the program reads no per-instance data)
+@sig (self) -> usize
+@calls [ShaderProgram.reads_instance, ShaderProgram.instance_params]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 50
+
+---
+
+@fn ShaderProgram.instance_block
+@purpose An instance's block: `custom`, then each parameter's override from `value` (given the parameter) or its default
+@sig (self, custom: [f32; 4], value: dyn fn(InstanceParam) -> [f32; 4]?) -> [[f32; 4]]
+@calls [ShaderProgram.reads_instance, ShaderProgram.instance_rows, finite, ShaderProgram.instance_params, narrowed]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 59
+
+---
+
+@fn ShaderProgram.compile
+@purpose Checks `graph` and compiles what its drives reach
+@sig (graph: ShaderGraph, targets: dict[str, u8]) -> ShaderProgram ! [ShaderError]
+@calls [Compiler.new, Compiler.structure, Compiler.drive]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 166
+
+---
+
+@fn ShaderProgram.steps
+@purpose The steps, in data order
+@sig (self) -> [Step]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 182
+
+---
+
+@fn ShaderProgram.slots
+@purpose Literal values, by slot
+@sig (self) -> [[f32; 4]]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 187
+
+---
+
+@fn ShaderProgram.textures
+@purpose Texture references (`asset:<id>` or a path), by index
+@sig (self) -> [str]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 192
+
+---
+
+@fn ShaderProgram.instance_params
+@purpose The per-instance parameters, in block order (M21 21.10).
+@sig (self) -> [InstanceParam]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 197
+
+---
+
+@fn ShaderProgram.drives
+@purpose The drives, by target
+@sig (self) -> [Drive]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 202
+
+---
+
+@fn ShaderProgram.drives_target
+@purpose Whether `target` is driven
+@sig (self, target: str) -> bool
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 207
+
+---
+
+@fn ShaderProgram.per_frame
+@purpose Whether drive `drive` can change between frames on a still surface: what it reaches reads the time, the camera or...
+@sig (self, drive: usize) -> bool
+@calls [ShaderProgram.reached]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 214
+
+---
+
+@fn ShaderProgram.reached
+@purpose Per step, whether `roots` reach it (through the steps' arguments)
+@sig (self, roots: impl IntoIterator[Item=Arg]) -> [bool]
+@calls [reach]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 231
+
+---
+
+@fn ShaderProgram.vertex_drive
+@purpose The drive running in the vertex stage (World Position Offset), if any (M21 21.13).
+@sig (self) -> usize?
+@calls [Stage.of]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 236
+
+---
+
+@fn ShaderProgram.light_drives
+@purpose The light function's drives (M21 21.16): `light.diffuse`'s and `light.specular`'s indices
+@sig (self) -> [usize?; 2]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 243
+
+---
+
+@fn ShaderProgram.lights
+@purpose Whether it has a light function (either light drive)
+@sig (self) -> bool
+@calls [ShaderProgram.light_drives]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 249
+
+---
+
+@fn ShaderProgram.scene_reads
+@purpose What the program reads of the scene behind the pixel (M21 21.15): its steps' scene ops, and for a Slang material its...
+@sig (self) -> SceneReads
+@calls [scene_reads_in, concordia-material-graph/ops.reads_of]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 255
+
+---
+
+@fn ShaderProgram.slang
+@purpose The Slang material part, when the GPU runs hand-written Slang (M21 21.14a).
+@sig (self) -> SlangPart?
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 266
+
+---
+
+@fn ShaderProgram.shape
+@purpose A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures
+@sig (self) -> [u8; 32]
+@calls [concordia-material-graph/slang.SlangPart.shape, shape_of]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 271
+
+---
+
+@type Typed
+@kind struct
+@purpose A node's checked type
+@fields
+  generic: u8
+  width: u8
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 151
+
+---
+
+@type Arrival
+@kind enum
+@purpose The arrival at an input: its width, or a texture
+@variants
+  | Width(u8)
+  | Texture
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 158
+
+---
+
+@type Compiler
+@kind struct
+@fields
+  graph: ShaderGraph
+  program: ShaderProgram
+  errors: [ShaderError]
+  done: dict[str, (Typed, usize?)] — Checked nodes and their step (None for textures)
+  visiting: [str]
+@methods new, structure, check_link, drive, check_stage, arg_of, literal, texture, output, err, node, compile_node, instance_param, default_of, type_check
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 306
+
+---
+
+@fn Compiler.new
+@sig (graph: ShaderGraph) -> Compiler
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 316
+
+---
+
+@fn Compiler.structure
+@purpose Every node: a known op, known pins, links to existing outputs
+@sig (mut self) -> None
+@calls [is_node_name, ShaderError.at, concordia-material-graph/ops.find, OpSpec.input, Compiler.check_link]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 334
+
+---
+
+@fn Compiler.check_link
+@sig (mut self, name: str, pin: str, src: str, out: str) -> None
+@calls [concordia-material-graph/ops.find, ShaderError.at]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 367
+
+---
+
+@fn Compiler.drive
+@purpose Checks and compiles one drive
+@sig (mut self, target: str, input: Input, targets: dict[str, u8]) -> None
+@calls [ShaderError.drive, Compiler.arg_of, Compiler.check_stage]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 383
+
+---
+
+@fn Compiler.check_stage
+@purpose Refuses ops a drive reaches that its stage lacks: pixel-only ops in the vertex and light stages (M21 21.13, 21.16),...
+@sig (mut self, target: str, arg: Arg) -> None
+@calls [Stage.of, reach, home, ShaderError.at, Stage.name]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 418
+
+---
+
+@fn Compiler.arg_of
+@purpose An input's argument (`None`: an error was recorded)
+@sig (mut self, input: Input) -> Arg?
+@calls [Compiler.literal, Compiler.output]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 453
+
+---
+
+@fn Compiler.literal
+@purpose A literal as a slot (or a texture)
+@sig (mut self, lit: Literal) -> Arg?
+@calls [Compiler.texture]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 461
+
+---
+
+@fn Compiler.texture
+@sig (mut self, reference: str) -> Arg
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 478
+
+---
+
+@fn Compiler.output
+@purpose Output `out` of node `src`, compiling the node first
+@sig (mut self, src: str, out: str) -> Arg?
+@calls [concordia-material-graph/ops.find, OpSpec.output, Compiler.texture, Compiler.err, Compiler.node, Sel.width]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 491
+
+---
+
+@fn Compiler.err
+@sig [T](mut self, node: str, pin: str?, message: impl Into[str]) -> T?
+@calls [ShaderError.at]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 510
+
+---
+
+@fn Compiler.node
+@purpose Checks and compiles node `name` (once)
+@sig (mut self, name: str) -> (Typed, usize?)?
+@calls [Compiler.err, Compiler.compile_node]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 516
+
+---
+
+@fn Compiler.compile_node
+@sig (mut self, name: str) -> (Typed, usize?)?
+@calls [concordia-material-graph/ops.find, Compiler.instance_param, Compiler.arg_of, fallback, Compiler.err, Compiler.type_check]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 542
+
+---
+
+@fn Compiler.instance_param
+@purpose A per-instance parameter (M21 21.10): its `value` is the default (a literal, not a link), and the step reads the...
+@sig (mut self, name: str, op: OpSpec) -> (Typed, usize?)?
+@calls [PinTy.width, Compiler.default_of, Compiler.err]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 575
+
+---
+
+@fn Compiler.default_of
+@purpose A per-instance parameter's default from its literal: a single number splats; otherwise the width must match (a...
+@sig (mut self, name: str, pin: str, lit: Literal, width: u8) -> [f32; 4]?
+@calls [Compiler.err]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 631
+
+---
+
+@fn Compiler.type_check
+@purpose The generic and result widths, after checking every argument fits its pin
+@sig (mut self, name: str, op: OpSpec, args: [Arg]) -> Typed?
+@calls [mismatch, ShaderError.at]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 655
+
+---
+
+@type PinTy
+@kind enum
+@purpose An input pin's type
+@variants
+  | Float — One float
+  | Vec2 — Two floats
+  | Vec3 — Three floats
+  | Vec4 — Four floats
+  | Num — Any width; the op's generic width is the widest such input (scalars splat)
+  | Point — Any width, read as a 3D point (missing components zero)
+  | Texture — A texture
+@methods width
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 9
+
+---
+
+@fn PinTy.width
+@purpose The fixed width, if any
+@sig (self) -> u8?
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 28
+
+---
+
+@type Fallback
+@kind enum
+@purpose What an unconnected input reads
+@variants
+  | Const([f32; 4]) — A constant (splatting for generic pins)
+  | Uv0 — The surface's first UV set
+  | World — The world position
+  | Normal — The world normal
+  | Time — Time in seconds
+  | ScreenUv — The pixel's screen UV (M21 21.15).
+  | Required — Nothing: the input must be connected or given a value
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 41
+
+---
+
+@type InSpec
+@kind struct
+@purpose An input pin
+@fields
+  name: str — Name
+  ty: PinTy — Type
+  fallback: Fallback — Unconnected value
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 60
+
+---
+
+@type Res
+@kind enum
+@purpose The width of an op's result
+@variants
+  | Generic — The generic width
+  | Fixed(u8) — A fixed width
+  | Texture — A texture (passed along, never computed)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 71
+
+---
+
+@type Sel
+@kind enum
+@purpose Which part of the result an output is
+@variants
+  | All — All of it
+  | Comp(u8) — One component
+  | Xy — The first two
+  | Xyz — The first three
+@methods width, read, swizzle
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 82
+
+---
+
+@fn Sel.width
+@purpose The output's width for a result of `width`
+@sig (self, width: u8) -> u8
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 95
+
+---
+
+@fn Sel.read
+@purpose The output from the result
+@sig (self, v: Value) -> Value
+@calls [Value.scalar, Value.of]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 105
+
+---
+
+@fn Sel.swizzle
+@purpose The Slang suffix that reads the output
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 115
+
+---
+
+@type OutSpec
+@kind struct
+@purpose An output pin
+@fields
+  name: str — Name
+  sel: Sel — Which part of the result
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 130
+
+---
+
+@type Cx
+@kind struct
+@purpose What evaluation sees: the surface point, the widths and the textures
+@fields
+  input: ShaderIn — The surface point
+  generic: u8 — The op's generic width
+  width: u8 — The op's result width
+  sample: dyn fn(usize, [f32; 2]) -> [f32; 4] — Texture `k` of the program at a UV
+  scene: dyn SceneSource — The scene behind the pixel (M21 21.15).
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 138
+
+---
+
+@type EvalFn
+@kind alias
+@purpose An op's CPU evaluation on its inputs (textures arrive as their index in `c[0]`)
+@fields
+  (alias): fn(Cx, [Value]) -> Value
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 152
+
+---
+
+@type OpSpec
+@kind struct
+@purpose One op of the library
+@fields
+  op: str — Stable id, `<family>.<name>`.
+  family: str — Palette family
+  docs: str — What it does
+  inputs: [InSpec] — Inputs
+  result: Res — The result's width
+  outputs: [OutSpec] — Outputs
+  eval: EvalFn — CPU evaluation
+  slang: str — Slang: `{pin}` for each input, `{G}` and `{T}` for the generic and result types
+@methods domain_problem, fmt, input, output, pixel_need, pixel_only
+@implements [Clone, Debug]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 156
+
+---
+
+@fn OpSpec.domain_problem
+@purpose Why the op can't run in `domain` (`None`: it can)
+@sig (self, domain: ShaderDomain) -> str?
+@calls [home, ShaderDomain.refusal, ShaderDomain.name, OpSpec.pixel_need, ShaderDomain.pixel_lacks, code_problem]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 139
+
+---
+
+@fn OpSpec.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 176
+
+---
+
+@fn OpSpec.input
+@purpose Input `name`
+@sig (self, name: str) -> InSpec?
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 183
+
+---
+
+@fn OpSpec.output
+@purpose Output `name`'s index
+@sig (self, name: str) -> usize?
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 188
+
+---
+
+@fn OpSpec.pixel_need
+@purpose What the op needs of the pixel stage (`None`: nothing)
+@sig (self) -> PixelNeed?
+@calls [first_of]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 112
+
+---
+
+@fn OpSpec.pixel_only
+@purpose Why the op can't run in the vertex stage (`None`: it can)
+@sig (self) -> str?
+@calls [OpSpec.pixel_need]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 125
+
+---
+
+@type Stage
+@kind enum
+@purpose Where a drive runs
+@variants
+  | Vertex — Per vertex, before rasterization (offsets)
+  | Pixel — Per pixel (surface inputs)
+  | Light — Per light, in the lighting loop (a custom-lit slab's response; M21 21.16).
+@methods of, name
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 20
+
+---
+
+@fn Stage.of
+@purpose The stage drive `target` (`<node>.<field>`) runs in
+@sig (target: str) -> Stage
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 31
+
+---
+
+@fn Stage.name
+@purpose The stage's name in messages
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 42
+
+---
+
+@type PixelNeed
+@kind enum
+@purpose What only the pixel stage has (M21 21.13, 21.15): the vertex and light stages lack all of it; sky captures and fog...
+@variants
+  | Texture — A texture sample (derivatives pick its mip)
+  | Derivatives — Screen-space derivatives
+  | Scene — The scene behind the pixel, or the pixel's place
+@methods why, slang
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 78
+
+---
+
+@fn PixelNeed.why
+@purpose Why it needs the pixel stage
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 92
+
+---
+
+@fn PixelNeed.slang
+@purpose The Slang that has it
+@sig (self) -> [str]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 101
+
+---
+
+@type Home
+@kind enum
+@purpose Where an op family alone may run (M21 21.16, 21.17): the light inputs in the light stage, each domain's inputs in...
+@variants
+  | Stage(Stage) — Only drives of this stage may reach it
+  | Domain(ShaderDomain) — Only materials of this domain may use it
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 147
+
+---
+
+@type Value
+@kind struct
+@purpose A float vector of `width` components (the rest are zero)
+@fields
+  c: [f32; 4] — Components
+  width: u8 — How many are used (1–4)
+@methods splat, scalar, of, at, x, point, map, zip, zip3, build
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 6
+
+---
+
+@fn Value.splat
+@purpose `x` in every component of a `width`-wide value
+@sig (x: f32, width: u8) -> Value
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 15
+
+---
+
+@fn Value.scalar
+@purpose A scalar
+@sig (x: f32) -> Value
+@calls [Value.splat]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 23
+
+---
+
+@fn Value.of
+@purpose The first `width` of `c`
+@sig (c: [f32; 4], width: u8) -> Value
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 28
+
+---
+
+@fn Value.at
+@purpose Component `i` as an operand: a scalar splats, missing components are zero
+@sig (self, i: usize) -> f32
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 36
+
+---
+
+@fn Value.x
+@purpose The first component
+@sig (self) -> f32
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 45
+
+---
+
+@fn Value.point
+@purpose The first three components as a point (a scalar or a 2D value padded with zeros)
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 50
+
+---
+
+@fn Value.map
+@purpose `f` on each of `width` components
+@sig (self, width: u8, f: fn(f32) -> f32) -> Value
+@calls [Value.build, Value.at]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 62
+
+---
+
+@fn Value.zip
+@purpose `f` on matching components of `a` and `b`
+@sig (a: Value, b: Value, width: u8, f: fn(f32, f32) -> f32) -> Value
+@calls [Value.build, Value.at]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 67
+
+---
+
+@fn Value.zip3
+@purpose `f` on matching components of three values
+@sig (a: Value, b: Value, c: Value, width: u8, f: fn(f32, f32, f32) -> f32) -> Value
+@calls [Value.build, Value.at]
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 72
+
+---
+
+@fn Value.build
+@purpose A value from a component function
+@sig (width: u8, f: fn(usize) -> f32) -> Value
+@source_file crates/concordia-material-graph/src/value.rs
+@source_line 77
+
+---
+
+@trait SceneSource
+@purpose What a pixel reads of the scene already drawn behind it (M21 21.15, ADR-0441): Unreal's SceneColor and SceneDepth
+@requires
+  fn color(self, uv: [f32; 2]) -> [f32; 3]
+  fn depth(self, uv: [f32; 2]) -> f32
+@implementors [NoScene, Behind]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 137
+
+---
+
+@fn SceneSource.color
+@purpose The lit opaque scene's colour at `uv`, linear and exposed (as the HDR target holds it)
+@sig (self, uv: [f32; 2]) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 139
+
+---
+
+@fn SceneSource.depth
+@purpose The opaque scene's device depth at `uv` (reverse-Z: 0 is the far plane, or nothing)
+@sig (self, uv: [f32; 2]) -> f32
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 141
+
+---
+
+@fn domain_code_problem
+@purpose Where hand-written Slang `code` first reads what `domain` lacks, as a byte offset, and why (`None`: it reads only...
+@sig (code: str, domain: ShaderDomain) -> (usize, str)?
+@calls [code_problem]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 157
+
+---
+
+@fn code_problem
+@sig (code: str, domain: ShaderDomain) -> (usize, str)?
+@calls [ShaderDomain.lacks, find_token, pixel_need_in, ShaderDomain.pixel_lacks, PixelNeed.why, ShaderDomain.refusal]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 161
+
+---
+
+@fn row
+@sig (v: [f32; 3], w: f32) -> [f32; 4]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 317
+
+---
+
+@fn equirect_uv
+@purpose The equirectangular UV of direction `d` (`sg_equirect_uv`): u = 0.5 toward −Z, increasing toward +X; v = 0 straight...
+@sig (d: [f32; 3]) -> [f32; 2]
+@calls [concordia-material-graph/ops.snorm]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 323
+
+---
+
+@fn equirect_dir
+@purpose The unit direction at equirectangular UV `uv` (inverse of [`equirect_uv`])
+@sig ([u,v]: [f32; 2]) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 333
+
+---
+
+@fn slang_type
+@purpose The Slang type of `width` floats
+@sig (width: u8) -> str
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 19
+
+---
+
+@fn emit_slang
+@purpose The generated module for `program`: `SHADER_DRIVES` and `shader_run` (and `shader_wpo` with a vertex drive)
+@sig (program: ShaderProgram) -> str
+@calls [ShaderProgram.slang, concordia-material-graph/slang.emit_material, emit_stand_in_slang]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 30
+
+---
+
+@fn emit_stand_in_slang
+@purpose The module of `program`'s graph alone: for a Slang material its CPU stand-in on the GPU (the path tracer's kernels...
+@sig (program: ShaderProgram) -> str
+@calls [header, ShaderProgram.drives, Stage.of, ShaderProgram.reached, steps, widen, arg, ShaderProgram.vertex_drive, vertex_stage, ShaderProgram.lights, light_stage]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 39
+
+---
+
+@fn header
+@purpose The comment, the import and the counts every generated module starts with; `from` says what it was generated from...
+@sig (program: ShaderProgram, from: str) -> str
+@calls [ShaderProgram.drives, ShaderProgram.textures]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 80
+
+---
+
+@fn steps
+@purpose The steps marked in `reached`, as locals `s<i>`
+@sig (out: str, program: ShaderProgram, reached: [bool]) -> None
+@calls [ShaderProgram.steps, slang_type, expression]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 107
+
+---
+
+@fn vertex_stage
+@purpose `shader_wpo`: the vertex-stage drive `drive` (World Position Offset), its length clamped to the bound in the slot...
+@sig (out: str, program: ShaderProgram, drive: usize) -> None
+@calls [ShaderProgram.drives, ShaderProgram.slots, steps, ShaderProgram.reached, arg]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 120
+
+---
+
+@fn light_stage
+@purpose `shader_light`: the light function's drives (M21 21.16) for the light `li`, each zero when undriven; only the steps...
+@sig (out: str, program: ShaderProgram) -> None
+@calls [ShaderProgram.light_drives, ShaderProgram.drives, steps, ShaderProgram.reached, arg]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 140
+
+---
+
+@fn expression
+@purpose The step's template with each input replaced by its argument, cast to the pin's type
+@sig (step: Step) -> str
+@calls [arg, slang_type]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 156
+
+---
+
+@fn arg
+@purpose An argument as a Slang expression of its own width
+@sig (a: Arg) -> str
+@calls [Sel.swizzle, narrow, constant]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 176
+
+---
+
+@fn narrow
+@purpose The swizzle reading `width` components of a `float4`
+@sig (width: u8) -> str
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 196
+
+---
+
+@fn constant
+@purpose A constant of `width` components (never NaN or infinite: they come from the library)
+@sig (c: [f32; 4], width: u8) -> str
+@calls [emit::float, slang_type]
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 206
+
+---
+
+@fn emit::float
+@purpose A float literal Slang reads back exactly
+@sig (x: f32) -> str
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 212
+
+---
+
+@fn widen
+@purpose A drive's value as the `float4` the CPU gives: a single number splats; RGB into a colour gets alpha 1; the rest is zero
+@sig (value: str, from: u8, to: u8) -> str
+@source_file crates/concordia-material-graph/src/emit.rs
+@source_line 223
+
+---
+
+@fn fallback_value
+@purpose A surface-point fallback's value
+@sig (f: Fallback, i: ShaderIn) -> Value
+@calls [Value.of, Value.scalar, v2, screen_uv]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 273
+
+---
+
+@fn screen_uv
+@purpose The pixel's screen UV: its position over the viewport's size (0 where the size is 0)
+@sig (i: ShaderIn) -> [f32; 2]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 287
+
+---
+
+@fn v2
+@purpose A 2-wide value
+@sig (v: [f32; 2]) -> Value
+@calls [Value.of]
+@source_file crates/concordia-material-graph/src/eval.rs
+@source_line 293
+
+---
+
+@fn instance_rows_of
+@purpose `block` as a shader input's fixed rows (rows past [`INSTANCE_ROWS`] are dropped; missing ones are zero)
+@sig (block: [[f32; 4]]) -> [[f32; 4]; INSTANCE_ROWS]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 80
+
+---
+
+@fn finite
+@purpose `v` with non-finite components zeroed (shaders never see NaN from data)
+@sig (v: [f32; 4]) -> [f32; 4]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 87
+
+---
+
+@fn narrowed
+@purpose `v` with the components past `width` zeroed, as a slot holds them
+@sig (v: [f32; 4], width: u8) -> [f32; 4]
+@source_file crates/concordia-material-graph/src/instance.rs
+@source_line 92
+
+---
+
+@fn shader_dir
+@purpose The folder holding `shader_lib.slang`, the helpers generated code imports (add it to the include directories...
+@sig () -> PathBuf
+@source_file crates/concordia-material-graph/src/lib.rs
+@source_line 45
+
+---
+
+@fn op
+@purpose The op `name` of the library
+@sig (name: str) -> OpSpec?
+@calls [concordia-material-graph/ops.find]
+@source_file crates/concordia-material-graph/src/lib.rs
+@source_line 50
+
+---
+
+@fn ops
+@purpose Every op of the library, in palette order
+@sig () -> [OpSpec]
+@calls [concordia-material-graph/ops.all]
+@source_file crates/concordia-material-graph/src/lib.rs
+@source_line 55
+
+---
+
+@fn material_library
+@purpose Every material node, for the editor's palette and agents
+@sig () -> NodeLibrary
+@calls [concordia-material-graph/ops.all, def_of]
+@source_file crates/concordia-material-graph/src/library.rs
+@source_line 9
+
+---
+
+@fn def_of
+@sig (op: OpSpec) -> NodeDef
+@calls [pin_type, out_type]
+@source_file crates/concordia-material-graph/src/library.rs
+@source_line 17
+
+---
+
+@fn width_type
+@sig (w: u8) -> PinType
+@source_file crates/concordia-material-graph/src/library.rs
+@source_line 48
+
+---
+
+@fn pin_type
+@sig (ty: PinTy) -> PinType
+@calls [width_type, PinTy.width]
+@source_file crates/concordia-material-graph/src/library.rs
+@source_line 57
+
+---
+
+@fn out_type
+@sig (result: Res, sel: Sel) -> PinType
+@calls [width_type, Sel.width]
+@source_file crates/concordia-material-graph/src/library.rs
+@source_line 65
+
+---
+
+@fn hash
+@purpose A 32-bit integer hash ("lowbias32", public domain)
+@sig (x: u32) -> u32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 6
+
+---
+
+@fn hash3
+@purpose The hash of a lattice cell
+@sig (i: [i32; 3]) -> u32
+@calls [hash]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 15
+
+---
+
+@fn object_random
+@purpose An object's stable random number in [0, 1) from its 128-bit id (the `input.object_random` node; the renderer writes...
+@sig (id: u128) -> f32
+@calls [unit, hash]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 23
+
+---
+
+@fn unit
+@purpose A hash as a float in [0, 1)
+@sig (h: u32) -> f32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 29
+
+---
+
+@fn fade
+@purpose Perlin's quintic fade, 6t⁵ − 15t⁴ + 10t³
+@sig (t: f32) -> f32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 34
+
+---
+
+@fn lerp
+@sig (a: f32, b: f32, t: f32) -> f32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 38
+
+---
+
+@fn cell
+@purpose The lattice cell of `p` and the position inside it
+@sig (p: [f32; 3]) -> ([i32; 3], [f32; 3])
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 43
+
+---
+
+@fn blend
+@purpose Trilinear blend of a corner function over the cell of `p`
+@sig (p: [f32; 3], corner: fn([i32; 3], [f32; 3]) -> f32) -> f32
+@calls [cell, lerp]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 49
+
+---
+
+@fn value_noise
+@purpose Value noise in [0, 1)
+@sig (p: [f32; 3]) -> f32
+@calls [blend, unit, hash3]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 64
+
+---
+
+@fn grad
+@purpose Perlin's gradient of `h` (one of twelve edge directions) dotted with `d`
+@sig (h: u32, d: [f32; 3]) -> f32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 69
+
+---
+
+@fn gradient_signed
+@purpose Gradient noise, signed (about −1..1).
+@sig (p: [f32; 3]) -> f32
+@calls [blend, grad, hash3]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 85
+
+---
+
+@fn gradient_noise
+@purpose Gradient noise in about 0..1.
+@sig (p: [f32; 3]) -> f32
+@calls [gradient_signed]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 90
+
+---
+
+@fn fbm
+@purpose Fractal Brownian motion of gradient noise: 1–8 octaves, normalized to about 0..1.
+@sig (p: [f32; 3], octaves: f32, lacunarity: f32, gain: f32) -> f32
+@calls [gradient_signed]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 95
+
+---
+
+@fn voronoi
+@purpose Cellular noise: (distance to the nearest feature point, that cell's random id in 0..1).
+@sig (p: [f32; 3], jitter: f32) -> [f32; 2]
+@calls [cell, hash3, hash, unit]
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 112
+
+---
+
+@fn checker
+@purpose A 3D checkerboard: 0 or 1 by the parity of the cell
+@sig (p: [f32; 3]) -> f32
+@source_file crates/concordia-material-graph/src/noise.rs
+@source_line 138
+
+---
+
+@fn shape_of
+@purpose An argument's kind with slot and texture numbers kept but no values
+@sig (kind: ArgKind) -> str
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 299
+
+---
+
+@fn is_node_name
+@purpose The material rule for node names (they appear in generated code's comments): letters, digits, `_` and `-`
+@sig (name: str) -> bool
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 698
+
+---
+
+@fn mismatch
+@purpose Why an arrival doesn't fit a pin (`None`: it fits)
+@sig (ty: PinTy, arrival: Arrival, generic: u8) -> str?
+@calls [PinTy.width]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 706
+
+---
+
+@fn fallback
+@purpose An unconnected input's argument (`None`: it must be connected)
+@sig (ty: PinTy, fallback: Fallback) -> Arg?
+@calls [PinTy.width]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 726
+
+---
+
+@fn reach
+@purpose Per step of `steps`, whether `roots` reach it through the steps' arguments
+@sig (steps: [Step], roots: impl IntoIterator[Item=Arg]) -> [bool]
+@source_file crates/concordia-material-graph/src/program.rs
+@source_line 743
+
+---
+
+@fn pin
+@purpose An input with a constant fallback of `width` components
+@sig (name: str, ty: PinTy, c: [f32; 4]) -> InSpec
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 194
+
+---
+
+@fn num
+@purpose A generic input, `d` when unconnected
+@sig (name: str, d: f32) -> InSpec
+@calls [pin]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 203
+
+---
+
+@fn spec::float
+@purpose A float input, `d` when unconnected
+@sig (name: str, d: f32) -> InSpec
+@calls [pin]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 208
+
+---
+
+@fn reads
+@purpose An input that reads `fallback` when unconnected
+@sig (name: str, ty: PinTy, fallback: Fallback) -> InSpec
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 213
+
+---
+
+@fn out
+@purpose The single output `out`, all of the result
+@sig () -> [OutSpec]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 218
+
+---
+
+@fn outs
+@purpose Outputs named after their selections
+@sig (list: [(str, Sel)]) -> [OutSpec]
+@source_file crates/concordia-material-graph/src/spec.rs
+@source_line 226
+
+---
+
+@fn pixel_need_in
+@purpose Where hand-written Slang `code` first does one of `needs`, as a byte offset
+@sig (code: str, needs: [PixelNeed]) -> (usize, PixelNeed)?
+@calls [first_of, PixelNeed.slang]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 131
+
+---
+
+@fn pixel_only_code
+@purpose Where hand-written Slang `code` first does something only the pixel stage can (a texture sample or a derivative), as...
+@sig (code: str) -> (usize, str)?
+@calls [pixel_need_in, PixelNeed.why]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 140
+
+---
+
+@fn home
+@purpose The home of op `family` (`None`: it runs anywhere its pixel needs are met)
+@sig (family: str) -> Home?
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 155
+
+---
+
+@fn scene_reads_in
+@purpose What hand-written Slang `code` reads of the scene (its `scene_color(` and `scene_depth(` calls on the shader data).
+@sig (code: str) -> SceneReads
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 167
+
+---
+
+@fn first_of
+@purpose The byte offset of the first of `needles` in `text` (a needle that starts with a letter matches only as a whole...
+@sig (text: str, needles: [str]) -> usize?
+@calls [find_token]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 176
+
+---
+
+@fn find_token
+@purpose The first `needle` in `text`, as a whole word when it starts with a letter
+@sig (text: str, needle: str) -> usize?
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 181
+
+---
+
+@fn clamp_length
+@purpose `v` shortened to length `bound` when longer, as the GPU's `sg_clamp_length` (a World Position Offset's bound, M21...
+@sig (v: [f32; 3], bound: f32) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/stage.rs
+@source_line 193

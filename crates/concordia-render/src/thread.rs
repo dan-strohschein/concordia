@@ -24,6 +24,9 @@ pub(crate) type SceneSlot = usize;
 /// The scenes the render thread keeps: edit, play and the material preview.
 pub(crate) const SCENE_SLOTS: usize = 3;
 
+/// The play world's scene.
+pub(crate) const PLAY_SLOT: SceneSlot = 1;
+
 /// The material preview's scene (`material.preview`).
 pub(crate) const PREVIEW_SLOT: SceneSlot = 2;
 
@@ -39,6 +42,21 @@ pub(crate) struct SceneUpdate {
     /// Particle steps the play world ran since the last update, and how many a frame keeps
     /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
     pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
+    /// Transient assets released, and transient meshes' and textures' partial updates (M21 21.8).
+    pub(crate) transient: TransientChanges,
+}
+
+/// What changed of the play world's transient assets since the thread last saw them, besides
+/// the assets re-sent whole (which travel in `SceneUpdate::assets`).
+#[derive(Debug, Default)]
+pub(crate) struct TransientChanges {
+    /// Released (or stale from an ended play session): dropped, their GPU copies freed.
+    pub(crate) released: Vec<concordia_assets::AssetRef>,
+    /// Meshes changed only in these ranges, textures only in these regions: only those bytes
+    /// are copied.
+    pub(crate) patches: Vec<(concordia_assets::AssetRef, crate::transient::Patch)>,
+    /// Material draws into render targets since the last update, in order (M21 21.57).
+    pub(crate) draws: Vec<concordia_assets::MaterialDraw>,
 }
 
 /// A viewport frame to present: the scene update, the view, and its `viewport.stats` record.
@@ -78,6 +96,8 @@ enum Job {
     },
     /// Switch the temporal resolve (`render.set_temporal`).
     Temporal(crate::temporal::Temporal),
+    /// Set the player's resolution scale (M21 21.33).
+    ResolutionScale(crate::temporal::ResolutionScale),
     /// Switch the sun's shadows (`render.set_shadows`).
     Shadows(crate::vsm::Shadows),
     Gi(crate::gi::Gi),
@@ -87,6 +107,8 @@ enum Job {
         target: SurfaceTarget,
         reply: mpsc::Sender<Result<(), RenderError>>,
     },
+    /// Drop assets (an ended play session's transient ones) and free their GPU copies.
+    Release(Vec<concordia_assets::AssetRef>),
     /// Release the viewport surface (its window is about to go).
     Detach {
         reply: mpsc::Sender<()>,
@@ -168,12 +190,28 @@ impl RenderThread {
         answer.recv().map_err(|_| stopped())?
     }
 
+    /// Drops `released` assets and frees their GPU copies; returns at once.
+    pub(crate) fn release(
+        &self,
+        released: Vec<concordia_assets::AssetRef>,
+    ) -> Result<(), RenderError> {
+        self.send(Job::Release(released))
+    }
+
     /// Switches the temporal resolve; returns at once.
     pub(crate) fn set_temporal(
         &self,
         temporal: crate::temporal::Temporal,
     ) -> Result<(), RenderError> {
         self.send(Job::Temporal(temporal))
+    }
+
+    /// Sets the resolution scale; returns at once.
+    pub(crate) fn set_resolution_scale(
+        &self,
+        scale: crate::temporal::ResolutionScale,
+    ) -> Result<(), RenderError> {
+        self.send(Job::ResolutionScale(scale))
     }
 
     /// Switches the sun's shadows; returns at once.
@@ -399,6 +437,7 @@ impl Worker {
             tick: None,
             time: 0.0,
             particle_steps: Default::default(),
+            transient: TransientChanges::default(),
         };
         let id = self.own_ids;
         self.present(ViewportFrame {
@@ -513,6 +552,7 @@ impl Worker {
                         tick: None,
                         time: 0.0,
                         particle_steps: Default::default(),
+                        transient: TransientChanges::default(),
                     },
                     request,
                     log,
@@ -525,6 +565,10 @@ impl Worker {
             }
             Job::Temporal(temporal) => {
                 self.renderer.set_temporal(temporal);
+                latest
+            }
+            Job::ResolutionScale(scale) => {
+                self.renderer.set_resolution_scale(scale);
                 latest
             }
             Job::Fog(fog) => {
@@ -546,6 +590,10 @@ impl Worker {
                 }
                 latest
             }
+            Job::Release(released) => {
+                self.release(&released);
+                latest
+            }
             Job::Detach { reply } => {
                 if let Some(old) = self.surface.take() {
                     self.renderer.destroy_surface(old);
@@ -559,8 +607,20 @@ impl Worker {
     /// Applies a scene update (taking its delta and assets). An asset sent again changed (hot
     /// reload), so the renderer drops its GPU copy and uploads the new data.
     fn update(&mut self, scene: &mut SceneUpdate) {
+        let TransientChanges {
+            released,
+            patches,
+            draws,
+        } = std::mem::take(&mut scene.transient);
+        self.release(&released);
         scene.assets.refs().for_each(|r| self.renderer.forget(r));
         self.store.merge(std::mem::take(&mut scene.assets));
+        patches
+            .into_iter()
+            .for_each(|(r, part)| self.patch(&r, part));
+        if !draws.is_empty() {
+            self.renderer.queue_material_draws(draws);
+        }
         let empty = SceneDelta::Changes {
             upserts: Vec::new(),
             removed: Vec::new(),
@@ -583,6 +643,55 @@ impl Worker {
             }
             None => self.scenes[scene.slot].apply(delta),
         }
+    }
+
+    /// Drops `released` assets; the renderer frees their GPU copies once no frame reads them.
+    fn release(&mut self, released: &[concordia_assets::AssetRef]) {
+        for reference in released {
+            self.store.remove(reference);
+            self.renderer.forget(reference);
+        }
+    }
+
+    /// Writes a partial update into the stored asset and queues its copy to the GPU; a refused
+    /// one releases the asset.
+    fn patch(&mut self, reference: &concordia_assets::AssetRef, part: crate::transient::Patch) {
+        use crate::transient::Patch;
+        let patched = match part {
+            Patch::Mesh(range) => self.patch_mesh(reference, range),
+            Patch::Texture(region) => self.patch_texture(reference, region),
+        };
+        if let Err(error) = patched {
+            tracing::warn!(target: "concordia::render", %reference, error, "transient asset partial update refused");
+            self.release(std::slice::from_ref(reference));
+        }
+    }
+
+    fn patch_mesh(
+        &mut self,
+        reference: &concordia_assets::AssetRef,
+        range: concordia_assets::MeshRange,
+    ) -> Result<(), String> {
+        let Some(mesh) = self.store.mesh_mut(reference) else {
+            return Ok(());
+        };
+        range.apply(mesh).map_err(|e| e.to_string())?;
+        self.renderer
+            .patch_mesh(reference, range, mesh)
+            .map_err(|e| e.to_string())
+    }
+
+    fn patch_texture(
+        &mut self,
+        reference: &concordia_assets::AssetRef,
+        region: concordia_assets::TextureRegion,
+    ) -> Result<(), String> {
+        let Some(texture) = self.store.texture_mut(reference) else {
+            return Ok(());
+        };
+        region.apply(texture).map_err(|e| e.to_string())?;
+        self.renderer.patch_texture(reference, region);
+        Ok(())
     }
 
     fn attach(&mut self, target: SurfaceTarget) -> Result<(), RenderError> {

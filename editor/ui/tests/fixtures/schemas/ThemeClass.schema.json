@@ -97,6 +97,54 @@
             "Radial"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A UI-domain material fills the box (M21 21.40: Unreal's widget material brush, Godot's\n`CanvasItem.material`); its parameters are set through a material instance.",
+          "properties": {
+            "Material": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "description": "The material (its domain `Ui`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "texture": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`)."
+                },
+                "tint": {
+                  "description": "The tint the material reads (Godot's `COLOR` on entry, its `modulate`).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                }
+              },
+              "required": [
+                "material",
+                "tint"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Material"
+          ],
+          "type": "object"
         }
       ],
       "title": "Background",
@@ -106,6 +154,11 @@
       "additionalProperties": false,
       "description": "A border drawn inside the box.",
       "properties": {
+        "blend": {
+          "default": false,
+          "description": "Fades from `color` at the box's edge into the fill at the border's inner side.",
+          "type": "boolean"
+        },
         "color": {
           "description": "Linear RGBA.",
           "items": {
@@ -179,6 +232,74 @@
       "type": "object",
       "x-concordia-type": "GradientStop"
     },
+    "TextOutline": {
+      "additionalProperties": false,
+      "description": "An outline drawn around each glyph, beneath the text (M21 21.40).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "width": {
+          "description": "How far it reaches out from the glyph's edge, in logical pixels (0: none).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "TextOutline",
+      "type": "object",
+      "x-concordia-type": "TextOutline"
+    },
+    "TextShadow": {
+      "additionalProperties": false,
+      "description": "A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "offset": {
+          "description": "Its offset from the text in logical pixels (+x right, +y down).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "outline": {
+          "default": 0.0,
+          "description": "The shadow's own outline width in logical pixels (0: the glyphs' shape).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "TextShadow",
+      "type": "object",
+      "x-concordia-type": "TextShadow"
+    },
     "UiStyle": {
       "additionalProperties": false,
       "default": {
@@ -191,6 +312,8 @@
         "italic": null,
         "opacity": null,
         "radius": null,
+        "text_outline": null,
+        "text_shadow": null,
         "weight": null
       },
       "description": "How a widget looks; unset fields come from its theme, then the defaults.",
@@ -306,6 +429,28 @@
           ],
           "description": "Corner radii `[top left, top right, bottom right, bottom left]`."
         },
+        "text_outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextOutline"
+            }
+          ],
+          "description": "An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's\n`outline_size` / `font_outline_color`)."
+        },
+        "text_shadow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextShadow"
+            }
+          ],
+          "description": "A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's\n`shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`)."
+        },
         "weight": {
           "anyOf": [
             {
@@ -337,6 +482,8 @@
       "italic": null,
       "opacity": null,
       "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
       "weight": null
     },
     "disabled": {
@@ -349,6 +496,8 @@
       "italic": null,
       "opacity": null,
       "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
       "weight": null
     },
     "focused": {
@@ -361,6 +510,8 @@
       "italic": null,
       "opacity": null,
       "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
       "weight": null
     },
     "hover": {
@@ -373,6 +524,8 @@
       "italic": null,
       "opacity": null,
       "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
       "weight": null
     },
     "pressed": {
@@ -385,6 +538,8 @@
       "italic": null,
       "opacity": null,
       "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
       "weight": null
     }
   },

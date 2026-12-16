@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
+
+pub use concordia_script_protocol::vfx::{AttrType, ParamValue, Value};
 
 /// The only format version this crate reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
@@ -24,6 +25,34 @@ pub struct Effect {
     pub params: BTreeMap<String, Value>,
     /// Emitters by name.
     pub emitters: BTreeMap<String, Emitter>,
+    /// Seconds simulated at once when an instance starts, so it begins mid-play (Niagara's
+    /// Warmup Time; none: it starts empty). Run in [`WARMUP_TICK`] steps, at most
+    /// [`MAX_WARMUP_STEPS`].
+    #[serde(default)]
+    pub warmup: Option<f32>,
+}
+
+impl Effect {
+    /// Whether another emitter spawns at `emitter`'s collisions (`SourceEvent::Collision`), so its
+    /// Update kernel lists the particles that touched a collider (M21 21.56).
+    pub fn collision_source(&self, emitter: &str) -> bool {
+        self.emitters
+            .values()
+            .any(|e| e.source() == Some(emitter) && e.source_event() == SourceEvent::Collision)
+    }
+}
+
+/// The step a warmup simulates in, in seconds (Niagara's Warmup Tick Delta).
+pub const WARMUP_TICK: f32 = 1.0 / 30.0;
+
+/// The most steps one warmup runs; a longer warmup takes longer steps.
+pub const MAX_WARMUP_STEPS: u32 = 300;
+
+/// A warmup's steps: their count and seconds each (none for no warmup).
+pub fn warmup_steps(seconds: Option<f32>) -> Option<(u32, f32)> {
+    let s = seconds.filter(|s| s.is_finite() && *s > 0.0)?;
+    let n = ((s / WARMUP_TICK).ceil() as u32).clamp(1, MAX_WARMUP_STEPS);
+    Some((n, s / n as f32))
 }
 
 /// One emitter: a particle pool, how particles spawn, the module stacks and the renderers.
@@ -56,9 +85,81 @@ pub struct Emitter {
     /// Seconds the emitter spawns for (none: until stopped).
     #[serde(default)]
     pub duration: Option<f32>,
+    /// Seconds after the instance starts before the emitter's rules spawn; times in `spawn` and
+    /// `duration` count from then (none: at once).
+    #[serde(default)]
+    pub delay: Option<f32>,
     /// When the emitter stops simulating (none: never culled).
     #[serde(default)]
     pub cull: Option<Cull>,
+    /// How fast the emitter's time runs: each step simulates `dt * time_scale` seconds
+    /// (Niagara's time dilation per emitter; Godot's `speed_scale`; none: 1).
+    #[serde(default)]
+    pub time_scale: Option<f32>,
+}
+
+impl Emitter {
+    /// The emitter's time scale (1 when unset).
+    pub fn time_scale(&self) -> f32 {
+        self.time_scale.unwrap_or(1.0)
+    }
+
+    /// The emitter whose particles it spawns from (`SpawnRule::FromParticles`), if any.
+    pub fn source(&self) -> Option<&str> {
+        self.spawn.iter().find_map(|s| match s {
+            SpawnRule::FromParticles { emitter, .. } => Some(emitter.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Which source particles it spawns at (`Location` when it has no source).
+    pub fn source_event(&self) -> SourceEvent {
+        self.spawn
+            .iter()
+            .find_map(|s| match s {
+                SpawnRule::FromParticles { on, .. } => Some(*on),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// Particles it spawns per source particle per step (0 when it has no source).
+    pub fn per_source(&self) -> u32 {
+        self.spawn
+            .iter()
+            .find_map(|s| match s {
+                SpawnRule::FromParticles { count, .. } => Some(*count),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+}
+
+/// The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location,
+/// death and collision events; Godot's sub-emitter modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum SourceEvent {
+    /// Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`).
+    #[default]
+    Location,
+    /// Each particle killed in the source's last step, once (death events; Godot's
+    /// `SUB_EMITTER_AT_END`).
+    Death,
+    /// Each particle that touched a collider (`collide_plane`, `collide_depth`, `collide_sdf`) in
+    /// the source's last step, bounced or killed (M21 21.56: collision events; Godot's
+    /// `SUB_EMITTER_AT_COLLISION`).
+    Collision,
+}
+
+impl SourceEvent {
+    /// Its record word (`SPARX_SOURCE_*` in `sparx_sim.slang`).
+    pub fn word(self) -> u32 {
+        match self {
+            Self::Location => 0,
+            Self::Death => 1,
+            Self::Collision => 2,
+        }
+    }
 }
 
 /// The space an emitter's particles simulate in.
@@ -97,12 +198,36 @@ pub enum SpawnRule {
         /// Particles per second (finite, ≥ 0).
         per_second: ParamValue,
     },
-    /// A fixed count at one moment.
+    /// A count at one moment, repeating every `every` seconds when set (Niagara's Spawn Burst
+    /// Instantaneous in a looping emitter).
     Burst {
         /// Seconds after the emitter starts (finite, ≥ 0).
         at: f32,
-        /// Particles spawned.
+        /// Particles spawned (the least, when `most` is set).
         count: u32,
+        /// Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
+        #[serde(default)]
+        every: Option<f32>,
+        /// The most particles a burst spawns: each firing draws its count from `count..=most`
+        /// by the instance seed (Niagara's random Spawn Count; none: always `count`).
+        #[serde(default)]
+        most: Option<u32>,
+    },
+    /// `count` particles per step at each live particle of another emitter of the effect, in
+    /// that emitter's alive-list order (Niagara's location event handler, Spawn Particles from
+    /// Other Emitter): each new particle's spawn position is offset by its source particle's
+    /// and its `ribbon_id` starts as the source's `Id`, so a ribbon draws one trail per source
+    /// particle. The source is read after its own step; it must share this emitter's space
+    /// and spawn from no other emitter.
+    FromParticles {
+        /// The source emitter's name.
+        emitter: String,
+        /// Particles per source particle per step (1..=64).
+        #[reflect(range(min = 1.0, max = 64.0))]
+        count: u32,
+        /// Which source particles it spawns at (M21 21.52; default: every live one).
+        #[serde(default)]
+        on: SourceEvent,
     },
     /// A count per metre the emitter travels.
     PerDistance {
@@ -120,91 +245,6 @@ pub struct ModuleUse {
     /// Arguments by name.
     #[serde(default)]
     pub args: BTreeMap<String, ParamValue>,
-}
-
-/// Where a module argument (or a spawn rate) takes its value from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-pub enum ParamValue {
-    /// A literal value.
-    Lit(Value),
-    /// An effect parameter, scaled.
-    Param {
-        /// The parameter's name.
-        name: String,
-        /// A factor applied to the parameter.
-        #[serde(default = "one")]
-        scale: f32,
-    },
-    /// A curve or gradient, sampled over the particle's normalized age: keys as text
-    /// (`"0.0: 1.0, 1.0: 0.0"`) or a curve asset (`asset:<id>`).
-    Curve(String),
-    /// A texture asset, for a `U32` parameter of a module using the `texture` interface.
-    Texture(String),
-    /// In `VfxEffect.params` only: the value of a component field on the effect's entity,
-    /// `"Component/field"` (a JSON Pointer after the component's name), read every tick.
-    Bind(String),
-    /// In `VfxEffect.params` only, for a `U32` parameter: an entity whose transform the
-    /// `transform` interface passes (the parameter holds its index there).
-    Entity(EntityId),
-    /// A value drawn uniformly per particle between two literals.
-    Random {
-        /// The lowest value.
-        min: Value,
-        /// The highest value.
-        max: Value,
-    },
-}
-
-fn one() -> f32 {
-    1.0
-}
-
-/// A typed literal.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
-pub enum Value {
-    /// A number.
-    F32(f32),
-    /// Two numbers.
-    Float2([f32; 2]),
-    /// Three numbers.
-    Float3([f32; 3]),
-    /// Four numbers.
-    Float4([f32; 4]),
-    /// An unsigned integer.
-    U32(u32),
-    /// A signed integer.
-    I32(i32),
-}
-
-impl Value {
-    /// The attribute type of this value.
-    pub fn ty(&self) -> AttrType {
-        match self {
-            Self::F32(_) => AttrType::F32,
-            Self::Float2(_) => AttrType::Float2,
-            Self::Float3(_) => AttrType::Float3,
-            Self::Float4(_) => AttrType::Float4,
-            Self::U32(_) => AttrType::U32,
-            Self::I32(_) => AttrType::I32,
-        }
-    }
-}
-
-/// The type of a particle attribute or parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-pub enum AttrType {
-    /// A number.
-    F32,
-    /// Two numbers.
-    Float2,
-    /// Three numbers.
-    Float3,
-    /// Four numbers.
-    Float4,
-    /// An unsigned integer.
-    U32,
-    /// A signed integer.
-    I32,
 }
 
 /// How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons).
@@ -238,6 +278,19 @@ pub enum RendererDesc {
         /// behind it from a light (M10 10.3b; off by default; never with `Additive`).
         #[serde(default)]
         cast_shadows: bool,
+        /// The point of the quad on the particle, which it turns about, in texture coordinates
+        /// (0..1, v down; Niagara's Pivot Offset; default the centre).
+        #[serde(default = "centre")]
+        pivot: [f32; 2],
+        /// Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order
+        /// Hint; default 0).
+        #[serde(default)]
+        sort_order: i32,
+        /// The `Float4` attribute passed to the material as each particle's dynamic parameters
+        /// (Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;
+        /// unwritten: zero).
+        #[serde(default = "param_attr")]
+        param_attr: String,
     },
     /// A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).
     Ribbon {
@@ -263,6 +316,9 @@ pub enum RendererDesc {
         /// Neighbours farther apart than this (metres) are not joined, so the ribbon breaks there.
         #[reflect(range(min = 0.0, max = 100000.0))]
         max_gap: f32,
+        /// Draw order among the effect's emitters: higher draws on top (default 0).
+        #[serde(default)]
+        sort_order: i32,
     },
     /// A mesh per particle, one indexed indirect draw per pool.
     Mesh {
@@ -277,7 +333,44 @@ pub enum RendererDesc {
         orient: Orient,
         /// How particles are ordered within the emitter.
         sort: SortMode,
+        /// The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's
+        /// mesh Rotation; default none).
+        #[serde(default = "no_turn")]
+        rotation: [f32; 4],
+        /// The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).
+        #[serde(default = "unit3")]
+        scale: [f32; 3],
+        /// The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default
+        /// +Y).
+        #[serde(default = "up3")]
+        spin_axis: [f32; 3],
     },
+}
+
+/// The sprite pivot's default: the quad's centre.
+pub const CENTRE: [f32; 2] = [0.5, 0.5];
+
+/// The default dynamic-parameter attribute.
+pub const PARAM_ATTR: &str = "dynamic_param";
+
+fn centre() -> [f32; 2] {
+    CENTRE
+}
+
+fn param_attr() -> String {
+    PARAM_ATTR.to_owned()
+}
+
+fn no_turn() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+fn unit3() -> [f32; 3] {
+    [1.0; 3]
+}
+
+fn up3() -> [f32; 3] {
+    [0.0, 1.0, 0.0]
 }
 
 fn size_attr() -> String {
@@ -317,6 +410,14 @@ pub enum Facing {
     Velocity,
     /// Its height along a fixed world axis, its width across the view.
     Axis([f32; 3]),
+    /// Fixed in the world: its height along `up` and its face toward `normal`, turned by the
+    /// `rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).
+    Custom {
+        /// The quad's up.
+        up: [f32; 3],
+        /// The way its face looks.
+        normal: [f32; 3],
+    },
 }
 
 /// How a ribbon's texture u runs along it (v runs across, 0 to 1).
@@ -356,8 +457,11 @@ pub enum Orient {
     None,
     /// Its +Y along the particle's velocity.
     Velocity,
-    /// By the `rotation` attribute about +Y.
+    /// By the `rotation` attribute about the renderer's spin axis.
     Rotation,
+    /// Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's
+    /// Mesh Renderer facing the camera).
+    Camera,
 }
 
 /// How particles are ordered within an emitter.

@@ -60,6 +60,9 @@ export const node = {
   layer: "#F2A6FF",
   operator: "#A9B8FF",
   output: "#FFF1A8",
+  player: "#7EE8C4",
+  blend: "#8FC8FF",
+  machine: "#FFB86B",
   other: "#9AA8C8",
 } as const;
 
@@ -79,6 +82,7 @@ export const pinType = {
   struct: "#6F86FF",
   generic: "#AAB4CC",
   layer: "#E7A8FF",
+  pose: "#9DF5D2",
 } as const;
 
 export type PinKind = keyof typeof pinType;

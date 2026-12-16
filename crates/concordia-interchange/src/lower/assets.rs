@@ -160,6 +160,15 @@ impl<'d> Assets<'d> {
         Some(id)
     }
 
+    /// Every kept asset with the project path of its plain copy, for the asset registry.
+    pub fn registered(&self, ctx: &Ctx<'_>) -> Vec<(&'d IxAsset, String)> {
+        self.assets
+            .iter()
+            .filter(|a| !self.consumed.contains(a.id.as_str()))
+            .map(|a| (*a, asset_path(ctx, &a.path, None)))
+            .collect()
+    }
+
     /// Every copy, in document order.
     pub fn files(&self, ctx: &Ctx<'_>) -> Vec<PlannedFile> {
         let mut out = Vec::new();
@@ -176,7 +185,14 @@ impl<'d> Assets<'d> {
                         id: v.id,
                         settings: v.settings.clone(),
                     }),
+                    origin: Some(asset.path.clone()),
                 })),
+                None if asset.kind == IxAssetKind::Text => out.push(PlannedFile {
+                    path: asset_path(ctx, &asset.path, None),
+                    content: PlannedContent::Copy(from),
+                    asset: None,
+                    origin: Some(asset.path.clone()),
+                }),
                 None => {
                     if let Ok(id) = ctx.id("asset", asset.id.as_str()) {
                         out.push(PlannedFile {
@@ -186,6 +202,7 @@ impl<'d> Assets<'d> {
                                 id,
                                 settings: model_settings(asset),
                             }),
+                            origin: Some(asset.path.clone()),
                         });
                     }
                 }

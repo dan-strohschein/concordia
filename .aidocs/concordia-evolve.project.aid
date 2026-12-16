@@ -134,9 +134,9 @@
 @kind enum
 @purpose Whether a plugin may load, as far as approval goes
 @variants
-  | Approved — It has native modules and a human approved its current content
-  | NeedsApproval — It has native modules that need a (new) human approval
-  | NotRequired — It has no native modules (WASM ones run on grants instead)
+  | Approved — It has native or process modules and a human approved its current content
+  | NeedsApproval — It has native or process modules that need a (new) human approval
+  | NotRequired — It has no native or process modules (WASM ones run on grants instead)
   | Unknown — Its folder or manifest cannot be read
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize]
 @source_file crates/concordia-evolve/src/project/list.rs
@@ -198,7 +198,7 @@
   plugins: PluginsSection
   lock: Lockfile
   first_party: FirstParty
-@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, with_first_party, root, plugins, lock, save, plugin_dir, dir_of, entry, not_in_project, path_source, add, remove, approve, approve_first_party, grant, revoke, granted, resolve_section, relock_dependents, dependents
+@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, with_first_party, root, plugins, lock, save, plugin_dir, dir_of, entry, not_in_project, path_source, add, remove, approve, approve_first_party, grant, relock_current, revoke, granted, resolve_section, relock_dependents, dependents
 @implements [Debug, Clone]
 @source_file crates/concordia-evolve/src/project/mod.rs
 @source_line 156
@@ -215,11 +215,11 @@
 ---
 
 @fn PluginProject.lock_problems
-@purpose The lock entry against the plugin on disk, and native approval
+@purpose The lock entry against the plugin on disk, and native or process approval
 @sig (self, id: PluginId, entry: PluginEntry, dir: Path, manifest: PluginManifest, locked: LockEntry) -> [Problem]
-@calls [add_line, Problem.error, concordia-evolve.content_hash, has_native, concordia-evolve.Lockfile.verdict_with]
+@calls [add_line, Problem.error, concordia-evolve.content_hash, needs_approval, concordia-evolve.Lockfile.verdict_with]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 229
+@source_line 237
 
 ---
 
@@ -228,7 +228,7 @@
 @sig (self, only: PluginId?) -> [Problem]
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Environment.current, involved, resolve_suggestion]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 273
+@source_line 283
 
 ---
 
@@ -237,14 +237,14 @@
 @sig (self) -> impl Iterator[Item=Problem]
 @calls [concordia-evolve.Lockfile.entries, Problem.warning]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 298
+@source_line 308
 
 ---
 
 @fn PluginProject.list
 @purpose Every `[plugins]` entry with its lock state, sorted by id
 @sig (self) -> [PluginRow]
-@calls [concordia-evolve.Lockfile.get, PluginProject.plugin_dir, read_manifest, has_native, concordia-evolve.content_hash, approval_state, concordia-evolve.Lockfile.verdict_with, grants]
+@calls [concordia-evolve.Lockfile.get, PluginProject.plugin_dir, read_manifest, needs_approval, concordia-evolve.content_hash, approval_state, concordia-evolve.Lockfile.verdict_with, grants]
 @source_file crates/concordia-evolve/src/project/list.rs
 @source_line 54
 
@@ -340,7 +340,7 @@
 @sig (self, dir: Path) -> PluginSource ! ProjectError
 @calls [project_relative]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 32
+@source_line 44
 
 ---
 
@@ -349,7 +349,7 @@
 @sig (mut self, source: PluginSource, license_override: str?) -> AddReport ! ProjectError
 @calls [PluginProject.plugin_dir, fetch, read_manifest, concordia-evolve.check_license, concordia-evolve.PluginEntry.new, PluginProject.resolve_section, concordia-evolve.content_hash, concordia-evolve.Resolution.dependencies, concordia-evolve.LockEntry.new, with_plugin, concordia-evolve.Lockfile.upsert, PluginProject.relock_dependents, concordia-evolve.Lockfile.verdict_with]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 46
+@source_line 59
 
 ---
 
@@ -358,16 +358,16 @@
 @sig (mut self, id: PluginId) -> None ! ProjectError
 @calls [concordia-evolve.Lockfile.get, PluginProject.not_in_project, PluginProject.dependents, without_plugin, concordia-evolve.Lockfile.remove]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 87
+@source_line 101
 
 ---
 
 @fn PluginProject.approve
 @purpose Records that human `by` approved `id`'s content as it is on disk now, at `at` (RFC 3339 UTC), with its built native...
 @sig (mut self, id: PluginId, by: str, at: str) -> ContentHash ! ProjectError
-@calls [PluginProject.entry, concordia-evolve.Lockfile.get, PluginProject.plugin_dir, concordia-evolve.content_hash, read_manifest, built_library, concordia-evolve.LockEntry.new, concordia-evolve.Lockfile.upsert, concordia-evolve.approve_with_library, concordia-evolve.approve]
+@calls [PluginProject.plugin_dir, PluginProject.entry, read_manifest, built_library, PluginProject.relock_current, concordia-evolve.approve_with_library, concordia-evolve.approve]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 108
+@source_line 122
 
 ---
 
@@ -376,16 +376,25 @@
 @sig (mut self, id: PluginId, at: str) -> None ! ProjectError
 @calls [PluginProject.entry, concordia-evolve.approve_first_party]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 139
+@source_line 141
 
 ---
 
 @fn PluginProject.grant
-@purpose Grants `id` `capability`, adding `scope` (default: everything it declares) to what it already has; returns the...
-@sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope ! ProjectError
-@calls [read_manifest, PluginProject.plugin_dir, PluginProject.entry, concordia-evolve.Capabilities.get, PluginProject.granted, concordia-evolve.Scope.union, concordia-evolve.grant]
+@purpose Grants `id` `capability` for its content as it is on disk now (content that changed since it was locked is re-locked...
+@sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> GrantReport ! ProjectError
+@calls [read_manifest, PluginProject.plugin_dir, PluginProject.entry, concordia-evolve.Capabilities.get, PluginProject.relock_current, PluginProject.granted, concordia-evolve.Scope.union, concordia-evolve.grant]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 147
+@source_line 150
+
+---
+
+@fn PluginProject.relock_current
+@purpose Re-locks `id` at its content hash on disk now if that changed since it was locked (keeping its dependencies and...
+@sig (mut self, id: PluginId, manifest: PluginManifest) -> (ContentHash, Capabilities?) ! ProjectError
+@calls [PluginProject.entry, concordia-evolve.Lockfile.get, concordia-evolve.content_hash, PluginProject.plugin_dir, concordia-evolve.LockEntry.new, concordia-evolve.Lockfile.upsert]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 175
 
 ---
 
@@ -394,7 +403,7 @@
 @sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope? ! ProjectError
 @calls [PluginProject.entry, PluginProject.granted, concordia-evolve.Scope.without, concordia-evolve.Lockfile.get, concordia-evolve.Lockfile.insert]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 164
+@source_line 197
 
 ---
 
@@ -403,7 +412,7 @@
 @sig (self, id: PluginId, capability: Capability) -> Scope? ! ProjectError
 @calls [concordia-evolve.Lockfile.get]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 192
+@source_line 225
 
 ---
 
@@ -412,7 +421,7 @@
 @sig (self, plugins: PluginsSection, fresh: PluginManifest?) -> Resolution ! ProjectError
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Environment.current]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 205
+@source_line 238
 
 ---
 
@@ -421,7 +430,7 @@
 @sig (mut self, added: PluginId, resolution: Resolution) -> None
 @calls [concordia-evolve.Lockfile.entries, concordia-evolve.Resolution.dependencies, concordia-evolve.Lockfile.insert]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 223
+@source_line 256
 
 ---
 
@@ -430,7 +439,7 @@
 @sig (self, id: PluginId) -> [PluginId]
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Lockfile.get]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 237
+@source_line 270
 
 ---
 
@@ -441,10 +450,23 @@
   manifest: PluginManifest — The added plugin's manifest
   source: PluginSource — Where it comes from
   replaced: bool — Whether it replaced an entry for the same id
-  verdict: Verdict — Whether its current content is approved (native modules need it)
+  verdict: Verdict — Whether its current content is approved (native and process modules need it)
+  grants_dropped: Capabilities? — The grants it had for other content (another source or hash), now dropped
 @implements [Debug, Clone]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 19
+@source_line 20
+
+---
+
+@type GrantReport
+@kind struct
+@purpose What `grant` did
+@fields
+  scope: Scope — The capability's whole grant now
+  grants_dropped: Capabilities? — The grants it had for content that changed since, now dropped
+@implements [Debug, Clone]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 35
 
 ---
 
@@ -452,6 +474,7 @@
 @purpose An extra per-plugin check, e.g. 6.5b's tool-size warning (D5), which needs loaded methods
 @requires
   fn check(self, plugin: CheckedPlugin) -> [Problem]
+@implementors [ToolSize]
 @source_file crates/concordia-evolve/src/project/check.rs
 @source_line 94
 
@@ -502,7 +525,7 @@
 @sig (id: PluginId, source: PluginSource, error: ProjectError) -> Problem
 @calls [add_line, Problem.error]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 313
+@source_line 323
 
 ---
 
@@ -511,7 +534,7 @@
 @sig (id: PluginId, manifest: PluginManifest) -> [Problem]
 @calls [concordia-evolve-api.PluginId.as_str, Problem.error, concordia-evolve-api.PluginId.last_segment]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 327
+@source_line 337
 
 ---
 
@@ -520,7 +543,7 @@
 @sig (id: PluginId, manifest: PluginManifest, locked: LockEntry) -> [Problem]
 @calls [concordia-evolve.Capabilities.get, Problem.error, Problem.warning]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 363
+@source_line 373
 
 ---
 
@@ -528,14 +551,14 @@
 @purpose The plugins a resolution error names, requirer first
 @sig (error: ResolveError) -> [PluginId]
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 411
+@source_line 423
 
 ---
 
 @fn resolve_suggestion
 @sig (error: ResolveError) -> str
 @source_file crates/concordia-evolve/src/project/check.rs
-@source_line 438
+@source_line 450
 
 ---
 
@@ -671,18 +694,18 @@
 
 ---
 
-@fn has_native
-@purpose Whether any module is native
+@fn needs_approval
+@purpose Whether any module runs outside the sandbox (native or process), so needs approval (D3)
 @sig (modules: [ModuleDecl]) -> bool
 @source_file crates/concordia-evolve/src/project/list.rs
-@source_line 91
+@source_line 93
 
 ---
 
 @fn approval_state
 @sig (verdict: Verdict) -> (ApprovalState, str?)
 @source_file crates/concordia-evolve/src/project/list.rs
-@source_line 95
+@source_line 99
 
 ---
 
@@ -690,7 +713,7 @@
 @sig (caps: Capabilities) -> dict[str, Scope]
 @calls [concordia-evolve.Capabilities.get]
 @source_file crates/concordia-evolve/src/project/list.rs
-@source_line 112
+@source_line 116
 
 ---
 
@@ -737,7 +760,7 @@
 @sig (dir: Path, manifest: PluginManifest) -> ContentHash? ! ProjectError
 @calls [concordia-evolve/native.library_path, concordia-evolve.library_hash]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 257
+@source_line 290
 
 ---
 

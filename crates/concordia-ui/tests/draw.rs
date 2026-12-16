@@ -75,6 +75,7 @@ fn draw_maps_ui_space_to_pixels_with_stretch_and_dpi() {
         border: Some(Border {
             width: 2.0,
             color: BLUE,
+            blend: false,
         }),
         ..boxed(RED)
     };
@@ -100,6 +101,27 @@ fn draw_maps_ui_space_to_pixels_with_stretch_and_dpi() {
         )
         .is_empty()
     );
+}
+
+/// A blended border reaches its quad; a plain one doesn't blend.
+#[test]
+fn border_blend_reaches_the_quad() {
+    for blend in [false, true] {
+        let mut t = Tree::new();
+        let root = keep_root(&mut t);
+        let node = t.child(root, pinned(0.0, 0.0, 10.0, 10.0));
+        let style = UiStyle {
+            border: Some(Border {
+                width: 2.0,
+                color: BLUE,
+                blend,
+            }),
+            ..boxed(RED)
+        };
+        t.world.insert(node, style).unwrap();
+        let list = draw(&t, &mut MemoryAssets::default(), UiFrame::new(800, 400));
+        assert_eq!(list.quads[0].border_blend, blend);
+    }
 }
 
 /// A clipping parent at (10, 10, 100 × 50) with opacity 0.5 over a child of opacity 0.5: the

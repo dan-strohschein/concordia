@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use concordia_input::{ActionStates, TypedText};
+use concordia_input::{ActionStates, DeviceEvents, TypedText};
 use concordia_terra::{EcsError, SimClock, World};
 
 use concordia_core::external::ExternalInputs;
@@ -72,7 +72,7 @@ impl Recording {
         self.note_state(world);
     }
 
-    /// The action changes and typed text of the tick just simulated.
+    /// The action changes, typed text and device events of the tick just simulated.
     fn note_inputs(&mut self, world: &World) {
         let tick = tick_of(world);
         if let (Some(last), Some(now)) = (&self.last, world.resource::<ActionStates>()) {
@@ -81,11 +81,16 @@ impl Recording {
                 .resource::<TypedText>()
                 .map(|t| t.0.clone())
                 .unwrap_or_default();
-            if !actions.is_empty() || !text.is_empty() {
+            let events = world
+                .resource::<DeviceEvents>()
+                .map(|e| e.0.clone())
+                .unwrap_or_default();
+            if !actions.is_empty() || !text.is_empty() || !events.is_empty() {
                 self.inputs.push(InputChange {
                     tick: tick.saturating_sub(1),
                     actions,
                     text,
+                    events,
                 });
             }
             self.last = Some(now.clone());

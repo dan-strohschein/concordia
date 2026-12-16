@@ -3,7 +3,6 @@
 @module concordia-render/temporal
 @lang rust
 @version 0.0.0
-@code_version git:644a0cb4
 @purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
 @depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
@@ -325,7 +324,7 @@
   mip_bias: f32 — Added to every material texture's mip level
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -344,7 +343,7 @@
   depth_terms: [f32; 4] — Linearizes depth: `z = −(a·d + b) / (c·d + e)` from the inverse projection
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -358,7 +357,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 78
+@source_line 79
 
 ---
 
@@ -366,7 +365,7 @@
 @sig () -> TemporalSwitches
 @trait_impl Default
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 90
+@source_line 91
 
 ---
 
@@ -381,7 +380,7 @@
   reset: bool — No history was reprojected (the first frame, or after a change or reset)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 101
+@source_line 102
 
 ---
 
@@ -514,6 +513,97 @@
 
 ---
 
+@type ResolutionScale
+@kind newtype
+@purpose The player's render resolution scale (M21 21.33; Unreal's `SetResolutionScaleNormalized` / `r.ScreenPercentage`,...
+@fields
+  0: f32
+@methods default, new, get, applied, is_scaled, ratio, phases, internal_size
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 111
+
+---
+
+@fn ResolutionScale.default
+@sig () -> ResolutionScale
+@trait_impl Default
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 114
+
+---
+
+@fn ResolutionScale.new
+@purpose A scale of 0.25 to 2
+@sig (scale: f32) -> ResolutionScale ! ResolutionScaleError
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 129
+
+---
+
+@fn ResolutionScale.get
+@purpose The scale as set
+@sig (self) -> f32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 137
+
+---
+
+@fn ResolutionScale.applied
+@purpose The scale the renderer applies (above 1 renders natively)
+@sig (self) -> f32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 142
+
+---
+
+@fn ResolutionScale.is_scaled
+@purpose Whether frames render below the output's size
+@sig (self) -> bool
+@calls [ResolutionScale.applied]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 147
+
+---
+
+@fn ResolutionScale.ratio
+@purpose Output over internal size with `upscale`: the temporal ratio divided by the scale
+@sig (self, upscale: Upscale) -> f32
+@calls [Upscale.ratio, ResolutionScale.applied]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 152
+
+---
+
+@fn ResolutionScale.phases
+@purpose Jitter phases for that ratio: `ceil(8 · ratio²)`, as [`Upscale::phases`], at most 128
+@sig (self, upscale: Upscale) -> u32
+@calls [ResolutionScale.is_scaled, Upscale.phases, ResolutionScale.ratio]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 157
+
+---
+
+@fn ResolutionScale.internal_size
+@purpose The size the scene renders at for `output`: [`internal_size`], then scaled down
+@sig (self, output: (NonZeroU32, NonZeroU32), upscale: Upscale) -> (NonZeroU32, NonZeroU32)
+@calls [internal_size, ResolutionScale.is_scaled, ResolutionScale.applied]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 165
+
+---
+
+@type ResolutionScaleError
+@kind newtype
+@purpose A resolution scale outside 0.25..=2 or not finite
+@fields
+  0: f32
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 122
+
+---
+
 @type Lighting
 @kind struct
 @purpose The parts of a frame's world that light surfaces without moving them
@@ -581,7 +671,7 @@
   fn add_pass(self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
 @implementors [MetalFxTemporal, OwnTaau]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 58
+@source_line 59
 
 ---
 
@@ -589,7 +679,7 @@
 @purpose Adds its passes to `graph`
 @sig (self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -630,7 +720,7 @@
 @purpose The depth-linearizing terms of projection `proj` (its inverse's z and w rows' depth and constant columns)
 @sig (proj: Mat4) -> [f32; 4]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 71
+@source_line 72
 
 ---
 
@@ -647,7 +737,7 @@
 @sig (output: (NonZeroU32, NonZeroU32), upscale: Upscale) -> (NonZeroU32, NonZeroU32)
 @calls [Upscale.shrink]
 @source_file crates/concordia-render/src/temporal/settings.rs
-@source_line 107
+@source_line 183
 
 ---
 
@@ -655,7 +745,7 @@
 @purpose The texture mip bias at `internal` of `output` pixels across: `log2(internal / output) − ε`
 @sig (internal: NonZeroU32, output: NonZeroU32) -> f32
 @source_file crates/concordia-render/src/temporal/settings.rs
-@source_line 117
+@source_line 193
 
 ---
 

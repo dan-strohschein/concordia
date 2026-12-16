@@ -39,6 +39,16 @@ impl Rig {
         ring: Option<Arc<LogRing>>,
         first: Vec<Arc<dyn concordia_api::EngineModule>>,
     ) -> Self {
+        Self::with_nav(threads, ring, first, NavModule::new())
+    }
+
+    /// An engine with `first` modules, then physics and `nav`.
+    pub fn with_nav(
+        threads: usize,
+        ring: Option<Arc<LogRing>>,
+        first: Vec<Arc<dyn concordia_api::EngineModule>>,
+        nav: NavModule,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut config = EngineConfig::new(dir.path());
         config.deterministic_ids = Some(5);
@@ -49,7 +59,7 @@ impl Rig {
         config
             .modules
             .push(Arc::new(PhysicsModule::new(PhysicsSettings::default())));
-        config.modules.push(Arc::new(NavModule::new()));
+        config.modules.push(Arc::new(nav));
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut rig = Self {

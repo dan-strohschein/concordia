@@ -80,12 +80,18 @@ impl RenderWorld {
             punctual: self.punctual.clone(),
             environment: self.environment.clone(),
             fog: self.fog.clone(),
+            height_fog: self.height_fog.clone(),
             cameras: self.cameras.clone(),
             poses: self.poses.clone(),
             skins: Vec::new(),
             pieces: self.pieces.clone(),
             effects: self.effects.clone(),
+            decals: self.decals.clone(),
+            fog_volumes: self.fog_volumes.clone(),
             time: self.time,
+            sprites: self.sprites.clone(),
+            instanced: self.instanced.clone(),
+            instance_clusters: Vec::new(),
         };
         out.build_skins();
         out

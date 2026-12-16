@@ -29,6 +29,8 @@ mod graph_fn;
 mod hash;
 mod impls;
 mod info;
+mod net;
+mod order;
 mod reflect;
 mod registry;
 mod schema;
@@ -50,9 +52,12 @@ pub use hash::canonical_hash;
 pub use info::{
     DefaultValue, FieldInfo, Primitive, Range, Shape, TypeInfo, TypeRef, VariantInfo, VariantShape,
 };
+pub use net::{NetCondition, NetQuantize, Replicated, Rpc, RpcKind};
+pub use order::dependency_order;
 pub use reflect::Reflect;
 pub use registry::{
-    JsonBuilder, RegistryError, SignalMarker, TypeRegistration, TypeRegistry, is_signal,
+    DynamicSnapshot, JsonBuilder, RegistryError, SignalMarker, TypeRegistration, TypeRegistry,
+    is_signal,
 };
 pub use schema::{DRAFT, index_entry, schema_for};
 pub use validate::{validate_json, validate_json_all};

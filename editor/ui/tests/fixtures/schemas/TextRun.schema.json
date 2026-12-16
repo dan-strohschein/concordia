@@ -1,11 +1,219 @@
 {
+  "$defs": {
+    "TextEffect": {
+      "description": "One animated effect on a run's glyphs. Rates are in hertz (cycles per second of simulated\ntime); lengths are logical pixels; a glyph's phase follows its pen position along the line.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Up and down along a sine wave (`[wave]`).",
+          "properties": {
+            "Wave": {
+              "additionalProperties": false,
+              "properties": {
+                "amplitude": {
+                  "description": "Peak offset (pixels).",
+                  "type": "number"
+                },
+                "frequency": {
+                  "description": "Cycles per second.",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one cycle (pixels).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "amplitude",
+                "frequency",
+                "wavelength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Wave"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Round a circle (`[tornado]`).",
+          "properties": {
+            "Tornado": {
+              "additionalProperties": false,
+              "properties": {
+                "frequency": {
+                  "description": "Turns per second.",
+                  "type": "number"
+                },
+                "radius": {
+                  "description": "The circle's radius (pixels).",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one turn (pixels).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius",
+                "frequency",
+                "wavelength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Tornado"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Jitter by a fresh pseudo-random offset per glyph `rate` times a second (`[shake]`).",
+          "properties": {
+            "Shake": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "description": "The largest offset on each axis (pixels).",
+                  "type": "number"
+                },
+                "rate": {
+                  "description": "New offsets per second.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "level",
+                "rate"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Shake"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hue cycling along the line and over time (`[rainbow]`); alpha is the run's.",
+          "properties": {
+            "Rainbow": {
+              "additionalProperties": false,
+              "properties": {
+                "frequency": {
+                  "description": "Hue cycles per second.",
+                  "type": "number"
+                },
+                "saturation": {
+                  "description": "HSV saturation, 0..=1.",
+                  "type": "number"
+                },
+                "value": {
+                  "description": "HSV value, 0..=1.",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one hue cycle (pixels).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "frequency",
+                "wavelength",
+                "saturation",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Rainbow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Eases the colour to the run's colour times `color` and back (`[pulse]`).",
+          "properties": {
+            "Pulse": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "description": "The multiplier at the pulse's peak (linear RGBA).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "frequency": {
+                  "description": "Pulses per second.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "frequency",
+                "color"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Pulse"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fades glyphs out along the run (`[fade]`): glyph `start` is opaque and glyph\n`start + length` and later are clear.",
+          "properties": {
+            "Fade": {
+              "additionalProperties": false,
+              "properties": {
+                "length": {
+                  "description": "Glyphs over which alpha falls to zero (at least 1).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "start": {
+                  "description": "The first fading glyph, counted from the run's start.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "start",
+                "length"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Fade"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TextEffect",
+      "x-concordia-type": "TextEffect"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
     "color": null,
+    "effects": [],
     "font": null,
     "italic": null,
     "size": null,
+    "strikethrough": false,
     "text": "",
     "underline": false,
     "weight": null
@@ -27,6 +235,13 @@
         }
       ],
       "description": "Linear RGBA."
+    },
+    "effects": {
+      "description": "Animated glyph effects, applied in order (M21 21.43; at most `MAX_TEXT_EFFECTS`).",
+      "items": {
+        "$ref": "#/$defs/TextEffect"
+      },
+      "type": "array"
     },
     "font": {
       "anyOf": [
@@ -62,6 +277,10 @@
         }
       ],
       "description": "The size in logical pixels."
+    },
+    "strikethrough": {
+      "description": "Struck through.",
+      "type": "boolean"
     },
     "text": {
       "description": "The text.",

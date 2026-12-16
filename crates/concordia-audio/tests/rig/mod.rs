@@ -56,6 +56,24 @@ pub struct Fader {
     pub at: u64,
 }
 
+/// Gameplay's test muter: raises `SetBusMute { bus, mute }` on its entity on tick `at`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.Muter")]
+pub struct Muter {
+    pub bus: String,
+    pub mute: bool,
+    pub at: u64,
+}
+
+/// Gameplay's test effector (M21 21.48): raises `SetBusEffect { bus, set }` on tick `at`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.Effector")]
+pub struct Effector {
+    pub bus: String,
+    pub set: concordia_audio::BusEffectSet,
+    pub at: u64,
+}
+
 /// Gameplay's test doom: despawns its entity on tick `at`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "test.Doom")]
@@ -75,6 +93,8 @@ impl EngineModule for Bells {
         register_component::<Bell>(registry)?;
         register_component::<Hush>(registry)?;
         register_component::<Fader>(registry)?;
+        register_component::<Muter>(registry)?;
+        register_component::<Effector>(registry)?;
         register_component::<Doom>(registry)
     }
 
@@ -125,6 +145,38 @@ impl EngineModule for Bells {
                     let commands = view.commands().unwrap();
                     for (id, bus, gain_db) in fades {
                         commands.signal(id, concordia_audio::SetBusGain { bus, gain_db });
+                    }
+                }),
+        );
+        setup.schedule.add_processor(
+            processor("test.mute", Phase::PostPhysics)
+                .reads::<Muter>()
+                .run(|view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                    let mut mutes = Vec::new();
+                    view.query::<&Muter>().unwrap().for_each(|id, m| {
+                        if m.at == ctx.tick.0 {
+                            mutes.push((id, m.bus.clone(), m.mute));
+                        }
+                    });
+                    let commands = view.commands().unwrap();
+                    for (id, bus, mute) in mutes {
+                        commands.signal(id, concordia_audio::SetBusMute { bus, mute });
+                    }
+                }),
+        );
+        setup.schedule.add_processor(
+            processor("test.effect", Phase::PostPhysics)
+                .reads::<Effector>()
+                .run(|view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                    let mut sets = Vec::new();
+                    view.query::<&Effector>().unwrap().for_each(|id, e| {
+                        if e.at == ctx.tick.0 {
+                            sets.push((id, e.bus.clone(), e.set));
+                        }
+                    });
+                    let commands = view.commands().unwrap();
+                    for (id, bus, set) in sets {
+                        commands.signal(id, concordia_audio::SetBusEffect { bus, set });
                     }
                 }),
         );

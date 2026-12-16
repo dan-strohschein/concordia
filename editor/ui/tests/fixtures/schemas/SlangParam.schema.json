@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "SlangParamValue": {
+      "description": "A parameter's kind with its value (a default in the header, an override in a material).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number (`float`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers (`float2`).",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers (`float3`).",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers (`float4`).",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A linear colour with alpha (`float4`), shown as a colour picker.",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture reference (`asset:<id>` or `builtin:texture/<name>`), read with\n`cx.d.sample(p.<name>, uv)` (its index is a `uint`).",
+          "properties": {
+            "Texture": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SlangParamValue",
+      "x-concordia-type": "SlangParamValue"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A declared parameter: its default and how the editor shows it.",
+  "properties": {
+    "default": {
+      "$ref": "#/$defs/SlangParamValue",
+      "description": "The kind and default value."
+    },
+    "docs": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "A one-line description (the editor's tooltip)."
+    },
+    "label": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The editor's label (the name when absent)."
+    },
+    "max": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The slider's highest value (a `Float` only)."
+    },
+    "min": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The slider's lowest value (a `Float` only)."
+    }
+  },
+  "required": [
+    "default"
+  ],
+  "title": "SlangParam",
+  "type": "object",
+  "x-concordia-type": "SlangParam"
+}

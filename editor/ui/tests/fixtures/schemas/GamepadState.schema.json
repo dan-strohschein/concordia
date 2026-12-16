@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "GamepadButton": {
+      "description": "A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross).",
+      "oneOf": [
+        {
+          "const": "South",
+          "description": "Bottom face button."
+        },
+        {
+          "const": "East",
+          "description": "Right face button."
+        },
+        {
+          "const": "West",
+          "description": "Left face button."
+        },
+        {
+          "const": "North",
+          "description": "Top face button."
+        },
+        {
+          "const": "LeftShoulder",
+          "description": "Left bumper."
+        },
+        {
+          "const": "RightShoulder",
+          "description": "Right bumper."
+        },
+        {
+          "const": "LeftStick",
+          "description": "Left stick pressed in."
+        },
+        {
+          "const": "RightStick",
+          "description": "Right stick pressed in."
+        },
+        {
+          "const": "DPadUp",
+          "description": "D-pad up."
+        },
+        {
+          "const": "DPadDown",
+          "description": "D-pad down."
+        },
+        {
+          "const": "DPadLeft",
+          "description": "D-pad left."
+        },
+        {
+          "const": "DPadRight",
+          "description": "D-pad right."
+        },
+        {
+          "const": "Start",
+          "description": "Start / Options / Menu."
+        },
+        {
+          "const": "Select",
+          "description": "Select / Back / Share / View."
+        },
+        {
+          "const": "Guide",
+          "description": "Guide / Home / PS."
+        }
+      ],
+      "title": "GamepadButton",
+      "x-concordia-type": "GamepadButton"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One gamepad's held buttons and raw axes (before dead zones, in `GamepadAxis` order).",
+  "properties": {
+    "axes": {
+      "description": "Raw axis values, indexed by `GamepadAxis::index`.",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    },
+    "buttons": {
+      "description": "Held buttons, sorted.",
+      "items": {
+        "$ref": "#/$defs/GamepadButton"
+      },
+      "type": "array"
+    },
+    "gamepad": {
+      "description": "The pad's id.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "gamepad",
+    "buttons",
+    "axes"
+  ],
+  "title": "GamepadState",
+  "type": "object",
+  "x-concordia-type": "GamepadState"
+}

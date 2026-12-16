@@ -449,14 +449,9 @@ fn bake_to_controls_then_forward_reproduces_the_source_clip() {
         curves.len()
     );
     let clip = Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate,
-        frames,
-        looping: true,
         rig: Some(reference(RIG_REF)),
         curves,
-        bones: Default::default(),
-        events: Default::default(),
+        ..Clip::new(rate, frames)
     };
     let text = concordia_anim::write_clip(&clip).unwrap();
     let clip = RigClip::new(&read_clip(&text).unwrap()).unwrap();
@@ -491,14 +486,12 @@ fn bake_to_controls_refuses_bad_tolerances() {
 /// `keys` sampled at every frame through the clip curves playback uses.
 fn sampled(keys: &[Key], frames: usize) -> Vec<f32> {
     let clip = Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate: 30,
-        frames: frames.max(1) as u32,
         looping: false,
         rig: Some(reference(RIG_REF)),
         curves: [("c.value".to_owned(), keys.to_vec())].into(),
         bones: Default::default(),
         events: Default::default(),
+        ..Clip::new(30, frames.max(1) as u32)
     };
     let curves = ClipCurves::new(&clip).unwrap();
     (0..frames)
@@ -594,14 +587,12 @@ fn played_curves(
     frame: u32,
 ) -> Pose {
     let clip = Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate: 30,
-        frames: 48,
         looping: false,
         rig: Some(reference(RIG_REF)),
         curves: curves.clone(),
         bones: Default::default(),
         events: Default::default(),
+        ..Clip::new(30, 48)
     };
     live(bound, &RigClip::new(&clip).unwrap(), frame_time(frame, 30))
 }
@@ -770,14 +761,12 @@ fn a_control_within_the_value_tolerance_still_keys_when_the_pose_misses() {
     let curves = bake_controls(&bound, &poses, 0.05).unwrap();
     assert!(curves.contains_key("turn.translation.x"), "{curves:?}");
     let clip = Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate: 30,
-        frames: 4,
         looping: false,
         rig: Some(reference(RIG_REF)),
         curves,
         bones: Default::default(),
         events: Default::default(),
+        ..Clip::new(30, 4)
     };
     let clip = RigClip::new(&clip).unwrap();
     for f in 0..=4 {

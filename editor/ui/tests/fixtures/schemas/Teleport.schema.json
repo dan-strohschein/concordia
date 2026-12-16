@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "reset_velocity": false
+  },
+  "description": "Teleports a physics-driven entity to its `Transform` at the next physics step, then is removed\n(M21 21.43; Unreal's `SetActorLocation(.., bTeleport)` / `TeleportTo`, Godot's\n`global_position = …` on a body). Dynamic bodies and characters already teleport whenever\ntheir `Transform` is changed from outside the step; this one-shot also teleports a kinematic\nbody (which otherwise sweeps to its `Transform`) and can drop the velocity.",
+  "properties": {
+    "reset_velocity": {
+      "description": "Zero the linear and angular velocity (Unreal's `ETeleportType::ResetPhysics`); otherwise\nit is kept (`TeleportPhysics`).",
+      "type": "boolean"
+    }
+  },
+  "title": "Teleport",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "Teleport"
+}

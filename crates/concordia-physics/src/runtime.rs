@@ -7,17 +7,22 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Ray, Vec3};
 use concordia_scene::builtin::{Transform, Velocity};
-use concordia_terra::World;
+use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
+use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
 use crate::components::{
-    BodyKind, CharacterController, CharacterMotion, Collider, ColliderShape, RigidBody,
+    BodyKind, CharacterController, CharacterLaunch, CharacterMotion, CharacterState, Collider,
+    ColliderShape, GroundState, RigidBody,
 };
 use crate::components::{ContactReports, Impulse, PhysicsDisabled, Sleep};
 use crate::error::PhysicsError;
 use crate::events::{ContactBegan, ContactEnded, ContactImpact};
-use crate::jolt::{BodyId, JoltCharacter, JoltWorld};
+use crate::jolt::{
+    BodyId, CharacterContacts, Hit, JoltCharacter, JoltWorld, QueryFilter as RawFilter,
+};
 use crate::layers::LayerMask;
+use crate::query::{QueryFilter, QueryShape, Trace, ignored_users};
 use crate::settings::PhysicsSettings;
 
 /// What a tick could not simulate.
@@ -75,16 +80,28 @@ pub(crate) struct Source {
 #[derive(Debug)]
 struct Tracked {
     id: BodyId,
+    user: u64,
     source: Source,
 }
+
+mod overlaps;
+mod teleport;
 
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
 #[derive(Debug)]
 pub struct PhysicsRuntime {
     characters: BTreeMap<EntityId, JoltCharacter>,
+    /// Each character's inner-body user id.
+    character_users: BTreeMap<EntityId, u64>,
+    /// Launch speeds for the next character move, taken from `CharacterLaunch`.
+    launches: BTreeMap<EntityId, f32>,
     bodies: BTreeMap<EntityId, Tracked>,
     users: BTreeMap<u64, EntityId>,
     next_user: u64,
+    /// The body pairs Jolt was last told to ignore (M21 21.37).
+    ignored: Vec<(BodyId, BodyId)>,
+    /// Each layer's collide mask, from the settings (sensors' overlap queries, M21 21.38).
+    collide: [u16; crate::layers::PhysicsLayer::COUNT as usize],
     threads: NonZeroUsize,
     jolt: JoltWorld,
 }
@@ -94,9 +111,13 @@ impl PhysicsRuntime {
     pub fn new(settings: PhysicsSettings, threads: NonZeroUsize) -> Result<Self, PhysicsError> {
         Ok(Self {
             characters: BTreeMap::new(),
+            character_users: BTreeMap::new(),
+            launches: BTreeMap::new(),
             bodies: BTreeMap::new(),
             users: BTreeMap::new(),
             next_user: 0,
+            ignored: Vec::new(),
+            collide: settings.matrix(),
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
         })
@@ -122,10 +143,13 @@ impl PhysicsRuntime {
         let mut rejected = self.sync_bodies(world, Some(dt));
         rejected.extend(self.sync_characters(world));
         self.apply_requests(world);
+        self.apply_body_queue(world, dt);
+        self.sync_exceptions(world);
         self.jolt.step(dt)?;
         self.move_characters(world, dt);
         self.write_back(world);
         self.raise_contacts(world);
+        self.raise_overlaps(world);
         Ok(TickReport { rejected })
     }
 
@@ -134,20 +158,88 @@ impl PhysicsRuntime {
         self.bodies.len()
     }
 
-    /// The nearest body hit within `max_distance` on `layers`.
+    /// The nearest solid body hit within `max_distance` on `layers` (no sensors, no characters).
     pub fn raycast(&self, ray: &Ray, max_distance: f32, layers: LayerMask) -> Option<RayHit> {
         if !(max_distance.is_finite() && max_distance > 0.0) {
             return None;
         }
-        let hit = self
+        let trace = Trace {
+            filter: QueryFilter {
+                layers,
+                characters: false,
+                ..QueryFilter::default()
+            },
+            ..Trace::line(ray.origin(), ray.origin() + ray.dir() * max_distance)
+        };
+        self.trace(&trace).ok()?.into_iter().next()
+    }
+
+    /// A trace's hits (M21 21.27): the nearest, or every body's nearest by distance then entity.
+    /// A hit at distance 0 started inside the body.
+    pub fn trace(&self, trace: &Trace) -> Result<Vec<RayHit>, PhysicsError> {
+        let delta = trace.delta()?;
+        let ignore = ignored_users(&trace.filter.ignore, |e| self.users_of(e));
+        let filter = raw_filter(&trace.filter, &ignore);
+        let hits = match trace.shape {
+            QueryShape::Line => self.jolt.cast_ray(trace.from, delta, &filter, trace.multi),
+            shape => {
+                let posed = shape.posed(trace.from, trace.rotation)?;
+                self.jolt.cast_shape(&posed, delta, &filter, trace.multi)
+            }
+        };
+        let length = delta.length();
+        let mut found: Vec<RayHit> = hits
+            .into_iter()
+            .filter_map(|h| self.ray_hit(h, length))
+            .collect();
+        found.sort_by(|a, b| {
+            a.distance
+                .total_cmp(&b.distance)
+                .then(a.entity.cmp(&b.entity))
+        });
+        found.dedup_by_key(|h| h.entity);
+        Ok(found)
+    }
+
+    /// The entities whose bodies `shape` overlaps at `at` turned by `rotation`, in entity order
+    /// (M21 21.27; Unreal's `OverlapMultiByChannel`, Godot's `intersect_shape`).
+    pub fn overlap(
+        &self,
+        shape: QueryShape,
+        at: Vec3,
+        rotation: Quat,
+        filter: &QueryFilter,
+    ) -> Result<Vec<EntityId>, PhysicsError> {
+        let posed = shape.posed(at, rotation)?;
+        let ignore = ignored_users(&filter.ignore, |e| self.users_of(e));
+        let raw = raw_filter(filter, &ignore);
+        let mut found: Vec<EntityId> = self
             .jolt
-            .raycast(ray.origin(), ray.dir() * max_distance, layers.0)?;
+            .collide_shape(&posed, &raw)
+            .into_iter()
+            .filter_map(|user| self.users.get(&user).copied())
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        Ok(found)
+    }
+
+    /// A shim hit as a [`RayHit`] (none if its user is unknown).
+    fn ray_hit(&self, hit: Hit, length: f32) -> Option<RayHit> {
         Some(RayHit {
             entity: *self.users.get(&hit.user)?,
             point: hit.point,
             normal: hit.normal,
-            distance: hit.fraction * max_distance,
+            distance: hit.fraction * length,
         })
+    }
+
+    /// The user ids `entity` has now: its body's and its character's.
+    fn users_of(&self, entity: EntityId) -> Vec<u64> {
+        let body = self.bodies.get(&entity).map(|t| t.user);
+        body.into_iter()
+            .chain(self.character_users.get(&entity).copied())
+            .collect()
     }
 
     /// The solid bodies on `layers` whose bounds overlap the box from `min` to `max`, in entity
@@ -248,7 +340,10 @@ impl PhysicsRuntime {
         let mut rejected = Vec::new();
         for (entity, (transform, source)) in wanted {
             match self.bodies.get(&entity) {
-                Some(tracked) => self.drive_kinematic(tracked.id, &source, &transform, dt),
+                Some(tracked) => {
+                    let teleport = world.get::<Teleport>(entity).copied();
+                    self.follow(tracked.id, &source, &transform, teleport, dt);
+                }
                 None => match self.create_body(world, entity, &transform, source) {
                     Ok(()) => {}
                     Err(reason) => rejected.push((entity, reason)),
@@ -256,6 +351,72 @@ impl PhysicsRuntime {
             }
         }
         rejected
+    }
+
+    /// Scripts' queued body changes (M21 21.37), in the order they were made: impulses and
+    /// forces (`force × dt`) on dynamic bodies, and collision exception edits.
+    fn apply_body_queue(&mut self, world: &mut World, dt: f32) {
+        let queued = match world.resource_mut::<BodyQueue>() {
+            Some(queue) if !queue.0.is_empty() => std::mem::take(&mut queue.0),
+            _ => return,
+        };
+        for op in queued {
+            match op {
+                BodyOp::Impulse {
+                    entity,
+                    linear,
+                    angular,
+                } => self.push(entity, linear, angular),
+                BodyOp::Force {
+                    entity,
+                    force,
+                    torque,
+                } => self.push(entity, force * dt, torque * dt),
+                BodyOp::Ignore {
+                    entity,
+                    other,
+                    ignore,
+                } => set_exception(world, entity, other, ignore),
+            }
+        }
+    }
+
+    /// An impulse on `entity`'s body if it is dynamic.
+    fn push(&mut self, entity: EntityId, linear: Vec3, angular: Vec3) {
+        if let Some(tracked) = self.bodies.get(&entity)
+            && tracked.source.body.kind == BodyKind::Dynamic
+        {
+            self.jolt.add_impulse(tracked.id, linear, angular);
+        }
+    }
+
+    /// Tells Jolt which body pairs `CollisionExceptions` keep apart, when that changed.
+    fn sync_exceptions(&mut self, world: &World) {
+        let mut pairs: Vec<(BodyId, BodyId)> = Vec::new();
+        for (entity, exceptions) in world.iter::<CollisionExceptions>() {
+            let Some(a) = self.body_of(entity) else {
+                continue;
+            };
+            for other in &exceptions.ignore {
+                if let Some(b) = self.body_of(*other) {
+                    pairs.push((a.min(b), a.max(b)));
+                }
+            }
+        }
+        pairs.sort_unstable();
+        pairs.dedup();
+        if pairs != self.ignored {
+            self.jolt.set_ignored(&pairs);
+            self.ignored = pairs;
+        }
+    }
+
+    /// `entity`'s Jolt body: its rigid body, or its character's inner body.
+    fn body_of(&self, entity: EntityId) -> Option<BodyId> {
+        self.bodies
+            .get(&entity)
+            .map(|t| t.id)
+            .or_else(|| self.characters.get(&entity).map(JoltCharacter::inner_body))
     }
 
     /// One-shot `Impulse` and `Sleep` requests, in entity order; each is removed once seen.
@@ -270,18 +431,24 @@ impl PhysicsRuntime {
                 }
                 let _ = world.remove::<Impulse>(entity);
             }
+            if let Some(launch) = world.get::<CharacterLaunch>(entity).copied() {
+                if self.characters.contains_key(&entity)
+                    && launch.speed.is_finite()
+                    && launch.speed > 0.0
+                {
+                    self.launches.insert(entity, launch.speed);
+                }
+                let _ = world.remove::<CharacterLaunch>(entity);
+            }
+            if world.get::<Teleport>(entity).is_some() {
+                let _ = world.remove::<Teleport>(entity);
+            }
             if world.get::<Sleep>(entity).is_some() {
                 if let Some(tracked) = self.bodies.get(&entity) {
                     self.jolt.set_active(tracked.id, false);
                 }
                 let _ = world.remove::<Sleep>(entity);
             }
-        }
-    }
-
-    fn drive_kinematic(&mut self, id: BodyId, source: &Source, t: &Transform, dt: Option<f32>) {
-        if let (BodyKind::Kinematic, Some(dt)) = (source.body.kind, dt) {
-            self.jolt.move_kinematic(id, t.translation, t.rotation, dt);
         }
     }
 
@@ -307,24 +474,29 @@ impl PhysicsRuntime {
             })?;
         self.next_user += 1;
         self.users.insert(user, entity);
-        self.bodies.insert(entity, Tracked { id, source });
+        self.bodies.insert(entity, Tracked { id, user, source });
         Ok(())
     }
 
     fn sync_characters(&mut self, world: &World) -> Vec<(EntityId, String)> {
-        let wanted: BTreeMap<EntityId, (Vec3, CharacterController)> = world
+        type Wanted = (Vec3, CharacterController, Option<Teleport>);
+        let wanted: BTreeMap<EntityId, Wanted> = world
             .entity_ids_sorted()
             .into_iter()
+            .filter(|&id| in_physics(world, id))
             .filter_map(|id| {
                 let t = world.get::<Transform>(id)?;
                 let c = world.get::<CharacterController>(id)?;
-                Some((id, (t.translation, c.clone())))
+                let teleport = world.get::<Teleport>(id).copied();
+                Some((id, (t.translation, c.clone(), teleport)))
             })
             .collect();
         self.characters.retain(|id, _| wanted.contains_key(id));
+        self.character_users.retain(|id, _| wanted.contains_key(id));
         let mut rejected = Vec::new();
-        for (entity, (at, controller)) in wanted {
-            if self.characters.contains_key(&entity) {
+        for (entity, (at, controller, teleport)) in wanted {
+            if let Some(character) = self.characters.get_mut(&entity) {
+                teleport::character(character, at, teleport);
                 continue;
             }
             match self.create_character(entity, at, &controller) {
@@ -358,20 +530,26 @@ impl PhysicsRuntime {
         };
         let character = self.jolt.character(&desc)?;
         self.users.insert(self.next_user, entity);
+        self.character_users.insert(entity, self.next_user);
         self.next_user += 1;
         Some(character)
     }
 
     fn move_characters(&mut self, world: &World, dt: f32) {
         let Self {
-            characters, jolt, ..
+            characters,
+            jolt,
+            launches,
+            ..
         } = self;
+        let launches = std::mem::take(launches);
         for (entity, character) in characters.iter_mut() {
             let motion = world
                 .get::<CharacterMotion>(*entity)
                 .copied()
                 .unwrap_or_default();
-            jolt.move_character(character, motion.velocity, dt);
+            let launch = launches.get(entity).copied().unwrap_or(0.0);
+            jolt.move_character(character, motion.velocity, launch, dt);
         }
     }
 
@@ -381,7 +559,9 @@ impl PhysicsRuntime {
             .iter()
             .filter(|(_, t)| t.source.body.kind == BodyKind::Dynamic)
             .map(|(entity, _)| *entity);
-        world.insert_resource(concordia_scene::builtin::Driven::new(dynamic));
+        // Characters' positions are Jolt's too: integrating a `Velocity` would read as a teleport.
+        let driven = dynamic.chain(self.characters.keys().copied());
+        world.insert_resource(concordia_scene::builtin::Driven::new(driven));
         for (entity, tracked) in &self.bodies {
             if tracked.source.body.kind != BodyKind::Dynamic {
                 continue;
@@ -408,6 +588,36 @@ impl PhysicsRuntime {
             if let Some(t) = world.get_mut::<Transform>(*entity) {
                 t.translation = character.position();
             }
+            let state = self.character_state(character.contacts());
+            match world.get_mut::<CharacterState>(*entity) {
+                Some(s) => *s = state,
+                None => {
+                    let _ = world.insert(*entity, state);
+                }
+            }
+        }
+    }
+
+    /// The shim's contact state as a [`CharacterState`].
+    fn character_state(&self, c: CharacterContacts) -> CharacterState {
+        let ground = match c.ground {
+            j::CjGround_CJ_GROUND_ON_GROUND => GroundState::OnGround,
+            j::CjGround_CJ_GROUND_ON_STEEP => GroundState::OnSteepGround,
+            j::CjGround_CJ_GROUND_NOT_SUPPORTED => GroundState::NotSupported,
+            _ => GroundState::InAir,
+        };
+        let floor = (ground != GroundState::InAir)
+            .then(|| self.users.get(&c.ground_user).copied())
+            .flatten();
+        CharacterState {
+            ground,
+            on_floor: ground == GroundState::OnGround,
+            floor_normal: c.ground_normal,
+            floor,
+            on_wall: c.wall_normal.is_some(),
+            wall_normal: c.wall_normal.unwrap_or(Vec3::ZERO),
+            on_ceiling: c.on_ceiling,
+            velocity: c.velocity,
         }
     }
 
@@ -455,8 +665,24 @@ impl PhysicsRuntime {
 /// pushes the higher id.
 type Contact = (EntityId, EntityId, bool, bool, f32, Vec3, Vec3);
 
+/// The shim's filter for `filter`, with `ignore` its ignored user ids.
+fn raw_filter<'a>(filter: &QueryFilter, ignore: &'a [u64]) -> RawFilter<'a> {
+    RawFilter {
+        mask: filter.layers.0,
+        solids: filter.solids,
+        sensors: filter.sensors,
+        characters: filter.characters,
+        ignore,
+    }
+}
+
+/// Whether `id` takes part in physics: not `PhysicsDisabled` and not inactive (ADR-0442).
+fn in_physics(world: &World, id: EntityId) -> bool {
+    world.get::<PhysicsDisabled>(id).is_none() && world.get::<InactiveInHierarchy>(id).is_none()
+}
+
 pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Source)> {
-    if world.get::<PhysicsDisabled>(id).is_some() {
+    if !in_physics(world, id) {
         return None;
     }
     let t = *world.get::<Transform>(id)?;
@@ -501,8 +727,18 @@ impl Geometry {
                 vertices,
                 triangles,
             } => {
-                g.points = vertices.iter().flat_map(|p| p.to_array()).collect();
-                g.part_ends = triangles.iter().flatten().copied().collect();
+                g.mesh(vertices, triangles);
+                return g;
+            }
+            ColliderShape::HeightField {
+                width,
+                depth,
+                cell_size,
+                heights,
+            } => {
+                let (vertices, triangles) =
+                    crate::components::height_field_mesh(*width, *depth, *cell_size, heights);
+                g.mesh(&vertices, &triangles);
                 return g;
             }
             _ => &[],
@@ -512,6 +748,12 @@ impl Geometry {
             g.part_ends.push((g.points.len() / 3) as u32);
         }
         g
+    }
+
+    /// A triangle mesh: its vertices, and its indices as the parts list.
+    fn mesh(&mut self, vertices: &[Vec3], triangles: &[[u32; 3]]) {
+        self.points = vertices.iter().flat_map(|p| p.to_array()).collect();
+        self.part_ends = triangles.iter().flatten().copied().collect();
     }
 }
 
@@ -547,6 +789,19 @@ pub(crate) fn validate(source: &Source, t: &Transform) -> Result<(), String> {
             triangles,
         } => crate::components::check_triangle_mesh(vertices, triangles, source.body.kind)
             .map_err(|e| e.to_string()),
+        ColliderShape::HeightField {
+            width,
+            depth,
+            cell_size,
+            heights,
+        } => crate::components::check_height_field(
+            *width,
+            *depth,
+            *cell_size,
+            heights,
+            source.body.kind,
+        )
+        .map_err(|e| e.to_string()),
     }?;
     if source.collider.layer.index().is_none() {
         return Err(format!(
@@ -568,7 +823,9 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         ColliderShape::Sphere { radius } => (j::CjShapeKind::CJ_SHAPE_SPHERE, [*radius, 0.0, 0.0]),
         ColliderShape::ConvexHull { .. } => (j::CjShapeKind::CJ_SHAPE_CONVEX_HULL, [0.0; 3]),
         ColliderShape::Compound { .. } => (j::CjShapeKind::CJ_SHAPE_COMPOUND, [0.0; 3]),
-        ColliderShape::TriMesh { .. } => (j::CjShapeKind::CJ_SHAPE_MESH, [0.0; 3]),
+        ColliderShape::TriMesh { .. } | ColliderShape::HeightField { .. } => {
+            (j::CjShapeKind::CJ_SHAPE_MESH, [0.0; 3])
+        }
         ColliderShape::Capsule {
             half_height,
             radius,
@@ -618,14 +875,37 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         points: ptr(&g.points),
         point_count: (g.points.len() / 3) as u32,
         part_ends: match &s.collider.shape {
-            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => g.part_ends.as_ptr(),
+            ColliderShape::Compound { .. }
+            | ColliderShape::TriMesh { .. }
+            | ColliderShape::HeightField { .. } => g.part_ends.as_ptr(),
             _ => std::ptr::null(),
         },
         part_count: match &s.collider.shape {
-            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => {
-                g.part_ends.len() as u32
-            }
+            ColliderShape::Compound { .. }
+            | ColliderShape::TriMesh { .. }
+            | ColliderShape::HeightField { .. } => g.part_ends.len() as u32,
             _ => 0,
         },
+    }
+}
+
+/// Adds or removes `other` in `entity`'s `CollisionExceptions` (a missing entity or a full list is
+/// logged and skipped).
+fn set_exception(world: &mut World, entity: EntityId, other: EntityId, ignore: bool) {
+    if !world.contains(entity) {
+        return;
+    }
+    let mut exceptions = world
+        .get::<CollisionExceptions>(entity)
+        .cloned()
+        .unwrap_or_default();
+    match exceptions.set(other, ignore) {
+        Ok(true) => {
+            let _ = world.insert(entity, exceptions);
+        }
+        Ok(false) => {}
+        Err(reason) => {
+            tracing::warn!(target: "concordia::physics", %entity, %reason, "collision exception skipped");
+        }
     }
 }

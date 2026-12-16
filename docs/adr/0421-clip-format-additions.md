@@ -1,5 +1,5 @@
 # ADR-0421: Clip format additions for the animation editors
-- Status: Proposed (M20 20.0, 2026-12-08)
+- Status: Accepted (M20 20.9, 2026-12-08; proposed at 20.0)
 - Date: 2026-12-08
 - Builds on: ADR-0420 (the animation editors); the `.clip.ron` format (M12)
 
@@ -31,3 +31,8 @@ Notifies on imported clips need their track placement too.
 ## Consequences
 - A copy's bone tracks can make a large file, and every write keeps the whole file twice in undo. 20.3 measures this. If it is too large, a new ADR will choose diffs or a sample sidecar.
 - Layers apply only to text clips. Imported clips get them through Create Editable Copy.
+
+## As built (20.3–20.8)
+- `reduce_keys` stayed in `concordia-rig`: only the rig bake uses it. `sampled_clip` and `bone_tracks` moved as decided.
+- Layers fold in `Clip::layered_bones` (`clip_text/layers.rs`), which `bone_clip` and `anim.clip_get`'s samples use. A layer on a part the clip doesn't animate is refused, since it would silently do nothing.
+- `anim.render` previews layer values through `layers` (the clip with those values keyed at the shown frame), so a preview is exactly what Key writes.

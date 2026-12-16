@@ -95,6 +95,26 @@ impl MemoryAssets {
             || self.luts.contains_key(reference)
     }
 
+    /// Drops every asset stored under `reference` (a released transient asset).
+    pub fn remove(&mut self, reference: &AssetRef) {
+        self.meshes.remove(reference);
+        self.materials.remove(reference);
+        self.textures.remove(reference);
+        self.effects.remove(reference);
+        self.vfx_modules.remove(reference);
+        self.luts.remove(reference);
+    }
+
+    /// The stored mesh `reference`, for writing (a transient mesh's range update).
+    pub(crate) fn mesh_mut(&mut self, reference: &AssetRef) -> Option<&mut MeshData> {
+        self.meshes.get_mut(reference)
+    }
+
+    /// The stored texture `reference`, for writing (a transient texture's region update).
+    pub(crate) fn texture_mut(&mut self, reference: &AssetRef) -> Option<&mut TextureData> {
+        self.textures.get_mut(reference)
+    }
+
     /// Moves every asset of `other` in (replacing same references).
     pub fn merge(&mut self, other: MemoryAssets) {
         self.meshes.extend(other.meshes);
@@ -172,8 +192,8 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures), the cameras' LUTs and lens dirt masks, and the
-/// environment map.
+/// meshes, materials (with their textures; decals' too), what billboards name, the cameras' LUTs and
+/// lens dirt masks, the environment map and the sky's and fog volumes' materials (M21 21.17).
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -185,7 +205,8 @@ pub fn resolve(
     };
     let mut out = MemoryAssets::default();
     let wanted = |out: &MemoryAssets, r: &AssetRef| !held(r) && !out.contains(r);
-    for item in &world.draws {
+    let instanced = world.instanced.iter().map(|i| &i.draw);
+    for item in world.draws.iter().chain(instanced) {
         if wanted(&out, &item.mesh) {
             let data = source.mesh(&item.mesh).map_err(fail(&item.mesh))?;
             out.meshes.insert(item.mesh.clone(), data);
@@ -193,6 +214,26 @@ pub fn resolve(
         if wanted(&out, &item.material) {
             add_material(&mut out, source, &item.material, held)?;
         }
+    }
+    for (kind, r) in world.sprites.iter().flat_map(|s| s.sourced_refs()) {
+        if wanted(&out, &r) {
+            add_sourced(&mut out, source, kind, &r, held)?;
+        }
+    }
+    for decal in &world.decals {
+        if wanted(&out, &decal.decal.material) {
+            add_material(&mut out, source, &decal.decal.material, held)?;
+        }
+    }
+    for volume in &world.fog_volumes {
+        if wanted(&out, &volume.volume.material) {
+            add_material(&mut out, source, &volume.volume.material, held)?;
+        }
+    }
+    if let Some(sky) = world.environment.as_ref().and_then(|e| e.sky_material())
+        && wanted(&out, sky)
+    {
+        add_material(&mut out, source, sky, held)?;
     }
     for instance in &world.effects {
         add_effect(&mut out, source, &instance.effect, held)?;
@@ -217,13 +258,11 @@ pub fn resolve(
                 .insert(dirt.clone(), source.texture(dirt).map_err(fail(dirt))?);
         }
     }
-    if let Some(env) = &world.environment
-        && wanted(&out, &env.map)
+    if let Some(map) = world.environment.as_ref().and_then(|e| e.lighting_map())
+        && wanted(&out, map)
     {
-        out.textures.insert(
-            env.map.clone(),
-            source.texture(&env.map).map_err(fail(&env.map))?,
-        );
+        out.textures
+            .insert(map.clone(), source.texture(map).map_err(fail(map))?);
     }
     Ok(out)
 }
@@ -268,6 +307,57 @@ pub(crate) fn reload(
         }
     }
     Ok(out)
+}
+
+/// Adds `reference`, a mesh, material (with its textures) or texture a billboard names.
+fn add_sourced(
+    out: &mut MemoryAssets,
+    source: &mut dyn AssetSource,
+    kind: concordia_assets::AssetKind,
+    reference: &AssetRef,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    let fail = |message: String| crate::RenderError::Asset {
+        reference: reference.to_string(),
+        message,
+    };
+    match kind {
+        concordia_assets::AssetKind::Material => add_material(out, source, reference, held)?,
+        concordia_assets::AssetKind::Mesh => {
+            out.meshes
+                .insert(reference.clone(), source.mesh(reference).map_err(fail)?);
+        }
+        _ => {
+            out.textures
+                .insert(reference.clone(), source.texture(reference).map_err(fail)?);
+        }
+    }
+    Ok(())
+}
+
+/// Adds what render-target draws read (M21 21.57) that is neither held nor in `out`: each
+/// draw's material (with its textures) and its target.
+pub(crate) fn add_draws(
+    out: &mut MemoryAssets,
+    draws: &[concordia_assets::MaterialDraw],
+    source: &mut dyn AssetSource,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    for draw in draws {
+        if !held(&draw.material) && !out.contains(&draw.material) {
+            add_material(out, source, &draw.material, held)?;
+        }
+        if !held(&draw.target) && !out.contains(&draw.target) {
+            add_sourced(
+                out,
+                source,
+                concordia_assets::AssetKind::Texture,
+                &draw.target,
+                held,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Adds a material and its textures that are neither held nor already in `out`.

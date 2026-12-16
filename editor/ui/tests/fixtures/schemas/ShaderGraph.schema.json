@@ -167,6 +167,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/Input"
           },
+          "default": {},
           "description": "Data inputs by pin: a link from another node's output, or a value.",
           "type": "object"
         },
@@ -185,6 +186,10 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "drives": {},
+    "nodes": {}
+  },
   "description": "Expression nodes and what they drive.",
   "properties": {
     "drives": {

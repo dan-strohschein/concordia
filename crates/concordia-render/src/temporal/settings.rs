@@ -103,6 +103,82 @@ impl Temporal {
     }
 }
 
+/// The player's render resolution scale (M21 21.33; Unreal's `SetResolutionScaleNormalized` /
+/// `r.ScreenPercentage`, Godot's `Viewport.scaling_3d_scale`): the scene renders at this fraction
+/// of the output's width and height and the temporal resolve brings it up to the output.
+/// `UserSettings` allows 0.25 to 2; the renderer applies at most 1 (no supersampling yet).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResolutionScale(f32);
+
+impl Default for ResolutionScale {
+    fn default() -> Self {
+        Self::NATIVE
+    }
+}
+
+/// A resolution scale outside 0.25..=2 or not finite.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error("resolution scale must be 0.25 to 2, not {0}")]
+pub struct ResolutionScaleError(pub f32);
+
+impl ResolutionScale {
+    /// The output's own size.
+    pub const NATIVE: Self = Self(1.0);
+
+    /// A scale of 0.25 to 2.
+    pub fn new(scale: f32) -> Result<Self, ResolutionScaleError> {
+        match scale.is_finite() && (0.25..=2.0).contains(&scale) {
+            true => Ok(Self(scale)),
+            false => Err(ResolutionScaleError(scale)),
+        }
+    }
+
+    /// The scale as set.
+    pub fn get(self) -> f32 {
+        self.0
+    }
+
+    /// The scale the renderer applies (above 1 renders natively).
+    pub fn applied(self) -> f32 {
+        self.0.min(1.0)
+    }
+
+    /// Whether frames render below the output's size.
+    pub fn is_scaled(self) -> bool {
+        self.applied() < 1.0
+    }
+
+    /// Output over internal size with `upscale`: the temporal ratio divided by the scale.
+    pub fn ratio(self, upscale: Upscale) -> f32 {
+        upscale.ratio() / self.applied()
+    }
+
+    /// Jitter phases for that ratio: `ceil(8 · ratio²)`, as [`Upscale::phases`], at most 128.
+    pub fn phases(self, upscale: Upscale) -> u32 {
+        match self.is_scaled() {
+            false => upscale.phases(),
+            true => ((8.0 * self.ratio(upscale).powi(2)).ceil() as u32).clamp(8, 128),
+        }
+    }
+
+    /// The size the scene renders at for `output`: [`internal_size`], then scaled down.
+    pub fn internal_size(
+        self,
+        output: (NonZeroU32, NonZeroU32),
+        upscale: Upscale,
+    ) -> (NonZeroU32, NonZeroU32) {
+        let (w, h) = internal_size(output, upscale);
+        if !self.is_scaled() {
+            return (w, h);
+        }
+        let scale = |n: NonZeroU32| {
+            let scaled = (f64::from(n.get()) * f64::from(self.applied())).floor() as u32;
+            NonZeroU32::new(scaled).unwrap_or(NonZeroU32::MIN)
+        };
+        (scale(w), scale(h))
+    }
+}
+
 /// The size the scene renders at for `output`: `floor(output / ratio)`, at least 1.
 pub fn internal_size(
     output: (NonZeroU32, NonZeroU32),
@@ -191,5 +267,49 @@ mod tests {
         );
         let round = serde_json::to_string(&t).unwrap();
         assert_eq!(serde_json::from_str::<Temporal>(&round).unwrap(), t);
+    }
+
+    #[test]
+    fn a_resolution_scale_shrinks_the_internal_size_and_adds_phases() {
+        let native = ResolutionScale::NATIVE;
+        assert!(!native.is_scaled());
+        assert_eq!(
+            native.internal_size(size(2560, 1440), Upscale::X1),
+            size(2560, 1440)
+        );
+        assert_eq!(native.phases(Upscale::X1_5), 18);
+        let half = ResolutionScale::new(0.5).unwrap();
+        assert!(half.is_scaled());
+        assert_eq!(
+            half.internal_size(size(2560, 1440), Upscale::X1),
+            size(1280, 720)
+        );
+        assert_eq!(
+            half.internal_size(size(2560, 1440), Upscale::X2),
+            size(640, 360)
+        );
+        assert_eq!(half.ratio(Upscale::X1), 2.0);
+        assert_eq!(half.phases(Upscale::X1), 32, "as 2× upscale");
+        assert_eq!(
+            ResolutionScale::new(0.25).unwrap().phases(Upscale::X2),
+            128,
+            "capped"
+        );
+        let quarter = ResolutionScale::new(0.25).unwrap();
+        assert_eq!(
+            quarter.internal_size(size(3, 3), Upscale::X1),
+            size(1, 1),
+            "at least 1"
+        );
+    }
+
+    #[test]
+    fn supersampling_renders_natively_and_bad_scales_are_refused() {
+        let double = ResolutionScale::new(2.0).unwrap();
+        assert_eq!((double.get(), double.applied()), (2.0, 1.0));
+        assert!(!double.is_scaled());
+        for bad in [0.2, 2.5, f32::NAN, -1.0] {
+            assert!(ResolutionScale::new(bad).is_err(), "{bad}");
+        }
     }
 }

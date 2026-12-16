@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose `.clip.ron` (M12 12.10a, ADR-0264): control curves keyed at integer frames, sampled bone tracks and events, read and...
-@depends [concordia-anim, concordia-core]
+@depends [concordia-anim, concordia-assets, concordia-core]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -24,6 +23,15 @@
 @value ["x", "y", "z"]
 @source_file crates/concordia-anim/src/clip_text/channel.rs
 @source_line 43
+
+---
+
+@const FIRST_TRACK
+@purpose The track a clip without notify tracks places everything on (Unreal's default name)
+@type str
+@value "1"
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 13
 
 ---
 
@@ -98,6 +106,271 @@
 
 ---
 
+@type LayerChannel
+@kind struct
+@purpose A parsed layer channel name: `"<bone>.<translation|rotation|scale>.<x|y|z>"` (the bone may hold dots; the last two...
+@fields
+  bone: str — The bone
+  part: ControlField — The part: translation, rotation (Euler degrees) or scale
+  axis: Axis — The axis
+@methods parse, fmt
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 157
+
+---
+
+@fn LayerChannel.parse
+@purpose Parses `"<bone>.<part>.<axis>"`.
+@sig (name: str) -> LayerChannel ! str
+@calls [parse_field, parse_axis]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 168
+
+---
+
+@fn LayerChannel.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [rejoin, field_name]
+@trait_impl Display
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 192
+
+---
+
+@type KeyGroup
+@kind enum
+@purpose Which keyed channels an edit addresses
+@variants
+  | curves — Control curves (`"<control>.<field>[.<axis>]"`).
+  | layers — Additive bone layers (`"<bone>.<part>.<axis>"`).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 14
+
+---
+
+@type ClipEdit
+@kind enum
+@purpose One edit of a clip
+@variants
+  | SetHeader(rate: u32?, frames: u32?, looping: bool?, rig: AssetRef?, preview_mesh: AssetRef?) — Sets header fields (absent fields stay)
+  | SetKeys(on: KeyGroup, channel: str, keys: [Key]) — Sets keys on a channel (created if absent); a key on a keyed frame replaces it
+  | DeleteKeys(on: KeyGroup, channel: str, frames: [u32]) — Deletes the keys on `frames` (each must be keyed); an emptied channel is removed
+  | MoveKeys(on: KeyGroup, channel: str, frames: [u32], by: i32) — Moves the keys on `frames` by `by` frames
+  | SetKeyShape(on: KeyGroup, channel: str, frames: [u32], interp: Interp?, tangent: Tangent?) — Sets the interpolation and/or tangents of the keys on `frames`
+  | AddEvent(name: str, frame: f32, track: str?) — Adds a notify firing
+  | MoveEvent(name: str, index: u32, frame: f32?, track: str?) — Moves firing `index` of `name` (in frame order) in time and/or to another track
+  | RemoveEvent(name: str, index: u32) — Removes firing `index` of `name`
+  | RenameEvent(name: str, index: u32?, to: str) — Renames firing `index` of `name`, or every firing when `index` is absent
+  | AddTrack(name: str, at: u32?) — Adds a notify track at `at` (default last)
+  | RemoveTrack(name: str) — Removes a notify track and the notifies on it (the last track stays)
+  | RenameTrack(name: str, to: str) — Renames a notify track
+  | ApplyLayers(bones: [str]?) — Bakes the layers of `bones` (default every layer) into their bone tracks and removes them (Apply Layers): the clip...
+  | RemoveLayers(bones: [str]?) — Removes the layers of `bones` (default every layer)
+@methods is_motion, apply_motion
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 23
+
+---
+
+@fn ClipEdit.is_motion
+@purpose Whether it changes motion (refused on imported clips)
+@sig (self) -> bool
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 182
+
+---
+
+@fn ClipEdit.apply_motion
+@purpose Applies a motion edit to `clip` (false: `self` isn't one)
+@sig (self, clip: Clip) -> bool ! EditError
+@calls [set, group_mut, put_key, keys_mut, positions, move_keys, remove_layers, Clip.layered_bones]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 196
+
+---
+
+@type EditError
+@kind struct
+@purpose Why an edit was refused: a pointer inside the edit, and what is wrong
+@fields
+  pointer: str — JSON Pointer relative to the edit (`""`: the edit itself)
+  message: str — What is wrong
+@methods at
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 163
+
+---
+
+@fn EditError.at
+@purpose An error at `pointer`
+@sig (pointer: impl Into[str], message: impl Into[str]) -> EditError
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 172
+
+---
+
+@type BoneLayer
+@kind struct
+@purpose One bone's layer values per frame: translation offsets, rotation offsets (Euler degrees) and scale factors, each...
+@fields
+  translation: [[f32; 3]]?
+  rotation: [[f32; 3]]?
+  scale: [[f32; 3]]?
+@implements [Debug, Default]
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 18
+
+---
+
+@type Firing
+@kind struct
+@purpose One event firing
+@fields
+  name: str — What happens
+  frame: f32 — When, in frames
+  track: str — The notify track it sits on
+  seconds: f32? — Its imported time in seconds, kept exact until it moves
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 17
+
+---
+
+@type Notifies
+@kind struct
+@purpose A clip's notify tracks and firings
+@fields
+  tracks: [str] — Track names, top to bottom (never empty)
+  firings: [Firing] — Every firing, in frame order
+@methods of_text, of_imported, into_text, into_imported, apply, sorted, layout, firing, track_or_first, rename_event, add_track, remove_track, rename_track, free_track_name
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 30
+
+---
+
+@fn Notifies.of_text
+@purpose A text clip's notifies
+@sig (clip: Clip) -> Notifies
+@calls [tracks_of, track_at, Notifies.sorted]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 39
+
+---
+
+@fn Notifies.of_imported
+@purpose An imported clip's notifies: its events (seconds) at `rate` frames per second
+@sig (events: [ClipEvent], layout: NotifyLayout, rate: f32) -> Notifies
+@calls [tracks_of, track_at, Notifies.sorted]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 57
+
+---
+
+@fn Notifies.into_text
+@purpose Writes them into a text clip's events and layout; frames must be whole
+@sig (self, clip: Clip) -> None ! EditError
+@calls [EditError.at, Notifies.layout]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 80
+
+---
+
+@fn Notifies.into_imported
+@purpose Its events in seconds at `rate`, and its layout, for an imported clip's settings
+@sig (self, rate: f32) -> ([ClipEvent], NotifyLayout)
+@calls [Notifies.layout]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 100
+
+---
+
+@fn Notifies.apply
+@purpose Applies a notify edit (false: `edit` isn't one) on a clip `last` frames long
+@sig (mut self, edit: ClipEdit, last: f32) -> bool ! EditError
+@calls [check_name, check_frame, Notifies.track_or_first, Notifies.firing, Notifies.rename_event, Notifies.add_track, Notifies.remove_track, Notifies.rename_track]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 114
+
+---
+
+@fn Notifies.sorted
+@sig (tracks: [str], firings: [Firing]) -> Notifies
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 157
+
+---
+
+@fn Notifies.layout
+@purpose The layout to store: empty when everything is on the lone default track
+@sig (self) -> NotifyLayout
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 163
+
+---
+
+@fn Notifies.firing
+@purpose The position of `name`'s `index`th firing (in frame order)
+@sig (self, name: str, index: u32) -> usize ! EditError
+@calls [EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 183
+
+---
+
+@fn Notifies.track_or_first
+@sig (self, track: str?, pointer: str) -> str ! EditError
+@calls [EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 203
+
+---
+
+@fn Notifies.rename_event
+@sig (mut self, name: str, index: u32?, to: str) -> None ! EditError
+@calls [check_name, Notifies.firing]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 214
+
+---
+
+@fn Notifies.add_track
+@sig (mut self, name: str, at: u32?) -> None ! EditError
+@calls [Notifies.free_track_name, EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 232
+
+---
+
+@fn Notifies.remove_track
+@purpose Removes track `name` and the notifies on it; the last track stays
+@sig (mut self, name: str) -> None ! EditError
+@calls [Notifies.track_or_first, EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 250
+
+---
+
+@fn Notifies.rename_track
+@sig (mut self, name: str, to: str) -> None ! EditError
+@calls [Notifies.track_or_first, Notifies.free_track_name]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 263
+
+---
+
+@fn Notifies.free_track_name
+@sig (self, name: str, pointer: str) -> None ! EditError
+@calls [check_name, EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 278
+
+---
+
 @type ClipCurves
 @kind struct
 @purpose A valid clip's control channels as curves over frames, ready to sample
@@ -116,7 +389,7 @@
 @fn ClipCurves.new
 @purpose The curves of `clip`, or its problems
 @sig (clip: Clip) -> ClipCurves ! [ClipDiagnostic]
-@calls [concordia-anim.Clip.validate, sample::curve]
+@calls [concordia-anim.Clip.validate, curve]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
 @source_line 20
 
@@ -184,7 +457,10 @@
   | Key — A key out of order, outside the clip or not finite
   | Bones — A bone track with the wrong number of samples or a bad sample
   | Event — An event with no name, out of order or outside the clip
+  | Layer — A layer channel that isn't `<bone>.<translation|rotation|scale>.<x|y|z>`.
+  | Notify — Notify tracks that don't match the events they place
   | Bake — The clip can't be baked (no baker, or the baker failed)
+  | Property — A property track with a bad target, key or value
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
 @source_line 14
@@ -202,7 +478,7 @@
 @methods new, suggesting, fmt
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect, Display]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 35
+@source_line 41
 
 ---
 
@@ -210,7 +486,7 @@
 @purpose A diagnostic with no suggestion
 @sig (kind: ClipDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> ClipDiagnostic
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 48
+@source_line 54
 
 ---
 
@@ -218,7 +494,7 @@
 @purpose The same diagnostic with `suggestion`
 @sig (self, suggestion: str?) -> ClipDiagnostic
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 62
+@source_line 68
 
 ---
 
@@ -226,16 +502,16 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 69
+@source_line 75
 
 ---
 
 @fn Clip.bone_clip
-@purpose Its bone tracks (linear between frames) and events as a clip named `name`; channels bind by bone name, and `target`...
+@purpose Its bone tracks with their layers folded in (linear between frames) and events as a clip named `name`; channels bind...
 @sig (self, name: str, target: EntityId) -> ClipData ! [ClipDiagnostic]
-@calls [concordia-anim.Clip.validate, Clip.frame_times, channels, concordia-anim.Clip.duration, Clip.clip_events]
+@calls [concordia-anim.Clip.validate, Clip.frame_times, Clip.layered_bones, channels, concordia-anim.Clip.duration, Clip.clip_events]
 @source_file crates/concordia-anim/src/clip_text/bones.rs
-@source_line 12
+@source_line 14
 
 ---
 
@@ -243,7 +519,7 @@
 @purpose The time of each frame 0..=frames, in seconds
 @sig (self) -> [f32]
 @source_file crates/concordia-anim/src/clip_text/bones.rs
-@source_line 33
+@source_line 36
 
 ---
 
@@ -251,7 +527,25 @@
 @purpose Every event firing, in seconds, sorted by time then name
 @sig (self) -> [ClipEvent]
 @source_file crates/concordia-anim/src/clip_text/bones.rs
-@source_line 40
+@source_line 43
+
+---
+
+@fn Clip.layered_bones
+@purpose The bone tracks with every layer of `bones` (default all) folded in
+@sig (self, bones: [str]?) -> dict[str, BoneTrack]
+@calls [Clip.sampled_layers, fold]
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 26
+
+---
+
+@fn Clip.sampled_layers
+@purpose Each layered bone's per-frame layer values (channels that don't parse are skipped: validation reports them)
+@sig (self, only: [str]?) -> dict[str, BoneLayer]
+@calls [LayerChannel.parse, keys_curve, axis_index, concordia-anim.Curve.sample]
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 38
 
 ---
 
@@ -260,14 +554,14 @@
 @sig (bone: str, track: BoneTrack, times: [f32], target: EntityId) -> [Channel]
 @calls [flatten]
 @source_file crates/concordia-anim/src/clip_text/bones.rs
-@source_line 57
+@source_line 60
 
 ---
 
 @fn flatten
 @sig [const N: usize](samples: [[f32; N]]) -> [f32]
 @source_file crates/concordia-anim/src/clip_text/bones.rs
-@source_line 77
+@source_line 80
 
 ---
 
@@ -322,12 +616,142 @@
 
 ---
 
-@fn sample::curve
-@purpose A validated channel's keys as a curve over frames (frames past 2^24 may collide as `f32`)
-@sig (name: str, keys: [Key]) -> Curve ! ClipDiagnostic
-@calls [concordia-anim.Curve.new, ClipDiagnostic.new, pointer]
+@fn put_key
+@purpose Inserts `key` in frame order, replacing a key on the same frame
+@sig (keys: [Key], key: Key) -> None
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 269
+
+---
+
+@fn set
+@sig [T](field: T, value: T?) -> None
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 276
+
+---
+
+@fn group
+@purpose `clip`'s channels of group `on`
+@sig (clip: Clip, on: KeyGroup) -> dict[str, [Key]]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 283
+
+---
+
+@fn group_mut
+@purpose `clip`'s channels of group `on`, to change
+@sig (clip: Clip, on: KeyGroup) -> dict[str, [Key]]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 291
+
+---
+
+@fn keys_mut
+@purpose The keys of an existing channel, or an error naming the nearest one
+@sig (clip: Clip, on: KeyGroup, channel: str) -> [Key] ! EditError
+@calls [group_mut, concordia-core.did_you_mean, EditError.at]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 302
+
+---
+
+@fn positions
+@purpose The index in `keys` of each of `frames`, each of which must be keyed
+@sig (keys: [Key], frames: [u32]) -> [usize] ! EditError
+@calls [EditError.at]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 326
+
+---
+
+@fn move_keys
+@purpose Moves the keys on `frames` by `by`, refusing a move past the clip or onto a key that stays
+@sig (keys: [Key], frames: [u32], by: i32, last: u32) -> None ! EditError
+@calls [positions, EditError.at, put_key]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 339
+
+---
+
+@fn remove_layers
+@sig (clip: Clip, bones: [str]?) -> None ! EditError
+@calls [LayerChannel.parse, EditError.at]
+@source_file crates/concordia-anim/src/clip_text/edit.rs
+@source_line 373
+
+---
+
+@fn axis_index
+@sig (axis: Axis) -> usize
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 65
+
+---
+
+@fn fold
+@purpose `layer` folded over `track`'s animated parts
+@sig (track: BoneTrack, layer: BoneLayer) -> None
+@calls [concordia-anim.from_euler_degrees]
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 74
+
+---
+
+@fn animates
+@purpose Whether `track` animates the part a layer channel adds to
+@sig (track: BoneTrack, part: ControlField) -> bool
+@source_file crates/concordia-anim/src/clip_text/layers.rs
+@source_line 94
+
+---
+
+@fn tracks_of
+@sig (layout: NotifyLayout) -> [str]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 290
+
+---
+
+@fn track_at
+@purpose Firing `i`'s placed track, or the first when unplaced
+@sig (placed: [str]?, i: usize, tracks: [str]) -> str
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 298
+
+---
+
+@fn check_name
+@sig (name: str, pointer: str) -> None ! EditError
+@calls [EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 306
+
+---
+
+@fn check_frame
+@sig (frame: f32, last: f32, pointer: str) -> None ! EditError
+@calls [EditError.at]
+@source_file crates/concordia-anim/src/clip_text/notify.rs
+@source_line 313
+
+---
+
+@fn keys_curve
+@purpose Keys as a curve over frames, as playback samples them (frames past 2^24 may collide as `f32`)
+@sig (keys: [Key]) -> Curve ! CurveError
+@calls [concordia-anim.Curve.new]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
 @source_line 80
+
+---
+
+@fn curve
+@purpose A validated channel's keys as a curve over frames
+@sig (name: str, keys: [Key]) -> Curve ! ClipDiagnostic
+@calls [keys_curve, ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 94
 
 ---
 
@@ -335,7 +759,7 @@
 @purpose Every diagnostic on one line, separated by `; `
 @sig (problems: [ClipDiagnostic]) -> str
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 79
+@source_line 85
 
 ---
 
@@ -343,16 +767,25 @@
 @purpose `out` sorted by path (stable, so one path's problems keep their order)
 @sig (out: [ClipDiagnostic]) -> [ClipDiagnostic]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 85
+@source_line 91
 
 ---
 
 @fn clip
 @purpose Every rig-independent problem in `clip`, sorted by path
 @sig (clip: Clip) -> [ClipDiagnostic]
-@calls [header, validate::curve, bone, event, sorted]
+@calls [header, curve_name, keys_of, LayerChannel.parse, animates, part_name, ClipDiagnostic.new, pointer, notifies, bone, event, property, sorted]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 91
+@source_line 97
+
+---
+
+@fn property
+@purpose A property track's problem, at the key it names
+@sig (i: usize, track: PropertyTrack, out: [ClipDiagnostic]) -> None
+@calls [concordia-assets.PropertyTrack.check, pointer, ClipDiagnostic.new]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 139
 
 ---
 
@@ -361,7 +794,7 @@
 @sig (clip: Clip, controls: [str]) -> [ClipDiagnostic]
 @calls [ChannelName.parse, unknown_control]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 107
+@source_line 160
 
 ---
 
@@ -369,7 +802,7 @@
 @sig (name: str, channel: ChannelName, controls: [str]) -> ClipDiagnostic
 @calls [concordia-core.did_you_mean, ClipDiagnostic.new, pointer, ClipDiagnostic.suggesting]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 116
+@source_line 169
 
 ---
 
@@ -377,23 +810,39 @@
 @sig (clip: Clip, out: [ClipDiagnostic]) -> None
 @calls [ClipDiagnostic.new, ClipDiagnostic.suggesting]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 134
+@source_line 187
 
 ---
 
-@fn validate::curve
-@sig (frames: u32, name: str, keys: [Key], out: [ClipDiagnostic]) -> None
-@calls [ChannelName.parse, ClipDiagnostic.new, pointer, ClipDiagnostic.suggesting, key_error]
+@fn curve_name
+@sig (name: str, out: [ClipDiagnostic]) -> None
+@calls [ChannelName.parse, ClipDiagnostic.new, pointer, ClipDiagnostic.suggesting]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 171
+@source_line 224
+
+---
+
+@fn part_name
+@sig (part: ControlField) -> str
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 237
+
+---
+
+@fn keys_of
+@purpose Problems with one channel's keys (`group` is `curves` or `layers`)
+@sig (frames: u32, group: str, name: str, keys: [Key], out: [ClipDiagnostic]) -> None
+@calls [key_error]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 248
 
 ---
 
 @fn key_error
-@sig (channel: str, index: usize?, field: str, message: str) -> ClipDiagnostic
+@sig (group: str, channel: str, index: usize?, field: str, message: str) -> ClipDiagnostic
 @calls [ClipDiagnostic.new, pointer]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 224
+@source_line 291
 
 ---
 
@@ -401,7 +850,7 @@
 @sig (frames: u32, name: str, track: BoneTrack, out: [ClipDiagnostic]) -> None
 @calls [ClipDiagnostic.new, pointer, samples_of]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 234
+@source_line 307
 
 ---
 
@@ -409,7 +858,7 @@
 @sig (frames: u32, bone: str, part: str, samples: [[f32]], out: [ClipDiagnostic]) -> None
 @calls [ClipDiagnostic.new, pointer]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 258
+@source_line 331
 
 ---
 
@@ -417,7 +866,16 @@
 @sig (frames: u32, name: str, at: [u32], out: [ClipDiagnostic]) -> None
 @calls [ClipDiagnostic.new, pointer]
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 295
+@source_line 368
+
+---
+
+@fn notifies
+@purpose Notify tracks: unique named tracks, each placed event's firings matched one to one with tracks that exist
+@sig (clip: Clip, out: [ClipDiagnostic]) -> None
+@calls [ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 404
 
 ---
 
@@ -425,4 +883,4 @@
 @purpose An RFC 6901 JSON Pointer from unescaped tokens
 @sig (tokens: [str]) -> str
 @source_file crates/concordia-anim/src/clip_text/validate.rs
-@source_line 330
+@source_line 449

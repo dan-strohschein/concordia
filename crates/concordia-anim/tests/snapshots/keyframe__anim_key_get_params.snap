@@ -3,6 +3,23 @@ source: crates/concordia-anim/tests/keyframe.rs
 expression: params_schema(&method)
 ---
 {
+  "$defs": {
+    "KeyGroup": {
+      "description": "Which keyed channels an edit addresses.",
+      "oneOf": [
+        {
+          "const": "curves",
+          "description": "Control curves (`\"<control>.<field>[.<axis>]\"`)."
+        },
+        {
+          "const": "layers",
+          "description": "Additive bone layers (`\"<bone>.<part>.<axis>\"`)."
+        }
+      ],
+      "title": "KeyGroup",
+      "x-concordia-type": "KeyGroup"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "`anim.key_get` params.",
@@ -48,6 +65,17 @@ expression: params_schema(&method)
     "path": {
       "description": "Project-relative clip path ending in .clip.ron.",
       "type": "string"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/KeyGroup"
+        }
+      ],
+      "description": "Curves (control channels, the default) or layers (additive bone channels)."
     },
     "to": {
       "anyOf": [

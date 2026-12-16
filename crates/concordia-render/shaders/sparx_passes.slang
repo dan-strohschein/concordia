@@ -21,6 +21,7 @@ struct SparxInitPush
     uint first;
     uint count;
     uint first_id;
+    uint collide_flags; // M21 21.56
 };
 
 [shader("compute")]
@@ -46,6 +47,7 @@ void sparx_init(uint3 tid : SV_DispatchThreadID, uniform SparxInitPush push)
         sparx_buffer(push.alive)[at] = 0u;
         sparx_buffer(push.next)[at] = 0u;
         sparx_buffer(push.flags)[at] = 0u;
+        sparx_buffer(push.collide_flags)[at] = 0u;
     }
     if (k < SPARX_COUNTER_WORDS)
     {
@@ -62,7 +64,8 @@ void sparx_init(uint3 tid : SV_DispatchThreadID, uniform SparxInitPush push)
     }
 }
 
-// `sparx_setup`, one thread per slice: the step's spawn count, the record's request clamped to
+// `sparx_setup`, one thread per slice: the step's spawn count, the record's request (plus a
+// sourced emitter's spawns at its source's particles, read from the source's counters) clamped to
 // the free slots (the rest counted in `dropped`, never lost), and the listed count. A paused
 // slice spawns nothing and lists its live particles, which `sparx_update` leaves untouched.
 [shader("compute")]
@@ -82,6 +85,12 @@ void sparx_setup(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     if ((flags & SPARX_ACTIVE) != 0u)
     {
         uint requested = (flags & SPARX_PAUSED) != 0u ? 0u : sparx_record(push, s, SPARX_RECORD_REQUESTED);
+        // Spawning at another emitter's particles: `each` per particle of its source slice.
+        uint each = sparx_record(push, s, SPARX_RECORD_SOURCE_EACH);
+        if ((flags & SPARX_PAUSED) == 0u && each != 0u)
+        {
+            requested += each * sparx_source_listed(push, s);
+        }
         spawn = min(requested, counters[c + SPARX_DEAD]);
         counters[c + SPARX_DROPPED] += requested - spawn;
         work = counters[c + SPARX_ALIVE] + spawn;
@@ -115,7 +124,8 @@ void sparx_args(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
 
 // `sparx_compact`, one thread per listed particle: survivors to the next alive list at their
 // rank among the slice's survivors (the flags' prefix sums), kills on top of the slice's dead
-// stack in list order. Flags are cleared, so only listed entries are ever non-zero.
+// stack in list order. Flags are cleared, so only listed entries are ever non-zero. A collision
+// source's contacts go to its collision list at their rank among them (M21 21.56).
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void sparx_compact(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
@@ -143,6 +153,16 @@ void sparx_compact(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
         sparx_buffer(push.dead)[base + free + (i - rank)] = slot;
     }
     flags[base + i] = 0u;
+    if ((sparx_record(push, s, SPARX_RECORD_FLAGS) & SPARX_COLLISIONS) != 0u)
+    {
+        uint* touched = sparx_buffer(push.collide_flags);
+        uint* sums = sparx_buffer(push.collide_prefix);
+        if (touched[base + i] != 0u)
+        {
+            sparx_buffer(push.collided)[base + sums[base + i] - sums[base]] = slot;
+        }
+        touched[base + i] = 0u;
+    }
 }
 
 // `sparx_finalize`, one thread per slice: the counters after the step, and the slice's
@@ -167,6 +187,10 @@ void sparx_finalize(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     counters[c + SPARX_DEAD] = counters[c + SPARX_DEAD] - spawn + kills;
     counters[c + SPARX_SPAWNED] += spawn;
     counters[c + SPARX_KILLED] += kills;
+    counters[c + SPARX_KILLED_NOW] = kills;
+    uint* sums = sparx_buffer(push.collide_prefix);
+    bool collisions = (sparx_record(push, s, SPARX_RECORD_FLAGS) & SPARX_COLLISIONS) != 0u;
+    counters[c + SPARX_COLLIDED_NOW] = collisions ? sums[base + push.capacity] - sums[base] : 0u;
     bool drawn = (sparx_record(push, s, SPARX_RECORD_FLAGS) & (SPARX_ACTIVE | SPARX_VISIBLE)) == (SPARX_ACTIVE | SPARX_VISIBLE);
     uint* draws = sparx_buffer(push.draws);
     draws[s * 4u] = SPARX_VERTICES;

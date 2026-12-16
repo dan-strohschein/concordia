@@ -65,7 +65,10 @@ fn artifacts_hash(out: &ImportOutput) -> String {
 }
 
 /// Hand-made fixtures and Khronos samples, with their artifact hash and their import key at the
-/// pinned version, captured on main before 15.2b.
+/// pinned version, captured on main before 15.2b; models with materials re-pinned in M21 21.12
+/// (their cull and depth state) and M21 21.13 (their World Position Offset bound), and re-pinned
+/// in M21 21.20 (clips gain property tracks; material artifacts had changed in 21.14a unpinned); models with materials re-pinned in
+/// M21 21.16 and 21.17 (a slab's light model; the Sky and Fog domains).
 const PINS: [(&str, &str, &str); 14] = [
     (
         "fixtures/light.gltf",
@@ -84,57 +87,57 @@ const PINS: [(&str, &str, &str); 14] = [
     ),
     (
         "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
-        "22357416492b29a98c220f2c1db0475eabbc8eee614d40d68184a7c7e8aeb549",
+        "3ecddd5bd863f406d88ec751dcf995b0c66311e66417e727b83bac152679144c",
         "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
     ),
     (
         "BoomBox/glTF-Binary/BoomBox.glb",
-        "6bec896c36081f0b484244ddeeaef14722825024cfa476f8dae80d678939cb02",
+        "659cd1589ec752a9012c4d7f5e2bbe89a08fb6305331af45ffe85da93c30aa7d",
         "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
     ),
     (
         "Box/glTF-Binary/Box.glb",
-        "7371b9a3f4c3d154b5689ec6c4aea1a51014974df25e041f655ef27e039aea16",
+        "b39cda48ab9743c347aea0c39e91a4970f98a4ca19230bfb96f480f8b46dd674",
         "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
     ),
     (
         "FlightHelmet/glTF/FlightHelmet.gltf",
-        "91b946a9795bfd2c06eae086f0fb55a19ee45f1ef47f7fc196ce3c2bf40614ce",
+        "3097ca42583a6ba8515586b25150dce59f0700298b148603885bc9a82c5f6e8e",
         "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
     ),
     (
         "Fox/glTF-Binary/Fox.glb",
-        "0c5fb4fcf1135d92d062052f09ea9e234e66b483b4b80c849cd7101dbf985b28",
+        "fd94595495f3fd79353020f36c74f02e99130c1c084426c88168185f8eddaeb1",
         "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
     ),
     (
         "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
-        "a836597828ef9e10f6ecc10fad35b162b6799ff8794d97b8f1a64aa1346f52ca",
+        "1ee06803ab3b1cb284ef001bd8e2bbfc0f3cb1161d61f508d2ff685ea6643b36",
         "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
     ),
     (
         "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
-        "0f25cb2a5ee805f6abecd52e27fb85e7dfd8a9ae92e9ef6959a41d5d3ac7cad1",
+        "0834dbdf93f01a26b7df4aea75ed07c8863d1da423830b78f55c847d51c2fd3d",
         "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
     ),
     (
         "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
-        "d9469e33a6b93fa71aaa3dbbb5561b7e6bb2e03d748a5ac840babc55feac39fc",
+        "9508fdbf7ed9ac1b7b59585c017a8d9f66c2ceef47e2217dc19823ccf612e549",
         "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
     ),
     (
         "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
-        "442253b5147d9f48493d201f5a756f7576d5086697fd2cf9d2523414c522bfa1",
+        "42df115898a8494dc4c8f94a0e92f5adab87482dda9848fde4c65575e2167d1d",
         "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
     ),
     (
         "OrientationTest/glTF-Binary/OrientationTest.glb",
-        "a003888f9737413c7afeba9d82c6e832d65be586386697035e3a5f1cca5fe6a1",
+        "5f49bf3b0759cdbab00823b8aac3ea1c2a37a51999fee132fdde2be5602f0667",
         "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
     ),
     (
         "SimpleSkin/glTF/SimpleSkin.gltf",
-        "b4b51240e3df86556cae2e172fff40780aaf357cb820078526883f59826d7a8e",
+        "1d412a032853779430ba2370ee100fe1009377385ed58a6d2c0fdde75665dda0",
         "d8b1e7fedae55c2bc8049371453ef7fdd809bd197b1f4b62c58b86396fc60d43",
     ),
 ];
@@ -305,8 +308,8 @@ fn import_report_names_the_generated_sets() {
 }
 
 #[test]
-fn gltf_importer_version_is_7() {
-    assert_eq!(GltfImporter.version(), 7);
+fn gltf_importer_version_is_9() {
+    assert_eq!(GltfImporter.version(), 9);
 }
 
 /// What `asset.unwrap` does to a real model (M15 15.4c): the edited settings import into the DDC

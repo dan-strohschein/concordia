@@ -3,10 +3,12 @@
 //! ([`RenderScene`]). Both agree with a full [`RenderWorld::extract`].
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use concordia_anim::PoseSource;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
+use concordia_scene::builtin::Parent;
 use concordia_terra::World;
 
 use crate::{EntityItems, RenderWorld};
@@ -36,7 +38,10 @@ pub struct SceneCache {
     /// The pose source's generation at the last update.
     poses: u64,
     items: SceneItems,
+    /// The hierarchy of every entity seen, rendered or not (an inactive subtree comes back
+    /// whole).
     children: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    parents: BTreeMap<EntityId, EntityId>,
 }
 
 impl SceneCache {
@@ -66,17 +71,16 @@ impl SceneCache {
         }
         let (mut upserts, mut removed) = (Vec::new(), Vec::new());
         for id in dirty {
+            self.link(id, world.get::<Parent>(id).map(|p| p.0));
             match crate::extract::placement(world, id) {
                 Some(matrix) => {
                     let items = EntityItems::extract_with(world, id, matrix, poses);
-                    self.link(id, items.parent);
+                    let sent = instance_patch(world, id, self.items.get(&id), &items);
                     self.items.insert(id, items.clone());
-                    upserts.push((id, items));
+                    upserts.push((id, sent.unwrap_or(items)));
                 }
                 None => {
-                    if self.items.contains_key(&id) {
-                        self.unlink(id);
-                        self.items.remove(&id);
+                    if self.items.remove(&id).is_some() {
                         removed.push(id);
                     }
                 }
@@ -89,9 +93,14 @@ impl SceneCache {
         self.world = Some(world.identity());
         self.items.clear();
         self.children.clear();
-        for (id, matrix) in crate::extract::placements(world) {
-            let items = EntityItems::extract_with(world, id, matrix, poses);
-            self.link(id, items.parent);
+        self.parents.clear();
+        for (id, parent) in world.iter::<Parent>() {
+            self.link(id, Some(parent.0));
+        }
+        let activity = concordia_scene::builtin::Activity::of(world);
+        for (id, matrix) in crate::extract::placements(world, &activity) {
+            let drawn = activity.is_drawn(id);
+            let items = EntityItems::extract_shown(world, id, matrix, poses, drawn);
             self.items.insert(id, items);
         }
         SceneDelta::Full(self.items.clone())
@@ -111,20 +120,82 @@ impl SceneCache {
         }
     }
 
+    /// Records `id`'s parent (`None`: a root, or despawned).
     fn link(&mut self, id: EntityId, parent: Option<EntityId>) {
-        self.unlink(id);
-        if let Some(parent) = parent {
-            self.children.entry(parent).or_default().insert(id);
-        }
-    }
-
-    fn unlink(&mut self, id: EntityId) {
-        if let Some(old) = self.items.get(&id).and_then(|i| i.parent)
+        if let Some(old) = self.parents.remove(&id)
             && let Some(siblings) = self.children.get_mut(&old)
         {
             siblings.remove(&id);
         }
+        if let Some(parent) = parent {
+            self.children.entry(parent).or_default().insert(id);
+            self.parents.insert(id, parent);
+        }
     }
+}
+
+/// `now` carrying only the instances changed since `before` was sent (M21 21.11), when the
+/// component's journal can tell; `None`: send `now` whole.
+fn instance_patch(
+    world: &World,
+    id: EntityId,
+    before: Option<&EntityItems>,
+    now: &EntityItems,
+) -> Option<EntityItems> {
+    let seen = before?.instanced.as_ref()?.stamp;
+    let instanced = now.instanced.as_ref()?;
+    let mesh = world.get::<concordia_assets::InstancedMesh>(id)?;
+    let changed = mesh.edits.since(seen)?;
+    Some(EntityItems {
+        instanced: Some(instanced.patch_of(mesh, changed)),
+        ..now.clone()
+    })
+}
+
+/// `new` with its instances placed (M21 21.11): an instance patch merged into the instances
+/// `old` holds, and the placements `old` had brought up to date where the patch (or nothing)
+/// changed them.
+fn merge_patch(old: Option<EntityItems>, mut new: EntityItems) -> EntityItems {
+    let before = old.and_then(|o| o.instanced);
+    let Some(instanced) = &mut new.instanced else {
+        return new;
+    };
+    let changed = match instanced.rows.whole() {
+        Some(rows) => {
+            let same = before
+                .as_ref()
+                .and_then(|b| b.rows.whole())
+                .is_some_and(|b| Arc::ptr_eq(b, rows));
+            same.then_some(0..0)
+        }
+        None => {
+            let base = before.as_ref().map(|b| b.rows.clone());
+            match base.and_then(|b| instanced.rows.patched(b)) {
+                Some((rows, range)) => {
+                    instanced.rows = rows;
+                    Some(range)
+                }
+                None => {
+                    tracing::warn!(target: "concordia::render", "an instance patch arrived without its instances; dropped");
+                    new.instanced = None;
+                    return new;
+                }
+            }
+        }
+    };
+    instanced.place(before, changed);
+    new
+}
+
+/// `items` for blending from: an instanced mesh keeps only its placement matrix, so the
+/// instances stay held once and edits update them in place.
+fn without_instances(items: &EntityItems) -> EntityItems {
+    let mut out = items.clone();
+    if let Some(i) = &mut out.instanced {
+        i.rows = crate::InstanceRows::Whole(Arc::default());
+        i.placed = None;
+    }
+    out
 }
 
 /// The render side: the mirror of a [`SceneCache`], assembled into a [`RenderWorld`] on demand.
@@ -153,7 +224,7 @@ impl RenderScene {
         if let SceneDelta::Changes { upserts, .. } = &delta {
             for (id, _) in upserts {
                 if let Some(old) = self.items.get(id) {
-                    self.previous.insert(*id, old.clone());
+                    self.previous.insert(*id, without_instances(old));
                 }
             }
         }
@@ -180,15 +251,25 @@ impl RenderScene {
     /// Applies a delta from the engine side.
     pub fn apply(&mut self, delta: SceneDelta) {
         match delta {
-            SceneDelta::Full(items) => self.items = items,
+            SceneDelta::Full(items) => {
+                self.items = items;
+                for item in self.items.values_mut() {
+                    item.instanced.iter_mut().for_each(|i| i.ensure_placed());
+                }
+            }
             SceneDelta::Changes { upserts, removed } => {
                 if upserts.is_empty() && removed.is_empty() {
                     return;
                 }
+                // The stale world's hold on placements goes, so edits update them in place.
+                self.world.instanced.clear();
                 for id in removed {
                     self.items.remove(&id);
                 }
-                self.items.extend(upserts);
+                for (id, items) in upserts {
+                    let merged = merge_patch(self.items.remove(&id), items);
+                    self.items.insert(id, merged);
+                }
             }
         }
         self.stale = true;
@@ -214,6 +295,10 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
             *d = d.blended(c, alpha);
         }
     }
+    if let (Some(draw), Some(overlay)) = (&out.draw, &mut out.overlay) {
+        overlay.world = draw.world;
+        overlay.cloth.clone_from(&draw.cloth);
+    }
     if let (Some(a), Some(b)) = (&before.pose, &mut out.pose) {
         b.world = lerp_matrix(a.world, b.world, alpha);
         if let Ok(pose) = a.pose.lerp(&b.pose, alpha) {
@@ -226,7 +311,16 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
             draw.world = b.world;
         }
     }
+    if let (Some(a), Some(b)) = (&before.instanced, &mut out.instanced)
+        && a.draw.world != b.draw.world
+    {
+        b.draw.world = lerp_matrix(a.draw.world, b.draw.world, alpha);
+        b.placed = None;
+    }
     if let (Some(a), Some(b)) = (&before.camera, &mut out.camera) {
+        b.world = lerp_matrix(a.world, b.world, alpha);
+    }
+    if let (Some(a), Some(b)) = (&before.decal, &mut out.decal) {
         b.world = lerp_matrix(a.world, b.world, alpha);
     }
     if let (Some(a), Some(b)) = (&before.light, &mut out.light) {

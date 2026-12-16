@@ -10,6 +10,7 @@ use concordia_reflect::Reflect;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::anim_graph_importer::AnimGraphImporter;
 use crate::builtin::{Builtin, BuiltinAsset};
 use crate::data::{MeshData, TextureData};
@@ -21,7 +22,6 @@ use crate::lut::LutData;
 use crate::lut_importer::LutImporter;
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
-use crate::reference::AssetRef;
 use crate::sidecar::Sidecar;
 use crate::uv_provenance::UvProvenance;
 
@@ -203,7 +203,7 @@ impl AssetDb {
             gated: Vec::new(),
             importers: vec![
                 Arc::new(ImageImporter),
-                Arc::new(MaterialImporter),
+                Arc::new(MaterialImporter::new()),
                 Arc::new(AnimGraphImporter),
                 Arc::new(LutImporter),
             ],
@@ -377,7 +377,7 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer, &sidecar.settings),
-            &self.keyed_bytes(importer, rel, bytes, 0)?,
+            &self.keyed_bytes(importer, (rel, sidecar.id), bytes, 0)?,
         );
         // An index this build can't read (an older format) is a miss: the import runs again.
         let index = self
@@ -451,9 +451,9 @@ impl AssetDb {
         key: &DdcKey,
         dependencies: &BTreeMap<AssetRef, Artifact>,
     ) -> Result<(BTreeMap<String, AssetId>, Vec<String>), AssetError> {
-        let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
+        let root = &self.root;
         let read_relative = move |name: &str| -> Result<Vec<u8>, AssetError> {
-            let file = dir.join(relative(Path::new(name))?);
+            let file = root.join(companion_path(rel, name)?);
             std::fs::read(&file).map_err(|e| io(&file, e))
         };
         let mut sub_ids = SubIds::new(sidecar.id, sidecar.sub_assets.clone());
@@ -620,7 +620,12 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &record.sidecar.settings),
-            &self.keyed_bytes(importer.as_ref(), &record.path, &bytes, depth)?,
+            &self.keyed_bytes(
+                importer.as_ref(),
+                (&record.path, record.sidecar.id),
+                &bytes,
+                depth,
+            )?,
         ))
     }
 
@@ -704,20 +709,27 @@ impl AssetDb {
     fn keyed_bytes(
         &self,
         importer: &dyn Importer,
-        rel: &Path,
+        (rel, id): (&Path, AssetId),
         bytes: &[u8],
         depth: usize,
     ) -> Result<Vec<u8>, AssetError> {
-        let companions = importer.companions(rel);
+        let companions =
+            importer.all_companions(rel, bytes, &|name| self.read_companion(rel, name));
         let dependencies = importer.dependencies(rel, bytes);
-        if companions.is_empty() && dependencies.is_empty() {
+        let identity = importer
+            .keys_on_identity()
+            .then(|| format!("{}#{id}", rel.to_string_lossy()));
+        if companions.is_empty() && dependencies.is_empty() && identity.is_none() {
             return Ok(bytes.to_vec());
         }
-        let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
         let mut keyed = (bytes.len() as u64).to_le_bytes().to_vec();
         keyed.extend_from_slice(bytes);
+        if let Some(identity) = identity {
+            keyed.extend_from_slice(&(identity.len() as u64).to_le_bytes());
+            keyed.extend_from_slice(identity.as_bytes());
+        }
         for name in companions {
-            let file = dir.join(relative(Path::new(&name))?);
+            let file = self.root.join(companion_path(rel, &name)?);
             keyed.extend_from_slice(&(name.len() as u64).to_le_bytes());
             keyed.extend_from_slice(name.as_bytes());
             match std::fs::read(&file) {
@@ -946,17 +958,45 @@ impl AssetDb {
         (relative, reloaded)
     }
 
-    /// A record's files: its source, its sidecar and its companions.
+    /// A record's files: its source, its sidecar and its companions (those that stay inside
+    /// the project).
     fn source_files(&self, record: &Record) -> Vec<PathBuf> {
         let abs = self.root.join(&record.path);
-        let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
-        let companions = self
-            .importer_for(&record.path)
-            .map(|i| i.companions(&record.path))
-            .unwrap_or_default();
+        let bytes = std::fs::read(&abs).unwrap_or_default();
+        let companions = self.companions(&record.path, &bytes);
         let mut files = vec![Sidecar::path_for(&abs), abs];
-        files.extend(companions.iter().map(|c| dir.join(c)));
+        files.extend(
+            companions
+                .iter()
+                .filter_map(|c| companion_path(&record.path, c).ok())
+                .map(|c| self.root.join(c)),
+        );
         files
+    }
+
+    /// The files `rel`'s importer reads beside it, as named in its `bytes` (and in its
+    /// companions, read from the project) and relative to its folder
+    /// ([`Importer::all_companions`]); none when no importer claims `rel`.
+    pub fn companions(&self, rel: &Path, bytes: &[u8]) -> Vec<String> {
+        self.companions_with(rel, bytes, &|name| self.read_companion(rel, name))
+    }
+
+    /// [`AssetDb::companions`] of a file outside the project: `read` loads a companion by name.
+    pub fn companions_with(
+        &self,
+        rel: &Path,
+        bytes: &[u8],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        self.importer_for(rel)
+            .map(|i| i.all_companions(rel, bytes, read))
+            .unwrap_or_default()
+    }
+
+    /// The bytes of companion `name` of `rel`, if it is in the project and readable.
+    fn read_companion(&self, rel: &Path, name: &str) -> Option<Vec<u8>> {
+        let file = self.root.join(companion_path(rel, name).ok()?);
+        std::fs::read(file).ok()
     }
 
     /// An imported asset's sub-asset paths and effective import settings (crate-internal).
@@ -987,11 +1027,33 @@ impl AssetDb {
     }
 }
 
-/// The asset a reference names (`None` for built-ins).
+/// The asset a reference names (`None` for built-ins and transient assets).
 fn asset_id(reference: &AssetRef) -> Option<AssetId> {
-    match reference {
-        AssetRef::Asset { id, .. } => Some(*id),
-        AssetRef::Builtin { .. } => None,
+    reference.id()
+}
+
+/// The project-relative path of `name`, a file `source` reads beside it (`..` may climb within
+/// the project); absolute names and names that climb out of the project are refused.
+pub fn companion_path(source: &Path, name: &str) -> Result<PathBuf, AssetError> {
+    let escapes = || AssetError::Escapes {
+        source_path: source.to_path_buf(),
+        name: name.to_owned(),
+    };
+    let source = relative(source)?;
+    let mut out: PathBuf = source.parent().map(Path::to_path_buf).unwrap_or_default();
+    for component in Path::new(name).components() {
+        match component {
+            Component::Normal(part) => out.push(part),
+            Component::CurDir => {}
+            Component::ParentDir if out.pop() => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(escapes());
+            }
+        }
+    }
+    match out.as_os_str().is_empty() || out == source.parent().unwrap_or(Path::new("")) {
+        true => Err(escapes()),
+        false => Ok(out),
     }
 }
 
@@ -1025,7 +1087,7 @@ pub fn prefab_doc_with(
     reference: &AssetRef,
     kind: AssetKind,
     bytes: Vec<u8>,
-    registry: &concordia_reflect::TypeRegistry,
+    registry: &(impl concordia_scene::ComponentTypes + ?Sized),
     options: &concordia_scene::ReadOptions,
 ) -> Result<concordia_scene::PrefabDoc, AssetError> {
     if kind != AssetKind::Prefab {

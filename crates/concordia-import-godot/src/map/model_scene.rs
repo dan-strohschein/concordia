@@ -23,11 +23,16 @@ pub(crate) const MODEL_CLIP: &str = "model_clip";
 /// The model scene's animation library resource id.
 const LIBRARY: &str = "AnimationLibrary";
 
-/// The tscn text of `outline`'s scene; its root is named `root_name`.
-pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
+/// The tscn text of `outline`'s scene; its root is named `root_name`, and its clips carry the
+/// import's loop modes by clip name (`loops`).
+pub(crate) fn model_scene(
+    root_name: &str,
+    outline: &ModelOutline,
+    loops: &BTreeMap<String, i64>,
+) -> String {
     let mut text = String::from("[gd_scene format=3]\n\n");
     write_meshes(&mut text, outline);
-    write_library(&mut text, outline);
+    write_library(&mut text, outline, loops);
     let _ = writeln!(
         text,
         "[node name={:?} type=\"Node3D\"]\n",
@@ -51,8 +56,9 @@ pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
     text
 }
 
-/// One `Animation` per clip, marked with its sub-path, and the library holding them by name.
-fn write_library(text: &mut String, outline: &ModelOutline) {
+/// One `Animation` per clip, marked with its sub-path (and the loop mode the import sets on it),
+/// and the library holding them by name.
+fn write_library(text: &mut String, outline: &ModelOutline, loops: &BTreeMap<String, i64>) {
     if outline.clips.is_empty() {
         return;
     }
@@ -60,9 +66,12 @@ fn write_library(text: &mut String, outline: &ModelOutline) {
     for clip in &outline.clips {
         let sub = format!("clip/{clip}");
         let name = emit_variant(&GodotVariant::String(clip.clone()), Format::V4);
+        let loop_mode = loops
+            .get(clip)
+            .map_or_else(String::new, |m| format!("loop_mode = {m}\n"));
         let _ = writeln!(
             text,
-            "[sub_resource type=\"Animation\" id={sub:?}]\nresource_name = {name}\n{MODEL_CLIP} = {}\n",
+            "[sub_resource type=\"Animation\" id={sub:?}]\nresource_name = {name}\n{loop_mode}{MODEL_CLIP} = {}\n",
             emit_variant(&GodotVariant::String(sub.clone()), Format::V4)
         );
         entries.push(format!("&{name}: SubResource({sub:?})"));

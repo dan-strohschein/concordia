@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use concordia_interchange::{
-    IxAssetKind, IxAudioBus, IxComponent, IxDocument, ReportCategory, ReportEntry, Severity,
-    SourceRef,
+    IxAssetKind, IxAudioBus, IxAudioBusEffect, IxBusEffect, IxComponent, IxDocument,
+    ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::res::Res;
@@ -16,6 +16,7 @@ use crate::map::value::{file_asset, file_id, number};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
+use crate::uid::project_files;
 
 const C: ReportCategory = ReportCategory::Audio;
 
@@ -108,6 +109,107 @@ fn distances(node: &NodeView<'_>, out: &mut MappedNode) -> (Option<f64>, Option<
     (Some(unit), (max > 0.0).then_some(max))
 }
 
+/// Imports every audio file in the project as a sound (M21 21.38): Godot imports each one, and
+/// scripts load and play them by path (`preload("res://sfx/hit.ogg")`), so a sound no scene
+/// player names is still an engine sound asset (Unreal's Sound Waves in the content browser).
+/// WAV and Ogg Vorbis are read; an MP3 is reported Dropped (the engine has no MP3 decoder). A
+/// surround sound (3 to 8 channels) is folded to stereo on import, reported Approximated
+/// (M21 21.42).
+pub(crate) struct AudioFiles;
+
+/// How much of a sound file is read to find its channel count (its headers come first).
+const HEADER_BYTES: u64 = 1 << 20;
+
+/// Extensions imported as sounds.
+const SOUND_EXTENSIONS: &[&str] = &["wav", "ogg"];
+
+impl ProjectMapper for AudioFiles {
+    fn name(&self) -> &'static str {
+        "audio_files"
+    }
+
+    fn map(&self, project: &ProjectView<'_>, doc: &mut IxDocument) {
+        let root = project.root;
+        let files: Vec<ResPath> = project_files(root)
+            .files
+            .iter()
+            .filter_map(|f| ResPath::from_fs(root, f))
+            .collect();
+        for path in &files {
+            let rel = path.relative();
+            let ext = rel
+                .rsplit_once('.')
+                .map(|(_, e)| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "mp3" {
+                doc.report.push(mp3_dropped(path));
+                continue;
+            }
+            if !SOUND_EXTENSIONS.contains(&ext.as_str()) || doc.assets.iter().any(|a| a.path == rel)
+            {
+                continue;
+            }
+            doc.assets.push(file_asset(path, IxAssetKind::Audio));
+        }
+        doc.assets.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+        let folded: Vec<ReportEntry> = doc
+            .assets
+            .iter()
+            .filter(|a| a.kind == IxAssetKind::Audio)
+            .filter_map(|a| surround(root, &a.path))
+            .collect();
+        for e in folded {
+            doc.report.push(e);
+        }
+    }
+}
+
+/// The Approximated entry of a sound with more than two channels, which the engine plays
+/// folded to stereo.
+fn surround(root: &std::path::Path, rel: &str) -> Option<ReportEntry> {
+    use std::io::Read as _;
+    let path = ResPath::from_relative(rel).ok()?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path.to_fs(root))
+        .ok()?
+        .take(HEADER_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let is_ogg = rel.to_ascii_lowercase().ends_with(".ogg");
+    let downmix = concordia_audio::source_downmix(&bytes, is_ogg).ok()?;
+    let note = downmix.note()?;
+    Some(
+        ReportEntry::new(
+            Severity::Approximated,
+            C,
+            SourceRef {
+                file: file_id(&path).to_string(),
+                object: String::new(),
+                property_path: String::new(),
+            },
+            "channels",
+            format!("the engine plays mono and stereo; on import it is {note}"),
+        )
+        .with_fallback("stereo downmix"),
+    )
+}
+
+/// Why an MP3 isn't imported.
+fn mp3_dropped(path: &ResPath) -> ReportEntry {
+    ReportEntry::new(
+        Severity::Dropped,
+        C,
+        SourceRef {
+            file: file_id(path).to_string(),
+            object: String::new(),
+            property_path: String::new(),
+        },
+        "mp3",
+        "the engine decodes WAV and Ogg Vorbis, not MP3; convert it to Ogg Vorbis to import it"
+            .to_owned(),
+    )
+}
+
 /// Maps the project's bus layout (`audio/buses/default_bus_layout`).
 pub(crate) struct BusLayout;
 
@@ -138,10 +240,12 @@ impl ProjectMapper for BusLayout {
     }
 }
 
-/// The buses in index order (bus 0 is the master).
+/// The buses in index order (bus 0 is the master), with their effect chains (M21 21.48).
 fn buses(res: &Res<'_>, at: &dyn Fn(&str) -> SourceRef) -> (Vec<IxAudioBus>, Vec<ReportEntry>) {
     let mut by_index: BTreeMap<u32, IxAudioBus> = BTreeMap::new();
+    let mut slots: BTreeMap<(u32, u32), Slot<'_>> = BTreeMap::new();
     let mut entries = Vec::new();
+    let mut notes = Vec::new();
     let mut drop = |key: &str, why: &str| {
         entries.push(ReportEntry::new(
             Severity::Dropped,
@@ -169,6 +273,7 @@ fn buses(res: &Res<'_>, at: &dyn Fn(&str) -> SourceRef) -> (Vec<IxAudioBus>, Vec
             volume_db: 0.0,
             mute: false,
             send: (index > 0).then(|| "Master".to_owned()),
+            effects: Vec::new(),
         });
         match (field, &p.value) {
             ("name", v) => bus.name = v.as_str().unwrap_or(&bus.name).to_owned(),
@@ -176,13 +281,117 @@ fn buses(res: &Res<'_>, at: &dyn Fn(&str) -> SourceRef) -> (Vec<IxAudioBus>, Vec
             ("mute", GodotVariant::Bool(b)) => bus.mute = *b,
             ("send", v) if index > 0 => bus.send = v.as_str().map(str::to_owned),
             ("solo", GodotVariant::Bool(false)) | ("bypass_fx", GodotVariant::Bool(false)) => {}
-            (f, _) if f.starts_with("effect/") && f.ends_with("/enabled") => {}
-            (f, _) if f.starts_with("effect/") => drop(
-                &p.key,
-                "the engine's buses carry no effects; the bus plays dry",
-            ),
+            (f, v) if f.starts_with("effect/") => match effect_key(f) {
+                Some((slot, "effect")) => {
+                    slots.entry((index, slot)).or_default().effect = Some((&p.key, v))
+                }
+                Some((slot, "enabled")) => {
+                    slots.entry((index, slot)).or_default().enabled = v.as_bool().unwrap_or(true)
+                }
+                _ => drop(&p.key, "not a bus effect setting"),
+            },
             _ => drop(&p.key, "this bus setting has no engine equivalent"),
         }
     }
+    for ((index, _), slot) in slots {
+        let Some((key, value)) = slot.effect else {
+            continue;
+        };
+        let Some(effect) = res.follow_value(value) else {
+            drop(
+                key,
+                "the effect resource doesn't load; the bus plays without it",
+            );
+            continue;
+        };
+        match bus_effect(&effect) {
+            Ok((effect, note)) => {
+                if let Some(note) = note {
+                    notes.push(ReportEntry::new(
+                        Severity::Approximated,
+                        C,
+                        at(key),
+                        key,
+                        note,
+                    ));
+                }
+                if let Some(bus) = by_index.get_mut(&index) {
+                    bus.effects.push(IxAudioBusEffect {
+                        effect,
+                        bypass: !slot.enabled,
+                    });
+                }
+            }
+            Err(why) => drop(key, &why),
+        }
+    }
+    entries.extend(notes);
     (by_index.into_values().collect(), entries)
+}
+
+/// One bus effect slot as the layout file lists it.
+struct Slot<'a> {
+    effect: Option<(&'a str, &'a GodotVariant)>,
+    enabled: bool,
+}
+
+impl Default for Slot<'_> {
+    fn default() -> Self {
+        Self {
+            effect: None,
+            enabled: true,
+        }
+    }
+}
+
+/// `effect/<slot>/<field>` → (slot, field).
+fn effect_key(field: &str) -> Option<(u32, &str)> {
+    let (slot, rest) = field.strip_prefix("effect/")?.split_once('/')?;
+    Some((slot.parse().ok()?, rest))
+}
+
+/// Godot's filter resonance as a Q: 0.5 (Godot's default) is flat, Butterworth's 1/√2.
+fn resonance_q(resonance: f64) -> f64 {
+    (resonance * std::f64::consts::SQRT_2).clamp(0.1, 20.0)
+}
+
+/// A Godot bus effect resource as an engine effect, and an Approximated note; other effects are
+/// refused with the reason.
+fn bus_effect(res: &Res<'_>) -> Result<(IxBusEffect, Option<String>), String> {
+    let filter = || {
+        let cutoff_hz = res.float("cutoff_hz", 2000.0).clamp(10.0, 20_000.0);
+        let q = resonance_q(res.float("resonance", 0.5));
+        (cutoff_hz, q)
+    };
+    let slope = "the engine's filters are 12 dB/octave biquads; Godot's resonance r is Q = r·√2";
+    match res.type_name {
+        "AudioEffectLowPassFilter" => {
+            let (cutoff_hz, q) = filter();
+            Ok((
+                IxBusEffect::LowPass { cutoff_hz, q },
+                Some(slope.to_owned()),
+            ))
+        }
+        "AudioEffectHighPassFilter" => {
+            let (cutoff_hz, q) = filter();
+            Ok((
+                IxBusEffect::HighPass { cutoff_hz, q },
+                Some(slope.to_owned()),
+            ))
+        }
+        "AudioEffectPitchShift" => {
+            let pitch_scale = res.float("pitch_scale", 1.0).clamp(0.01, 16.0);
+            let note =
+                (res.get("fft_size").is_some() || res.get("oversampling").is_some()).then(|| {
+                    "the engine's pitch shifter is a delay line with a 2048-frame window; fft_size \
+                     and oversampling don't apply"
+                        .to_owned()
+                });
+            Ok((IxBusEffect::PitchShift { pitch_scale }, note))
+        }
+        other => Err(format!(
+            "{other} has no engine bus effect (low-pass, high-pass and pitch shift are kept); \
+             the bus plays without it"
+        )),
+    }
 }

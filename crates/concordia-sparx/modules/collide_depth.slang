@@ -3,6 +3,8 @@
 // along its normal; if it is still moving in, its normal speed reflects scaled by `restitution`
 // and its tangential speed loses `friction`. Particles off screen (or deeper behind a surface
 // than `thickness`) don't collide.
+// With `kill` set, a particle that touches the surface dies instead (M21 21.53).
+// Either way it sets `collided`, so the step's collision events list it (M21 21.56).
 void collide_depth(in CollideDepthReads r, inout CollideDepthWrites w, CollideDepthParams p, SparxCtx ctx)
 {
     float2 uv;
@@ -28,6 +30,12 @@ void collide_depth(in CollideDepthReads r, inout CollideDepthWrites w, CollideDe
     float depth = dot(r.position - s, n);
     if (depth >= 0.0)
     {
+        return;
+    }
+    w.collided = 1u;
+    if (p.kill != 0u)
+    {
+        w.alive = 0u;
         return;
     }
     w.position = r.position - depth * n;

@@ -1,14 +1,15 @@
-//! Animation (1.4, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` (their
-//! `builtin:animation/<n>` references resolved to the clips' sub-assets), rigs → `.rig.ron`
-//! bound to their model's skin. Each written file is an asset with a deterministic id.
+//! Animation (1.4, M5 5.5): sampled clips (and their property tracks, since 1.17) →
+//! `.clip.ron`, graphs → `.animgraph.ron` (their `builtin:animation/<n>` references resolved to
+//! the clips' sub-assets), rigs → `.rig.ron` bound to their model's skin. Each written file is an asset with a deterministic id.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_anim::{BoneTrack, CLIP_VERSION, Clip, describe_clip as describe, write_clip};
+use concordia_anim::{BoneTrack, Clip, describe_clip as describe, write_clip};
 use concordia_assets::{AnimNode, AssetRef, write_animgraph};
 use concordia_core::id::AssetId;
 use concordia_rig::{validate as validate_rig, write_rig};
 
+use super::anim_props::property_tracks;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
@@ -21,17 +22,76 @@ use crate::report::{ReportCategory, Severity, SourceRef};
 /// The folder animation files go in, under the import's destination.
 const FOLDER: &str = "anim";
 
-/// The files for the document's clips, graphs and rigs.
+/// A lowered clip: its engine reference and whether it loops.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ClipRef {
+    /// The clip sub-asset.
+    pub asset: AssetRef,
+    /// Loops.
+    pub looping: bool,
+}
+
+/// What players on entities name: each lowered clip and written graph, by interchange id.
+#[derive(Debug, Default)]
+pub(crate) struct AnimRefs {
+    /// Clips.
+    pub clips: BTreeMap<String, ClipRef>,
+    /// Graphs (`.animgraph.ron` assets).
+    pub graphs: BTreeMap<String, AssetRef>,
+    /// Clips and graphs (by id) that key node properties (M21 21.20): they play without a
+    /// skeleton.
+    pub keys_properties: BTreeSet<String>,
+}
+
+/// The files for the document's clips, graphs and rigs, and what players can name.
 pub(crate) fn lower_anim(
     doc: &IxDocument,
     assets: &Assets<'_>,
     ctx: &mut Ctx<'_>,
-) -> Vec<PlannedFile> {
+) -> (Vec<PlannedFile>, AnimRefs) {
     let mut files = Vec::new();
     let clips = clips(doc, assets, ctx, &mut files);
-    graphs(doc, &clips, ctx, &mut files);
+    let graphs = graphs(doc, &clips, ctx, &mut files);
     rigs(doc, assets, ctx, &mut files);
-    files
+    let looping: BTreeMap<&str, bool> = doc
+        .animations
+        .iter()
+        .map(|a| (a.id.as_str(), a.looping))
+        .collect();
+    let clips = clips
+        .into_iter()
+        .map(|(id, asset)| {
+            let looping = looping.get(id.as_str()).copied().unwrap_or(false);
+            (id, ClipRef { asset, looping })
+        })
+        .collect();
+    let keys_properties = keys_properties(doc);
+    (
+        files,
+        AnimRefs {
+            clips,
+            graphs,
+            keys_properties,
+        },
+    )
+}
+
+/// The ids of sampled clips with property tracks, and of graphs naming one.
+fn keys_properties(doc: &IxDocument) -> BTreeSet<String> {
+    let mut ids: BTreeSet<String> = doc
+        .animations
+        .iter()
+        .filter(|a| a.sampled.as_ref().is_some_and(|s| !s.properties.is_empty()))
+        .map(|a| a.id.to_string())
+        .collect();
+    let graphs: Vec<String> = doc
+        .anim_graphs
+        .iter()
+        .filter(|g| g.animations.iter().any(|c| ids.contains(c.as_str())))
+        .map(|g| g.id.to_string())
+        .collect();
+    ids.extend(graphs);
+    ids
 }
 
 /// Each clip's engine reference, by interchange id; sampled clips are written.
@@ -111,9 +171,6 @@ fn clip_file(
     files: &mut Vec<PlannedFile>,
 ) -> Option<AssetRef> {
     let clip = Clip {
-        version: CLIP_VERSION,
-        rate: sampled.rate,
-        frames: sampled.frames,
         looping: a.looping,
         rig: None,
         curves: BTreeMap::new(),
@@ -130,6 +187,8 @@ fn clip_file(
             })
             .collect(),
         events: BTreeMap::new(),
+        properties: property_tracks(&sampled.properties, &a.name, at, ctx),
+        ..Clip::new(sampled.rate, sampled.frames)
     };
     let text = match write_clip(&clip) {
         Ok(t) => t,
@@ -148,6 +207,9 @@ fn clip_file(
             return None;
         }
     };
+    if let Some(same) = same_clip(&text, files) {
+        return Some(same);
+    }
     let id = written(ctx, a.id.as_str(), &format!("{stem}.clip.ron"), text, files)?;
     Some(AssetRef::Asset {
         id,
@@ -155,12 +217,27 @@ fn clip_file(
     })
 }
 
+/// The clip already written with `text` (M21 21.5b: equal clips, as scenes sharing a rig have,
+/// share one file; a second equal file's `clip/<stem>` didn't resolve).
+fn same_clip(text: &str, files: &[PlannedFile]) -> Option<AssetRef> {
+    let f = files.iter().find(|f| {
+        f.path.ends_with(".clip.ron") && matches!(&f.content, PlannedContent::Text(t) if t == text)
+    })?;
+    let stem = f.path.rsplit('/').next()?.strip_suffix(".clip.ron")?;
+    Some(AssetRef::Asset {
+        id: f.asset.as_ref()?.id,
+        sub: Some(format!("clip/{stem}")),
+    })
+}
+
+/// Writes each graph; the written ones' assets, by interchange id.
 fn graphs(
     doc: &IxDocument,
     clips: &BTreeMap<String, AssetRef>,
     ctx: &mut Ctx<'_>,
     files: &mut Vec<PlannedFile>,
-) {
+) -> BTreeMap<String, AssetRef> {
+    let mut refs = BTreeMap::new();
     let slugs = stems(doc.anim_graphs.iter().map(|g| g.name.as_str()));
     for (g, stem) in doc.anim_graphs.iter().zip(slugs) {
         let at = source("", g.id.as_str(), "");
@@ -174,7 +251,10 @@ fn graphs(
                 text,
                 files,
             ) {
-                Some(_) => CoverageOutcome::Mapped,
+                Some(id) => {
+                    refs.insert(g.id.to_string(), AssetRef::Asset { id, sub: None });
+                    CoverageOutcome::Mapped
+                }
                 None => CoverageOutcome::Reported,
             },
             Err(why) => {
@@ -190,6 +270,7 @@ fn graphs(
         };
         ctx.cover(at, outcome);
     }
+    refs
 }
 
 /// `g`'s graph with every `builtin:animation/<n>` reference replaced by the clip's asset.
@@ -292,6 +373,7 @@ fn written(
                 path: format!("{}/{FOLDER}/{file}", ctx.opts.dest),
                 content: PlannedContent::Text(text),
                 asset: Some(PlannedAsset { id, settings: None }),
+                origin: Some(item.to_owned()),
             });
             Some(id)
         }

@@ -125,6 +125,44 @@
             "Axis"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fixed in the world: its height along `up` and its face toward `normal`, turned by the\n`rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).",
+          "properties": {
+            "Custom": {
+              "additionalProperties": false,
+              "properties": {
+                "normal": {
+                  "description": "The way its face looks.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "up": {
+                  "description": "The quad's up.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "up",
+                "normal"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Custom"
+          ],
+          "type": "object"
         }
       ],
       "title": "Facing",
@@ -178,6 +216,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ParamValue"
           },
+          "default": {},
           "description": "Arguments by name.",
           "type": "object"
         },
@@ -206,7 +245,11 @@
         },
         {
           "const": "Rotation",
-          "description": "By the `rotation` attribute about +Y."
+          "description": "By the `rotation` attribute about the renderer's spin axis."
+        },
+        {
+          "const": "Camera",
+          "description": "Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's\nMesh Renderer facing the camera)."
         }
       ],
       "title": "Orient",
@@ -240,6 +283,7 @@
                   "type": "string"
                 },
                 "scale": {
+                  "default": 1.0,
                   "description": "A factor applied to the parameter.",
                   "type": "number"
                 }
@@ -356,10 +400,12 @@
                   "description": "How it blends."
                 },
                 "cast_shadows": {
+                  "default": false,
                   "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
                   "type": "boolean"
                 },
                 "color_attr": {
+                  "default": "color",
                   "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
                   "type": "string"
                 },
@@ -386,7 +432,26 @@
                   "description": "The material (`asset:<id>`); particles use its first closure (closure budget 1).",
                   "type": "string"
                 },
+                "param_attr": {
+                  "default": "dynamic_param",
+                  "description": "The `Float4` attribute passed to the material as each particle's dynamic parameters\n(Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;\nunwritten: zero).",
+                  "type": "string"
+                },
+                "pivot": {
+                  "default": [
+                    0.5,
+                    0.5
+                  ],
+                  "description": "The point of the quad on the particle, which it turns about, in texture coordinates\n(0..1, v down; Niagara's Pivot Offset; default the centre).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
                 "size_attr": {
+                  "default": "size",
                   "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
                   "type": "string"
                 },
@@ -404,6 +469,13 @@
                 "sort": {
                   "$ref": "#/$defs/SortMode",
                   "description": "How particles are ordered within the emitter."
+                },
+                "sort_order": {
+                  "default": 0,
+                  "description": "Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order\nHint; default 0).",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -433,6 +505,7 @@
                   "description": "How it blends."
                 },
                 "color_attr": {
+                  "default": "color",
                   "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
                   "type": "string"
                 },
@@ -460,11 +533,19 @@
                   "minimum": 1.0,
                   "type": "integer"
                 },
+                "sort_order": {
+                  "default": 0,
+                  "description": "Draw order among the effect's emitters: higher draws on top (default 0).",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                },
                 "uv": {
                   "$ref": "#/$defs/RibbonUv",
                   "description": "How the texture's u runs along the strip."
                 },
                 "width_attr": {
+                  "default": "size",
                   "description": "The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).",
                   "type": "string"
                 }
@@ -516,9 +597,52 @@
                   "$ref": "#/$defs/Orient",
                   "description": "How each mesh turns."
                 },
+                "rotation": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "description": "The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's\nmesh Rotation; default none).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "scale": {
+                  "default": [
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "description": "The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
                 "sort": {
                   "$ref": "#/$defs/SortMode",
                   "description": "How particles are ordered within the emitter."
+                },
+                "spin_axis": {
+                  "default": [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
+                  "description": "The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default\n+Y).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
                 }
               },
               "required": [
@@ -622,6 +746,25 @@
       "title": "SortMode",
       "x-concordia-type": "SortMode"
     },
+    "SourceEvent": {
+      "description": "The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location,\ndeath and collision events; Godot's sub-emitter modes).",
+      "oneOf": [
+        {
+          "const": "Location",
+          "description": "Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`)."
+        },
+        {
+          "const": "Death",
+          "description": "Each particle killed in the source's last step, once (death events; Godot's\n`SUB_EMITTER_AT_END`)."
+        },
+        {
+          "const": "Collision",
+          "description": "Each particle that touched a collider (`collide_plane`, `collide_depth`, `collide_sdf`) in\nthe source's last step, bounced or killed (M21 21.56: collision events; Godot's\n`SUB_EMITTER_AT_COLLISION`)."
+        }
+      ],
+      "title": "SourceEvent",
+      "x-concordia-type": "SourceEvent"
+    },
     "SpawnRule": {
       "description": "When particles spawn.",
       "oneOf": [
@@ -650,7 +793,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A fixed count at one moment.",
+          "description": "A count at one moment, repeating every `every` seconds when set (Niagara's Spawn Burst\nInstantaneous in a looping emitter).",
           "properties": {
             "Burst": {
               "additionalProperties": false,
@@ -660,10 +803,34 @@
                   "type": "number"
                 },
                 "count": {
-                  "description": "Particles spawned.",
+                  "description": "Particles spawned (the least, when `most` is set).",
                   "maximum": 4294967295,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "every": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Seconds between repeats (finite, > 0; none: once), while the emitter spawns."
+                },
+                "most": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "The most particles a burst spawns: each firing draws its count from `count..=most`\nby the instance seed (Niagara's random Spawn Count; none: always `count`)."
                 }
               },
               "required": [
@@ -675,6 +842,41 @@
           },
           "required": [
             "Burst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`count` particles per step at each live particle of another emitter of the effect, in\nthat emitter's alive-list order (Niagara's location event handler, Spawn Particles from\nOther Emitter): each new particle's spawn position is offset by its source particle's\nand its `ribbon_id` starts as the source's `Id`, so a ribbon draws one trail per source\nparticle. The source is read after its own step; it must share this emitter's space\nand spawn from no other emitter.",
+          "properties": {
+            "FromParticles": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "Particles per source particle per step (1..=64).",
+                  "maximum": 64.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "emitter": {
+                  "description": "The source emitter's name.",
+                  "type": "string"
+                },
+                "on": {
+                  "$ref": "#/$defs/SourceEvent",
+                  "default": "Location",
+                  "description": "Which source particles it spawns at (M21 21.52; default: every live one)."
+                }
+              },
+              "required": [
+                "emitter",
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FromParticles"
           ],
           "type": "object"
         },
@@ -818,6 +1020,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/AttrType"
       },
+      "default": {},
       "description": "Attributes beyond the built-in ones, by name.",
       "type": "object"
     },
@@ -842,6 +1045,17 @@
       ],
       "description": "When the emitter stops simulating (none: never culled)."
     },
+    "delay": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "Seconds after the instance starts before the emitter's rules spawn; times in `spawn` and\n`duration` count from then (none: at once)."
+    },
     "duration": {
       "anyOf": [
         {
@@ -854,6 +1068,7 @@
       "description": "Seconds the emitter spawns for (none: until stopped)."
     },
     "renderers": {
+      "default": [],
       "description": "How particles draw.",
       "items": {
         "$ref": "#/$defs/RendererDesc"
@@ -862,9 +1077,11 @@
     },
     "sim_space": {
       "$ref": "#/$defs/SimSpace",
+      "default": "World",
       "description": "The space particles simulate in."
     },
     "spawn": {
+      "default": [],
       "description": "When particles spawn.",
       "items": {
         "$ref": "#/$defs/SpawnRule"
@@ -872,13 +1089,26 @@
       "type": "array"
     },
     "spawn_stack": {
+      "default": [],
       "description": "Modules run once per new particle, in order.",
       "items": {
         "$ref": "#/$defs/ModuleUse"
       },
       "type": "array"
     },
+    "time_scale": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "How fast the emitter's time runs: each step simulates `dt * time_scale` seconds\n(Niagara's time dilation per emitter; Godot's `speed_scale`; none: 1)."
+    },
     "update_stack": {
+      "default": [],
       "description": "Modules run every tick per live particle, in order.",
       "items": {
         "$ref": "#/$defs/ModuleUse"

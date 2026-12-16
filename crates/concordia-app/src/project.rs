@@ -105,7 +105,11 @@ pub fn asset_importers() -> Vec<Arc<dyn Importer>> {
 /// document: Godot (M5 5.4) and Unreal bundles (M5 5.11), with the model importers reading
 /// their models.
 pub fn import_formats() -> Vec<Arc<dyn IxFormat>> {
-    let outlines: Vec<Arc<dyn OutlineReader>> = vec![Arc::new(GltfImporter), Arc::new(FbxImporter)];
+    let outlines: Vec<Arc<dyn OutlineReader>> = vec![
+        Arc::new(GltfImporter),
+        Arc::new(FbxImporter),
+        Arc::new(ObjImporter),
+    ];
     let mut formats: Vec<Arc<dyn IxFormat>> = Vec::new();
     match GodotFormat::new(outlines.clone()) {
         Ok(godot) => formats.push(Arc::new(godot)),
@@ -145,6 +149,10 @@ impl Project {
         }
         if let Some(physics) = &manifest.physics {
             physics.check().map_err(|m| manifest_error(&path, m))?;
+        }
+        if let Some(net) = &manifest.net {
+            net.check()
+                .map_err(|e| manifest_error(&path, e.to_string()))?;
         }
         if let Some(render) = &manifest.render {
             closure_budget(render).map_err(|m| manifest_error(&path, m))?;
@@ -222,6 +230,17 @@ impl Project {
         };
         let text = std::fs::read_to_string(&path).map_err(|e| file_error(e.to_string()))?;
         InputMap::parse(&text).map_err(|e| file_error(e.to_string()))
+    }
+
+    /// The map play reads: the project's, plus the engine's built-in UI actions it lacks when
+    /// `[ui]` is on (M21 21.41, ADR-0456: widgets take input with no project mapping, as Slate
+    /// and Godot's Controls do; an imported Godot map has no `ui_pointer` or `ui_click`).
+    pub fn play_input_map(&self) -> Result<InputMap, AppError> {
+        let map = self.input_map()?;
+        Ok(match self.manifest.ui {
+            Some(_) => map.with_engine_ui_actions(),
+            None => map,
+        })
     }
 
     /// The main scene camera's EV100: the default reference exposure for imported emission.
@@ -313,6 +332,27 @@ impl Project {
     }
 
     /// `[rig]`'s module with the project's own units ([`Project::with_rig_units`]).
+    /// Where `[saves]` keeps the player's data (M21 21.26).
+    pub fn user_folder(
+        &self,
+        saves: &crate::SavesSection,
+    ) -> Result<concordia_save::UserFolder, AppError> {
+        match saves.location {
+            crate::SaveLocation::Project => Ok(concordia_save::UserFolder::dev(&self.root)),
+            crate::SaveLocation::User => {
+                let id = saves
+                    .game_id
+                    .as_deref()
+                    .unwrap_or(&self.manifest.project.name);
+                let env = concordia_save::PlatformEnv::current();
+                concordia_save::UserFolder::for_game(id, &env).map_err(|e| AppError::Manifest {
+                    path: self.root.join("concordia.toml"),
+                    message: format!("[saves]: {e}; set [saves] game_id"),
+                })
+            }
+        }
+    }
+
     fn rig_module(&self) -> Result<concordia_rig::engine::RigModule, AppError> {
         concordia_rig::engine::RigModule::new()
             .with_units(self.rig_units.0.iter().cloned())
@@ -330,6 +370,25 @@ impl Project {
             Some(_) => assets,
             None => assets.with_gated_importers("[anim]", &concordia_anim::importers()),
         }
+    }
+
+    /// With `[render]`, Slang materials compile on import for the project's backend when the
+    /// Slang toolchain is found (M21 21.14a); otherwise they are checked without compiling.
+    fn slang_materials(&self, assets: AssetsModule) -> Result<AssetsModule, AppError> {
+        if self.manifest.render.is_none() {
+            return Ok(assets);
+        }
+        Ok(
+            match concordia_render::slang_material_compiler(&self.root, self.render_backend()?) {
+                Ok(compile) => assets.with_importer(Arc::new(
+                    concordia_assets::MaterialImporter::with_compile(compile),
+                )),
+                Err(e) => {
+                    tracing::warn!(target: "concordia::assets", error = %e, "no Slang toolchain: Slang materials are checked without compiling");
+                    assets
+                }
+            },
+        )
     }
 
     /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
@@ -374,17 +433,28 @@ impl Project {
     /// [`Project::modules`] for `playback`.
     pub fn modules_for(&self, playback: Playback) -> Result<Vec<Arc<dyn EngineModule>>, AppError> {
         let mut modules: Vec<Arc<dyn EngineModule>> = Vec::new();
+        if let Some(net) = &self.manifest.net {
+            // First, so `net.receive` opens each tick's PrePhysics phase (M22 22.2c).
+            let net = concordia_net_engine::NetModule::new(net.clone())
+                .map_err(|e| manifest_error(&self.root.join("concordia.toml"), e.to_string()))?;
+            modules.push(Arc::new(net));
+        }
         // The renderer publishes particle counts that `vfx.stats` reads (both modules on).
         let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
             .then(concordia_render::sparx::SparxTelemetry::new);
-        if self.manifest.input.map.is_some() {
-            modules.push(Arc::new(InputModule::new(self.input_map()?)));
+        if self.manifest.input.map.is_some() || self.manifest.ui.is_some() {
+            // Gameplay's `ScreenView` projects through the camera the renderer would pick.
+            let input = InputModule::new(self.play_input_map()?)
+                .with_lens(Arc::new(concordia_render::world_ui_lens));
+            modules.push(Arc::new(input));
         }
         if let Some(physics) = &self.manifest.physics {
             modules.push(Arc::new(PhysicsModule::new(physics.settings())));
         }
         if let Some(nav) = &self.manifest.nav {
-            modules.push(Arc::new(NavModule::with_plans_per_tick(nav.plans_per_tick)));
+            let module = NavModule::with_plans_per_tick(nav.plans_per_tick)
+                .with_rebuild_tiles_per_tick(nav.rebuild_tiles_per_tick);
+            modules.push(Arc::new(module));
             modules.push(Arc::new(CrowdModule::new()));
         }
         // Built first: `[assets]` takes its importer and the renderer its edit-world pose source.
@@ -415,6 +485,7 @@ impl Project {
                 .chain(rig_importer)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             let assets = self.gate_off_module_importers(assets);
+            let assets = self.slang_materials(assets)?;
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
             let assets = match self.watch_files {
@@ -433,6 +504,7 @@ impl Project {
                 import_formats()
                     .into_iter()
                     .fold(ImportModule::new(), ImportModule::with_format)
+                    .with_settings(self.manifest.import.clone().unwrap_or_default())
                     .with_units(Arc::new(concordia_translate::unit::TranslateUnits)),
             ));
             modules.push(Arc::new(concordia_translate::TranslateModule::new()));
@@ -491,6 +563,10 @@ impl Project {
                     .with_rig_view_source(r.view_source()),
                 None => render,
             };
+            // 3D text is laid out with the UI's fonts and glyph atlas (M21 21.19).
+            let text: Arc<dyn concordia_render_types::sprite::TextLayout> =
+                Arc::new(concordia_ui::WorldText::new());
+            let render = render.with_text_layout(text.clone());
             modules.push(Arc::new(
                 render
                     .with_closure_budget(self.closure_budget())
@@ -529,10 +605,12 @@ impl Project {
                             .map_or_else(Default::default, |r| r.fog),
                     ),
             ));
+            // The play world's applied user settings reach the renderer (M21 21.33).
+            modules.push(Arc::new(crate::AppliedSettingsModule));
             // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
-            modules.push(Arc::new(concordia_pathtrace::PathTraceModule::new(Some(
-                device,
-            ))));
+            modules.push(Arc::new(
+                concordia_pathtrace::PathTraceModule::new(Some(device)).with_text_layout(text),
+            ));
         }
         if let Some(studio) = &self.manifest.studio {
             modules.push(Arc::new(StudioModule::new(&self.root, &studio.dir)));
@@ -588,6 +666,10 @@ impl Project {
                     }),
                 },
             )));
+        }
+        if let Some(saves) = &self.manifest.saves {
+            let store = concordia_save::SaveStore::new(self.user_folder(saves)?);
+            modules.push(Arc::new(concordia_save::SavesModule::new(store)));
         }
         if self.manifest.replay.is_some() {
             modules.push(Arc::new(
@@ -674,6 +756,9 @@ impl Project {
     /// `[scripts]` resolved against the project root.
     fn scripts_config(&self, scripts: &ScriptsSection) -> ScriptsConfig {
         let mut config = ScriptsConfig::for_project(&self.root, self.manifest.sim.seed);
+        // Checked when the project loaded (`check_scripts`).
+        config.fuel = scripts.fuel().unwrap_or_default();
+        config.memory_cap = scripts.memory_cap().unwrap_or(config.memory_cap);
         config.modules = scripts
             .module
             .iter()
@@ -707,6 +792,8 @@ fn closure_budget(render: &RenderSection) -> Result<Option<ClosureBudget>, Strin
 
 /// Every `[[scripts.module]]` path stays inside the project.
 fn check_scripts(scripts: &ScriptsSection) -> Result<(), String> {
+    scripts.fuel()?;
+    scripts.memory_cap()?;
     for (i, module) in scripts.module.iter().enumerate() {
         inside(&module.path).map_err(|m| format!("[[scripts.module]] {i} path: {m}"))?;
         if let Some(source) = &module.source {

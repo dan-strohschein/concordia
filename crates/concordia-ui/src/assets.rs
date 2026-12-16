@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use concordia_assets::{AssetDb, AssetKind, AssetRef, TextureFormat};
+use concordia_assets::{
+    AssetDb, AssetKind, AssetRef, AssetSource, Builtin, Material, TextureData, TextureFormat,
+    TransientAssets,
+};
 
 use crate::fonts::{Font, FontSource};
 use crate::theme::Theme;
@@ -46,6 +49,20 @@ pub trait UiAssets: FontSource {
     fn image(&mut self, image: &AssetRef) -> Option<Arc<ImageData>>;
     /// A theme (`None`: missing).
     fn theme(&mut self, theme: &AssetRef) -> Option<Arc<Theme>>;
+    /// A material a box is filled with (`None`: missing; M21 21.40).
+    fn material(&mut self, material: &AssetRef) -> Option<Arc<Material>> {
+        let _ = material;
+        None
+    }
+    /// A UI material bake kept under `key` (none kept by default).
+    fn baked(&mut self, key: u64) -> Option<Arc<ImageData>> {
+        let _ = key;
+        None
+    }
+    /// Keeps a UI material bake under `key` for later frames.
+    fn keep_baked(&mut self, key: u64, image: Arc<ImageData>) {
+        let _ = (key, image);
+    }
 }
 
 /// Assets held in memory.
@@ -54,9 +71,16 @@ pub struct MemoryAssets {
     images: BTreeMap<String, Arc<ImageData>>,
     themes: BTreeMap<String, Arc<Theme>>,
     fonts: BTreeMap<String, Arc<Font>>,
+    materials: BTreeMap<String, Arc<Material>>,
 }
 
 impl MemoryAssets {
+    /// Adds a material under `reference`.
+    pub fn insert_material(&mut self, reference: &AssetRef, material: Material) {
+        self.materials
+            .insert(reference.to_string(), Arc::new(material));
+    }
+
     /// Adds an image under `reference`.
     pub fn insert_image(&mut self, reference: &AssetRef, image: ImageData) {
         self.images.insert(reference.to_string(), Arc::new(image));
@@ -87,6 +111,10 @@ impl UiAssets for MemoryAssets {
     fn theme(&mut self, theme: &AssetRef) -> Option<Arc<Theme>> {
         self.themes.get(&theme.to_string()).cloned()
     }
+
+    fn material(&mut self, material: &AssetRef) -> Option<Arc<Material>> {
+        self.materials.get(&material.to_string()).cloned()
+    }
 }
 
 /// Loaded assets kept between frames, keyed by reference (`None`: failed to load).
@@ -95,7 +123,12 @@ pub struct AssetCache {
     images: BTreeMap<String, Option<Arc<ImageData>>>,
     themes: BTreeMap<String, Option<Arc<Theme>>>,
     fonts: BTreeMap<String, Option<Arc<Font>>>,
+    materials: BTreeMap<String, Option<Arc<Material>>>,
+    bakes: BTreeMap<u64, Arc<ImageData>>,
 }
+
+/// The most UI material bakes a cache keeps (it starts over past this).
+const MAX_BAKES: usize = 64;
 
 impl AssetCache {
     /// Forgets everything (assets were re-imported).
@@ -111,6 +144,8 @@ pub struct DbAssets<'a> {
     pub db: Option<&'a mut AssetDb>,
     /// The cache.
     pub cache: &'a mut AssetCache,
+    /// The play world's transient assets (scripts' materials and textures; never cached).
+    pub transient: Option<&'a TransientAssets>,
 }
 
 impl DbAssets<'_> {
@@ -144,22 +179,56 @@ impl FontSource for DbAssets<'_> {
     }
 }
 
+/// A texture's first mip as an image (`None`: not RGBA8).
+fn image_data(texture: &TextureData) -> Option<ImageData> {
+    let srgb = match texture.format {
+        TextureFormat::Rgba8Srgb => true,
+        TextureFormat::Rgba8Linear => false,
+        _ => return None,
+    };
+    Some(ImageData {
+        width: texture.width,
+        height: texture.height,
+        srgb,
+        pixels: texture.mips.first()?.clone().into(),
+    })
+}
+
 impl UiAssets for DbAssets<'_> {
     fn image(&mut self, image: &AssetRef) -> Option<Arc<ImageData>> {
+        if let (Some(id), Some(t)) = (image.transient(), self.transient) {
+            return t.texture_of(id).ok().and_then(image_data).map(Arc::new);
+        }
         Self::load(&mut self.db, &mut self.cache.images, image, |db, r| {
-            let texture = db.load_texture(r).ok()?;
-            let srgb = match texture.format {
-                TextureFormat::Rgba8Srgb => true,
-                TextureFormat::Rgba8Linear => false,
-                _ => return None,
-            };
-            Some(ImageData {
-                width: texture.width,
-                height: texture.height,
-                srgb,
-                pixels: texture.mips.first()?.clone().into(),
-            })
+            image_data(&db.load_texture(r).ok()?)
         })
+    }
+
+    fn material(&mut self, material: &AssetRef) -> Option<Arc<Material>> {
+        if let Some(t) = self.transient.filter(|_| material.transient().is_some()) {
+            let found = match self.db.as_deref_mut() {
+                Some(db) => t.over(db).material(material),
+                None => t.over(&mut Builtin).material(material),
+            };
+            return found.ok().map(Arc::new);
+        }
+        Self::load(
+            &mut self.db,
+            &mut self.cache.materials,
+            material,
+            |db, r| db.load_material(r).ok(),
+        )
+    }
+
+    fn baked(&mut self, key: u64) -> Option<Arc<ImageData>> {
+        self.cache.bakes.get(&key).cloned()
+    }
+
+    fn keep_baked(&mut self, key: u64, image: Arc<ImageData>) {
+        if self.cache.bakes.len() >= MAX_BAKES {
+            self.cache.bakes.clear();
+        }
+        self.cache.bakes.insert(key, image);
     }
 
     fn theme(&mut self, theme: &AssetRef) -> Option<Arc<Theme>> {

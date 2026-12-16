@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An editing command.",
+  "oneOf": [
+    {
+      "const": "Left",
+      "description": "One character back."
+    },
+    {
+      "const": "Right",
+      "description": "One character on."
+    },
+    {
+      "const": "Up",
+      "description": "The line above."
+    },
+    {
+      "const": "Down",
+      "description": "The line below."
+    },
+    {
+      "const": "Home",
+      "description": "The line's start."
+    },
+    {
+      "const": "End",
+      "description": "The line's end."
+    },
+    {
+      "const": "Backspace",
+      "description": "Delete back."
+    },
+    {
+      "const": "Delete",
+      "description": "Delete on."
+    },
+    {
+      "const": "SelectAll",
+      "description": "Select everything."
+    },
+    {
+      "const": "Copy",
+      "description": "Copy the selection to the clipboard."
+    },
+    {
+      "const": "Cut",
+      "description": "Cut the selection to the clipboard."
+    },
+    {
+      "const": "Paste",
+      "description": "Insert the clipboard."
+    },
+    {
+      "const": "Enter",
+      "description": "Submit, or a new line when multi-line."
+    }
+  ],
+  "title": "EditKey",
+  "x-concordia-type": "EditKey"
+}

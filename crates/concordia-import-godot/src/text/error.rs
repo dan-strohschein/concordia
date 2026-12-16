@@ -93,6 +93,9 @@ pub enum ParseErrorKind {
     /// A malformed `uid://` reference.
     #[error("invalid uid {0:?}")]
     InvalidUid(String),
+    /// A binary resource (`.res`) that can't be read.
+    #[error("invalid binary resource: {0}")]
+    Binary(String),
 }
 
 impl ParseError {

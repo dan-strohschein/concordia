@@ -1,6 +1,5 @@
 Material(
     alpha_mode: Blend,
-    double_sided: false,
     nodes: {
         "smoke": Slab((
             base_color: (0.015, 0.015, 0.025, 1.0),

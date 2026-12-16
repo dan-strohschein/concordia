@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_scene::builtin::{Parent, world_transform};
+use concordia_scene::builtin::{Activity, Parent, world_transform};
 use concordia_terra::{Component, World};
 
+use crate::canvas::UiCanvas;
 use crate::controls::{
     UiButton, UiDropdown, UiFocus, UiScroll, UiSlider, UiSounds, UiState, UiTabs, UiToggle,
     UiTooltip,
@@ -40,6 +41,8 @@ pub struct UiElement {
     pub progress: Option<UiProgress>,
     /// A separator.
     pub separator: Option<UiSeparator>,
+    /// Custom painting.
+    pub canvas: Option<UiCanvas>,
     /// What input is doing to it.
     pub state: Option<UiState>,
     /// A button.
@@ -80,6 +83,7 @@ impl UiElement {
             || self.nine.is_some()
             || self.progress.is_some()
             || self.separator.is_some()
+            || self.canvas.is_some()
             || self.state.is_some()
             || self.is_interactive()
             || self.tooltip.is_some()
@@ -124,6 +128,8 @@ pub struct UiScene {
     pub trees: Vec<UiTree>,
     /// Components that failed their checks (dropped), by entity.
     pub problems: Vec<(EntityId, UiError)>,
+    /// Simulated seconds (the world's `SimClock`; 0 without one): UI materials' time.
+    pub time: f32,
 }
 
 impl UiScene {
@@ -138,6 +144,7 @@ impl UiScene {
         }
         let mut gather = Gather {
             world,
+            activity: Activity::of(world),
             children,
             seen: BTreeSet::new(),
             problems: Vec::new(),
@@ -169,6 +176,9 @@ impl UiScene {
         UiScene {
             trees,
             problems: gather.problems,
+            time: world
+                .resource::<concordia_terra::SimClock>()
+                .map_or(0.0, |c| c.time as f32),
         }
     }
 
@@ -180,6 +190,8 @@ impl UiScene {
 
 struct Gather<'w> {
     world: &'w World,
+    /// Hidden and inactive entities (and their subtrees) show no UI.
+    activity: Activity,
     children: BTreeMap<EntityId, Vec<EntityId>>,
     seen: BTreeSet<EntityId>,
     problems: Vec<(EntityId, UiError)>,
@@ -203,7 +215,10 @@ impl Gather<'_> {
     }
 
     fn element(&mut self, id: EntityId, is_root: bool) -> Option<UiElement> {
-        if !self.seen.insert(id) || (!is_root && self.world.get::<UiRoot>(id).is_some()) {
+        if !self.activity.is_drawn(id)
+            || !self.seen.insert(id)
+            || (!is_root && self.world.get::<UiRoot>(id).is_some())
+        {
             return None;
         }
         let present = self.world.get::<UiNode>(id).is_some();
@@ -218,6 +233,7 @@ impl Gather<'_> {
             nine: self.checked(id, UiNinePatch::check),
             progress: self.checked(id, UiProgress::check),
             separator: self.checked(id, UiSeparator::check),
+            canvas: self.checked(id, UiCanvas::check),
             state: self.checked(id, UiState::check),
             button: self.checked(id, UiButton::check),
             toggle: self.checked(id, UiToggle::check),

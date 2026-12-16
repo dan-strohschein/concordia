@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Build and validate WASM guest fixtures
 wasm:
@@ -50,6 +50,36 @@ wasm:
     # The input guest (reads InputActions, 2.10a).
     cargo build -p input-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/input_guest.wasm
+    # The procgen guest (meshes, material instances and lights made at run time, M21 21.9).
+    cargo build -p procgen-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/procgen_guest.wasm
+    # The save guest (save slots and settings through the save imports, M21 21.26).
+    cargo build -p save-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/save_guest.wasm
+    # The engine guest (clocks, time dilation, log severity, applied settings, input-map edits, M21 21.33).
+    cargo build -p engine-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/engine_guest.wasm
+    # The reach guest (widget trees, navigation, the date, field of view, impulses, M21 21.37).
+    cargo build -p reach-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/reach_guest.wasm
+    # The puppet guest (animation, bone attachments, overlays, mesh reads by Godot path, M21 21.39).
+    cargo build -p puppet-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/puppet_guest.wasm
+    # The spawn guest (prefab spawns by res:// path, static collision from scripts, M21 21.41).
+    cargo build -p spawn-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/spawn_guest.wasm
+    # The content guest (asset registry listings, text assets, sub-resource classes, M21 21.36).
+    cargo build -p content-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/content_guest.wasm
+    # The play guest (overlap events, spawn ids in the same run, sounds, M21 21.38).
+    cargo build -p play-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/play_guest.wasm
+    # The effects guest (named material parameters, texture arrays, particle effects, M21 21.40).
+    cargo build -p effects-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/effects_guest.wasm
+    # The runtime guest (teleports and widgets' laid-out geometry, M21 21.43).
+    cargo build -p runtime-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/runtime_guest.wasm
     # The sample module (examples/m2-scripting).
     cargo build -p wanderers --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm
@@ -128,6 +158,12 @@ rig-build:
 # target/toolchain/godot/4.7/godot); CI never runs it and only reads the committed JSON.
 godot-oracle case="":
     tools/godot-oracle/run.sh {{case}}
+
+# Writes crates/concordia-script-guest/tests/fixtures/godot_noise.json (needs Godot 4.7).
+# Regenerates the FastNoiseLite and Image parity fixture (M21 21.29) from Godot itself.
+godot-noise-oracle:
+    "${GODOT_BIN:-target/toolchain/godot/4.7/godot}" --headless -s tools/godot-oracle/noise_oracle.gd \
+        -- --out "$PWD/crates/concordia-script-guest/tests/fixtures/godot_noise.json"
 
 # Regenerates the Godot sample (M5 5.3, examples/godot-sample) with make_sample.py, lets Godot
 # import it, captures its oracle (tests/fixtures/godot/oracle: scene_bounds, probe, trace and

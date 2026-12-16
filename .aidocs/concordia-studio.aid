@@ -30,7 +30,7 @@
 
 @const SKILLS
 @purpose Engine skills of the default roster: (name, `SKILL.md`), sorted by name
-@type [(str, str); 29]
+@type [(str, str); 30]
 @source_file crates/concordia-studio/src/defaults.rs
 @source_line 39
 
@@ -40,7 +40,7 @@
 @type str
 @value include_str!("../roster/team.toml")
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 158
+@source_line 162
 
 ---
 
@@ -127,7 +127,25 @@
 @type [str; 3]
 @value ["approve", "grant", "revoke"]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 324
+@source_line 332
+
+---
+
+@const SHELL_SPECIALS
+@purpose Characters that quote, escape, expand, chain or redirect in a shell
+@type str
+@value "'\"\\$`;&|<>\n\r"
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 346
+
+---
+
+@const CHAINING
+@purpose Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's allowlist pattern, so...
+@type [str; 9]
+@value [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 390
 
 ---
 
@@ -249,7 +267,7 @@
   skills: [(str, str)] — Engine skills: (name, `SKILL.md` text), sorted by name
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 162
+@source_line 166
 
 ---
 
@@ -2374,7 +2392,7 @@
 @purpose The default team: 12 roles (all enabled since M11 11.12) and its engine skills
 @sig () -> DefaultRoster
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 172
+@source_line 176
 
 ---
 
@@ -2383,7 +2401,7 @@
 @sig (root: Path, dir: Path) -> [PathBuf] ! StudioError
 @calls [StudioError.invalid, default_roster, StudioError.io]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 181
+@source_line 185
 
 ---
 
@@ -2937,7 +2955,7 @@
 @sig (studio: Path) -> str ! StudioError
 @calls [StudioError.io]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 256
+@source_line 264
 
 ---
 
@@ -2946,7 +2964,7 @@
 @sig (root: Path, path: Path) -> str?
 @calls [resolve]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 278
+@source_line 286
 
 ---
 
@@ -2954,7 +2972,7 @@
 @purpose Canonicalizes the deepest existing ancestor and appends the rest, refusing `..` after it
 @sig (path: Path) -> PathBuf?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 291
+@source_line 299
 
 ---
 
@@ -2962,14 +2980,14 @@
 @sig (patterns: [str], path: str) -> bool
 @calls [path_glob]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 308
+@source_line 316
 
 ---
 
 @fn path_glob
 @sig (pattern: str) -> GlobMatcher?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 315
+@source_line 323
 
 ---
 
@@ -2979,32 +2997,6 @@
 @calls [shell_words]
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 337
-
----
-
-@fn command_matches
-@purpose Shell patterns: `*` matches anything, including spaces and slashes, but never a chain, pipe, substitution or redirect
-@sig (pattern: str, command: str) -> bool
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 394
-
----
-
-@const SHELL_SPECIALS
-@purpose Characters that quote, escape, expand, chain or redirect in a shell
-@type str
-@value "'\"\\$`;&|<>\n\r"
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 346
-
----
-
-@const CHAINING
-@purpose Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's allowlist pattern, so...
-@type [str; 9]
-@value [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"]
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 390
 
 ---
 
@@ -3046,6 +3038,14 @@
 @sig (words: [str]) -> bool
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 381
+
+---
+
+@fn command_matches
+@purpose Shell patterns: `*` matches anything, including spaces and slashes, but never a chain, pipe, substitution or redirect
+@sig (pattern: str, command: str) -> bool
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 394
 
 ---
 

@@ -93,6 +93,40 @@ export type InputEvent =
       };
     }
   | {
+      GamepadButton: {
+        button: GamepadButton;
+        /**
+         * Which gamepad (stable while it stays connected).
+         */
+        gamepad: number;
+        /**
+         * Down (true) or up.
+         */
+        pressed: boolean;
+      };
+    }
+  | {
+      GamepadAxis: {
+        axis: GamepadAxis;
+        /**
+         * Which gamepad.
+         */
+        gamepad: number;
+        /**
+         * The new raw value (dead zones apply when bindings read it).
+         */
+        value: number;
+      };
+    }
+  | {
+      GamepadDisconnected: {
+        /**
+         * Which gamepad.
+         */
+        gamepad: number;
+      };
+    }
+  | {
       Text: TextInput;
     }
   | {
@@ -187,6 +221,29 @@ export type KeyCode =
  * The button.
  */
 export type MouseButton = "Left" | "Right" | "Middle" | "Back" | "Forward";
+/**
+ * The button.
+ */
+export type GamepadButton =
+  | "South"
+  | "East"
+  | "West"
+  | "North"
+  | "LeftShoulder"
+  | "RightShoulder"
+  | "LeftStick"
+  | "RightStick"
+  | "DPadUp"
+  | "DPadDown"
+  | "DPadLeft"
+  | "DPadRight"
+  | "Start"
+  | "Select"
+  | "Guide";
+/**
+ * The axis.
+ */
+export type GamepadAxis = "LeftX" | "LeftY" | "RightX" | "RightY" | "LeftTrigger" | "RightTrigger";
 /**
  * One piece of typed input.
  */

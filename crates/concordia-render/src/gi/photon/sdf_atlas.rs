@@ -234,6 +234,7 @@ impl SdfAtlas {
                     bytes_per_row: self.side * SIDE,
                     dst: self.texture,
                     mip: 0,
+                    region: None,
                 });
                 concordia_rhi::transfer::submit_and_wait(device, &list)
             });

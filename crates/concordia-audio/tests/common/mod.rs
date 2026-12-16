@@ -32,6 +32,7 @@ pub fn bus(name: &str, gain_db: f32, send: Option<&str>) -> BusDef {
         gain_db,
         mute: false,
         send: send.map(Into::into),
+        effects: Vec::new(),
     }
 }
 

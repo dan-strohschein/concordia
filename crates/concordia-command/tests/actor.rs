@@ -95,7 +95,7 @@ fn actor_unknown_kind_hint_lists_plugin() {
     let ActorError::Malformed { hint, .. } = "robot:x".parse::<Actor>().unwrap_err();
     assert_eq!(
         hint,
-        "kind must be one of human, agent, system, tool, script, plugin"
+        "kind must be one of human, agent, system, tool, script, plugin, player"
     );
 }
 

@@ -5,10 +5,12 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::error::IxError;
 use crate::model::{
-    Axis, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxEmission,
-    IxEnvironment, IxLightKind, IxNavVolume, IxNode, IxOverride, IxParticles, IxProjection,
-    IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    Axis, IxAnimProperty, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys,
+    IxDocument, IxEmission, IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface,
+    IxNavVolume, IxNode, IxOverride, IxParticleForce, IxParticles, IxProjection, IxPropertyTrack,
+    IxPropertyValue, IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
+use crate::report::{ImportReport, ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// A change of basis between two coordinate systems.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,6 +96,12 @@ impl Basis {
         }
     }
 
+    /// A column-major matrix mapping between two document spaces, as B·M·B⁻¹.
+    pub fn conjugate(&self, m: &[f64; 16]) -> [f64; 16] {
+        let b = self.matrix();
+        (b * DMat4::from_cols_array(m) * b.inverse()).to_cols_array()
+    }
+
     /// A shape axis.
     pub fn shape_axis(&self, axis: IxShapeAxis) -> IxShapeAxis {
         let local = match axis {
@@ -154,6 +162,7 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
             .iter_mut()
             .for_each(|o| override_value(&b, o));
     }
+    doc.meshes.iter_mut().for_each(|m| mesh(&b, m));
     if let Some(g) = &mut doc.physics.gravity {
         *g = b.point(*g);
     }
@@ -161,7 +170,17 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
     doc.animations
         .iter_mut()
         .filter_map(|a| a.sampled.as_mut())
-        .for_each(|s| sampled_clip(&b, s));
+        .for_each(|s| sampled_clip(&b, s, &mut doc.report));
+    for rest in doc.skeletons.iter_mut().flat_map(|s| s.rests.iter_mut()) {
+        rest.transform = b.trs(&rest.transform);
+    }
+    for effect in &mut doc.effects {
+        effect
+            .system
+            .emitters
+            .iter_mut()
+            .for_each(|p| particles(&b, p));
+    }
     report_rigs(&mut doc);
     doc.coordinate_system = IxCoordSys::ENGINE;
     Ok(doc)
@@ -195,12 +214,80 @@ fn terrains(doc: &mut IxDocument) -> impl Iterator<Item = &mut IxTerrain> {
         })
 }
 
-/// Every sampled bone transform in engine space (the skeleton's rest converts the same way).
-fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip) {
+/// Every sampled bone transform in engine space (the skeleton's rest converts the same way), and
+/// every property track that has a direction; the ones that can't convert are reported.
+fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip, report: &mut ImportReport) {
     for bone in clip.bones.values_mut() {
         bone.translation.iter_mut().for_each(|t| *t = b.point(*t));
         bone.rotation.iter_mut().for_each(|r| *r = b.rotation(*r));
         bone.scale.iter_mut().for_each(|s| *s = b.sizes(*s));
+    }
+    for track in &mut clip.properties {
+        if !property_track(b, track) {
+            report.push(ReportEntry::new(
+                Severity::Approximated,
+                ReportCategory::Animation,
+                SourceRef {
+                    file: String::new(),
+                    object: track.node.clone(),
+                    property_path: String::new(),
+                },
+                "coordinate_system",
+                format!(
+                    "the {:?} track stays in the source's coordinate system",
+                    track.property
+                ),
+            ));
+        }
+    }
+}
+
+/// One property track's keys (and slopes) in engine space; false when it can't convert (one
+/// element of a vector under turned axes, Euler angles under turned axes).
+fn property_track(b: &Basis, track: &mut IxPropertyTrack) -> bool {
+    let turned = b.axes != DMat3::IDENTITY;
+    let map: fn(&Basis, [f64; 3]) -> [f64; 3] = match (&track.property, track.element) {
+        (IxAnimProperty::Translation, None) => Basis::point,
+        (IxAnimProperty::Scale, None) => Basis::sizes,
+        (IxAnimProperty::Translation, Some(_)) if !turned => {
+            each_number(track, |v| b.length(v));
+            return true;
+        }
+        (IxAnimProperty::Rotation, None) => {
+            for key in &mut track.keys {
+                if let IxPropertyValue::Numbers(v) = &mut key.value
+                    && let Ok(q) = <[f64; 4]>::try_from(v.as_slice())
+                {
+                    *v = b.rotation(q).to_vec();
+                }
+                key.tangents.clear();
+            }
+            return true;
+        }
+        (IxAnimProperty::EulerRotation(_) | IxAnimProperty::Scale, _) => return !turned,
+        (IxAnimProperty::Translation | IxAnimProperty::Rotation, Some(_)) => return false,
+        _ => return true,
+    };
+    for key in &mut track.keys {
+        if let IxPropertyValue::Numbers(v) = &mut key.value
+            && let Ok(a) = <[f64; 3]>::try_from(v.as_slice())
+        {
+            *v = map(b, a).to_vec();
+        }
+        if let Ok(a) = <[f64; 3]>::try_from(key.tangents.as_slice()) {
+            key.tangents = map(b, a).to_vec();
+        }
+    }
+    true
+}
+
+/// Applies `f` to every number of the track's keys and slopes.
+fn each_number(track: &mut IxPropertyTrack, f: impl Fn(f64) -> f64) {
+    for key in &mut track.keys {
+        if let IxPropertyValue::Numbers(v) = &mut key.value {
+            v.iter_mut().for_each(|x| *x = f(*x));
+        }
+        key.tangents.iter_mut().for_each(|x| *x = f(*x));
     }
 }
 
@@ -293,13 +380,41 @@ fn component(b: &Basis, c: &mut IxComponent) {
             }
         }
         IxComponent::Particles(p) => particles(b, p),
+        IxComponent::ParticleSystem(s) => s.emitters.iter_mut().for_each(|p| particles(b, p)),
         IxComponent::Environment(e) => environment(b, e),
+        IxComponent::FogVolume(v) => v.size = b.sizes(v.size).map(|l| b.length(l)),
+        IxComponent::Decal(d) => {
+            d.size = b.sizes(d.size).map(|l| b.length(l));
+            for l in d.distance_fade.iter_mut().flatten() {
+                *l = b.length(*l);
+            }
+        }
+        IxComponent::SkinnedMesh { binds, .. } => {
+            for m in binds.iter_mut().filter_map(|j| j.inverse_bind.as_mut()) {
+                *m = b.conjugate(m);
+            }
+        }
+        IxComponent::Billboard(s) => {
+            s.size = s.size.map(|l| b.length(l));
+            s.draw.offset = s.draw.offset.map(|l| b.length(l));
+        }
+        IxComponent::Text3d(t) => {
+            t.size = b.length(t.size);
+            t.draw.offset = t.draw.offset.map(|l| b.length(l));
+        }
         IxComponent::MeshRenderer { .. }
-        | IxComponent::SkinnedMesh { .. }
         | IxComponent::RigidBody(_)
+        | IxComponent::OverlapEvents(_)
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
         | IxComponent::Ui(_)
+        | IxComponent::MaterialParams(_)
+        | IxComponent::Timer(_)
+        | IxComponent::PauseMode(_)
+        | IxComponent::MaterialOverlay { .. }
+        | IxComponent::BoneAttachment(_)
+        | IxComponent::SignalLinks(_)
+        | IxComponent::Meta(_)
         | IxComponent::Unknown { .. } => {}
     }
 }
@@ -335,7 +450,7 @@ fn particles(b: &Basis, p: &mut IxParticles) {
     }
     match &mut p.emission {
         IxEmission::Point { offset } => *offset = b.point(*offset),
-        IxEmission::Sphere { offset, radius } => {
+        IxEmission::Sphere { offset, radius, .. } => {
             *offset = b.point(*offset);
             *radius = b.length(*radius);
         }
@@ -346,12 +461,112 @@ fn particles(b: &Basis, p: &mut IxParticles) {
             *offset = b.point(*offset);
             *h = half_extents(b, *h);
         }
+        IxEmission::Ring {
+            offset,
+            axis,
+            radius,
+            inner_radius,
+            height,
+        } => {
+            *offset = b.point(*offset);
+            *axis = direction(b, *axis);
+            *radius = b.length(*radius);
+            *inner_radius = b.length(*inner_radius);
+            *height = b.length(*height);
+        }
     }
     p.direction = direction(b, p.direction);
     p.speed = p.speed.map(|s| b.length(s));
     p.gravity = b.point(p.gravity);
     p.damping = p.damping.map(|d| b.length(d));
     p.size = p.size.map(|s| b.length(s));
+    if let Some(t) = &mut p.turbulence {
+        t.strength = b.length(t.strength);
+        t.scale = b.length(t.scale);
+        t.speed = b.point(t.speed);
+    }
+    p.radial_speed = p.radial_speed.map(|s| b.length(s));
+    p.velocity_pivot = b.point(p.velocity_pivot);
+    for key in &mut p.speed_limit {
+        key[1] = b.length(key[1]);
+    }
+    nova_lengths(b, p);
+}
+
+/// The 1.27 additions: velocities, forces and the soft-fade distance.
+fn nova_lengths(b: &Basis, p: &mut IxParticles) {
+    if let Some([lo, hi]) = &mut p.velocity_box {
+        let (a, c) = (
+            DVec3::from_array(b.point(*lo)),
+            DVec3::from_array(b.point(*hi)),
+        );
+        (*lo, *hi) = (a.min(c).to_array(), a.max(c).to_array());
+    }
+    if let Some(v) = &mut p.velocity_from {
+        v.origin = b.point(v.origin);
+        v.speed = v.speed.map(|s| b.length(s));
+    }
+    if let Some(axis) = &mut p.facing_axis {
+        *axis = direction(b, *axis);
+    }
+    p.soft_fade = b.length(p.soft_fade);
+    for f in &mut p.forces {
+        force(b, f);
+    }
+    pose_lengths(b, p);
+}
+
+/// The 1.36 additions: custom facing, mesh pose, velocity scale and orbit.
+fn pose_lengths(b: &Basis, p: &mut IxParticles) {
+    if let Some([up, normal]) = &mut p.facing_custom {
+        (*up, *normal) = (direction(b, *up), direction(b, *normal));
+    }
+    if let Some(pose) = &mut p.mesh_pose {
+        pose.rotation = b.rotation(pose.rotation);
+        pose.scale = b.sizes(pose.scale);
+        pose.spin_axis = direction(b, pose.spin_axis);
+    }
+    if let Some(v) = &mut p.velocity_scale {
+        v.scale = b.sizes(v.scale);
+    }
+    if let Some(o) = &mut p.orbit {
+        o.center = b.point(o.center);
+        o.radius = b.length(o.radius);
+        o.x_axis = direction(b, o.x_axis);
+        o.y_axis = direction(b, o.y_axis);
+    }
+}
+
+fn force(b: &Basis, f: &mut IxParticleForce) {
+    match f {
+        IxParticleForce::Vortex {
+            center,
+            axis,
+            strength,
+            pull,
+        } => {
+            *center = b.point(*center);
+            *axis = direction(b, *axis);
+            *strength = b.length(*strength);
+            *pull = b.length(*pull);
+        }
+        IxParticleForce::Attractor {
+            target,
+            strength,
+            radius,
+        } => {
+            *target = b.point(*target);
+            *strength = b.length(*strength);
+            *radius = b.length(*radius);
+        }
+        IxParticleForce::Plane { origin, normal, .. } => {
+            *origin = b.point(*origin);
+            *normal = direction(b, *normal);
+        }
+        IxParticleForce::SceneDepth { thickness, .. } => {
+            *thickness = b.length(*thickness);
+        }
+    }
 }
 
 fn environment(b: &Basis, e: &mut IxEnvironment) {
@@ -384,6 +599,53 @@ fn camera_lengths(b: &Basis, camera: &mut IxCamera) {
             *height = b.length(*height);
             *near = b.length(*near);
             *far = b.length(*far);
+        }
+    }
+}
+
+/// A mesh in engine space: a primitive is built first (its layout follows the document's axes).
+fn mesh(b: &Basis, m: &mut IxMesh) {
+    if let IxMeshGeometry::Primitive { shape, flip_faces } = &m.geometry {
+        let Ok(mut data) = shape.build() else {
+            return;
+        };
+        if *flip_faces {
+            concordia_assets::flip_faces(&mut data);
+        }
+        m.geometry = IxMeshGeometry::Surfaces(vec![IxMeshSurface {
+            positions: data.positions,
+            normals: data.normals,
+            uv0: data.uv0,
+            indices: data.indices,
+            ..IxMeshSurface::default()
+        }]);
+    }
+    if let IxMeshGeometry::Surfaces(surfaces) = &mut m.geometry {
+        surfaces.iter_mut().for_each(|s| mesh_surface(b, s));
+    }
+}
+
+fn mesh_surface(b: &Basis, s: &mut IxMeshSurface) {
+    let turn = |v: [f32; 3]| {
+        (b.axes * DVec3::from_array(v.map(f64::from)))
+            .as_vec3()
+            .to_array()
+    };
+    for p in &mut s.positions {
+        *p = b.point(p.map(f64::from)).map(|c| c as f32);
+    }
+    for n in &mut s.normals {
+        *n = turn(*n);
+    }
+    let mirror = b.axes.determinant() < 0.0;
+    for t in &mut s.tangents {
+        let [x, y, z] = turn([t[0], t[1], t[2]]);
+        *t = [x, y, z, if mirror { -t[3] } else { t[3] }];
+    }
+    // A mirroring basis turns counter-clockwise into clockwise.
+    if mirror {
+        for tri in s.indices.as_chunks_mut::<3>().0 {
+            tri.swap(1, 2);
         }
     }
 }

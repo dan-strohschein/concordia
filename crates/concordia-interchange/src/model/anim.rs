@@ -2,12 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::AnimGraph;
+use concordia_assets::{AnimGraph, EulerOrder};
 use concordia_reflect::Reflect;
 use concordia_rig::format::Rig;
 use serde::{Deserialize, Serialize};
 
+use super::coords::IxTrs;
 use super::document::IxMeshRef;
+use super::light::IxLightUnit;
 use crate::id::IxId;
 
 /// A skeleton.
@@ -24,6 +26,31 @@ pub struct IxSkeleton {
     /// Bone names, parents first.
     #[serde(default)]
     pub bones: Vec<String>,
+    /// Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rests: Vec<IxBoneRest>,
+}
+
+/// A bone's parent and rest transform relative to it (since 1.12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBoneRest {
+    /// The parent's index in `bones` (none: a root).
+    #[serde(default)]
+    pub parent: Option<u32>,
+    /// The rest transform.
+    pub transform: IxTrs,
+}
+
+/// One joint of a skin held as data: the bone it follows and its inverse bind (since 1.12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSkinBind {
+    /// The bone's name in the skeleton.
+    pub bone: String,
+    /// Mesh space → bone space at bind time, column-major (none: the bone's rest, inverted).
+    #[serde(default)]
+    pub inverse_bind: Option<[f64; 16]>,
 }
 
 /// An animation clip.
@@ -59,6 +86,112 @@ pub struct IxSampledClip {
     /// Tracks by bone name.
     #[serde(default)]
     pub bones: BTreeMap<String, IxBoneSamples>,
+    /// Keyed properties of nodes under the animator's root (since 1.17).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<IxPropertyTrack>,
+}
+
+/// Keys on one property of a node, by time (since 1.17).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPropertyTrack {
+    /// The node, by names from the animator's root node (`/`-separated, `..` up; empty: the
+    /// root).
+    #[serde(default)]
+    pub node: String,
+    /// What it keys.
+    pub property: IxAnimProperty,
+    /// The one element of a vector property it keys (0 is x), if not all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<u8>,
+    /// How values between keys are found.
+    pub interpolation: IxTrackInterpolation,
+    /// The numbers are angles interpolated the short way round.
+    #[serde(default)]
+    pub angle: bool,
+    /// Keys at strictly increasing times (they may lie outside the clip, to shape a loop).
+    pub keys: Vec<IxPropertyKey>,
+}
+
+/// A node property a track keys, in interchange units.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxAnimProperty {
+    /// The local position (metres; 3 numbers).
+    Translation,
+    /// The local rotation (a quaternion `x, y, z, w`).
+    Rotation,
+    /// The local scale (3 numbers).
+    Scale,
+    /// The local rotation as Euler angles in degrees (3 numbers) applied in `order`.
+    EulerRotation(EulerOrder),
+    /// Whether the node and its subtree are drawn (bool).
+    Visible,
+    /// A light's intensity in `unit` (1 number).
+    LightIntensity {
+        /// The light's type.
+        light: IxLightType,
+        /// The intensity's unit.
+        unit: IxLightUnit,
+    },
+    /// A light's linear colour (3 numbers).
+    LightColor {
+        /// The light's type.
+        light: IxLightType,
+    },
+    /// Whether a particle system emits (bool).
+    Emitting,
+    /// One of the node's per-instance material parameters (`MaterialParams`; `width` numbers,
+    /// linear; since 1.20).
+    MaterialParameter {
+        /// The parameter's name (the material's `instance.*` node).
+        name: String,
+        /// Its width: 1 (float) to 4 (colour).
+        width: u8,
+    },
+}
+
+/// A light's type, for a track on one of its properties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxLightType {
+    /// A sun.
+    Directional,
+    /// A point light.
+    Point,
+    /// A spot light.
+    Spot,
+}
+
+/// How a property track's values between keys are found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxTrackInterpolation {
+    /// Hold each key's value until the next.
+    Nearest,
+    /// Straight lines (slerp for quaternions).
+    Linear,
+    /// Cubic Hermite with each key's `tangents`.
+    Cubic,
+}
+
+/// One key of a property track.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPropertyKey {
+    /// Seconds from the clip's start.
+    pub time: f64,
+    /// The value.
+    pub value: IxPropertyValue,
+    /// Each number's slope at the key, per second (cubic tracks; empty: smooth automatic).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tangents: Vec<f64>,
+}
+
+/// A property key's value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxPropertyValue {
+    /// Numbers (a scalar is one).
+    Numbers(Vec<f64>),
+    /// A bool.
+    Bool(bool),
 }
 
 /// One bone's sampled local transform; an empty list leaves that part at rest.
@@ -113,9 +246,39 @@ pub struct IxAnimatorRef {
     /// The controller.
     #[serde(default)]
     pub controller: Option<IxId>,
-    /// The skeleton.
+    /// The skeleton it drives (the `IxSkeleton` skinned meshes name).
     #[serde(default)]
     pub skeleton: Option<IxId>,
+    /// The clip it plays from the start, without a controller (since 1.12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<IxId>,
+    /// Playback rate (since 1.12).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub speed: f64,
+    /// The clips scripts can play by name (Godot's player libraries; since 1.33).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub clips: BTreeMap<String, IxId>,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+
+impl IxAnimatorRef {
+    /// Drives `skeleton` with `controller`, at normal speed and with no clip of its own.
+    pub fn new(controller: Option<IxId>, skeleton: Option<IxId>) -> Self {
+        Self {
+            controller,
+            skeleton,
+            clip: None,
+            speed: one(),
+            clips: BTreeMap::new(),
+        }
+    }
 }
 
 /// An animation state machine with parameters and layers.

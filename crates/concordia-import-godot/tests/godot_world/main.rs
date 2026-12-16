@@ -7,8 +7,13 @@ mod data;
 mod engine;
 mod environment;
 mod nav;
+mod nova;
 mod particles;
 mod post;
+mod quick_wins;
+mod referenced;
+mod registry;
 #[path = "../godot_map/support.rs"]
 mod support;
 mod ui;
+mod vorbis;

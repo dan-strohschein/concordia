@@ -744,9 +744,46 @@ fn rig_read_returns_the_model_and_its_problems_for_the_editor() {
         "the file's model"
     );
 
+    // Add Curve's list: every animatable control's channels, named as clips key them.
+    let channels: Vec<&str> = read["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["channel"].as_str().unwrap())
+        .collect();
+    let animatable: Vec<(&String, &concordia_rig::format::Control)> =
+        rig.controls.iter().filter(|(_, c)| c.animatable).collect();
+    assert!(
+        !animatable.is_empty(),
+        "the fixture has animatable controls"
+    );
+    for (name, control) in &animatable {
+        let value = control
+            .initial
+            .unwrap_or_else(|| panic!("{name} has an initial value in the fixture"));
+        let want = concordia_rig::engine::control_keys(name, value);
+        for (channel, initial) in want {
+            let row = read["channels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["channel"] == channel.as_str())
+                .unwrap_or_else(|| panic!("{channel} is listed: {channels:?}"));
+            assert!((row["value"].as_f64().unwrap() - f64::from(initial)).abs() < 1e-5);
+        }
+    }
+    let hidden = rig.controls.iter().filter(|(_, c)| !c.animatable);
+    for (name, _) in hidden {
+        assert!(
+            !channels.iter().any(|c| c.starts_with(&format!("{name}."))),
+            "{name} isn't animatable"
+        );
+    }
+
     std::fs::write(stage.dir.path().join(RIG), "Rig(version: 1,").unwrap();
     let broken = stage.ok("rig.read", json!({"path": RIG}));
     assert_eq!(broken["rig"], Value::Null, "{broken:#}");
+    assert_eq!(broken["channels"], json!([]));
     assert!(
         !broken["diagnostics"].as_array().unwrap().is_empty(),
         "{broken:#}"

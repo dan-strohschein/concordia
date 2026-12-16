@@ -1,0 +1,483 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-anim/property
+@lang rust
+@version 0.0.0
+@purpose Property tracks (M21 21.20, ADR-0443): the one evaluator that samples keys on reflected component fields (the shared...
+@depends [concordia-anim, concordia-assets, concordia-reflect, concordia-terra, concordia-terra/query]
+@aid_version 0.2
+
+---
+
+@const PROPERTIES
+@purpose `anim.properties`: writes sampled property values (an exclusive system, after `anim.sample`).
+@type str
+@value "anim.properties"
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 24
+
+---
+
+@type PropertySample
+@kind struct
+@purpose One animated field's value in a pose, and the share of the blend it carries
+@fields
+  key: u64 — The target's key (`track_key`); the library maps it back to the target
+  kind: TrackKind — The track's kind (how it blends and writes)
+  value: TrackValue — The value
+  weight: f32 — Its weight in the blend so far (1 for one clip)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 15
+
+---
+
+@type PropertyBlend
+@kind struct
+@purpose An N-way blend of poses' property values
+@fields
+  sum: [PropertySample]
+@methods add, finish
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 41
+
+---
+
+@fn PropertyBlend.add
+@purpose Adds `weight` of `samples`
+@sig (mut self, samples: [PropertySample], weight: f32) -> None
+@calls [merge]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 47
+
+---
+
+@fn PropertyBlend.finish
+@purpose The blended values
+@sig (self) -> [PropertySample]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 52
+
+---
+
+@type PropertyTarget
+@kind struct
+@purpose What a track writes: an entity by path, a component, a field, and how the values reach it
+@fields
+  path: str — `Name`s from the animated entity (`/`-separated, `..` up; empty: itself)
+  component: str — The component's name
+  field: str — JSON pointer to the field (empty: the component's presence)
+  kind: TrackKind — The track's kind
+@implements [Debug, Clone, PartialEq, Eq, Hash]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 15
+
+---
+
+@type BoundProperty
+@kind struct
+@purpose A validated property track, ready to sample at any time
+@fields
+  key: u64
+  target: Arc[PropertyTarget]
+  sampler: Sampler
+@methods bind, key, target, sample
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 43
+
+---
+
+@fn BoundProperty.bind
+@purpose Checks `track` and compiles it
+@sig (track: PropertyTrack) -> BoundProperty ! PropertyTrackError
+@calls [concordia-assets.PropertyTrack.check, track_key, sampler]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 69
+
+---
+
+@fn BoundProperty.key
+@purpose The target's key ([`track_key`])
+@sig (self) -> u64
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 85
+
+---
+
+@fn BoundProperty.target
+@purpose What it writes
+@sig (self) -> Arc[PropertyTarget]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 90
+
+---
+
+@fn BoundProperty.sample
+@purpose The value at `time` seconds; the end keys' values outside the keys
+@sig (self, time: f32) -> TrackValue
+@calls [concordia-anim.Curve.sample, rotation, concordia-anim.span]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 95
+
+---
+
+@type Sampler
+@kind enum
+@variants
+  | Numbers([Curve]) — One curve per number
+  | Rotation(times: [f32], quats: [Quat], interp: Interp, cubic: [Curve]) — Sign-aligned unit quaternions (and their component curves, for cubic tracks)
+  | Held(times: [f32], values: [TrackValue]) — Values held from each key to the next
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 50
+
+---
+
+@type FieldCodecs
+@kind newtype
+@purpose Every registered component's JSON codec, by name, so play systems can write fields by name
+@fields
+  0: dict[str, JsonComponent]
+@methods new, get
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 11
+
+---
+
+@fn FieldCodecs.new
+@purpose The codecs of every component in `registry`
+@sig (registry: TypeRegistry) -> FieldCodecs
+@calls [concordia-reflect.TypeRegistry.names, concordia-terra.JsonComponent.of]
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 15
+
+---
+
+@fn FieldCodecs.get
+@purpose The codec of component `name`
+@sig (self, name: str) -> JsonComponent?
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 25
+
+---
+
+@type Writer
+@kind struct
+@purpose The writer's memory between ticks
+@fields
+  resolved: dict[(EntityId, u64), EntityId] — (posed entity, track key) → the entity the track's path names
+  reported: set[(EntityId, u64)] — (posed entity, track key) pairs whose failure was already logged
+@methods write_all, write_group, resolve, report
+@implements [Debug, Default]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 46
+
+---
+
+@fn Writer.write_all
+@purpose Writes every active posed entity's property values, in entity order
+@sig (mut self, library: AnimLibrary, codecs: FieldCodecs, world: World) -> None
+@calls [posed, concordia-anim.AnimLibrary.property_target, Writer.resolve, Writer.report, Writer.write_group]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 63
+
+---
+
+@fn Writer.write_group
+@purpose Writes one entity's values for one component: its fields in one read and one write, presence tracks on their own
+@sig (mut self, codecs: FieldCodecs, world: World, group: [Pending]) -> None
+@calls [write_sample, Writer.report, component_json, apply_field, store]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 102
+
+---
+
+@fn Writer.resolve
+@purpose The entity `path` names from the posed entity `key.0` or its nearest ancestor where it exists
+@sig (mut self, world: World, children: Children?, key: (EntityId, u64), path: str) -> EntityId?
+@calls [concordia-terra.World.contains, Children.of, Children.descend, concordia-terra.World.get]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 135
+
+---
+
+@fn Writer.report
+@purpose Logs `error` for (posed entity, track) the first time it happens
+@sig (mut self, from: (EntityId, u64), error: PropertyWriteError) -> None
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 159
+
+---
+
+@type Pending
+@kind struct
+@purpose One value to write: where, what, and which posed entity and track it came from
+@fields
+  entity: EntityId
+  target: PropertyTarget
+  value: TrackValue
+  from: (EntityId, u64)
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 54
+
+---
+
+@type Children
+@kind newtype
+@purpose Each entity's named children, built once per tick when a path isn't cached
+@fields
+  0: dict[EntityId, [(str, EntityId)]]
+@methods of, descend
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 181
+
+---
+
+@fn Children.of
+@sig (world: World) -> Children
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 184
+
+---
+
+@fn Children.descend
+@purpose The entity `path` names from `start` (`.` stays, `..` goes up, a name goes down)
+@sig (self, world: World, start: EntityId, path: str) -> EntityId?
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 196
+
+---
+
+@type PropertyWriteError
+@kind enum
+@purpose Why a property value couldn't be written
+@variants
+  | NoEntity(path: str) — The path names no entity below the animated one or any of its ancestors
+  | Unregistered(component: str) — The component type isn't registered
+  | NoComponent(component: str) — The entity lacks the component
+  | NoField(component: str, field: str) — The component has no such field
+  | Shape(component: str, field: str, reason: str) — The field can't hold the value
+  | Rejected(component: str, reason: str) — The component refused the changed value (its schema or ranges)
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 17
+
+---
+
+@fn upsert
+@purpose Sets `sample` in `samples` (sorted by key), replacing one with its key
+@sig (samples: [PropertySample], sample: PropertySample) -> None
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 27
+
+---
+
+@fn blend_toward
+@purpose `a` moved `w` of the way to `b`: `a`'s weights scaled by `1 − w`, `b`'s by `w`, merged
+@sig (a: [PropertySample], b: [PropertySample], w: f32) -> None
+@calls [merge]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 35
+
+---
+
+@fn merge
+@purpose Merges `b` (weights times `wb`) into `a` (weights times `wa`), both sorted by key; entries left with no weight are...
+@sig (a: [PropertySample], b: [PropertySample], wa: f32, wb: f32) -> None
+@calls [scaled, combine]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 59
+
+---
+
+@fn scaled
+@sig (s: PropertySample, w: f32) -> PropertySample
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 94
+
+---
+
+@fn combine
+@purpose Two samples of one target as one, weighted by their weights
+@sig (x: PropertySample, y: PropertySample) -> PropertySample
+@calls [quaternion]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 102
+
+---
+
+@fn quaternion
+@purpose The weighted, sign-aligned, normalized sum of two quaternions (`a` if it has no direction)
+@sig (a: [f32], wa: f32, b: [f32], wb: f32) -> [f32]
+@source_file crates/concordia-anim/src/property/blend.rs
+@source_line 139
+
+---
+
+@fn track_key
+@purpose The key tracks with one target share: a stable FNV-1a hash of the target (the same on every platform and run, so...
+@sig (target: PropertyTarget) -> u64
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 28
+
+---
+
+@fn sampler
+@purpose The sampler for a checked track
+@sig (track: PropertyTrack) -> Sampler
+@calls [aligned, curves]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 118
+
+---
+
+@fn curves
+@purpose One curve per number of the keys' `values` (unwrapped first when they are angles)
+@sig (track: PropertyTrack, values: [[f32]], wrap: bool) -> [Curve]
+@calls [unwrap_degrees, concordia-anim.Curve.new, constant_zero]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 148
+
+---
+
+@fn constant_zero
+@purpose A curve that is 0 everywhere (never reached: checked tracks always make curves)
+@sig () -> Curve
+@calls [concordia-anim.Curve.new]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 175
+
+---
+
+@fn unwrap_degrees
+@purpose Moves each angle by whole turns to within half a turn of the one before, so interpolating between neighbours takes...
+@sig (angles: [f32]) -> None
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 187
+
+---
+
+@fn aligned
+@purpose The keys as unit quaternions, each flipped into the hemisphere of the one before
+@sig (values: [[f32]]) -> [Quat]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 196
+
+---
+
+@fn rotation
+@purpose The rotation at `time`: held, slerped, or the component curves normalized
+@sig (times: [f32], quats: [Quat], interp: Interp, cubic: [Curve], time: f32) -> Quat
+@calls [concordia-anim.span, concordia-anim.Curve.sample]
+@source_file crates/concordia-anim/src/property/bound.rs
+@source_line 210
+
+---
+
+@fn numbers
+@purpose A JSON number or array of numbers as floats
+@sig (value: Value) -> [f32]?
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 31
+
+---
+
+@fn put
+@purpose Writes `value` into `field`, keeping its shape (a number or an array); a field holding an integer gets the nearest...
+@sig (field: Value, value: [f32]) -> None
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 41
+
+---
+
+@fn normalize
+@purpose Scales a quaternion to unit length (a zero one is left alone)
+@sig (q: [f32]) -> None
+@source_file crates/concordia-anim/src/property/field.rs
+@source_line 60
+
+---
+
+@fn add_property_writer
+@purpose Adds `anim.properties` to `FrameEnd`, after `anim.sample`; `library` maps track keys back to their targets
+@sig (schedule: Schedule, registry: TypeRegistry, library: Arc[AnimLibrary]) -> None
+@calls [FieldCodecs.new, concordia-terra.Schedule.add_in, concordia-terra.system, concordia-terra.FnSystem.after_if_present]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 28
+
+---
+
+@fn posed
+@purpose Every active entity's pose property values, in entity order
+@sig (world: World) -> [(EntityId, [PropertySample])]
+@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-anim/src/property/system.rs
+@source_line 167
+
+---
+
+@fn write_sample
+@purpose Writes `value` (sampled from a track with `target`) to `entity`
+@sig (world: World, codecs: FieldCodecs, entity: EntityId, target: PropertyTarget, value: TrackValue) -> None ! PropertyWriteError
+@calls [set_presence, component_json, apply_field, store]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 65
+
+---
+
+@fn component_json
+@purpose `entity`'s component as JSON, checking the type is known
+@sig (world: World, codecs: FieldCodecs, entity: EntityId, component: str) -> Value ! PropertyWriteError
+@calls [FieldCodecs.get, concordia-terra.World.get_json]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 81
+
+---
+
+@fn store
+@purpose Validates `json` and stores it as `entity`'s component
+@sig (world: World, codecs: FieldCodecs, entity: EntityId, component: str, json: Value) -> None ! PropertyWriteError
+@calls [FieldCodecs.get]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 100
+
+---
+
+@fn apply_field
+@purpose Writes `value` into `target`'s field of a component's JSON form
+@sig (json: Value, target: PropertyTarget, value: TrackValue) -> None ! PropertyWriteError
+@calls [concordia-assets.TrackKind.width, put_quaternion, concordia-assets.EulerOrder.quat, quaternion_in, concordia-assets.EulerOrder.degrees, concordia-assets.EulerAxis.index, numbers, put]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 122
+
+---
+
+@fn quaternion_in
+@purpose The unit quaternion a field holds (four numbers `x, y, z, w`)
+@sig (field: Value) -> Quat ! str
+@calls [numbers, normalize]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 180
+
+---
+
+@fn put_quaternion
+@purpose Writes `q` into a quaternion field
+@sig (field: Value, q: Quat) -> None ! str
+@calls [quaternion_in, put]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 191
+
+---
+
+@fn set_presence
+@purpose A bool on a whole component: adds it with its defaults when true, removes it when false
+@sig (world: World, codecs: FieldCodecs, entity: EntityId, component: str, value: TrackValue) -> None ! PropertyWriteError
+@calls [concordia-terra.World.get_json, store, concordia-terra.World.remove_dyn]
+@source_file crates/concordia-anim/src/property/write.rs
+@source_line 198

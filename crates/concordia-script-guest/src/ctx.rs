@@ -4,7 +4,9 @@ use concordia_core::id::EntityId;
 use concordia_core::rng::SimRng;
 use concordia_reflect::wire::{ColumnWriter, WireColumn};
 use concordia_reflect::{Reflect, TypeInfo};
-use concordia_script_protocol::{Batch, Column, Command, RunOutput, Target, TickContext, Value};
+use concordia_script_protocol::{
+    Batch, Column, Command, NoWorld, RunOutput, Target, TickContext, Value, WorldQuery,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -18,6 +20,16 @@ pub struct RunCtx<'a> {
     log: &'a mut dyn FnMut(&str),
     out: RunOutput,
     spawns: u32,
+    /// Assets created so far (names the next one, [`TransientId::scripted`]).
+    made: u32,
+    /// Whether asset commands are recorded in the play session's log.
+    recording: bool,
+    /// The batch's saves with this run's writes applied (decoded on first use).
+    saves: Option<concordia_script_protocol::save::SaveCache>,
+    /// What the run may ask the world (M21 21.27).
+    world: &'a dyn WorldQuery,
+    /// Tweens created so far (names the next one, M21 21.30).
+    tweens: u32,
 }
 
 impl std::fmt::Debug for RunCtx<'_> {
@@ -61,14 +73,25 @@ fn decode<T: DeserializeOwned>(
         .collect()
 }
 
-/// Runs `M`'s processor `processor` on `batch`; log lines go to `log`.
+/// Runs `M`'s processor `processor` on `batch`; log lines go to `log`; no world queries.
 pub fn run_module<M: Module>(
     processor: &str,
     tick: TickContext,
     batch: &Batch,
     log: &mut dyn FnMut(&str),
 ) -> Result<RunOutput, String> {
-    let mut ctx = RunCtx::new(tick, batch, log);
+    run_module_in::<M>(processor, tick, batch, log, &NoWorld)
+}
+
+/// [`run_module`] with `world` answering the run's world queries.
+pub fn run_module_in<M: Module>(
+    processor: &str,
+    tick: TickContext,
+    batch: &Batch,
+    log: &mut dyn FnMut(&str),
+    world: &dyn WorldQuery,
+) -> Result<RunOutput, String> {
+    let mut ctx = RunCtx::new(tick, batch, log).with_world(world);
     M::run(processor, &mut ctx)?;
     Ok(ctx.finish())
 }
@@ -83,7 +106,17 @@ impl<'a> RunCtx<'a> {
             log,
             out: RunOutput::default(),
             spawns: 0,
+            made: 0,
+            recording: true,
+            saves: None,
+            world: &NoWorld,
+            tweens: 0,
         }
+    }
+
+    /// The context with `world` answering its world queries.
+    pub fn with_world(self, world: &'a dyn WorldQuery) -> Self {
+        Self { world, ..self }
     }
 
     /// The tick being simulated.
@@ -166,6 +199,30 @@ impl<'a> RunCtx<'a> {
         self.next_pending()
     }
 
+    /// Spawns an entity with `components` and returns its id now (Unreal's `SpawnActor`, M21
+    /// 21.38): the id is reserved from the run's seed, so the module can store it this run (a
+    /// weapon controller keeping its weapon). Use it as a target like the pending one.
+    pub fn spawn_actor(&mut self, components: Vec<Value>) -> EntityId {
+        let target = self.spawn(components);
+        self.reserve(target)
+    }
+
+    /// Spawns an entity from template `name` and returns its id now (as [`Self::spawn_actor`]).
+    pub fn spawn_template_actor(&mut self, name: &str) -> EntityId {
+        let target = self.spawn_template(name);
+        self.reserve(target)
+    }
+
+    /// Reserves the id of this run's spawn `target` (a pending target).
+    fn reserve(&mut self, target: Target) -> EntityId {
+        let Target::Pending(spawn) = target else {
+            unreachable!("spawns return pending targets");
+        };
+        let id = concordia_script_protocol::spawn_id(self.tick.seed, spawn);
+        self.out.commands.push(Command::ReserveId { spawn, id });
+        id
+    }
+
     fn next_pending(&mut self) -> Target {
         let target = Target::Pending(self.spawns);
         self.spawns += 1;
@@ -216,5 +273,25 @@ impl<'a> RunCtx<'a> {
     }
 }
 
+mod anim;
+mod assets;
+mod audio;
+mod body;
+mod edit;
+mod engine;
+mod level;
+mod look;
+mod meta;
+mod nav;
+pub(crate) mod prefab;
+mod queries;
+mod save;
+mod subsystem;
 #[cfg(test)]
 mod tests;
+mod tween;
+mod vfx;
+pub(crate) mod widget;
+
+pub use assets::TextureArrayRef;
+pub use subsystem::Lookup;

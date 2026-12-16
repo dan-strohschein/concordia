@@ -253,7 +253,22 @@ fn wit_world_gameplay_validates_with_wasm_tools() {
         .lines()
         .filter(|l| l.trim().starts_with("import "))
         .collect();
-    assert_eq!(imports, ["  import host;", "  import types;"], "{world}");
+    // `assets` (M21 21.9): run-time meshes, material instances and textures; it uses
+    // `types.entity-id` since 21.11's `edit-instances`, so `types` is imported first. Then
+    // `save` (21.26), `queries` (21.27) and `edits` (21.37: parenting, tree despawns, patches,
+    // body pushes).
+    assert_eq!(
+        imports,
+        [
+            "  import host;",
+            "  import types;",
+            "  import assets;",
+            "  import save;",
+            "  import queries;",
+            "  import edits;",
+        ],
+        "{world}"
+    );
     let types = &text[text.find("interface types").expect("interface types")..];
     let types = &types[..types.find("\n}").unwrap()];
     assert!(
@@ -286,4 +301,52 @@ fn guest_component_builds_for_wasm32_wasip2() {
             "unexpected import {import}"
         );
     }
+}
+
+/// A core module with one funcref table of `elements` entries.
+fn module_with_table(elements: u32) -> Vec<u8> {
+    let mut min = Vec::new();
+    let mut v = elements;
+    loop {
+        let byte = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            min.push(byte);
+            break;
+        }
+        min.push(byte | 0x80);
+    }
+    let mut table = vec![1, 0x70, 0x00];
+    table.extend(&min);
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    bytes.push(4);
+    bytes.push(table.len() as u8);
+    bytes.extend(table);
+    bytes
+}
+
+#[test]
+fn a_module_with_a_large_function_table_instantiates() {
+    let engine =
+        wasmtime::Engine::new(&concordia_script_wasm::engine_config(&WasmConfig::default()))
+            .unwrap();
+    let module = wasmtime::Module::new(&engine, module_with_table(60_000)).unwrap();
+    let mut store = wasmtime::Store::new(&engine, ());
+    wasmtime::Instance::new(&mut store, &module, &[])
+        .expect("a 60,000-entry table fits the pool (Wasmtime's default stops at 20,000)");
+    let too_big = wasmtime::Module::new(&engine, module_with_table(300_000))
+        .and_then(|m| wasmtime::Instance::new(&mut store, &m, &[]));
+    assert!(
+        too_big.is_err(),
+        "the cap still holds (refused when compiled or instantiated)"
+    );
+}
+
+#[test]
+fn a_zero_table_cap_is_refused() {
+    let config = WasmConfig {
+        max_table_elements: 0,
+        ..WasmConfig::default()
+    };
+    assert!(WasmBackend::new(config).is_err());
 }

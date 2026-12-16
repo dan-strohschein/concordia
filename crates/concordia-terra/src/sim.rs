@@ -8,13 +8,24 @@ use concordia_core::time::{Accumulator, Steps, Tick, TickRate};
 use crate::schedule::{Schedule, SystemCtx};
 use crate::world::World;
 
-/// How fast simulated time runs relative to ticks: 1 is normal, 0 freezes it (hit-stop).
+/// How fast simulated time runs relative to ticks: 1 is normal, 0 freezes it (hit-stop). Unreal's
+/// global time dilation (`SetGlobalTimeDilation`), Godot's `Engine.time_scale`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TimeScale(f32);
 
 impl TimeScale {
     /// Normal speed.
     pub const ONE: TimeScale = TimeScale(1.0);
+    /// The fastest scale gameplay may set (Unreal's default `MaxGlobalTimeDilation`).
+    pub const MAX: f32 = 20.0;
+
+    /// `scale` clamped to 0..=[`Self::MAX`], as Unreal clamps time dilation; NaN is an error.
+    pub fn clamped(scale: f32) -> Result<Self, crate::error::EcsError> {
+        match scale.is_nan() {
+            true => Self::new(scale),
+            false => Self::new(scale.clamp(0.0, Self::MAX)),
+        }
+    }
 
     /// A finite, non-negative scale.
     pub fn new(scale: f32) -> Result<Self, crate::error::EcsError> {
@@ -35,7 +46,12 @@ impl TimeScale {
     }
 }
 
-/// Simulation time, stored as a world resource (and hashed).
+/// Simulation time, stored as a world resource (and hashed). Three clocks, as Unreal's world
+/// keeps them (M21 21.33): [`time`](Self::time) is dilated and runs while paused
+/// (`GetUnpausedTimeSeconds`), [`game_time`](Self::game_time) is dilated and stops while
+/// [`GamePause`](crate::GamePause) is set (`GetTimeSeconds`), and
+/// [`real_time`](Self::real_time) is neither (`GetRealTimeSeconds`). Real time sums unscaled
+/// fixed steps, not the wall clock, so a replay reads the same values (ADR-0448).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimClock {
     /// Ticks completed.
@@ -44,8 +60,12 @@ pub struct SimClock {
     pub rate: TickRate,
     /// Scale applied to each tick's simulated time.
     pub time_scale: TimeScale,
-    /// Simulated seconds elapsed (the sum of scaled steps).
+    /// Simulated seconds elapsed (the sum of scaled steps, paused ticks included).
     pub time: f64,
+    /// Simulated seconds elapsed in unpaused ticks.
+    pub game_time: f64,
+    /// Unscaled seconds elapsed (the sum of fixed steps, paused ticks included).
+    pub real_time: f64,
 }
 
 impl SimClock {
@@ -56,6 +76,23 @@ impl SimClock {
             rate,
             time_scale: TimeScale::ONE,
             time: 0.0,
+            game_time: 0.0,
+            real_time: 0.0,
+        }
+    }
+
+    /// Unscaled seconds per tick.
+    pub fn step_seconds(&self) -> f64 {
+        1.0 / f64::from(self.rate.hz())
+    }
+
+    /// Ends a tick that simulated `dt` scaled seconds; a `paused` tick leaves game time alone.
+    fn advance(&mut self, dt: f64, paused: bool) {
+        self.real_time += self.step_seconds();
+        self.tick = Tick(self.tick.0.saturating_add(1));
+        self.time += dt;
+        if !paused {
+            self.game_time += dt;
         }
     }
 }
@@ -115,7 +152,7 @@ impl SimLoop {
 
     /// Runs exactly `ticks` fixed steps; each first delivers the signals raised before it, then
     /// advances simulated time by the step times the clock's time scale, then runs the
-    /// schedule's end-of-tick hooks.
+    /// schedule's tick-end systems and end-of-tick hooks.
     pub fn step(&mut self, world: &mut World, jobs: &JobSystem, ticks: u32) {
         for _ in 0..ticks {
             self.tick(world, jobs, None);
@@ -131,6 +168,7 @@ impl SimLoop {
     ) {
         let base = 1.0 / f64::from(self.rate.hz());
         world.signals.deliver(&world.entities);
+        let paused = crate::pause::is_paused(world);
         let clock = *self.clock(world);
         let dt_exact = base * f64::from(clock.time_scale.get());
         let ctx = SystemCtx {
@@ -143,9 +181,8 @@ impl SimLoop {
             Some(observe) => self.schedule.run_observed(world, &ctx, observe),
             None => self.schedule.run(world, &ctx),
         }
-        let clock = self.clock(world);
-        clock.tick = Tick(clock.tick.0.saturating_add(1));
-        clock.time += dt_exact;
+        self.clock(world).advance(dt_exact, paused);
+        self.schedule.run_tick_end_systems(world, &ctx);
         self.schedule.run_tick_end(world);
     }
 
@@ -173,9 +210,15 @@ impl SimLoop {
 
     /// Adds real elapsed time and runs the steps now due.
     pub fn advance(&mut self, world: &mut World, jobs: &JobSystem, real: Duration) -> Steps {
-        let steps = self.acc.push(real);
+        let steps = self.take_due(real);
         self.step(world, jobs, steps.steps);
         steps
+    }
+
+    /// Adds real elapsed time and returns the steps now due without running them (the caller
+    /// steps them one at a time, e.g. to change levels between ticks; M21 21.35).
+    pub fn take_due(&mut self, real: Duration) -> Steps {
+        self.acc.push(real)
     }
 
     fn clock<'w>(&self, world: &'w mut World) -> &'w mut SimClock {

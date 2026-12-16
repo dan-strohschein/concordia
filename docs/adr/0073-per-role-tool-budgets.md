@@ -59,3 +59,6 @@ The author raised the per-role budget from 22,000 to 50,000 tokens. 22k had left
 
 ## Amendment (2026-12-07): 55k per role
 The author raised the per-role budget from 50,000 to 55,000 tokens when the material shader graph (ADR-0386) added its types (`ShaderGraph`, `Node`, `Input`, `Literal`) to `material.get`'s result and `material.set`'s params, putting the tech artist at about 51.4k. Slimming the tool definitions is still the follow-up, and the budget comes down after it.
+
+## Amendment (2026-12-10): 100k per role
+The author raised the per-role budget from 55,000 to 100,000 tokens when `component.add` and `component.remove` gained the play-world `world` param (M21 21.6 cleanup), putting the tech artist at about 55.0k. Slimming the tool definitions stays the follow-up.

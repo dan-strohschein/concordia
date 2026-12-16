@@ -3,23 +3,42 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement,
-    IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory,
-    Severity,
+    IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiFocusMode,
+    IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender,
+    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
 };
 
+use super::bbcode;
 use super::res::Res;
-use super::style::{linear, stylebox};
+use super::style::{linear, overlay, stylebox};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::text::GodotVariant;
 
-const C: ReportCategory = ReportCategory::Ui;
+pub(super) const C: ReportCategory = ReportCategory::Ui;
+
+/// Sets what the element shows; a texture box it already draws is reported (one widget a box).
+pub(super) fn show(out: &mut MappedNode, widget: IxUiWidget) {
+    let Some(e) = element(out) else {
+        return;
+    };
+    let covered = matches!(e.widget, IxUiWidget::NinePatch(_));
+    e.widget = widget;
+    if covered {
+        out.note(
+            Severity::Dropped,
+            C,
+            "theme_override_styles",
+            "theme_override_styles",
+            "the engine draws one widget a box; the texture style box behind this one is not drawn",
+        );
+    }
+}
 
 /// The element the `control` mapper made, for the mappers that run after it.
-fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
+pub(super) fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
     out.components.iter_mut().rev().find_map(|c| match c {
         IxComponent::Ui(u) => Some(u),
         _ => None,
@@ -41,6 +60,7 @@ impl NodeMapper for Control {
         let is_root = !node
             .parent_type
             .is_some_and(|t| node.ctx.is_a(t, "Control"));
+        let (style, nine_patch) = overrides(node, out);
         let element = IxUiElement {
             root: is_root,
             placement: match in_container {
@@ -53,13 +73,28 @@ impl NodeMapper for Control {
             clip: boolean(node, out, C, "clip_contents", false),
             pointer: pointer(node, out),
             z: int(node, out, C, "z_index", 0).clamp(-4096, 4096) as i32,
-            widget: IxUiWidget::None,
-            style: overrides(node, out),
+            widget: nine_patch.map_or(IxUiWidget::None, IxUiWidget::NinePatch),
+            style,
             theme: theme(node, out),
             class: node.type_name.to_owned(),
+            render: render(node, out),
+            modulate: modulate(node, "modulate"),
+            self_modulate: modulate(node, "self_modulate"),
+            focus: focus_mode(node, out),
         };
         out.components.push(IxComponent::Ui(element));
     }
+}
+
+/// The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the
+/// engine's default, which focuses interactive widgets every way as Godot's buttons do).
+fn focus_mode(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiFocusMode> {
+    node.get("focus_mode")?;
+    Some(match int(node, out, C, "focus_mode", 2) {
+        0 => IxUiFocusMode::None,
+        1 => IxUiFocusMode::Click,
+        _ => IxUiFocusMode::All,
+    })
 }
 
 /// A child of a container: laid out by it, with its minimum size and expand flags.
@@ -115,7 +150,7 @@ fn grow(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> IxUiGrow {
     }
 }
 
-fn vec2(node: &NodeView<'_>, key: &str) -> [f64; 2] {
+pub(super) fn vec2(node: &NodeView<'_>, key: &str) -> [f64; 2] {
     match node.get(key) {
         Some(GodotVariant::Vector2(v)) => *v,
         _ => [0.0; 2],
@@ -166,14 +201,23 @@ fn theme(node: &NodeView<'_>, out: &mut MappedNode) -> Option<concordia_intercha
     }
 }
 
-/// Inline `theme_override_*` values as the element's own look.
-fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiStyle> {
+/// Inline `theme_override_*` values as the element's own look, and the picture a texture box
+/// draws.
+fn overrides(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+) -> (Option<IxUiStyle>, Option<IxUiNinePatch>) {
     let mut style = IxUiStyle::default();
+    let mut nine_patch = None;
+    let mut fx = TextFx::theme();
     let container = node.ctx.is_a(node.type_name, "Container");
     for p in node.properties {
         let Some(item) = p.key.strip_prefix("theme_override_") else {
             continue;
         };
+        if fx.read(item, &p.value) {
+            continue;
+        }
         match item.split_once('/') {
             Some(("colors", "font_color")) => {
                 if let GodotVariant::Color(c) = &p.value {
@@ -184,24 +228,120 @@ fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiStyle> {
                 style.font_size = crate::map::value::number(&p.value)
             }
             Some(("styles", name)) if BOX_STYLES.contains(&name) => {
-                merge_box(node, &p.key, &mut style, out);
+                merge_box(node, &p.key, &mut style, &mut nine_patch, out);
             }
             Some(("constants", _)) if container => {}
             _ => out.reject(
                 C,
                 &p.key,
-                "this theme override has no inline engine style (a font colour, font size and the \
-                 box's normal look map)",
+                "this theme override has no inline engine style (a font colour, font size, text \
+                 outline and shadow, and the box's normal look map)",
             ),
         }
     }
-    (style != IxUiStyle::default()).then_some(style)
+    fx.apply(&mut style);
+    ((style != IxUiStyle::default()).then_some(style), nine_patch)
+}
+
+/// Godot's text outline and shadow (M21 21.40), from theme overrides or `LabelSettings`: an
+/// `outline_size` is the stroke's full width centred on the glyph's edge, so the outline reaches
+/// half of it out; a shadow draws only when its colour isn't fully transparent.
+#[derive(Debug, Clone, PartialEq)]
+struct TextFx {
+    outline_size: f64,
+    outline_color: [f64; 4],
+    shadow_color: [f64; 4],
+    shadow_offset: [f64; 2],
+    shadow_outline: f64,
+}
+
+impl TextFx {
+    /// The theme's defaults (`outline_size` 0, black outline, transparent shadow at 1, 1).
+    fn theme() -> Self {
+        Self {
+            outline_size: 0.0,
+            outline_color: [0.0, 0.0, 0.0, 1.0],
+            shadow_color: [0.0; 4],
+            shadow_offset: [1.0, 1.0],
+            shadow_outline: 1.0,
+        }
+    }
+
+    /// `LabelSettings`' defaults (a white outline).
+    fn label_settings() -> Self {
+        Self {
+            outline_color: [1.0; 4],
+            ..Self::theme()
+        }
+    }
+
+    /// Reads theme override `item` (`colors/font_outline_color`, ...); whether it was one.
+    fn read(&mut self, item: &str, value: &GodotVariant) -> bool {
+        let number = crate::map::value::number(value);
+        let color = match value {
+            GodotVariant::Color(c) => Some(linear(*c)),
+            _ => None,
+        };
+        match (item, number, color) {
+            ("constants/outline_size", Some(n), _) => self.outline_size = n,
+            ("constants/shadow_offset_x", Some(n), _) => self.shadow_offset[0] = n,
+            ("constants/shadow_offset_y", Some(n), _) => self.shadow_offset[1] = n,
+            ("constants/shadow_outline_size", Some(n), _) => self.shadow_outline = n,
+            ("colors/font_outline_color", _, Some(c)) => self.outline_color = c,
+            ("colors/font_shadow_color", _, Some(c)) => self.shadow_color = c,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Reads `LabelSettings` property `key`; whether it was one.
+    fn read_settings(&mut self, key: &str, value: &GodotVariant) -> bool {
+        match (key, value) {
+            ("outline_size" | "shadow_size", v) => {
+                let Some(n) = crate::map::value::number(v) else {
+                    return false;
+                };
+                match key {
+                    "outline_size" => self.outline_size = n,
+                    _ => self.shadow_outline = n,
+                }
+            }
+            ("outline_color", GodotVariant::Color(c)) => self.outline_color = linear(*c),
+            ("shadow_color", GodotVariant::Color(c)) => self.shadow_color = linear(*c),
+            ("shadow_offset", GodotVariant::Vector2([x, y])) => self.shadow_offset = [*x, *y],
+            _ => return false,
+        }
+        true
+    }
+
+    /// Sets the style's outline and shadow when they draw.
+    fn apply(&self, style: &mut IxUiStyle) {
+        if self.outline_size > 0.0 {
+            style.text_outline = Some(IxTextOutline {
+                width: self.outline_size / 2.0,
+                color: self.outline_color,
+            });
+        }
+        if self.shadow_color[3] > 0.0 {
+            style.text_shadow = Some(IxTextShadow {
+                offset: self.shadow_offset,
+                color: self.shadow_color,
+                outline: (self.shadow_outline / 2.0).max(0.0),
+            });
+        }
+    }
 }
 
 /// Style boxes that are a control's resting look.
 const BOX_STYLES: [&str; 3] = ["panel", "normal", "background"];
 
-fn merge_box(node: &NodeView<'_>, key: &str, style: &mut IxUiStyle, out: &mut MappedNode) {
+fn merge_box(
+    node: &NodeView<'_>,
+    key: &str,
+    style: &mut IxUiStyle,
+    nine_patch: &mut Option<IxUiNinePatch>,
+    out: &mut MappedNode,
+) {
     let Some(r) = Res::of_node(node, key) else {
         out.reject(C, key, "the style box does not resolve");
         return;
@@ -214,10 +354,11 @@ fn merge_box(node: &NodeView<'_>, key: &str, style: &mut IxUiStyle, out: &mut Ma
         };
         out.note(Severity::Dropped, C, key, &at, why);
     }
-    style.background = b.style.background.or(style.background);
-    style.border_width = b.style.border_width.or(style.border_width);
-    style.border_color = b.style.border_color.or(style.border_color);
-    style.radius = b.style.radius.or(style.radius);
+    overlay(style, &b.style);
+    if let Some((patch, image)) = b.nine_patch {
+        out.assets.push(image);
+        *nine_patch = Some(patch);
+    }
 }
 
 /// Maps `Label`: its text.
@@ -230,9 +371,160 @@ impl NodeMapper for Label {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let text = text(node, out, IxUiTextAlign::Start);
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Text(text);
+        label_settings(node, out);
+        show(out, IxUiWidget::Text(text));
+    }
+}
+
+/// Maps `RichTextLabel`: its BBCode as styled runs (plain text when `bbcode_enabled` is off).
+pub(crate) struct RichTextLabel;
+
+impl NodeMapper for RichTextLabel {
+    fn name(&self) -> &'static str {
+        "rich_text_label"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let mut text = text(node, out, IxUiTextAlign::Start);
+        // Rich text wraps at words unless told otherwise (AUTOWRAP_WORD_SMART).
+        text.wrap = int(node, out, C, "autowrap_mode", 3) != 0;
+        if boolean(node, out, C, "bbcode_enabled", false) {
+            rich(&mut text, out);
         }
+        show(out, IxUiWidget::Text(text));
+    }
+}
+
+/// Parses the label's BBCode into runs, reporting what doesn't map.
+fn rich(text: &mut IxUiText, out: &mut MappedNode) {
+    let parsed = bbcode::parse(&text.text);
+    if parsed.centered {
+        text.align = IxUiTextAlign::Center;
+    }
+    if parsed.partly_centered {
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode_center",
+            "[center] covers part of the text; the engine centres the whole label",
+        );
+    }
+    if !parsed.unmapped.is_empty() {
+        let list: Vec<&str> = parsed.unmapped.iter().map(String::as_str).collect();
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode",
+            format!(
+                "BBCode [{}] has no engine text style; the text is kept unstyled",
+                list.join("], [")
+            ),
+        );
+    }
+    if !parsed.effects.is_empty() {
+        let list: Vec<&str> = parsed.effects.iter().map(String::as_str).collect();
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode_effects",
+            format!(
+                "BBCode [{}] became animated text effects with Godot's units converted ([wave] amp/10 px, angular freq/2π Hz; [shake] level/2 px; [rainbow] 100/freq px per hue cycle, speed Hz; [pulse] ease dropped)",
+                list.join("], [")
+            ),
+        );
+    }
+    text.runs = parsed.runs;
+}
+
+/// A `LabelSettings` resource's font size, colour, outline and shadow as the element's text
+/// style; its font and spacing are reported.
+fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
+    if node.get("label_settings").is_none() {
+        return;
+    }
+    let Some(r) = Res::of_node(node, "label_settings") else {
+        out.reject(C, "label_settings", "the label settings do not resolve");
+        return;
+    };
+    let size = r.get("font_size").and_then(crate::map::value::number);
+    let color = match r.get("font_color") {
+        Some(GodotVariant::Color(c)) => Some(linear(*c)),
+        _ => None,
+    };
+    let mut fx = TextFx::label_settings();
+    for p in r.properties {
+        if matches!(p.key.as_str(), "font_size" | "font_color")
+            || fx.read_settings(&p.key, &p.value)
+        {
+            continue;
+        }
+        let at = format!("label_settings/{}", p.key);
+        out.note(
+            Severity::Dropped,
+            C,
+            "label_settings",
+            &at,
+            "label settings' font size, colour, outline and shadow map; fonts and line spacing \
+             have no engine text style",
+        );
+    }
+    if let Some(e) = element(out) {
+        let style = e.style.get_or_insert_with(IxUiStyle::default);
+        style.font_size = size.or(style.font_size);
+        style.color = color.or(style.color);
+        fx.apply(style);
+    }
+}
+
+/// Godot's `expand_mode`: KEEP_SIZE (the picture's size is the minimum) is the engine's;
+/// the others are reported.
+fn expand_mode(node: &NodeView<'_>, out: &mut MappedNode) {
+    let mode = int(node, out, C, "expand_mode", 0);
+    if mode != 0 {
+        out.note(
+            Severity::Approximated,
+            C,
+            "expand_mode",
+            "expand_mode",
+            format!(
+                "expand mode {mode}: the engine measures a picture at its texture's size \
+                 (KEEP_SIZE); the box's own size still stretches it"
+            ),
+        );
+    }
+}
+
+/// A `Control`'s `scale`, `rotation` and `pivot_offset` as its render transform (M21 21.49;
+/// Unreal's `FWidgetTransform` about a pivot): the box is laid out unscaled and drawn (and hit)
+/// magnified and turned, as Godot draws it.
+fn render(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiRender> {
+    let scale = match node.get("scale") {
+        Some(GodotVariant::Vector2(s)) if s.iter().all(|v| v.is_finite() && *v != 0.0) => *s,
+        Some(_) => {
+            out.reject(C, "scale", "a zero or non-finite scale draws nothing");
+            [1.0; 2]
+        }
+        None => [1.0; 2],
+    };
+    let angle = float(node, out, C, "rotation", 0.0).to_degrees();
+    if scale == [1.0; 2] && angle == 0.0 {
+        return None;
+    }
+    Some(IxUiRender {
+        scale,
+        angle,
+        pivot_offset: vec2(node, "pivot_offset"),
+    })
+}
+
+/// A `CanvasItem` colour (`modulate`, `self_modulate`) other than white, linear.
+fn modulate(node: &NodeView<'_>, key: &str) -> Option<[f64; 4]> {
+    match node.get(key) {
+        Some(GodotVariant::Color(c)) if *c != [1.0; 4] => Some(linear(*c)),
+        _ => None,
     }
 }
 
@@ -246,9 +538,7 @@ impl NodeMapper for Button {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let text = text(node, out, IxUiTextAlign::Center);
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Button(text);
-        }
+        show(out, IxUiWidget::Button(text));
     }
 }
 
@@ -280,6 +570,7 @@ fn text(node: &NodeView<'_>, out: &mut MappedNode, default: IxUiTextAlign) -> Ix
             _ => IxUiTextVAlign::Top,
         },
         wrap: int(node, out, C, "autowrap_mode", 0) != 0,
+        runs: Vec::new(),
     }
 }
 
@@ -292,35 +583,43 @@ impl NodeMapper for TextureRect {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let image = match node.resource("texture") {
-            Some(Resolved::External { path, .. }) => {
-                let id = file_id(&path);
-                out.assets.push(file_asset(&path, IxAssetKind::Image));
-                Some(id)
-            }
-            Some(Resolved::Internal { .. }) => {
-                out.reject(
-                    C,
-                    "texture",
-                    "generated textures (gradients, atlases) have no engine image",
-                );
-                None
-            }
-            None => None,
-        };
-        // Godot's stretch modes are the engine's image modes, in order.
-        let mode = match int(node, out, C, "stretch_mode", 0) {
-            1 => IxUiImageMode::Tile,
-            2 => IxUiImageMode::Keep,
-            3 => IxUiImageMode::KeepCentered,
-            4 => IxUiImageMode::KeepAspect,
-            5 => IxUiImageMode::KeepAspectCentered,
-            6 => IxUiImageMode::KeepAspectCovered,
-            _ => IxUiImageMode::Scale,
-        };
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Image { image, mode };
+        let image = image(node, out, "texture");
+        let mode = image_mode(node, out, 0);
+        expand_mode(node, out);
+        show(out, IxUiWidget::Image { image, mode });
+    }
+}
+
+/// The image file the texture property `key` names, as an asset; a generated texture is
+/// rejected.
+pub(super) fn image(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
+    match node.resource(key)? {
+        Resolved::External { path, .. } => {
+            out.assets.push(file_asset(&path, IxAssetKind::Image));
+            Some(file_id(&path))
         }
+        Resolved::Internal { .. } => {
+            out.reject(
+                C,
+                key,
+                "generated textures (gradients, atlases) have no engine image",
+            );
+            None
+        }
+    }
+}
+
+/// `stretch_mode` (default `default`): Godot's stretch modes are the engine's image modes, in
+/// order.
+pub(super) fn image_mode(node: &NodeView<'_>, out: &mut MappedNode, default: i64) -> IxUiImageMode {
+    match int(node, out, C, "stretch_mode", default) {
+        1 => IxUiImageMode::Tile,
+        2 => IxUiImageMode::Keep,
+        3 => IxUiImageMode::KeepCentered,
+        4 => IxUiImageMode::KeepAspect,
+        5 => IxUiImageMode::KeepAspectCentered,
+        6 => IxUiImageMode::KeepAspectCovered,
+        _ => IxUiImageMode::Scale,
     }
 }
 
@@ -353,9 +652,7 @@ impl NodeMapper for ProgressBar {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let min = float(node, out, C, "min_value", 0.0);
-        let max = float(node, out, C, "max_value", 100.0);
-        let value = float(node, out, C, "value", 0.0).clamp(min.min(max), max.max(min));
+        let (value, min, max) = range(node, out);
         match boolean(node, out, C, "show_percentage", true) {
             true => out.note(
                 Severity::Approximated,
@@ -372,10 +669,16 @@ impl NodeMapper for ProgressBar {
                 "the percentage is hidden, as the engine's bar draws none",
             ),
         }
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Progress { value, min, max };
-        }
+        show(out, IxUiWidget::Progress { value, min, max });
     }
+}
+
+/// A `Range`'s value, min and max (Godot's defaults 0, 0 and 100), the value inside them.
+pub(super) fn range(node: &NodeView<'_>, out: &mut MappedNode) -> (f64, f64, f64) {
+    let min = float(node, out, C, "min_value", 0.0);
+    let max = float(node, out, C, "max_value", 100.0);
+    let value = float(node, out, C, "value", 0.0).clamp(min.min(max), max.max(min));
+    (value, min, max)
 }
 
 /// Maps the containers: how each lays out its children.

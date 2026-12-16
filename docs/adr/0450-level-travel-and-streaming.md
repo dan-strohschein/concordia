@@ -1,0 +1,39 @@
+# ADR-0450: Level travel and streaming
+- Status: Proposed (M21 21.35, 2026-12-12)
+- Date: 2026-12-12
+- Builds on: ADR-0032 (edit and play worlds), ADR-0046 (engine modules), ADR-0072 (replays), ADR-0447 (gameplay subsystems), ADR-0448 (the clocks)
+
+## Context
+A game goes from a menu to a level and from level to level. Godot does it with `get_tree().change_scene_to_file(path)`, `change_scene_to_packed(scene)` and `reload_current_scene()`. Unreal does it with `UGameplayStatics::OpenLevel(name, absolute, options)`, which ends the current world and loads the map with a travel URL (`?key=value` options the new level reads with `ParseOption`). Its `UGameInstance` and `UGameInstanceSubsystem`s outlive the world; `UWorldSubsystem`s are made again with each world. `LoadStreamLevel` and `UnloadStreamLevel` add a sublevel's actors to the persistent level and remove them. `PreLoadMap` and `PostLoadMapWithWorld` tell the game a map is loading and has loaded, so it can show a loading screen.
+
+Concordia had one play world per session, cloned from the open scene by `sim.play`. Nothing in gameplay could replace it, so ported games could not leave their first scene, and ADR-0447 had to leave game-instance subsystems living exactly as long as world ones.
+
+## Decision
+1. **A level is the play world's scene.** Every play world holds a `Level` resource (`concordia-terra`): the scene it was loaded from, the travel options, the number of travels this session, the tick it was entered on, the streamed scenes with their entities, and the changes asked for and not yet made. `sim.play` starts the first level from the open scene. The open scene (the edit world) never changes.
+2. **Hard travel.** A script asks with `ctx.open_level(scene, options)` (or `reload_level(options)`, an empty scene meaning the current level), a `Command::OpenLevel` that crosses WASM as `queries.open-level`. It is checked when it is made (a project-relative `.scene.ron` without `..`; options at most 4 KiB without control characters) and sets `Level::travel` at the end of the phase, in plan order (the last request in a tick wins).
+   - **When:** the engine makes the travel before the next tick (`Engine::step_one`, on every stepping path: `sim.step`, real-time play, replays). Every thread count and every replay therefore travels at the same tick. In real-time play the frame drawn after the requesting tick still shows the old world with `loading` set.
+   - **How:** the target is read first (the edit world when it is the open scene, as `sim.play` starts; otherwise the file), so a bad target changes nothing and is logged as an error. Then every module's `stop_play` runs on the old world (transient assets are released, as at `sim.stop`), every module's `start_play_in` starts the new world, and every module's new `carry_level` hook moves what outlives a level from the old world (`LevelChange::carry::<R>()`, `old_state`, `keep_state`, and the new schedule for hooks). Spawners expand and the schedule is planned last.
+   - **What carries:** the session clock (tick and times keep running; time dilation returns to 1, as a new Unreal world's), the RNG stream and the external-input log (core); queued and replayed input, action states, triggers and input-map edits (input: Unreal's local player); the seeded save cache (saves) and applied user settings (scripts); a replay recording in progress (replay); and every **game-instance subsystem's value** (scripts, `concordia_script::carry_subsystems`). World subsystems start again from the new scene's value or their default. Everything else is the new scene's.
+3. **Engine API.** `level.open {scene?, options?, actor?}` → `{scene, options, travels, tick}` travels the running play world at once (it runs between ticks), served by the scripts module and reachable from MCP (`level_open`) and the CLI. `Engine::open_level` and `Engine::level` are the Rust entry points. A travel made through the API is logged in the play world's `ExternalInputs` under `level.open` (`TRAVEL_SOURCE`). A recording keeps it with the other external outputs, and a replay makes the travel again before the recorded tick. Script travels need no record: the run reproduces them.
+4. **Observing it.** Scripts read `ctx.level()` (`queries.level`): scene, options (`option`, `has_option`, `int_option`, as Unreal's `ParseOption` family), travels, `entered_tick` (`is_first_tick`: Unreal's `PostLoadMapWithWorld`), `loading` (a travel asked for and not yet made: `PreLoadMap`, the cue for a loading screen) and the streamed scenes. The engine publishes `{"level": {"phase": "loading" | "loaded", scene, tick}}` on the `sim` event topic and logs `level travelled` (`concordia::level`).
+5. **Streaming.** `ctx.load_stream_level(scene)` and `unload_stream_level(scene)` (`Command::StreamLevel`, `queries.stream-level`) apply before the next tick too. Loading adds the scene's entities to the play world with their own ids; it is refused if one is already present, or if the scene is the persistent level. A scene already streamed in is left as it is. Unloading despawns the entities that scene loaded and that still exist. Streaming never resets subsystems. A travel discards the pending streaming requests and the streamed scenes with the old world.
+6. **The fuel budget is the project's.** `[scripts] fuel_per_run` and `fuel_per_row` (defaults 10,000,000 and 50,000, at least 1, checked when the project loads) set `ScriptsConfig::fuel`, which the WASM backend and compiled graphs run under (`WasmConfig::with_fuel`). This came with this step because table-heavy runs after a travel exhausted the fixed budget.
+
+## Consequences
+- Godot's `change_scene_to_file`, `change_scene_to_packed` and `reload_current_scene` translate one for one, and autoloads (ADR-0447's game-instance subsystems) keep their state across scene changes as they do in Godot.
+- A level change costs a scene load and a module restart (physics, navigation, animation and the rest rebuild from the new scene), as Unreal's hard travel does. Seamless travel (keeping chosen actors) is not offered.
+- The tick count runs through a travel, so replays, checkpoints and per-tick hashes stay continuous. A level's own time starts at `entered_tick`.
+- Streamed entities join a running world like runtime spawns. A module that builds its state only when play starts (spawners, authored subsystems in the streamed scene) does not see them yet.
+
+## Alternatives considered
+- **Changing the edit world (`scene.open`) from gameplay.** This would mix authoring with play, drop the undo history and break ADR-0032's separation.
+- **Travelling inside the tick, at the end of the requesting phase.** Later processors in the tick would run against a world they never planned with. A frame boundary is where Unreal travels too.
+- **Restarting the clock at 0 in each level.** Replays index ticks per session; a per-level clock would need a second counter in every recording. `entered_tick` gives the level's start instead.
+- **Recording every travel in the replay header.** Script travels replay by themselves; only the Engine API's are outside inputs, and the external-input log already carries outside inputs.
+- **Carrying entities across travel by a tag.** Unreal's seamless travel actor list is a larger feature. Subsystems cover the port's need, which is autoloads.
+
+## References
+- Epic's public documentation: `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), "Travelling in Multiplayer" (hard and seamless travel), `UGameInstance`, "Programming Subsystems" (`UGameInstanceSubsystem`, `UWorldSubsystem`), Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`), and the `FCoreUObjectDelegates::PreLoadMap` / `PostLoadMapWithWorld` delegates.
+- Godot's class reference: `SceneTree.change_scene_to_file`, `change_scene_to_packed`, `reload_current_scene`, and "Singletons (Autoload)".
+
+No engine source was read.

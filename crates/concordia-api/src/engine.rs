@@ -204,6 +204,11 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Every module's load failures, in module order (e.g. a script module that didn't load).
+    pub fn load_errors(&self) -> Vec<String> {
+        self.modules.iter().flat_map(|m| m.load_errors()).collect()
+    }
+
     /// Every module's debug layers, sorted.
     pub fn debug_layers(&self) -> Vec<&'static str> {
         let mut layers: Vec<&'static str> =
@@ -294,10 +299,25 @@ impl Engine {
         self.states.iter_mut().find_map(|s| s.downcast_mut::<T>())
     }
 
+    /// Keeps `value` as engine-lifetime state, replacing any earlier state of its type.
+    pub fn insert_state<T: Any + Send>(&mut self, value: T) {
+        match self.state_mut::<T>() {
+            Some(state) => *state = value,
+            None => self.states.push(Box::new(value)),
+        }
+    }
+
     /// The type registry and a module's engine-lifetime state of type `T`, borrowed together.
     pub fn registry_and_state_mut<T: Any>(&mut self) -> (&TypeRegistry, Option<&mut T>) {
         let state = self.states.iter_mut().find_map(|s| s.downcast_mut::<T>());
         (&self.registry, state)
+    }
+
+    /// A module's engine-lifetime state of type `T` and the play world (if any), borrowed
+    /// together (e.g. the asset database and the play world's transient assets).
+    pub fn state_and_play_mut<T: Any>(&mut self) -> (Option<&mut T>, Option<&mut World>) {
+        let state = self.states.iter_mut().find_map(|s| s.downcast_mut::<T>());
+        (state, self.play.as_mut().map(|p| &mut p.world))
     }
 
     /// The state of type `T` a module created for the current play session, if any.
@@ -480,34 +500,68 @@ impl Engine {
         &mut self,
         rate: Option<concordia_core::time::TickRate>,
     ) -> Result<&mut World, ApiError> {
-        self.play = None;
+        self.end_play();
         crate::methods::sim::ensure_play(self, rate).map(|play| &mut play.world)
     }
 
-    /// Advances the play world (created paused if needed) by `ticks` and returns its hash.
+    /// Discards the play world, if any, after every module's [`EngineModule::stop_play`].
+    pub(crate) fn end_play(&mut self) {
+        let Some(mut play) = self.play.take() else {
+            return;
+        };
+        for module in self.modules.clone() {
+            module.stop_play(self, &mut play.world);
+        }
+    }
+
+    /// Advances the play world (created paused if needed) by `ticks`, runs every module's
+    /// [`EngineModule::after_sim`] hook, and returns the hash the ticks ended on.
     pub fn step_play(&mut self, ticks: u32) -> Result<concordia_terra::WorldHash, ApiError> {
         crate::methods::sim::ensure_play(self, None)?;
+        for _ in 0..ticks {
+            self.step_one(None)?;
+        }
+        self.finish_steps(ticks)
+    }
+
+    /// One tick: the level changes due first (M21 21.35), then the schedule, observed when
+    /// `observe` is given.
+    fn step_one(&mut self, observe: Option<concordia_terra::Observer<'_>>) -> Result<(), ApiError> {
+        self.apply_level_changes();
         let Engine { play, jobs, .. } = self;
         let play = play
             .as_mut()
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
-        play.sim.step(&mut play.world, jobs, ticks);
-        play.world.state_hash().map_err(internal)
+        match observe {
+            Some(observe) => play.sim.step_observed(&mut play.world, jobs, observe),
+            None => play.sim.step(&mut play.world, jobs, 1),
+        }
+        Ok(())
+    }
+
+    /// The play world's hash after `ticks` stepped ticks, then the modules' `after_sim` hooks
+    /// (so script asset commands apply on every stepping path, ADR-0440).
+    fn finish_steps(&mut self, ticks: u32) -> Result<concordia_terra::WorldHash, ApiError> {
+        let play = self
+            .play
+            .as_ref()
+            .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
+        let hash = play.world.state_hash().map_err(internal)?;
+        if ticks > 0 {
+            self.after_sim();
+        }
+        Ok(hash)
     }
 
     /// Advances the play world one tick, calling `observe` after each wave of systems and each
-    /// phase's command flush (diagnostics), and returns its hash.
+    /// phase's command flush (diagnostics), runs the `after_sim` hooks and returns its hash.
     pub fn step_play_observed(
         &mut self,
         observe: &mut dyn FnMut(&str, &World),
     ) -> Result<concordia_terra::WorldHash, ApiError> {
         crate::methods::sim::ensure_play(self, None)?;
-        let Engine { play, jobs, .. } = self;
-        let play = play
-            .as_mut()
-            .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
-        play.sim.step_observed(&mut play.world, jobs, observe);
-        play.world.state_hash().map_err(internal)
+        self.step_one(Some(observe))?;
+        self.finish_steps(1)
     }
 
     /// The open scene's project-relative path.
@@ -578,7 +632,8 @@ impl Engine {
     ) -> Result<Value, ApiError> {
         self.poll(Instant::now());
         let before = crate::events::Marker::of(self, method);
-        let result = crate::method::dispatch(self, session, method, params);
+        let result = crate::method::dispatch(self, session, method, params)
+            .map_err(|e| crate::load_errors::explain(self, e));
         self.notify_documents();
         if let Ok(value) = &result {
             crate::events::publish_after(self, method, &before, value);
@@ -612,7 +667,14 @@ impl Engine {
         if let Some(play) = self.play.as_mut().filter(|p| p.playing) {
             let real = now.saturating_duration_since(play.last);
             play.last = now;
-            advanced = play.sim.advance(&mut play.world, &self.jobs, real).steps > 0;
+            let due = play.sim.take_due(real).steps;
+            for _ in 0..due {
+                if let Err(e) = self.step_one(None) {
+                    tracing::error!(error = %e.message, "the play world stopped mid-advance");
+                    break;
+                }
+            }
+            advanced = due > 0;
         }
         if advanced {
             self.after_sim();

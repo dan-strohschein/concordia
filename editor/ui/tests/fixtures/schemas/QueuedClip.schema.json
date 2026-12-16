@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A clip waiting in an [`AnimPlayer`]'s queue.",
+  "properties": {
+    "clip": {
+      "description": "The clip.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "looping": {
+      "default": false,
+      "description": "Whether it loops once it plays.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "clip"
+  ],
+  "title": "QueuedClip",
+  "type": "object",
+  "x-concordia-type": "QueuedClip"
+}

@@ -105,6 +105,24 @@ impl Uid {
         }
     }
 
+    /// The uid a binary resource stores as a number (`ResourceUID::id_to_text`'s base-34
+    /// digits, most significant first); a negative number is Godot's invalid id.
+    #[must_use]
+    pub fn from_id(id: i64) -> Option<Self> {
+        const DIGITS: &[u8; 34] = b"abcdefghijklmnopqrstuvwxy012345678";
+        let mut n = u64::try_from(id).ok()?;
+        let mut out = Vec::new();
+        loop {
+            out.push(DIGITS[(n % 34) as usize]);
+            n /= 34;
+            if n == 0 {
+                break;
+            }
+        }
+        out.reverse();
+        Some(Self(String::from_utf8(out).ok()?))
+    }
+
     /// The full text, `uid://...`.
     #[must_use]
     pub fn to_text(&self) -> String {
@@ -144,11 +162,17 @@ impl UidIndex {
                 format!("{} is not a directory", root.display()),
             ));
         }
+        Ok(Self::scan_files(root, &project_files(root).files))
+    }
+
+    /// Reads the uids `files` (under `root`, as [`project_files`] lists them) declare.
+    #[must_use]
+    pub(crate) fn scan_files(root: &Path, files: &[PathBuf]) -> ScanReport {
         let mut report = ScanReport::default();
-        for file in project_files(root) {
-            report.add(root, &file);
+        for file in files {
+            report.add(root, file);
         }
-        Ok(report)
+        report
     }
 
     /// Records that `uid` names `path`; an existing entry is kept and returned as an error.
@@ -198,9 +222,44 @@ impl UidIndex {
     }
 }
 
-/// Every visible file under `root`, sorted; hidden folders such as `.godot` are skipped.
-pub(crate) fn project_files(root: &Path) -> Vec<PathBuf> {
-    ignore::WalkBuilder::new(root)
+/// A project's files, and the folders left out as Godot leaves them out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProjectFiles {
+    /// Every file kept, sorted.
+    pub files: Vec<PathBuf>,
+    /// Folders skipped with their contents, sorted.
+    pub skipped: Vec<(PathBuf, SkippedFolder)>,
+}
+
+/// Why a folder under the project root is not part of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkippedFolder {
+    /// It holds a `.gdignore`, which Godot's editor skips.
+    GdIgnore,
+    /// It holds its own `project.godot`: another project (a vendored checkout's test project).
+    NestedProject,
+}
+
+impl SkippedFolder {
+    /// Why `dir` is skipped, if it is (the project root never is).
+    fn of(dir: &Path) -> Option<Self> {
+        if dir.join(".gdignore").is_file() {
+            Some(Self::GdIgnore)
+        } else if dir.join("project.godot").is_file() {
+            Some(Self::NestedProject)
+        } else {
+            None
+        }
+    }
+}
+
+/// Every visible file under `root`, sorted. Hidden folders such as `.godot` are skipped, and
+/// so are folders with a `.gdignore` or their own `project.godot` (listed in `skipped`).
+#[must_use]
+pub fn project_files(root: &Path) -> ProjectFiles {
+    let skipped = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = std::sync::Arc::clone(&skipped);
+    let files = ignore::WalkBuilder::new(root)
         .hidden(true)
         .ignore(false)
         .git_ignore(false)
@@ -208,11 +267,25 @@ pub(crate) fn project_files(root: &Path) -> Vec<PathBuf> {
         .git_exclude(false)
         .parents(false)
         .sort_by_file_path(Path::cmp)
+        .filter_entry(move |e| {
+            let is_dir = e.depth() > 0 && e.file_type().is_some_and(|t| t.is_dir());
+            match is_dir.then(|| SkippedFolder::of(e.path())).flatten() {
+                Some(why) => {
+                    if let Ok(mut list) = record.lock() {
+                        list.push((e.path().to_path_buf(), why));
+                    }
+                    false
+                }
+                None => true,
+            }
+        })
         .build()
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
         .map(ignore::DirEntry::into_path)
-        .collect()
+        .collect();
+    let skipped = skipped.lock().map(|l| l.clone()).unwrap_or_default();
+    ProjectFiles { files, skipped }
 }
 
 /// Which declaration a file holds, and the file the uid names.
@@ -223,7 +296,7 @@ fn classify(root: &Path, file: &Path) -> Option<(UidSource, ResPath)> {
         Some((UidSource::UidFile, path.strip_suffix(".uid")?))
     } else if name.ends_with(".import") {
         Some((UidSource::ImportFile, path.strip_suffix(".import")?))
-    } else if name.ends_with(".tscn") || name.ends_with(".tres") {
+    } else if name.ends_with(".tscn") || name.ends_with(".tres") || name.ends_with(".res") {
         Some((UidSource::ResourceHeader, path))
     } else {
         None
@@ -231,17 +304,28 @@ fn classify(root: &Path, file: &Path) -> Option<(UidSource, ResPath)> {
 }
 
 /// The uid one file declares, if any.
-fn declared_uid(source: UidSource, src: &str) -> Result<Option<Uid>, ParseError> {
+fn declared_uid(source: UidSource, bytes: &[u8]) -> Result<Option<Uid>, ParseError> {
+    if source == UidSource::ResourceHeader && crate::binary::is_binary(bytes) {
+        return header_uid(&crate::binary::parse_binary(bytes)?);
+    }
+    let src = std::str::from_utf8(bytes).map_err(|e| {
+        ParseError::new(
+            ParseErrorKind::Binary(format!("not UTF-8 text: {e}")),
+            Span::default(),
+        )
+    })?;
     match source {
         UidSource::UidFile => parse_uid_file(src).map(Some),
         UidSource::ImportFile => ImportFile::parse(src).map(|f| f.remap.uid),
-        UidSource::ResourceHeader => {
-            let doc = parse_document(src)?;
-            match doc.sections.first() {
-                Some(header) => typed::uid(&header.tag.attributes, "uid"),
-                None => Ok(None),
-            }
-        }
+        UidSource::ResourceHeader => header_uid(&parse_document(src)?),
+    }
+}
+
+/// The `uid=` of a document's header section.
+fn header_uid(doc: &crate::text::TextDocument) -> Result<Option<Uid>, ParseError> {
+    match doc.sections.first() {
+        Some(header) => typed::uid(&header.tag.attributes, "uid"),
+        None => Ok(None),
     }
 }
 
@@ -255,9 +339,9 @@ impl ScanReport {
             file: file.to_path_buf(),
             problem,
         };
-        let uid = std::fs::read_to_string(file)
+        let uid = std::fs::read(file)
             .map_err(|e| ScanProblem::Io(e.to_string()))
-            .and_then(|src| declared_uid(source, &src).map_err(ScanProblem::Parse));
+            .and_then(|bytes| declared_uid(source, &bytes).map_err(ScanProblem::Parse));
         match uid {
             Ok(Some(uid)) => {
                 if let Err(kept) = self.index.insert(uid.clone(), path, source) {

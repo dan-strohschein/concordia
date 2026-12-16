@@ -11,6 +11,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: Some(700.0),
             ),
             disabled: (
@@ -23,6 +25,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -35,6 +39,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -47,6 +53,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -59,6 +67,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -66,6 +76,7 @@ Theme(
             base: (
                 background: Some(Solid((0.1, 0.09, 0.07, 1.0))),
                 border: Some((
+                    blend: false,
                     color: (0.55, 0.42, 0.18, 1.0),
                     width: 1.0,
                 )),
@@ -76,6 +87,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: Some((4.0, 4.0, 4.0, 4.0)),
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -88,11 +101,14 @@ Theme(
                 italic: None,
                 opacity: Some(0.4),
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
                 background: None,
                 border: Some((
+                    blend: false,
                     color: (1.0, 0.78, 0.38, 1.0),
                     width: 2.0,
                 )),
@@ -103,6 +119,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -115,6 +133,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -127,6 +147,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -134,6 +156,7 @@ Theme(
             base: (
                 background: Some(Solid((0.0, 0.0, 0.0, 0.6))),
                 border: Some((
+                    blend: false,
                     color: (0.35, 0.3, 0.22, 1.0),
                     width: 1.0,
                 )),
@@ -144,6 +167,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: Some((3.0, 3.0, 3.0, 3.0)),
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -156,11 +181,14 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
                 background: None,
                 border: Some((
+                    blend: false,
                     color: (1.0, 0.78, 0.38, 1.0),
                     width: 2.0,
                 )),
@@ -171,6 +199,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -183,6 +213,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -195,6 +227,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -209,6 +243,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: Some(600.0),
             ),
             disabled: (
@@ -221,6 +257,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -233,6 +271,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -245,6 +285,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -257,6 +299,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -271,6 +315,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -283,6 +329,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -295,6 +343,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -307,6 +357,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -319,6 +371,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -345,6 +399,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: Some((3.0, 3.0, 3.0, 3.0)),
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -357,6 +413,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -369,6 +427,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -381,6 +441,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -393,6 +455,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -400,6 +464,7 @@ Theme(
             base: (
                 background: Some(Solid((0.02, 0.025, 0.04, 0.85))),
                 border: Some((
+                    blend: false,
                     color: (0.55, 0.42, 0.18, 1.0),
                     width: 1.0,
                 )),
@@ -410,6 +475,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: Some((6.0, 6.0, 6.0, 6.0)),
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -422,6 +489,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -434,6 +503,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -446,6 +517,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -458,6 +531,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -484,6 +559,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: Some((3.0, 3.0, 3.0, 3.0)),
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             disabled: (
@@ -496,6 +573,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -508,6 +587,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -520,6 +601,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -532,6 +615,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -546,6 +631,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: Some(700.0),
             ),
             disabled: (
@@ -558,6 +645,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -570,6 +659,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -582,6 +673,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -594,6 +687,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),
@@ -608,6 +703,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: Some(700.0),
             ),
             disabled: (
@@ -620,6 +717,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             focused: (
@@ -632,6 +731,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             hover: (
@@ -644,6 +745,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
             pressed: (
@@ -656,6 +759,8 @@ Theme(
                 italic: None,
                 opacity: None,
                 radius: None,
+                text_outline: None,
+                text_shadow: None,
                 weight: None,
             ),
         ),

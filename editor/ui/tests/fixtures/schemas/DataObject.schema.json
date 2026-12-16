@@ -145,6 +145,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/DataValue"
       },
+      "default": {},
       "description": "Its fields.",
       "type": "object"
     },

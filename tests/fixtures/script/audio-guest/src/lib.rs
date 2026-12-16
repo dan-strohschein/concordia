@@ -46,6 +46,7 @@ impl Module for AudioGuest {
                     .reads::<Chime>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

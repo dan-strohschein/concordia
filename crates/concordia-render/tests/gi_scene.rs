@@ -206,3 +206,43 @@ fn updates_report_the_bounds_of_what_changed() {
     let back = scene.update(&moved);
     assert_eq!(back.changed.len(), 1, "what appeared: {:?}", back.changed);
 }
+
+/// Removing a released mesh's proxy (M21 21.8) keeps the others where their instances find them,
+/// rebuilds the instance level and bumps the mesh version (the hardware scene rebuilds on it).
+#[test]
+fn removing_a_proxy_keeps_the_others_and_rebuilds() {
+    let mut scene = GiScene::default();
+    let (a, b, c): (AssetRef, AssetRef, AssetRef) = (
+        "builtin:mesh/a".parse().unwrap(),
+        "builtin:mesh/b".parse().unwrap(),
+        "builtin:mesh/c".parse().unwrap(),
+    );
+    scene.add_mesh(&a, &surface(2, |_, _| 0.0)).unwrap();
+    scene.add_mesh(&b, &surface(2, |_, _| 0.0)).unwrap();
+    scene.add_mesh(&c, &surface(2, |_, _| 0.5)).unwrap();
+    let material = mat_ref("default");
+    scene.add_material(&material, &Material::default());
+    let down = Ray {
+        origin: Vec3::new(0.5, 10.0, 0.5),
+        dir: Vec3::NEG_Y,
+        t_min: 0.0,
+        t_max: f32::INFINITY,
+    };
+    scene.update(&[instance(&c, &material, Vec3::ZERO)]);
+    assert_eq!(scene.accel().intersect(&down).map(|h| h.t), Some(9.5));
+    let version = scene.mesh_version();
+
+    assert!(scene.remove_mesh(&a));
+    assert!(!scene.remove_mesh(&a), "already gone");
+    assert!(!scene.has_mesh(&a) && scene.has_mesh(&b) && scene.has_mesh(&c));
+    assert!(scene.mesh_version() > version);
+    let report = scene.update(&[instance(&c, &material, Vec3::ZERO)]);
+    assert!(report.rebuilt);
+    assert_eq!(
+        scene.accel().intersect(&down).map(|h| h.t),
+        Some(9.5),
+        "c's instance still finds c's proxy (moved into a's slot)"
+    );
+    let gone = scene.update(&[instance(&a, &material, Vec3::ZERO)]);
+    assert_eq!(gone.skipped, 1, "a released mesh's instances are left out");
+}

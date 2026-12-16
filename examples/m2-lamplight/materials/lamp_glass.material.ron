@@ -1,6 +1,5 @@
 Material(
     alpha_mode: Opaque,
-    double_sided: false,
     nodes: {
         "glass": Slab((
             base_color: (0.95, 0.85, 0.6, 1.0),

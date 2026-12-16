@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose The draw list: every laid-out node's background, border, nine-patch, image, progress, separator and glyphs, mapped...
-@depends [concordia-ui]
+@depends [concordia-script-protocol/ui, concordia-script-protocol/ui/canvas, concordia-ui]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -55,10 +54,113 @@
 
 ---
 
+@type Map
+@kind newtype
+@purpose One element's mapping to pixels
+@fields
+  0: Affine
+@methods point, points, scale, upright
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 20
+
+---
+
+@fn Map.point
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 23
+
+---
+
+@fn Map.points
+@sig (self, ps: [[f32; 2]]) -> [[f32; 2]]
+@calls [Map.point]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 27
+
+---
+
+@fn Map.scale
+@purpose Pixels per local unit (the geometric mean of the axes)
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 32
+
+---
+
+@fn Map.upright
+@purpose Whether rects stay upright rects (no rotation, skew or flip)
+@sig (self) -> bool
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 37
+
+---
+
+@fn Drawer.canvas
+@purpose A canvas's elements in order, over its node's own widgets
+@sig (mut self, canvas: UiCanvas, node: NodeLayout, texts: [TextBlock]?, base: Base, px: Px) -> None
+@calls [concordia-ui.Base.within, concordia-ui.Px.clip, concordia-ui.Px.point, Drawer.canvas_text, Drawer.element]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 65
+
+---
+
+@fn Drawer.element
+@sig (mut self, element: DrawElement, map: Map, base: Base) -> None
+@calls [concordia-script-protocol/ui/canvas.hairline_width, Map.scale, concordia-script-protocol/ui/canvas.stroke, Map.points, Drawer.triangles, concordia-script-protocol/ui/canvas.arc_points, Drawer.circle, Drawer.canvas_rect, concordia-ui.Drawer.texture, concordia-script-protocol/ui/canvas.fill_polygon, Drawer.canvas_texture]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 99
+
+---
+
+@fn Drawer.triangles
+@sig (mut self, tris: [Tri], texture: u32?, base: Base) -> None
+@calls [concordia-ui.Drawer.push, bounds]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 186
+
+---
+
+@fn Drawer.circle
+@purpose A filled circle (with a one-pixel feather when antialiased) or its outline
+@sig (mut self, center: [f32; 2], radius: f32, color: [f32; 4], (filled,width,antialiased): (bool, f32, bool), map: Map, base: Base) -> None
+@calls [Map.scale, concordia-script-protocol/ui/canvas.circle_segments, concordia-script-protocol/ui/canvas.arc_points, Map.points, concordia-script-protocol/ui/canvas.hairline_width, Drawer.triangles, concordia-script-protocol/ui/canvas.stroke, concordia-script-protocol/ui/canvas.fill_polygon, concordia-script-protocol/ui/canvas.band, clear]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 199
+
+---
+
+@fn Drawer.canvas_rect
+@purpose A rect as a quad while upright (filled, or a border centred on its edges), else as a polygon or a closed outline
+@sig (mut self, rect: [f32; 4], color: [f32; 4], filled: bool, width: f32, map: Map, base: Base) -> None
+@calls [Map.points, corners, concordia-script-protocol/ui/canvas.hairline_width, Map.scale, Map.upright, concordia-ui.Drawer.push, bounds, Drawer.triangles, concordia-script-protocol/ui/canvas.fill_polygon, concordia-script-protocol/ui/canvas.stroke]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 235
+
+---
+
+@fn Drawer.canvas_texture
+@purpose An image (or its region) at `position`, a quad while upright, else two triangles
+@sig (mut self, texture: AssetRef, position: [f32; 2], size: [f32; 2]?, r: [u32; 4]?, tint: [f32; 4], map: Map, base: Base) -> None
+@calls [concordia-ui.Drawer.texture, concordia-ui.region, concordia-ui.half_texel_inset, concordia-ui.ImageData.size, Map.points, corners, Map.upright, concordia-ui.Drawer.push, bounds, Drawer.triangles, concordia-script-protocol/ui/canvas.fill_polygon]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 271
+
+---
+
+@fn Drawer.canvas_text
+@purpose A text element's glyphs, its first baseline's left end at `position` (upright glyphs); with an `outline` above zero,...
+@sig (mut self, block: TextBlock, position: [f32; 2], outline: f32, map: Map, base: Base) -> None
+@calls [Map.point, Map.scale, concordia-ui.Drawer.glyph_pass, concordia-ui.Drawer.placed_glyphs]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 312
+
+---
+
 @fn Drawer.controls
 @purpose A widget's own parts and its focus ring, drawn with its node
 @sig (mut self, el: UiElement, node: NodeLayout, parts: Parts?, base: Base, px: Px) -> None
-@calls [Drawer.switch, Drawer.checkbox, Drawer.slider, concordia-ui.Drawer.glyphs, Drawer.arrow, Drawer.text_box, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Px.len, concordia-ui.Rect.new]
+@calls [Drawer.switch, Drawer.checkbox, Drawer.slider, concordia-ui.Drawer.glyphs, Drawer.arrow, Drawer.text_box, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 31
 
@@ -67,7 +169,7 @@
 @fn Drawer.text_box
 @purpose The selection, the (masked) text or placeholder, and the caret, clipped to the content; then a spin box's arrows
 @sig (mut self, p: TextBoxParts, node: NodeLayout, c: [f32; 4], base: Base, px: Px) -> None
-@calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Drawer.glyphs, concordia-ui.Rect.new, Drawer.triangle]
+@calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Drawer.glyphs, concordia-script-protocol/ui.Rect.new, Drawer.triangle]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 92
 
@@ -75,7 +177,7 @@
 
 @fn Drawer.checkbox
 @sig (mut self, knob: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
-@calls [concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-ui.Rect.new]
+@calls [concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 130
 
@@ -83,7 +185,7 @@
 
 @fn Drawer.switch
 @sig (mut self, track: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
-@calls [alpha, concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-ui.Rect.new]
+@calls [alpha, concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 141
 
@@ -91,7 +193,7 @@
 
 @fn Drawer.slider
 @sig (mut self, track: Rect, grabber: Rect, el: UiElement, c: [f32; 4], base: Base, px: Px) -> None
-@calls [concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Rect.new]
+@calls [concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 155
 
@@ -139,6 +241,28 @@
 @calls [concordia-ui.unbounded, concordia-ui.Drawer.push, alpha, concordia-ui.Drawer.glyphs]
 @source_file crates/concordia-ui/src/draw/controls.rs
 @source_line 274
+
+---
+
+@fn bounds
+@purpose The bounds `[x, y, w, h]` of `points`
+@sig (points: [[f32; 2]]) -> [f32; 4]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 44
+
+---
+
+@fn corners
+@sig ([x,y,w,h]: [f32; 4]) -> [[f32; 2]]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 55
+
+---
+
+@fn clear
+@sig (c: [f32; 4]) -> [f32; 4]
+@source_file crates/concordia-ui/src/draw/canvas.rs
+@source_line 59
 
 ---
 

@@ -22,6 +22,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "calibration_ev": 1.5,
+    "high_percent": 95.0,
+    "low_percent": 80.0,
+    "max_ev100": 16.0,
+    "metering": "Average",
+    "min_ev100": -4.0,
+    "speed_down": 1.0,
+    "speed_up": 3.0
+  },
   "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
   "properties": {
     "calibration_ev": {

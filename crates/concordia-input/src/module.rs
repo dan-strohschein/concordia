@@ -2,8 +2,8 @@
 //! and serves `input.inject` (ADR-0046).
 
 use concordia_api::{
-    ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Fingerprint, Method, MethodInfo,
-    PlaySetup,
+    ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Fingerprint, LevelChange, Method,
+    MethodInfo, PlaySetup,
 };
 use concordia_command::Actor;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
@@ -13,22 +13,43 @@ use serde_json::json;
 
 use crate::actions::{InputActions, InputButton, actions_system};
 use crate::consumed::ConsumedActions;
+use crate::devices::InputDevices;
+use crate::edits::{InputMapLayers, MAP_EDITS_SYSTEM, apply_map_edits};
 use crate::error::InputError;
-use crate::event::InputEvent;
+use crate::event::{DeviceEvents, InputEvent};
+use crate::listener::InputListener;
 use crate::map::InputMap;
 use crate::sampler::InputSampler;
+use crate::screen::{ScreenView, ViewLens};
 use crate::text::TypedText;
+use crate::trigger::ActionTriggers;
 
 /// Adds input sampling to every play world and the `input.inject` method.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct InputModule {
     map: InputMap,
+    lens: Option<ViewLens>,
+}
+
+impl std::fmt::Debug for InputModule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputModule")
+            .field("map", &self.map)
+            .field("lens", &self.lens.is_some())
+            .finish()
+    }
 }
 
 impl InputModule {
     /// A module for a validated input map.
     pub fn new(map: InputMap) -> Self {
-        Self { map }
+        Self { map, lens: None }
+    }
+
+    /// Projects `ScreenView`s through `lens` (the active camera); without one they have no matrix.
+    pub fn with_lens(mut self, lens: ViewLens) -> Self {
+        self.lens = Some(lens);
+        self
     }
 }
 
@@ -39,7 +60,11 @@ impl EngineModule for InputModule {
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
         register_component::<InputActions>(registry)?;
-        register_component::<InputButton>(registry)
+        register_component::<InputButton>(registry)?;
+        register_component::<InputListener>(registry)?;
+        register_component::<InputDevices>(registry)?;
+        register_component::<ScreenView>(registry)?;
+        register_component::<concordia_script_protocol::InputMapEdit>(registry)
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
@@ -58,15 +83,35 @@ impl EngineModule for InputModule {
         }]
     }
 
+    /// The player's input outlives a level (M21 21.35; Unreal's local player and its Enhanced
+    /// Input subsystem): queued and replayed input, action states, triggers and map edits.
+    fn carry_level(&self, _: &mut Engine, change: &mut LevelChange<'_>) -> Result<(), ApiError> {
+        change.carry::<InputSampler>();
+        change.carry::<crate::ActionStates>();
+        change.carry::<ConsumedActions>();
+        change.carry::<TypedText>();
+        change.carry::<DeviceEvents>();
+        change.carry::<ActionTriggers>();
+        change.carry::<InputMapLayers>();
+        Ok(())
+    }
+
     fn start_play(&self, world: &mut World) -> Result<PlaySetup, ApiError> {
         let sampler = InputSampler::new(self.map.clone());
         world.insert_resource(sampler.states().clone());
         world.insert_resource(ConsumedActions::new(&self.map));
         world.insert_resource(TypedText::default());
+        world.insert_resource(DeviceEvents::default());
+        world.insert_resource(ActionTriggers::new(&self.map));
+        world.insert_resource(InputMapLayers::new(self.map.clone()));
         world.insert_resource(sampler);
         let mut schedule = Schedule::new();
+        let edits = system(MAP_EDITS_SYSTEM, apply_map_edits)
+            .after_if_present("saves.seed")
+            .before_if_present("input.sample");
+        schedule.add_in(Phase::PrePhysics, edits);
         schedule.add_in(Phase::PrePhysics, system("input.sample", sample_input));
-        schedule.add_in(Phase::PrePhysics, actions_system());
+        schedule.add_in(Phase::PrePhysics, actions_system(self.lens.clone()));
         Ok(PlaySetup {
             schedule,
             state: None,
@@ -74,7 +119,8 @@ impl EngineModule for InputModule {
     }
 }
 
-/// Samples queued input for the tick, publishes [`ActionStates`] and clears [`ConsumedActions`].
+/// Samples queued input for the tick, publishes [`ActionStates`], typed text and device events,
+/// steps the triggers and clears [`ConsumedActions`].
 fn sample_input(world: &mut World, ctx: &SystemCtx<'_>) {
     if let Some(consumed) = world.resource_mut::<ConsumedActions>() {
         consumed.clear();
@@ -84,11 +130,16 @@ fn sample_input(world: &mut World, ctx: &SystemCtx<'_>) {
     };
     let states = sampler.sample(ctx.tick.0).clone();
     let typed = TypedText(sampler.typed().to_vec());
+    let events = DeviceEvents(sampler.events().to_vec());
+    if let Some(triggers) = world.resource_mut::<ActionTriggers>() {
+        triggers.step(&states);
+    }
     world.insert_resource(states);
     world.insert_resource(typed);
+    world.insert_resource(events);
 }
 
-/// Queue input for the play world (keys, mouse, pointer, scroll, or action values) at a tick; creates a paused play world if none exists. Never changes the scene.
+/// Queue input for the play world (keys, mouse, pointer, scroll, gamepad buttons and axes, or action values) at a tick; creates a paused play world if none exists. Never changes the scene.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct InputInject;
 

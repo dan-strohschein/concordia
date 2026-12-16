@@ -21,7 +21,7 @@ pub mod reference;
 pub mod sim;
 pub mod validate;
 
-pub use effect_import::EffectImporter;
+pub use effect_import::{EffectImporter, ScriptEffectBuilder};
 pub use format::{Effect, Emitter, write_effect};
 pub use validate::{
     DiagnosticKind, InterfaceEnv, ModuleResolver, NoAssetModules, SourceLocation, VfxDiagnostic,

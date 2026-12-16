@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {},
+  "description": "Not drawn, with its subtree, but still simulated (Godot's `visible = false`).",
+  "properties": {},
+  "title": "Hidden",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "Hidden"
+}

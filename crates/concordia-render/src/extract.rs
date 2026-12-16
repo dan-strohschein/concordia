@@ -6,10 +6,15 @@ use concordia_anim::{AnimLibrary, Pose, PoseSource, PresentedPose, Skeleton};
 use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
-use concordia_scene::builtin::{Parent, Transform, world_transform, world_transforms};
+use concordia_scene::builtin::{
+    Activity, Parent, Transform, is_drawn, is_simulated, world_transform, world_transforms,
+};
 use concordia_terra::{SimLod, World};
 
-use crate::{Camera, DirectionalLight, Environment, Fog, PointLight, RenderError, SpotLight};
+use crate::{
+    Camera, Decal, DirectionalLight, Environment, Fog, FogVolumeComponent as FogVolume, HeightFog,
+    NoDecals, PointLight, RenderError, SpotLight,
+};
 
 /// A mesh to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +42,34 @@ pub struct DrawItem {
     pub sim_lod: Option<u8>,
     /// The garment deforming it on the GPU (a `ClothRenderer`; M8 8.10a), drawn unskinned.
     pub cloth: Option<crate::ClothDraw>,
+    /// Its per-instance material parameters (`MaterialParams`, M21 21.10), if it has any.
+    pub params: Option<Arc<concordia_assets::MaterialParams>>,
+    /// Decals project onto it (false with `NoDecals`; M21 21.18).
+    pub receives_decals: bool,
+    /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
+    pub instance: Option<crate::DrawInstance>,
+}
+
+/// A decal in world space (M21 21.18).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecalView {
+    /// The entity.
+    pub entity: EntityId,
+    /// World matrix (the box is `decal.size` around it).
+    pub world: Mat4,
+    /// The component.
+    pub decal: Decal,
+}
+
+/// A fog volume in world space (M21 21.17).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FogVolumeView {
+    /// The entity.
+    pub entity: EntityId,
+    /// World matrix (the volume is `volume.size` around it, scaled by it).
+    pub world: Mat4,
+    /// The component.
+    pub volume: FogVolume,
 }
 
 /// A posed character as extracted: its skeleton, pose and world matrix.
@@ -139,6 +172,8 @@ pub struct RenderWorld {
     pub environment: Option<Environment>,
     /// The first fog (M9 9.8a2).
     pub fog: Option<Fog>,
+    /// The first height fog (M21 21.44).
+    pub height_fog: Option<HeightFog>,
     /// Cameras.
     pub cameras: Vec<CameraView>,
     /// Posed characters as extracted, in entity-id order.
@@ -149,8 +184,18 @@ pub struct RenderWorld {
     pub pieces: Vec<SkinView>,
     /// Particle effect instances in play, in entity-id order (M11 11.5).
     pub effects: Vec<concordia_sparx::engine::EffectInstance>,
+    /// Decals, in entity-id order (M21 21.18).
+    pub decals: Vec<DecalView>,
+    /// Fog volumes, in entity-id order (M21 21.17).
+    pub fog_volumes: Vec<FogVolumeView>,
     /// Simulated seconds (the world's `SimClock`; 0 without one): material shader graphs' time.
     pub time: f32,
+    /// Billboards and 3D text, before facing a camera (M21 21.19), in entity-id order.
+    pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
+    /// Instanced meshes (M21 21.11), placed; the renderer expands what each view needs.
+    pub instanced: Vec<crate::InstancedItems>,
+    /// The clusters this frame expanded into draws (filled by the renderer; draws name them).
+    pub instance_clusters: Vec<crate::InstanceCluster>,
 }
 
 impl RenderWorld {
@@ -162,11 +207,12 @@ impl RenderWorld {
     /// [`RenderWorld::extract`] asking `poses` for the poses of characters `world` doesn't pose
     /// (edit views, M12 12.6a).
     pub fn extract_with(world: &World, poses: Option<&dyn PoseSource>) -> Self {
-        let mut out = Self::assemble_owned(
-            placements(world)
-                .iter()
-                .map(|(&entity, &matrix)| EntityItems::extract_with(world, entity, matrix, poses)),
-        );
+        let activity = Activity::of(world);
+        let mut out = Self::assemble_owned(placements(world, &activity).iter().map(
+            |(&entity, &matrix)| {
+                EntityItems::extract_shown(world, entity, matrix, poses, activity.is_drawn(entity))
+            },
+        ));
         out.time = world
             .resource::<concordia_terra::SimClock>()
             .map_or(0.0, |c| c.time as f32);
@@ -186,6 +232,11 @@ impl RenderWorld {
         for item in items {
             out.poses.extend(item.pose);
             out.draws.extend(item.draw);
+            out.draws.extend(item.overlay);
+            if let Some(mut instanced) = item.instanced {
+                instanced.ensure_placed();
+                out.instanced.push(instanced);
+            }
             parts.extend(item.pieces);
             out.lights.extend(item.light);
             out.punctual.extend(item.punctual);
@@ -195,8 +246,14 @@ impl RenderWorld {
             if out.fog.is_none() {
                 out.fog = item.fog;
             }
+            if out.height_fog.is_none() {
+                out.height_fog = item.height_fog;
+            }
             out.cameras.extend(item.camera);
             out.effects.extend(item.effect);
+            out.sprites.extend(item.sprites);
+            out.decals.extend(item.decal);
+            out.fog_volumes.extend(item.fog_volume);
         }
         let (draws, pieces) = crate::pieces::join(parts);
         if !draws.is_empty() {
@@ -232,6 +289,8 @@ impl RenderWorld {
 pub struct EntityItems {
     /// Its mesh.
     pub draw: Option<DrawItem>,
+    /// Its mesh again with its overlay material (`MaterialOverlay`, M21 21.39), drawn after it.
+    pub overlay: Option<DrawItem>,
     /// Its directional light.
     pub light: Option<LightView>,
     /// Its point and spot lights.
@@ -240,6 +299,8 @@ pub struct EntityItems {
     pub environment: Option<Environment>,
     /// Its fog.
     pub fog: Option<Fog>,
+    /// Its height fog (M21 21.44).
+    pub height_fog: Option<HeightFog>,
     /// Its camera.
     pub camera: Option<CameraView>,
     /// Its pose, when it is a posed character.
@@ -248,32 +309,55 @@ pub struct EntityItems {
     pub pieces: Option<crate::PieceItems>,
     /// Its particle effect instance, in play (M11 11.5).
     pub effect: Option<concordia_sparx::engine::EffectInstance>,
+    /// Its billboard and 3D text (M21 21.19).
+    pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
+    /// Its decal (M21 21.18).
+    pub decal: Option<DecalView>,
+    /// Its fog volume (M21 21.17).
+    pub fog_volume: Option<FogVolumeView>,
+    /// Its instanced mesh (M21 21.11).
+    pub instanced: Option<crate::InstancedItems>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
 
-/// Every rendered entity's matrix, in id order (see [`placement`]).
-pub(crate) fn placements(world: &World) -> std::collections::BTreeMap<EntityId, Mat4> {
+/// Every rendered entity's matrix, in id order (see [`placement`]); inactive ones are left out.
+pub(crate) fn placements(
+    world: &World,
+    activity: &Activity,
+) -> std::collections::BTreeMap<EntityId, Mat4> {
     let mut placed: std::collections::BTreeMap<EntityId, Mat4> = world_transforms(world)
         .iter()
         .map(|(&entity, &matrix)| (entity, matrix))
         .collect();
     for id in world.entity_ids_sorted() {
-        if world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some() {
+        if is_world_wide(world, id) {
             placed.entry(id).or_insert(Mat4::IDENTITY);
         }
+    }
+    if !activity.is_empty() {
+        placed.retain(|&id, _| activity.is_simulated(id));
     }
     placed
 }
 
 /// Where `id` is drawn from: its world matrix, or the origin for an `Environment` without a
-/// `Transform` (it has no position); `None` when it is not rendered.
+/// `Transform` (it has no position); `None` when it is not rendered or inactive.
 pub(crate) fn placement(world: &World, id: EntityId) -> Option<Mat4> {
+    if !is_simulated(world, id) {
+        return None;
+    }
     match world.get::<Transform>(id) {
         Some(_) => world_transform(world, id),
-        None => (world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some())
-            .then_some(Mat4::IDENTITY),
+        None => is_world_wide(world, id).then_some(Mat4::IDENTITY),
     }
+}
+
+/// Whether `id` holds a component with no position (environment, fog, height fog).
+fn is_world_wide(world: &World, id: EntityId) -> bool {
+    world.get::<Environment>(id).is_some()
+        || world.get::<Fog>(id).is_some()
+        || world.get::<HeightFog>(id).is_some()
 }
 
 /// `entity`'s `Representation` and whose it is: its own, else the nearest ancestor's whose
@@ -391,6 +475,16 @@ fn pose_owner(world: &World, entity: EntityId, poses: Option<&dyn PoseSource>) -
     None
 }
 
+/// `entity`'s per-instance material parameters (M21 21.10).
+fn material_params(
+    world: &World,
+    entity: EntityId,
+) -> Option<Arc<concordia_assets::MaterialParams>> {
+    world
+        .get::<concordia_assets::MaterialParams>(entity)
+        .map(|p| Arc::new(p.clone()))
+}
+
 /// The draw of one of `entity`'s piece meshes, deformed by its pieces' palette.
 fn piece_draw(
     world: &World,
@@ -411,7 +505,37 @@ fn piece_draw(
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: None,
+        params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
+        instance: None,
     }
+}
+
+/// `entity`'s instanced mesh at `matrix` (M21 21.11), if it has a valid one.
+fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crate::InstancedItems> {
+    let m = world.get::<concordia_assets::InstancedMesh>(entity)?;
+    let template = DrawItem {
+        entity,
+        world: matrix,
+        mesh: m.mesh.clone(),
+        material: m.material.clone(),
+        cast_shadows: m.cast_shadows,
+        mobility: m.mobility,
+        skin: None,
+        representation: None,
+        instanced: false,
+        sim_lod: None,
+        cloth: None,
+        params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
+        instance: None,
+    };
+    crate::InstancedItems::of(entity, m, template)
+}
+
+/// Whether decals project onto `entity`'s meshes (M21 21.18).
+fn receives_decals(world: &World, entity: EntityId) -> bool {
+    world.get::<NoDecals>(entity).is_none()
 }
 
 /// `entity`'s garment draw: its `ClothRenderer`'s mesh deformed by its cloth, placed in the
@@ -437,6 +561,9 @@ fn cloth_draw(
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: Some(cloth),
+        params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
+        instance: None,
     })
 }
 
@@ -453,6 +580,24 @@ impl EntityItems {
         matrix: Mat4,
         poses: Option<&dyn PoseSource>,
     ) -> Self {
+        Self::extract_shown(world, entity, matrix, poses, is_drawn(world, entity))
+    }
+
+    /// The items of `entity`; a hidden one (`drawn` false) keeps only its camera and parent.
+    pub(crate) fn extract_shown(
+        world: &World,
+        entity: EntityId,
+        matrix: Mat4,
+        poses: Option<&dyn PoseSource>,
+        drawn: bool,
+    ) -> Self {
+        if !drawn {
+            return Self {
+                camera: camera_view(world, entity, matrix),
+                parent: world.get::<Parent>(entity).map(|p| p.0),
+                ..Self::default()
+            };
+        }
         let position = matrix.transform_point3(Vec3::ZERO);
         let forward = matrix
             .transform_vector3(Vec3::NEG_Z)
@@ -487,9 +632,11 @@ impl EntityItems {
                 source_radius: s.source_radius,
             });
         }
-        Self {
-            draw: cloth_draw(world, entity, matrix, poses).or_else(|| {
-                world.get::<MeshRenderer>(entity).map(|r| DrawItem {
+        let draw = cloth_draw(world, entity, matrix, poses).or_else(|| {
+            world
+                .get::<MeshRenderer>(entity)
+                .filter(|r| !concordia_assets::is_no_mesh(&r.mesh))
+                .map(|r| DrawItem {
                     entity,
                     world: matrix,
                     mesh: r.mesh.clone(),
@@ -501,8 +648,15 @@ impl EntityItems {
                     instanced: false,
                     sim_lod: sim_lod_of(world, entity, poses),
                     cloth: None,
+                    params: material_params(world, entity),
+                    receives_decals: receives_decals(world, entity),
+                    instance: None,
                 })
-            }),
+        });
+        Self {
+            overlay: draw.as_ref().and_then(|d| overlay_draw(world, d)),
+            draw,
+            instanced: instanced_items(world, entity, matrix),
             light: world
                 .get::<DirectionalLight>(entity)
                 .map(|light| LightView {
@@ -513,11 +667,8 @@ impl EntityItems {
             punctual,
             environment: world.get::<Environment>(entity).cloned(),
             fog: world.get::<Fog>(entity).cloned(),
-            camera: world.get::<Camera>(entity).map(|camera| CameraView {
-                entity,
-                world: matrix,
-                camera: camera.clone(),
-            }),
+            height_fog: world.get::<HeightFog>(entity).cloned(),
+            camera: camera_view(world, entity, matrix),
             pose: pose_view(world, entity, matrix, poses),
             pieces: world.get::<PieceRenderer>(entity).and_then(|r| {
                 crate::PieceItems::of(entity, matrix, r, |m| {
@@ -525,7 +676,39 @@ impl EntityItems {
                 })
             }),
             effect: concordia_sparx::engine::EffectInstance::extract(world, entity, matrix),
+            sprites: concordia_render_types::sprite::SpriteItem::of(world, entity, matrix),
+            decal: world.get::<Decal>(entity).map(|decal| DecalView {
+                entity,
+                world: matrix,
+                decal: decal.clone(),
+            }),
+            fog_volume: world.get::<FogVolume>(entity).map(|volume| FogVolumeView {
+                entity,
+                world: matrix,
+                volume: volume.clone(),
+            }),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }
+}
+
+/// `draw` again with its entity's overlay material (UE 5.1's Overlay Material): no shadow, no
+/// decals; the entity's `MaterialParams` still feed it.
+fn overlay_draw(world: &World, draw: &DrawItem) -> Option<DrawItem> {
+    let overlay = world.get::<concordia_assets::MaterialOverlay>(draw.entity)?;
+    Some(DrawItem {
+        material: overlay.material.clone(),
+        cast_shadows: false,
+        receives_decals: false,
+        ..draw.clone()
+    })
+}
+
+/// `entity`'s camera at `matrix`, if it has one.
+fn camera_view(world: &World, entity: EntityId, matrix: Mat4) -> Option<CameraView> {
+    world.get::<Camera>(entity).map(|camera| CameraView {
+        entity,
+        world: matrix,
+        camera: camera.clone(),
+    })
 }

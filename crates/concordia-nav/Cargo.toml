@@ -19,6 +19,7 @@ concordia-input.workspace = true
 concordia-physics.workspace = true
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
+concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 rayon.workspace = true
 recast-sys.workspace = true

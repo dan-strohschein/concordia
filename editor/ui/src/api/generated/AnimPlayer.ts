@@ -11,9 +11,18 @@ export interface AnimPlayer {
    */
   clip: string;
   /**
+   * Set by the engine when a clip that doesn't loop reaches its end with nothing queued
+   * (Godot's `is_playing` false); cleared by a new clip.
+   */
+  ended?: boolean;
+  /**
    * Wraps at the end; otherwise holds the last pose.
    */
   looping?: boolean;
+  /**
+   * Clips played in turn after this one ends (Godot's `queue`; a looping clip never ends).
+   */
+  queue?: QueuedClip[];
   /**
    * Playback rate (1 = as authored, negative plays backward).
    */
@@ -22,4 +31,19 @@ export interface AnimPlayer {
    * Playback position in seconds.
    */
   time?: number;
+}
+/**
+ * A clip waiting in an [`AnimPlayer`]'s queue.
+ */
+export interface QueuedClip {
+  /**
+   * The clip.
+   *
+   * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
+   */
+  clip: string;
+  /**
+   * Whether it loops once it plays.
+   */
+  looping?: boolean;
 }

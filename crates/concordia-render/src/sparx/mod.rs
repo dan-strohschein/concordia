@@ -17,6 +17,8 @@ mod ribbon_tests;
 pub mod shadow;
 pub mod sim;
 pub mod sort;
+#[cfg(test)]
+mod sourced_tests;
 pub mod telemetry;
 #[cfg(test)]
 mod tests;

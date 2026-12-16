@@ -152,7 +152,7 @@ fn rig_name(rig: &AssetRef, db: &AssetDb) -> String {
             || rig.to_string(),
             |p| p.to_string_lossy().replace('\\', "/"),
         ),
-        AssetRef::Builtin { .. } => rig.to_string(),
+        AssetRef::Builtin { .. } | AssetRef::Transient(_) => rig.to_string(),
     }
 }
 

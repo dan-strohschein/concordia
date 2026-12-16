@@ -5,8 +5,24 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, lod_system, register_component, system};
+use concordia_terra::{
+    InactiveInHierarchy, Phase, Schedule, SystemCtx, Without, World, lod_system,
+    register_component, system,
+};
 use serde::{Deserialize, Serialize};
+
+mod activity;
+mod owned;
+mod pause;
+
+pub use activity::{
+    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity, subtree,
+};
+pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
+pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
+
+/// Node metadata (M21 21.50): named values outside any typed component.
+pub use concordia_script_protocol::meta::{self, NodeMeta};
 
 /// Human-readable entity name. Not required to be unique.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -52,6 +68,14 @@ pub struct Velocity {
     pub angular: Vec3,
 }
 
+/// The tag an import gives an autoload's entity (one per game, written into every scene); a
+/// scene spawned as a prefab leaves it out (M21 21.41).
+pub const AUTOLOAD_TAG: &str = "concordia.autoload";
+
+/// The tag an import gives a body it lifted out of its parent (engine bodies are roots); a scene
+/// spawned as a prefab keeps it as a further top-level entity (M21 21.41).
+pub const HOISTED_TAG: &str = "concordia.hoisted";
+
 /// Words that label an entity for selectors (e.g. the playtest assertions' `tag("player")`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Core", default)]
@@ -65,13 +89,81 @@ impl Tags {
     }
 }
 
+/// Not drawn, with its subtree, but still simulated (Godot's `visible = false`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(deny_unknown_fields)]
+pub struct Hidden {}
+
+/// Neither drawn nor simulated, with its subtree (Godot's disabled process mode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(deny_unknown_fields)]
+pub struct Inactive {}
+
+/// Where this entity's signals go (Godot's scene connections, Unreal's bound delegates): data
+/// translated handlers read to route a delivered signal to their method; no system runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct SignalLinks {
+    /// The links, in source order.
+    pub links: Vec<SignalLink>,
+}
+
+/// One link: `signal` from this entity calls `method` on `target`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct SignalLink {
+    /// The signal's source name, e.g. `pressed`.
+    pub signal: String,
+    /// The receiving entity.
+    pub target: EntityId,
+    /// The receiver's handler, e.g. `_on_button_pressed`.
+    pub method: String,
+    /// Extra arguments after the signal's own, as source-language literals.
+    #[serde(default)]
+    pub binds: Vec<String>,
+    /// Unlinked after the first delivery.
+    #[serde(default)]
+    pub one_shot: bool,
+    /// Delivered at the end of the frame.
+    #[serde(default)]
+    pub deferred: bool,
+}
+
+impl SignalLink {
+    /// A plain link of `signal` to `method` on `target`.
+    pub fn new(signal: &str, target: EntityId, method: &str) -> Self {
+        Self {
+            signal: signal.to_owned(),
+            target,
+            method: method.to_owned(),
+            binds: Vec::new(),
+            one_shot: false,
+            deferred: false,
+        }
+    }
+}
+
 /// Registers the built-in components.
 pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Name>(registry)?;
     register_component::<Tags>(registry)?;
     register_component::<Transform>(registry)?;
     register_component::<Parent>(registry)?;
-    register_component::<Velocity>(registry)
+    register_component::<OwnedBy>(registry)?;
+    register_component::<NodeMeta>(registry)?;
+    register_component::<Hidden>(registry)?;
+    register_component::<Inactive>(registry)?;
+    register_component::<InactiveInHierarchy>(registry)?;
+    register_component::<PauseMode>(registry)?;
+    register_component::<concordia_terra::TicksWhenPaused>(registry)?;
+    register_component::<concordia_terra::TicksOnlyWhenPaused>(registry)?;
+    register_component::<concordia_terra::TicksNever>(registry)?;
+    register_component::<Velocity>(registry)?;
+    register_component::<concordia_terra::Timer>(registry)?;
+    register_component::<SignalLinks>(registry)
 }
 
 const CHUNK: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
@@ -94,10 +186,13 @@ impl Driven {
 }
 
 /// Moves and rotates every entity with `Transform` and `Velocity` by one fixed step, except
-/// those a simulation drives ([`Driven`]).
+/// those a simulation drives ([`Driven`]), inactive ones and paused ones.
 pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
-    let driven = world.resource::<Driven>().cloned().unwrap_or_default();
-    let Ok(mut query) = world.query::<(&mut Transform, &Velocity)>() else {
+    let mut driven = world.resource::<Driven>().cloned().unwrap_or_default();
+    driven.0.extend(asleep(world));
+    let Ok(mut query) =
+        world.query_filtered::<(&mut Transform, &Velocity), Without<InactiveInHierarchy>>()
+    else {
         return;
     };
     let dt = ctx.dt;
@@ -113,10 +208,12 @@ pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
     });
 }
 
-/// The default headless schedule: `terra.lod` (first in `PrePhysics`, from world positions) and
-/// `integrate_velocity`.
+/// The default headless schedule: `scene.owned`, `scene.activity` and `terra.lod` (first in
+/// `PrePhysics`, from world positions) and `integrate_velocity`.
 pub fn headless_schedule() -> Schedule {
     let mut schedule = Schedule::new();
+    schedule.add_in(Phase::PrePhysics, system(OWNED, despawn_owned));
+    schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
     schedule.add(system("integrate_velocity", integrate_velocity));
     schedule

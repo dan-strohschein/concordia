@@ -2,7 +2,8 @@
 //! status, linked oracle suites and every change's actor.
 
 use concordia_interchange::{
-    IxError, IxScriptLanguage, IxScriptRef, ScriptBinding, UnitFile, UnitStatus, UnitWriter,
+    ImportReport, IxError, IxScriptLanguage, IxScriptRef, ReportCategory, ReportEntry,
+    ScriptBinding, Severity, SourceRef, UnitFile, UnitStatus, UnitWriter,
 };
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -52,7 +53,14 @@ pub struct TranslationUnit {
     /// every node carrying the script (M5 5.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<ScriptBinding>,
+    /// Why the unit stops short of its next status (an engine gap, say); a status change clears
+    /// it unless the same change gives a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
+
+/// The longest unit note, in characters.
+pub const NOTE_MAX_CHARS: usize = 2000;
 
 impl TranslationUnit {
     /// Reads a unit file (stubs written before `concordia-translate` read too).
@@ -91,6 +99,35 @@ pub enum UnitError {
         /// After.
         to: UnitStatus,
     },
+    /// A note on a verified unit: there is no next status to stop short of.
+    #[error("a verified unit has no next status to stop short of; it can't carry a note")]
+    NoteOnVerified,
+    /// A note too long to read.
+    #[error("a unit note is at most {max} characters; this one has {chars}")]
+    NoteTooLong {
+        /// Its length.
+        chars: usize,
+        /// The limit.
+        max: usize,
+    },
+}
+
+/// Whether a unit at `status` can carry `note` (blank means none).
+pub fn check_note(status: UnitStatus, note: &str) -> Result<(), UnitError> {
+    if note.trim().is_empty() {
+        return Ok(());
+    }
+    if status == UnitStatus::Verified {
+        return Err(UnitError::NoteOnVerified);
+    }
+    let chars = note.chars().count();
+    if chars > NOTE_MAX_CHARS {
+        return Err(UnitError::NoteTooLong {
+            chars,
+            max: NOTE_MAX_CHARS,
+        });
+    }
+    Ok(())
 }
 
 /// Whether `from → to` is allowed: forward freely, backward only with a reason.
@@ -138,6 +175,7 @@ impl UnitWriter for TranslateUnits {
             playtests: Vec::new(),
             history: Vec::new(),
             binding: None,
+            note: None,
         };
         let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;
         Ok(UnitFile { path, text })
@@ -156,4 +194,81 @@ impl UnitWriter for TranslateUnits {
         }
         Ok(unit.binding)
     }
+
+    /// A Godot project's slice: the GDScripts reached from `scripts` (and the autoloads among
+    /// them) through the dependency graph, each a unit; other sources keep `scripts` as they are.
+    /// A file the scan can't read is left out of the graph, `Approximated` in `report`.
+    fn slice(
+        &self,
+        source: &std::path::Path,
+        scripts: Vec<IxScriptRef>,
+        report: &mut ImportReport,
+    ) -> Result<Vec<IxScriptRef>, IxError> {
+        if !source.join("project.godot").is_file() {
+            return Ok(scripts);
+        }
+        let invalid = |e: TranslateError| IxError::Invalid {
+            at: "translation slice".into(),
+            problem: e.to_string(),
+        };
+        let maps = crate::maps::Maps::builtin().map_err(invalid)?;
+        let (project, unreadable) =
+            crate::project::GodotProject::scan_tolerant(source, &maps.api).map_err(invalid)?;
+        for file in unreadable {
+            report.push(unreadable_entry(&file));
+        }
+        Ok(slice_of(&project, scripts))
+    }
+}
+
+/// The report entry for a file the slice couldn't read: nothing it references is followed.
+fn unreadable_entry(file: &crate::project::Unreadable) -> ReportEntry {
+    let source_ref = SourceRef {
+        file: format!("godot:{}", file.path),
+        ..SourceRef::default()
+    };
+    ReportEntry::new(
+        Severity::Approximated,
+        ReportCategory::Script,
+        source_ref,
+        "translation_slice",
+        format!(
+            "the translation slice can't read the file, so the scripts only it reaches get no \
+             unit: {}",
+            file.problem
+        ),
+    )
+}
+
+/// `scripts` plus every `.gd` script the project graph reaches from them, sorted by unit id.
+pub fn slice_of(
+    project: &crate::project::GodotProject,
+    scripts: Vec<IxScriptRef>,
+) -> Vec<IxScriptRef> {
+    let known: std::collections::BTreeSet<&str> =
+        project.scripts().map(|(path, _)| path.as_str()).collect();
+    let entries: Vec<String> = scripts
+        .iter()
+        .map(|s| format!("res://{}", s.source_path))
+        .filter(|p| known.contains(p.as_str()))
+        .collect();
+    let manifest = crate::project::SliceManifest { entries };
+    let reached = project
+        .graph()
+        .closure_scripts(&manifest)
+        .unwrap_or_default();
+    let mut out = scripts;
+    for id in reached {
+        if !out.iter().any(|s| s.unit_id == id) {
+            out.push(IxScriptRef {
+                unit_id: id.clone(),
+                language: IxScriptLanguage::GdScript,
+                source_path: id,
+                field_values: std::collections::BTreeMap::new(),
+                singleton: None,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
+    out
 }

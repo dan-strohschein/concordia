@@ -3,10 +3,9 @@
 @module concordia-gen/glb
 @lang rust
 @version 0.0.0
-@purpose A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and tangents, joints and...
+@purpose A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and tangents, a second UV set,...
 @depends [concordia-gen]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -354,7 +353,7 @@
 @sig (model: GlbModel) -> None ! GenError
 @calls [check_texture, GlbSkin.validate, check_skinned_mesh, validate, concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 202
+@source_line 208
 
 ---
 
@@ -363,7 +362,7 @@
 @sig (mesh: MeshData, joints: usize) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 233
+@source_line 239
 
 ---
 
@@ -372,7 +371,7 @@
 @sig (texture: GlbTexture) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 255
+@source_line 261
 
 ---
 
@@ -381,7 +380,7 @@
 @sig (bin: Bin, doc: Value, texture: GlbTexture) -> None ! GenError
 @calls [concordia-gen.png, Bin.view]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 273
+@source_line 279
 
 ---
 
@@ -389,7 +388,7 @@
 @purpose Joint `j` is node `j + 1` (node 0 is the mesh)
 @sig (j: usize) -> usize
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 290
+@source_line 296
 
 ---
 
@@ -398,7 +397,7 @@
 @sig (bin: Bin, doc: Value, skin: GlbSkin) -> None
 @calls [joint_node, Bin.floats_in]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 295
+@source_line 301
 
 ---
 
@@ -407,7 +406,7 @@
 @sig (bin: Bin, doc: Value, clips: [GlbClip]) -> None ! GenError
 @calls [Bin.floats_in, GlbChannel.width, Bin.flat_floats]
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 324
+@source_line 330
 
 ---
 
@@ -415,7 +414,7 @@
 @purpose The GLB container: header, the JSON chunk (space-padded) and the binary chunk
 @sig (doc: Value, bin: bytes) -> bytes ! GenError
 @source_file crates/concordia-gen/src/glb/mod.rs
-@source_line 357
+@source_line 363
 
 ---
 

@@ -2,8 +2,12 @@
 // Components use `Icon`, never the package; each glyph is imported on its own to keep the bundle small.
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { PersonSimpleIcon } from "@phosphor-icons/react/dist/csr/PersonSimple";
+import { ShuffleSimpleIcon } from "@phosphor-icons/react/dist/csr/ShuffleSimple";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import { ChatCircleIcon } from "@phosphor-icons/react/dist/csr/ChatCircle";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
 import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
@@ -36,18 +40,30 @@ import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
+import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
+import { RecordIcon } from "@phosphor-icons/react/dist/csr/Record";
+import { RepeatIcon } from "@phosphor-icons/react/dist/csr/Repeat";
+import { SkipBackIcon } from "@phosphor-icons/react/dist/csr/SkipBack";
 
 import type { KindName } from "../theme/tokens";
 
 const GLYPHS = {
   add: PlusIcon,
   agent: SparkleIcon,
+  anim: FilmStripIcon,
   approve: CheckIcon,
+  blend: ShuffleSimpleIcon,
   board: KanbanIcon,
   caretDown: CaretDownIcon,
   caretRight: CaretRightIcon,
   close: XIcon,
+  compiled: CheckCircleIcon,
+  compileError: XCircleIcon,
   code: FileCodeIcon,
+  copy: CopyIcon,
   grip: DotsSixVerticalIcon,
   entity: CubeIcon,
   file: FileIcon,
@@ -55,15 +71,19 @@ const GLYPHS = {
   graph: GraphIcon,
   image: ImageIcon,
   inspect: MagnifyingGlassIcon,
+  key: KeyIcon,
   light: SunIcon,
+  loop: RepeatIcon,
   lut: SwatchesIcon,
   material: PaletteIcon,
   move: ArrowsOutCardinalIcon,
   pause: PauseIcon,
+  person: PersonSimpleIcon,
   play: PlayIcon,
   popout: ArrowSquareOutIcon,
   prefab: PackageIcon,
   question: ChatCircleIcon,
+  record: RecordIcon,
   redo: ArrowClockwiseIcon,
   rig: BoneIcon,
   rotate: ArrowsClockwiseIcon,
@@ -72,7 +92,10 @@ const GLYPHS = {
   select: CursorIcon,
   settings: GearIcon,
   step: SkipForwardIcon,
+  stepBack: CaretLeftIcon,
   stop: StopIcon,
+  toEnd: SkipForwardIcon,
+  toFront: SkipBackIcon,
   undo: ArrowCounterClockwiseIcon,
   view: EyeIcon,
   warning: WarningIcon,

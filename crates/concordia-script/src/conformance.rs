@@ -23,7 +23,7 @@ use crate::{HostConfig, ScriptHost, ScriptModule, Templates};
 pub type Loader = fn() -> Arc<dyn ScriptModule>;
 
 /// The conformance module's processors.
-pub const PROCESSORS: [&str; 11] = [
+pub const PROCESSORS: [&str; 13] = [
     "conf.integrate",
     "conf.mark_a",
     "conf.mark_b",
@@ -35,6 +35,8 @@ pub const PROCESSORS: [&str; 11] = [
     "conf.wasi",
     "conf.statics",
     "conf.tune",
+    "conf.tally",
+    "conf.watch",
 ];
 
 /// The session seed rigs use.
@@ -54,6 +56,7 @@ macro_rules! conformance_suite {
             script_trait_composes_into_a_template,
             script_spawns_from_a_template,
             script_writes_a_map_field_by_name,
+            subsystems_and_lookups_read_synchronously,
             script_processors_hash_identically_at_1_and_8_threads
         );
     };
@@ -158,6 +161,7 @@ impl Rig {
         }
         extra(&mut schedule);
         let mut world = World::new();
+        crate::spawn_subsystems(&mut world, &registry).expect("subsystems spawn");
         let sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).expect("schedule plans");
         let jobs = JobSystem::new(NonZeroUsize::new(threads).unwrap()).unwrap();
         Self {
@@ -488,8 +492,44 @@ pub fn script_writes_a_map_field_by_name(load: Loader) {
     );
 }
 
-/// A mixed scenario (movers, signals, markers, template spawns) on `threads` threads; the
-/// world hash after ticks 1, 10 and 30.
+/// A subsystem exists from play start with its default; its declared writer's change is seen by
+/// a reader ordered after it in the same phase; a lookup reads another entity's component by id
+/// as of the run (M21 21.32, ADR-0447).
+pub fn subsystems_and_lookups_read_synchronously(load: Loader) {
+    let mut rig = Rig::new(load);
+    assert_eq!(
+        crate::subsystem_scope(&rig.registry, "conf.Score"),
+        Some(concordia_script_protocol::SubsystemScope::GameInstance)
+    );
+    let score = crate::subsystem_entity(&rig.world, &rig.registry, "conf.Score")
+        .unwrap()
+        .expect("the subsystem exists from play start");
+    assert_eq!(score, crate::subsystem_id("conf.Score").unwrap());
+    assert_eq!(rig.get(score, "conf.Score"), Some(json!({"ticks": 0})));
+    let counter = rig.spawn(&[("conf.Counter", json!({"n": 5}))]);
+    let plain = rig.spawn(&[("conf.Position", json!({"x": 0.0, "y": 0.0}))]);
+    let sees = rig.spawn(&[("conf.Watch", json!({"target": counter}))]);
+    let misses = rig.spawn(&[("conf.Watch", json!({"target": plain}))]);
+    rig.step(1);
+    assert_eq!(rig.get(score, "conf.Score"), Some(json!({"ticks": 1})));
+    let watch = |rig: &Rig, id| rig.get(id, "conf.Watch").unwrap();
+    assert_eq!(
+        watch(&rig, sees),
+        json!({"target": counter, "counter": 5, "found": true, "score": 1}),
+        "the writer ordered before it in the phase is seen"
+    );
+    assert_eq!(watch(&rig, misses)["found"], json!(false));
+    rig.world
+        .set_json(counter, "conf.Counter", json!({"n": 9}), &rig.registry)
+        .unwrap();
+    rig.step(2);
+    assert_eq!(watch(&rig, sees)["counter"], json!(9));
+    assert_eq!(watch(&rig, sees)["score"], json!(3));
+    assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
+}
+
+/// A mixed scenario (movers, signals, markers, template spawns, watchers) on `threads` threads;
+/// the world hash after ticks 1, 10 and 30.
 pub fn scenario(load: Loader, threads: usize) -> Vec<WorldHash> {
     let mut rig = Rig::build(load, threads, &[mover_template()], |_| {});
     let ids = movers(&mut rig, 300);
@@ -501,6 +541,9 @@ pub fn scenario(load: Loader, threads: usize) -> Vec<WorldHash> {
     }
     for _ in 0..5 {
         rig.spawn(&[("conf.SpawnRequest", json!({"template": "mover"}))]);
+    }
+    for id in ids.iter().step_by(11) {
+        rig.spawn(&[("conf.Watch", json!({"target": id}))]);
     }
     let mut hashes = Vec::new();
     for ticks in [1, 9, 20] {
@@ -527,5 +570,6 @@ pub fn run_all(load: Loader) {
     script_trait_composes_into_a_template(load);
     script_spawns_from_a_template(load);
     script_writes_a_map_field_by_name(load);
+    subsystems_and_lookups_read_synchronously(load);
     script_processors_hash_identically_at_1_and_8_threads(load);
 }

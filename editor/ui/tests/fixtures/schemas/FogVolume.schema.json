@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "FogShape": {
+      "description": "The volume's shape.",
+      "oneOf": [
+        {
+          "const": "Box",
+          "description": "A box of `size`."
+        },
+        {
+          "const": "Ellipsoid",
+          "description": "An ellipsoid touching the box's faces (a sphere for equal sides)."
+        }
+      ],
+      "title": "FogShape",
+      "x-concordia-type": "FogShape"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "density": 1.0,
+    "edge_fade": 0.10000000149011612,
+    "material": "builtin:material/fog",
+    "shape": "Box",
+    "size": [
+      2.0,
+      2.0,
+      2.0
+    ]
+  },
+  "description": "A volume of fog: a `shape` of `size` metres centred on the entity (scaled by it) filled with\n`material`'s medium (a fog-domain material), its density times `density`.",
+  "properties": {
+    "density": {
+      "description": "Multiplies the material's density (extinction per metre).",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "edge_fade": {
+      "description": "The share of the volume's smallest half-size over which density fades in from its\nsurface (0: a hard edge).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "material": {
+      "description": "The fog material (`domain: Fog`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "shape": {
+      "$ref": "#/$defs/FogShape",
+      "description": "The shape."
+    },
+    "size": {
+      "description": "The size along the entity's X, Y and Z, in metres.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    }
+  },
+  "title": "FogVolume",
+  "type": "object",
+  "x-concordia-category": "Lighting",
+  "x-concordia-type": "FogVolume"
+}

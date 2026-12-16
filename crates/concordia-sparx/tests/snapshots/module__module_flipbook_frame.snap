@@ -35,4 +35,5 @@ ModuleDescriptor(
     writes: {
         "frame": U32,
     },
+    zeroed: [],
 )

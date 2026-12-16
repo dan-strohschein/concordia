@@ -1,0 +1,131 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol/ui/canvas
+@lang rust
+@version 0.0.0
+@purpose Custom painting (M21 21.31): `UiCanvas`, a widget whose content is a retained list of draw elements in its local...
+@depends [concordia-core/math]
+@aid_version 0.2
+
+---
+
+@const MITER_LIMIT
+@purpose The longest a mitre may reach, in half-widths (sharper joins are cut there)
+@type f32
+@value 4.0
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 23
+
+---
+
+@const FEATHER
+@purpose The feather's width in pixels
+@type f32
+@value 1.0
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 25
+
+---
+
+@type Tri
+@kind struct
+@purpose One triangle of custom vertices
+@fields
+  points: [[f32; 2]; 3] — Its corners
+  colors: [[f32; 4]; 3] — Each corner's linear RGBA
+  uvs: [[f32; 2]; 3] — Each corner's texture coordinate
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 13
+
+---
+
+@fn hairline_width
+@purpose A width in pixels: `width × scale`, or a one-pixel hairline when `width` ≤ 0
+@sig (width: f32, scale: f32) -> f32
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 28
+
+---
+
+@fn arc_points
+@purpose `points` points from `start` to `end` radians (clockwise on a y-down screen) on a circle; a full turn ends exactly...
+@sig (center: [f32; 2], radius: f32, start: f32, end: f32, points: u32) -> [[f32; 2]]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 37
+
+---
+
+@fn circle_segments
+@purpose Segments for a smooth circle of `radius` pixels (chords within a quarter pixel), 8..=1024.
+@sig (radius: f32) -> u32
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 56
+
+---
+
+@fn fill_polygon
+@purpose A filled simple polygon (either winding, convex or not) as triangles; empty when it encloses no area or crosses...
+@sig (points: [[f32; 2]], colors: [[f32; 4]], uvs: [[f32; 2]]) -> [Tri]
+@calls [concordia-core/math.triangulate]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 67
+
+---
+
+@fn stroke
+@purpose A polyline `width` pixels wide (under one pixel: one pixel at proportional alpha) through `points` (pixels), mitred...
+@sig (points: [[f32; 2]], colors: [[f32; 4]], width: f32, feather: bool) -> [Tri]
+@calls [dedupe, miters, strip]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 92
+
+---
+
+@fn dedupe
+@purpose Consecutive duplicate points dropped (their colors with them); one color stays one
+@sig (points: [[f32; 2]], colors: [[f32; 4]]) -> ([[f32; 2]], [[f32; 4]])
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 124
+
+---
+
+@fn miters
+@purpose Each point's offset direction scaled so a unit offset keeps the stroke's half-width (the mitre), cut at [`MITER_LIMIT`]
+@sig (pts: [[f32; 2]], closed: bool) -> [[f32; 2]]
+@calls [mitre]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 145
+
+---
+
+@fn mitre
+@purpose The mitre between two unit normals
+@sig (a: [f32; 2], b: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 166
+
+---
+
+@fn strip
+@purpose Quads between consecutive rings (`(offset, alpha)` along each point's mitre)
+@sig (pts: [[f32; 2]], cols: [[f32; 4]], miters: [[f32; 2]], rings: [(f32, f32)], closed: bool) -> [Tri]
+@calls [tri]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 178
+
+---
+
+@fn tri
+@sig (v: [([f32; 2], [f32; 4]); 3]) -> Tri
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 214
+
+---
+
+@fn band
+@purpose The band between two closed rings of equal length (an inner and an outer edge), colored `inner` to `outer`: a fill's...
+@sig (inner: [[f32; 2]], outer: [[f32; 2]], inner_color: [f32; 4], outer_color: [f32; 4]) -> [Tri]
+@calls [tri]
+@source_file crates/concordia-script-protocol/src/ui/canvas/geometry.rs
+@source_line 224

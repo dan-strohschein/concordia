@@ -24,10 +24,12 @@
       "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
       "properties": {
         "left": {
+          "default": 0.0,
           "description": "The slope into the point.",
           "type": "number"
         },
         "right": {
+          "default": 0.0,
           "description": "The slope out of the point.",
           "type": "number"
         },
@@ -157,9 +159,11 @@
   "properties": {
     "advance": {
       "$ref": "#/$defs/AdvanceMode",
+      "default": "Enabled",
       "description": "Whether it is used."
     },
     "break_loop_at_end": {
+      "default": true,
       "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
       "type": "boolean"
     },
@@ -176,6 +180,7 @@
     },
     "curve": {
       "$ref": "#/$defs/FadeCurve",
+      "default": "Linear",
       "description": "Cross-fade curve."
     },
     "expression": {
@@ -194,17 +199,20 @@
       "type": "string"
     },
     "priority": {
+      "default": 1,
       "description": "Lower is preferred by travel and `Auto`.",
       "maximum": 4294967295,
       "minimum": 0,
       "type": "integer"
     },
     "reset": {
+      "default": true,
       "description": "Play the destination from its beginning.",
       "type": "boolean"
     },
     "switch": {
       "$ref": "#/$defs/SwitchMode",
+      "default": "Immediate",
       "description": "When it may switch."
     },
     "to": {
@@ -223,6 +231,7 @@
       "description": "`AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or\nnegative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule)."
     },
     "xfade": {
+      "default": 0.0,
       "description": "Cross-fade seconds.",
       "maximum": 60.0,
       "minimum": 0.0,

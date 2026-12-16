@@ -8,7 +8,6 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

@@ -27,18 +27,21 @@ mod error;
 mod events;
 mod handle;
 mod image;
+mod level;
 mod link;
+mod load_errors;
 mod map;
 mod method;
 mod methods;
 mod module;
-mod patch;
+
 mod resource;
 mod rpc;
 mod templates;
 pub mod transport;
 mod ui_draw;
 
+pub use concordia_core::patch::merge_patch;
 pub use concordia_terra_sim::Template;
 pub use debug_draw::{DebugGeometry, DebugLine, DebugTriangle};
 pub use dyn_method::{AnyMethod, DynInvoke, DynMethodInfo};
@@ -47,17 +50,17 @@ pub use error::{ApiError, ApiErrorKind, ErrorData};
 pub use events::{EventSink, Topic};
 pub use handle::{EngineHandle, join_engine};
 pub use image::{EncodedImage, image_fields};
+pub use level::TRAVEL_SOURCE;
 pub use link::EngineLink;
 pub use method::{
     Audience, CallCtx, Method, MethodInfo, MethodRegistry, methods, params_schema, result_schema,
 };
 pub use methods::{EntityRef, WorldSel};
-pub use module::{EngineModule, Fingerprint, PlaySetup};
-pub use patch::merge_patch;
+pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;
 pub use ui_draw::{
-    UI_BOUNDS_LAYER, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiTexture,
+    UI_BOUNDS_LAYER, UI_IDENTITY, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiTexture,
     UiTextureFormat,
 };
 

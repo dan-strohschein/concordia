@@ -47,6 +47,44 @@
             "Axis"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fixed in the world: its height along `up` and its face toward `normal`, turned by the\n`rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).",
+          "properties": {
+            "Custom": {
+              "additionalProperties": false,
+              "properties": {
+                "normal": {
+                  "description": "The way its face looks.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "up": {
+                  "description": "The quad's up.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "up",
+                "normal"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Custom"
+          ],
+          "type": "object"
         }
       ],
       "title": "Facing",
@@ -105,7 +143,11 @@
         },
         {
           "const": "Rotation",
-          "description": "By the `rotation` attribute about +Y."
+          "description": "By the `rotation` attribute about the renderer's spin axis."
+        },
+        {
+          "const": "Camera",
+          "description": "Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's\nMesh Renderer facing the camera)."
         }
       ],
       "title": "Orient",
@@ -195,10 +237,12 @@
               "description": "How it blends."
             },
             "cast_shadows": {
+              "default": false,
               "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
               "type": "boolean"
             },
             "color_attr": {
+              "default": "color",
               "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
               "type": "string"
             },
@@ -225,7 +269,26 @@
               "description": "The material (`asset:<id>`); particles use its first closure (closure budget 1).",
               "type": "string"
             },
+            "param_attr": {
+              "default": "dynamic_param",
+              "description": "The `Float4` attribute passed to the material as each particle's dynamic parameters\n(Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;\nunwritten: zero).",
+              "type": "string"
+            },
+            "pivot": {
+              "default": [
+                0.5,
+                0.5
+              ],
+              "description": "The point of the quad on the particle, which it turns about, in texture coordinates\n(0..1, v down; Niagara's Pivot Offset; default the centre).",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
             "size_attr": {
+              "default": "size",
               "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
               "type": "string"
             },
@@ -243,6 +306,13 @@
             "sort": {
               "$ref": "#/$defs/SortMode",
               "description": "How particles are ordered within the emitter."
+            },
+            "sort_order": {
+              "default": 0,
+              "description": "Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order\nHint; default 0).",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
             }
           },
           "required": [
@@ -272,6 +342,7 @@
               "description": "How it blends."
             },
             "color_attr": {
+              "default": "color",
               "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
               "type": "string"
             },
@@ -299,11 +370,19 @@
               "minimum": 1.0,
               "type": "integer"
             },
+            "sort_order": {
+              "default": 0,
+              "description": "Draw order among the effect's emitters: higher draws on top (default 0).",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
             "uv": {
               "$ref": "#/$defs/RibbonUv",
               "description": "How the texture's u runs along the strip."
             },
             "width_attr": {
+              "default": "size",
               "description": "The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).",
               "type": "string"
             }
@@ -355,9 +434,52 @@
               "$ref": "#/$defs/Orient",
               "description": "How each mesh turns."
             },
+            "rotation": {
+              "default": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's\nmesh Rotation; default none).",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            },
+            "scale": {
+              "default": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "description": "The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
             "sort": {
               "$ref": "#/$defs/SortMode",
               "description": "How particles are ordered within the emitter."
+            },
+            "spin_axis": {
+              "default": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "description": "The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default\n+Y).",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
             }
           },
           "required": [

@@ -182,6 +182,8 @@ fn capacity_and_rate_bounds_are_enforced() {
         bad("cull: Some((distance: -3.0))"),
         ["/emitters/e/cull/distance"]
     );
+    // M21 21.22: a delay is finite and at least 0.
+    assert_eq!(bad("delay: Some(-0.5)"), ["/emitters/e/delay"]);
 }
 
 // --- 11.1b: module stacks against their descriptors, and the contract ---
@@ -729,5 +731,152 @@ fn ribbon_renderer_settings_are_checked() {
     assert_eq!(
         bad(ribbon("").replace("facing: Camera", "facing: Axis((0.0, 0.0, 0.0))")),
         ["/emitters/e/renderers/0/Ribbon/facing/Axis"]
+    );
+}
+
+/// M21 21.47: a warmup and a burst period are positive, a sprite pivot is finite, a custom
+/// facing's vectors are directions, a dynamic parameter attribute is a Float4, and a mesh pose
+/// has a unit rotation, a finite scale and a spin direction.
+#[test]
+fn parity_settings_are_checked() {
+    let sprite = |fields: &str| {
+        format!(
+            r#"attributes: {{ "dynamic_param": Float4, "big": F32 }},
+            renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: PremultipliedAlpha, lighting: Unlit, sort: None{fields})]"#
+        )
+    };
+    let mesh = |fields: &str| {
+        format!(
+            r#"renderers: [Mesh(mesh: "builtin:mesh/cube", lighting: Unlit, orient: Rotation,
+                sort: None{fields})]"#
+        )
+    };
+    let bad = |emitter: &str| paths(&errors(&effect("", emitter))).join(" ");
+    let good = |emitter: &str| read_effect(&effect("", emitter)).map(|_| ()).unwrap();
+    good(&sprite(
+        ", facing: Custom(up: (0.0, 1.0, 0.0), normal: (0.0, 0.0, 1.0)), pivot: (0.5, 1.0), \
+         sort_order: 2",
+    ));
+    good(&mesh(
+        ", rotation: (0.0, 0.0, 0.70710677, 0.70710677), scale: (1.0, 2.0, 0.5), \
+         spin_axis: (0.0, 0.0, 1.0)",
+    ));
+    assert_eq!(
+        bad(&sprite(
+            ", facing: Custom(up: (0.0, 0.0, 0.0), normal: (0.0, 0.0, 1.0))"
+        )),
+        "/emitters/e/renderers/0/Sprite/facing/Custom/up"
+    );
+    assert_eq!(
+        bad(&sprite(r#", facing: Camera, param_attr: "big""#)),
+        "/emitters/e/renderers/0/Sprite/param_attr"
+    );
+    assert_eq!(
+        bad(&mesh(", rotation: (0.0, 0.0, 1.0, 1.0)")),
+        "/emitters/e/renderers/0/Mesh/rotation"
+    );
+    assert_eq!(
+        bad(&mesh(", spin_axis: (0.0, 0.0, 0.0)")),
+        "/emitters/e/renderers/0/Mesh/spin_axis"
+    );
+    assert_eq!(
+        bad("spawn: [Burst(at: 0.0, count: 1, every: Some(0.0))]"),
+        "/emitters/e/spawn/0/Burst/every"
+    );
+    let warm = r#"Effect(version: 1, warmup: Some(-1.0), emitters: {})"#;
+    assert_eq!(paths(&errors(warm)), ["/warmup"]);
+}
+
+/// Two emitters, `src` and `trail`, with `src_fields` and `trail_fields` spliced in.
+fn sourced(src_fields: &str, trail_fields: &str) -> String {
+    format!(
+        r#"Effect(version: 1, emitters: {{
+            "src": Emitter(capacity: 8, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                {src_fields}),
+            "trail": Emitter(capacity: 64, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                {trail_fields}),
+        }})"#
+    )
+}
+
+#[test]
+fn spawning_from_another_emitters_particles_is_checked() {
+    let good = sourced(
+        "spawn: [Burst(at: 0.0, count: 2)]",
+        r#"spawn: [FromParticles(emitter: "src", count: 2)]"#,
+    );
+    let effect = read_effect(&good).expect("a source and its trail");
+    assert_eq!(effect.emitters["trail"].source(), Some("src"));
+    assert_eq!(effect.emitters["trail"].per_source(), 2);
+    assert_eq!(effect.emitters["src"].per_source(), 0);
+    let at = |src: &str, trail: &str| {
+        let found = errors(&sourced(src, trail));
+        let mut got: Vec<String> = paths(&found).iter().map(|p| p.to_string()).collect();
+        got.sort_unstable();
+        got
+    };
+    let path = "/emitters/trail/spawn/0/FromParticles/emitter";
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "nobody", count: 1)]"#),
+        [path],
+        "an unknown source"
+    );
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "trail", count: 1)]"#),
+        [path],
+        "itself"
+    );
+    assert_eq!(
+        at(
+            "sim_space: Local",
+            r#"spawn: [FromParticles(emitter: "src", count: 1)]"#
+        ),
+        [path],
+        "another space"
+    );
+    assert_eq!(
+        at(
+            r#"spawn: [FromParticles(emitter: "trail", count: 1)]"#,
+            r#"spawn: [FromParticles(emitter: "src", count: 1)]"#
+        ),
+        ["/emitters/src/spawn/0/FromParticles/emitter", path],
+        "a chain"
+    );
+    assert_eq!(
+        at(
+            "",
+            r#"spawn: [FromParticles(emitter: "src", count: 1), Rate(per_second: Lit(F32(1.0)))]"#
+        ),
+        ["/emitters/trail/spawn"],
+        "other rules beside it"
+    );
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "src", count: 0)]"#),
+        ["/emitters/trail/spawn/0/FromParticles/count"],
+        "no particles per source particle"
+    );
+}
+
+#[test]
+fn burst_ranges_and_time_scales_are_checked() {
+    assert!(
+        read_effect(&effect(
+            "",
+            "spawn: [Burst(at: 0.0, count: 2, most: Some(5))]"
+        ))
+        .is_ok()
+    );
+    assert!(read_effect(&effect("", "time_scale: Some(2.5)")).is_ok());
+    let found = errors(&effect(
+        "",
+        "time_scale: Some(0.0), spawn: [Burst(at: 0.0, count: 5, most: Some(2))]",
+    ));
+    let mut got = paths(&found);
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        ["/emitters/e/spawn/0/Burst/most", "/emitters/e/time_scale"],
+        "{found:#?}"
     );
 }

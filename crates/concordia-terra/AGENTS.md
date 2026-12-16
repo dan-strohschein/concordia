@@ -13,6 +13,7 @@
 - `component_from_json(&TypeRegistry, name, json)` (validate a component value without a world); `JsonComponent::of(registry, name)` → `set(world, id, json)` (2.4.4: a copyable codec, so play systems write components by name without the registry)
 - Storage kinds (2.0b): `World::register_shared`, `storage_kind`, `storage_stats` (`StorageStats`), `chunk` / `set_chunk`, `CHUNK_ROWS`, `StorageKind` (`Dense`, `Shared`, `Tag`; zero-sized types are tags)
 - Commands (2.0b): `View::commands` → `CommandBuffer` (`spawn` → `Pending`, `insert`, `remove`, `despawn`, `signal`, `append`, `apply` → `ApplyReport`), `ViewQuery::par_for_each_deferred`, `TerraStats` (skipped commands)
+- `CommandBuffer::world(f)` (M21 21.9): a `FnOnce(&mut World)` applied in order with the buffer's other commands (how script runs queue asset commands as world resources).
 - Signals and observers (2.0b): `World::signal` / `signals` / `pending_signals` (2.4.4: raised, not yet delivered, sorted by entity), `ProcessorDecl::receives`, `View::signals`, `ViewQuery::for_each_of`; `observer::<T>(name, Observe::Add | Remove)`, `View::observed`
 - Resources in views (2.0b): `ProcessorDecl::reads_resource` / `writes_resource`, `View::resource` / `resource_mut`
 - Script types and named access (2.6a, ADR-0062): `register_dynamic_component`, `World::insert_dynamic`, `World::signal_dynamic`, `ReflectComponent::dynamic` / `signal`; `ProcessorDecl::reads_named` / `writes_named` / `receives_named`; `View::batch(&NamedQuery)` → `Batch` (ids + `WireColumn`s), `View::write_batch`, `View::signal_batch`, `View::signals_named`; `CommandBuffer::insert_reflect` / `remove_named` / `signal_reflect`; `ReflectComponent::from_wire` (decode one wire row as the component's value: `T` for Rust types, `DynamicValue` for script types; 2.6b); `World::migrate_dynamic` / `migrate_dynamic_all` (move stored script types to new versions, all or nothing; 2.6c, ADR-0061); `World::stores(name)` (2.6d)
@@ -21,6 +22,9 @@
 - Introspection (2.0c): `World::entity_storage` (`EntityStorage`: archetype, chunk, storage kinds, pending signals), `Schedule::waves` / `observers`, `SimLoop::schedule`, `ReflectComponent::register_shared` (type-erased shared registration for templates)
 
 - Opaque components (M6 6.5a, ADR-0142): `OpaqueTable` (`in_world`, `of`, `get`, `set`, `take`, `iter`), a world resource of a missing plugin's component values as JSON; `state_hash`/`state_digest` include it (`@opaque`) only when it is non-empty.
+- Inactive state (M21 21.6, ADR-0442): `InactiveInHierarchy` (a derived tag; `concordia-scene`'s `scene.activity` keeps it), `set_inactive_in_hierarchy(world, ids)`; `World::entities_with::<C>()` and `World::iter::<C>()` read entities and values straight from the archetypes (no entity lookups).
+- M21 21.35 (ADR-0450): `Level` (the play world's scene, travel options, travels, `entered_tick`, `StreamedScene`s and pending `TravelRequest`/`StreamRequest`s), `request_travel`, `request_stream`; `SimLoop::take_due` (the real-time steps due, for a caller that steps them one at a time).
+- M21 21.41 (ADR-0456): `CommandBuffer::edit_group(targets, f)`: one edit over several targets resolved at apply time (skipped if any is gone); `edit_pair` wraps it.
 
 ## Invariants
 - No `unsafe` in this crate. Columns are `Vec<T>` behind the `Column` trait; keep it that way unless an ADR says otherwise.
@@ -48,6 +52,7 @@
 - Named batches visit archetypes then rows in the same order as typed queries. `write_batch` is atomic: every entity must be in the view with the component and every row must decode, or nothing is written.
 - Migrating a script type converts every stored value, its tag value and its pending and delivered signals, staged across all requested types before anything commits; a failure leaves the world unchanged. A type can't move between dense and tag storage. Migrated archetypes get a new change tick.
 - Archetype moves never drop component values; despawn and remove drop or return them exactly once.
+- **Inactive entities aren't simulated:** a processor's view leaves out every archetype tagged `InactiveInHierarchy` (one check per archetype, no per-row cost), so its queries, batches and `for_each_of` never see them; observers still do. Exclusive systems filter for themselves (`Without<InactiveInHierarchy>`).
 
 ## How to test
 `cargo nextest run -p concordia-terra` (debug; the crate builds at `opt-level = 1` in dev so the 100k-entity tests stay fast; `tests/lod.rs` holds hand-computed due ticks, levels and elapsed times), `just perf-smoke` (release perf guard), `just bench -p concordia-terra` (criterion; update `benches/BASELINE.md` when numbers move meaningfully).
@@ -83,9 +88,17 @@
 - Timothy Ford, "Overwatch Gameplay Architecture and Netcode", GDC 2017.
 - Richard Fabian, *Data-Oriented Design*.
 - Glenn Fiedler, "Fix Your Timestep!" and "Floating Point Determinism" (Gaffer on Games).
+- M21 21.6 (the inactive state, ADR-0442), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine, https://docs.unity3d.com/ScriptReference/GameObject-activeInHierarchy.html.
+- M21 21.27 (pause), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/Kismet/UGameplayStatics/SetGamePaused and `FTickFunction::bTickEvenWhenPaused` (https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine); Godot https://docs.godotengine.org/en/stable/classes/class_scenetree.html#class-scenetree-property-paused and https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode.
+- M21 21.33 (ADR-0448), public docs only: Epic's `UGameplayStatics::SetGlobalTimeDilation` and `UWorld::GetTimeSeconds` / `GetUnpausedTimeSeconds` / `GetRealTimeSeconds`.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.41 (ADR-0456): Epic's public docs (`UWorld::SpawnActor`, `SpawnActorDeferred`/`FinishSpawning`, `FSoftClassPath`, `UProceduralMeshComponent` `bUseComplexAsSimpleCollision`, Landscape collision, Slate input) and Godot's class reference (`PackedScene`, `ResourceLoader`, `Node.add_child`, `StaticBody3D`, `CollisionShape3D`, `ConcavePolygonShape3D`, `HeightMapShape3D`, `ConvexPolygonShape3D`, `MeshInstance3D`).
+- M21 21.48 (ADR-0483): `TicksNever` (derived) makes simulation processors skip an archetype paused or not, beating `TicksWhenPaused`; presentation still sees it. Epic's `AActor::SetActorTickEnabled`; Godot's `PROCESS_MODE_DISABLED`.
 
 ## Status
 M0 phase 0.3 complete; renamed to Terra in M7 Phase 7.0 (2026-11-18); M2 phases 2.0 (processors, ADR-0063) and 2.0b (storage kinds, commands, signals, observers, ADR-0069) and 2.6a (script types and named access, ADR-0062) complete; 2.6b added `ReflectComponent::from_wire` for script commands; 2.6c added type-version migration; 2.8 added state digests and end-of-tick hooks (ADR-0072); 2.4.4 added `World::pending_signals` (read-only, for inspection) and `JsonComponent` (a registry-free component codec, which `World::set_json` uses); 2.4b.1 added simulation LOD (ADR-0076); 2.4b.2 made `World::get` do one lookup of each kind and worlds learn presentation-only types from reflection; 2.5c.1 added `View::query_filtered` and five- and six-element queries; 2.7b.2 let exclusive systems order themselves (`FnSystem::after_if_present` / `before_if_present`, `System::order_if_present`) around nodes that may not be scheduled. M3 phase 3.1c: `Schedule::run_observed` and `SimLoop::step_observed` (a tick observed after each wave and phase flush, for replay diagnostics; `observed_ticks_report_each_system_and_phase_flush`), and `World::is_presentation` (3.1b).
+
+M21 21.27: `GamePause` resource and `is_paused`; tags `TicksWhenPaused` and `TicksOnlyWhenPaused` (derived; `set_tagged` generalises `set_inactive_in_hierarchy`); `ticks_now`. While paused, processors outside `Presentation` skip archetypes without `TicksWhenPaused`/`TicksOnlyWhenPaused`, and unpaused ones skip `TicksOnlyWhenPaused` (in `build_views`, like `InactiveInHierarchy`); observers and exclusive systems are not skipped. `SimClock` keeps counting. Tests: `tests/pause.rs`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
@@ -101,3 +114,10 @@ These apply to every change, by humans and agents alike.
 8. **Idiomatic code.**
    - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
    - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.
+
+## 22.2a (M22): per-column change ticks and dynamic presentation
+- Each archetype keeps one change tick per dense column (never hashed). Mutable queries mark only the columns they write; `get_mut` and dense inserts (Rust and dynamic) mark that component's column. Bulk writes that name no columns (processor waves through `schedule::apply_touches`, migrations) set the archetype's `changed` and count for every column until the next attributed write folds them in.
+- `World::component_change_tick(id, name)` is the later of the entity's slot tick and the column tick (shared and tag components use the archetype tick): conservative, never older than the last write. `World::component_changed_since` wraps it. `changes_since` and the per-entity/per-archetype ticks behave as before.
+- `World::entities_named(name)` scans archetypes by stable name.
+- Runtime-described types carrying `TypeDesc.presentation` become presentation-only when a world first stores them (`insert_dynamic`, `World::note_presentation_type`): unhashed, answered by `is_presentation`, checked by schedules like Rust ones.
+- References: the change-detection ticks of Bevy ECS (MIT/Apache-2.0) and flecs' per-table dirty state (MIT), as design ideas only.

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use concordia_assets::AssetDb;
 use concordia_core::id::SystemIdGen;
 use concordia_interchange::IxFormat;
+use concordia_interchange::{ImportReport, Severity, SourceRef};
 use serde_json::{Value, json};
 
 use crate::Failure;
@@ -86,8 +87,45 @@ fn import_format(args: &Args, format: &str, source: &Path) -> Result<(), Failure
     let mut params = json!({"format": format, "source": source, "dest": args.dest, "actor": ACTOR});
     merge(&mut params, &licenses);
     let result = call("import.run", params)?;
+    let blocked = match result["entries"]["blocked"].as_u64() {
+        Some(n) if n > 0 => call("import.report", json!({"dest": args.dest}))?,
+        _ => Value::Null,
+    };
     print_run(&result);
+    print_blocked(&blocked["report"]);
     Ok(())
+}
+
+/// One line per `Blocked` entry of `report` (an `import.report` report): where, and why.
+fn print_blocked(report: &Value) {
+    let Ok(report) = serde_json::from_value::<ImportReport>(report.clone()) else {
+        return;
+    };
+    for entry in report
+        .entries
+        .iter()
+        .filter(|e| e.severity == Severity::Blocked)
+    {
+        println!(
+            "  blocked: {}: {}",
+            location(&entry.source_ref),
+            entry.message
+        );
+    }
+}
+
+/// An entry's source file, object and property, those that are set.
+fn location(at: &SourceRef) -> String {
+    let parts = [&at.file, &at.object, &at.property_path];
+    let set: Vec<&str> = parts
+        .iter()
+        .map(|p| p.as_str())
+        .filter(|p| !p.is_empty())
+        .collect();
+    match set.is_empty() {
+        true => "(project)".to_owned(),
+        false => set.join(" "),
+    }
 }
 
 fn merge(params: &mut Value, extra: &Value) {

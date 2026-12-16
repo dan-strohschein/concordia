@@ -38,6 +38,8 @@ impl Technique for Lit {
     fn holds_mesh(&self, reference: &AssetRef) -> bool {
         self.cache.holds(reference) && self.scene.holds(reference)
     }
+    fn forget_mesh(&mut self, _: &AssetRef) {}
+
     fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
         self.cache.add_mesh(reference, mesh)?;
         self.scene.add_mesh(reference, mesh)

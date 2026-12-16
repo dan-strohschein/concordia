@@ -7,8 +7,8 @@
 //! [`NO_UV`]. Rows are `uint4`; floats are stored as their bits.
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, TextureUv,
-    Triplanar, UvSet,
+    AlphaMode, AssetRef, LightDiffuse, LightModel, LightSpecular, Material, MaterialNode,
+    NormalBlend, ProjectionSpace, Slab, TextureUv, Triplanar, UvSet,
 };
 
 use crate::{ClosureBudget, MaterialProgram, Op};
@@ -23,8 +23,19 @@ pub type Row = [u32; 4];
 pub const FLAG_UNLIT: u32 = 1;
 /// Header flag: alpha-tested.
 pub const FLAG_MASK: u32 = 2;
-/// Header flag: alpha-blended.
+/// Header flag: translucent, blended over what is behind (any translucent alpha mode).
 pub const FLAG_BLEND: u32 = 4;
+/// Header flag: premultiplied, so coverage doesn't scale the shading (with `FLAG_BLEND`).
+pub const FLAG_PREMUL: u32 = 8;
+/// Header flag: additive, so the fog adds no light of its own (with `FLAG_BLEND`).
+pub const FLAG_ADDITIVE: u32 = 16;
+/// Header flag: modulating, so the colour multiplies what is behind (with `FLAG_BLEND`,
+/// `FLAG_PREMUL` and `FLAG_UNLIT`: shaded unlit, not scaled by coverage).
+pub const FLAG_MODULATE: u32 = 32;
+/// Header flag: not fogged (M21 21.48; Unreal's "Apply Fogging" off, Godot's `fog_disabled`).
+pub const FLAG_NO_FOG: u32 = 64;
+/// Header flag: receives no shadows (M21 21.48; Godot's `shadows_disabled`).
+pub const FLAG_NO_SHADOWS: u32 = 128;
 
 /// Op: push a slab.
 pub const OP_SLAB: u32 = 0;
@@ -43,6 +54,17 @@ pub const FEATURE_FUZZ: u32 = 2;
 pub const FEATURE_SUBSURFACE: u32 = 4;
 /// Thin film.
 pub const FEATURE_THIN_FILM: u32 = 8;
+/// Custom lighting (M21 21.16): rows 4–6 hold the light model ([`light_words`]) instead of haze,
+/// film, fuzz and mean free path.
+pub const FEATURE_LIGHT: u32 = 16;
+
+/// Custom-lit diffuse kinds (`light_words`' first word, low four bits; `material.slang`'s
+/// `LIGHT_*`): Lambert, Wrap, Toon, Ramp, Function, None.
+pub const LIGHT_DIFFUSE_KINDS: [&str; 6] = ["Lambert", "Wrap", "Toon", "Ramp", "Function", "None"];
+/// Custom-lit specular kinds (the first word's bits 4–7): Ggx, Toon, Function, None.
+pub const LIGHT_SPECULAR_KINDS: [&str; 4] = ["Ggx", "Toon", "Function", "None"];
+/// The first word's flag: the light model has a rim term.
+pub const LIGHT_RIM: u32 = 256;
 
 /// Rows per closure.
 pub const CLOSURE_ROWS: usize = 10;
@@ -104,7 +126,8 @@ pub struct ShaderSection {
     pub emission: usize,
     /// The graph's textures, four per row.
     pub textures: usize,
-    /// Its literal slots, one per row.
+    /// Its literal slots, one per row; with a World Position Offset, its bound follows them
+    /// (M21 21.13).
     pub slots: usize,
     /// The row after the section.
     pub end: usize,
@@ -120,12 +143,13 @@ pub fn shader_section(program: &MaterialProgram) -> Option<ShaderSection> {
         emission,
         textures,
         slots,
-        end: slots + shader.slots().len(),
+        end: slots + shader.slots().len() + usize::from(program.displacement().is_some()),
     })
 }
 
 /// A shader graph's rows (ADR-0386), after the closures: per closure its emission before
-/// strength and the strength; the graph's textures, four per row; its literal slots.
+/// strength and the strength; the graph's textures, four per row; its literal slots; with a World
+/// Position Offset, its bound.
 fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<u32>) -> Vec<Row> {
     let Some(shader) = program.shader() else {
         return Vec::new();
@@ -160,6 +184,10 @@ fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<
             .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(NO_TEXTURE))),
     );
     rows.extend(shader.slots().iter().map(|s| bits(*s)));
+    // The World Position Offset's bound, the slot after the literals (`SHADER_WPO_BOUND`).
+    if let Some(bound) = program.displacement() {
+        rows.push(bits([bound, 0.0, 0.0, 0.0]));
+    }
     rows
 }
 
@@ -295,6 +323,19 @@ fn flags(material: &Material) -> (u32, f32) {
             cutoff = c;
         }
         AlphaMode::Blend => flags |= FLAG_BLEND,
+        AlphaMode::Additive => flags |= FLAG_BLEND | FLAG_ADDITIVE,
+        AlphaMode::Premultiplied => flags |= FLAG_BLEND | FLAG_PREMUL,
+        AlphaMode::Modulate => flags |= FLAG_BLEND | FLAG_PREMUL | FLAG_MODULATE | FLAG_UNLIT,
+    }
+    if !material.fog {
+        flags |= FLAG_NO_FOG;
+    }
+    if !material.receive_shadows {
+        flags |= FLAG_NO_SHADOWS;
+    }
+    // A translucent material's depth pre-pass keeps its opaque-enough pixels (M21 21.50).
+    if material.depth_prepass() {
+        cutoff = concordia_assets::PREPASS_ALPHA;
     }
     (flags, cutoff)
 }
@@ -345,15 +386,26 @@ fn closure_rows(
     ]);
     scalars[3] = features(slab);
     let mut mfp = bits([m0, m1, m2, 0.0]);
+    let mut features_rows = [
+        bits([haze_r, haze_w, film_d, film_ior]),
+        bits([f0, f1, f2, fuzz_r]),
+    ];
+    if let Some(model) = &slab.light {
+        let ramp = model.ramp().cloned();
+        let w = light_words(model, texture(&ramp));
+        features_rows = [[w[0], w[1], w[2], w[3]], [w[4], w[5], w[6], w[7]]];
+        mfp = [w[8], w[9], w[10], 0];
+    }
     mfp[3] = texture(&slab.emissive_texture);
     let tri = triplanar_words(slab.triplanar.as_ref());
+    let [features4, features5] = features_rows;
     [
         bits(slab.base_color),
         bits([e[0], e[1], e[2], slab.metallic]),
         bits([t0, t1, t2, slab.specular]),
         scalars,
-        bits([haze_r, haze_w, film_d, film_ior]),
-        bits([f0, f1, f2, fuzz_r]),
+        features4,
+        features5,
         mfp,
         [
             texture(&slab.base_color_texture),
@@ -371,6 +423,45 @@ fn closure_rows(
     ]
 }
 
+/// A custom-lit slab's light model as eleven words (rows 4, 5 and 6's xyz; M21 21.16): kinds
+/// (diffuse | specular << 4 | [`LIGHT_RIM`]), wrap, bands, diffuse smoothness; the ramp's
+/// texture index, highlight size and smoothness, rim strength; rim power and tint, 0.
+pub fn light_words(model: &LightModel, ramp: u32) -> [u32; 11] {
+    let (diffuse, wrap, bands, smooth) = match &model.diffuse {
+        LightDiffuse::Lambert => (0, 0.0, 0.0, 0.0),
+        LightDiffuse::Wrap { wrap } => (1, *wrap, 0.0, 0.0),
+        LightDiffuse::Toon { bands, smoothness } => (2, 0.0, *bands as f32, *smoothness),
+        LightDiffuse::Ramp { .. } => (3, 0.0, 0.0, 0.0),
+        LightDiffuse::Function => (4, 0.0, 0.0, 0.0),
+        LightDiffuse::None => (5, 0.0, 0.0, 0.0),
+    };
+    let (specular, size, highlight) = match &model.specular {
+        LightSpecular::Ggx => (0, 0.0, 0.0),
+        LightSpecular::Toon { size, smoothness } => (1, *size, *smoothness),
+        LightSpecular::Function => (2, 0.0, 0.0),
+        LightSpecular::None => (3, 0.0, 0.0),
+    };
+    let rim = model.rim.unwrap_or(concordia_assets::Rim {
+        strength: 0.0,
+        ..Default::default()
+    });
+    let flags = diffuse | specular << 4 | if model.rim.is_some() { LIGHT_RIM } else { 0 };
+    let f = f32::to_bits;
+    [
+        flags,
+        f(wrap),
+        f(bands),
+        f(smooth),
+        ramp,
+        f(size),
+        f(highlight),
+        f(rim.strength),
+        f(rim.power),
+        f(rim.tint),
+        0,
+    ]
+}
+
 /// The optional features a slab has, as shader bits.
 pub fn features(slab: &Slab) -> u32 {
     [
@@ -378,6 +469,7 @@ pub fn features(slab: &Slab) -> u32 {
         (slab.fuzz.is_some(), FEATURE_FUZZ),
         (slab.subsurface.is_some(), FEATURE_SUBSURFACE),
         (slab.thin_film.is_some(), FEATURE_THIN_FILM),
+        (slab.light.is_some(), FEATURE_LIGHT),
     ]
     .into_iter()
     .filter(|(has, _)| *has)
@@ -413,6 +505,10 @@ pub fn material_textures(material: &Material) -> Vec<AssetRef> {
         .flatten()
         .cloned()
         .collect();
+    out.extend(material.nodes.values().filter_map(|node| match node {
+        MaterialNode::Slab(s) => s.light.as_ref()?.ramp().cloned(),
+        _ => None,
+    }));
     out.extend(shader);
     out
 }
@@ -505,6 +601,26 @@ mod tests {
         assert_eq!(rows.len(), 1 + 4 + 2 * CLOSURE_ROWS);
         assert_eq!(rows[0][..3], [2, 4, FLAG_MASK]);
         assert_eq!(f(rows[0][3]), 0.4);
+    }
+
+    #[test]
+    fn each_alpha_mode_sets_its_flags_and_modulate_shades_unlit() {
+        let with = |alpha_mode| {
+            flags(&Material {
+                alpha_mode,
+                ..Material::default()
+            })
+            .0
+        };
+        assert_eq!(with(AlphaMode::Opaque), 0);
+        assert_eq!(with(AlphaMode::Blend), FLAG_BLEND);
+        assert_eq!(with(AlphaMode::Additive), FLAG_BLEND | FLAG_ADDITIVE);
+        assert_eq!(with(AlphaMode::Premultiplied), FLAG_BLEND | FLAG_PREMUL);
+        assert_eq!(
+            with(AlphaMode::Modulate),
+            FLAG_BLEND | FLAG_PREMUL | FLAG_MODULATE | FLAG_UNLIT,
+            "blended, not scaled by coverage, unlit"
+        );
     }
 
     #[test]
@@ -644,5 +760,21 @@ mod tests {
         let program = MaterialProgram::compile(&m).unwrap();
         let err = material_rows(&m, &program, &|_| None).unwrap_err();
         assert!(err.contains("65 operations"), "{err}");
+    }
+
+    /// M21 21.48: fog and shadow receiving off set their header flags; the defaults set none.
+    #[test]
+    fn fog_and_shadow_receiving_flags() {
+        assert_eq!(
+            flags(&Material::default()).0 & (FLAG_NO_FOG | FLAG_NO_SHADOWS),
+            0
+        );
+        let off = Material {
+            fog: false,
+            receive_shadows: false,
+            alpha_mode: AlphaMode::Blend,
+            ..Material::default()
+        };
+        assert_eq!(flags(&off).0, FLAG_BLEND | FLAG_NO_FOG | FLAG_NO_SHADOWS);
     }
 }

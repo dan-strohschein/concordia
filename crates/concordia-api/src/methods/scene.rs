@@ -174,7 +174,7 @@ impl Method for SceneNew {
         log.attach_journal(journal);
         log.attach_documents(project_documents(engine));
         let meta = SceneMeta { id, name: p.name };
-        engine.play = None;
+        engine.end_play();
         engine.scene = Some(OpenScene {
             meta,
             path: p.path.clone(),
@@ -202,16 +202,8 @@ impl Method for SceneOpen {
         p: SceneOpenParams,
     ) -> Result<SceneOpenResult, ApiError> {
         ensure_replaceable(engine, ctx, p.discard)?;
-        let file = project_path(engine, &p.path)?;
-        let text = std::fs::read_to_string(&file).map_err(|e| map::io(&p.path, &e))?;
-        let hints = Hints {
-            registry: &engine.registry,
-            world: None,
-        };
-        let doc = read_scene_with(&text, &engine.registry, &engine.scene_read_options())
-            .map_err(|e| map::scene(e, &hints))?;
-        let mut world = World::new();
-        load_into_world(&doc, &mut world, &engine.registry).map_err(|e| map::scene(e, &hints))?;
+        let doc = read_scene_file(engine, &p.path)?;
+        let world = scene_world(engine, &doc)?;
         let (journal, loaded) = open_journal(engine, doc.id)?;
         let (mut log, history) =
             CommandLog::resume(&loaded.entries, world.state_hash().map_err(internal)?);
@@ -224,7 +216,7 @@ impl Method for SceneOpen {
         };
         let entity_count = world.len() as u64;
         tracing::info!(target: "concordia::scene", path = %p.path, entities = entity_count, history, "scene opened");
-        engine.play = None;
+        engine.end_play();
         engine.scene = Some(OpenScene {
             meta: doc.meta(),
             path: p.path,
@@ -304,7 +296,7 @@ impl Method for SceneClose {
     ) -> Result<SceneCloseResult, ApiError> {
         let path = engine.scene()?.path.clone();
         ensure_replaceable(engine, ctx, p.discard)?;
-        engine.play = None;
+        engine.end_play();
         engine.scene = None;
         tracing::info!(target: "concordia::scene", path = %path, "scene closed");
         Ok(SceneCloseResult { path })
@@ -395,6 +387,37 @@ fn ensure_replaceable(
         )),
         false => Ok(()),
     }
+}
+
+/// Reads and checks the project's scene at `path` (`scene.open`, level travel and streaming).
+pub(crate) fn read_scene_file(
+    engine: &Engine,
+    path: &str,
+) -> Result<concordia_scene::SceneDoc, ApiError> {
+    let file = project_path(engine, path)?;
+    let text = std::fs::read_to_string(&file).map_err(|e| map::io(path, &e))?;
+    let hints = Hints {
+        registry: &engine.registry,
+        world: None,
+    };
+    read_scene_with(&text, &engine.registry, &engine.scene_read_options())
+        .map_err(|e| map::scene(e, &hints))
+}
+
+/// A new world holding `doc`'s entities.
+pub(crate) fn scene_world(
+    engine: &Engine,
+    doc: &concordia_scene::SceneDoc,
+) -> Result<World, ApiError> {
+    let mut world = World::new();
+    load_into_world(doc, &mut world, &engine.registry).map_err(|e| {
+        let hints = Hints {
+            registry: &engine.registry,
+            world: None,
+        };
+        map::scene(e, &hints)
+    })?;
+    Ok(world)
 }
 
 /// Resolves a project-relative `.scene.ron` path, rejecting anything that escapes the project.

@@ -16,14 +16,96 @@ pub use concordia_script_protocol::{ModuleDesc, Phase, Target, TraitDesc};
 
 mod ctx;
 mod describe;
+pub mod image;
+pub mod json;
+pub mod material;
+mod mesh;
 #[doc(hidden)]
 pub mod native;
+pub mod noise;
+pub mod physics;
+pub mod scene;
+
+/// The engine's particle effect types (Sparx's own, M21 21.40): spawn and drive effects with
+/// [`RunCtx::spawn_effect`] and its kin.
+pub mod vfx {
+    pub use concordia_script_protocol::vfx::{
+        AttrType, EffectCull, EffectFinish, ParamValue, Value, VfxBurst, VfxEffect, VfxReset,
+    };
+}
+
+/// The engine's UI components and signals (`concordia-ui`'s own types, M21 21.37): build widget
+/// trees with [`Widget`] and [`RunCtx::create_widget`].
+pub mod ui {
+    pub use concordia_script_protocol::ui::*;
+}
+mod surfaces;
+
+/// The engine's audio components and signals (`concordia-audio`'s own types, M21 21.38): play
+/// sounds with [`RunCtx::play_sound_2d`], [`RunCtx::play_sound_at_location`] and
+/// [`RunCtx::spawn_sound_attached`], and follow them through `AudioPlayback`.
+pub mod audio {
+    pub use concordia_script_protocol::audio::*;
+}
+
+/// Regular expressions for translated `RegEx` (M21 21.29): the `regex` crate, pure Rust, so
+/// matches are the same natively and on WASM.
+pub use regex;
 
 #[doc(hidden)]
 pub use concordia_script_abi as abi;
 
-pub use ctx::{RunCtx, run_module, value};
+pub use concordia_core::transient::{TransientId, TransientKind};
+pub use concordia_script_protocol::anim::{
+    AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
+    ClipLibrary, DEFAULT_SLOT, MontageEnded, QueuedClip,
+};
+pub use concordia_script_protocol::asset::array::{ArrayLayout, TextureArray, layout_name};
+pub use concordia_script_protocol::asset::values::MaterialValues;
+pub use concordia_script_protocol::asset::{
+    InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
+    TextureImage, TexturePatch,
+};
+pub use concordia_script_protocol::body::{CollisionExceptions, Teleport};
+pub use concordia_script_protocol::data::{
+    CLASS_KEY, DataDoc, DataDocError, DataObject, DataValue,
+};
+pub use concordia_script_protocol::date::CivilTime;
+pub use concordia_script_protocol::date::DateTime;
+pub use concordia_script_protocol::input::{
+    ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, DeviceFilter, EditKey,
+    GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices, InputEvent,
+    InputListener, InputMessage, KeyCode, ListenerStage, Modifier, MouseButton, ScreenView,
+    TextInput, TriggerEvent,
+};
+pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
+pub use concordia_script_protocol::level::LevelInfo;
+pub use concordia_script_protocol::log::LogLevel;
+pub use concordia_script_protocol::mesh::{MeshInfo, MeshNode, MeshSurface, SkinBind, SkinInfo};
+pub use concordia_script_protocol::meta::NodeMeta;
+pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
+pub use concordia_script_protocol::overlay::MaterialOverlay;
+pub use concordia_script_protocol::prefab::{PrefabOverride, SpawnTransform};
+pub use concordia_script_protocol::query::NavRoute;
+pub use concordia_script_protocol::query::{
+    BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+};
+pub use concordia_script_protocol::reference::AssetRef;
+pub use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS};
+pub use concordia_script_protocol::save::{
+    SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
+};
+pub use concordia_script_protocol::subsystem::{SubsystemDesc, SubsystemScope};
+pub use concordia_script_protocol::tween::{
+    Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
+    TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
+};
+pub use ctx::prefab::SpawnOptions;
+pub use ctx::widget::{MAX_WIDGETS, Widget};
+pub use ctx::{Lookup, RunCtx, TextureArrayRef, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
+pub use mesh::MeshBuilder;
+pub use surfaces::{Surface, SurfaceMesh};
 
 /// Deterministic float math (libm), identical on every target.
 pub mod math {
@@ -43,6 +125,12 @@ pub trait Module {
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
 pub mod wasm;
+#[cfg(target_arch = "wasm32")]
+mod wasm_assets;
+#[cfg(target_arch = "wasm32")]
+mod wasm_queries;
+#[cfg(target_arch = "wasm32")]
+mod wasm_save;
 
 /// Exports `$module` (a [`Module`]): on `wasm32`, as the component's `concordia:game/gameplay`
 /// world; natively, when the module crate's own `dylib` feature is on, as a native module
@@ -66,7 +154,7 @@ macro_rules! export_module {
                     $crate::wasm::bindings::concordia::game::types::RunOutput,
                     ::std::string::String,
                 > {
-                    $crate::wasm::run::<$module>(&processor, ctx, batch)
+                    $crate::wasm::run_gameplay::<$module>(&processor, ctx, batch)
                 }
             }
             $crate::wasm::bindings::export!(

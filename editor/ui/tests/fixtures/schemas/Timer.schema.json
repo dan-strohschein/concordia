@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Counts down simulated time; fires on the tick it expires (a repeating one every period).",
+  "properties": {
+    "done": {
+      "description": "True once a one-shot timer has fired.",
+      "type": "boolean"
+    },
+    "fired": {
+      "description": "How many times it fired on the latest tick.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "period": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "Seconds between fires, for a repeating timer."
+    },
+    "remaining": {
+      "description": "Seconds of simulated time until the next fire.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "remaining",
+    "fired",
+    "done"
+  ],
+  "title": "Timer",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "Timer"
+}

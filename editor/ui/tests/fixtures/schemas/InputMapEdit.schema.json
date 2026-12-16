@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "InputMapOp": {
+      "description": "One edit of the play world's input map.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Adds or replaces an action of the project layer (`InputMap.add_action`).",
+          "properties": {
+            "AddAction": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "Its name (`[a-z][a-z0-9_]*`).",
+                  "type": "string"
+                },
+                "definition": {
+                  "description": "An `ActionDef` as JSON (`{\"kind\": \"Button\", \"bindings\": []}`).\n\nAny JSON value."
+                }
+              },
+              "required": [
+                "action",
+                "definition"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "AddAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes an action from the project layer (`InputMap.erase_action`).",
+          "properties": {
+            "RemoveAction": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "RemoveAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds a binding to an action (`InputMap.action_add_event`, Unreal's `MapKey`).",
+          "properties": {
+            "AddBinding": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "The action.",
+                  "type": "string"
+                },
+                "binding": {
+                  "description": "A `Binding` as JSON.\n\nAny JSON value."
+                }
+              },
+              "required": [
+                "action",
+                "binding"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "AddBinding"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes a binding from an action (`InputMap.action_erase_event`, `UnmapKey`).",
+          "properties": {
+            "RemoveBinding": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "The action.",
+                  "type": "string"
+                },
+                "binding": {
+                  "description": "A `Binding` as JSON.\n\nAny JSON value."
+                }
+              },
+              "required": [
+                "action",
+                "binding"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "RemoveBinding"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes every binding of an action (`InputMap.action_erase_events`).",
+          "properties": {
+            "ClearBindings": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ClearBindings"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds or replaces a mapping context: its actions replace same-named ones of lower layers\n(`AddMappingContext`).",
+          "properties": {
+            "AddContext": {
+              "additionalProperties": false,
+              "properties": {
+                "actions": {
+                  "description": "An `InputMap` as JSON (`{\"actions\": {…}}`).\n\nAny JSON value."
+                },
+                "context": {
+                  "description": "Its name.",
+                  "type": "string"
+                },
+                "priority": {
+                  "description": "Higher wins; the project layer is below every context.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "context",
+                "priority",
+                "actions"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "AddContext"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes a mapping context (`RemoveMappingContext`).",
+          "properties": {
+            "RemoveContext": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "RemoveContext"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sets the player's own bindings of an action, above every context (Unreal's player-mapped\nkeys); an empty list drops them. Persist them with `UserSettings::input_mappings`.",
+          "properties": {
+            "SetPlayerBindings": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "The action.",
+                  "type": "string"
+                },
+                "bindings": {
+                  "description": "`Binding`s as JSON.",
+                  "items": {
+                    "description": "Any JSON value."
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "action",
+                "bindings"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetPlayerBindings"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Reset",
+          "description": "Back to the project's map: edits, contexts and player bindings dropped\n(`InputMap.load_from_project_settings`)."
+        }
+      ],
+      "title": "InputMapOp",
+      "x-concordia-type": "InputMapOp"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Raised by a script (on any entity) to edit the play world's input map; applied next tick.",
+  "properties": {
+    "op": {
+      "$ref": "#/$defs/InputMapOp",
+      "description": "The edit."
+    }
+  },
+  "required": [
+    "op"
+  ],
+  "title": "InputMapEdit",
+  "type": "object",
+  "x-concordia-category": "Input",
+  "x-concordia-type": "InputMapEdit"
+}

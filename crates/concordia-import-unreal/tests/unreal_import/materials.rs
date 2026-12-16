@@ -327,3 +327,51 @@ fn masked_materials_keep_their_clip_value() {
         concordia_interchange::IxAlphaMode::Mask { cutoff: 0.3333 }
     );
 }
+
+/// Additive, AlphaComposite (M21 21.12) and Modulate map onto their own alpha modes, unreported.
+#[test]
+fn additive_alpha_composite_and_modulate_keep_their_blend_mode() {
+    use concordia_interchange::IxAlphaMode;
+    for (blend, want) in [
+        ("BLEND_ADDITIVE", IxAlphaMode::Additive),
+        ("BLEND_ALPHA_COMPOSITE", IxAlphaMode::Premultiplied),
+        ("BLEND_MODULATE", IxAlphaMode::Modulate),
+    ] {
+        let dir = edited(|root| {
+            edit_json(root, GROUND_JSON, |m| {
+                m["properties"]["blend_mode"] = json!(blend);
+            })
+        });
+        let doc = read(dir.path());
+        let m = material(&doc, M_GROUND);
+        assert_eq!(m.model.as_ref().unwrap().alpha_mode, want, "{blend}");
+        let reported = doc
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "blend_mode" && e.source_ref.object == m.id.as_str());
+        assert!(!reported, "{blend}");
+    }
+}
+
+/// A linked World Position Offset (M21 21.13) is dropped with a reason naming the engine's
+/// equivalent, the material otherwise imported as before.
+#[test]
+fn world_position_offset_is_reported_with_its_equivalent() {
+    let doc = ground_with(
+        vec![expr("Constant", "Lift", json!({}), json!({"r": 0.5}))],
+        &[("WorldPositionOffset", "Lift", 0)],
+    );
+    let dropped: Vec<_> = entries(&doc, "root_input")
+        .into_iter()
+        .filter(|e| e.message.contains("WorldPositionOffset"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{:?}", doc.report.entries);
+    assert_eq!(dropped[0].severity, Severity::Dropped);
+    assert!(
+        dropped[0].message.contains("vertex.world_position_offset"),
+        "{}",
+        dropped[0].message
+    );
+    assert!(material(&doc, M_GROUND).model.is_some());
+}

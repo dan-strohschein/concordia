@@ -6,7 +6,6 @@
 @purpose Concordia crowds (M2 phase 2.5c, ADR-0077): `NavAgent`s with a `CrowdAgent` steered together by Terra processors in...
 @depends [concordia-api, concordia-nav, concordia-scene, concordia-terra, concordia-terra-crowd/traffic, concordia-terra-sim, concordia-terra/query]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

@@ -1,6 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "intensity": 0.0,
+    "response": 0.0,
+    "size": 1
+  },
   "description": "Film grain on display values, deterministic per frame index.",
   "properties": {
     "intensity": {

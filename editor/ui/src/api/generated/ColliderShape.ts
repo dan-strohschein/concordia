@@ -76,4 +76,24 @@ export type ColliderShape =
          */
         vertices: [number, number, number][];
       };
+    }
+  | {
+      HeightField: {
+        /**
+         * Metres between samples.
+         */
+        cell_size: number;
+        /**
+         * Samples along Z (2..=4096).
+         */
+        depth: number;
+        /**
+         * Heights in metres, row by row along X (`heights[z * width + x]`).
+         */
+        heights: number[];
+        /**
+         * Samples along X (2..=4096).
+         */
+        width: number;
+      };
     };

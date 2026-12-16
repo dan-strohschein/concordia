@@ -13,6 +13,8 @@ mod cue;
 mod debug;
 mod decode;
 mod device;
+mod downmix;
+mod effect;
 mod error;
 mod gain;
 mod import;
@@ -21,6 +23,7 @@ mod methods;
 mod mixer;
 mod module;
 mod offline;
+mod playback;
 mod sound;
 mod spatial;
 mod stream;
@@ -30,7 +33,8 @@ mod wav;
 pub use bus::{BusDef, BusGraph, BusIndex, BusLayout, MASTER, read_buses, write_buses};
 pub use collect::{COLLECT, Collector};
 pub use components::{
-    AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, StopCue, register_types,
+    AnimEventCues, AudioEmitter, AudioFinished, AudioListener, AudioPlayback, PlayCue, SetBusGain,
+    SetBusMute, StopCue, register_types,
 };
 pub use core::{
     AudioCore, AudioDevice, AudioSettings, AudioShared, Backend, CAPTURE_SECONDS, OpenDevice,
@@ -38,8 +42,12 @@ pub use core::{
 };
 pub use cue::{Cue, CueImporter, CueSound, Draw, DrawKey, Span, read_cue, write_cue};
 pub use debug::{CIRCLE_SEGMENTS, geometry as debug_geometry};
-pub use decode::{OggStream, decode_ogg, decode_wav};
+pub use decode::{OggStream, decode_ogg, decode_wav, source_downmix};
 pub use device::CpalDevice;
+pub use downmix::{ChannelOrder, Downmix, MAX_SOURCE_CHANNELS};
+pub use effect::{
+    BusEffect, BusEffectDef, BusEffectSet, MAX_BUS_EFFECTS, PITCH_WINDOW_FRAMES, SetBusEffect,
+};
 pub use error::{AudioError, CueError};
 pub use gain::{SILENCE_DB, db_to_gain, gain_to_db, semitones_to_ratio};
 pub use import::{STREAM_AFTER_SECONDS, SoundImporter, SoundSettings};
@@ -56,6 +64,7 @@ pub use mixer::{
 };
 pub use module::{AUDIO_LAYER, AudioModule};
 pub use offline::{OfflineBackend, RenderStats, tick_frames};
+pub use playback::PLAYBACK;
 pub use sound::{Channels, LoadedBody, LoadedSound, Sound, SoundBody, SoundData};
 pub use spatial::{Listener, Spatial, distance_gain, equal_power, spatial_gains};
 pub use wav::write_wav16;

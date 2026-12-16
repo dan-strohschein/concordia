@@ -54,6 +54,7 @@ pub fn write_document_with<T: Reflect>(
         col: 0,
         message: format!("{}: {e}", info.name),
     })?;
+    crate::write::refuse_transient(&json, || info.name.to_owned())?;
     edit(&mut json);
     Ok(crate::write::document(&json, info))
 }

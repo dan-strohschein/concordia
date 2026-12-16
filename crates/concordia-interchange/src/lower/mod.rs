@@ -3,20 +3,31 @@
 //! become Substrate slabs (ADR-0068), and what doesn't map goes to the report and provenance.
 
 mod anim;
+mod anim_props;
 mod assets;
+mod attach;
+mod billboard;
 mod ctx;
+mod decal;
 mod document;
+mod domains;
 mod entity;
 mod flatten;
 mod hoist;
 mod input;
+mod instance_params;
 mod instances;
 mod light;
+pub(crate) mod manifest;
 mod material;
+mod meshes;
 mod names;
+mod registry;
 mod script;
+mod skins;
 mod terrain;
 mod ui;
+mod wiring;
 mod world;
 
 use std::collections::BTreeMap;
@@ -34,6 +45,8 @@ use crate::report::{ImportReport, SourceRef};
 
 pub(crate) use document::source_label;
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+pub use manifest::{MANIFEST, set_keys};
+pub use material::BASE_SLAB;
 pub use ui::ui_root;
 
 /// Where and how to lower.
@@ -133,6 +146,8 @@ pub struct PlannedFile {
     pub content: PlannedContent,
     /// Set for files that are assets: they get an `.import.ron` sidecar with this id.
     pub asset: Option<PlannedAsset>,
+    /// What it was made from (an interchange id or a source file), naming it in reports.
+    pub origin: Option<String>,
 }
 
 /// A planned file's content.
@@ -146,6 +161,20 @@ pub enum PlannedContent {
     TextIfAbsent(String),
     /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
     Bytes(Vec<u8>),
+    /// Keys set in the project's TOML file as it stands when applied, keeping its comments and
+    /// other keys (`concordia.toml`; M21 21.25).
+    TomlKeys(Vec<TomlKey>),
+}
+
+/// One key a [`PlannedContent::TomlKeys`] file sets: `[table] key = value`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TomlKey {
+    /// The table, made when missing.
+    pub table: String,
+    /// The key, replaced when present.
+    pub key: String,
+    /// Its value.
+    pub value: toml::Value,
 }
 
 /// A planned asset's sidecar values.
@@ -193,6 +222,33 @@ pub struct PlanSummary {
     pub files: u32,
 }
 
+/// Entities per planned scene or prefab file, by output path.
+pub(crate) type EntityCounts = BTreeMap<String, u32>;
+
+impl PlanSummary {
+    /// Counts the entities of the scene and prefab files still planned.
+    pub(crate) fn count_entities(&mut self, files: &[PlannedFile], counts: &EntityCounts) {
+        self.entities = files.iter().filter_map(|f| counts.get(&f.path)).sum();
+    }
+
+    /// Recounts scene, prefab, material and copied-asset files from what is still planned
+    /// (entities: [`PlanSummary::count_entities`]).
+    pub(crate) fn forget_missing(&mut self, files: &[PlannedFile]) {
+        let count =
+            |pred: &dyn Fn(&PlannedFile) -> bool| files.iter().filter(|f| pred(f)).count() as u32;
+        self.scenes = self.scenes.min(count(&|f| f.path.ends_with(".scene.ron")));
+        self.prefabs = self
+            .prefabs
+            .min(count(&|f| f.path.ends_with(".prefab.ron")));
+        self.materials = self
+            .materials
+            .min(count(&|f| f.path.ends_with(".material.ron")));
+        self.assets = self
+            .assets
+            .min(count(&|f| matches!(f.content, PlannedContent::Copy(_))));
+    }
+}
+
 impl ImportPlan {
     /// Adds a translation unit for each of `scripts`, written only where none exists yet.
     pub fn add_units(
@@ -216,10 +272,40 @@ impl ImportPlan {
                 path: unit.path,
                 content: PlannedContent::TextIfAbsent(unit.text),
                 asset: None,
+                origin: Some(script.unit_id.clone()),
             });
         }
         self.files.sort_by(|a, b| a.path.cmp(&b.path));
         self.summary.files = self.files.len() as u32;
+        Ok(())
+    }
+
+    /// Adds entries found after lowering to the report and rewrites `import-report.ron`.
+    pub fn add_report_entries(
+        &mut self,
+        entries: impl IntoIterator<Item = crate::report::ReportEntry>,
+    ) -> Result<(), IxError> {
+        let before = self.report.entries.len();
+        self.report.entries.extend(entries);
+        if self.report.entries.len() == before {
+            return Ok(());
+        }
+        self.report.finish();
+        let path = format!("{}/import-report.ron", self.dest);
+        let text = self.report.to_ron()?;
+        match self.files.iter_mut().find(|f| f.path == path) {
+            Some(file) => file.content = PlannedContent::Text(text),
+            None => {
+                self.files.push(PlannedFile {
+                    path,
+                    content: PlannedContent::Text(text),
+                    asset: None,
+                    origin: None,
+                });
+                self.files.sort_by(|a, b| a.path.cmp(&b.path));
+                self.summary.files = self.files.len() as u32;
+            }
+        }
         Ok(())
     }
 
@@ -238,6 +324,7 @@ impl ImportPlan {
                 path,
                 content: PlannedContent::Text(text),
                 asset: None,
+                origin: None,
             });
         }
         self.files.sort_by(|a, b| a.path.cmp(&b.path));

@@ -1,6 +1,8 @@
 //! Physics objects: layer and mask bits, bodies and areas.
 
-use concordia_interchange::{IxBody, IxBodyKind, IxComponent, ReportCategory, Severity};
+use concordia_interchange::{
+    IxBody, IxBodyKind, IxComponent, IxOverlapEvents, ReportCategory, Severity,
+};
 
 use super::{boolean, float, int};
 use crate::map::registry::NodeMapper;
@@ -101,7 +103,9 @@ fn rigid(node: &NodeView<'_>, out: &mut MappedNode) -> IxBody {
     }
 }
 
-/// `Area3D`: a kinematic body whose shapes are sensors.
+/// `Area3D`: a kinematic body whose shapes are sensors, reporting overlaps (M21 21.38: its
+/// `body_entered`/`area_entered` signals and overlap lists; `monitoring` and `monitorable`,
+/// both true by default).
 pub(crate) struct Area;
 
 impl NodeMapper for Area {
@@ -109,8 +113,14 @@ impl NodeMapper for Area {
         "area"
     }
 
-    fn map(&self, _: &NodeView<'_>, out: &mut MappedNode) {
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let c = ReportCategory::Physics;
         out.components
             .push(IxComponent::RigidBody(still(IxBodyKind::Kinematic)));
+        let events = IxOverlapEvents {
+            monitoring: boolean(node, out, c, "monitoring", true),
+            monitorable: boolean(node, out, c, "monitorable", true),
+        };
+        out.components.push(IxComponent::OverlapEvents(events));
     }
 }

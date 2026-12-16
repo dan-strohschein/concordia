@@ -8,7 +8,6 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -314,7 +313,7 @@
 @type f32
 @value 0.5
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 29
+@source_line 32
 
 ---
 
@@ -1737,14 +1736,14 @@
   gpu: Backend??
 @methods new, backend, build
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 32
+@source_line 35
 
 ---
 
 @fn Solvers.new
 @sig (factory: DeviceFactory?) -> Solvers
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 38
+@source_line 41
 
 ---
 
@@ -1753,7 +1752,7 @@
 @sig (mut self, choice: BackendChoice, ddc: Path) -> Backend
 @calls [Solvers.build]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 44
+@source_line 47
 
 ---
 
@@ -1761,7 +1760,7 @@
 @sig (self, ddc: Path) -> Backend?
 @calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, Backend.auto]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 62
+@source_line 65
 
 ---
 
@@ -1778,7 +1777,7 @@
 @methods cloth
 @implements [Debug]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 78
+@source_line 81
 
 ---
 
@@ -1787,7 +1786,7 @@
 @sig (self, worn: [Vec3]) -> Cloth ! ClothError
 @calls [Cloth.from_sim]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -1800,7 +1799,7 @@
 @methods is_empty
 @implements [Debug, Default]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 108
+@source_line 111
 
 ---
 
@@ -1808,7 +1807,7 @@
 @purpose No garment is worn
 @sig (self) -> bool
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 118
+@source_line 121
 
 ---
 
@@ -1818,7 +1817,7 @@
 @fields
   0: Arc[Library]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 114
+@source_line 117
 
 ---
 
@@ -1832,7 +1831,7 @@
   ticks: u64
   failed: str?
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 235
+@source_line 238
 
 ---
 
@@ -1844,7 +1843,7 @@
   world: Mat4
   palette: [Mat4]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 244
+@source_line 247
 
 ---
 
@@ -1858,15 +1857,15 @@
   warned: set[EntityId]
 @methods tick, wear, live_for
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 251
+@source_line 254
 
 ---
 
 @fn Stepper.tick
 @sig (mut self, world: World, dt: f32) -> None
-@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, wind, Stepper.wear]
+@calls [wearers, wind, Stepper.wear]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 259
+@source_line 262
 
 ---
 
@@ -1875,7 +1874,7 @@
 @sig (mut self, world: World, id: EntityId, worn: WornGarment, wind: Wind, dt: f32) -> None ! str
 @calls [play::wearer, skin, surroundings, Stepper.live_for, Simulation.step_in, status, drawn, concordia-terra.World.insert]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 281
+@source_line 280
 
 ---
 
@@ -1884,7 +1883,7 @@
 @sig (mut self, id: EntityId, prepared: Arc[Prepared], skinned: [Vec3]) -> Live ! str
 @calls [Backend.prepare, Prepared.cloth]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 324
+@source_line 323
 
 ---
 
@@ -1896,7 +1895,7 @@
 @methods colliders_near
 @implements [ColliderSource]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 466
+@source_line 475
 
 ---
 
@@ -1905,7 +1904,7 @@
 @calls [concordia-physics.PhysicsQueries.bodies_in_box, primitives]
 @trait_impl ColliderSource
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 469
+@source_line 478
 
 ---
 
@@ -3110,7 +3109,7 @@
 @sig (engine: Engine, world: World) -> Arc[Library]
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, prepare, read_proxies]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 125
+@source_line 128
 
 ---
 
@@ -3119,7 +3118,7 @@
 @sig (engine: Engine, path: str) -> Prepared ! str
 @calls [concordia-api.Engine.read_text, concordia-scene.read_document, concordia-core.Ddc.new, concordia-api.Engine.project, concordia-api.Engine.state_mut, derived, skinnable, Garment.validate, Maps.resolve, concordia-assets.ClothBinding.new]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 158
+@source_line 161
 
 ---
 
@@ -3128,7 +3127,7 @@
 @sig (sim: MeshData) -> MeshData
 @calls [concordia-assets.vertex_normals]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 195
+@source_line 198
 
 ---
 
@@ -3137,7 +3136,7 @@
 @sig (engine: Engine, path: str) -> BodyProxies ! str
 @calls [concordia-api.Engine.read_text, concordia-scene.read_document]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 204
+@source_line 207
 
 ---
 
@@ -3146,7 +3145,16 @@
 @sig (library: Arc[Library], backend: Backend) -> PlaySetup ! ApiError
 @calls [concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Stepper.tick]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 213
+@source_line 216
+
+---
+
+@fn wearers
+@purpose Every wearer passing `F` and its garment, in id order
+@sig [F: QueryFilter](world: World) -> [(EntityId, WornGarment)]
+@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 362
 
 ---
 
@@ -3155,7 +3163,7 @@
 @sig (world: World) -> Wind
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 363
+@source_line 372
 
 ---
 
@@ -3164,7 +3172,7 @@
 @sig (world: World, id: EntityId) -> Worn ! str
 @calls [concordia-terra.World.get, concordia-terra.World.resource, pose_owner, concordia-scene.world_transform, world_palette]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 376
+@source_line 385
 
 ---
 
@@ -3173,7 +3181,7 @@
 @sig (world: World, id: EntityId, skin: AssetRef) -> EntityId
 @calls [concordia-terra.World.get]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 399
+@source_line 408
 
 ---
 
@@ -3182,7 +3190,7 @@
 @sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [Mat4] ! str
 @calls [concordia-anim.Skeleton.palette]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 420
+@source_line 429
 
 ---
 
@@ -3191,7 +3199,7 @@
 @sig (sim: MeshData, palette: [Mat4]) -> [Vec3] ! str
 @calls [concordia-anim.skin_vertices]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 430
+@source_line 439
 
 ---
 
@@ -3200,14 +3208,14 @@
 @sig (world: World, proxies: Arc[BodyProxies]?, palette: [Mat4], skinned: [Vec3], wind: Wind) -> Surroundings ! str
 @calls [BodyProxies.pose, concordia-terra.World.resource, bounds, QueryColliders.colliders_near]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 438
+@source_line 447
 
 ---
 
 @fn bounds
 @sig (points: [Vec3]) -> (Vec3, Vec3)
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 482
+@source_line 491
 
 ---
 
@@ -3216,7 +3224,7 @@
 @sig (world: World, id: EntityId, prepared: Prepared, live: Live, at: Worn) -> ClothRenderer ! str
 @calls [concordia-terra.World.get, concordia-assets.MeshRenderer.default]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 491
+@source_line 500
 
 ---
 
@@ -3225,7 +3233,7 @@
 @sig (live: Live, skinned: [Vec3], colliders: usize) -> ClothStatus
 @calls [Simulation.on_gpu, Simulation.gpu_ms]
 @source_file crates/concordia-cloth/src/play.rs
-@source_line 524
+@source_line 533
 
 ---
 

@@ -5,8 +5,8 @@
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use concordia_ui::{
-    Anchored, Aspect, Grow, Layout, Length, Position, Stretch, UiImage, UiNode, UiProgress, UiRoot,
-    UiStyle, UiText, UiThemed,
+    Anchored, Aspect, AxisStretch, Grow, Layout, Length, Position, Stretch, UiImage, UiNinePatch,
+    UiNode, UiProgress, UiRoot, UiStyle, UiText, UiThemed,
 };
 
 use crate::engine::*;
@@ -217,7 +217,11 @@ fn control_tree_maps_to_ui_widgets() {
         }
     );
     assert_eq!(ui(level, "HUD/Menu/Play").class, "Button");
-    assert_reported(entries, "HUD/Rich", "type:RichTextLabel", Severity::Info);
+    let IxUiWidget::Text(rich) = &ui(level, "HUD/Rich").widget else {
+        panic!("a RichTextLabel is text")
+    };
+    assert_eq!(rich.text, "[b]hi[/b]", "BBCode is off by default");
+    assert!(rich.runs.is_empty());
     assert_reported(entries, "HUD/Health", "show_percentage", Severity::Info);
     let theme = doc
         .ui_themes
@@ -440,4 +444,445 @@ fn control_tree_maps_to_ui_widgets_at_the_edges() {
         panic!("a grid container lowers to a grid")
     };
     assert_eq!(list.columns.len(), 1, "one column stays one track");
+}
+
+const RICH: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/frame.png" id="1_frame"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_soft"]
+bg_color = Color(0, 0, 0, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 1, 1, 1)
+border_blend = true
+corner_detail = 5
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_frame"]
+texture = ExtResource("1_frame")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+axis_stretch_horizontal = 1
+modulate_color = Color(1, 1, 1, 0.5)
+
+[sub_resource type="LabelSettings" id="LabelSettings_big"]
+font_size = 30
+font_color = Color(1, 0, 0, 1)
+outline_size = 2
+
+[node name="World" type="Node3D"]
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+
+[node name="Rich" type="RichTextLabel" parent="Root"]
+layout_mode = 0
+offset_right = 200.0
+offset_bottom = 40.0
+bbcode_enabled = true
+text = "[center]Hi [b]bold[/b] [i][color=#00ff00]green[/color][/i] [u]u[/u][s]s[/s] [font_size=20]big[/font_size] [url=https://example.com]link[/url] [wave]w[/wave] [lb]x[rb] [nope][/center]"
+
+[node name="Soft" type="Panel" parent="Root"]
+layout_mode = 0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_soft")
+
+[node name="Framed" type="Panel" parent="Root"]
+layout_mode = 0
+offset_right = 50.0
+offset_bottom = 50.0
+metadata/_tab_index = 1
+theme_override_styles/panel = SubResource("StyleBoxTexture_frame")
+
+[node name="Big" type="Label" parent="Root"]
+layout_mode = 0
+text = "Big"
+label_settings = SubResource("LabelSettings_big")
+
+[node name="Scaled" type="MarginContainer" parent="Root"]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 30.0
+offset_bottom = 20.0
+scale = Vector2(2, 3)
+rotation = 1.5707964
+pivot_offset = Vector2(5, 4)
+modulate = Color(1, 0.5, 1, 1)
+self_modulate = Color(1, 1, 1, 0.5)
+
+[node name="Pic" type="TextureRect" parent="Root"]
+layout_mode = 0
+texture = ExtResource("1_frame")
+expand_mode = 1
+
+[node name="Spot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)
+gizmo_extents = 0.5
+"#;
+
+fn rich_project() -> Project {
+    let p = Project::new();
+    p.bytes("textures/frame.png", b"\x89PNG fixture bytes");
+    p.write("scenes/rich.tscn", RICH);
+    p
+}
+
+#[test]
+fn rich_text_style_boxes_and_cheap_properties_map() {
+    let p = rich_project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/rich.tscn");
+    let entries = &doc.report.entries;
+
+    // BBCode → runs; [center] centres the label; [wave] keeps its text; unknown tags are text.
+    let IxUiWidget::Text(rich) = &ui(level, "Root/Rich").widget else {
+        panic!("{:?}", ui(level, "Root/Rich").widget)
+    };
+    assert_eq!(rich.align, IxUiTextAlign::Center);
+    let joined: String = rich.runs.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(joined, "Hi bold green us big link w [x] [nope]");
+    let run = |t: &str| {
+        rich.runs
+            .iter()
+            .find(|r| r.text == t)
+            .unwrap_or_else(|| panic!("{t}: {:#?}", rich.runs))
+    };
+    assert!(run("bold").bold);
+    let green = run("green");
+    assert!(green.italic && green.color == Some([0.0, 1.0, 0.0, 1.0]));
+    assert!(run("u").underline && run("s").strikethrough);
+    assert_eq!(run("big").size, Some(20.0));
+    assert_eq!(run("link").link.as_deref(), Some("https://example.com"));
+    // [wave] is an animated effect now (M21 21.43), reported with its unit conversion.
+    assert!(matches!(
+        run("w").effects[..],
+        [IxUiTextEffect::Wave { .. }]
+    ));
+    assert_reported(
+        entries,
+        "Root/Rich",
+        "bbcode_effects",
+        Severity::Approximated,
+    );
+
+    // StyleBoxFlat border_blend and corner_detail map; StyleBoxTexture is a nine-part picture.
+    let soft = ui(level, "Root/Soft").style.clone().unwrap();
+    assert_eq!(
+        (soft.border_width, soft.border_blend),
+        (Some(4.0), Some(true))
+    );
+    assert!(!reported(
+        entries,
+        "Root/Soft",
+        "theme_override_styles/panel/border_blend",
+        Severity::Dropped
+    ));
+    assert!(!reported(
+        entries,
+        "Root/Soft",
+        "theme_override_styles/panel/corner_detail",
+        Severity::Dropped
+    ));
+    let IxUiWidget::NinePatch(frame) = &ui(level, "Root/Framed").widget else {
+        panic!("{:?}", ui(level, "Root/Framed").widget)
+    };
+    assert_eq!(frame.image, IxId::new("godot:res://textures/frame.png"));
+    assert_eq!(frame.margins, [8.0, 6.0, 0.0, 0.0]);
+    assert!(frame.tile_h && !frame.tile_v);
+    assert_eq!(frame.tint[3], 0.5);
+
+    // LabelSettings' size, colour and outline (M21 21.40: half the stroke reaches out; its
+    // colour defaults to white); no shadow while its colour is transparent.
+    let big = ui(level, "Root/Big").style.clone().unwrap();
+    assert_eq!(
+        (big.font_size, big.color),
+        (Some(30.0), Some([1.0, 0.0, 0.0, 1.0]))
+    );
+    let outline = big.text_outline.expect("the outline maps");
+    assert_eq!((outline.width, outline.color), (1.0, [1.0; 4]));
+    assert_eq!(big.text_shadow, None);
+    assert!(!reported(
+        entries,
+        "Root/Big",
+        "label_settings/outline_size",
+        Severity::Dropped
+    ));
+
+    // M21 21.49: scale, rotation and pivot are the box's render transform (laid out unscaled,
+    // drawn magnified and turned about the pivot), and modulates its colour multiplies (sRGB
+    // 0.5 is linear 0.214).
+    let scaled = ui(level, "Root/Scaled");
+    let IxUiPlacement::Anchored { offsets, .. } = scaled.placement else {
+        panic!()
+    };
+    assert_eq!(offsets, [10.0, 10.0, 30.0, 20.0]);
+    let render = scaled.render.expect("a render transform");
+    assert_eq!(
+        (render.scale, render.pivot_offset),
+        ([2.0, 3.0], [5.0, 4.0])
+    );
+    assert!((render.angle - 90.0).abs() < 1e-4, "{}", render.angle);
+    let m = scaled.modulate.expect("modulate");
+    assert!(
+        (m[1] - 0.214).abs() < 1e-3 && m[0] == 1.0 && m[3] == 1.0,
+        "{m:?}"
+    );
+    assert_eq!(
+        scaled.self_modulate,
+        Some([1.0, 1.0, 1.0, 0.5]),
+        "alpha stays linear"
+    );
+    assert!(!reported(
+        entries,
+        "Root/Scaled",
+        "scale",
+        Severity::Approximated
+    ));
+    assert_reported(entries, "Root/Pic", "expand_mode", Severity::Approximated);
+
+    // Marker3D is a plain point; editor metadata is not reported.
+    let spot = node(level, "Spot");
+    assert_eq!(spot.transform.translation, [1.0, 2.0, 3.0]);
+    for (object, feature) in [
+        ("Spot", "Unknown:Marker3D"),
+        ("Root/Framed", "Unknown:Panel:properties"),
+        ("Root/Scaled", "Unknown:MarginContainer:properties"),
+        ("Root/Big", "Unknown:Label:properties"),
+        ("Root/Pic", "Unknown:TextureRect:properties"),
+    ] {
+        assert!(
+            !reported(entries, object, feature, Severity::Dropped),
+            "{object}: {feature}"
+        );
+    }
+
+    // Lowered: styled runs, a blended border and the nine-patch reach the engine.
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert_reported(
+        &plan.report.entries,
+        "Root/Rich",
+        "text_link",
+        Severity::Approximated,
+    );
+    let s = read_scene(&plan, "rich");
+    let text: UiText = get(entity(&s, "Rich"), "UiText");
+    text.check().unwrap();
+    let r = |t: &str| text.runs.iter().find(|r| r.text == t).unwrap();
+    assert_eq!(r("bold").weight, Some(700.0));
+    assert_eq!(r("green").italic, Some(true));
+    assert!(r("s").strikethrough && r("u").underline);
+    assert_eq!(r("big").size, Some(20.0));
+    let style: UiStyle = get(entity(&s, "Soft"), "UiStyle");
+    style.check().unwrap();
+    assert!(style.border.expect("border").blend);
+    // M21 21.49: the render transform pivots at the box's top left plus `pivot_offset`, and
+    // the modulates reach the node.
+    let scaled: UiNode = get(entity(&s, "Scaled"), "UiNode");
+    scaled.check().unwrap();
+    assert_eq!(
+        (
+            scaled.render.scale,
+            scaled.render.pivot,
+            scaled.render.pivot_offset
+        ),
+        ([2.0, 3.0], [0.0, 0.0], [5.0, 4.0])
+    );
+    assert!((scaled.render.angle - 90.0).abs() < 1e-3);
+    assert_eq!(scaled.self_modulate, [1.0, 1.0, 1.0, 0.5]);
+    assert!((scaled.modulate[1] - 0.214).abs() < 1e-3);
+    let patch: UiNinePatch = get(entity(&s, "Framed"), "UiNinePatch");
+    patch.check().unwrap();
+    assert_eq!(patch.margins, [8, 6, 0, 0]);
+    assert_eq!(
+        (patch.axis_h, patch.axis_v),
+        (AxisStretch::Tile, AxisStretch::Stretch)
+    );
+    assert_eq!(
+        path_of(&plan, &patch.image),
+        format!("{DEST}/assets/textures/frame.png")
+    );
+}
+
+const EFFECTS: &str = r#"[gd_scene format=3]
+
+[node name="World" type="Node3D"]
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+
+[node name="Fx" type="RichTextLabel" parent="Root"]
+layout_mode = 0
+offset_right = 300.0
+offset_bottom = 40.0
+bbcode_enabled = true
+text = "[wave amp=40 freq=6.2832]a[/wave][tornado radius=6 freq=3.1416]b[/tornado][shake rate=10 level=8]c[/shake][rainbow freq=2 sat=0.5 val=0.9 speed=0.5]d[/rainbow][pulse freq=2 color=#ffffff80 ease=-1]e[/pulse][fade start=2 length=5]f[/fade][wave][rainbow]g[/rainbow][/wave][code]h[/code]"
+"#;
+
+/// M21 21.43: every BBCode effect tag becomes an interchange effect with Godot's units
+/// converted (wave `amp`/10 px and angular `freq`/2π Hz; tornado radius in px; shake level/2 px;
+/// rainbow 100/`freq` px per hue cycle at `speed` Hz; pulse colour linear, `ease` dropped; fade
+/// glyph counts), nested tags stack, defaults fill missing options, and other tags still report.
+#[test]
+fn rich_text_effect_tags_map_to_animated_effects() {
+    let p = Project::new();
+    p.write("scenes/fx.tscn", EFFECTS);
+    let doc = p.read();
+    let level = scene(&doc, "scenes/fx.tscn");
+    let IxUiWidget::Text(rich) = &ui(level, "Root/Fx").widget else {
+        panic!("{:?}", ui(level, "Root/Fx").widget)
+    };
+    let effects = |t: &str| {
+        rich.runs
+            .iter()
+            .find(|r| r.text == t)
+            .unwrap_or_else(|| panic!("{t}: {:#?}", rich.runs))
+            .effects
+            .clone()
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    let IxUiTextEffect::Wave {
+        amplitude,
+        frequency,
+        wavelength,
+    } = effects("a")[0]
+    else {
+        panic!("{:?}", effects("a"))
+    };
+    assert!(near(amplitude, 4.0) && near(frequency, 1.0) && near(wavelength, 100.0));
+    let IxUiTextEffect::Tornado {
+        radius, frequency, ..
+    } = effects("b")[0]
+    else {
+        panic!("{:?}", effects("b"))
+    };
+    assert!(near(radius, 6.0) && near(frequency, 0.5));
+    assert_eq!(
+        effects("c"),
+        vec![IxUiTextEffect::Shake {
+            level: 4.0,
+            rate: 10.0
+        }]
+    );
+    assert_eq!(
+        effects("d"),
+        vec![IxUiTextEffect::Rainbow {
+            frequency: 0.5,
+            wavelength: 50.0,
+            saturation: 0.5,
+            value: 0.9
+        }]
+    );
+    let IxUiTextEffect::Pulse { frequency, color } = effects("e")[0] else {
+        panic!("{:?}", effects("e"))
+    };
+    assert!(near(frequency, 2.0) && near(color[3], 128.0 / 255.0) && near(color[0], 1.0));
+    assert_eq!(
+        effects("f"),
+        vec![IxUiTextEffect::Fade {
+            start: 2,
+            length: 5
+        }]
+    );
+    // Nested tags stack, outermost first, with Godot's defaults.
+    let g = effects("g");
+    assert!(
+        matches!(
+            g[..],
+            [IxUiTextEffect::Wave { .. }, IxUiTextEffect::Rainbow { .. }]
+        ),
+        "{g:?}"
+    );
+    let IxUiTextEffect::Wave { amplitude, .. } = g[0] else {
+        unreachable!()
+    };
+    assert!(near(amplitude, 5.0), "amp=50 by default: {amplitude}");
+    assert!(effects("h").is_empty());
+    let entries = &doc.report.entries;
+    assert_reported(entries, "Root/Fx", "bbcode_effects", Severity::Approximated);
+    assert_reported(entries, "Root/Fx", "bbcode", Severity::Approximated);
+}
+
+/// M21 21.51 (gap 64): a control's `focus_mode` becomes its `UiFocus.mode` (Unreal's
+/// `SetIsFocusable`); unset, the engine's default focuses an interactive widget every way.
+#[test]
+fn control_focus_mode_maps_to_the_widgets_focus_mode() {
+    let p = Project::new();
+    p.write(
+        "scenes/menu.tscn",
+        r#"[gd_scene format=3]
+
+[node name="Root" type="Control"]
+
+[node name="Never" type="Button" parent="."]
+focus_mode = 0
+text = "a"
+
+[node name="Click" type="Button" parent="."]
+focus_mode = 1
+text = "b"
+
+[node name="All" type="Button" parent="."]
+focus_mode = 2
+text = "c"
+
+[node name="Plain" type="Button" parent="."]
+text = "d"
+"#,
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/menu.tscn");
+    assert_eq!(ui(level, "Never").focus, Some(IxUiFocusMode::None));
+    assert_eq!(ui(level, "Click").focus, Some(IxUiFocusMode::Click));
+    assert_eq!(ui(level, "All").focus, Some(IxUiFocusMode::All));
+    assert_eq!(ui(level, "Plain").focus, None);
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.property_path.ends_with("focus_mode")),
+        "{:#?}",
+        doc.report.entries
+    );
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "menu");
+    let mode = |name: &str| get::<concordia_ui::UiFocus>(entity(&s, name), "UiFocus").mode;
+    assert_eq!(mode("Never"), concordia_ui::FocusMode::None);
+    assert_eq!(mode("Click"), concordia_ui::FocusMode::Click);
+    assert_eq!(mode("All"), concordia_ui::FocusMode::All);
+    assert!(!has(entity(&s, "Plain"), "UiFocus"));
+}
+
+/// M21 21.55 (gap 70): `focus_mode = FOCUS_ALL` on a container keeps its `UiFocus`, so the
+/// row is a focus stop in play (Unreal's `SetIsFocusable(true)`).
+#[test]
+fn a_containers_focus_mode_makes_it_a_focus_stop() {
+    let p = Project::new();
+    p.write(
+        "scenes/rows.tscn",
+        r#"[gd_scene format=3]
+
+[node name="Root" type="Control"]
+
+[node name="Row" type="HBoxContainer" parent="."]
+focus_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="."]
+"#,
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/rows.tscn");
+    assert_eq!(ui(level, "Row").focus, Some(IxUiFocusMode::All));
+    assert_eq!(ui(level, "Box").focus, None);
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "rows");
+    let row = get::<concordia_ui::UiFocus>(entity(&s, "Row"), "UiFocus");
+    assert_eq!(row.mode, concordia_ui::FocusMode::All);
+    assert!(!has(entity(&s, "Box"), "UiFocus"));
 }

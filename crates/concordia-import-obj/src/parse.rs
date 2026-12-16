@@ -57,19 +57,64 @@ fn material_library(
     path: &Path,
     read_relative: &dyn Fn(&str) -> Result<Vec<u8>, AssetError>,
 ) -> tobj::MTLLoadResult {
-    let name = path.to_string_lossy().replace('\\', "/");
+    let name = library_name(&path.to_string_lossy());
     let parsed = read_relative(&name)
         .map_err(|e| e.to_string())
-        .and_then(|bytes| {
-            guarded("the MTL", || {
-                tobj::load_mtl_buf(&mut BufReader::new(bytes.as_slice()))
-            })?
-            .map_err(|e| e.to_string())
-        });
+        .and_then(|bytes| library(&bytes));
     parsed.map_err(|error| {
         tracing::warn!(target: "concordia::assets", library = %name, %error, "OBJ material library unusable; its materials are the default");
         tobj::LoadError::OpenFileFailed
     })
+}
+
+/// tobj's materials and their index by name.
+type Library = (
+    Vec<tobj::Material>,
+    std::collections::HashMap<String, usize>,
+);
+
+/// An MTL file's materials.
+fn library(bytes: &[u8]) -> Result<Library, String> {
+    guarded("the MTL", || tobj::load_mtl_buf(&mut BufReader::new(bytes)))?
+        .map_err(|e| e.to_string())
+}
+
+/// An MTL file's materials; a malformed one gives none.
+pub(crate) fn mtl_materials(bytes: &[u8]) -> Vec<tobj::Material> {
+    library(bytes).map(|(m, _)| m).unwrap_or_default()
+}
+
+/// The material libraries an OBJ's `mtllib` statements name, in file order, each once (the rest
+/// of the line, as tobj reads it).
+pub(crate) fn libraries(bytes: &[u8]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in statements(bytes, "mtllib").map(library_name) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The rest of each line whose first word is `keyword`, trimmed and non-empty (lines that
+/// aren't UTF-8 are skipped).
+pub(crate) fn statements<'a>(
+    bytes: &'a [u8],
+    keyword: &'a str,
+) -> impl Iterator<Item = &'a str> + 'a {
+    bytes
+        .split(|b| *b == b'\n')
+        .filter_map(|line| std::str::from_utf8(line).ok())
+        .filter_map(move |line| {
+            let (first, rest) = line.trim().split_once(char::is_whitespace)?;
+            let rest = rest.trim();
+            (first == keyword && !rest.is_empty()).then_some(rest)
+        })
+}
+
+/// A library path as the importer reads it (`\` as `/`).
+fn library_name(path: &str) -> String {
+    path.replace('\\', "/")
 }
 
 /// Runs a tobj call, turning a parser panic (it indexes unchecked on some bad input) into an error.

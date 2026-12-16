@@ -1,0 +1,581 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material-graph/ops
+@lang rust
+@version 0.0.0
+@purpose The material node library, by family
+@depends [concordia-material-graph]
+@aid_version 0.2
+
+---
+
+@const LUMA
+@purpose Rec
+@type [f32; 3]
+@value [0.2126, 0.7152, 0.0722]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 9
+
+---
+
+@const LIGHT_FAMILY
+@purpose The family of the light stage's inputs
+@type str
+@value "light"
+@source_file crates/concordia-material-graph/src/ops/light.rs
+@source_line 9
+
+---
+
+@const FAMILY
+@purpose The scene-read family (M21 21.15): pixel-only, translucent surfaces only
+@type str
+@value "scene"
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 10
+
+---
+
+@fn color::op
+@sig (op: str, docs: str, inputs: [InSpec], result: Res, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 11
+
+---
+
+@fn rgb
+@sig (name: str) -> InSpec
+@calls [concordia-material-graph.pin]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 31
+
+---
+
+@fn luma
+@sig (v: Value) -> f32
+@calls [concordia-material-graph.Value.at]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 35
+
+---
+
+@fn hue_shift
+@purpose `c` rotated about the grey axis by `turns` of a full turn
+@sig (c: [f32; 3], turns: f32) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 40
+
+---
+
+@fn overlay
+@sig (a: f32, b: f32) -> f32
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 48
+
+---
+
+@fn soft_light
+@sig (a: f32, b: f32) -> f32
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 56
+
+---
+
+@fn color::ops
+@sig () -> [OpSpec]
+@calls [color::op, rgb, concordia-material-graph.Value.scalar, luma, concordia-material-graph.spec::float, concordia-material-graph.Value.build, hue_shift, concordia-material-graph.Value.of, concordia-material-graph.num, concordia-material-graph.Value.zip, sat]
+@source_file crates/concordia-material-graph/src/ops/color.rs
+@source_line 60
+
+---
+
+@fn domains::input
+@sig (op: str, family: str, docs: str, width: u8, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/domains.rs
+@source_line 8
+
+---
+
+@fn row
+@purpose Domain row `r`, `width` components wide
+@sig (c: Cx, r: usize, width: u8) -> Value
+@calls [concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/domains.rs
+@source_line 29
+
+---
+
+@fn domains::ops
+@sig () -> [OpSpec]
+@calls [domains::input, row, concordia-material-graph.equirect_uv, concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/domains.rs
+@source_line 33
+
+---
+
+@fn input::input
+@sig (op: str, docs: str, width: u8, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/input.rs
+@source_line 8
+
+---
+
+@fn input::v2
+@sig (v: [f32; 2]) -> Value
+@calls [concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/input.rs
+@source_line 27
+
+---
+
+@fn input::v3
+@sig (v: [f32; 3]) -> Value
+@calls [concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/input.rs
+@source_line 31
+
+---
+
+@fn holder
+@purpose A constant or parameter: its `value` passed along
+@sig (op: str, family: str, docs: str, ty: PinTy, d: [f32; 4]) -> OpSpec
+@calls [concordia-material-graph.PinTy.width, concordia-material-graph.pin, concordia-material-graph.out, concordia-material-graph.Value.map]
+@source_file crates/concordia-material-graph/src/ops/input.rs
+@source_line 36
+
+---
+
+@fn input::ops
+@sig () -> [OpSpec]
+@calls [input::input, input::v2, input::v3, concordia-material-graph.Value.scalar, concordia-material-graph.outs, concordia-material-graph.Value.of, holder, concordia-material-graph.reads, concordia-material-graph.out, concordia-material-graph.spec::float]
+@source_file crates/concordia-material-graph/src/ops/input.rs
+@source_line 56
+
+---
+
+@fn light
+@sig (op: str, docs: str, width: u8, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/light.rs
+@source_line 11
+
+---
+
+@fn light::v3
+@sig (v: [f32; 3]) -> Value
+@calls [concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/light.rs
+@source_line 30
+
+---
+
+@fn scalar
+@sig (c: Cx, f: fn(ShaderLight) -> f32) -> Value
+@calls [concordia-material-graph.Value.scalar]
+@source_file crates/concordia-material-graph/src/ops/light.rs
+@source_line 34
+
+---
+
+@fn light::ops
+@sig () -> [OpSpec]
+@calls [light, light::v3, scalar]
+@source_file crates/concordia-material-graph/src/ops/light.rs
+@source_line 38
+
+---
+
+@fn math::op
+@sig (op: str, docs: str, inputs: [InSpec], result: Res, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 7
+
+---
+
+@fn unary
+@purpose A generic op of one input `x`
+@sig (name: str, docs: str, eval: EvalFn, slang: str) -> OpSpec
+@calls [math::op, concordia-material-graph.num]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 28
+
+---
+
+@fn binary
+@purpose A generic op of `a` and `b`
+@sig (name: str, docs: str, d: (f32, f32), eval: EvalFn, slang: str) -> OpSpec
+@calls [math::op, concordia-material-graph.num]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 33
+
+---
+
+@fn x3
+@sig (v: Value) -> [f32; 3]
+@calls [concordia-material-graph.Value.at]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 50
+
+---
+
+@fn math::v3
+@sig (v: [f32; 3]) -> Value
+@calls [concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 54
+
+---
+
+@fn dot
+@purpose Σ aᵢbᵢ over the generic width
+@sig (c: Cx, a: Value, b: Value) -> f32
+@calls [concordia-material-graph.Value.at]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 59
+
+---
+
+@fn math::ops
+@sig () -> [OpSpec]
+@calls [binary, concordia-material-graph.Value.zip, sdiv, math::op, concordia-material-graph.num, unary, concordia-material-graph.Value.zip3, concordia-material-graph.spec::float, vectors]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 63
+
+---
+
+@fn smooth
+@sig (lo: f32, hi: f32, x: f32) -> f32
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 278
+
+---
+
+@fn remap
+@sig (c: Cx, a: [Value]) -> Value
+@calls [concordia-material-graph.Value.build, concordia-material-graph.Value.at, sdiv]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 286
+
+---
+
+@fn vector
+@sig (name: str, docs: str, inputs: [InSpec], result: Res, eval: EvalFn, slang: str) -> OpSpec
+@calls [math::op]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 293
+
+---
+
+@fn vectors
+@sig () -> [OpSpec]
+@calls [concordia-material-graph.pin, vector, concordia-material-graph.num, concordia-material-graph.Value.scalar, dot, concordia-material-graph.Value.zip, x3, math::v3, snorm, concordia-material-graph.outs, concordia-material-graph.Value.build, concordia-material-graph.spec::float]
+@source_file crates/concordia-material-graph/src/ops/math.rs
+@source_line 307
+
+---
+
+@fn all
+@purpose Every op, in palette order
+@sig () -> [OpSpec]
+@calls [input::ops, math::ops, color::ops, noise::ops, texture::ops, uv::ops, view::ops, transform::ops, scene::ops, light::ops, domains::ops]
+@source_file crates/concordia-material-graph/src/ops/mod.rs
+@source_line 23
+
+---
+
+@fn find
+@purpose The op `name`
+@sig (name: str) -> OpSpec?
+@calls [all]
+@source_file crates/concordia-material-graph/src/ops/mod.rs
+@source_line 44
+
+---
+
+@fn sdiv
+@purpose a ÷ b, or 0 where b is 0 (never inf or NaN)
+@sig (a: f32, b: f32) -> f32
+@source_file crates/concordia-material-graph/src/ops/mod.rs
+@source_line 49
+
+---
+
+@fn snorm
+@purpose `v` scaled to unit length, or zero
+@sig (v: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/ops/mod.rs
+@source_line 54
+
+---
+
+@fn sat
+@purpose x clamped to 0..1.
+@sig (x: f32) -> f32
+@source_file crates/concordia-material-graph/src/ops/mod.rs
+@source_line 64
+
+---
+
+@fn noise::op
+@sig (op: str, family: str, docs: str, inputs: [InSpec], result: Res, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/noise.rs
+@source_line 9
+
+---
+
+@fn position
+@sig () -> InSpec
+@calls [concordia-material-graph.reads]
+@source_file crates/concordia-material-graph/src/ops/noise.rs
+@source_line 30
+
+---
+
+@fn noise::uv
+@sig () -> InSpec
+@calls [concordia-material-graph.reads]
+@source_file crates/concordia-material-graph/src/ops/noise.rs
+@source_line 34
+
+---
+
+@fn scaled
+@purpose The point × scale
+@sig (a: [Value]) -> [f32; 3]
+@calls [concordia-material-graph.Value.point, concordia-material-graph.Value.x]
+@source_file crates/concordia-material-graph/src/ops/noise.rs
+@source_line 39
+
+---
+
+@fn noise::ops
+@sig () -> [OpSpec]
+@calls [noise::op, position, concordia-material-graph.spec::float, concordia-material-graph.Value.scalar, concordia-material-graph.value_noise, scaled, concordia-material-graph.gradient_noise, concordia-material-graph.fbm, concordia-material-graph.outs, concordia-material-graph.voronoi, concordia-material-graph.Value.of, concordia-material-graph.reads, concordia-material-graph.checker, noise::uv, concordia-material-graph.pin, sdiv]
+@source_file crates/concordia-material-graph/src/ops/noise.rs
+@source_line 43
+
+---
+
+@fn scene
+@sig (op: str, docs: str, inputs: [InSpec], width: u8, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 12
+
+---
+
+@fn point
+@purpose The screen point a scene read samples: `uv` moved by `offset`
+@sig (a: [Value]) -> [f32; 2]
+@calls [concordia-material-graph.Value.at]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 33
+
+---
+
+@fn linear_depth
+@purpose The linear view depth (metres ahead of the camera) of device depth `z`, through the inverse projection, as...
+@sig (i: ShaderIn, z: f32) -> f32
+@calls [sdiv]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 39
+
+---
+
+@fn pixel_depth
+@purpose The surface's own linear view depth, as `sg_pixel_depth`
+@sig (i: ShaderIn) -> f32
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 46
+
+---
+
+@fn sampled_at
+@purpose Where scene reads sample, `uv` (the pixel's own point) moved by `offset` (refraction)
+@sig () -> [InSpec]
+@calls [concordia-material-graph.reads, concordia-material-graph.pin]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 52
+
+---
+
+@fn scene_depth
+@sig (c: Cx, at: [f32; 2]) -> f32
+@calls [linear_depth, concordia-material-graph.SceneSource.depth]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 59
+
+---
+
+@fn scene::ops
+@sig () -> [OpSpec]
+@calls [scene, concordia-material-graph.v2, concordia-material-graph.screen_uv, sampled_at, point, concordia-material-graph.Value.of, concordia-material-graph.Value.scalar, scene_depth, pixel_depth, concordia-material-graph.spec::float, sat, sdiv]
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 63
+
+---
+
+@fn reads_of
+@purpose The scene reads a step's op makes: (colour, depth)
+@sig (op: str) -> (bool, bool)
+@source_file crates/concordia-material-graph/src/ops/scene.rs
+@source_line 127
+
+---
+
+@fn texture
+@sig () -> InSpec
+@calls [concordia-material-graph.reads]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 8
+
+---
+
+@fn texture::uv
+@sig () -> InSpec
+@calls [concordia-material-graph.reads]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 12
+
+---
+
+@fn index
+@purpose The texture index a texture input carries
+@sig (v: Value) -> usize
+@calls [concordia-material-graph.Value.x]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 17
+
+---
+
+@fn uv_of
+@sig (v: Value) -> [f32; 2]
+@calls [concordia-material-graph.Value.at]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 21
+
+---
+
+@fn colour_outputs
+@sig () -> [OutSpec]
+@calls [concordia-material-graph.outs]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 25
+
+---
+
+@fn texture::op
+@sig (op: str, family: str, docs: str, inputs: [InSpec], result: Res, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.outs]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 36
+
+---
+
+@fn triplanar_weights
+@purpose Triplanar weights: |n|^sharpness, summing to 1
+@sig (n: [f32; 3], sharpness: f32) -> [f32; 3]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 58
+
+---
+
+@fn triplanar
+@sig (c: Cx, a: [Value]) -> Value
+@calls [concordia-material-graph.Value.at, index, concordia-material-graph.Value.x, triplanar_weights, concordia-material-graph.Value.build]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 68
+
+---
+
+@fn normal_map
+@sig (c: Cx, a: [Value]) -> Value
+@calls [index, uv_of, concordia-material-graph.Value.x, snorm, concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 78
+
+---
+
+@fn from_height
+@sig (c: Cx, a: [Value]) -> Value
+@calls [index, uv_of, concordia-material-graph.Value.x, snorm, concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 89
+
+---
+
+@fn texture::ops
+@sig () -> [OpSpec]
+@calls [concordia-material-graph.pin, colour_outputs, texture::op, texture, texture::uv, concordia-material-graph.Value.of, index, uv_of, concordia-material-graph.reads, concordia-material-graph.spec::float, snorm]
+@source_file crates/concordia-material-graph/src/ops/texture.rs
+@source_line 97
+
+---
+
+@fn apply
+@purpose `m` (columns) applied to (`v`, `w`)
+@sig (m: [[f32; 4]; 4], v: Value, w: f32) -> Value
+@calls [concordia-material-graph.Value.at, concordia-material-graph.Value.of]
+@source_file crates/concordia-material-graph/src/ops/transform.rs
+@source_line 9
+
+---
+
+@fn transform
+@sig (op: str, docs: str, fallback: Fallback, eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.reads, concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/transform.rs
+@source_line 15
+
+---
+
+@fn transform::ops
+@sig () -> [OpSpec]
+@calls [transform, apply]
+@source_file crates/concordia-material-graph/src/ops/transform.rs
+@source_line 34
+
+---
+
+@fn uv::uv
+@sig () -> InSpec
+@calls [concordia-material-graph.reads]
+@source_file crates/concordia-material-graph/src/ops/uv.rs
+@source_line 6
+
+---
+
+@fn uv::v2
+@sig (name: str, x: f32, y: f32) -> InSpec
+@calls [concordia-material-graph.pin]
+@source_file crates/concordia-material-graph/src/ops/uv.rs
+@source_line 10
+
+---
+
+@fn uv::op
+@sig (op: str, docs: str, inputs: [InSpec], eval: EvalFn, slang: str) -> OpSpec
+@calls [concordia-material-graph.out]
+@source_file crates/concordia-material-graph/src/ops/uv.rs
+@source_line 14
+
+---
+
+@fn uv::ops
+@sig () -> [OpSpec]
+@calls [uv::op, uv::uv, uv::v2, concordia-material-graph.Value.zip, concordia-material-graph.spec::float, concordia-material-graph.Value.of, concordia-material-graph.reads, concordia-material-graph.Value.build]
+@source_file crates/concordia-material-graph/src/ops/uv.rs
+@source_line 33
+
+---
+
+@fn view::ops
+@sig () -> [OpSpec]
+@calls [concordia-material-graph.spec::float, concordia-material-graph.reads, concordia-material-graph.out, snorm, sat, concordia-material-graph.Value.scalar, sdiv]
+@source_file crates/concordia-material-graph/src/ops/view.rs
+@source_line 7

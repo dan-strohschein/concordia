@@ -10,10 +10,10 @@ use concordia_scene::{PrefabDoc, instantiate_prefab};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::AssetRef;
 use crate::db::prefab_doc_with;
 use crate::error::AssetError;
 use crate::module::{api_error, db};
-use crate::reference::AssetRef;
 
 /// Spawn a fresh copy of an imported model's (prefab's) entity hierarchy as one undo step; the root can be parented and placed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -56,7 +56,7 @@ impl Method for PrefabInstantiate {
         p: PrefabInstantiateParams,
     ) -> Result<PrefabInstantiateResult, ApiError> {
         check_parent(engine, p.parent)?;
-        let prefab = load(engine, &p.asset)?;
+        let prefab = load_prefab(engine, &p.asset)?;
         let (root, mut ops) =
             instantiate_prefab(&prefab, engine.ids_mut()).map_err(|e| invalid(e.to_string()))?;
         if let Some(EditOp::Spawn { components, .. }) = ops.first_mut() {
@@ -87,7 +87,9 @@ fn check_parent(engine: &Engine, parent: Option<EntityId>) -> Result<(), ApiErro
 }
 
 /// Reads the prefab artifact `asset` names.
-fn load(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
+/// The prefab of a model asset (`asset:<id>`), read with the engine's components; errors point at
+/// `/asset`.
+pub fn load_prefab(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
     let (kind, bytes) = db(engine)?
         .load_artifact(asset)
         .map_err(|e| api_error(e).at("/asset"))?;
@@ -96,6 +98,19 @@ fn load(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
         AssetError::Decode(m) => invalid(m).at("/asset"),
         e => api_error(e).at("/asset"),
     })
+}
+
+/// Each skinned entity of `prefab` with its skin, in the prefab's order.
+pub fn prefab_skins(prefab: &PrefabDoc) -> Vec<(EntityId, AssetRef)> {
+    prefab
+        .entities
+        .iter()
+        .filter_map(|e| {
+            let json = e.components.get("Skinned")?.to_json().ok()?;
+            let skinned: crate::Skinned = serde_json::from_value(json).ok()?;
+            Some((e.id, skinned.skin))
+        })
+        .collect()
 }
 
 /// Sets the root's parent and translation.

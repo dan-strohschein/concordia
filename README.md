@@ -368,7 +368,7 @@ more than Concordia can. Here is where we are going differently.
 | **Royalties / fees** | None, ever | Royalty above a revenue threshold | Paid tiers above a revenue threshold | None |
 | **Core language** | Rust | C++ | C++ (closed) | C++ |
 | **Gameplay code** | Rust, WASM (many languages), visual graphs | C++, Blueprints | C# | GDScript, C#, GDExtension |
-| **Designed for AI agents** | ✅ From day one: MCP, schemas, headless, replay, attribution | ➖ Via plugins | ➖ Via plugins | ➖ Via plugins |
+| **Designed for AI agents** | ✅ From day one: MCP, schemas, headless, replay, attribution | ➖ Built-in MCP and agent assistant since 5.8–5.9 (experimental) | ➖ Via plugins | ➖ Via plugins |
 | **AI dev team built in** | ✅ Agent Studio | ❌ | ❌ | ❌ |
 | **Needs an LLM API key** | ❌ Never | n/a | n/a | n/a |
 | **Scenes as diffable text** | ✅ Always (canonical RON) | ❌ Binary `.umap` | ➖ YAML with "Force Text" | ✅ `.tscn` |
@@ -377,10 +377,83 @@ more than Concordia can. Here is where we are going differently.
 | **High-end rendering** | 🛠️ Largely in (meshlets with GPU culling, virtual shadow maps, TAAU, Photon GI and reflections, froxel fog); meshlet LODs, GI performance and quality gaps next | ✅ Nanite, Lumen | ✅ HDRP | ➖ Improving |
 | **Game AI** | ✅ Behavior trees, utility, perception; deterministic and replayable | ✅ Behavior trees, EQS | ➖ Packages | ➖ Add-ons |
 | **Large-scale simulation** | 🛠️ Terra (Mass-style), in progress | ✅ Mass | ✅ DOTS/ECS | ➖ |
-| **Platforms** | macOS now; Linux from source (Vulkan); Windows mid-2027 | Everything | Everything | Everything |
+| **Platforms** | macOS now; Linux from source (Vulkan); Windows game builds with M19 (Vulkan) | Everything | Everything | Everything |
 | **Maturity** | Pre-alpha | Decades | Decades | 10+ years |
 
 ✅ yes · ➖ partly · ❌ no · 🛠️ being built
+
+---
+
+## 🧩 Feature matrix: Unreal, Godot and Concordia
+
+What each engine has built in. ✅ supported · ❌ not built in · 🗓️ planned for Concordia (in a milestone plan or the backlog).
+
+| Feature | Unreal 5.9 | Godot 4.x | Concordia |
+|---|:---:|:---:|:---:|
+| **Rendering** | | | |
+| Physically based materials | ✅ | ✅ | ✅ |
+| Node-based shader graph | ✅ | ✅ | ✅ |
+| Virtualized geometry (Nanite / meshlets with GPU culling) | ✅ | ❌ | ✅ |
+| Dynamic global illumination | ✅ Lumen | ✅ SDFGI, VoxelGI | ✅ Photon |
+| Virtual shadow maps | ✅ | ❌ | ✅ |
+| Hardware ray tracing and a path tracer | ✅ | ❌ | ✅ |
+| Volumetric fog | ✅ | ✅ | ✅ |
+| Post-processing (bloom, auto exposure, depth of field, grading) | ✅ | ✅ | ✅ |
+| Decals | ✅ | ✅ | ✅ |
+| GPU particles | ✅ Niagara | ✅ | ✅ Sparx |
+| Temporal anti-aliasing and upscaling | ✅ | ✅ | ✅ |
+| Gaussian splats | ✅ experimental | ❌ | 🗓️ |
+| **Animation** | | | |
+| Skeletal animation, blend trees and state machines | ✅ | ✅ | ✅ |
+| Rigging and inverse kinematics | ✅ Control Rig | ✅ | ✅ |
+| Animation editors | ✅ | ✅ | ✅ |
+| Retargeting | ✅ | ✅ | ✅ |
+| Morph targets (blend shapes) | ✅ | ✅ | 🗓️ |
+| Motion matching | ✅ | ❌ | 🗓️ |
+| Cinematic sequencer | ✅ Sequencer | ❌ | 🗓️ |
+| Facial animation and lip sync | ✅ | ❌ | 🗓️ |
+| **Physics** | | | |
+| Rigid bodies, characters, sensors | ✅ Chaos | ✅ | ✅ Jolt |
+| Destruction (fracture) | ✅ | ❌ | ✅ |
+| Cloth | ✅ | ✅ soft bodies | ✅ |
+| Ragdolls | ✅ | ✅ | 🗓️ |
+| Vehicles | ✅ | ✅ | 🗓️ |
+| **World** | | | |
+| Terrain | ✅ Landscape | ❌ | 🗓️ |
+| Procedural content generation | ✅ PCG | ❌ | ✅ |
+| Navigation meshes and crowds | ✅ | ✅ | ✅ |
+| Level streaming | ✅ | ❌ | ✅ |
+| World partition (automatic cell streaming) | ✅ | ❌ | 🗓️ |
+| **Gameplay** | | | |
+| Visual scripting | ✅ Blueprints | ❌ | ✅ graphs |
+| Behaviour trees | ✅ | ❌ | ✅ |
+| Environment queries (EQS) | ✅ | ❌ | 🗓️ |
+| Large-scale ECS simulation | ✅ Mass | ❌ | ✅ Terra |
+| In-game UI | ✅ | ✅ | ✅ |
+| Audio mixer and spatial audio | ✅ | ✅ | ✅ |
+| Save games and user settings | ✅ | ✅ | ✅ |
+| **Networking** | | | |
+| Replication and RPCs | ✅ | ✅ | 🗓️ |
+| Client prediction | ✅ | ❌ | 🗓️ |
+| Dedicated servers | ✅ | ✅ | 🗓️ |
+| **Tools and workflow** | | | |
+| Visual editor | ✅ | ✅ | ✅ |
+| Scenes as diffable text | ❌ | ✅ | ✅ |
+| Imports other engines' projects | ❌ | ❌ | ✅ Godot, Unreal |
+| MCP and AI agents in the editor | ✅ experimental | ❌ | ✅ |
+| A built-in AI dev team | ❌ | ❌ | ✅ Agent Studio |
+| Deterministic replay | ❌ | ❌ | ✅ |
+| Every edit attributed and undoable | ❌ | ❌ | ✅ |
+| **Shipping** | | | |
+| Standalone game export | ✅ | ✅ | 🗓️ |
+| macOS | ✅ | ✅ | ✅ |
+| Linux | ✅ | ✅ | ✅ |
+| Windows | ✅ | ✅ | 🗓️ |
+| Mobile | ✅ | ✅ | 🗓️ |
+| Consoles | ✅ | ❌ | 🗓️ |
+| Web | ✅ experimental | ✅ | 🗓️ |
+
+Built-in features only: add-ons and marketplace plugins don't count. Godot's console ports, for example, come from third parties. Checked on 2026-12-12 against Unreal 5.9 and Godot 4.x.
 
 ---
 
@@ -498,7 +571,7 @@ and an installer arrive in mid-2027.
 for the editor. On Ubuntu 24.04:
 
 ```sh
-sudo apt-get install libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libasound2-dev
+sudo apt-get install libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libasound2-dev libudev-dev
 # the editor (Tauri on WebKitGTK):
 sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
   libjavascriptcoregtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev
@@ -532,9 +605,9 @@ curl -fsSL https://<launch-domain>/install.sh | sh     # plus .deb, .rpm and Fla
 
 </details>
 
-### 🪟 Windows (coming mid-2027)
+### 🪟 Windows (game builds with M19; the editor in mid-2027)
 
-Windows support (Vulkan first, Direct3D 12 later), the editor and an installer arrive in mid-2027. The plan:
+Windows game builds come with M19 (on Vulkan). The editor, an installer and Direct3D 12 follow in mid-2027. The plan:
 
 ```powershell
 # Planned, not yet available

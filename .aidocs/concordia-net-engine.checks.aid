@@ -1,0 +1,304 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine/checks
+@lang rust
+@version 0.0.0
+@purpose 22.2e: world-hash checkpoints across the network, and mismatch reports naming the first differing component
+@depends [concordia-net-engine, concordia-net-engine/bridge, concordia-net-wire, concordia-replication/snapshot]
+@aid_version 0.2
+
+---
+
+@const CHECKS_VERSION
+@purpose The format version of both messages
+@type u8
+@value 1
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 12
+
+---
+
+@const CHECKPOINT_TAG
+@type u8
+@value 1
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 13
+
+---
+
+@const REPORT_TAG
+@type u8
+@value 2
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 14
+
+---
+
+@const MIN_ENTRY_BYTES
+@purpose The smallest encoded entry: three one-byte varints and the 8-byte digest
+@type usize
+@value 11
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 16
+
+---
+
+@const MAX_COMPONENT_NAME
+@purpose The longest component name a report carries
+@type usize
+@value 256
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 18
+
+---
+
+@type Found
+@kind struct
+@purpose One differing property
+@fields
+  entity: NetId
+  property: PropertyId
+  kind: MismatchKind
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 21
+
+---
+
+@type CheckEntry
+@kind struct
+@purpose One acknowledged property in a checkpoint
+@fields
+  entity: NetId — The entity
+  property: PropertyId — The property
+  sequence: u64 — The packet whose value the client acknowledged
+  digest: u64 — FNV-1a 64 of the acknowledged (quantized) value bytes
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 22
+
+---
+
+@type Checkpoint
+@kind struct
+@purpose What a connection acknowledged, as the server saw it on `tick`
+@fields
+  tick: u64 — The server tick it was taken on
+  entries: [CheckEntry] — Every acknowledged property, in (entity, property) order
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 35
+
+---
+
+@type MismatchKind
+@kind enum
+@purpose How a client's state differed
+@variants
+  | Value = 1 — The replica holds the acknowledged packet's value, but different bytes
+  | Stale = 2 — The replica lacks an acknowledged value (or holds an older one)
+  | MissingEntity = 3 — The replica lacks an acknowledged entity that wasn't despawned since
+  | World = 4 — The world's component value differs from the replica's
+  | MissingInWorld = 5 — The world lacks a replicated entity or component the replica has
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 44
+
+---
+
+@type MismatchReport
+@kind struct
+@purpose The first difference a client found against a checkpoint
+@fields
+  tick: u64 — The checkpoint's server tick
+  kind: MismatchKind — What differed
+  entity: NetId — The first differing entity
+  property: PropertyId — Its first differing property
+  component: str — That property's component
+  differing: u32 — How many properties differed in all
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 59
+
+---
+
+@fn against_checkpoint
+@purpose Every checkpoint entry the replica contradicts
+@sig (replica: ClientReplica, checkpoint: Checkpoint) -> [Found]
+@calls [check_entry]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 29
+
+---
+
+@fn check_entry
+@sig (replica: ClientReplica, e: CheckEntry) -> MismatchKind?
+@calls [concordia-replication/snapshot.ClientReplica.entity, despawned_since, concordia-replication/snapshot.ClientEntity.property_sequence, concordia-replication/snapshot.ClientEntity.property, concordia-net-engine.digest]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 43
+
+---
+
+@fn despawned_since
+@purpose True if the entity was despawned by a packet newer than the acknowledged one (so it, or its new life after a...
+@sig (replica: ClientReplica, e: CheckEntry) -> bool
+@calls [concordia-replication/snapshot.ClientReplica.despawned_at]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 59
+
+---
+
+@fn against_world
+@purpose Every replica property the world doesn't hold (read back through the property table)
+@sig (world: World, table: PropertyTable, map: NetMap, replica: ClientReplica) -> [Found]
+@calls [concordia-net-engine/bridge.TerraSource.entities, concordia-replication/snapshot.ClientReplica.entities, compare_entity]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 66
+
+---
+
+@fn compare_entity
+@sig (id: NetId, entity: ClientEntity, read: ReplicatedEntity, out: [Found]) -> None
+@calls [concordia-replication/snapshot.ClientEntity.properties, holds]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 89
+
+---
+
+@fn holds
+@purpose True if the world's value is the replica's (as read, or once quantized like the wire does)
+@sig (read: ReplicatedProperty, replica: Bytes) -> bool
+@calls [concordia-net-wire.round_trip]
+@source_file crates/concordia-net-engine/src/checks/compare.rs
+@source_line 106
+
+---
+
+@fn encode_checkpoint
+@purpose Encodes a checkpoint; errors unless entries are strictly ordered
+@sig (checkpoint: Checkpoint) -> Bytes ! NetEngineError
+@calls [check_order, header, concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.write_bytes, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 75
+
+---
+
+@fn decode_checkpoint
+@purpose Decodes a checkpoint, validating everything
+@sig (bytes: bytes) -> Checkpoint ! NetEngineError
+@calls [concordia-net-wire.BitReader.new, read_header, concordia-net-wire.BitReader.read_varint, read_count, read_entry, finish, check_order]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 90
+
+---
+
+@fn encode_report
+@purpose Encodes a mismatch report; errors on an over-long component name
+@sig (report: MismatchReport) -> Bytes ! NetEngineError
+@calls [check_name, header, concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.write_bytes, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 104
+
+---
+
+@fn decode_report
+@purpose Decodes a mismatch report, validating everything
+@sig (bytes: bytes) -> MismatchReport ! NetEngineError
+@calls [concordia-net-wire.BitReader.new, read_header, concordia-net-wire.BitReader.read_varint, kind_of, byte, narrow, read_name, finish]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 118
+
+---
+
+@fn header
+@sig (tag: u8) -> BitWriter
+@calls [concordia-net-wire.BitWriter.new, concordia-net-wire.BitWriter.write_bytes]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 138
+
+---
+
+@fn read_header
+@sig (r: BitReader, tag: u8, what: str) -> None ! NetEngineError
+@calls [byte, invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 144
+
+---
+
+@fn read_count
+@sig (r: BitReader) -> usize ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_varint, concordia-net-wire.BitReader.remaining_bits, invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 160
+
+---
+
+@fn read_entry
+@sig (r: BitReader) -> CheckEntry ! NetEngineError
+@calls [narrow, concordia-net-wire.BitReader.read_varint, concordia-net-wire.BitReader.read_bytes, invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 171
+
+---
+
+@fn read_name
+@sig (r: BitReader) -> str ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_varint, invalid, concordia-net-wire.BitReader.read_bytes]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 187
+
+---
+
+@fn check_name
+@sig (name: str) -> None ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 197
+
+---
+
+@fn check_order
+@sig (entries: [CheckEntry]) -> None ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 206
+
+---
+
+@fn kind_of
+@sig (raw: u8) -> MismatchKind ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 218
+
+---
+
+@fn byte
+@sig (r: BitReader) -> u8 ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_bits]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 229
+
+---
+
+@fn narrow
+@sig [T: TryFrom[u64]](value: u64, what: str) -> T ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 233
+
+---
+
+@fn finish
+@sig (r: BitReader, what: str) -> None ! NetEngineError
+@calls [concordia-net-wire.BitReader.remaining_bits, invalid]
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 237
+
+---
+
+@fn invalid
+@sig (message: str) -> NetEngineError
+@source_file crates/concordia-net-engine/src/checks/wire.rs
+@source_line 247

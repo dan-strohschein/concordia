@@ -232,6 +232,7 @@ fn fill(device: &dyn Device, texture: Texture, size: u32, mips: u32) {
             bytes_per_row: side * 4,
             dst: texture,
             mip,
+            region: None,
         });
     }
     run(device, &list);
@@ -320,5 +321,79 @@ pub fn copy_texture_rejects_mismatched_formats_and_out_of_range_regions(
         list.push(command.clone());
         assert!(submit(device, &list).is_err(), "{command:?} was accepted");
     }
+    device.wait_idle().expect("wait idle");
+}
+
+/// A buffer copy with a region writes only that rectangle of the mip, reading rows `bytes_per_row`
+/// apart (wider than the region here); every other texel keeps its value (M21 21.8).
+pub fn copy_buffer_to_texture_writes_only_its_region(device: &dyn Device, _: &Harness<'_>) {
+    let target = texture(device, 8, 1, Format::Rgba8Unorm);
+    fill(device, target, 8, 1);
+    // A 3×2 region at (4, 5), rows padded to 4 texels: (40 + x, 50 + y, 9, 255).
+    let pitch = 4 * 4;
+    let rows: Vec<u8> = (0..2u8)
+        .flat_map(|y| (0..4u8).flat_map(move |x| [40 + x, 50 + y, 9, 255]))
+        .collect();
+    let staging = buffer(
+        device,
+        rows.len() as u64,
+        BufferUsage::COPY_SRC,
+        MemoryLocation::Upload,
+    );
+    device.write_buffer(staging, 0, &rows).expect("write");
+    let mut list = CommandList::new("region upload");
+    list.push(Command::CopyBufferToTexture {
+        src: staging,
+        offset: 0,
+        bytes_per_row: pitch,
+        dst: target,
+        mip: 0,
+        region: Some(rect(4, 5, 3, 2)),
+    });
+    run(device, &list);
+    let image = read_mip0(device, target, 8);
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            let i = ((y * 8 + x) * 4) as usize;
+            let inside = (4..7).contains(&x) && (5..7).contains(&y);
+            let expected = match inside {
+                true => [40 + (x - 4) as u8, 50 + (y - 5) as u8, 9, 255],
+                false => [x as u8, y as u8, 1, 255],
+            };
+            assert_eq!(image[i..i + 4], expected, "texel ({x}, {y})");
+        }
+    }
+}
+
+/// A region past the mip's edge, rows shorter than the region and a buffer short of its rows
+/// are errors (M21 21.8).
+pub fn copy_buffer_to_texture_region_misuse_is_reported(device: &dyn Device, _: &Harness<'_>) {
+    let target = texture(device, 8, 1, Format::Rgba8Unorm);
+    let staging = buffer(device, 64, BufferUsage::COPY_SRC, MemoryLocation::Upload);
+    let upload = |bytes_per_row, region| Command::CopyBufferToTexture {
+        src: staging,
+        offset: 0,
+        bytes_per_row,
+        dst: target,
+        mip: 0,
+        region: Some(region),
+    };
+    let bad = [
+        upload(16, rect(6, 0, 4, 1)),
+        upload(16, rect(0, 7, 1, 2)),
+        upload(8, rect(0, 0, 4, 1)),
+        upload(16, rect(0, 0, 4, 5)),
+    ];
+    for command in bad {
+        let mut list = CommandList::new("bad region upload");
+        list.push(command.clone());
+        assert!(submit(device, &list).is_err(), "{command:?} was accepted");
+    }
+    let mut list = CommandList::new("region upload");
+    list.push(upload(16, rect(4, 4, 4, 4)));
+    assert!(
+        submit(device, &list).is_ok(),
+        "a fitting region is accepted"
+    );
     device.wait_idle().expect("wait idle");
 }

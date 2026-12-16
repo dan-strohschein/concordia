@@ -6,10 +6,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::data::AlphaMode;
+use crate::AssetRef;
+use crate::data::{AlphaMode, DepthWrite, FaceCull};
+use crate::material_light::LightModel;
 use crate::material_m1::M1Material;
-use crate::reference::AssetRef;
-use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram};
+use crate::material_slang::SlangMaterial;
+use concordia_material_graph::slang::SlangBindError;
+use concordia_material_graph::{
+    FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
+    WORLD_POSITION_OFFSET, domain_code_problem,
+};
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -19,14 +25,66 @@ pub struct Material {
     pub nodes: BTreeMap<String, MaterialNode>,
     /// The node whose result is the surface.
     pub root: String,
-    /// Alpha handling.
+    /// Alpha handling: the blend mode.
     pub alpha_mode: AlphaMode,
-    /// Render both faces.
-    pub double_sided: bool,
+    /// Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read).
+    pub cull: FaceCull,
+    /// Test depth against what is drawn before (off: drawn over it).
+    pub depth_test: bool,
+    /// Whether it writes depth (`Auto`: as its alpha mode does).
+    pub depth_write: DepthWrite,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
-    /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
+    /// Seen through the fog: height fog, the froxel fog and fog volumes (M21 21.48; Unreal's
+    /// translucent "Apply Fogging"; Godot's `fog_disabled` turns it off).
+    pub fog: bool,
+    /// Shadows darken it (M21 21.48; Unreal's primitive "Receives Shadows"-style setting per
+    /// material; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.
+    pub receive_shadows: bool,
+    /// The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
+    /// it and culling bounds grow by it.
+    #[reflect(range(min = 0.0, max = 1000.0))]
+    pub max_world_position_offset: f32,
+    /// Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in.
     pub shader: Option<ShaderGraph>,
+    /// A hand-written Slang file the GPU runs in place of the graph.
+    pub slang: Option<SlangMaterial>,
+    /// What the material shades: a surface (the default) or a decal projected onto surfaces.
+    pub domain: MaterialDomain,
+}
+
+/// What a material shades (ADR-0441 7; Unreal's Material Domain).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum MaterialDomain {
+    /// A mesh's surface.
+    #[default]
+    Surface,
+    /// A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness
+    /// and occlusion maps and emission are projected onto the surfaces a `Decal` overlaps.
+    Decal,
+    /// The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view
+    /// direction, the sun and the time) is the sky's radiance toward the camera.
+    Sky,
+    /// A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the
+    /// albedo and emission the emitted light per metre, with `fog.density` the extinction per
+    /// metre at each point of the volume.
+    Fog,
+    /// A UI widget's box (M21 21.40; Unreal's User Interface domain, Godot's `canvas_item`
+    /// shaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,
+    /// tint and the time) are the pixel's straight-alpha colour.
+    Ui,
+}
+
+impl MaterialDomain {
+    /// The domain its shader graph runs in (decals run none: surface rules apply).
+    pub fn shader_domain(self) -> ShaderDomain {
+        match self {
+            Self::Surface | Self::Decal => ShaderDomain::Surface,
+            Self::Sky => ShaderDomain::Sky,
+            Self::Fog => ShaderDomain::Fog,
+            Self::Ui => ShaderDomain::Ui,
+        }
+    }
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -131,6 +189,10 @@ pub struct Slab {
     pub emissive_uv: TextureUv,
     /// Project the slab's textures along the three axes instead of reading a UV set.
     pub triplanar: Option<Triplanar>,
+    /// Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):
+    /// toon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface
+    /// or thin film with it.
+    pub light: Option<LightModel>,
 }
 
 /// Which of a mesh's UV sets a texture reads.
@@ -350,6 +412,9 @@ pub enum MaterialError {
         /// Highest allowed.
         max: f32,
     },
+    /// A mask cutoff outside 0..=1 or not finite.
+    #[error("alpha_mode.cutoff: {0} is outside 0..=1")]
+    Cutoff(f32),
     /// The text is not a material.
     #[error("material text: {0}")]
     Parse(String),
@@ -360,6 +425,43 @@ pub enum MaterialError {
         first: ShaderError,
         /// How many more there are.
         more: usize,
+    },
+    /// An opaque or masked material reads the scene behind it (M21 21.15), as Unreal refuses.
+    #[error(
+        "the shader reads {reads}, which only translucent materials (Blend, Additive, \
+         Premultiplied, Modulate) may read: the scene behind a surface is drawn before \
+         translucent surfaces and after opaque ones; this material is {mode}: set alpha_mode \
+         to a translucent mode or remove the read"
+    )]
+    SceneRead {
+        /// What it reads (`SceneColor`, `SceneDepth`).
+        reads: String,
+        /// Its alpha mode.
+        mode: String,
+    },
+    /// The Slang material is malformed (M21 21.14a): its file, stand-in or bound.
+    #[error("slang: {0}")]
+    Slang(String),
+    /// The Slang material's values or stand-in don't fit its file's header.
+    #[error("slang: {0}")]
+    SlangBind(#[from] SlangBindError),
+    /// The material doesn't fit its domain (M21 21.18).
+    #[error("domain: {0}")]
+    Domain(String),
+    /// A custom-lit slab doesn't fit its material (M21 21.16): features beside it, or a light
+    /// function it reads that the shader doesn't drive.
+    #[error("{node}.light: {message}")]
+    Light {
+        /// The slab.
+        node: String,
+        /// What's wrong.
+        message: String,
+    },
+    /// The Slang file has problems, each at its line.
+    #[error("{}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
+    SlangSource {
+        /// Every problem found.
+        problems: Vec<SlangProblem>,
     },
 }
 
@@ -375,7 +477,12 @@ impl MaterialError {
     pub fn field(&self) -> Option<&str> {
         match self {
             Self::OutOfRange { field, .. } => Some(field),
+            Self::Cutoff(_) => Some("alpha_mode.cutoff"),
+            Self::SceneRead { .. } => Some("alpha_mode"),
             Self::Shader { first, .. } => first.drive.as_deref(),
+            Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
+            Self::Domain(_) => Some("domain"),
+            Self::Light { .. } => Some("light"),
             _ => None,
         }
     }
@@ -389,7 +496,15 @@ impl MaterialError {
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
             Self::Shader { first, .. } => first.node.as_deref(),
-            Self::MissingRoot { .. } | Self::Parse(_) => None,
+            Self::Light { node, .. } => Some(node),
+            Self::MissingRoot { .. }
+            | Self::Cutoff(_)
+            | Self::SceneRead { .. }
+            | Self::Parse(_)
+            | Self::Slang(_)
+            | Self::SlangBind(_)
+            | Self::SlangSource { .. }
+            | Self::Domain(_) => None,
         }
     }
 }
@@ -400,9 +515,16 @@ impl Default for Material {
             nodes: BTreeMap::from([(SURFACE.to_owned(), MaterialNode::Slab(Slab::default()))]),
             root: SURFACE.to_owned(),
             alpha_mode: AlphaMode::Opaque,
-            double_sided: false,
+            cull: FaceCull::Back,
+            depth_test: true,
+            depth_write: DepthWrite::Auto,
             unlit: false,
+            fog: true,
+            receive_shadows: true,
+            max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
+            slang: None,
+            domain: MaterialDomain::Surface,
         }
     }
 }
@@ -434,11 +556,22 @@ impl Default for Slab {
             occlusion_uv: TextureUv::default(),
             emissive_uv: TextureUv::default(),
             triplanar: None,
+            light: None,
         }
     }
 }
 
 /// The first text value in a shader graph that isn't an asset reference (text values are textures).
+/// The first texture value that isn't a texture reference, with its parameter's name.
+fn bad_texture_value(values: &BTreeMap<String, ParamValue>) -> Option<(&str, &str)> {
+    values.iter().find_map(|(name, v)| match v {
+        ParamValue::Texture(t) if t.parse::<AssetRef>().is_err() => {
+            Some((name.as_str(), t.as_str()))
+        }
+        _ => None,
+    })
+}
+
 fn bad_texture(graph: &ShaderGraph) -> Option<ShaderError> {
     graph.nodes.iter().find_map(|(name, node)| {
         node.inputs.iter().find_map(|(pin, input)| match input {
@@ -472,10 +605,25 @@ pub const SLAB_TARGETS: [(&str, u8); 9] = [
     ("transmittance", 3),
 ];
 
+/// What a sky material's root slab drives: its radiance is emissive × emissive_strength.
+pub const SKY_TARGETS: [(&str, u8); 2] = [("emissive", 3), ("emissive_strength", 1)];
+
+/// What a fog material's root slab drives: base colour (albedo) and emission (per metre).
+pub const FOG_TARGETS: [(&str, u8); 3] =
+    [("base_color", 4), ("emissive", 3), ("emissive_strength", 1)];
+
+/// What a UI material's root slab drives: its base colour and alpha (M21 21.40).
+pub const UI_TARGETS: [(&str, u8); 1] = [("base_color", 4)];
+
 /// The node name a migrated or default material uses for its one slab.
 pub const SURFACE: &str = "surface";
 
 impl Material {
+    /// The default World Position Offset bound, in metres.
+    pub const DEFAULT_MAX_WORLD_POSITION_OFFSET: f32 = 1.0;
+    /// The largest World Position Offset bound, in metres.
+    pub const MAX_WORLD_POSITION_OFFSET: f32 = 1000.0;
+
     /// Checks names, references, cycles, reachability and value ranges.
     pub fn validate(&self) -> Result<(), MaterialError> {
         for name in self.nodes.keys() {
@@ -509,11 +657,236 @@ impl Material {
         self.nodes
             .iter()
             .try_for_each(|(name, node)| node.check_ranges(name))?;
-        self.shader_program().map(|_| ())
+        self.check_cutoff()?;
+        in_range(
+            "max_world_position_offset",
+            self.max_world_position_offset,
+            0.0,
+            Self::MAX_WORLD_POSITION_OFFSET,
+        )?;
+        self.check_slang()?;
+        self.check_domain()?;
+        self.check_lights()?;
+        let program = self.shader_program()?;
+        self.check_scene_reads(program.as_ref())
     }
 
-    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths.
+    /// Only translucent materials may read the scene behind them (M21 21.15).
+    fn check_scene_reads(&self, program: Option<&ShaderProgram>) -> Result<(), MaterialError> {
+        let reads = program.map(ShaderProgram::scene_reads).unwrap_or_default();
+        if !reads.any() || self.alpha_mode.is_translucent() {
+            return Ok(());
+        }
+        Err(MaterialError::SceneRead {
+            reads: reads.names().join(" and "),
+            mode: format!("{:?}", self.alpha_mode),
+        })
+    }
+
+    /// A decal material is one slab drawn by factors and textures, with no graph, Slang code or
+    /// World Position Offset (M21 21.18): the forward pass reads its rows per decal.
+    fn check_domain(&self) -> Result<(), MaterialError> {
+        let fail = |m: &str| Err(MaterialError::Domain(m.to_owned()));
+        let single =
+            matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) && self.nodes.len() == 1;
+        let lit = self
+            .nodes
+            .values()
+            .any(|n| matches!(n, MaterialNode::Slab(s) if s.light.is_some()));
+        if self.domain != MaterialDomain::Surface && lit {
+            return fail(&format!(
+                "a {} material isn't lit by the scene's lights; a light model is for surfaces",
+                format!("{:?}", self.domain).to_lowercase()
+            ));
+        }
+        match self.domain {
+            MaterialDomain::Surface => return Ok(()),
+            MaterialDomain::Sky | MaterialDomain::Fog | MaterialDomain::Ui => {
+                return match single {
+                    true => self.check_domain_code(),
+                    false => fail(&format!(
+                        "a {} material is a single slab (its root)",
+                        self.domain.shader_domain().name()
+                    )),
+                };
+            }
+            MaterialDomain::Decal => {}
+        }
+        if !single {
+            return fail("a decal material is a single slab (its root)");
+        }
+        if self.shader.is_some() || self.slang.is_some() {
+            return fail(
+                "a decal material takes factors and textures; shader graphs and Slang code are \
+                 surface-only for now",
+            );
+        }
+        Ok(())
+    }
+
+    /// A custom-lit slab has none of the BSDF's optional lobes (its rows hold the light model),
+    /// and every light drive it reads is driven; light drives need a slab reading them (M21 21.16).
+    fn check_lights(&self) -> Result<(), MaterialError> {
+        let drives = |t: &str| {
+            self.shader
+                .as_ref()
+                .is_some_and(|g| g.drives.contains_key(t))
+        };
+        let mut read = BTreeSet::new();
+        for (name, node) in &self.nodes {
+            let MaterialNode::Slab(slab) = node else {
+                continue;
+            };
+            let Some(model) = &slab.light else {
+                continue;
+            };
+            let fail = |message: String| MaterialError::Light {
+                node: name.clone(),
+                message,
+            };
+            if slab.haze.is_some()
+                || slab.fuzz.is_some()
+                || slab.subsurface.is_some()
+                || slab.thin_film.is_some()
+            {
+                return Err(fail(
+                    "a custom-lit slab has no haze, fuzz, subsurface or thin film: its light \
+                     model replaces the BSDF's response to lights"
+                        .into(),
+                ));
+            }
+            for target in model.function_targets() {
+                if !drives(target) {
+                    return Err(fail(format!(
+                        "reads the light function's `{target}`, which the material's shader \
+                         doesn't drive"
+                    )));
+                }
+                read.insert(target);
+            }
+        }
+        for target in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            if drives(target) && !read.contains(target) {
+                return Err(MaterialError::Light {
+                    node: self.root.clone(),
+                    message: format!(
+                        "the shader drives `{target}` but no slab's light model reads it (set \
+                         `light: (diffuse: Function)` or `specular: Function` on a slab)"
+                    ),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// A sky or fog material's Slang reads only its domain's inputs (M21 21.17; its graph is
+    /// checked when compiled).
+    fn check_domain_code(&self) -> Result<(), MaterialError> {
+        let module = self.slang.as_ref().and_then(|s| s.module.as_ref());
+        let Some(module) = module else {
+            return Ok(());
+        };
+        match domain_code_problem(&module.code, self.domain.shader_domain()) {
+            Some((at, why)) => {
+                let line = module.code[..at].matches('\n').count() + 1;
+                Err(MaterialError::Slang(format!(
+                    "{}:{line}: {why}",
+                    module.file
+                )))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Whether it is a decal material (M21 21.18).
+    pub fn is_decal(&self) -> bool {
+        self.domain == MaterialDomain::Decal
+    }
+
+    /// A Slang material names a `.slang` file, has a CPU stand-in, valid texture values and one
+    /// World Position Offset bound (M21 21.14a).
+    fn check_slang(&self) -> Result<(), MaterialError> {
+        let Some(slang) = &self.slang else {
+            return Ok(());
+        };
+        let fail = |m: String| Err(MaterialError::Slang(m));
+        if !slang.file.ends_with(".slang") {
+            return fail(format!("file {:?} must name a .slang file", slang.file));
+        }
+        if self.shader.as_ref().is_none_or(ShaderGraph::is_empty) {
+            return fail(
+                "a Slang material needs its CPU stand-in as the `shader` graph (constant drives \
+                 or a graph driving what the Slang declares)"
+                    .to_owned(),
+            );
+        }
+        let values = slang.values();
+        if let Some((name, t)) = bad_texture_value(&values) {
+            return fail(format!(
+                "parameter `{name}`: {t:?} is not a texture reference (asset:<uuid> or \
+                 builtin:texture/<name>)"
+            ));
+        }
+        if slang.declared_bound().is_some()
+            && self.max_world_position_offset != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET
+        {
+            return fail(
+                "the Slang file declares max_world_position_offset; remove it from the material"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    /// A mask's cutoff must be in 0..=1.
+    fn check_cutoff(&self) -> Result<(), MaterialError> {
+        match self.alpha_mode {
+            AlphaMode::Mask { cutoff } if !(0.0..=1.0).contains(&cutoff) => {
+                Err(MaterialError::Cutoff(cutoff))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether it writes depth, `Auto` resolved by the alpha mode.
+    pub fn writes_depth(&self) -> bool {
+        match self.depth_write {
+            DepthWrite::Auto => !self.alpha_mode.is_translucent(),
+            DepthWrite::On => true,
+            DepthWrite::Off => false,
+            DepthWrite::Prepass => !self.alpha_mode.is_translucent(),
+        }
+    }
+
+    /// Whether its opaque-enough pixels write depth in a pass before it blends
+    /// ([`DepthWrite::Prepass`] on a translucent surface; M21 21.50).
+    pub fn depth_prepass(&self) -> bool {
+        self.depth_write == DepthWrite::Prepass && self.alpha_mode.is_translucent()
+    }
+
+    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's
+    /// node fields and its World Position Offset; a sky's root emission; a fog volume's root
+    /// albedo and emission and `fog.density` (M21 21.17).
     pub fn shader_targets(&self) -> BTreeMap<String, u8> {
+        let root = |fields: &[(&str, u8)]| -> BTreeMap<String, u8> {
+            fields
+                .iter()
+                .map(|(f, w)| (format!("{}.{f}", self.root), *w))
+                .collect()
+        };
+        match self.domain {
+            MaterialDomain::Sky => return root(&SKY_TARGETS),
+            MaterialDomain::Ui => return root(&UI_TARGETS),
+            MaterialDomain::Fog => {
+                let mut out = root(&FOG_TARGETS);
+                out.insert(FOG_DENSITY.to_owned(), 1);
+                return out;
+            }
+            MaterialDomain::Surface | MaterialDomain::Decal => {}
+        }
         let mut out = BTreeMap::new();
         for (name, node) in &self.nodes {
             let fields: &[(&str, u8)] = match node {
@@ -526,23 +899,59 @@ impl Material {
                 out.insert(format!("{name}.{field}"), *width);
             }
         }
+        out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
+        for light in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            out.insert(light.to_owned(), 3);
+        }
         out
     }
 
-    /// The compiled shader graph (`None` without one).
+    /// The World Position Offset bound when the shader graph drives the offset (M21 21.13):
+    /// how far any vertex may move, so culling bounds grow by it (`None`: nothing moves).
+    pub fn displacement(&self) -> Option<f32> {
+        let bound = self
+            .slang
+            .as_ref()
+            .and_then(SlangMaterial::declared_bound)
+            .unwrap_or(self.max_world_position_offset);
+        self.shader
+            .as_ref()
+            .is_some_and(|g| g.drives.contains_key(WORLD_POSITION_OFFSET))
+            .then_some(bound)
+    }
+
+    /// The compiled shader graph (`None` without one). A Slang material's is its stand-in with
+    /// the Slang's parameters, and, once its file is read, the Slang as its GPU code.
     pub fn shader_program(&self) -> Result<Option<ShaderProgram>, MaterialError> {
         let Some(graph) = self.shader.as_ref().filter(|g| !g.is_empty()) else {
             return Ok(None);
         };
-        if let Some(first) = bad_texture(graph) {
+        let graph = match &self.slang {
+            Some(slang) => std::borrow::Cow::Owned(graph.with_parameters(&slang.values())),
+            None => std::borrow::Cow::Borrowed(graph),
+        };
+        if let Some(first) = bad_texture(&graph) {
             return Err(MaterialError::Shader { first, more: 0 });
         }
-        ShaderProgram::compile(graph, &self.shader_targets())
-            .map(Some)
-            .map_err(|mut errors| MaterialError::Shader {
-                more: errors.len() - 1,
-                first: errors.swap_remove(0),
-            })
+        let first = |mut errors: Vec<ShaderError>| MaterialError::Shader {
+            more: errors.len() - 1,
+            first: errors.swap_remove(0),
+        };
+        let program = ShaderProgram::compile(&graph, &self.shader_targets()).map_err(first)?;
+        program
+            .check_domain(self.domain.shader_domain())
+            .map_err(first)?;
+        match self
+            .slang
+            .as_ref()
+            .and_then(|s| Some((s.module.as_ref()?, s)))
+        {
+            Some((module, slang)) => Ok(Some(program.with_slang(module, &slang.parameters)?)),
+            None => Ok(Some(program)),
+        }
     }
 
     /// One slab named `surface`, opaque and single-sided.
@@ -720,6 +1129,9 @@ impl Slab {
         if let Some(t) = &self.triplanar {
             t.check_ranges(&field("triplanar"))?;
         }
+        if let Some(l) = &self.light {
+            l.check_ranges(&field("light"))?;
+        }
         Ok(())
     }
 
@@ -770,7 +1182,7 @@ fn check_name(name: &str) -> Result<(), MaterialError> {
     }
 }
 
-fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
+pub(crate) fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
     if (min..=max).contains(&value) {
         return Ok(());
     }
@@ -805,22 +1217,70 @@ pub fn read_material(text: &str) -> Result<Material, MaterialError> {
 
 /// [`read_material`], also saying which format the text was in.
 pub fn read_material_with_format(text: &str) -> Result<(Material, MaterialFormat), MaterialError> {
-    let read = match concordia_scene::read_document::<Material>(text) {
+    let read = match read_layered(text) {
         Ok(material) => (material, MaterialFormat::Layered),
         Err(layered) => match concordia_scene::read_document::<M1Material>(text) {
             Ok(m1) => (m1.migrate(), MaterialFormat::M1),
-            Err(_) => return Err(MaterialError::Parse(layered.to_string())),
+            Err(_) => return Err(layered),
         },
     };
     read.0.validate()?;
     Ok(read)
 }
 
-/// Writes a material as canonical `.material.ron` text (default UV settings and an absent shader
-/// graph are left out).
+/// Layered text; text spelling the cull as `double_sided` (before M21 21.12) is migrated.
+fn read_layered(text: &str) -> Result<Material, MaterialError> {
+    let parse = |e: String| MaterialError::Parse(e);
+    let error = match concordia_scene::read_document::<Material>(text) {
+        Ok(material) => return Ok(material),
+        Err(e) => parse(e.to_string()),
+    };
+    let Ok(mut json) = concordia_scene::document_json::<Material>(text) else {
+        return Err(error);
+    };
+    match migrate_double_sided(&mut json) {
+        Ok(false) => Err(error),
+        Ok(true) => {
+            let info = <Material as concordia_reflect::Reflect>::type_info();
+            concordia_reflect::validate_json(&json, info)
+                .map_err(|e| parse(format!("Material: {e}")))?;
+            serde_json::from_value(json).map_err(|e| parse(format!("Material: {e}")))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Rewrites a `double_sided` flag as `cull`; whether there was one. Both at once are refused.
+fn migrate_double_sided(json: &mut serde_json::Value) -> Result<bool, MaterialError> {
+    let Some(fields) = json.as_object_mut() else {
+        return Ok(false);
+    };
+    let Some(flag) = fields.remove("double_sided") else {
+        return Ok(false);
+    };
+    if fields.contains_key("cull") {
+        return Err(MaterialError::Parse(
+            "both double_sided and cull are given; double_sided is the old spelling of cull: \
+             Disabled, so keep only cull"
+                .to_owned(),
+        ));
+    }
+    let Some(both) = flag.as_bool() else {
+        return Err(MaterialError::Parse(format!(
+            "double_sided: expected true or false, got {flag}"
+        )));
+    };
+    let cull = serde_json::to_value(FaceCull::from_double_sided(both))
+        .map_err(|e| MaterialError::Parse(e.to_string()))?;
+    fields.insert("cull".to_owned(), cull);
+    Ok(true)
+}
+
+/// Writes a material as canonical `.material.ron` text (default UV settings, an absent shader
+/// graph and default render state are left out).
 pub fn write_material(material: &Material) -> Result<String, MaterialError> {
     material.validate()?;
-    concordia_scene::write_document_with(material, omit_uv_defaults)
+    concordia_scene::write_document_with(material, omit_defaults)
         .map_err(|e| MaterialError::Parse(e.to_string()))
 }
 
@@ -834,13 +1294,17 @@ const UV_FIELDS: [&str; 6] = [
     "mix_uv",
 ];
 
-/// Removes default UV settings and an absent shader graph from a material's JSON, so files written
-/// before them don't change.
-fn omit_uv_defaults(json: &mut serde_json::Value) {
-    if let Some(fields) = json.as_object_mut()
-        && fields.get("shader").is_some_and(serde_json::Value::is_null)
-    {
-        fields.remove("shader");
+/// Removes default UV settings, an absent shader graph and default render state from a material's
+/// JSON, so files written before them don't change.
+fn omit_defaults(json: &mut serde_json::Value) {
+    if let Some(fields) = json.as_object_mut() {
+        for absent in ["shader", "slang"] {
+            if fields.get(absent).is_some_and(serde_json::Value::is_null) {
+                fields.remove(absent);
+            }
+        }
+        omit_slang_derived(fields);
+        omit_state_defaults(fields);
     }
     let Some(nodes) = json.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
         return;
@@ -858,6 +1322,47 @@ fn omit_uv_defaults(json: &mut serde_json::Value) {
     }
 }
 
+/// Drops what a Slang material's import reads from its file (the module), and its empty overrides.
+fn omit_slang_derived(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(slang) = fields.get_mut("slang").and_then(|s| s.as_object_mut()) else {
+        return;
+    };
+    slang.remove("module");
+    if slang
+        .get("parameters")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(serde_json::Map::is_empty)
+    {
+        slang.remove("parameters");
+    }
+}
+
+/// Drops the render state at its defaults (back faces culled, depth tested and written as the
+/// alpha mode says), so text written before it is unchanged but for `double_sided`.
+fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let defaults = Material::default();
+    let state = [
+        ("cull", serde_json::to_value(defaults.cull)),
+        ("depth_test", serde_json::to_value(defaults.depth_test)),
+        ("depth_write", serde_json::to_value(defaults.depth_write)),
+        ("fog", serde_json::to_value(defaults.fog)),
+        (
+            "receive_shadows",
+            serde_json::to_value(defaults.receive_shadows),
+        ),
+        (
+            "max_world_position_offset",
+            serde_json::to_value(defaults.max_world_position_offset),
+        ),
+        ("domain", serde_json::to_value(defaults.domain)),
+    ];
+    for (name, default) in state {
+        if default.is_ok_and(|d| fields.get(name) == Some(&d)) {
+            fields.remove(name);
+        }
+    }
+}
+
 /// Drops a node's default UV slots and absent triplanar, and each slot's default fields.
 fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
     let defaults = serde_json::to_value(TextureUv::default()).unwrap_or_default();
@@ -870,7 +1375,9 @@ fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
             fields.remove(name);
         }
     }
-    if fields.get("triplanar") == Some(&serde_json::Value::Null) {
-        fields.remove("triplanar");
+    for absent in ["triplanar", "light"] {
+        if fields.get(absent) == Some(&serde_json::Value::Null) {
+            fields.remove(absent);
+        }
     }
 }

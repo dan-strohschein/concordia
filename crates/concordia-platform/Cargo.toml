@@ -1,6 +1,6 @@
 [package]
 name = "concordia-platform"
-description = "Concordia platform layer: winit windowing and debounced file watching behind engine-owned types."
+description = "Concordia platform layer: winit windowing, gilrs gamepads and debounced file watching behind engine-owned types."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 concordia-input.workspace = true
 concordia-reflect.workspace = true
+gilrs = "0.11.2"
 globset = "0.4.21"
 notify-debouncer-full = "0.7.0"
 serde.workspace = true

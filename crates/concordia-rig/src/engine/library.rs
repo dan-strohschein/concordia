@@ -155,7 +155,10 @@ fn blended(input: &Pose, solved: &Pose, weight: f32) -> Pose {
         .zip(&solved.bones)
         .map(|(a, b)| blend_transform(a, b, weight))
         .collect();
-    Pose { bones }
+    Pose {
+        bones,
+        properties: Vec::new(),
+    }
 }
 
 /// BLAKE3 hex of `rig`'s canonical text.

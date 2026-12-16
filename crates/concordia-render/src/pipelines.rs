@@ -2,7 +2,7 @@
 //! shape) and tonemapping.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use concordia_rhi::{
     BlendMode, ColorWrites, CompareOp, ComputePipelineDesc, CullMode, DepthState, Device, Format,
@@ -14,6 +14,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderModule, Stage, Tar
 use crate::RenderError;
 use crate::post::grade::TonemapFeatures;
 use crate::shape::{PassDrives, ProgramShape, ShaderShape};
+use crate::surface_state::SurfaceState;
 
 /// HDR scene color.
 pub(crate) const HDR: Format = Format::Rgba16Float;
@@ -46,6 +47,25 @@ pub fn include_dirs() -> Vec<PathBuf> {
     ]
 }
 
+/// The folder `<root>/<name>` holding the generated material module `code` as
+/// `shader_graph.slang` (written atomically on first use; `name` is the code's hash).
+pub(crate) fn generated_module(
+    root: &Path,
+    name: &str,
+    code: &str,
+) -> Result<PathBuf, RenderError> {
+    let dir = root.join(name);
+    let file = dir.join("shader_graph.slang");
+    if !file.is_file() {
+        let fail = |e: std::io::Error| RenderError::Shader(format!("{}: {e}", file.display()));
+        std::fs::create_dir_all(&dir).map_err(fail)?;
+        let partial = dir.join(format!("shader_graph.{}.tmp", std::process::id()));
+        std::fs::write(&partial, code).map_err(fail)?;
+        std::fs::rename(&partial, &file).map_err(fail)?;
+    }
+    Ok(dir)
+}
+
 /// Compiles one entry point of a render shader for the device's backend.
 pub(crate) fn compile(
     device: &dyn Device,
@@ -65,6 +85,15 @@ pub(crate) fn compute_pipeline(
     entry: &str,
 ) -> Result<Pipeline, RenderError> {
     let module = compile(device, compiler, file, entry, Stage::Compute)?;
+    kernel_of(device, &module, entry)
+}
+
+/// The compute pipeline of compiled kernel `module` (labelled `entry`).
+fn kernel_of(
+    device: &dyn Device,
+    module: &ShaderModule,
+    entry: &str,
+) -> Result<Pipeline, RenderError> {
     let threads_per_group = module
         .reflection
         .threads_per_group
@@ -85,15 +114,7 @@ pub(crate) fn compute_pipeline_with(
     defines: BTreeMap<String, String>,
 ) -> Result<Pipeline, RenderError> {
     let module = compile_with(device, compiler, file, entry, Stage::Compute, defines)?;
-    let threads_per_group = module
-        .reflection
-        .threads_per_group
-        .ok_or_else(|| RenderError::Shader(format!("{entry}: no thread group size")))?;
-    Ok(device.create_compute_pipeline(&ComputePipelineDesc {
-        shader: module.source(),
-        threads_per_group,
-        label: entry.into(),
-    })?)
+    kernel_of(device, &module, entry)
 }
 
 /// [`compile`] with preprocessor defines.
@@ -359,6 +380,8 @@ struct MeshStages {
 
 /// What a forward-pass pipeline is, apart from where its vertices come from.
 struct Raster {
+    /// The mesh path's vertex stage when it isn't `vs` (a World Position Offset's, M21 21.13).
+    vertex: Option<ShaderSource>,
     fragment: Option<ShaderSource>,
     /// Its colour targets (the forward pass's HDR and motion, or the prepass's normals).
     colors: Vec<Format>,
@@ -437,16 +460,34 @@ pub(crate) struct Pipelines {
     /// The surface cache's capture fragment shader per program shape (M9 9.3b), compiled on use.
     capture_shaped: BTreeMap<Option<ProgramShape>, ShaderSource>,
     /// Its pipelines by face culling and shape.
-    captures: BTreeMap<(bool, Option<ProgramShape>), Pipeline>,
+    captures: BTreeMap<(CullMode, Option<ProgramShape>), Pipeline>,
     /// The pipeline clearing a card's rectangle.
     capture_clear: Option<Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
+    /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
+    sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
+    /// Render-target draws' pipelines (M21 21.57) by whether the target is sRGB, and graph.
+    draw_targets: BTreeMap<(bool, Option<ShaderShape>), Pipeline>,
+    /// The particles' fragment stage per material graph (M21 21.47).
+    sprite_fragments: BTreeMap<ShaderShape, crate::sparx::draw::ShadedFragment>,
+    /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
+    material_kernels: MaterialKernels,
     grid: (ShaderSource, ShaderSource),
     grids: BTreeMap<u8, Pipeline>,
-    variants: BTreeMap<(u8, bool, bool, Option<ProgramShape>, Geometry), Pipeline>,
+    variants: BTreeMap<(u8, SurfaceState, Option<ProgramShape>, Geometry), Pipeline>,
     debug: BTreeMap<(u8, bool, Geometry), Pipeline>,
 }
+
+/// Material-specialized kernels by (file, entry), graph and extra defines.
+type MaterialKernels = BTreeMap<
+    (
+        (&'static str, &'static str),
+        Option<ShaderShape>,
+        BTreeMap<String, String>,
+    ),
+    Pipeline,
+>;
 
 /// What a full-screen pipeline draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -580,6 +621,10 @@ impl Pipelines {
             captures: BTreeMap::new(),
             capture_clear: None,
             skies: BTreeMap::new(),
+            sky_materials: BTreeMap::new(),
+            draw_targets: BTreeMap::new(),
+            sprite_fragments: BTreeMap::new(),
+            material_kernels: BTreeMap::new(),
             overlay,
             overlays: BTreeMap::new(),
             ui,
@@ -752,22 +797,147 @@ impl Pipelines {
             Fullscreen::Sky => self.sky.1.clone(),
             Fullscreen::HzbView => self.hzb_view.clone(),
         };
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
+        let pipeline =
+            self.fullscreen_pipeline(device, samples, fragment, &format!("{which:?}"))?;
+        self.skies.insert((which, samples.get()), pipeline);
+        Ok(pipeline)
+    }
+
+    /// A full-screen pipeline drawing `fragment` into the forward targets, untested against depth.
+    fn fullscreen_pipeline(
+        &self,
+        device: &dyn Device,
+        samples: SampleCount,
+        fragment: ShaderSource,
+        label: &str,
+    ) -> Result<Pipeline, RenderError> {
+        let depth = Some(DepthState {
+            format: DEPTH,
+            compare: CompareOp::Always,
+            write: false,
+        });
+        self.fullscreen_into(device, (samples, vec![HDR, MOTION], depth), fragment, label)
+    }
+
+    /// A full-screen triangle (`sky_vs`) drawing `fragment` into `color_formats` (and `depth`,
+    /// untested) at `samples`.
+    fn fullscreen_into(
+        &self,
+        device: &dyn Device,
+        (samples, color_formats, depth): (SampleCount, Vec<Format>, Option<DepthState>),
+        fragment: ShaderSource,
+        label: &str,
+    ) -> Result<Pipeline, RenderError> {
+        Ok(device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.sky.0.clone(),
             fragment: Some(fragment),
-            color_formats: vec![HDR, MOTION],
-            depth: Some(DepthState {
-                format: DEPTH,
-                compare: CompareOp::Always,
-                write: false,
-            }),
+            color_formats,
+            depth,
             samples,
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("{which:?} x{}", samples.get()),
-        })?;
-        self.skies.insert((which, samples.get()), pipeline);
+            label: format!("{label} x{}", samples.get()),
+        })?)
+    }
+
+    /// A render-target draw's pipeline (`draw_target.slang`, M21 21.57): a `Ui` material's graph
+    /// (`None`: its base colour alone) into one RGBA8 target, sRGB when `srgb`.
+    pub(crate) fn draw_target(
+        &mut self,
+        device: &dyn Device,
+        srgb: bool,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (srgb, shader.cloned());
+        if let Some(p) = self.draw_targets.get(&key) {
+            return Ok(*p);
+        }
+        let fragment = self.material_stage(
+            device,
+            ("draw_target.slang", "draw_target_fs", Stage::Fragment),
+            shader,
+            BTreeMap::new(),
+        )?;
+        let format = match srgb {
+            true => Format::Rgba8UnormSrgb,
+            false => Format::Rgba8Unorm,
+        };
+        let pipeline = self.fullscreen_into(
+            device,
+            (SampleCount::X1, vec![format], None),
+            fragment.source(),
+            "draw target",
+        )?;
+        self.draw_targets.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// The sky material's full-screen pipeline (`sky.slang`, M21 21.17) for a sample count and
+    /// the material's graph (`None`: its slab's emission alone).
+    pub(crate) fn sky_material(
+        &mut self,
+        device: &dyn Device,
+        samples: SampleCount,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (samples.get(), shader.cloned());
+        if let Some(p) = self.sky_materials.get(&key) {
+            return Ok(*p);
+        }
+        let fragment = self.material_stage(
+            device,
+            ("sky.slang", "sky_material_fs", Stage::Fragment),
+            shader,
+            BTreeMap::new(),
+        )?;
+        let pipeline =
+            self.fullscreen_pipeline(device, samples, fragment.source(), "sky material")?;
+        self.sky_materials.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// The particles' fragment stage (`sparx_draw.slang`'s `sparx_sprite_fs`) running `shader`, a
+    /// particle material's graph (M21 21.47), compiled on first use.
+    pub(crate) fn sprite_fragment(
+        &mut self,
+        device: &dyn Device,
+        shader: &ShaderShape,
+    ) -> Result<crate::sparx::draw::ShadedFragment, RenderError> {
+        if let Some(f) = self.sprite_fragments.get(shader) {
+            return Ok(f.clone());
+        }
+        let module = self.material_stage(
+            device,
+            ("sparx_draw.slang", "sparx_sprite_fs", Stage::Fragment),
+            Some(shader),
+            BTreeMap::new(),
+        )?;
+        let f = crate::sparx::draw::ShadedFragment {
+            name: format!("{}-{}", shader.name(), self.sprite_fragments.len()),
+            fragment: module.source(),
+        };
+        self.sprite_fragments.insert(shader.clone(), f.clone());
+        Ok(f)
+    }
+
+    /// Compute kernel `entry` of `file` specialized to a material's graph plus `defines`,
+    /// compiled on first use (M21 21.17: fog volumes).
+    pub(crate) fn material_kernel(
+        &mut self,
+        device: &dyn Device,
+        (file, entry): (&'static str, &'static str),
+        shader: Option<&ShaderShape>,
+        defines: BTreeMap<String, String>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = ((file, entry), shader.cloned(), defines);
+        if let Some(p) = self.material_kernels.get(&key) {
+            return Ok(*p);
+        }
+        let module =
+            self.material_stage(device, (file, entry, Stage::Compute), shader, key.2.clone())?;
+        let pipeline = kernel_of(device, &module, entry)?;
+        self.material_kernels.insert(key, pipeline);
         Ok(pipeline)
     }
 
@@ -802,6 +972,12 @@ impl Pipelines {
     /// How many shape-specialized forward fragment shaders have been compiled.
     pub(crate) fn material_variants(&self) -> usize {
         self.shaped.len()
+    }
+
+    /// How many forward pipelines exist: one per surface state, shape, sample count and vertex
+    /// source in use.
+    pub(crate) fn forward_pipelines(&self) -> usize {
+        self.variants.len()
     }
 
     /// The forward fragment shader for `shape` (the base shader for one-slab programs).
@@ -845,18 +1021,35 @@ impl Pipelines {
         Ok(module.source())
     }
 
+    /// `entry` of render shader `file` specialized to a material's graph (its generated module on
+    /// the include path and `SHAPE_SHADER` with its drive table) plus `defines` (M21 21.17: the
+    /// sky and fog-volume materials).
+    fn material_stage(
+        &self,
+        device: &dyn Device,
+        (file, entry, stage): (&str, &str, Stage),
+        shader: Option<&ShaderShape>,
+        mut defines: BTreeMap<String, String>,
+    ) -> Result<ShaderModule, RenderError> {
+        let mut dirs = include_dirs();
+        if let Some(shader) = shader {
+            dirs.push(self.generated_dir(shader)?);
+            defines.extend(shader.defines());
+        }
+        compile_in(
+            device,
+            self.compiler.as_ref(),
+            file,
+            entry,
+            stage,
+            defines,
+            dirs,
+        )
+    }
+
     /// The folder holding `shader`'s generated `shader_graph.slang` (written on first use).
     fn generated_dir(&self, shader: &crate::shape::ShaderShape) -> Result<PathBuf, RenderError> {
-        let dir = self.material_shaders.join(shader.name());
-        let file = dir.join("shader_graph.slang");
-        if !file.is_file() {
-            let fail = |e: std::io::Error| RenderError::Shader(format!("{}: {e}", file.display()));
-            std::fs::create_dir_all(&dir).map_err(fail)?;
-            let partial = dir.join(format!("shader_graph.{}.tmp", std::process::id()));
-            std::fs::write(&partial, shader.code()).map_err(fail)?;
-            std::fs::rename(&partial, &file).map_err(fail)?;
-        }
-        Ok(dir)
+        generated_module(&self.material_shaders, &shader.name(), shader.code())
     }
 
     /// Where generated shader-graph modules go (the project DDC's `material-shaders`).
@@ -865,15 +1058,15 @@ impl Pipelines {
     }
 
     /// The surface cache's capture pipeline (M9 9.3b) for M1 draws of a program `shape`: the
-    /// atlas's three targets, single-sample, depth-tested, back faces culled unless
-    /// `double_sided`, the forward pass's push constants.
+    /// atlas's three targets, single-sample, depth-tested, the material's `cull`, the forward
+    /// pass's push constants.
     pub(crate) fn card_capture(
         &mut self,
         device: &dyn Device,
-        double_sided: bool,
+        cull: CullMode,
         shape: Option<&ProgramShape>,
     ) -> Result<Pipeline, RenderError> {
-        let key = (double_sided, shape.cloned());
+        let key = (cull, shape.cloned());
         if let Some(p) = self.captures.get(&key) {
             return Ok(*p);
         }
@@ -886,6 +1079,7 @@ impl Pipelines {
             }
         };
         let raster = Raster {
+            vertex: self.mesh_vertex(device, shape.and_then(ProgramShape::shader))?,
             fragment: Some(fragment),
             colors: crate::gi::photon::surface_cache::CacheTarget::CAPTURED
                 .map(|t| t.format())
@@ -896,10 +1090,7 @@ impl Pipelines {
                 write: true,
             },
             samples: SampleCount::X1,
-            cull: match double_sided {
-                true => CullMode::None,
-                false => CullMode::Back,
-            },
+            cull,
             blend: BlendMode::Opaque,
             color_writes: ColorWrites::ALL,
             label: format!(
@@ -974,7 +1165,12 @@ impl Pipelines {
         };
         let mut colors = vec![PREPASS_NORMALS];
         colors.extend(lobes.then_some(PREPASS_LOBES));
+        let vertex = match geometry {
+            Geometry::Mesh => self.mesh_vertex(device, shader)?,
+            Geometry::Meshlets | Geometry::MeshTasks => None,
+        };
         let raster = Raster {
+            vertex,
             fragment: Some(fragment),
             colors,
             depth: DepthState {
@@ -1046,13 +1242,26 @@ impl Pipelines {
         Ok(module.source())
     }
 
+    /// The mesh path's vertex stage running `shader`'s World Position Offset (M21 21.13), compiled
+    /// once per graph (`None`: the graph offsets nothing, so `vs` as compiled without one).
+    fn mesh_vertex(
+        &mut self,
+        device: &dyn Device,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Option<ShaderSource>, RenderError> {
+        shader
+            .and_then(ShaderShape::vertex)
+            .map(|v| self.pass_stage(device, "vs", Stage::Vertex, &v))
+            .transpose()
+    }
+
     /// The program shape forward pipeline `forward` was made for (`None`: the base shader, or
     /// not a forward pipeline).
     pub(crate) fn shape_of(&self, forward: Pipeline) -> Option<&ProgramShape> {
         self.variants
             .iter()
             .find(|(_, p)| **p == forward)
-            .and_then(|(key, _)| key.3.as_ref())
+            .and_then(|(key, _)| key.2.as_ref())
     }
 
     /// Depth-only pipeline for shadow casters.
@@ -1180,8 +1389,12 @@ impl Pipelines {
         geometry: Geometry,
         raster: Raster,
     ) -> Result<Pipeline, RenderError> {
+        debug_assert!(
+            geometry == Geometry::Mesh || raster.vertex.is_none(),
+            "only the mesh path offsets vertices"
+        );
         let vertex = match geometry {
-            Geometry::Mesh => self.forward.0.clone(),
+            Geometry::Mesh => raster.vertex.unwrap_or_else(|| self.forward.0.clone()),
             Geometry::Meshlets => self.meshlet_vs.clone(),
             Geometry::MeshTasks => {
                 let stages = self.mesh_stages.as_ref().ok_or_else(|| {
@@ -1228,6 +1441,7 @@ impl Pipelines {
             return Ok(*p);
         }
         let raster = Raster {
+            vertex: None,
             fragment: Some(self.forward.1.clone()),
             colors: vec![HDR, MOTION],
             depth: DepthState {
@@ -1260,7 +1474,7 @@ impl Pipelines {
         &mut self,
         device: &dyn Device,
         view_mode: crate::ViewMode,
-        variant: (SampleCount, bool, bool),
+        variant: (SampleCount, SurfaceState),
         shape: Option<&ProgramShape>,
         geometry: Geometry,
     ) -> Result<Pipeline, RenderError> {
@@ -1273,56 +1487,84 @@ impl Pipelines {
         }
     }
 
-    /// The forward pipeline for a sample count, face culling, blending (premultiplied alpha, no
-    /// depth write), program shape and vertex source.
+    /// The forward pipeline for a sample count, a material's surface state (culling, blending,
+    /// depth), program shape and vertex source; one per combination used (ADR-0162's typed key).
     pub(crate) fn forward(
         &mut self,
         device: &dyn Device,
-        (samples, double_sided, blend): (SampleCount, bool, bool),
+        (samples, state): (SampleCount, SurfaceState),
         shape: Option<&ProgramShape>,
         geometry: Geometry,
     ) -> Result<Pipeline, RenderError> {
-        let key = (samples.get(), double_sided, blend, shape.cloned(), geometry);
+        let key = (samples.get(), state, shape.cloned(), geometry);
         if let Some(p) = self.variants.get(&key) {
             return Ok(*p);
         }
         let fragment = self.fragment(device, shape)?;
+        let vertex = match geometry {
+            Geometry::Mesh => self.mesh_vertex(device, shape.and_then(ProgramShape::shader))?,
+            Geometry::Meshlets | Geometry::MeshTasks => None,
+        };
         let raster = Raster {
+            vertex,
             fragment: Some(fragment),
             colors: vec![HDR, MOTION],
             depth: DepthState {
                 format: DEPTH,
-                compare: CompareOp::GreaterEqual,
-                write: !blend,
+                compare: match state.depth_test {
+                    true => CompareOp::GreaterEqual,
+                    false => CompareOp::Always,
+                },
+                write: state.depth_write,
             },
             samples,
-            cull: if double_sided {
-                CullMode::None
-            } else {
-                CullMode::Back
+            cull: state.cull,
+            blend: state.blend,
+            color_writes: match (state.blended(), state.writes_color()) {
+                (true, _) => color_only(),
+                (false, true) => ColorWrites::ALL,
+                (false, false) => ColorWrites::only(&[]).expect("no targets"),
             },
-            blend: if blend {
-                BlendMode::PremultipliedAlpha
-            } else {
-                BlendMode::Opaque
-            },
-            color_writes: if blend {
-                color_only()
-            } else {
-                ColorWrites::ALL
-            },
-            label: format!(
-                "forward x{}{}{}{} {geometry:?}",
-                samples.get(),
-                if double_sided { " double-sided" } else { "" },
-                if blend { " blended" } else { "" },
-                if shape.is_some() { " layered" } else { "" }
-            ),
+            label: forward_label(samples, state, shape.is_some(), geometry),
         };
         let pipeline = self.create(device, geometry, raster)?;
         self.variants.insert(key, pipeline);
         Ok(pipeline)
     }
+}
+
+/// A forward pipeline's debug label, naming the state that isn't the opaque default.
+fn forward_label(
+    samples: SampleCount,
+    state: SurfaceState,
+    layered: bool,
+    geometry: Geometry,
+) -> String {
+    let opaque = SurfaceState::OPAQUE;
+    let mut label = format!("forward x{}", samples.get());
+    if state.cull != opaque.cull {
+        label.push_str(&format!(" cull {:?}", state.cull));
+    }
+    if state.blend != opaque.blend {
+        label.push_str(&format!(" {:?}", state.blend));
+    }
+    if !state.depth_test {
+        label.push_str(" untested");
+    }
+    // Opaque surfaces write depth and blended ones don't, unless the material says otherwise.
+    if state.depth_write == state.blended() {
+        label.push_str(match state.depth_write {
+            true => " depth-written",
+            false => " depth-unwritten",
+        });
+    }
+    if state.alpha_prepass {
+        label.push_str(" alpha-prepass");
+    }
+    if layered {
+        label.push_str(" layered");
+    }
+    format!("{label} {geometry:?}")
 }
 
 /// Compiles the mesh-shader path's stages and creates its shadow pipeline (4.3b).

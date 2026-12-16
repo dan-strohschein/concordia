@@ -470,7 +470,7 @@
 @methods default_candidates
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
-@source_line 22
+@source_line 37
 
 ---
 
@@ -478,7 +478,7 @@
 @purpose Where Blender usually is, in order
 @sig () -> [PathBuf]
 @source_file crates/concordia-gen/src/config.rs
-@source_line 29
+@source_line 44
 
 ---
 
@@ -490,20 +490,11 @@
   kind: GenKind — What it makes
   extensions: [str] — File extensions it writes
   command: [str] — The program and its arguments
-  timeout_s: u32? — Seconds before it is stopped (default `DEFAULT_TIMEOUT_S`)
+  timeout_s: u32? — Seconds before it is stopped (default [`PluginConfig::DEFAULT_TIMEOUT_S`])
 @methods timeout
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
 @source_line 66
-
----
-
-@const PluginConfig.DEFAULT_TIMEOUT_S
-@purpose Seconds a plugin runs before it is stopped when `timeout_s` is not set
-@type u32
-@value 300
-@source_file crates/concordia-gen/src/config.rs
-@source_line 82
 
 ---
 
@@ -699,7 +690,7 @@
 @fn GenModule.new
 @purpose The module with the procedural providers, Blender, and the plugins `config` lists
 @sig (config: GenConfig) -> GenModule
-@calls [BlenderProvider.new, ProviderRegistry.procedural, ProviderRegistry.with, PluginProvider.new]
+@calls [GenConfig.legacy_hint, BlenderProvider.new, ProviderRegistry.procedural, ProviderRegistry.with, PluginProvider.new]
 @source_file crates/concordia-gen/src/module.rs
 @source_line 15
 
@@ -709,7 +700,7 @@
 @purpose The module's providers
 @sig (self) -> ProviderRegistry
 @source_file crates/concordia-gen/src/module.rs
-@source_line 30
+@source_line 33
 
 ---
 
@@ -717,7 +708,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-gen/src/module.rs
-@source_line 36
+@source_line 39
 
 ---
 
@@ -726,7 +717,7 @@
 @calls [all]
 @trait_impl EngineModule
 @source_file crates/concordia-gen/src/module.rs
-@source_line 40
+@source_line 43
 
 ---
 
@@ -734,7 +725,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-gen/src/module.rs
-@source_line 44
+@source_line 47
 
 ---
 
@@ -861,15 +852,16 @@
 @purpose A listed plugin
 @fields
   config: PluginConfig
-@methods new, id, kind, version, extensions, request_schema, procedural, generate
+  owner: str?
+@methods new, owned_by, label, id, kind, version, extensions, request_schema, procedural, generate
 @implements [Debug, Clone, ContentProvider]
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 17
+@source_line 16
 
 ---
 
 @fn PluginProvider.new
-@purpose A provider for `config`
+@purpose A provider for `config` (a `[[gen.plugin]]` entry)
 @sig (config: PluginConfig) -> PluginProvider
 @source_file crates/concordia-gen/src/plugin.rs
 @source_line 23
@@ -880,7 +872,15 @@
 @purpose The same provider, run for Evolve plugin `plugin` (a process module); errors name it
 @sig (self, plugin: str) -> PluginProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 33
+@source_line 32
+
+---
+
+@fn PluginProvider.label
+@purpose Who runs, for error messages: `plugin <id>`, or `plugin <owner> (gen provider <id>)`
+@sig (self) -> str
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 38
 
 ---
 
@@ -888,7 +888,7 @@
 @sig (self) -> str
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 29
+@source_line 47
 
 ---
 
@@ -896,7 +896,7 @@
 @sig (self) -> GenKind
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 32
+@source_line 50
 
 ---
 
@@ -904,7 +904,7 @@
 @sig (self) -> u32
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 35
+@source_line 53
 
 ---
 
@@ -912,7 +912,7 @@
 @sig (self) -> [str]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 38
+@source_line 56
 
 ---
 
@@ -920,7 +920,7 @@
 @sig (self) -> Value
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 41
+@source_line 59
 
 ---
 
@@ -928,16 +928,16 @@
 @sig (self) -> bool
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 44
+@source_line 62
 
 ---
 
 @fn PluginProvider.generate
 @sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
-@calls [run, tail]
+@calls [run, PluginConfig.timeout, PluginProvider.label, tail]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/plugin.rs
-@source_line 48
+@source_line 66
 
 ---
 
@@ -1009,7 +1009,7 @@
 @purpose Providers by id, in registration order
 @fields
   providers: [Arc[dyn ContentProvider]]
-@methods fmt, procedural, with, without, get, iter
+@methods fmt, procedural, with, without, without_instance, get, iter
 @implements [Clone, Default, Debug]
 @source_file crates/concordia-gen/src/registry.rs
 @source_line 9
@@ -1064,7 +1064,7 @@
 @sig (self, id: str) -> Arc[dyn ContentProvider]?
 @calls [ContentProvider.id]
 @source_file crates/concordia-gen/src/registry.rs
-@source_line 47
+@source_line 54
 
 ---
 
@@ -1072,7 +1072,7 @@
 @purpose Every provider
 @sig (self) -> impl Iterator[Item=Arc[dyn ContentProvider]]
 @source_file crates/concordia-gen/src/registry.rs
-@source_line 52
+@source_line 59
 
 ---
 
@@ -1477,7 +1477,7 @@
 @provided
   fn procedural(self) -> bool
   fn skins(self, request: Value) -> [str]
-@implementors [BlenderProvider, MeshProvider, MusicProvider, PluginProvider, SfxProvider, TextureProvider]
+@implementors [PluginProvider, BlenderProvider, MeshProvider, MusicProvider, SfxProvider, TextureProvider]
 @source_file crates/concordia-gen/src/provider.rs
 @source_line 57
 

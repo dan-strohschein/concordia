@@ -1,0 +1,427 @@
+//! Godot shaders translated to Slang materials (M21 21.14b): every translated fixture shader
+//! compiles with `slangc` through the import harness, draws what its code says (a flat colour, a
+//! gradient, a sway over time, a pulse), and where its stand-in is declared `Matches` the GPU
+//! Slang matches it within the tolerance. A translated `instance uniform` draws each instance's
+//! `MaterialParams` value (M21 21.10). Captures go to `target/m21/21.14b/` (untracked) with
+//! `CONCORDIA_SCREENSHOTS=1`.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use common::renderer;
+use common::slang::{centre, import_compiler, oracle, plane_scene, render, screenshot};
+use concordia_assets::{
+    AlphaMode, LightModel, Material, MaterialNode, MaterialParams, MeshRenderer, ParamValue, Slab,
+    SlangMaterial, read_slang_module,
+};
+use concordia_core::math::{Quat, Vec3};
+use concordia_import_godot::shader::translate::{
+    AlphaUse, Nearest, Outcome, SlangShader, translate,
+};
+use concordia_material_graph::{SlangCompile, emit_slang};
+
+const FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../concordia-import-godot/tests/fixtures/shaders"
+);
+const STEP: &str = "21.14b";
+
+/// A fixture shader translated.
+fn translated(name: &str) -> SlangShader {
+    let code =
+        std::fs::read_to_string(Path::new(FIXTURES).join(format!("{name}.gdshader"))).unwrap();
+    let t = translate(
+        &code,
+        &format!("res://{name}.gdshader"),
+        &|_| None,
+        &Nearest::default(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => *s,
+        other => panic!("{name}: {other:?}"),
+    }
+}
+
+/// The fixtures that translate (the canvas one is refused).
+fn names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(FIXTURES)
+        .unwrap()
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            let shader = path.extension()? == "gdshader";
+            shader.then(|| Some(path.file_stem()?.to_str()?.to_owned()))?
+        })
+        .filter(|n| n != "canvas")
+        .collect();
+    names.sort();
+    names
+}
+
+/// The material an import makes of `shader` (its slab, custom-lit by a translated `light()` as
+/// interchange makes it, alpha use and Slang), unlit when `unlit`.
+fn material(name: &str, shader: &SlangShader, unlit: bool) -> Material {
+    let file = format!("materials/{name}.slang");
+    let module = read_slang_module(Path::new(&file), &shader.code).unwrap();
+    let slab = Slab {
+        light: LightModel::by_function(shader.graph.drives.keys().map(String::as_str)),
+        ..Slab::default()
+    };
+    let m = Material {
+        nodes: BTreeMap::from([("base".to_owned(), MaterialNode::Slab(slab))]),
+        root: "base".to_owned(),
+        shader: Some(shader.graph.clone()),
+        slang: Some(SlangMaterial {
+            file,
+            parameters: BTreeMap::new(),
+            stand_in: shader.stand_in.clone(),
+            module: Some(module),
+        }),
+        alpha_mode: match shader.alpha {
+            AlphaUse::Opaque => AlphaMode::Opaque,
+            AlphaUse::Blend => AlphaMode::Blend,
+            AlphaUse::Mask => AlphaMode::Mask { cutoff: 0.5 },
+        },
+        unlit,
+        ..Material::default()
+    };
+    m.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
+    m
+}
+
+#[test]
+fn every_translated_fixture_compiles_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    for name in names() {
+        let m = material(&name, &translated(&name), false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                translated(&name).code
+            );
+        }
+    }
+}
+
+#[test]
+fn translated_shaders_draw_what_their_code_says() {
+    let Some(mut r) = renderer() else { return };
+    let draw = |r: &mut concordia_render::Renderer, name: &str, unlit: bool, time: f64| {
+        let image = render(
+            r,
+            plane_scene(material(name, &translated(name), unlit), time),
+        );
+        screenshot(STEP, &format!("{name}_t{time}"), &image);
+        image
+    };
+    // A flat colour: reddish orange.
+    let c = centre(&draw(&mut r, "flat_color", true, 0.0));
+    assert!(
+        c[0] > 150 && c[0] > c[1] + 60 && c[1] >= c[2],
+        "flat colour {c:?}"
+    );
+    // The gradient: blue at one end, yellow at the other.
+    let g = draw(&mut r, "gradient", true, 0.0);
+    let (w, h) = (g.width, g.height);
+    let d = h / 12;
+    let ends = [
+        common::pixel(&g, w / 2, h / 2 - d),
+        common::pixel(&g, w / 2, h / 2 + d),
+        common::pixel(&g, w / 2 - d, h / 2),
+        common::pixel(&g, w / 2 + d, h / 2),
+    ];
+    let blue = ends.iter().any(|p| p[2] > p[0] + 40);
+    let yellow = ends.iter().any(|p| p[0] > p[2] + 40 && p[1] > p[2] + 40);
+    assert!(blue && yellow, "gradient ends {ends:?}");
+    // The sway moves the surface over time.
+    let early = draw(&mut r, "wind_sway", true, 0.0);
+    let later = draw(&mut r, "wind_sway", true, 0.8);
+    let moved = common::differing(&early, &later, 8);
+    assert!(moved > 200, "the sway moves the blades ({moved} px)");
+    // The pulse's emission changes over time.
+    let dim = centre(&draw(&mut r, "pulse", true, -std::f64::consts::FRAC_PI_6));
+    let bright = centre(&draw(&mut r, "pulse", true, std::f64::consts::FRAC_PI_6));
+    assert!(
+        bright[1] > dim[1] + 20,
+        "the pulse brightens: {dim:?} → {bright:?}"
+    );
+}
+
+#[test]
+fn the_gpu_matches_the_stand_in_where_declared() {
+    let Some(mut r) = renderer() else { return };
+    let mut compared = Vec::new();
+    for name in names() {
+        let shader = translated(&name);
+        for unlit in [true, false] {
+            let m = material(&name, &shader, unlit);
+            match oracle(&mut r, &m, &[0.0, 0.7], STEP) {
+                Ok(off) => {
+                    assert!(
+                        off < 20,
+                        "{name} (unlit {unlit}): {off} px beyond the tolerance"
+                    );
+                    compared.push(name.clone());
+                }
+                Err(reason) => eprintln!("{name}: approximate stand-in: {reason}"),
+            }
+        }
+    }
+    compared.dedup();
+    eprintln!("compared: {compared:?}");
+    for expected in ["flat_color", "glow_add", "gradient", "pulse"] {
+        assert!(
+            compared.iter().any(|c| c == expected),
+            "{expected} is compared"
+        );
+    }
+}
+
+#[test]
+fn a_translated_instance_uniform_draws_each_instances_value() {
+    let Some(mut r) = renderer() else { return };
+    let m = material("instance_tint", &translated("instance_tint"), true);
+    let mut s = plane_scene(m.clone(), 0.0);
+    let tint = s.material("tint", m);
+    let green = MaterialParams::with_values([(
+        "team_color".to_owned(),
+        ParamValue::Color([0.0, 1.0, 0.0, 1.0]),
+    )]);
+    for (x, params) in [(-0.9, Some(green)), (0.9, None)] {
+        let id = s.entity(Vec3::new(x, 0.1, 0.0), Quat::IDENTITY, Vec3::splat(0.8));
+        let renderer = MeshRenderer {
+            mesh: "builtin:mesh/plane".parse().unwrap(),
+            material: tint.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+        if let Some(p) = params {
+            s.world.insert(id, p).unwrap();
+        }
+    }
+    let image = render(&mut r, s);
+    screenshot(STEP, "instance_tint_per_instance", &image);
+    let (w, h) = (image.width, image.height);
+    let left = common::pixel(&image, w / 2 - w / 5, h / 2);
+    let right = common::pixel(&image, w / 2 + w / 5, h / 2);
+    assert!(
+        left[1] > left[0] + 60,
+        "the overridden instance is green: {left:?}"
+    );
+    assert!(
+        right[0] > right[1] + 60,
+        "the other keeps the default red: {right:?}"
+    );
+}
+
+/// M21 21.50 (gap 63): `CUSTOM0` reads the mesh's custom vertex stream (a script mesh's
+/// `custom0`, Godot's `ARRAY_CUSTOM0`) through a varying, and zero on a mesh without one: green
+/// (custom alpha 1) on the left tile, blue (zero) on the right.
+#[test]
+fn custom0_reads_the_mesh_s_custom_stream() {
+    let Some(mut r) = renderer() else { return };
+    let code = "shader_type spatial;\nrender_mode unshaded;\nvarying vec4 c;\n\
+        void vertex() { c = CUSTOM0; }\n\
+        void fragment() { ALBEDO = c.rgb + vec3(0.0, 0.0, 1.0 - c.a); }\n";
+    let t = translate(
+        code,
+        "res://custom0.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
+    let Outcome::Slang(shader) = t.outcome else {
+        panic!("{:?}", t.outcome)
+    };
+    let mut s = common::Scene::new();
+    let custom = s.material("custom", material("custom0", &shader, true));
+    let mut mesh = common::grid(2);
+    mesh.custom0 = vec![[0.0, 1.0, 0.0, 1.0]; mesh.positions.len()];
+    let with = s.assets.insert_mesh("with", mesh);
+    let without = s.assets.insert_mesh("without", common::grid(2));
+    let face_up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for (x, mesh) in [(-0.9, with), (0.9, without)] {
+        let id = s.entity(Vec3::new(x, 0.0, 0.0), face_up, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh,
+            material: custom.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+    }
+    common::slang::at_time(&mut s, 0.0);
+    common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+    let image = render(&mut r, s);
+    screenshot("21.50", "custom0", &image);
+    let count = |left: bool, keep: fn([u8; 4]) -> bool| {
+        (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, _)| (x < image.width / 2) == left)
+            .filter(|&(x, y)| keep(common::pixel(&image, x, y)))
+            .count()
+    };
+    let green: fn([u8; 4]) -> bool = |p| p[1] > 200 && p[0] < 40 && p[2] < 40;
+    let blue: fn([u8; 4]) -> bool = |p| p[2] > 200 && p[0] < 40 && p[1] < 40;
+    assert!(count(true, green) > 500, "the custom stream draws green");
+    assert_eq!(count(true, blue), 0, "the stream is read everywhere");
+    assert!(count(false, blue) > 500, "zero without a stream");
+    assert_eq!(count(false, green), 0);
+}
+
+/// M21 21.56: `CUSTOM1`–`CUSTOM3` read the mesh's other custom streams (`custom1`–`custom3`,
+/// Godot's `ARRAY_CUSTOM1`–`3`; Unreal's extra UV channels): red, green and blue each from its
+/// own stream on the left tile (white); zero on the right, which has none (magenta, from the
+/// missing `CUSTOM1.w`).
+#[test]
+fn custom1_to_3_read_the_mesh_s_other_custom_streams() {
+    let Some(mut r) = renderer() else { return };
+    let code = "shader_type spatial;\nrender_mode unshaded;\nvarying vec4 c;\n\
+        void vertex() { c = vec4(CUSTOM1.x, CUSTOM2.y, CUSTOM3.z, CUSTOM1.w); }\n\
+        void fragment() { ALBEDO = c.rgb + vec3(1.0 - c.a, 0.0, 1.0 - c.a); }\n";
+    let shader = translated_code(code);
+    let mut s = common::Scene::new();
+    let custom = s.material("custom", material("customs", &shader, true));
+    let mut mesh = common::grid(2);
+    let n = mesh.positions.len();
+    mesh.custom1 = vec![[1.0, 0.0, 0.0, 1.0]; n];
+    mesh.custom2 = vec![[0.0, 1.0, 0.0, 0.0]; n];
+    mesh.custom3 = vec![[0.0, 0.0, 1.0, 0.0]; n];
+    let with = s.assets.insert_mesh("with", mesh);
+    let without = s.assets.insert_mesh("without", common::grid(2));
+    let face_up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for (x, mesh) in [(-0.9, with), (0.9, without)] {
+        let id = s.entity(Vec3::new(x, 0.0, 0.0), face_up, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh,
+            material: custom.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+    }
+    common::slang::at_time(&mut s, 0.0);
+    common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+    let image = render(&mut r, s);
+    screenshot("21.56", "custom1_3", &image);
+    let count = |left: bool, keep: fn([u8; 4]) -> bool| {
+        (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, _)| (x < image.width / 2) == left)
+            .filter(|&(x, y)| keep(common::pixel(&image, x, y)))
+            .count()
+    };
+    let white: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] > 200 && p[2] > 200;
+    let magenta: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] > 200;
+    assert!(
+        count(true, white) > 500,
+        "each stream lights its own channel"
+    );
+    assert_eq!(count(true, magenta), 0, "the streams are read everywhere");
+    assert!(count(false, magenta) > 500, "zero without the streams");
+    assert_eq!(count(false, white), 0);
+}
+
+/// A gdshader `code` translated (panicking when it isn't).
+fn translated_code(code: &str) -> SlangShader {
+    let t = translate(
+        code,
+        "res://inline.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => *s,
+        other => panic!("{other:?}\nnotes: {:#?}", t.notes),
+    }
+}
+
+/// M21 21.52: explicit levels and gradients (`textureLod`, `textureGrad`, texture arrays among
+/// them, a level read in `vertex()`) and a replaced model-view matrix compile with `slangc`.
+#[test]
+fn explicit_levels_and_billboards_compile_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    let shaders = [
+        "shader_type spatial;\nuniform sampler2D tex;\nuniform sampler2DArray tiles;\n\
+         void fragment() {\nALBEDO = textureLod(tex, UV, 2.0).rgb + textureGrad(tex, UV, vec2(0.01), vec2(0.02)).rgb\n\
+         + textureProjLod(tex, vec3(UV, 2.0), 1.0).rgb + textureLod(tiles, vec3(UV, 1.0), 1.0).rgb\n\
+         + textureGrad(tiles, vec3(UV, 0.0), vec2(0.01), vec2(0.01)).rgb;\n}\n",
+        "shader_type spatial;\nuniform sampler2D height;\n\
+         void vertex() {\nVERTEX.y += textureLod(height, UV, 0.0).r;\n}\n\
+         void fragment() {\nALBEDO = vec3(1.0);\n}\n",
+        BILLBOARD,
+    ];
+    for (k, code) in shaders.into_iter().enumerate() {
+        let name = format!("levels{k}");
+        let shader = translated_code(code);
+        let m = material(&name, &shader, false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                shader.code
+            );
+        }
+    }
+}
+
+/// Godot's usual billboard: the model-view matrix rebuilt from the camera's axes at the node.
+const BILLBOARD: &str = "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n\
+    void vertex() {\nMODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], \
+    INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n}\n\
+    void fragment() {\nALBEDO = vec3(1.0, 0.0, 0.0);\n}\n";
+
+/// M21 21.52: a quad edge-on to the camera covers almost nothing; billboarded by its translated
+/// `MODELVIEW_MATRIX` it turns to face the camera and covers its full square.
+#[test]
+fn a_translated_billboard_faces_the_camera() {
+    let Some(mut r) = renderer() else { return };
+    let red: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] < 40;
+    let mut covered = Vec::new();
+    for (name, code) in [
+        (
+            "plain",
+            BILLBOARD.replace("MODELVIEW_MATRIX = ", "mat4 unused = "),
+        ),
+        ("billboard", BILLBOARD.to_owned()),
+    ] {
+        let shader = translated_code(&code);
+        let mut s = common::Scene::new();
+        let m = s.material(name, material(name, &shader, true));
+        let quad = s.assets.insert_mesh("quad", common::grid(2));
+        // The quad's face (+Z) is edge-on to a camera looking straight down.
+        let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh: quad,
+            material: m,
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+        common::slang::at_time(&mut s, 0.0);
+        common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+        let image = render(&mut r, s);
+        screenshot("21.52", name, &image);
+        let count = (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, y)| red(common::pixel(&image, x, y)))
+            .count();
+        covered.push(count);
+    }
+    assert!(
+        covered[0] < 100,
+        "edge-on, the plain quad is a sliver: {covered:?}"
+    );
+    assert!(
+        covered[1] > 800,
+        "the billboard faces the camera: {covered:?}"
+    );
+}

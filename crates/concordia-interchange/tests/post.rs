@@ -27,6 +27,7 @@ fn environment(post: IxPost, priority: f64) -> IxComponent {
         sky: None,
         post: Some(post),
         post_priority: priority,
+        ..Default::default()
     })
 }
 

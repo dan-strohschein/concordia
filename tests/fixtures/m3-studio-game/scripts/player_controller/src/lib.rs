@@ -98,6 +98,7 @@ impl Module for Player {
                     .after("input.actions")
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

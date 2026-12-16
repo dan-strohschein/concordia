@@ -29,6 +29,7 @@ blake3.workspace = true
 concordia-cluster.workspace = true
 concordia-command.workspace = true
 concordia-reflect.workspace = true
+concordia-script-protocol.workspace = true
 concordia-uv-metrics.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 tempfile.workspace = true

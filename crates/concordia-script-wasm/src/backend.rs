@@ -5,9 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_core::ddc::{Ddc, DdcKey};
+use concordia_script::protocol::NoWorld;
 use concordia_script::{
     Batch, ModuleDesc, ModuleSource, ModuleStats, RunReport, ScriptBackend, ScriptError,
-    ScriptFault, ScriptModule, TickContext,
+    ScriptFault, ScriptModule, TickContext, WorldQuery,
 };
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{
@@ -15,6 +16,7 @@ use wasmtime::{
 };
 use wasmtime_wasi::{WasiCtxView, WasiView};
 
+use crate::assets::RunAssets;
 use crate::bindings::{Gameplay, GameplayPre};
 use crate::wasi::RunWasi;
 use crate::{WasmConfig, convert};
@@ -75,6 +77,7 @@ pub fn engine_config(config: &WasmConfig) -> Config {
         .total_memories(instances.saturating_mul(2))
         .total_tables(instances.saturating_mul(8))
         .total_stacks(instances)
+        .table_elements(config.max_table_elements)
         .max_memory_size(config.memory_cap);
     c.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
     c
@@ -83,9 +86,9 @@ pub fn engine_config(config: &WasmConfig) -> Config {
 impl WasmBackend {
     /// A backend with `config`.
     pub fn new(config: WasmConfig) -> Result<Self, ScriptError> {
-        if config.memory_cap == 0 || config.max_instances == 0 {
+        if config.memory_cap == 0 || config.max_instances == 0 || config.max_table_elements == 0 {
             return Err(ScriptError::Load(
-                "memory_cap and max_instances must be positive".into(),
+                "memory_cap, max_instances and max_table_elements must be positive".into(),
             ));
         }
         let engine = Engine::new(&engine_config(&config))
@@ -198,12 +201,24 @@ impl ScriptBackend for WasmBackend {
     }
 }
 
-/// One run's store data: virtual WASI and the log.
-struct RunState {
+/// One run's store data: virtual WASI, the log, the asset and save commands, and the world it
+/// queries.
+pub(crate) struct RunState {
     wasi: RunWasi,
     table: ResourceTable,
     logs: Vec<String>,
     calls_out: Arc<AtomicU64>,
+    pub(crate) assets: RunAssets,
+    /// The run's save commands, in call order (M21 21.26).
+    pub(crate) saves: Vec<concordia_script::protocol::Command>,
+    pub(crate) world: Arc<dyn WorldQuery>,
+}
+
+impl RunState {
+    /// Counts one call out of the guest.
+    pub(crate) fn count_out(&self) {
+        self.calls_out.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 impl WasiView for RunState {
@@ -217,7 +232,7 @@ impl WasiView for RunState {
 
 impl crate::bindings::concordia::game::host::Host for RunState {
     fn log(&mut self, message: String) {
-        self.calls_out.fetch_add(1, Ordering::Relaxed);
+        self.count_out();
         self.logs.push(message);
     }
 }
@@ -241,12 +256,21 @@ impl WasmModule {
     }
 
     /// A fresh store for one call, fueled for `rows` rows.
-    fn store(&self, time: f64, seed: u64, rows: usize) -> Result<Store<RunState>, ScriptFault> {
+    fn store(
+        &self,
+        time: f64,
+        seed: u64,
+        rows: usize,
+        world: Arc<dyn WorldQuery>,
+    ) -> Result<Store<RunState>, ScriptFault> {
         let state = RunState {
             wasi: RunWasi::new(time, seed),
             table: ResourceTable::new(),
             logs: Vec::new(),
             calls_out: Arc::clone(&self.calls_out),
+            assets: RunAssets::new(seed),
+            saves: Vec::new(),
+            world,
         };
         let mut store = Store::new(&self.engine, state);
         if let Some(fuel) = self.config.fuel {
@@ -272,7 +296,7 @@ impl WasmModule {
 impl ScriptModule for WasmModule {
     fn describe(&self) -> Result<ModuleDesc, ScriptFault> {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
-        let mut store = self.store(0.0, 0, 0)?;
+        let mut store = self.store(0.0, 0, 0, Arc::new(NoWorld))?;
         let desc = self
             .pre
             .instantiate(&mut store)
@@ -282,9 +306,19 @@ impl ScriptModule for WasmModule {
     }
 
     fn run(&self, processor: &str, ctx: &TickContext, batch: &Batch) -> RunReport {
+        self.run_in(processor, ctx, batch, Arc::new(NoWorld))
+    }
+
+    fn run_in(
+        &self,
+        processor: &str,
+        ctx: &TickContext,
+        batch: &Batch,
+        world: Arc<dyn WorldQuery>,
+    ) -> RunReport {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
         let rows = batch.ids.len() + batch.signals.iter().map(|s| s.targets.len()).sum::<usize>();
-        let mut store = match self.store(ctx.time, ctx.seed, rows) {
+        let mut store = match self.store(ctx.time, ctx.seed, rows, world) {
             Ok(store) => store,
             Err(fault) => {
                 return RunReport {
@@ -301,8 +335,10 @@ impl ScriptModule for WasmModule {
                 &convert::batch(batch),
             )
         });
+        let mut assets = std::mem::take(&mut store.data_mut().assets.commands);
+        assets.append(&mut store.data_mut().saves);
         let result = match called {
-            Ok(Ok(output)) => convert::run_output(output).map_err(ScriptFault::Protocol),
+            Ok(Ok(output)) => convert::run_output(output, assets).map_err(ScriptFault::Protocol),
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),
             Err(e) => Err(self.fault(&e)),
         };

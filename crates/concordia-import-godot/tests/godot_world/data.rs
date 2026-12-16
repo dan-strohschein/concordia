@@ -85,6 +85,11 @@ fn script_class_resource_becomes_typed_data_doc() {
     let data = read_data_doc(text(&plan, &format!("{DEST}/data/loot.data.ron")))
         .expect("the engine reads the data document");
     assert_eq!(data.r#type, "LootTable");
+    assert_eq!(
+        data.source.as_deref(),
+        Some("godot:res://data/loot.tres"),
+        "the source path scripts load it by (M21 21.34)"
+    );
     let file = plan
         .files
         .iter()

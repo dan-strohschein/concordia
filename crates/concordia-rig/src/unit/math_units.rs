@@ -176,19 +176,7 @@ fn axis_angle(axis: Vec3, degrees: f32) -> Quat {
 
 /// `degrees` (about x, y and z) applied about the fixed axes, the order's first letter first.
 pub(crate) fn euler(degrees: Vec3, order: EulerOrder) -> Quat {
-    let (x, y, z) = (
-        Quat::from_rotation_x(degrees.x.to_radians()),
-        Quat::from_rotation_y(degrees.y.to_radians()),
-        Quat::from_rotation_z(degrees.z.to_radians()),
-    );
-    match order {
-        EulerOrder::Xyz => z * y * x,
-        EulerOrder::Xzy => y * z * x,
-        EulerOrder::Yxz => z * x * y,
-        EulerOrder::Yzx => x * z * y,
-        EulerOrder::Zxy => y * x * z,
-        EulerOrder::Zyx => x * y * z,
-    }
+    order.quat(degrees.to_array())
 }
 
 fn compose(parent: &Transform, child: &Transform) -> Transform {

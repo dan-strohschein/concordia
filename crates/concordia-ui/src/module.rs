@@ -28,7 +28,8 @@ pub struct UiCore {
 
 /// The clip-from-world matrix world roots are seen through in `world` for a viewport in logical
 /// pixels (`None`: no camera, so world roots are skipped). The app injects the renderer's.
-pub type UiLens = Arc<dyn Fn(&World, [f32; 2]) -> Option<Mat4> + Send + Sync>;
+/// It is the input module's `ViewLens`: one camera choice for the UI and gameplay projection.
+pub type UiLens = concordia_input::ViewLens;
 
 /// The shared UI state (also `Engine::state::<UiShared>()`).
 #[derive(Clone, Default)]
@@ -103,15 +104,6 @@ fn template_components(
         .collect()
 }
 
-/// `world`'s UI scene and the asset database, borrowed together.
-pub(crate) fn scene_and_db(
-    engine: &mut Engine,
-    world: WorldSel,
-) -> Option<(UiScene, Option<&mut AssetDb>)> {
-    let scene = UiScene::gather(engine.world(world).ok()?);
-    Some((scene, engine.state_mut::<AssetDb>()))
-}
-
 impl EngineModule for UiModule {
     fn name(&self) -> &'static str {
         "ui"
@@ -132,11 +124,15 @@ impl EngineModule for UiModule {
         let mut assets = DbAssets {
             db: engine.state_mut::<AssetDb>(),
             cache: &mut cache,
+            transient: None,
         };
         crate::play::preload(world, &mut assets);
         crate::play::preload_templates(&templates, &mut assets);
         let mut setup = PlaySetup::default();
         crate::play::add_interact(&mut setup.schedule, cache, self.shared.lens());
+        world.insert_resource(concordia_assets::Painter(std::sync::Arc::new(
+            crate::material::UiPainter,
+        )));
         Ok(setup)
     }
 
@@ -149,13 +145,22 @@ impl EngineModule for UiModule {
     }
 
     fn ui_draw(&self, engine: &mut Engine, world: WorldSel, frame: &UiFrame) -> Option<UiDrawList> {
-        let (scene, db) = scene_and_db(engine, world)?;
+        let scene = UiScene::gather(engine.world(world).ok()?);
         if scene.is_empty() {
             return None;
         }
+        let (db, play) = engine.state_and_play_mut::<AssetDb>();
+        let transient = play
+            .filter(|_| world == WorldSel::play)
+            .and_then(|w| w.resource::<concordia_assets::TransientSession>())
+            .map(|s| &s.assets);
         let mut core = self.shared.lock();
         let UiCore { context, cache } = &mut *core;
-        let mut assets = DbAssets { db, cache };
+        let mut assets = DbAssets {
+            db,
+            cache,
+            transient,
+        };
         let list = context.draw_scene(&scene, &mut assets, frame);
         (!list.is_empty()).then_some(list)
     }

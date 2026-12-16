@@ -1,0 +1,122 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module spawn-guest
+@lang rust
+@version 0.0.0
+@purpose The spawn guest module (`spawnr`, M21 21.41): run-time content the Unreal way
+@depends [concordia-script-guest, concordia-script-guest/ctx]
+@aid_version 0.2
+
+---
+
+@type Probe
+@kind struct
+@purpose What the probe spawns and what went wrong
+@fields
+  ticks: u32 — Ticks run
+  prefab: str — The scene to spawn (`res://…`)
+  errors: [str] — Errors the SDK returned
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 26
+
+---
+
+@type Mark
+@kind struct
+@purpose A value the spawn puts on one of the scene's nodes
+@fields
+  n: u32 — A number
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 38
+
+---
+
+@type Owner
+@kind struct
+@purpose Set on the spawned root in the same run
+@fields
+  by: str — Who
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 46
+
+---
+
+@type Ground
+@kind struct
+@purpose The script-made ground: ticks seen
+@fields
+  ticks: u32 — Ticks seen
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 54
+
+---
+
+@type Spawner
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 60
+
+---
+
+@fn Spawner.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 63
+
+---
+
+@fn Spawner.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [drive, ground]
+@trait_impl Module
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 85
+
+---
+
+@fn drive
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, first_tick, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 94
+
+---
+
+@fn first_tick
+@sig (ctx: RunCtx, prefab: str) -> None ! str
+@calls [concordia-script-guest/ctx.RunCtx.spawn_prefab_with, concordia-script-guest.RunCtx.insert, spawn_at, concordia-script-guest.ColliderShape.tri_mesh, quad_arrays, concordia-script-guest/ctx.RunCtx.set_static_collision, concordia-script-guest.Collider.new, concordia-script-guest.ColliderShape.height_field]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 107
+
+---
+
+@fn spawn_at
+@sig (ctx: RunCtx, at: Vec3, ground: bool) -> Target ! str
+@calls [concordia-script-guest.Transform.default, concordia-script-guest.ctx::value, concordia-script-guest.RunCtx.spawn]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 127
+
+---
+
+@fn quad_arrays
+@purpose A 10 m square at height `y`, facing up
+@sig (y: f32) -> MeshArrays
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 140
+
+---
+
+@fn ground
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.ColliderShape.tri_mesh, quad_arrays, concordia-script-guest/ctx.RunCtx.set_static_collision, concordia-script-guest.Collider.new, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/spawn-guest/src/lib.rs
+@source_line 153

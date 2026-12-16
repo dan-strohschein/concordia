@@ -27,10 +27,9 @@ uint metering_weight(uint metering, uint2 p, uint2 size) {
     return d2 <= SPOT_RADIUS * SPOT_RADIUS ? FULL_WEIGHT : 0;
 }
 
-// The bin of absolute luminance `l`, or -1 when it is not finite.
+// The bin of absolute luminance `l`, or -1 when it is not finite or no light (empty background).
 int luminance_bin(float l) {
-    if (isnan(l) || isinf(l)) { return -1; }
-    if (l <= 0.0) { return 0; }
+    if (isnan(l) || isinf(l) || l <= 0.0) { return -1; }
     float t = (log2(l) - LOG2_MIN) * (float(BINS) / (LOG2_MAX - LOG2_MIN));
     return clamp(int(floor(t)), 0, int(BINS) - 1);
 }

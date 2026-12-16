@@ -1,13 +1,18 @@
 //! Property tweens (M2 phase 2.4.4, Godot's `Tween` transitions and eases): a numeric field of any
 //! reflected component, eased toward a target at the scaled fixed step (hashed simulation state).
-
-use std::collections::BTreeMap;
+//! `anim.tween` also plays [`Timelines`](crate::Timelines) (M21 21.30, `timeline.rs`), whose
+//! property tracks are these tweens.
 
 use concordia_reflect::{Reflect, TypeRegistry};
-use concordia_terra::{JsonComponent, Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{InactiveInHierarchy, Phase, Schedule, SystemCtx, Without, World, system};
 use serde::{Deserialize, Serialize};
 
-/// `anim.tween`: advances every entity's tweens (an exclusive system, before `anim.pose`).
+pub use concordia_script_protocol::tween::{Ease, PropertyTween, Transition};
+
+use crate::property::field::{FieldCodecs, normalize, numbers, put};
+
+/// `anim.tween`: advances every entity's tweens and timelines (an exclusive system, before
+/// `anim.pose`).
 pub const TWEEN: &str = "anim.tween";
 
 /// The tweens animating this entity's fields; a tween dies with its entity.
@@ -17,81 +22,6 @@ pub const TWEEN: &str = "anim.tween";
 pub struct Tweens {
     /// Running tweens, applied in order (on one field, the last wins); finished ones are removed.
     pub tweens: Vec<PropertyTween>,
-}
-
-/// One field eased from its value toward `to`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[serde(deny_unknown_fields)]
-pub struct PropertyTween {
-    /// The component's name, e.g. "Transform".
-    pub component: String,
-    /// JSON pointer to a number or an array of numbers in it, e.g. "/translation".
-    pub field: String,
-    /// Target value (one number per element).
-    pub to: Vec<f32>,
-    /// Start value; captured from the field when the delay ends, unless given.
-    #[serde(default)]
-    pub from: Option<Vec<f32>>,
-    /// Seconds from start to target (0 jumps).
-    #[reflect(range(min = 0.0, max = 1000000.0))]
-    pub duration: f32,
-    /// Seconds to wait before starting.
-    #[serde(default)]
-    #[reflect(range(min = 0.0, max = 1000000.0))]
-    pub delay: f32,
-    /// Seconds since the tween was added (delay included).
-    #[serde(default)]
-    pub elapsed: f32,
-    /// The curve's shape (default linear).
-    #[serde(default)]
-    pub transition: Transition,
-    /// Which end the shape applies to (default in-out).
-    #[serde(default)]
-    pub ease: Ease,
-}
-
-/// A tween curve's shape (Godot's `Tween.TransitionType`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
-pub enum Transition {
-    /// Constant speed.
-    #[default]
-    Linear,
-    /// A quarter sine wave.
-    Sine,
-    /// t⁵.
-    Quint,
-    /// t⁴.
-    Quart,
-    /// t².
-    Quad,
-    /// 2^(10(t − 1)).
-    Expo,
-    /// A spring that overshoots and settles.
-    Elastic,
-    /// t³.
-    Cubic,
-    /// A quarter circle.
-    Circ,
-    /// Bounces at the end.
-    Bounce,
-    /// Pulls back before going.
-    Back,
-    /// Godot's damped spring.
-    Spring,
-}
-
-/// Which end of the curve the shape applies to (Godot's `Tween.EaseType`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
-pub enum Ease {
-    /// Slow start.
-    In,
-    /// Slow end.
-    Out,
-    /// Slow at both ends.
-    #[default]
-    InOut,
-    /// Fast at both ends.
-    OutIn,
 }
 
 /// Progress at `x` (0..=1 of the duration) for `transition` and `ease`: 0 at 0, 1 at 1 (Godot's
@@ -222,27 +152,26 @@ fn spring_out(x: f32) -> f32 {
 
 /// Adds `anim.tween` to `FrameEnd`; every component in `registry` can be tweened.
 pub fn add_tweens(schedule: &mut Schedule, registry: &TypeRegistry) {
-    let codecs: BTreeMap<&'static str, JsonComponent> = registry
-        .names()
-        .filter_map(|name| JsonComponent::of(registry, name).ok().map(|c| (name, c)))
-        .collect();
+    let codecs = FieldCodecs::new(registry);
     schedule.add_in(
         Phase::FrameEnd,
         system(TWEEN, move |world: &mut World, ctx: &SystemCtx<'_>| {
             tick_tweens(&codecs, world, ctx.dt);
+            crate::timeline::tick_timelines(&codecs, world, ctx.dt);
         }),
     );
 }
 
-type Codecs = BTreeMap<&'static str, JsonComponent>;
-
-/// Advances every entity's tweens by `dt`, in entity order; finished and broken ones are removed.
-fn tick_tweens(codecs: &Codecs, world: &mut World, dt: f32) {
+/// Advances every active, unpaused entity's tweens by `dt`, in entity order; finished and broken
+/// ones are removed.
+fn tick_tweens(codecs: &FieldCodecs, world: &mut World, dt: f32) {
     let mut ids = Vec::new();
-    if let Ok(mut query) = world.query::<&Tweens>() {
+    if let Ok(mut query) = world.query_filtered::<&Tweens, Without<InactiveInHierarchy>>() {
         query.for_each(world, |id, _| ids.push(id));
     }
     ids.sort_unstable();
+    let asleep = concordia_scene::builtin::asleep(world);
+    ids.retain(|id| asleep.binary_search(id).is_err());
     for id in ids {
         let Some(Tweens { tweens }) = world.get::<Tweens>(id).cloned() else {
             continue;
@@ -268,7 +197,7 @@ fn tick_tweens(codecs: &Codecs, world: &mut World, dt: f32) {
 
 /// Moves one tween `dt` on and writes its field; `Ok(true)` once it has reached its target.
 fn step(
-    codecs: &Codecs,
+    codecs: &FieldCodecs,
     world: &mut World,
     id: concordia_core::id::EntityId,
     tween: &mut PropertyTween,
@@ -283,8 +212,20 @@ fn step(
     if tween.elapsed < tween.delay {
         return Ok(false);
     }
+    write_tween(codecs, world, id, tween, false)
+}
+
+/// Writes `tween`'s field at its `elapsed` time (clamped to its span), capturing `from` first if
+/// unset; `to` is an offset from `from` when `relative`. `Ok(true)` once at or past its end.
+pub(crate) fn write_tween(
+    codecs: &FieldCodecs,
+    world: &mut World,
+    id: concordia_core::id::EntityId,
+    tween: &mut PropertyTween,
+    relative: bool,
+) -> Result<bool, String> {
     let codec = codecs
-        .get(tween.component.as_str())
+        .get(&tween.component)
         .ok_or("no such component type")?;
     let mut json = world
         .get_json(id, &tween.component)
@@ -304,19 +245,23 @@ fn step(
     if from.len() != tween.to.len() {
         return Err("the start and the target differ in length".to_owned());
     }
+    let to: Vec<f32> = match relative {
+        true => from.iter().zip(&tween.to).map(|(a, b)| a + b).collect(),
+        false => tween.to.clone(),
+    };
+    let into = tween.elapsed - tween.delay;
     let x = match tween.duration > 0.0 {
-        true => ((tween.elapsed - tween.delay) / tween.duration).min(1.0),
-        false => 1.0,
+        true => (into / tween.duration).clamp(0.0, 1.0),
+        false if into >= 0.0 => 1.0,
+        false => 0.0,
     };
     let done = x >= 1.0;
-    let mut value: Vec<f32> = match done {
-        true => tween.to.clone(),
-        false => {
+    let mut value: Vec<f32> = match (done, x <= 0.0) {
+        (true, _) => to,
+        (false, true) => from,
+        (false, false) => {
             let k = ease(tween.transition, tween.ease, x);
-            from.iter()
-                .zip(&tween.to)
-                .map(|(a, b)| a + (b - a) * k)
-                .collect()
+            from.iter().zip(&to).map(|(a, b)| a + (b - a) * k).collect()
         }
     };
     if value.len() == 4 && tween.field.ends_with("/rotation") {
@@ -325,30 +270,4 @@ fn step(
     put(field, &value);
     codec.set(world, id, json).map_err(|e| e.to_string())?;
     Ok(done)
-}
-
-/// A JSON number or array of numbers as floats.
-fn numbers(value: &serde_json::Value) -> Option<Vec<f32>> {
-    match value {
-        serde_json::Value::Number(n) => Some(vec![n.as_f64()? as f32]),
-        serde_json::Value::Array(items) => items.iter().map(|v| Some(v.as_f64()? as f32)).collect(),
-        _ => None,
-    }
-}
-
-/// Writes `value` into `field`, keeping its shape (a number or an array).
-fn put(field: &mut serde_json::Value, value: &[f32]) {
-    let number = |v: f32| serde_json::Value::from(f64::from(v));
-    *field = match field {
-        serde_json::Value::Number(_) => number(value[0]),
-        _ => serde_json::Value::Array(value.iter().map(|v| number(*v)).collect()),
-    };
-}
-
-/// Scales a quaternion to unit length (a zero one is left alone).
-fn normalize(q: &mut [f32]) {
-    let n = q.iter().map(|v| v * v).sum::<f32>().sqrt();
-    if n > 0.0 {
-        q.iter_mut().for_each(|v| *v /= n);
-    }
 }

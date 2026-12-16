@@ -8,6 +8,7 @@ use std::sync::Arc;
 use concordia_api::{UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiTexture, UiTextureFormat};
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
+use concordia_core::math::{Affine2, Vec2};
 
 use crate::assets::{ImageData, UiAssets};
 use crate::atlas::GlyphAtlas;
@@ -18,10 +19,12 @@ use crate::paint::{
 };
 use crate::root::CanvasMap;
 use crate::scene::{UiElement, UiScene};
-use crate::style::ResolvedStyle;
-use crate::text::TextBlock;
+use crate::style::{Background, ResolvedStyle};
+use crate::text::{PlacedGlyph, TextBlock};
+use crate::text_fx::{GlyphAt, GlyphFx, glyph_fx};
 use crate::widgets::{Overflow, UiImage, UiNinePatch, UiProgress, UiText, VAlign};
 
+mod canvas;
 mod controls;
 
 pub use controls::{FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG};
@@ -49,6 +52,8 @@ pub fn draw_list(
         pages: BTreeMap::new(),
         atlas,
         assets,
+        time: scene.time,
+        viewport: [frame.width as f32, frame.height as f32],
     };
     for root in &layout.roots {
         let px = Px {
@@ -61,12 +66,20 @@ pub fn draw_list(
             .filter(|id| layout.nodes[*id].root == root.entity)
         {
             if let Some(el) = elements.get(id) {
+                let start = d.list.quads.len();
                 d.node(el, &layout.nodes[id], layout.texts.get(id), &px);
                 let base = Base {
                     clip: px.clip(layout.nodes[id].clip),
                     opacity: layout.nodes[id].opacity,
                 };
+                if let Some(canvas) = &el.canvas {
+                    let texts = layout.canvas_texts.get(id);
+                    d.canvas(canvas, &layout.nodes[id], texts, &base, &px);
+                }
                 d.controls(el, &layout.nodes[id], layout.parts.get(id), &base, &px);
+                d.list.quads[start..]
+                    .iter_mut()
+                    .for_each(|q| look_through(q, &layout.nodes[id], &base, &px));
             }
         }
         d.bars(layout, &elements, root.entity, &px);
@@ -121,6 +134,70 @@ impl Px {
     }
 }
 
+impl Px {
+    /// UI-space affine `a` as a map of target pixels.
+    fn affine(&self, a: Affine2) -> Affine2 {
+        let to_px = Affine2::from_scale_angle_translation(
+            Vec2::from(self.map.scale) * self.scale,
+            0.0,
+            Vec2::from(self.map.offset) * self.scale,
+        );
+        to_px * a * to_px.inverse()
+    }
+}
+
+/// Puts a node's quad through its colour multiply and render transform (M21 21.49): its own
+/// boxes through the node's transform, clips set above it through theirs (a turned clip is
+/// clipped to its bounding box).
+fn look_through(q: &mut UiQuad, node: &NodeLayout, base: &Base, px: &Px) {
+    if node.tint != [1.0; 4] {
+        tint(q, node.tint);
+    }
+    let own = px.affine(node.transform);
+    if own != Affine2::IDENTITY {
+        q.transform = own.to_cols_array();
+    }
+    if q.clip == unbounded() {
+        return;
+    }
+    let by = match q.clip == base.clip {
+        true => px.affine(node.clip_transform),
+        false => own,
+    };
+    if by != Affine2::IDENTITY {
+        q.clip = bounds_of(by, q.clip);
+    }
+}
+
+/// The bounding box of `clip` (`[x0, y0, x1, y1]`) mapped by `a`.
+fn bounds_of(a: Affine2, [x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
+    let corners =
+        [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|c| a.transform_point2(Vec2::from(c)));
+    let lo = corners.iter().fold(Vec2::splat(f32::MAX), |m, c| m.min(*c));
+    let hi = corners.iter().fold(Vec2::splat(f32::MIN), |m, c| m.max(*c));
+    [lo.x, lo.y, hi.x, hi.y]
+}
+
+/// Multiplies every colour `q` draws by `by` (linear RGBA).
+fn tint(q: &mut UiQuad, by: [f32; 4]) {
+    let mul = |c: &mut [f32; 4]| {
+        for (c, b) in c.iter_mut().zip(by) {
+            *c *= b;
+        }
+    };
+    mul(&mut q.border_color);
+    match &mut q.paint {
+        UiPaint::None => {}
+        UiPaint::Solid(c) => mul(c),
+        UiPaint::Linear { stops, .. } | UiPaint::Radial { stops, .. } => {
+            stops.iter_mut().for_each(|s| mul(&mut s.color));
+        }
+        UiPaint::Texture { tint, .. } => mul(tint),
+        UiPaint::Glyph { color, .. } => mul(color),
+        UiPaint::Triangle { colors, .. } => colors.iter_mut().for_each(mul),
+    }
+}
+
 fn unbounded() -> [f32; 4] {
     UiQuad::new([0.0; 4], UiPaint::None).clip
 }
@@ -129,12 +206,26 @@ fn as_rect([x, y, w, h]: [f32; 4]) -> Rect {
     Rect::new(x, y, w, h)
 }
 
+/// One layer of a text block's glyphs, in pixels: the shadow, the outline or the fill.
+struct GlyphPass {
+    /// Shift from the glyphs' pens.
+    offset: [f32; 2],
+    /// Dilation of each mask.
+    outline: f32,
+    /// One colour for every glyph (none: each run's).
+    color: Option<[f32; 4]>,
+}
+
 struct Drawer<'a> {
     list: UiDrawList,
     images: BTreeMap<String, Option<(u32, Arc<ImageData>)>>,
     pages: BTreeMap<u32, u32>,
     atlas: &'a mut GlyphAtlas,
     assets: &'a mut dyn UiAssets,
+    /// Simulated seconds, for UI materials and text effects.
+    time: f32,
+    /// The target's size in pixels, for UI materials.
+    viewport: [f32; 2],
 }
 
 impl Drawer<'_> {
@@ -178,15 +269,62 @@ impl Drawer<'_> {
         if style.background.is_none() && style.border.is_none() {
             return;
         }
-        let paint = style
-            .background
-            .as_ref()
-            .map_or(UiPaint::None, |b| background_paint(b, as_rect(rect)));
+        let paint = match &style.background {
+            Some(Background::Material {
+                material,
+                texture,
+                tint,
+            }) => self.material_paint(material, texture.as_ref(), *tint, rect),
+            Some(b) => background_paint(b, as_rect(rect)),
+            None => UiPaint::None,
+        };
         let quad = self.push(rect, paint, base);
         quad.radius = style.radius.map(|r| px.len(r));
         if let Some(border) = style.border {
             quad.border = px.len(border.width);
             quad.border_color = border.color;
+            quad.border_blend = border.blend;
+        }
+    }
+
+    /// A UI material's bake over `rect` (pixels) as a texture paint (M21 21.40); nothing when the
+    /// material is missing or can't be drawn.
+    fn material_paint(
+        &mut self,
+        material: &AssetRef,
+        texture: Option<&AssetRef>,
+        tint: [f32; 4],
+        rect: [f32; 4],
+    ) -> UiPaint {
+        let Some(m) = self.assets.material(material) else {
+            return UiPaint::None;
+        };
+        let input = crate::material::BakeIn {
+            texture,
+            tint,
+            rect,
+            viewport: self.viewport,
+            time: self.time,
+        };
+        let Some((key, image)) = crate::material::baked(&m, &input, self.assets) else {
+            return UiPaint::None;
+        };
+        let index = self.list.textures.len() as u32;
+        let identity = blake3::hash(format!("{material}|{rect:?}").as_bytes());
+        let mut id = [0u8; 8];
+        id.copy_from_slice(&identity.as_bytes()[..8]);
+        self.list.textures.push(UiTexture {
+            key: u64::from_le_bytes(id) & !ATLAS_KEY,
+            generation: key,
+            width: image.width,
+            height: image.height,
+            format: UiTextureFormat::Rgba8Srgb,
+            pixels: image.pixels.clone(),
+        });
+        UiPaint::Texture {
+            texture: index,
+            uv: [0.0, 0.0, 1.0, 1.0],
+            tint: [1.0; 4],
         }
     }
 
@@ -350,14 +488,12 @@ impl Drawer<'_> {
             VAlign::Center => (content.h - block.height) / 2.0,
             VAlign::Bottom => content.h - block.height,
         };
-        let mut base = *base;
-        if text.overflow == Overflow::Clip {
-            let [x0, y0, x1, y1] = px.clip(content);
-            let c = base.clip;
-            base.clip = [c[0].max(x0), c[1].max(y0), c[2].min(x1), c[3].min(y1)];
-        }
+        let base = match text.overflow {
+            Overflow::Clip => base.within(px.clip(content)),
+            _ => *base,
+        };
         self.glyphs(block, [content.x, content.y + dy], &base, px);
-        for (r, run) in &block.underlines {
+        for (r, run) in &block.decorations {
             let color = block.colors.get(*run as usize).copied().unwrap_or([1.0; 4]);
             let line = Rect::new(content.x + r[0], content.y + dy + r[1], r[2], r[3]);
             self.push(px.rect(line), UiPaint::Solid(color), &base);
@@ -366,43 +502,92 @@ impl Drawer<'_> {
 
     /// A text block's glyphs with their top left at `origin` (UI space).
     fn glyphs(&mut self, block: &TextBlock, origin: [f32; 2], base: &Base, px: &Px) {
-        let size_scale = px.map.scale[1] * px.scale;
+        let place = |p: [f32; 2]| px.point([origin[0] + p[0], origin[1] + p[1]]);
+        self.placed_glyphs(block, &place, px.map.scale[1] * px.scale, base);
+    }
+
+    /// A text block's glyphs, each placed in pixels by `place` (from block coordinates) and
+    /// rasterized at `size_scale` pixels per block unit: its shadow, then its outline, then the
+    /// glyphs themselves (M21 21.40), so each layer lies under the next.
+    fn placed_glyphs(
+        &mut self,
+        block: &TextBlock,
+        place: &dyn Fn([f32; 2]) -> [f32; 2],
+        size_scale: f32,
+        base: &Base,
+    ) {
+        let pass = |offset: [f32; 2], outline: f32, color: Option<[f32; 4]>| GlyphPass {
+            offset: [offset[0] * size_scale, offset[1] * size_scale],
+            outline: outline * size_scale,
+            color,
+        };
+        if let Some(shadow) = block.shadow {
+            let shadow = pass(shadow.offset, shadow.outline, Some(shadow.color));
+            self.glyph_pass(block, place, size_scale, base, &shadow);
+        }
+        if let Some(outline) = block.outline {
+            let outline = pass([0.0; 2], outline.width, Some(outline.color));
+            self.glyph_pass(block, place, size_scale, base, &outline);
+        }
+        self.glyph_pass(block, place, size_scale, base, &pass([0.0; 2], 0.0, None));
+    }
+
+    /// One layer of a text block's glyphs: shifted, dilated and coloured as `layer` says.
+    fn glyph_pass(
+        &mut self,
+        block: &TextBlock,
+        place: &dyn Fn([f32; 2]) -> [f32; 2],
+        size_scale: f32,
+        base: &Base,
+        layer: &GlyphPass,
+    ) {
+        let mut counts = vec![0u32; block.effects.len()];
         for g in &block.glyphs {
-            let [x, y] = px.point([origin[0] + g.x, origin[1] + g.y]);
+            let fx = self.glyph_fx(block, g, &mut counts);
+            let [x, y] = place([g.x + fx.offset[0], g.y + fx.offset[1]]);
             let Some(font) = block.fonts.get(g.font as usize) else {
                 continue;
             };
-            let Some(slot) = self
-                .atlas
-                .glyph(font, g.id, g.size * size_scale, x - x.floor())
+            let pen = [x + layer.offset[0], y + layer.offset[1]];
+            let size = g.size * size_scale;
+            let Some((slot, rect, uv)) =
+                self.atlas
+                    .outlined_quad(font, g.id, size, pen, layer.outline)
             else {
                 continue;
             };
             let texture = self.page(slot.page);
-            let (pw, ph) = self
-                .atlas
-                .pages()
-                .get(slot.page as usize)
-                .map_or((1.0, 1.0), |p| (p.width as f32, p.height as f32));
-            let rect = [
-                x.floor() + slot.left as f32,
-                y.round() - slot.top as f32,
-                slot.w as f32,
-                slot.h as f32,
-            ];
-            let uv = [
-                slot.x as f32 / pw,
-                slot.y as f32 / ph,
-                (slot.x + slot.w) as f32 / pw,
-                (slot.y + slot.h) as f32 / ph,
-            ];
-            let color = block
-                .colors
-                .get(g.run as usize)
-                .copied()
-                .unwrap_or([1.0; 4]);
+            let color = match layer.color {
+                Some(c) => fx.layer(c),
+                None => fx.fill(
+                    block
+                        .colors
+                        .get(g.run as usize)
+                        .copied()
+                        .unwrap_or([1.0; 4]),
+                ),
+            };
             self.push(rect, UiPaint::Glyph { texture, uv, color }, base);
         }
+    }
+
+    /// What `g`'s run's effects do to it now (M21 21.43); `counts` numbers glyphs per run.
+    fn glyph_fx(&self, block: &TextBlock, g: &PlacedGlyph, counts: &mut [u32]) -> GlyphFx {
+        let run = g.run as usize;
+        let (Some(effects), Some(count)) = (block.effects.get(run), counts.get_mut(run)) else {
+            return GlyphFx::default();
+        };
+        let index = *count;
+        *count += 1;
+        if effects.is_empty() {
+            return GlyphFx::default();
+        }
+        let at = GlyphAt {
+            index,
+            x: g.x,
+            time: self.time,
+        };
+        glyph_fx(effects, at)
     }
 
     /// The texture index of atlas page `page` (its pixels are filled in at the end).
@@ -466,6 +651,17 @@ impl Drawer<'_> {
 struct Base {
     clip: [f32; 4],
     opacity: f32,
+}
+
+impl Base {
+    /// The same, its clip cut to `[x0, y0, x1, y1]`.
+    fn within(self, [x0, y0, x1, y1]: [f32; 4]) -> Base {
+        let c = self.clip;
+        Base {
+            clip: [c[0].max(x0), c[1].max(y0), c[2].min(x1), c[3].min(y1)],
+            ..self
+        }
+    }
 }
 
 /// `uv` pulled in by half a texel on each side, so linear filtering never samples the

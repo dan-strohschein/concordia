@@ -1,7 +1,8 @@
-//! Inputs (the surface point), constants and named parameters.
+//! Inputs (the surface point), constants and named parameters (per material, or per instance).
 
+use crate::instance::INSTANCE_FAMILY;
 use crate::spec::Fallback;
-use crate::spec::{Cx, OpSpec, PinTy, Res, float, out, pin, reads};
+use crate::spec::{Cx, OpSpec, PinTy, Res, Sel, float, out, outs, pin, reads};
 use crate::value::Value;
 
 fn input(
@@ -111,6 +112,36 @@ pub(super) fn ops() -> Vec<OpSpec> {
             "cx.i.camera",
         ),
         input(
+            "input.object_world_position",
+            "The object's origin in the world (Unreal's ObjectPositionWS).",
+            3,
+            |c, _| {
+                v3([
+                    c.input.model[3][0],
+                    c.input.model[3][1],
+                    c.input.model[3][2],
+                ])
+            },
+            "cx.i.model[3].xyz",
+        ),
+        input(
+            "input.camera_direction",
+            "The camera's forward axis in the world (unit length).",
+            3,
+            |c, _| {
+                let z = c.input.inv_view_matrix[2];
+                v3([-z[0], -z[1], -z[2]])
+            },
+            "(-cx.i.inv_view_matrix[2].xyz)",
+        ),
+        input(
+            "input.view_size",
+            "The viewport's size in pixels (Unreal's ViewSize).",
+            2,
+            |c, _| v2(c.input.viewport),
+            "cx.i.viewport",
+        ),
+        input(
             "input.camera_distance",
             "Distance from the camera to the surface.",
             1,
@@ -133,6 +164,25 @@ pub(super) fn ops() -> Vec<OpSpec> {
             1,
             |c, _| Value::scalar(c.input.random),
             "cx.i.random",
+        ),
+        OpSpec {
+            outputs: outs(&[("out", Sel::All), ("rgb", Sel::Xyz), ("a", Sel::Comp(3))]),
+            ..input(
+                "input.vertex_color",
+                "The mesh's vertex colour, linear RGBA (Unreal's VertexColor; white for a mesh \
+                 without one).",
+                4,
+                |c, _| Value::of(c.input.color, 4),
+                "cx.i.color",
+            )
+        },
+        input(
+            "input.instance_custom",
+            "Four numbers each drawn instance carries (its MaterialParams' custom data; an \
+             instanced mesh's per-instance data).",
+            4,
+            |c, _| Value::of(c.input.instance[crate::instance::INSTANCE_CUSTOM_ROW], 4),
+            "cx.d.instance(0u)",
         ),
         holder(
             "const.float",
@@ -176,6 +226,39 @@ pub(super) fn ops() -> Vec<OpSpec> {
             PinTy::Vec4,
             [1.0; 4],
         ),
+        holder(
+            "instance.float",
+            INSTANCE_FAMILY,
+            "A named number each drawn instance may override (MaterialParams); `value` is the \
+             default.",
+            PinTy::Float,
+            [0.5, 0.0, 0.0, 0.0],
+        ),
+        holder(
+            "instance.vec2",
+            INSTANCE_FAMILY,
+            "Two named numbers each drawn instance may override; `value` is the default.",
+            PinTy::Vec2,
+            [0.0; 4],
+        ),
+        holder(
+            "instance.vec3",
+            INSTANCE_FAMILY,
+            "Three named numbers each drawn instance may override; `value` is the default.",
+            PinTy::Vec3,
+            [0.0; 4],
+        ),
+        OpSpec {
+            outputs: outs(&[("out", Sel::All), ("rgb", Sel::Xyz)]),
+            ..holder(
+                "instance.color",
+                INSTANCE_FAMILY,
+                "A named linear colour each drawn instance may override; `value` is the default \
+                 (`rgb` without alpha).",
+                PinTy::Vec4,
+                [1.0; 4],
+            )
+        },
         OpSpec {
             op: "param.texture",
             family: "param",

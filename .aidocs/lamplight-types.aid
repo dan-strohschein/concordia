@@ -5,7 +5,6 @@
 @version 0.0.0
 @purpose Lamplight's shared script types (M2 phase 2.10c.1): the engine types both modules use, mirrored field for field...
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -187,6 +186,8 @@
   bools: dict[str, bool] — Bool parameters
   triggers: [str] — Triggers fired this tick
   travel: dict[str, str] — State machine travel requests
+  start: dict[str, str] — State machine start requests
+  states: dict[str, str] — Each state machine's current state (engine-written)
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
 @source_line 108
@@ -204,7 +205,7 @@
   weight: f32 — The clip's weight
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 126
+@source_line 130
 
 ---
 
@@ -222,7 +223,7 @@
   volume: EntityId? — Volume
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 142
+@source_line 146
 
 ---
 
@@ -235,7 +236,7 @@
   partial: bool — Only the closest reachable point
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 164
+@source_line 168
 
 ---
 
@@ -247,7 +248,7 @@
   target: EntityId? — Its target, if the key held one
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 176
+@source_line 180
 
 ---
 
@@ -259,7 +260,7 @@
   sensor: bool — One of them is a sensor
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 186
+@source_line 190
 
 ---
 
@@ -271,7 +272,7 @@
   sensor: bool — One of them is a sensor
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 196
+@source_line 200
 
 ---
 
@@ -286,7 +287,7 @@
   source_radius: f32 — Radius of the emitting sphere in metres
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 206
+@source_line 210
 
 ---
 
@@ -298,7 +299,7 @@
   | X5 — 5×5 texels
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 222
+@source_line 226
 
 ---
 
@@ -312,7 +313,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 233
+@source_line 237
 
 ---
 
@@ -320,7 +321,7 @@
 @sig () -> LocalShadowSettings
 @trait_impl Default
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 243
+@source_line 247
 
 ---
 
@@ -332,7 +333,7 @@
   volume_db: f32 — Extra volume in dB
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 255
+@source_line 259
 
 ---
 
@@ -345,7 +346,7 @@
   volume_db: f32 — Extra volume in dB
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 265
+@source_line 269
 
 ---
 
@@ -359,7 +360,7 @@
   | Justify — Justified
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 277
+@source_line 281
 
 ---
 
@@ -372,7 +373,7 @@
   | Bottom — Bottom
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 292
+@source_line 296
 
 ---
 
@@ -385,7 +386,7 @@
   | Anywhere — Anywhere
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 305
+@source_line 309
 
 ---
 
@@ -398,7 +399,7 @@
   | Ellipsis — Cut with an ellipsis
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 318
+@source_line 322
 
 ---
 
@@ -413,9 +414,11 @@
   italic: bool? — Italic
   color: [f32; 4]? — Linear RGBA
   underline: bool — Underlined
+  strikethrough: bool — Struck through
+  effects: [TextEffect] — Animated glyph effects (the engine's own type)
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 331
+@source_line 335
 
 ---
 
@@ -433,7 +436,7 @@
 @methods centred, default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 351
+@source_line 359
 
 ---
 
@@ -441,7 +444,7 @@
 @purpose One centred run of `text` in the widget's own style
 @sig (text: str) -> UiText
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 370
+@source_line 378
 
 ---
 
@@ -450,7 +453,7 @@
 @calls [UiText.centred]
 @trait_impl Default
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 387
+@source_line 395
 
 ---
 
@@ -472,7 +475,7 @@
   | Spring — Spring
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 395
+@source_line 403
 
 ---
 
@@ -486,7 +489,7 @@
   | OutIn — Fast both ends
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 426
+@source_line 434
 
 ---
 
@@ -505,7 +508,7 @@
   ease: Ease — The easing
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 441
+@source_line 449
 
 ---
 
@@ -516,7 +519,7 @@
   tweens: [PropertyTween] — The running tweens
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 465
+@source_line 473
 
 ---
 
@@ -531,7 +534,7 @@
   | Failed — Its destination can't be reached
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 473
+@source_line 481
 
 ---
 
@@ -548,7 +551,7 @@
   waiting_since: u64 — The tick it started waiting
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 490
+@source_line 498
 
 ---
 
@@ -562,7 +565,7 @@
   last_time: f64 — Scaled time its simulation has reached
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 510
+@source_line 518
 
 ---
 
@@ -574,7 +577,7 @@
   gain_db: f32 — Gain in decibels, in [−80, 24]
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
-@source_line 524
+@source_line 532
 
 ---
 
@@ -946,6 +949,7 @@
   | Solid([f32; 4]) — One colour
   | Linear(angle_deg: f32, stops: [GradientStop]) — A linear gradient
   | Radial(center: [f32; 2], radius: [f32; 2], stops: [GradientStop]) — A radial gradient
+  | Material(material: str, texture: str?, tint: [f32; 4]) — A UI-domain material (an asset reference)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
 @source_line 341
@@ -967,7 +971,7 @@
   | ClockwiseAndCounter — Clockwise and counter
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 365
+@source_line 374
 
 ---
 
@@ -980,7 +984,7 @@
   center: [f32; 2] — Centre
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 389
+@source_line 398
 
 ---
 
@@ -1001,4 +1005,4 @@
   tint: [f32; 4] — Tint
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 401
+@source_line 410

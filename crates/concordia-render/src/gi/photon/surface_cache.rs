@@ -264,6 +264,11 @@ impl SurfaceCache {
         Ok(())
     }
 
+    /// Drops mesh `reference`'s cards (its instances' atlas space is freed once unseen).
+    pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
+        self.cards.remove(reference);
+    }
+
     /// Notes the instances in `world` that went, moved or changed material since they were
     /// captured (every card is relit and the gathers start over); the drawn cards. The technique
     /// calls it before it records the frame's lighting and gathers, so they follow a change on
@@ -274,7 +279,7 @@ impl SurfaceCache {
             let Some(cards) = self.cards.get(&draw.mesh) else {
                 continue;
             };
-            let material = hash_of(&draw.material);
+            let material = crate::instance_params::look_hash(draw);
             for (c, card) in cards.iter().enumerate() {
                 seen.insert((draw.entity, c), (item, *card, draw.world, material));
             }
@@ -643,13 +648,6 @@ pub(crate) fn read_rgba(
 
 /// Each drawn instance's card this frame: its draw, the card, its placement and material.
 pub(crate) type Seen = BTreeMap<(EntityId, usize), (usize, Card, Mat4, u64)>;
-
-/// A hash of `value` (materials are compared by reference).
-fn hash_of(value: &impl std::hash::Hash) -> u64 {
-    let mut h = std::hash::DefaultHasher::new();
-    value.hash(&mut h);
-    std::hash::Hasher::finish(&h)
-}
 
 /// The cards (indices into `cards`) lit this frame within `budget` texels: dirty ones first,
 /// largest on screen from `eye` first, then the longest unlit (ties by index); the first is lit

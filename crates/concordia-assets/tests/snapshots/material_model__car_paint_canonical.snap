@@ -5,7 +5,6 @@ expression: text
 ---
 Material(
     alpha_mode: Opaque,
-    double_sided: false,
     nodes: {
         "coat": Slab((
             base_color: (0.0, 0.0, 0.0, 1.0),

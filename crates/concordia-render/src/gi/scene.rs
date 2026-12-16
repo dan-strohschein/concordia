@@ -162,6 +162,23 @@ impl GiScene {
         Ok(())
     }
 
+    /// Drops `reference`'s proxy (a released mesh); false when it had none.
+    pub fn remove_mesh(&mut self, reference: &AssetRef) -> bool {
+        let Some(i) = self.meshes.remove(reference) else {
+            return false;
+        };
+        let last = self.proxies.len() as u32 - 1;
+        self.proxies.swap_remove(i as usize);
+        if i != last
+            && let Some(moved) = self.meshes.values_mut().find(|v| **v == last)
+        {
+            *moved = i;
+        }
+        self.placed.clear();
+        self.mesh_version += 1;
+        true
+    }
+
     /// Adds (or replaces) `reference`'s look.
     pub fn add_material(&mut self, reference: &AssetRef, look: &Material) {
         let look = material(look);

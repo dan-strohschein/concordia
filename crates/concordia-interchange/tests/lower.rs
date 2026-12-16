@@ -342,6 +342,8 @@ fn light_unitless_directional_uses_the_lux_scale() {
             },
         },
         shadows: false,
+        angular_radius: 0.0,
+        shadow: None,
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
@@ -1163,7 +1165,7 @@ fn raw_grid_heights_and_splat_match_hand_values() {
 /// at its own transform, and the expansion is reported `Approximated`. Without instances it is
 /// `NeedsAgent` and adds nothing.
 #[test]
-fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
+fn instanced_mesh_lowers_to_the_instanced_mesh_component() {
     let mut d = doc();
     d.materials.push(material("stone", None));
     d.materials.push(material("moss", None));
@@ -1181,15 +1183,11 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             [0.5, 0.5, 0.5],
         ),
     ];
-    let instanced = |instances: Vec<IxTrs>| IxComponent::InstancedMesh {
-        mesh: IxMeshRef {
-            asset: id("builtin:mesh/cube"),
-            sub_path: String::new(),
-        },
-        materials: vec![id("moss"), id("stone")],
-        instances,
+    let cube = || IxMeshRef {
+        asset: id("builtin:mesh/cube"),
+        sub_path: String::new(),
     };
-    let trs = transforms
+    let trs: Vec<IxTrs> = transforms
         .iter()
         .map(|&(translation, rotation, scale)| IxTrs {
             translation,
@@ -1197,11 +1195,29 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             scale,
         })
         .collect();
+    let mut rocks =
+        IxComponent::instanced_mesh(cube(), vec![id("moss"), id("stone")], trs.clone(), false);
+    if let IxComponent::InstancedMesh {
+        colors,
+        custom,
+        visible,
+        ..
+    } = &mut rocks
+    {
+        *colors = vec![
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0, 1.0],
+        ];
+        *custom = vec![[7.0, 0.0, 0.0, 0.0]];
+        *visible = Some(2);
+    }
+    let empty = IxComponent::instanced_mesh(cube(), vec![id("moss")], Vec::new(), true);
     d.scenes.push(scene(
         "s",
         vec![
-            with(at(node("rocks", None), [5.0, 0.0, 0.0]), instanced(trs)),
-            with(node("empty", None), instanced(Vec::new())),
+            with(at(node("rocks", None), [5.0, 0.0, 0.0]), rocks),
+            with(node("empty", None), empty),
         ],
     ));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -1210,26 +1226,22 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
     let rocks = entity_named(&scene, "rocks");
     assert!(
         !rocks.components.contains_key("MeshRenderer"),
-        "the node itself draws nothing"
+        "drawn by its instances alone"
     );
-    let moss =
-        component(entity_named(&scene, "rocks_instance_0"), "MeshRenderer")["material"].clone();
+    let c = component(rocks, "InstancedMesh");
+    assert_eq!(c["mesh"], json!("builtin:mesh/cube"));
     assert!(
-        moss.as_str().is_some_and(|m| m.starts_with("asset:")),
-        "{moss}"
+        c["material"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("asset:")),
+        "the first material: {c}"
     );
+    assert_eq!(c["cast_shadows"], json!(false));
+    assert_eq!(c["visible"], json!(2));
+    let instances = c["instances"].as_array().unwrap();
+    assert_eq!(instances.len(), 3, "{c}");
     for (k, (translation, rotation, scale)) in transforms.iter().enumerate() {
-        let name = format!("rocks_instance_{k}");
-        let child = entity_named(&scene, &name);
-        assert_eq!(component(child, "Parent"), json!(rocks.id.to_string()));
-        let renderer = component(child, "MeshRenderer");
-        assert_eq!(renderer["mesh"], json!("builtin:mesh/cube"));
-        assert_eq!(renderer["cast_shadows"], json!(true), "{renderer}");
-        assert_eq!(
-            renderer["material"], moss,
-            "the first material, as on the node"
-        );
-        let t = component(child, "Transform");
+        let t = &instances[k]["transform"];
         let close = |key: &str, want: &[f64]| {
             let got: Vec<f64> = t[key]
                 .as_array()
@@ -1243,43 +1255,43 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             close("translation", translation)
                 && close("rotation", rotation)
                 && close("scale", scale),
-            "{name}: {t}"
+            "instance {k}: {t}"
         );
-        let source = format!("s/rocks#instance/{k}");
-        assert_eq!(record(&plan, &source).entity, Some(child.id), "{source}");
     }
+    assert_eq!(instances[1]["color"], json!([0.0, 1.0, 0.0, 1.0]));
+    assert!(
+        instances[2]
+            .get("custom")
+            .is_none_or(|c| c == &json!([0.0, 0.0, 0.0, 0.0])),
+        "a wrong count draws the default: {c}"
+    );
     assert!(
         scene.entities.iter().all(|e| {
             e.components
                 .get("Name")
                 .and_then(|c| c.to_json().ok())
-                .is_none_or(|n| n != json!("rocks_instance_3") && n != json!("empty_instance_0"))
+                .is_none_or(|n| n != json!("rocks_instance_0"))
         }),
-        "one child per instance, none for an empty one"
+        "no child entities per instance"
     );
-    let entries: Vec<&ReportEntry> = plan
+    let empty = component(entity_named(&scene, "empty"), "InstancedMesh");
+    assert_eq!(
+        empty["instances"],
+        json!([]),
+        "none yet: an empty component"
+    );
+    let reported: Vec<&ReportEntry> = plan
         .report
         .entries
         .iter()
-        .filter(|e| e.feature == "InstancedMesh" || e.feature == "instanced_mesh")
+        .filter(|e| e.feature == "InstancedMesh")
         .collect();
-    let of = |node: &str| -> Vec<Severity> {
-        entries
-            .iter()
-            .filter(|e| e.source_ref.object.ends_with(node))
-            .map(|e| e.severity)
-            .collect()
-    };
-    let expanded = entries
-        .iter()
-        .find(|e| e.source_ref.object.ends_with("rocks"))
-        .expect("the expansion is reported");
-    assert_eq!(of("rocks"), [Severity::Approximated]);
-    assert!(expanded.message.contains('3'), "{}", expanded.message);
-    assert_eq!(
-        of("empty"),
-        [Severity::NeedsAgent],
-        "no instances: nothing to expand"
+    assert_eq!(reported.len(), 1, "{reported:#?}");
+    assert_eq!(reported[0].severity, Severity::Approximated);
+    assert!(
+        reported[0].message.contains("1 custom for 3"),
+        "{}",
+        reported[0].message
     );
 }
 
@@ -1323,4 +1335,148 @@ fn generate_uv1_lowers_to_the_model_uv1_setting() {
         .find(|e| e.source_ref.object == "img" && e.source_ref.property_path == "generate_uv1")
         .expect("generate_uv1 on an image is reported");
     assert_eq!(dropped.severity, Severity::Dropped);
+}
+
+/// M21 21.2: scenes `x`, `x` and `x-1` slug to `x-0`, `x-1` and `x-1`. The two that share a
+/// path are a `Blocked` entry naming both, neither is planned, and the rest still lowers.
+#[test]
+fn two_sources_mapping_to_one_output_are_blocked_by_name() {
+    let mut d = doc();
+    for (scene_id, name) in [("godot:a", "x"), ("godot:b", "x"), ("godot:c", "x-1")] {
+        let mut s = scene(scene_id, vec![node("root", None)]);
+        s.name = name.into();
+        d.scenes.push(s);
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+    assert!(
+        paths.contains(&"imported/level1/scenes/x-0.scene.ron"),
+        "{paths:?}"
+    );
+    assert!(
+        !paths.contains(&"imported/level1/scenes/x-1.scene.ron"),
+        "{paths:?}"
+    );
+    let mut unique = paths.clone();
+    unique.dedup();
+    assert_eq!(unique, paths, "one file per output path");
+    let blocked: Vec<&ReportEntry> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "output_path")
+        .collect();
+    let [entry] = blocked.as_slice() else {
+        panic!("{blocked:?}")
+    };
+    assert_eq!(entry.severity, Severity::Blocked);
+    assert_eq!(
+        entry.source_ref.object,
+        "imported/level1/scenes/x-1.scene.ron"
+    );
+    for source in ["godot:b", "godot:c"] {
+        assert!(entry.message.contains(source), "{}", entry.message);
+    }
+    assert!(
+        text(&plan, "imported/level1/import-report.ron").contains("output_path"),
+        "the written report has it"
+    );
+    assert_eq!(plan.summary.files as usize, plan.files.len());
+}
+
+/// M21 cleanup of 21.2: the entities of scenes left out for sharing an output path are not
+/// counted; the kept scene's are.
+#[test]
+fn entities_of_clashing_scenes_are_not_counted() {
+    let mut d = doc();
+    let nodes = |n: usize| {
+        let mut nodes = vec![node("root", None)];
+        nodes.extend((1..n).map(|i| node(&format!("child{i}"), Some("root"))));
+        nodes
+    };
+    for (scene_id, name, count) in [
+        ("godot:a", "x", 2),
+        ("godot:b", "x", 3),
+        ("godot:c", "x-1", 4),
+    ] {
+        let mut s = scene(scene_id, nodes(count));
+        s.name = name.into();
+        d.scenes.push(s);
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_eq!(plan.summary.scenes, 1);
+    assert_eq!(
+        plan.summary.entities, 2,
+        "only x-0's two entities are written"
+    );
+}
+
+/// A sun with its angular size and cascades (interchange 1.34, M21 21.44): split fractions,
+/// blending and softness reach `DirectionalLight.shadows`; splits the engine can't place fall
+/// back to its own, reported.
+#[test]
+fn a_suns_angular_size_and_cascades_lower_onto_its_shadows() {
+    let sun = |shadow: IxSunShadow| {
+        let mut d = level();
+        d.scenes[0].nodes[1].components[0] = IxComponent::Light(IxLight {
+            kind: IxLightKind::Directional,
+            color: [1.0; 3],
+            intensity: IxLightIntensity {
+                value: 1.0,
+                unit: IxLightUnit::Lux,
+            },
+            shadows: true,
+            angular_radius: 0.01,
+            shadow: Some(shadow),
+        });
+        let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+        assert_no_silent_drop(&d, &plan);
+        let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+        (
+            component(entity_named(&s, "lamp"), "DirectionalLight"),
+            plan,
+        )
+    };
+    let split = IxSunShadow {
+        cascades: Some(4),
+        max_distance: Some(200.0),
+        split_fractions: Some(vec![0.1, 0.2, 0.5]),
+        distribution_exponent: None,
+        transition: 0.1,
+        softness: 2.0,
+    };
+    let (light, _) = sun(split.clone());
+    assert!((light["angular_radius"].as_f64().unwrap() - 0.01).abs() < 1e-6);
+    let shadows = &light["shadows"];
+    assert_eq!(shadows["cascades"], json!(4));
+    assert_eq!(shadows["max_distance"], json!(200.0));
+    assert!((shadows["transition"].as_f64().unwrap() - 0.1).abs() < 1e-6);
+    assert_eq!(shadows["softness"], json!(2.0));
+    let fractions = shadows["distribution"]["Fractions"].as_array().unwrap();
+    assert_eq!(fractions.len(), 3, "{shadows}");
+
+    let (light, _) = sun(IxSunShadow {
+        split_fractions: None,
+        distribution_exponent: Some(3.0),
+        ..split.clone()
+    });
+    assert_eq!(light["shadows"]["distribution"], json!({"Exponent": 3.0}));
+
+    let (light, plan) = sun(IxSunShadow {
+        split_fractions: Some(vec![0.5, 0.2, 0.1]),
+        ..split
+    });
+    assert_eq!(
+        light["shadows"]["distribution"],
+        json!(null),
+        "the default splits"
+    );
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "shadow_splits"),
+        "{:?}",
+        plan.report.entries
+    );
 }

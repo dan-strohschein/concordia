@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxNode, IxRig, IxScene, IxScriptLanguage,
-    IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxNode, IxRig, IxScene,
+    IxScriptLanguage, IxScriptRef, IxSkeleton, IxTrs, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
 use super::registry::MapperRegistry;
@@ -21,6 +22,8 @@ use crate::text::GodotVariant;
 pub(crate) struct SceneExtras {
     /// Model files used.
     pub assets: Vec<IxAsset>,
+    /// Meshes held as data (M21 21.4).
+    pub meshes: Vec<IxMesh>,
     /// Scripts used (one per file).
     pub scripts: Vec<IxScriptRef>,
     /// Report entries.
@@ -33,6 +36,16 @@ pub(crate) struct SceneExtras {
     pub anim_graphs: Vec<IxAnimGraph>,
     /// Rigs (5.5).
     pub rigs: Vec<IxRig>,
+    /// Skeletons (M21 21.5).
+    pub skeletons: Vec<IxSkeleton>,
+    /// Per-instance material parameters clips key, by scene.
+    pub animated_params: Vec<super::animated_params::SceneParam>,
+    /// Decals' textures (M21 21.18).
+    pub decals: Vec<super::mappers::DecalTextures>,
+    /// Particle textures drawn without a material (M21 21.47).
+    pub sprite_textures: Vec<super::view::SpriteTexture>,
+    /// Particle systems saved as resources (M21 21.47).
+    pub effects: Vec<concordia_interchange::IxEffect>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -77,6 +90,13 @@ pub(crate) fn map_scene(
         nodes.push(node);
     }
     add_instance_origins(flat, &mut nodes);
+    super::connections::link_signals(
+        &id,
+        &flat.connections,
+        &mut nodes,
+        &index,
+        &mut extras.entries,
+    );
     report_leftovers(&id, flat, extras);
     IxScene {
         id: id.clone(),
@@ -97,16 +117,64 @@ fn parent_path(path: &str) -> Option<&str> {
     }
 }
 
+/// The prefix of a node metadata property (`metadata/<name>`, M21 21.50).
+const METADATA: &str = "metadata/";
+
 /// An exported value: a node path relative to the scripted node becomes a reference to the
-/// node it names; anything else is the raw value.
-fn script_value(node: &str, value: &GodotVariant) -> serde_json::Value {
+/// node it names, a resource (or an array of them) a resource reference; anything else is the
+/// raw value.
+fn script_value(
+    view: &NodeView<'_>,
+    key: &str,
+    value: &GodotVariant,
+    extras: &mut SceneExtras,
+) -> serde_json::Value {
     match value {
-        GodotVariant::NodePath(path) => resolve_node_path(node, path).map_or_else(
+        GodotVariant::NodePath(path) => resolve_node_path(view.path, path).map_or_else(
             || raw_json(value),
             |id| IxScriptRef::node_value(&IxId::new(id)),
         ),
+        GodotVariant::Resource(r) => {
+            resource_value(view, key, r, extras).unwrap_or_else(|| raw_json(value))
+        }
+        GodotVariant::Array(items) | GodotVariant::TypedArray { items, .. }
+            if !items.is_empty()
+                && items.iter().all(|i| matches!(i, GodotVariant::Resource(_))) =>
+        {
+            let refs: Option<Vec<serde_json::Value>> = items
+                .iter()
+                .map(|i| match i {
+                    GodotVariant::Resource(r) => resource_value(view, key, r, extras),
+                    _ => None,
+                })
+                .collect();
+            refs.map_or_else(|| raw_json(value), serde_json::Value::Array)
+        }
         _ => raw_json(value),
     }
+}
+
+/// An exported resource (M21 21.42: a `PackedScene`, a material, a texture, a sub-resource) as
+/// a resource reference; a file the engine imports is imported.
+fn resource_value(
+    view: &NodeView<'_>,
+    key: &str,
+    r: &crate::text::ResourceRef,
+    extras: &mut SceneExtras,
+) -> Option<serde_json::Value> {
+    let (id, path) = match view.resolve_ref(key, r)? {
+        Resolved::External { path, .. } => {
+            if let Some(kind) = super::world::referenced::importable_kind(&path, view.ctx.models) {
+                extras.assets.push(super::value::file_asset(&path, kind));
+            }
+            (file_id(&path), path.to_string())
+        }
+        Resolved::Internal { file, resource } => (
+            IxId::new(format!("{}::{}", file_id(file), resource.id)),
+            format!("{file}::{}", resource.id),
+        ),
+    };
+    Some(IxScriptRef::asset_value(&id, &path))
 }
 
 /// The flattened path `path` names from `node` (`.` is the root); `None` for absolute,
@@ -157,9 +225,24 @@ fn map_node(
         ));
     }
     extras.assets.extend(out.assets.iter().cloned());
+    extras.meshes.append(&mut out.meshes);
     extras.animations.append(&mut out.animations);
     extras.anim_graphs.append(&mut out.anim_graphs);
     extras.rigs.append(&mut out.rigs);
+    extras.skeletons.append(&mut out.skeletons);
+    extras.decals.append(&mut out.decals);
+    extras.sprite_textures.append(&mut out.sprite_textures);
+    let scene = IxId::new(at("").file);
+    extras
+        .animated_params
+        .extend(
+            out.animated_params
+                .drain(..)
+                .map(|param| super::animated_params::SceneParam {
+                    scene: scene.clone(),
+                    param,
+                }),
+        );
     if let Some(bits) = out.collision {
         extras.collision.push((at(""), bits));
     }
@@ -171,15 +254,38 @@ fn map_node(
         .filter(|p| rejected.contains(p.key.as_str()) || !plan.reads(&p.key))
         .map(|p| (p.key.as_str(), &p.value))
         .collect();
+    let (meta, leftovers): (Vec<_>, Vec<_>) = leftovers
+        .into_iter()
+        .partition(|(k, _)| k.starts_with(METADATA));
+    // The editor's own state (`_edit_lock_`, `_edit_group_`) is not the game's.
+    let meta: Vec<_> = meta
+        .into_iter()
+        .filter(|(k, _)| !k[METADATA.len()..].starts_with("_edit_"))
+        .collect();
     let mut components = out.components;
-    let script = script(view, extras, at);
+    if !meta.is_empty() {
+        components.push(IxComponent::Meta(
+            meta.iter()
+                .map(|(k, v)| {
+                    (
+                        k[METADATA.len()..].to_owned(),
+                        script_value(view, k, v, extras),
+                    )
+                })
+                .collect(),
+        ));
+    }
+    let script = match plan.scripted {
+        true => None,
+        false => script(view, extras, at),
+    };
     let (fields, raw): (Vec<_>, Vec<_>) = leftovers
         .into_iter()
         .partition(|(k, _)| script.is_some() && !rejected.contains(k) && plan.mapped);
     if let Some(mut s) = script {
         s.field_values = fields
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), script_value(&n.path, v)))
+            .map(|(k, v)| ((*k).to_owned(), script_value(view, k, v, extras)))
             .collect();
         components.push(IxComponent::Script(s));
     }
@@ -202,6 +308,7 @@ fn map_node(
         parent: parent_path(&n.path).map(IxId::new),
         transform: out.transform.unwrap_or(IxTrs::IDENTITY),
         active: out.active.unwrap_or(true),
+        visible: out.visible.unwrap_or(true),
         tags: n.groups.clone(),
         layer: out.collision.and_then(|b| layer(b, at, extras)),
         components,
@@ -217,6 +324,8 @@ struct Plan<'r> {
     property_maps: Vec<&'r BTreeMap<String, String>>,
     /// Whether the type maps at all (else every property is reported).
     mapped: bool,
+    /// Whether a table entry maps the node's script, so it is not a translation unit.
+    scripted: bool,
 }
 
 impl<'r> Plan<'r> {
@@ -227,7 +336,15 @@ impl<'r> Plan<'r> {
         at: &dyn Fn(&str) -> SourceRef,
     ) -> Self {
         let table = view.ctx.table;
-        let mut chain = table.chain(view.type_name).unwrap_or_default();
+        let script_entry = script_entry(view);
+        let scripted = script_entry
+            .as_deref()
+            .is_some_and(|e| table.get(e).is_some());
+        let entry_type = match (scripted, &script_entry) {
+            (true, Some(e)) => e.as_str(),
+            _ => view.type_name,
+        };
+        let mut chain = table.chain(entry_type).unwrap_or_default();
         let leaf_mapped = chain
             .last()
             .is_some_and(|e| e.status != MapStatus::Unmapped);
@@ -261,6 +378,7 @@ impl<'r> Plan<'r> {
             mappers: Vec::new(),
             property_maps: used.iter().map(|e| &e.property_map).collect(),
             mapped: leaf_mapped,
+            scripted,
         };
         for e in used {
             let Some(name) = &e.mapper else { continue };
@@ -284,6 +402,15 @@ impl<'r> Plan<'r> {
     fn reads(&self, key: &str) -> bool {
         self.property_maps.iter().any(|m| names_property(m, key))
     }
+}
+
+/// The table entry naming the node's script file (`script:<file name>`), if it has one.
+fn script_entry(view: &NodeView<'_>) -> Option<String> {
+    let Some(Resolved::External { path, .. }) = view.resource("script") else {
+        return None;
+    };
+    let file = path.relative().rsplit('/').next()?;
+    Some(format!("script:{file}"))
 }
 
 /// The node's script as a translation unit reference (field values filled by the caller).
@@ -418,24 +545,8 @@ fn within(path: &str, root: &str) -> bool {
     root == "." || path == root || path.starts_with(&format!("{root}/"))
 }
 
-/// Signal connections and overrides that name no node, reported.
+/// Overrides that name no node, reported.
 fn report_leftovers(id: &IxId, flat: &FlatScene, extras: &mut SceneExtras) {
-    for c in &flat.connections {
-        extras.entries.push(entry(
-            Severity::NeedsAgent,
-            ReportCategory::Script,
-            SourceRef {
-                file: id.to_string(),
-                object: c.from.clone(),
-                property_path: format!("signal:{}", c.signal),
-            },
-            "connection",
-            format!(
-                "signal {} is connected to {}.{}() in Godot; wire it when translating",
-                c.signal, c.to, c.method
-            ),
-        ));
-    }
     for u in &flat.unresolved {
         let file = flat
             .sources

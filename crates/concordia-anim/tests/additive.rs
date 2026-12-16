@@ -74,6 +74,7 @@ fn shot_bone() -> Transform {
 fn pose(bone: Transform, bones: usize) -> Pose {
     Pose {
         bones: vec![bone; bones],
+        properties: Vec::new(),
     }
 }
 

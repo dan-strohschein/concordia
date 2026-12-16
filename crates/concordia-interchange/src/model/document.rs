@@ -35,6 +35,9 @@ pub struct IxDocument {
     /// Materials.
     #[serde(default)]
     pub materials: Vec<IxMaterial>,
+    /// Meshes held as data: primitives and vertex arrays (since 1.9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<super::mesh::IxMesh>,
     /// Skeletons.
     #[serde(default)]
     pub skeletons: Vec<IxSkeleton>,
@@ -83,6 +86,9 @@ pub struct IxDocument {
     /// Typed data documents (since 1.3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data: Vec<IxDataDoc>,
+    /// Particle systems saved as their own resources, played by path (since 1.36).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<super::effects::IxEffect>,
     /// What the format importer itself could not express (merged into the import report).
     #[serde(default)]
     pub report: ImportReport,
@@ -115,7 +121,7 @@ pub enum IxSource {
     },
 }
 
-/// A source file to copy into the project with an `.import.ron` sidecar.
+/// A source file to copy into the project with an `.import.ron` sidecar (text files: none).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxAsset {
@@ -147,6 +153,9 @@ pub enum IxAssetKind {
     Font,
     /// Anything else, copied as is.
     Other,
+    /// A text file the game reads itself (a custom format such as quests or dialogue), copied
+    /// as is with no sidecar and registered as a `Text` asset scripts read (since 1.32).
+    Text,
 }
 
 /// A mesh inside a model asset.

@@ -1,0 +1,21 @@
+[package]
+name = "save-guest"
+description = "A test module that writes, reads, lists and deletes a save slot and round-trips the player's settings through the save API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

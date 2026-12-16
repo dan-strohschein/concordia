@@ -10,9 +10,10 @@ use concordia_interchange::{IxId, IxMeshRef, IxRig, ReportCategory, Severity};
 use concordia_rig::format::{Axis, Control, ControlValue, Input, Rig, Space, Unit, Value};
 use concordia_scene::builtin::Transform;
 
+use super::skeleton::{Bone, SKELETON, bones, model_skin};
 use crate::map::registry::NodeMapper;
-use crate::map::value::{file_id, number, trs};
-use crate::map::view::{MappedNode, NodeView, Resolved};
+use crate::map::value::{number, trs};
+use crate::map::view::{MappedNode, NodeView};
 use crate::text::GodotVariant;
 
 /// The rigs' one control.
@@ -210,16 +211,11 @@ struct Skeleton {
     skin: IxMeshRef,
 }
 
-struct Bone {
-    name: String,
-    parent: Option<usize>,
-}
-
 impl Skeleton {
     /// The parent `Skeleton3D`'s bones and skin, or a report.
     fn of(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Self> {
         let parent = node.path.rsplit_once('/').map_or(".", |(p, _)| p);
-        let skeleton = node.at(parent).filter(|p| p.type_name == "Skeleton3D");
+        let skeleton = node.at(parent).filter(|p| p.type_name == SKELETON);
         let Some(skeleton) = skeleton else {
             out.note(Severity::Dropped, ReportCategory::Animation, "", "skeleton", "a skeleton modifier works on its parent Skeleton3D, and this one has none; no rig is written");
             return None;
@@ -297,30 +293,6 @@ impl Skeleton {
     }
 }
 
-/// `bones/<i>/name` and `bones/<i>/parent` of a `Skeleton3D`, in index order.
-fn bones(skeleton: &NodeView<'_>) -> Vec<Bone> {
-    let mut out = Vec::new();
-    for i in 0.. {
-        let Some(name) = skeleton
-            .get(&format!("bones/{i}/name"))
-            .and_then(GodotVariant::as_str)
-        else {
-            break;
-        };
-        let parent = skeleton
-            .get(&format!("bones/{i}/parent"))
-            .and_then(GodotVariant::as_int)
-            .and_then(|p| usize::try_from(p).ok())
-            // Godot allows a parent after its child (measured, 4.7), never the bone itself.
-            .filter(|p| *p != i);
-        out.push(Bone {
-            name: name.to_owned(),
-            parent,
-        });
-    }
-    out
-}
-
 /// The skin of the first skinned model mesh directly under the skeleton at `skeleton`.
 fn skin_under(node: &NodeView<'_>, skeleton: &str) -> Option<IxMeshRef> {
     let prefix = match skeleton {
@@ -335,15 +307,7 @@ fn skin_under(node: &NodeView<'_>, skeleton: &str) -> Option<IxMeshRef> {
                 .is_some_and(|rest| !rest.contains('/'))
         })
         .filter_map(|n| node.at(&n.path))
-        .find_map(|mesh| match mesh.resource("skin")? {
-            Resolved::Internal { file, resource } if node.ctx.models.contains(file) => {
-                Some(IxMeshRef {
-                    asset: file_id(file),
-                    sub_path: resource.id.clone(),
-                })
-            }
-            _ => None,
-        })
+        .find_map(|mesh| model_skin(&mesh))
 }
 
 fn scene_stem(node: &NodeView<'_>) -> Vec<String> {

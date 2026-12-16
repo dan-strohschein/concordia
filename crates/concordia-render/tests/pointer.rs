@@ -209,3 +209,66 @@ fn viewport_pointer_ray_over_api() {
         assert_eq!(e.data.pointer.as_deref(), Some(pointer), "{bad}: {e:?}");
     }
 }
+
+/// Gameplay's `ScreenView` (M21 21.28) sees through the camera `viewport.pointer_ray` picks, with
+/// the same math: in play, the pointer's ray is the method's ray for that pixel, and a point on
+/// it projects back to the pointer. The camera at (0, 0, 10) looking down −Z (priority 1) wins.
+#[test]
+fn gameplay_screen_view_matches_the_lens() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = EngineConfig::new(dir.path());
+    let no_gpu = Arc::new(|| {
+        Err(RhiError::NoDevice {
+            reason: "the lens needs no GPU".into(),
+        })
+    });
+    let input = concordia_input::InputModule::new(concordia_input::InputMap::starter())
+        .with_lens(Arc::new(concordia_render::world_ui_lens));
+    config.modules = vec![Arc::new(RenderModule::new(no_gpu)), Arc::new(input)];
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    let mut rig = Rig {
+        _dir: dir,
+        engine,
+        session,
+    };
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/p.scene.ron", "name": "P", "actor": "agent:test"}),
+    );
+    rig.camera([0.0, 0.0, 10.0], Quat::IDENTITY, 1);
+    rig.camera([0.0, 10.0, 0.0], looking_down(), 0);
+    let id: concordia_core::id::EntityId = rig.ok(
+        "entity.spawn",
+        json!({"actor": "agent:test", "components": {"ScreenView": {}}}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    rig.ok(
+        "input.inject",
+        json!({"events": [
+            {"event": {"Viewport": {"width": 800.0, "height": 600.0}}},
+            {"event": {"PointerMove": {"x": 100.0, "y": 450.0}}},
+        ]}),
+    );
+    rig.ok("sim.step", json!({"ticks": 1}));
+    let view = rig
+        .engine
+        .world(concordia_api::WorldSel::play)
+        .unwrap()
+        .get::<concordia_input::ScreenView>(id)
+        .cloned()
+        .unwrap();
+    let ray = view.pointer_ray().unwrap();
+    let method = rig.ok(
+        "viewport.pointer_ray",
+        json!({"x": 100.0, "y": 450.0, "width": 800, "height": 600, "world": "play"}),
+    );
+    assert!(close(ray.origin(), vec3(&method["origin"])), "{method}");
+    assert!(close(ray.dir(), vec3(&method["direction"])), "{method}");
+    let back = view.project(ray.at(7.0)).unwrap();
+    assert!(back.abs_diff_eq(Vec2::new(100.0, 450.0), 1e-2), "{back}");
+    assert!(view.is_behind(Vec3::new(0.0, 0.0, 12.0)));
+}

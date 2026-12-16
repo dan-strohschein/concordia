@@ -2,7 +2,8 @@
 //! constraints and body proxies are loaded (`load`); `cloth.step`, an exclusive system in the
 //! Presentation phase (after animation has posed the tick), solves each from its wearer's skinning
 //! and writes its `ClothRenderer` and `ClothStatus`. Both are presentation-only, so cloth never
-//! changes the world hash (ADR-0183), and nothing in simulation reads them.
+//! changes the world hash (ADR-0183), and nothing in simulation reads them. Inactive wearers
+//! (`InactiveInHierarchy`, ADR-0442) keep their cloth but aren't solved until active again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -17,7 +18,9 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_physics::{LayerMask, PhysicsQueries};
 use concordia_rhi::DeviceFactory;
 use concordia_scene::builtin::{Parent, world_transform};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{
+    InactiveInHierarchy, Phase, QueryFilter, Schedule, SystemCtx, Without, World, system,
+};
 
 use crate::{
     Backend, BackendChoice, BodyProxies, Cloth, ClothError, ClothState, ClothStatus, ClothWind,
@@ -260,15 +263,11 @@ impl Stepper {
         if dt <= 0.0 {
             return;
         }
-        let mut wearers = Vec::new();
-        if let Ok(mut q) = world.query::<&WornGarment>() {
-            q.for_each(world, |id, w| wearers.push((id, w.clone())));
-        }
-        wearers.sort_by_key(|(id, _)| *id);
+        let wearing = wearers::<()>(world);
         self.live
-            .retain(|id, _| wearers.iter().any(|(w, _)| w == id));
+            .retain(|id, _| wearing.iter().any(|(w, _)| w == id));
         let wind = wind(world);
-        for (id, worn) in wearers {
+        for (id, worn) in wearers::<Without<InactiveInHierarchy>>(world) {
             if let Err(e) = self.wear(world, id, &worn, wind, dt)
                 && self.warned.insert(id)
             {
@@ -357,6 +356,16 @@ impl Stepper {
         }
         self.live.get_mut(&id).ok_or_else(|| "no live cloth".into())
     }
+}
+
+/// Every wearer passing `F` and its garment, in id order.
+fn wearers<F: QueryFilter>(world: &mut World) -> Vec<(EntityId, WornGarment)> {
+    let mut out = Vec::new();
+    if let Ok(mut q) = world.query_filtered::<&WornGarment, F>() {
+        q.for_each(world, |id, w| out.push((id, w.clone())));
+    }
+    out.sort_by_key(|(id, _)| *id);
+    out
 }
 
 /// The wind: the first `ClothWind` in entity order (none: still air).

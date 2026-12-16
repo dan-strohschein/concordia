@@ -81,6 +81,22 @@ impl AssetsModule {
         self.setting_defaults.push((key.to_owned(), value));
         self
     }
+
+    /// A database of the project with the module's importers, gates and setting defaults (not
+    /// watched).
+    pub(crate) fn open_db(&self) -> Result<AssetDb, AssetError> {
+        let mut db = AssetDb::new(&self.root, Box::new(SystemIdGen))?;
+        self.importers
+            .iter()
+            .for_each(|i| db.register(Arc::clone(i)));
+        for (extensions, module) in &self.gated {
+            db.gate_extensions(extensions, module);
+        }
+        for (key, value) in &self.setting_defaults {
+            db.set_setting_default(key, value.clone());
+        }
+        Ok(db)
+    }
 }
 
 impl EngineModule for AssetsModule {
@@ -96,7 +112,7 @@ impl EngineModule for AssetsModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![
+        let mut methods = vec![
             MethodInfo::of::<AssetImport>(),
             MethodInfo::of::<AssetList>(),
             MethodInfo::of::<crate::meshlet_stats::AssetMeshletStats>(),
@@ -109,7 +125,51 @@ impl EngineModule for AssetsModule {
             MethodInfo::of::<crate::material_method::MaterialSet>(),
             MethodInfo::of::<crate::material_method::MaterialEdit>(),
             MethodInfo::of::<crate::material_method::MaterialListNodes>(),
-        ]
+        ];
+        methods.extend(crate::transient::methods::methods());
+        methods
+    }
+
+    /// Gives each play world an empty transient asset session (M21 21.8) and its scripts the
+    /// imported textures' texels (M21 21.29) and the project's data documents (M21 21.34).
+    fn start_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        self.serve_play(world);
+        Ok(concordia_api::PlaySetup::default())
+    }
+
+    /// As `start_play`, plus the project's prefabs, scenes and models for scripts to spawn
+    /// (M21 21.41), read with the engine's component types.
+    fn start_play_in(
+        &self,
+        engine: &mut Engine,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        let (db, data) = self.serve_play(world);
+        let prefabs = crate::ScriptPrefabs::new(
+            &self.root,
+            data,
+            db,
+            concordia_scene::ComponentCatalog::of(engine.registry()),
+            engine.scene_read_options(),
+        );
+        world.insert_resource(concordia_scene::PrefabLibrary(Some(Arc::new(prefabs))));
+        Ok(concordia_api::PlaySetup::default())
+    }
+
+    /// Applies what script runs asked of the play world's transient assets (M21 21.9).
+    fn after_sim(&self, engine: &mut Engine) {
+        crate::transient::apply_queued_script_assets(engine);
+    }
+
+    /// Drops the play world's transient assets, reporting those never released.
+    fn stop_play(&self, engine: &mut Engine, world: &mut concordia_terra::World) {
+        if let Some(session) = world.remove_resource::<crate::transient::TransientSession>() {
+            let leaks = crate::transient::report_leaks(&session.assets);
+            engine.insert_state(crate::transient::LastLeaks(leaks));
+        }
     }
 
     /// Re-imports watched changes and tells `file` subscribers which files changed (ADR-0384).
@@ -159,17 +219,8 @@ impl EngineModule for AssetsModule {
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
-        match AssetDb::new(&self.root, Box::new(SystemIdGen)) {
+        match self.open_db() {
             Ok(mut db) => {
-                self.importers
-                    .iter()
-                    .for_each(|i| db.register(Arc::clone(i)));
-                for (extensions, module) in &self.gated {
-                    db.gate_extensions(extensions, module);
-                }
-                for (key, value) in &self.setting_defaults {
-                    db.set_setting_default(key, value.clone());
-                }
                 if let Some(watch) = &self.watch {
                     match watch(&self.root) {
                         Ok(changes) => db.watch(changes),
@@ -306,5 +357,32 @@ impl Method for AssetList {
         Ok(AssetListResult {
             assets: db(engine)?.list(),
         })
+    }
+}
+
+impl AssetsModule {
+    /// Starts a play world's transient session and serves scripts textures and data; returns
+    /// the shared lazy database and data registry for the prefab library.
+    fn serve_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> (Arc<crate::lazy_db::LazyDb>, Arc<crate::ScriptData>) {
+        world.insert_resource(crate::transient::TransientSession::default());
+        let mut reader = self.clone();
+        reader.watch = None;
+        let db = Arc::new(crate::lazy_db::LazyDb::new(reader));
+        let data = Arc::new(crate::ScriptData::new(&self.root));
+        crate::script_textures::serve(
+            world,
+            crate::script_textures::ScriptTextures::sharing(Arc::clone(&db)),
+            Arc::clone(&data),
+        );
+        let (materials, mirror) = crate::ScriptMaterials::sharing(Arc::clone(&db));
+        world.insert_resource(mirror);
+        if let Some(services) = world.resource_mut::<concordia_script_protocol::QueryServices>() {
+            services.materials = Some(Arc::new(materials));
+        }
+        crate::script_materials::publish_materials(world);
+        (db, data)
     }
 }

@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use concordia_import_godot::uid::project_files;
 use concordia_import_godot::{ProjectSettings, ResPath, ResourceDocument, Uid, UidIndex};
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::error::TranslateError;
-use crate::gdscript::{ReferenceKind, Structure};
+use crate::gdscript::{ProjectScope, ReferenceKind, ScriptMembers, Structure, resolve_res};
 use crate::maps::ApiMap;
 
 /// Why one file depends on another.
@@ -150,9 +151,52 @@ pub struct GodotProject {
 /// The file kinds the graph holds.
 const KINDS: [&str; 3] = ["gd", "tscn", "tres"];
 
+/// A file a tolerant scan left out: it couldn't be read or parsed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    /// `res://` path.
+    pub path: String,
+    /// Why it couldn't be read.
+    pub problem: String,
+}
+
+/// What a scan does with a file it can't read: fail, or record it and go on.
+type OnUnreadable<'a> = dyn FnMut(&str, TranslateError) -> Result<(), TranslateError> + 'a;
+
+/// One file's text, structured: a script or a scene/resource document.
+enum Parsed {
+    Script(String, Structure),
+    Document(ResourceDocument),
+}
+
 impl GodotProject {
-    /// Scans the project at `root` (hidden folders such as `.godot` are skipped).
+    /// Scans the project at `root` as Godot sees it: hidden folders such as `.godot`, folders
+    /// with a `.gdignore` and nested projects are skipped. Any unreadable file is an error.
     pub fn scan(root: &Path, api: &ApiMap) -> Result<Self, TranslateError> {
+        Self::scan_with(root, api, &mut |_, e| Err(e))
+    }
+
+    /// Scans like [`Self::scan`], but leaves out the files it can't read or parse and lists them.
+    pub fn scan_tolerant(
+        root: &Path,
+        api: &ApiMap,
+    ) -> Result<(Self, Vec<Unreadable>), TranslateError> {
+        let mut unreadable = Vec::new();
+        let project = Self::scan_with(root, api, &mut |path, e| {
+            unreadable.push(Unreadable {
+                path: path.to_owned(),
+                problem: e.to_string(),
+            });
+            Ok(())
+        })?;
+        Ok((project, unreadable))
+    }
+
+    fn scan_with(
+        root: &Path,
+        api: &ApiMap,
+        on_unreadable: &mut OnUnreadable<'_>,
+    ) -> Result<Self, TranslateError> {
         if !root.join("project.godot").is_file() {
             return Err(TranslateError::Project {
                 path: root.display().to_string(),
@@ -170,29 +214,62 @@ impl GodotProject {
             graph: DependencyGraph::default(),
         };
         let mut documents = Vec::new();
+        let mut sources = Vec::new();
         for (res, file) in files(root) {
-            let text = std::fs::read_to_string(&file).map_err(|e| TranslateError::io(&res, &e))?;
-            p.lines.insert(
-                res.clone(),
-                u32::try_from(text.lines().count()).unwrap_or(u32::MAX),
-            );
-            p.graph.files.insert(res.clone());
-            if res.ends_with(".gd") {
-                let s = crate::gdscript::structure(&text, api)?;
-                if let Some(name) = &s.class_name {
-                    p.classes.entry(name.clone()).or_insert_with(|| res.clone());
+            let (lines, parsed) = match parse_file(&res, &file, api) {
+                Ok(read) => read,
+                Err(e) => {
+                    on_unreadable(&res, e)?;
+                    continue;
                 }
-                p.scripts.insert(res, s);
-            } else {
-                documents.push((res, text));
+            };
+            p.lines.insert(res.clone(), lines);
+            p.graph.files.insert(res.clone());
+            match parsed {
+                Parsed::Script(text, s) => {
+                    if let Some(name) = &s.class_name {
+                        p.classes.entry(name.clone()).or_insert_with(|| res.clone());
+                    }
+                    p.scripts.insert(res.clone(), s);
+                    sources.push((res, text));
+                }
+                Parsed::Document(doc) => documents.push((res, doc)),
             }
         }
+        p.resolve_in_project(sources, api)?;
         p.script_edges();
-        for (res, text) in documents {
-            p.document_edges(&res, &text, &uids)?;
+        for (res, doc) in &documents {
+            p.document_edges(res, doc, &uids);
         }
         p.graph.edges.sort();
         Ok(p)
+    }
+
+    /// What the scripts see of the project: class names, autoloads and their members.
+    pub fn scope(&self) -> ProjectScope {
+        ProjectScope {
+            classes: self.classes.clone(),
+            autoloads: self.autoloads.clone(),
+            scripts: self
+                .scripts
+                .iter()
+                .map(|(path, s)| (path.clone(), ScriptMembers::of(s)))
+                .collect(),
+        }
+    }
+
+    /// Structures again, with calls into the project's own scripts resolved (`Project`).
+    fn resolve_in_project(
+        &mut self,
+        sources: Vec<(String, String)>,
+        api: &ApiMap,
+    ) -> Result<(), TranslateError> {
+        let scope = self.scope();
+        for (res, text) in sources {
+            let s = crate::gdscript::structure_in(&text, api, &scope, &res)?;
+            self.scripts.insert(res, s);
+        }
+        Ok(())
     }
 
     /// Edges from each script: extends, preloads, loads, class names and autoloads.
@@ -205,7 +282,7 @@ impl GodotProject {
                     ReferenceKind::Preload => EdgeKind::Preload,
                     ReferenceKind::Load => EdgeKind::Load,
                 };
-                graph.add(path, &r.target, kind);
+                graph.add(path, &resolve_res(path, &r.target), kind);
             }
             let base = s.classes.first().and_then(|c| c.extends.as_deref());
             if let Some(target) = base.and_then(|b| self.classes.get(b)) {
@@ -224,16 +301,7 @@ impl GodotProject {
     }
 
     /// Edges from a scene or resource to its `ext_resource`s.
-    fn document_edges(
-        &mut self,
-        res: &str,
-        text: &str,
-        uids: &UidIndex,
-    ) -> Result<(), TranslateError> {
-        let doc = ResourceDocument::parse(text).map_err(|e| TranslateError::Project {
-            path: res.to_owned(),
-            message: e.to_string(),
-        })?;
+    fn document_edges(&mut self, res: &str, doc: &ResourceDocument, uids: &UidIndex) {
         for ext in &doc.ext_resources {
             let target = uids.resolve(ext.uid.as_ref(), &ext.path).path;
             let kind = match ext.type_name.as_str() {
@@ -242,7 +310,6 @@ impl GodotProject {
             };
             self.graph.add(res, target.as_str(), kind);
         }
-        Ok(())
     }
 
     /// Each script's structure by `res://` path.
@@ -286,22 +353,29 @@ impl GodotProject {
 
 /// `res://` path and file of every script, scene and resource, in path order.
 fn files(root: &Path) -> Vec<(String, std::path::PathBuf)> {
-    let walk = ignore::WalkBuilder::new(root)
-        .hidden(true)
-        .git_ignore(false)
-        .git_global(false)
-        .git_exclude(false)
-        .ignore(false)
-        .parents(false)
-        .build();
-    let mut out: Vec<(String, std::path::PathBuf)> = walk
-        .filter_map(Result::ok)
-        .map(|e| e.into_path())
+    let mut out: Vec<(String, std::path::PathBuf)> = project_files(root)
+        .files
+        .into_iter()
         .filter(|p| p.extension().is_some_and(|x| KINDS.iter().any(|k| x == *k)))
         .filter_map(|p| ResPath::from_fs(root, &p).map(|r| (r.as_str().to_owned(), p)))
         .collect();
     out.sort();
     out
+}
+
+/// Reads and structures one file of the scan, with its line count.
+fn parse_file(res: &str, file: &Path, api: &ApiMap) -> Result<(u32, Parsed), TranslateError> {
+    let text = std::fs::read_to_string(file).map_err(|e| TranslateError::io(res, &e))?;
+    let lines = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+    if res.ends_with(".gd") {
+        let s = crate::gdscript::structure(&text, api)?;
+        return Ok((lines, Parsed::Script(text, s)));
+    }
+    let doc = ResourceDocument::parse(&text).map_err(|e| TranslateError::Project {
+        path: res.to_owned(),
+        message: e.to_string(),
+    })?;
+    Ok((lines, Parsed::Document(doc)))
 }
 
 /// The project's autoloads: name → `res://` path.

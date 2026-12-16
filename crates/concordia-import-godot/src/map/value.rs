@@ -1,7 +1,7 @@
 //! Godot values in interchange terms: ids, transforms, colours and raw values for provenance.
 
 use concordia_interchange::{IxAsset, IxAssetKind, IxId, IxTrs};
-use glam::{DMat3, DQuat, DVec3};
+use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::res_path::ResPath;
 use crate::text::{Format, GodotVariant, emit_variant};
@@ -28,8 +28,7 @@ pub fn trs(values: &[f64; 12]) -> Option<IxTrs> {
     if !values.iter().all(|v| v.is_finite()) {
         return None;
     }
-    let rows = |r: usize| DVec3::new(values[3 * r], values[3 * r + 1], values[3 * r + 2]);
-    let basis = DMat3::from_cols(rows(0), rows(1), rows(2)).transpose();
+    let basis = basis(values);
     let det = basis.determinant();
     if det.abs() < 1e-12 {
         return None;
@@ -51,6 +50,28 @@ pub fn trs(values: &[f64; 12]) -> Option<IxTrs> {
         rotation: rotation.to_array(),
         scale: scale.to_array(),
     })
+}
+
+/// A `Transform3D`'s basis (its first nine values are the rows).
+fn basis(values: &[f64; 12]) -> DMat3 {
+    let rows = |r: usize| DVec3::new(values[3 * r], values[3 * r + 1], values[3 * r + 2]);
+    DMat3::from_cols(rows(0), rows(1), rows(2)).transpose()
+}
+
+/// A `Transform3D`'s twelve values as a column-major 4 × 4 matrix; `None` if they aren't finite.
+pub fn matrix(values: &[f64; 12]) -> Option<[f64; 16]> {
+    if !values.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let b = basis(values);
+    let origin = DVec3::new(values[9], values[10], values[11]);
+    let m = DMat4::from_cols(
+        b.x_axis.extend(0.0),
+        b.y_axis.extend(0.0),
+        b.z_axis.extend(0.0),
+        origin.extend(1.0),
+    );
+    Some(m.to_cols_array())
 }
 
 /// A nonlinear sRGB channel as linear (IEC 61966-2-1).

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use concordia_material::rows::{DRIVE_FIELDS, drive_uses};
+use concordia_material::rows::{DRIVE_FIELDS, FEATURE_LIGHT, drive_uses};
 use concordia_material::{MaterialProgram, Op};
 
 use crate::material_rows::{OP_COVERAGE, OP_HORIZONTAL, OP_SLAB, OP_VERTICAL, features};
@@ -33,6 +33,11 @@ pub(crate) struct ShaderShape {
     apply: Vec<(u32, u32, u32)>,
     /// Per drive: whether it changes between frames on a still surface (follows from the code).
     per_frame: Arc<[bool]>,
+    /// The vertex-stage drive (World Position Offset, M21 21.13), if any: every pass that
+    /// places the material's vertices runs it (follows from the code).
+    wpo: Option<usize>,
+    /// Whether it has a light function (`shader_light`, M21 21.16; follows from the code).
+    light: bool,
 }
 
 /// Which drives a pass other than the forward pass reads (ADR-0386): it runs the material's
@@ -74,20 +79,37 @@ impl ShaderShape {
         &self.code
     }
 
-    /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass.
+    /// Whether the graph offsets vertices (World Position Offset, M21 21.13).
+    pub(crate) fn displaces(&self) -> bool {
+        self.wpo.is_some()
+    }
+
+    /// The part the forward vertex stage runs: the offset alone (`None`: it offsets nothing).
+    pub(crate) fn vertex(&self) -> Option<Self> {
+        self.wpo.map(|_| Self {
+            apply: Vec::new(),
+            ..self.clone()
+        })
+    }
+
+    /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass
+    /// (no light function: those passes light nothing).
     pub(crate) fn defines(&self) -> BTreeMap<String, String> {
-        shader_defines(self).into_iter().collect()
+        shader_defines(self)
+            .into_iter()
+            .filter(|(k, _)| k != "SHAPE_LIGHT_FN")
+            .collect()
     }
 
     /// Whether a drive in the table changes between frames on a still surface (its cached
     /// shadows must be redrawn every frame).
     pub(crate) fn per_frame(&self) -> bool {
-        self.apply
-            .iter()
-            .any(|(d, ..)| self.per_frame.get(*d as usize).copied().unwrap_or(false))
+        let moving = |d: usize| self.per_frame.get(d).copied().unwrap_or(false);
+        self.wpo.is_some_and(moving) || self.apply.iter().any(|(d, ..)| moving(*d as usize))
     }
 
-    /// The part `pass` reads: the drive uses of the fields it reads (`None` without any).
+    /// The part `pass` reads: the drive uses of the fields it reads, and any offset (`None`
+    /// without either).
     fn for_pass(&self, pass: PassDrives) -> Option<Self> {
         let apply: Vec<(u32, u32, u32)> = self
             .apply
@@ -95,7 +117,7 @@ impl ShaderShape {
             .copied()
             .filter(|(_, _, f)| DRIVE_FIELDS.get(*f as usize).is_some_and(|f| pass.reads(f)))
             .collect();
-        (!apply.is_empty()).then(|| Self {
+        (!apply.is_empty() || self.displaces()).then(|| Self {
             apply,
             ..self.clone()
         })
@@ -141,15 +163,18 @@ impl ShaderShape {
             per_frame: (0..shader.drives().len())
                 .map(|d| shader.per_frame(d))
                 .collect(),
+            wpo: shader.vertex_drive(),
+            light: shader.lights(),
         })
     }
 }
 
 impl ProgramShape {
-    /// The shape of `program`, or `None` for a one-op program without a shader graph.
+    /// The shape of `program`, or `None` for a one-op program without a shader graph or a
+    /// custom-lit slab (M21 21.16).
     pub(crate) fn of(program: &MaterialProgram) -> Option<Self> {
         let shader = ShaderShape::of(program);
-        (program.ops().len() > 1 || shader.is_some()).then(|| Self {
+        (program.ops().len() > 1 || shader.is_some() || program.custom_lit()).then(|| Self {
             ops: program.ops().iter().map(op_kind).collect(),
             features: program.slabs().iter().map(|(_, s)| features(s)).collect(),
             layered: program.ops().contains(&Op::Vertical),
@@ -160,6 +185,11 @@ impl ProgramShape {
     /// The shader graph's part, if any.
     pub(crate) fn shader(&self) -> Option<&ShaderShape> {
         self.shader.as_ref()
+    }
+
+    /// Whether its graph offsets vertices (World Position Offset, M21 21.13).
+    pub(crate) fn displaces(&self) -> bool {
+        self.shader.as_ref().is_some_and(ShaderShape::displaces)
     }
 
     /// The shader graph's part `pass` reads, if any (`None`: the pass keeps its base shader).
@@ -179,12 +209,28 @@ impl ProgramShape {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
-        .chain(self.shader.iter().flat_map(shader_defines))
+        .chain(
+            self.custom_lit()
+                .then(|| ("SHAPE_LIGHT".to_owned(), "1".to_owned())),
+        )
+        .chain(
+            self.shader
+                .iter()
+                .flat_map(shader_defines)
+                // A light function runs only inside custom-lit closures' light loops.
+                .filter(|(k, _)| k != "SHAPE_LIGHT_FN" || self.custom_lit()),
+        )
         .collect()
+    }
+
+    /// Whether a closure is custom-lit (M21 21.16): its light loops apply each light per closure.
+    pub(crate) fn custom_lit(&self) -> bool {
+        self.features.iter().any(|f| f & FEATURE_LIGHT != 0)
     }
 }
 
-/// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays).
+/// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays), and
+/// `SHAPE_WPO` when the graph offsets vertices.
 fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     let table: Vec<(u32, u32, u32)> = match s.apply.is_empty() {
         true => vec![(0, u32::MAX, u32::MAX)],
@@ -198,6 +244,8 @@ fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
         ("SHAPE_DRIVE_FIELD", list(table.iter().map(|t| t.2))),
     ]
     .into_iter()
+    .chain(s.displaces().then(|| ("SHAPE_WPO", "1".to_owned())))
+    .chain(s.light.then(|| ("SHAPE_LIGHT_FN", "1".to_owned())))
     .map(|(k, v)| (k.to_owned(), v))
     .collect()
 }
@@ -593,6 +641,109 @@ mod tests {
         assert!(refused.is_empty(), "{}", refused.join("\n"));
     }
 
+    /// A masked slab whose top sways along x over time (World Position Offset, M21 21.13), its
+    /// roughness from noise; `swaying` false offsets by the object position only (still).
+    fn displaced(swaying: bool) -> Material {
+        let wave = match swaying {
+            true => r#""wave": (op: "input.time_sine"),"#,
+            false => r#""wave": (op: "input.object_random"),"#,
+        };
+        read_material(&format!(
+            r#"(
+            nodes: {{ "surface": Slab(()) }},
+            root: "surface",
+            alpha_mode: Mask(cutoff: 0.5),
+            shader: (
+                nodes: {{
+                    {wave}
+                    "nrm": (op: "input.normal"),
+                    "off": (op: "math.mul", inputs: {{"a": Link("wave", "out"), "b": Link("nrm", "out")}}),
+                    "n": (op: "noise.value"),
+                }},
+                drives: {{
+                    "vertex.world_position_offset": Link("off", "out"),
+                    "surface.roughness": Link("n", "out"),
+                }},
+            ),
+        )"#
+        ))
+        .unwrap()
+    }
+
+    /// An offset joins every pass's part (each pass places the vertices), with `SHAPE_WPO`; the
+    /// forward vertex stage's part is the offset alone; a time-varying offset is per-frame.
+    #[test]
+    fn every_pass_keeps_the_offset() {
+        let full = shape(&displaced(true)).unwrap();
+        assert!(full.displaces());
+        assert_eq!(full.defines()["SHAPE_WPO"], "1");
+        for pass in [PassDrives::Mask, PassDrives::Tint, PassDrives::Normals] {
+            let p = full.pass(pass).expect("the offset keeps the pass shaped");
+            assert_eq!(p.defines()["SHAPE_WPO"], "1", "{pass:?}");
+            assert!(p.per_frame(), "{pass:?}: the sway moves its shadow");
+        }
+        let vertex = full.shader().unwrap().vertex().unwrap();
+        assert_eq!(vertex.defines()["SHAPE_DRIVE_USES"], "1", "no drive uses");
+        assert_eq!(vertex.defines()["SHAPE_DRIVE_SRC"], "0");
+        assert!(vertex.per_frame());
+        let still = shape(&displaced(false)).unwrap();
+        assert!(!still.shader().unwrap().vertex().unwrap().per_frame());
+        assert!(!still.pass(PassDrives::Mask).unwrap().per_frame());
+        let plain = shape(&checker_cut(None)).unwrap();
+        assert!(!plain.displaces());
+        assert!(plain.shader().unwrap().vertex().is_none());
+        assert!(!plain.defines().contains_key("SHAPE_WPO"));
+    }
+
+    /// The offset's vertex stages (forward, cascade casters, VSM pages) compile for Metal and to
+    /// SPIR-V the Vulkan backend accepts.
+    #[test]
+    fn offset_vertex_stages_compile_for_metal_and_vulkan() {
+        use crate::pipelines::MaskPass;
+        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        let full = shape(&displaced(true)).unwrap();
+        let mut stages: Vec<(ShaderShape, &str, Stage)> = vec![(
+            full.shader().unwrap().vertex().unwrap(),
+            "vs",
+            Stage::Vertex,
+        )];
+        for p in MaskPass::ALL {
+            let (vs, fs) = p.entries();
+            let part = full.pass(p.drives()).unwrap();
+            stages.push((part.clone(), vs, Stage::Vertex));
+            stages.push((part, fs, Stage::Fragment));
+        }
+        let mut refused = Vec::new();
+        for (part, entry, stage) in stages {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("shader_graph.slang"), part.code()).unwrap();
+            let mut dirs = crate::pipelines::include_dirs();
+            dirs.push(dir.path().to_path_buf());
+            for target in [Target::Msl, Target::SpirV] {
+                let request = CompileRequest {
+                    path: crate::shader_dir().join("forward.slang"),
+                    entry: entry.into(),
+                    stage,
+                    target,
+                    defines: part.defines(),
+                    include_dirs: dirs.clone(),
+                };
+                match compiler.compile(&request) {
+                    Err(e) => refused.push(format!("{entry} {target:?}: {e}")),
+                    Ok(module) => {
+                        if let ShaderCode::SpirV(words) = module.code
+                            && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
+                        {
+                            refused.push(format!("{entry} {target:?}: {log}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
+    }
+
     #[test]
     fn one_slab_programs_use_the_base_shader() {
         assert_eq!(shape(&Material::default()), None);
@@ -665,5 +816,52 @@ mod tests {
         );
         assert_ne!(shape(&a), shape(&fuzzy), "features are part of the shape");
         assert_ne!(shape(&a), shape(&read_material(CLEAR_COAT).unwrap()));
+    }
+
+    /// Custom lighting (M21 21.16) costs nothing where it isn't used: a plain or graph-driven
+    /// material keeps exactly its earlier shape and defines (no `SHAPE_LIGHT*`, so the forward
+    /// shader compiles byte for byte as before); a custom-lit slab gets a shape of its own.
+    #[test]
+    fn custom_lighting_adds_no_shader_work_where_unused() {
+        let light = |d: &BTreeMap<String, String>| d.keys().any(|k| k.starts_with("SHAPE_LIGHT"));
+        assert!(
+            shape(&Material::default()).is_none(),
+            "one plain slab: the base shader"
+        );
+        for m in [read_material(CLEAR_COAT).unwrap(), driven(2.0)] {
+            let s = shape(&m).unwrap();
+            assert!(!light(&s.defines()), "{:?}", s.defines());
+            assert!(!s.custom_lit());
+            let code = s.shader().map(ShaderShape::code).unwrap_or_default();
+            assert!(!code.contains("shader_light"), "no light stage emitted");
+        }
+        let toon = read_material(
+            r#"(nodes: { "s": Slab((light: Some((diffuse: Toon(bands: 3, smoothness: 0.1))))) }, root: "s")"#,
+        )
+        .unwrap();
+        let s = shape(&toon).expect("a custom-lit slab has a shape");
+        assert_eq!(
+            s.defines().get("SHAPE_LIGHT").map(String::as_str),
+            Some("1")
+        );
+        assert!(
+            !s.defines().contains_key("SHAPE_LIGHT_FN"),
+            "no light function"
+        );
+        let function = read_material(
+            r#"(
+            nodes: { "s": Slab((light: Some((diffuse: Function)))) },
+            root: "s",
+            shader: (nodes: { "c": (op: "light.color") }, drives: { "light.diffuse": Link("c", "out") }),
+        )"#,
+        )
+        .unwrap();
+        let s = shape(&function).unwrap();
+        assert!(
+            s.defines().contains_key("SHAPE_LIGHT_FN"),
+            "{:?}",
+            s.defines()
+        );
+        assert!(s.shader().unwrap().code().contains("void shader_light<"));
     }
 }

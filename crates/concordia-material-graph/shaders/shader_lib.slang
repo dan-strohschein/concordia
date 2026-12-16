@@ -9,6 +9,21 @@ public interface IShaderData
     float4 slot(uint n);
     // Texture `k` of the program at `uv`, linear RGBA.
     float4 sample(uint k, float2 uv);
+    // Texture `k` at `uv` at mip level `lod` (M21 21.52; Unreal's MipValueMode MipLevel, Godot's
+    // `textureLod`): needs no derivatives, so any stage may call it.
+    float4 sample_level(uint k, float2 uv, float lod);
+    // Texture `k` at `uv` with explicit UV gradients (M21 21.52; MipValueMode Derivative, Godot's
+    // `textureGrad`).
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy);
+    // Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its
+    // per-instance parameters (`ShaderProgram::instance_block`); zero without one.
+    float4 instance(uint k);
+    // The lit opaque scene's colour at screen UV `uv`, linear and exposed (M21 21.15; black
+    // where the pass has no copy).
+    float3 scene_color(float2 uv);
+    // The opaque scene's device depth at `uv` (reverse-Z: 0 is the far plane, and where the
+    // pass has no depth).
+    float scene_depth(float2 uv);
 }
 
 // The surface point (see `ShaderIn`).
@@ -24,6 +39,42 @@ public struct ShaderIn
     public float3 camera;
     public float time;
     public float random;
+    // The mesh's vertex colour, linear RGBA (white without one).
+    public float4 color;
+    // The mesh's custom vertex data (Godot's `CUSTOM0`–`3`; zero without any; M21 21.50, 21.56).
+    public float4 custom0;
+    public float4 custom1;
+    public float4 custom2;
+    public float4 custom3;
+    // Matrices store a column per row (`mul(v, m)` is m · v): object to world and its normal
+    // matrix, world to view and back, view to clip and back; the viewport in pixels.
+    public float4x4 model;
+    public float3x3 model_normal;
+    public float4x4 view_matrix;
+    public float4x4 inv_view_matrix;
+    public float4x4 projection;
+    public float4x4 inv_projection;
+    public float2 viewport;
+    // The pixel's position from the viewport's top left, centres at .5 (M21 21.15).
+    public float2 pixel;
+    // The sky's or fog volume's own inputs (M21 21.17; `SkyIn`, `FogIn`): sky: eye direction, sun
+    // direction, sun colour × lux; fog: UVW, size, signed distance (x).
+    public float4 domain[3];
+}
+
+// One light at the surface point, for a light function (M21 21.16; `ShaderLight`): Godot's
+// `light()` inputs.
+public struct ShaderLight
+{
+    public float3 direction;
+    public float3 color;
+    public float attenuation;
+    public float directional;
+    public float3 normal;
+    public float3 albedo;
+    public float roughness;
+    public float metallic;
+    public float specular;
 }
 
 public struct ShaderCx<D : IShaderData>
@@ -32,9 +83,60 @@ public struct ShaderCx<D : IShaderData>
     public D d;
 }
 
+// ---- texture arrays (M21 21.40) ----
+
+// Layer `layer` (rounded, clamped) of the texture array packed in texture `k` at `uv`, as
+// `concordia_script_protocol::asset::array::TextureArray` packs it: layers stacked top to bottom,
+// each between gutters holding its wrapped edge rows (M21 21.44: 2^(mips - 1) rows each, so the
+// mip chain keeps layers apart). `layout` = (layers, rows per layer, gutter rows (0: one), mips).
+public float4 sample_layer<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer)
+{
+    return d.sample(k, layer_uv(layout, uv, layer));
+}
+
+// `sample_layer` at mip level `lod` (M21 21.52; the gutters keep layers apart to level mips - 1).
+public float4 sample_layer_level<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer, float lod)
+{
+    return d.sample_level(k, layer_uv(layout, uv, layer), lod);
+}
+
+// `sample_layer` with explicit UV gradients `dx`, `dy` (M21 21.52), scaled into the packed texture.
+public float4 sample_layer_grad<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer, float2 dx, float2 dy)
+{
+    float2 s = float2(1.0, layer_v_scale(layout));
+    return d.sample_grad(k, layer_uv(layout, uv, layer), dx * s, dy * s);
+}
+
+// How much of the packed texture's height one layer's V spans.
+float layer_v_scale(float4 layout)
+{
+    float layers = max(floor(layout.x), 1.0);
+    float rows = max(floor(layout.y), 1.0);
+    float gutter = max(floor(layout.z), 1.0);
+    return rows / (layers * (rows + 2.0 * gutter));
+}
+
+// Where `uv` of layer `layer` lies in the packed texture (`sample_layer`).
+float2 layer_uv(float4 layout, float2 uv, float layer)
+{
+    float layers = max(floor(layout.x), 1.0);
+    float rows = max(floor(layout.y), 1.0);
+    float gutter = max(floor(layout.z), 1.0);
+    float stride = rows + 2.0 * gutter;
+    float l = clamp(floor(layer + 0.5), 0.0, layers - 1.0);
+    float v = (l * stride + gutter + frac(uv.y) * rows) / (layers * stride);
+    return float2(uv.x, v);
+}
+
 // ---- safe arithmetic ----
 
 public float sg_sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }
+// `v` shortened to length `bound` when longer (World Position Offset; `stage::clamp_length`).
+public float3 sg_clamp_length(float3 v, float bound)
+{
+    float l = length(v);
+    return l > bound ? v * (bound / l) : v;
+}
 public vector<float, N> sg_sdiv<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     vector<float, N> r;
@@ -67,6 +169,27 @@ public float sg_vlength<let N : int>(vector<float, N> v) { return sqrt(dot(v, v)
 
 public float sg_vdot(float a, float b) { return a * b; }
 public float sg_vdot<let N : int>(vector<float, N> a, vector<float, N> b) { return dot(a, b); }
+
+// ---- scene reads (M21 21.15; `ops/scene.rs`) ----
+
+// The pixel's screen UV, 0..1 from the top left.
+// The panorama UV of direction `d` (`domain::equirect_uv`; M21 21.17): u 0.5 toward -Z,
+// increasing toward +X; v 0 straight up.
+public float2 sg_equirect_uv(float3 d)
+{
+    float3 n = sg_snorm(d);
+    if (all(n == float3(0.0))) { n = float3(0.0, 0.0, -1.0); }
+    return float2(0.5 + atan2(n.x, -n.z) / 6.28318530718, acos(clamp(n.y, -1.0, 1.0)) / 3.14159265359);
+}
+public float2 sg_screen_uv(ShaderIn i) { return sg_sdiv(i.pixel, i.viewport); }
+// Metres ahead of the camera of device depth `z`, through the inverse projection.
+public float sg_linear_depth(ShaderIn i, float z)
+{
+    float4 v = mul(float4(0.0, 0.0, z, 1.0), i.inv_projection);
+    return -sg_sdiv(v.z, v.w);
+}
+// Metres ahead of the camera of the surface itself.
+public float sg_pixel_depth(ShaderIn i) { return -mul(float4(i.world, 1.0), i.view_matrix).z; }
 
 // ---- widths ----
 
@@ -267,4 +390,73 @@ public float3 sg_normal_from_height<D : IShaderData>(ShaderCx<D> cx, uint k, flo
     float hu = cx.d.sample(k, uv + float2(step_, 0.0)).x;
     float hv = cx.d.sample(k, uv + float2(0.0, step_)).x;
     return sg_snorm(float3((h0 - hu) * strength, (h0 - hv) * strength, 1.0));
+}
+
+// ---- Domain inputs (M21 21.17; `domain.rs`) ----
+
+// `ShaderIn::default()`: the origin of a mesh without vertex colours, identity matrices and a 1×1
+// viewport whose centre is the pixel.
+public ShaderIn sg_default_in()
+{
+    ShaderIn i;
+    i.uv0 = float2(0.0); i.uv1 = float2(0.0);
+    i.world = float3(0.0); i.object = float3(0.0);
+    i.normal = float3(0.0); i.object_normal = float3(0.0);
+    i.view = float3(0.0); i.camera = float3(0.0);
+    i.time = 0.0; i.random = 0.0;
+    i.color = float4(1.0);
+    i.custom0 = float4(0.0);
+    i.custom1 = float4(0.0);
+    i.custom2 = float4(0.0);
+    i.custom3 = float4(0.0);
+    float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    i.model = id; i.view_matrix = id; i.inv_view_matrix = id; i.projection = id; i.inv_projection = id;
+    i.model_normal = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+    i.viewport = float2(1.0); i.pixel = float2(0.5);
+    i.domain[0] = float4(0.0); i.domain[1] = float4(0.0); i.domain[2] = float4(0.0);
+    return i;
+}
+
+// `SkyIn::shader_in`: the sky toward unit `eye`, the sun toward `sun_dir` with colour × lux
+// `sun_color`, seen from `camera` at `time`.
+public ShaderIn sg_sky_in(float3 eye, float3 sun_dir, float3 sun_color, float3 camera, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.camera = camera;
+    i.time = time;
+    i.domain[0] = float4(eye, 0.0);
+    i.domain[1] = float4(sun_dir, 0.0);
+    i.domain[2] = float4(sun_color, 0.0);
+    return i;
+}
+
+// `UiIn::shader_in` (M21 21.57): point `uv` of a `size`-pixel box tinted `tint`, at screen
+// `pixel` of a `viewport`-pixel screen, at `time`.
+public ShaderIn sg_ui_in(float2 uv, float2 size, float4 tint, float2 pixel, float2 viewport, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.uv0 = uv;
+    i.color = tint;
+    i.pixel = pixel;
+    i.viewport = viewport;
+    i.time = time;
+    i.domain[0] = float4(size, 0.0, 0.0);
+    return i;
+}
+
+// `FogIn::shader_in`: point `world` (`object` in the volume's metres, `uvw` in its box, `sdf` from
+// its surface) of a volume of `size` placed by `model`, seen from `camera` at `time`.
+public ShaderIn sg_fog_in(float3 world, float3 object, float4x4 model, float3 uvw, float3 size, float sdf, float3 camera, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.world = world;
+    i.object = object;
+    i.model = model;
+    i.camera = camera;
+    i.view = sg_snorm(camera - world);
+    i.time = time;
+    i.domain[0] = float4(uvw, 0.0);
+    i.domain[1] = float4(size, 0.0);
+    i.domain[2] = float4(sdf, 0.0, 0.0, 0.0);
+    return i;
 }

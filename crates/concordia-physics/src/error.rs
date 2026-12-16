@@ -22,6 +22,23 @@ pub enum MeshError {
         /// How many vertices there are.
         vertices: usize,
     },
+    /// A height field's grid doesn't fit its heights.
+    #[error(
+        "a height field needs 2..={max} samples a side and width × depth heights; got {width} × \
+         {depth} with {heights} heights",
+        max = crate::components::HEIGHT_FIELD_MAX
+    )]
+    HeightField {
+        /// Samples along X.
+        width: u32,
+        /// Samples along Z.
+        depth: u32,
+        /// Heights given.
+        heights: usize,
+    },
+    /// A height field's cell size isn't a positive number.
+    #[error("a height field's cell size must be a positive number")]
+    CellSize,
 }
 
 /// A physics operation failed.

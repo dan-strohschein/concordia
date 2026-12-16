@@ -4,9 +4,29 @@
 @lang rust
 @version 0.0.0
 @purpose The scripts engine module (M2 phase 2.6d, ADR-0061/0062): a project's gameplay modules, configured by `[scripts]` in...
-@depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-graph-script, concordia-graph/ir, concordia-script, concordia-script-guest, concordia-script-native, concordia-script-wasm, concordia-terra, concordia-terra-sim]
+@depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-graph-script, concordia-graph/ir, concordia-reflect, concordia-script, concordia-script-guest, concordia-script-native, concordia-script-protocol, concordia-script-wasm, concordia-terra]
+@env
+  CARGO: str — read by cargo_program
+  HOME: str — read by cargo_program
 @aid_version 0.2
-@code_version git:843e1a68
+
+---
+
+@const WASM_TARGET
+@purpose The WASM target script modules build for (ADR-0062)
+@type str
+@value "wasm32-wasip2"
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 17
+
+---
+
+@const NATIVE_FEATURE
+@purpose The guest SDK's feature that exports a native module's C ABI (ADR-0061)
+@type str
+@value "dylib"
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 19
 
 ---
 
@@ -28,6 +48,168 @@
 
 ---
 
+@const WALL_CLOCK_SYSTEM
+@purpose The system that seeds [`WallClock`]
+@type str
+@value "scripts.wall_clock"
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 10
+
+---
+
+@type BuildDiagnostic
+@kind struct
+@purpose One compiler message, at its primary place
+@fields
+  path: str — The file: project-relative when inside the project, else as cargo gave it
+  line: u32 — 1-based line
+  column: u32 — 1-based column
+  severity: str — `error` or `warning`
+  message: str — The message's first line
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 23
+
+---
+
+@type BuildOutcome
+@kind struct
+@purpose How a build ended
+@fields
+  module: str — The module's file (project-relative), as `[[scripts.module]] path` names it
+  ok: bool — Cargo succeeded and the result was copied to the module's file
+  diagnostics: [BuildDiagnostic] — The compiler's errors and warnings
+  error: str? — Why it failed, when it wasn't the compiler (no cargo, no artifact, a copy error) or the reload failed after a good build
+  reloaded: bool — The new build was loaded
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 38
+
+---
+
+@type CargoLine
+@kind enum
+@purpose What one line of cargo's JSON output says
+@variants
+  | Diagnostic(BuildDiagnostic) — A compiler message with a place in a file
+  | Artifact(manifest: PathBuf, kinds: [str], files: [PathBuf]) — A built target's files, for the package whose manifest is `manifest`
+  | Other — Anything else
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 54
+
+---
+
+@type RunningBuild
+@kind struct
+@purpose A build started for one module
+@fields
+  entry: ScriptEntry
+  actor: str
+  done: Receiver[BuildOutcome]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 71
+
+---
+
+@type ScriptBuild
+@kind struct
+@purpose Build a script module's crate with the project's cargo, then reload it
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 18
+
+---
+
+@fn ScriptBuild.call
+@sig (engine: Engine, ctx: CallCtx, p: ScriptBuildParams) -> ScriptBuildResult ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.state, build_api::failed, module_name, module_for, crate_folder, relative, start, concordia-api.Engine.publish_event]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 139
+
+---
+
+@type ScriptBuildParams
+@kind struct
+@purpose `script.build` params
+@fields
+  path: str — A file in the module's `source` folder (e.g. the code tab's), or the module's own path
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 23
+
+---
+
+@type ScriptBuildResult
+@kind struct
+@purpose `script.build` result
+@fields
+  module: str — The module being built: its file, as `[[scripts.module]] path` names it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 32
+
+---
+
+@type ScriptModules
+@kind struct
+@purpose List the project's script modules: their files, kinds, source folders and whether they loaded
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 39
+
+---
+
+@fn ScriptModules.call
+@sig (engine: Engine, _: CallCtx, _: ScriptModulesParams) -> ScriptModulesResult ! ApiError
+@calls [concordia-api.Engine.state, build_api::failed, relative, kind_name, crate_folder, module_name]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 182
+
+---
+
+@type ScriptModuleInfo
+@kind struct
+@purpose One `[[scripts.module]]`.
+@fields
+  path: str — Its file (project-relative)
+  kind: str — `wasm`, `native` or `graph`
+  source: str? — Its `source` as the manifest gives it (project-relative)
+  crate_dir: str? — The crate Build & Reload builds: the folder with the `Cargo.toml` at or above `source`
+  loaded: bool — It is loaded now
+  error: str? — Why it isn't, when it failed to load
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 43
+
+---
+
+@type ScriptModulesParams
+@kind struct
+@purpose `script.modules` params (none)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 61
+
+---
+
+@type ScriptModulesResult
+@kind struct
+@purpose `script.modules` result
+@fields
+  modules: [ScriptModuleInfo] — In load order
+  building: str? — A build is running
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 65
+
+---
+
 @type ScriptKind
 @kind enum
 @purpose How a module file is run
@@ -37,7 +219,7 @@
   | Graph — A `.graph.ron` Event graph, compiled to WASM (sandboxed; M4 4.10b). Loads after the other modules, so it can use...
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-scripting/src/config.rs
-@source_line 7
+@source_line 9
 
 ---
 
@@ -47,11 +229,11 @@
 @fields
   kind: ScriptKind — How it runs
   path: PathBuf — The `.wasm` file, or the native library (without an extension, the platform's is added)
-  source: PathBuf? — A native module's source folder, checked for hidden state before every load
+  source: PathBuf? — The module's crate folder: Build & Reload builds it (ADR-0384), and a native module's is checked for hidden state...
 @methods file
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-scripting/src/config.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -59,7 +241,7 @@
 @purpose The file to load: `path`, with the platform's library extension for a native module that names none
 @sig (self) -> PathBuf
 @source_file crates/concordia-scripting/src/config.rs
-@source_line 31
+@source_line 34
 
 ---
 
@@ -71,18 +253,22 @@
   cache: PathBuf? — Derived-data cache for precompiled WASM (`<project>/.concordia/ddc`); `None` compiles every time
   copies: PathBuf — Where native libraries are copied before loading (`<project>/.concordia/native`).
   session_seed: u64 — The session seed processor seeds derive from (`[sim] seed`)
+  root: PathBuf — The project root (builds go to `.concordia/build` under it; paths are reported from it)
+  fuel: Fuel — Fuel per WASM run (and graph run): `[scripts] fuel_per_run` / `fuel_per_row` (M21 21.35).
+  memory_cap: usize — Largest linear memory a WASM module may grow to, in bytes (`[scripts] memory_mib`)
 @methods for_project
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-scripting/src/config.rs
-@source_line 42
+@source_line 45
 
 ---
 
 @fn ScriptsConfig.for_project
 @purpose Defaults for a project at `root`: the DDC and the native copy folder under `.concordia/`.
 @sig (root: Path, session_seed: u64) -> ScriptsConfig
+@calls [concordia-script-wasm.Fuel.default, concordia-script-wasm.WasmConfig.default]
 @source_file crates/concordia-scripting/src/config.rs
-@source_line 57
+@source_line 66
 
 ---
 
@@ -137,7 +323,7 @@
 
 @fn GraphRead.call
 @sig (engine: Engine, _: CallCtx, p: GraphReadParams) -> GraphReadResult ! ApiError
-@calls [read_file, invalid, parse, concordia-graph-script.engine_library, concordia-api.Engine.registry, authors, concordia-api.Engine.document_history]
+@calls [read_file, graph_api::invalid, parse, concordia-graph-script.engine_library, concordia-api.Engine.registry, authors, concordia-api.Engine.document_history]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 115
@@ -181,7 +367,7 @@
 
 @fn GraphCheck.call
 @sig (engine: Engine, _: CallCtx, p: GraphCheckParams) -> GraphCheckResult ! ApiError
-@calls [graph_at, parse, invalid, concordia-graph-script.engine_library, concordia-api.Engine.registry]
+@calls [graph_at, parse, graph_api::invalid, concordia-graph-script.engine_library, concordia-api.Engine.registry]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 202
@@ -284,7 +470,7 @@
 
 @fn GraphApply.call
 @sig (engine: Engine, ctx: CallCtx, p: GraphApplyParams) -> GraphApplyResult ! ApiError
-@calls [concordia-api.Engine.project_file, read_file, parse, concordia-graph.new_graph, concordia-graph.fresh_id, concordia-graph.apply_edits, invalid, concordia-api.ApiError.at, concordia-graph.write_graph, concordia-api.Engine.write_text, concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-api.CallCtx.actor, take_document_reload, reload, graph_module_name]
+@calls [concordia-api.Engine.project_file, read_file, parse, concordia-graph.new_graph, concordia-graph.fresh_id, concordia-graph.apply_edits, graph_api::invalid, concordia-api.ApiError.at, concordia-graph.write_graph, concordia-api.Engine.write_text, concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-api.CallCtx.actor, take_document_reload, reload, graph_module_name]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 359
@@ -332,7 +518,7 @@
 
 @fn GraphTrace.call
 @sig (engine: Engine, _: CallCtx, p: GraphTraceParams) -> GraphTraceResult ! ApiError
-@calls [invalid, concordia-api.ApiError.at, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, concordia-api.Engine.state, concordia-api.Engine.step_play]
+@calls [graph_api::invalid, concordia-api.ApiError.at, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, concordia-api.Engine.state, concordia-api.Engine.step_play]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 481
@@ -364,12 +550,58 @@
 
 ---
 
+@type LevelOpen
+@kind struct
+@purpose Travel the running play world to another scene now (or reload the current one): the play world is torn down and the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/level_api.rs
+@source_line 14
+
+---
+
+@fn LevelOpen.call
+@sig (engine: Engine, ctx: CallCtx, p: LevelOpenParams) -> LevelOpenResult ! ApiError
+@calls [concordia-script-protocol.check_scene, level_api::invalid, concordia-script-protocol.check_options, concordia-api.Engine.open_level, concordia-api.Engine.level]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/level_api.rs
+@source_line 48
+
+---
+
+@type LevelOpenParams
+@kind struct
+@purpose `level.open` params
+@fields
+  scene: str? — Project-relative `.scene.ron` path, e.g. `scenes/level2.scene.ron` (default: the current level, a reload)
+  options: str? — Travel URL options the new level's scripts read, e.g. `?difficulty=hard?coop`
+  actor: Actor? — Who is asking (attribution in the log only)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/level_api.rs
+@source_line 19
+
+---
+
+@type LevelOpenResult
+@kind struct
+@purpose `level.open` result: the level now playing
+@fields
+  scene: str — The scene it was loaded from
+  options: str — Its travel options
+  travels: u32 — Travels this play session has made
+  tick: u64 — The tick it was entered on
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/level_api.rs
+@source_line 31
+
+---
+
 @type ScriptsModule
 @kind struct
 @purpose Loads a project's gameplay modules, runs their processors in play and serves `script.reload`.
 @fields
   handle: Handle
-@methods fmt, new, link, name, documents_changed, register_types, methods, fingerprints, engine_state, start_play_in
+@methods fmt, new, link, name, poll, poll_interval, documents_changed, register_types, load_errors, methods, fingerprints, engine_state, carry_level, start_play_in
 @implements [Debug, EngineModule]
 @source_file crates/concordia-scripting/src/module.rs
 @source_line 25
@@ -411,13 +643,33 @@
 
 ---
 
+@fn ScriptsModule.poll
+@purpose Finishes a Build & Reload whose build is done (ADR-0384)
+@sig (self, engine: Engine) -> None
+@calls [finish_build]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 63
+
+---
+
+@fn ScriptsModule.poll_interval
+@purpose An idle engine checks a running build often, so its result arrives without other traffic
+@sig (self) -> Duration?
+@calls [Handle.lock]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 68
+
+---
+
 @fn ScriptsModule.documents_changed
 @purpose A graph file changed by an edit, undo, redo or abort reloads its module
 @sig (self, engine: Engine, changes: [DocumentChange]) -> None
 @calls [graph_document_changed]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 63
+@source_line 77
 
 ---
 
@@ -427,7 +679,17 @@
 @calls [Handle.lock, Scripts.sources, Scripts.load, concordia-script.ScriptHost.load, Scripts.adopt]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 71
+@source_line 85
+
+---
+
+@fn ScriptsModule.load_errors
+@purpose Each module that failed to load (or reload), with its file and why
+@sig (self) -> [str]
+@calls [Handle.lock, Source.label]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 111
 
 ---
 
@@ -436,7 +698,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 96
+@source_line 122
 
 ---
 
@@ -446,7 +708,7 @@
 @calls [Handle.lock, concordia-script.ScriptHost.desc, Source.backend]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 112
+@source_line 142
 
 ---
 
@@ -454,17 +716,27 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 126
+@source_line 156
+
+---
+
+@fn ScriptsModule.carry_level
+@purpose Game-instance subsystems, applied user settings and the wall-clock start (M21 21.37) outlive a level (M21 21.35):...
+@sig (self, engine: Engine, change: LevelChange) -> None ! ApiError
+@calls [concordia-api.LevelChange.carry, concordia-script.carry_subsystems, concordia-api.Engine.registry, concordia-api.ApiError.new]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 163
 
 ---
 
 @fn ScriptsModule.start_play_in
-@purpose Every module's processors, in load order; faulted processors get a fresh start
-@sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
-@calls [Handle.lock, concordia-api.Engine.compiled_templates, concordia-script.schedule_hosts, concordia-api.Engine.registry, concordia-api.ApiError.new]
+@purpose Every subsystem's entity (M21 21.32), then every module's processors, in load order; faulted processors get a fresh...
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-script.spawn_subsystems, concordia-api.Engine.registry, concordia-api.ApiError.new, Handle.lock, concordia-api.Engine.compiled_templates, schedule, concordia-script.schedule_hosts]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 131
+@source_line 177
 
 ---
 
@@ -480,7 +752,7 @@
 
 @fn ScriptReload.call
 @sig (engine: Engine, ctx: CallCtx, params: ScriptReloadParams) -> ScriptReloadResult ! ApiError
-@calls [concordia-api.CallCtx.actor, concordia-api.Engine.state, failed, position, reload_one, retry_failed]
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.state, reload::failed, position, reload_one, retry_failed]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/reload.rs
 @source_line 72
@@ -539,13 +811,59 @@
 
 ---
 
+@type ScriptSignal
+@kind struct
+@purpose Raise a signal on an entity or a subsystem in the running play world, as a script would; it is delivered to the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 17
+
+---
+
+@fn ScriptSignal.call
+@sig (engine: Engine, ctx: CallCtx, p: ScriptSignalParams) -> ScriptSignalResult ! ApiError
+@calls [concordia-api.Engine.registry_and_play_mut, concordia-api.ApiError.from_kind, signal_ops, target_of, concordia-terra.component_from_json, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-terra.ReflectComponent.signal]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 50
+
+---
+
+@type ScriptSignalParams
+@kind struct
+@purpose `script.signal` params
+@fields
+  signal: str — The signal type (a registered signal, e.g. a script module's)
+  value: Value? — Its value as JSON (default `{}`: every field takes its declared default)
+  target: EntityRef? — The entity to raise it on (give this or `subsystem`)
+  subsystem: str? — The subsystem whose entity receives it (give this or `target`)
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 22
+
+---
+
+@type ScriptSignalResult
+@kind struct
+@purpose `script.signal` result
+@fields
+  target: EntityId — The entity it was raised on
+  deliver_tick: u64 — The tick that delivers it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 37
+
+---
+
 @type Source
 @kind enum
 @purpose Where a loaded module comes from
 @variants
   | File(ScriptEntry) — A file on disk
   | Linked(str) — A module linked into the engine, by name
-@methods backend
+@methods backend, label
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-scripting/src/state.rs
 @source_line 19
@@ -560,6 +878,15 @@
 
 ---
 
+@fn Source.label
+@purpose Where it comes from: the file, or the linked module's name
+@sig (self) -> str
+@calls [ScriptEntry.file]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 40
+
+---
+
 @type Loaded
 @kind struct
 @purpose One loaded module
@@ -568,7 +895,7 @@
   host: ScriptHost
   hash: str — BLAKE3 of the loaded build (the file, or a linked module's description), as hex
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 41
+@source_line 49
 
 ---
 
@@ -580,7 +907,7 @@
   hash: str
   graph: Arc[GraphModule]? — The same module, for a graph (so `graph.trace` can reach it)
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 49
+@source_line 57
 
 ---
 
@@ -597,10 +924,11 @@
   linked_names: [str]
   loaded: [Loaded]
   failed: [(Source, str)] — Sources that failed to load, with why (reported by `script.reload`).
+  build: RunningBuild? — The Build & Reload in progress, if any (one at a time; ADR-0384)
   document_reloads: dict[str, (bool, str?)] — The last reload each changed graph document caused, by path: (reloaded, why not)
-@methods load, load_file, graph, wasm, sources, adopt
+@methods load, load_file, wasm_config, graph, wasm, sources, adopt
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 57
+@source_line 65
 
 ---
 
@@ -609,7 +937,7 @@
 @sig (mut self, source: Source, registry: TypeRegistry) -> Build ! str
 @calls [concordia-script.TestBackend.load, ScriptEntry.file, graph_module_name, Scripts.graph, concordia-graph-script.GraphBackend.load_graph, Scripts.load_file, concordia-script.ScriptModule.describe, native_fingerprint]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 105
+@source_line 116
 
 ---
 
@@ -617,25 +945,34 @@
 @sig (mut self, entry: ScriptEntry) -> Arc[dyn ScriptModule] ! str
 @calls [ScriptEntry.file, Scripts.wasm, concordia-script-wasm.WasmBackend.load, concordia-script-native.check_module_source, concordia-script-native.NativeBackend.load]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 162
+@source_line 173
+
+---
+
+@fn Scripts.wasm_config
+@purpose The backends' settings: the project's fuel and memory cap
+@sig (self) -> WasmConfig
+@calls [concordia-script-wasm.WasmConfig.with_fuel]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 194
 
 ---
 
 @fn Scripts.graph
 @purpose The graph backend, created on first use
 @sig (mut self) -> GraphBackend ! str
-@calls [concordia-graph-script.GraphBackend.new, concordia-graph-script.Mode.default]
+@calls [Scripts.wasm_config, concordia-graph-script.GraphBackend.new]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 183
+@source_line 202
 
 ---
 
 @fn Scripts.wasm
 @purpose The WASM backend, created on first use
 @sig (mut self) -> WasmBackend ! str
-@calls [concordia-script-wasm.WasmBackend.new, concordia-script-wasm.WasmConfig.default, concordia-core.Ddc.new]
+@calls [concordia-script-wasm.WasmBackend.new, Scripts.wasm_config, concordia-core.Ddc.new]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 193
+@source_line 213
 
 ---
 
@@ -643,7 +980,7 @@
 @purpose Every configured source: script files in order, linked modules, then graphs (which may use the others' types)
 @sig (self) -> [Source]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 208
+@source_line 228
 
 ---
 
@@ -651,7 +988,7 @@
 @purpose Keeps a successfully loaded build's graph module, under its module name
 @sig (mut self, name: str, graph: Arc[GraphModule]?) -> None
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 233
+@source_line 253
 
 ---
 
@@ -663,7 +1000,7 @@
 @methods new, lock
 @implements [Clone]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 75
+@source_line 85
 
 ---
 
@@ -671,14 +1008,14 @@
 @sig (config: ScriptsConfig, linked: TestBackend) -> Handle
 @calls [concordia-script-native.NativeBackend.new]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 78
+@source_line 88
 
 ---
 
 @fn Handle.lock
 @sig (self) -> MutexGuard[Scripts]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 94
+@source_line 105
 
 ---
 
@@ -688,7 +1025,158 @@
 @fields
   0: Handle
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 100
+@source_line 111
+
+---
+
+@fn cargo_args
+@purpose The cargo arguments that build `entry`'s crate (its `source` folder) into `target_dir`
+@sig (entry: ScriptEntry, source: Path, target_dir: Path) -> [str]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 78
+
+---
+
+@fn read_line
+@purpose Reads one line of `cargo --message-format=json`; paths in messages are relative to `workspace`, and come back...
+@sig (line: str, workspace: Path, project: Path) -> CargoLine
+@calls [diagnostic, strings]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 97
+
+---
+
+@fn strings
+@sig (v: Value) -> [str]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 116
+
+---
+
+@fn diagnostic
+@sig (message: Value, workspace: Path, project: Path) -> BuildDiagnostic?
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 126
+
+---
+
+@fn pick_artifact
+@purpose The file the build made for `kind` among the package's artifacts: the `.wasm`, or the platform's dynamic library
+@sig (kind: ScriptKind, files: [PathBuf]) -> PathBuf?
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 163
+
+---
+
+@fn cargo_program
+@purpose The user's cargo: `$CARGO`, else `~/.cargo/bin/cargo` (an app opened from the Finder has no shell `PATH`), else...
+@sig () -> PathBuf
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 177
+
+---
+
+@fn start
+@purpose Starts building `entry` (its crate in `source`) on a worker thread; the receiver gets the outcome (without the...
+@sig (entry: ScriptEntry, source: PathBuf, project: PathBuf, actor: str) -> RunningBuild
+@calls [run]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 190
+
+---
+
+@fn module_name
+@purpose The module's file as the project names it
+@sig (entry: ScriptEntry, project: Path) -> str
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 210
+
+---
+
+@fn run
+@sig (entry: ScriptEntry, source: Path, project: Path) -> BuildOutcome
+@calls [module_name, cargo_program, workspace_root, cargo_args, tail, read_line, same_file, pick_artifact, ScriptEntry.file]
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 219
+
+---
+
+@fn tail
+@purpose The last lines cargo wrote to stderr that aren't progress (`Compiling …`), for a failure's message
+@sig (err: impl Read) -> str
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 312
+
+---
+
+@fn same_file
+@sig (a: Path, b: Path) -> bool
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 338
+
+---
+
+@fn workspace_root
+@purpose The Cargo workspace root `source` builds in (compiler paths are relative to it)
+@sig (cargo: Path, source: Path) -> PathBuf ! str
+@source_file crates/concordia-scripting/src/build.rs
+@source_line 346
+
+---
+
+@fn build_api::failed
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 72
+
+---
+
+@fn relative
+@sig (path: Path, root: Path) -> str
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 76
+
+---
+
+@fn kind_name
+@sig (kind: ScriptKind) -> str
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 83
+
+---
+
+@fn crate_folder
+@purpose The crate folder of a module's `source`: it, or the nearest folder above it inside the project with a `Cargo.toml`...
+@sig (source: Path, root: Path) -> PathBuf?
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 93
+
+---
+
+@fn module_for
+@purpose The module `path` belongs to: one whose crate folder holds it, or whose file it is
+@sig (modules: [ScriptEntry], root: Path, path: str) -> ScriptEntry ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, crate_folder, ScriptEntry.file, build_api::failed]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 102
+
+---
+
+@fn finish_build
+@purpose Finishes a build that is done: reloads its module and tells `build` subscribers
+@sig (engine: Engine) -> None
+@calls [concordia-api.Engine.state, reload_entry, report, concordia-api.Engine.publish_event]
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 222
+
+---
+
+@fn report
+@purpose The Output panel's account of a build (the engine log)
+@sig (outcome: BuildOutcome) -> None
+@source_file crates/concordia-scripting/src/build_api.rs
+@source_line 248
 
 ---
 
@@ -701,7 +1189,7 @@
 
 ---
 
-@fn invalid
+@fn graph_api::invalid
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-scripting/src/graph_api.rs
@@ -720,7 +1208,7 @@
 
 @fn parse
 @sig (text: str) -> Graph ! ApiError
-@calls [concordia-graph.read_graph, invalid]
+@calls [concordia-graph.read_graph, graph_api::invalid]
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 33
 
@@ -729,7 +1217,7 @@
 @fn graph_at
 @purpose The graph at `path` (which must exist)
 @sig (engine: Engine, path: str) -> Graph ! ApiError
-@calls [read_file, invalid, concordia-api.ApiError.suggest, parse]
+@calls [read_file, graph_api::invalid, concordia-api.ApiError.suggest, parse]
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 38
 
@@ -788,7 +1276,15 @@
 
 ---
 
-@fn failed
+@fn level_api::invalid
+@sig (message: str, at: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-scripting/src/level_api.rs
+@source_line 74
+
+---
+
+@fn reload::failed
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-scripting/src/reload.rs
@@ -799,7 +1295,7 @@
 @fn position
 @purpose The loaded module named `name`
 @sig (scripts: Scripts, name: str) -> usize ! ApiError
-@calls [concordia-script.ScriptHost.desc, failed]
+@calls [concordia-script.ScriptHost.desc, reload::failed]
 @source_file crates/concordia-scripting/src/reload.rs
 @source_line 105
 
@@ -817,7 +1313,7 @@
 @fn join
 @purpose Loads one module that failed earlier (it stays failed if it fails again)
 @sig (engine: Engine, scripts: Scripts, source: Source) -> ReloadedModule ! ApiError
-@calls [concordia-api.Engine.registry_and_play_mut, Scripts.load, concordia-script.ScriptHost.load, failed, Scripts.adopt, Source.backend]
+@calls [concordia-api.Engine.registry_and_play_mut, Scripts.load, concordia-script.ScriptHost.load, reload::failed, Scripts.adopt, Source.backend]
 @source_file crates/concordia-scripting/src/reload.rs
 @source_line 131
 
@@ -835,7 +1331,7 @@
 @fn reload_one
 @purpose Reloads loaded module `index`: edit world first (as `script:<module>`), then the registry and play world; if the...
 @sig (engine: Engine, scripts: Scripts, index: usize, actor: str) -> ReloadedModule ! ApiError
-@calls [Scripts.load, concordia-api.Engine.registry, failed, concordia-script.ScriptHost.desc, migrate_edit_world, concordia-api.Engine.registry_and_play_mut, concordia-terra.World.new, concordia-script.ScriptHost.reload, concordia-api.Engine.undo_as, Scripts.adopt, Source.backend]
+@calls [Scripts.load, concordia-api.Engine.registry, reload::failed, concordia-script.ScriptHost.desc, migrate_edit_world, concordia-api.Engine.registry_and_play_mut, concordia-terra.World.new, concordia-script.ScriptHost.reload, concordia-api.Engine.undo_as, Scripts.adopt, Source.backend]
 @source_file crates/concordia-scripting/src/reload.rs
 @source_line 194
 
@@ -844,7 +1340,7 @@
 @fn migrate_edit_world
 @purpose One transaction migrating the changed types the edit world has stored
 @sig (engine: Engine, actor: Actor, old: ModuleDesc, new: ModuleDesc) -> TxnId? ! ApiError
-@calls [concordia-api.Engine.world, concordia-script.changed_types, concordia-terra.World.stores, failed, concordia-api.Engine.commit_edits_as]
+@calls [concordia-api.Engine.world, concordia-script.changed_types, concordia-terra.World.stores, reload::failed, concordia-api.Engine.commit_edits_as]
 @source_file crates/concordia-scripting/src/reload.rs
 @source_line 251
 
@@ -857,8 +1353,77 @@
 
 ---
 
+@fn reload_entry
+@purpose Loads the new build of the module from file `entry`: reloads it if it is loaded, else loads it for the first time...
+@sig (engine: Engine, scripts: Scripts, entry: ScriptEntry, actor: str) -> None ! ApiError
+@calls [reload_one, join, reload::failed]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 291
+
+---
+
+@fn signal_ops
+@purpose The component operations of signal type `name`, or why it isn't one
+@sig (registry: TypeRegistry, name: str) -> ReflectComponent ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistry.names, concordia-reflect.is_signal]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 89
+
+---
+
+@fn target_of
+@purpose The entity `p` names: exactly one of `target` and `subsystem`
+@sig (world: World, registry: TypeRegistry, p: ScriptSignalParams) -> EntityId ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api/methods.EntityRef.resolve, subsystem_target]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 114
+
+---
+
+@fn subsystem_target
+@sig (world: World, registry: TypeRegistry, name: str) -> EntityId ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-script.subsystem_scope, concordia-script.subsystem_entity]
+@source_file crates/concordia-scripting/src/signal_api.rs
+@source_line 131
+
+---
+
 @fn graph_module_name
 @purpose A graph module's name: its file's, without `.graph.ron` (`graphs/enemy.graph.ron` → `enemy`)
 @sig (file: Path) -> str
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 223
+@source_line 243
+
+---
+
+@fn schedule
+@purpose Adds the seeding system to `schedule` (first in `PrePhysics`, before any script processor)
+@sig (schedule: Schedule) -> None
+@calls [concordia-terra.Schedule.add_in, seeder]
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 13
+
+---
+
+@fn seeder
+@sig () -> FnSystem[fn(World, SystemCtx) -> None + Send]
+@calls [concordia-terra.system, seed]
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 17
+
+---
+
+@fn seed
+@purpose Seeds `world`'s [`WallClock`] on `tick` unless it has one: from the recording in a replay, otherwise from `now`, logged
+@sig (world: World, tick: u64, now: fn() -> i64) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, concordia-script-protocol.WallClock.payload]
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 28
+
+---
+
+@fn system_now_ms
+@purpose Unix milliseconds now (0 if the clock is before 1970)
+@sig () -> i64
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 62

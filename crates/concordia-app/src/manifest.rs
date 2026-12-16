@@ -3,6 +3,9 @@
 use concordia_platform::WindowDesc;
 use serde::{Deserialize, Serialize};
 
+/// `[net]`: the session role, addresses, player cap, budgets and checkpoints.
+pub use concordia_net_engine::{NetRole, NetSection};
+
 /// The whole manifest.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -67,6 +70,41 @@ pub struct Manifest {
     /// parsed only, nothing loads them yet). Absent, the manifest serialises as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugins: Option<concordia_evolve::PluginsSection>,
+    /// `[saves]` (M21 21.26): save games and user settings exist only if this section exists.
+    /// Absent, the manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saves: Option<SavesSection>,
+    /// `[net]` (M22 22.2c): a server or client session; absent or `role = "standalone"`, the
+    /// engine runs exactly as without networking. Absent, the manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub net: Option<NetSection>,
+    /// `[import.<format>]` (M21 21.42): each import format's own settings (e.g.
+    /// `[import.godot] always_import`), checked by that format when it reads. Absent, the
+    /// manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+}
+
+/// `[saves]`: where the player's saves and settings live.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SavesSection {
+    /// The per-user folder's name (default: the project name, which must then be a safe name).
+    pub game_id: Option<String>,
+    /// `project` (the default: `.concordia/user`, for development) or `user` (the platform's
+    /// per-user folder, as a shipped game).
+    pub location: SaveLocation,
+}
+
+/// Where `[saves]` keeps the player's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveLocation {
+    /// `<project>/.concordia/user`.
+    #[default]
+    Project,
+    /// The platform's per-user folder for the game id.
+    User,
 }
 
 /// `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all.
@@ -201,12 +239,16 @@ pub struct UiSection {}
 pub struct NavSection {
     /// Most agent path plans per tick (at least 1; default 32).
     pub plans_per_tick: std::num::NonZeroU32,
+    /// Most navmesh tiles rebuilt per tick when navigation geometry changes in play (at least 1;
+    /// default 4; M21 21.46).
+    pub rebuild_tiles_per_tick: std::num::NonZeroU32,
 }
 
 impl Default for NavSection {
     fn default() -> Self {
         Self {
             plans_per_tick: concordia_nav::AgentConfig::default().plans_per_tick,
+            rebuild_tiles_per_tick: concordia_nav::DEFAULT_REBUILD_TILES_PER_TICK,
         }
     }
 }
@@ -283,6 +325,36 @@ pub struct ReplaySection {}
 pub struct ScriptsSection {
     /// `[[scripts.module]]`, in load order.
     pub module: Vec<ScriptModuleSection>,
+    /// Fuel (WebAssembly instructions, roughly) every WASM or graph run gets, at least 1
+    /// (default 10,000,000; M21 21.35). Raise it for table-heavy runs that fault out of fuel.
+    pub fuel_per_run: Option<u64>,
+    /// Extra fuel per batch row and delivered signal, at least 1 (default 50,000).
+    pub fuel_per_row: Option<u64>,
+    /// Largest linear memory a WASM module may grow to, in MiB: 1..=4096 (default 64).
+    pub memory_mib: Option<u32>,
+}
+
+impl ScriptsSection {
+    /// The fuel budget: the defaults for what isn't set, checked.
+    pub fn fuel(&self) -> Result<concordia_script_wasm::Fuel, String> {
+        let default = concordia_script_wasm::Fuel::default();
+        concordia_script_wasm::Fuel::new(
+            self.fuel_per_run.unwrap_or(default.per_run),
+            self.fuel_per_row.unwrap_or(default.per_row),
+        )
+        .map_err(|e| format!("[scripts] {e}"))
+    }
+
+    /// The WASM memory cap in bytes: `memory_mib`, checked, or the backend's default.
+    pub fn memory_cap(&self) -> Result<usize, String> {
+        match self.memory_mib {
+            None => Ok(concordia_script_wasm::WasmConfig::default().memory_cap),
+            Some(mib @ 1..=4096) => Ok(mib as usize * (1 << 20)),
+            Some(mib) => Err(format!(
+                "[scripts] memory_mib: {mib} is outside 1..=4096 (a WASM module addresses at most 4 GiB)"
+            )),
+        }
+    }
 }
 
 /// How a gameplay module runs.

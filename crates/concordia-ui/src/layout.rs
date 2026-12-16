@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Vec3};
+use concordia_core::math::{Affine2, Mat4, Vec3};
 use taffy::compute_leaf_layout;
 use taffy::prelude::{
     AlignItems, AvailableSpace, Dimension, Display, FlexDirection, FlexWrap, GridTemplateComponent,
@@ -48,6 +48,40 @@ pub struct NodeLayout {
     pub style: ResolvedStyle,
     /// Its opacity times every ancestor's.
     pub opacity: f32,
+    /// Its render transform composed with every ancestor's, UI space to drawn UI space
+    /// (M21 21.49; identity when none has one).
+    pub transform: Affine2,
+    /// The transform in effect where `clip` was set (its clip box is drawn through it).
+    pub clip_transform: Affine2,
+    /// The colour multiply for its own drawing: every ancestor's `modulate`, its own and its
+    /// `self_modulate` (M21 21.49).
+    pub tint: [f32; 4],
+}
+
+/// What a node's children inherit while finishing layout (M21 21.49 adds the transform and
+/// colour multiply).
+#[derive(Debug, Clone, Copy)]
+struct Inherit {
+    clip: Rect,
+    clip_transform: Affine2,
+    opacity: f32,
+    transform: Affine2,
+    modulate: [f32; 4],
+}
+
+impl Inherit {
+    /// A root's: nothing clips, opaque, untransformed, unmodulated.
+    const ROOT: Inherit = Inherit {
+        clip: UNBOUNDED,
+        clip_transform: Affine2::IDENTITY,
+        opacity: 1.0,
+        transform: Affine2::IDENTITY,
+        modulate: [1.0; 4],
+    };
+}
+
+fn times(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0] * b[0], a[1] * b[1], a[2] * b[2], a[3] * b[3]]
 }
 
 /// One root's results.
@@ -70,6 +104,8 @@ pub struct UiLayout {
     pub nodes: BTreeMap<EntityId, NodeLayout>,
     /// Shaped labels.
     pub texts: BTreeMap<EntityId, TextBlock>,
+    /// Each canvas's shaped text elements, in element order.
+    pub canvas_texts: BTreeMap<EntityId, Vec<TextBlock>>,
     /// Every node, back to front.
     pub order: Vec<EntityId>,
     /// The scene's problems plus layout's.
@@ -123,8 +159,8 @@ pub fn compute_layout_seen(
             rects: BTreeMap::new(),
         };
         pass.resolve(&tree.element, None);
-        pass.island(&tree.element, Rect::new(0.0, 0.0, map.size[0], map.size[1]));
-        pass.finish(&tree.element, UNBOUNDED, 1.0);
+        pass.island(&tree.element, root_rect(&tree.element, map.size));
+        pass.finish(&tree.element, Inherit::ROOT);
     }
     out
 }
@@ -192,6 +228,22 @@ fn project(clip_from_world: Mat4, p: Vec3, viewport: [f32; 2]) -> Option<([f32; 
         ],
         ndc.z,
     ))
+}
+
+/// A root's box: its anchored rect in the canvas when it is anchored (a widget is hit only
+/// inside its own geometry), else the whole canvas.
+fn root_rect(el: &UiElement, canvas: [f32; 2]) -> Rect {
+    let whole = Rect::new(0.0, 0.0, canvas[0], canvas[1]);
+    match &el.node.position {
+        Position::Anchored(a) => {
+            let min = [
+                el.node.min_width.px().unwrap_or(0.0),
+                el.node.min_height.px().unwrap_or(0.0),
+            ];
+            anchored_rect(whole, a, min)
+        }
+        _ => whole,
+    }
 }
 
 /// What a taffy leaf measures.
@@ -566,12 +618,14 @@ impl Pass<'_> {
 
     /// Shapes text at its final size and records every node top-down, clips and opacity
     /// accumulating, siblings drawn by (`z`, `order`, id).
-    fn finish(&mut self, el: &UiElement, clip: Rect, opacity: f32) {
+    fn finish(&mut self, el: &UiElement, from: Inherit) {
         let Some(rect) = self.rects.get(&el.entity).copied() else {
             return;
         };
         let style = self.styles.get(&el.entity).cloned().unwrap_or_default();
-        let opacity = opacity * style.opacity;
+        let opacity = from.opacity * style.opacity;
+        let transform = from.transform * el.node.render.affine(rect);
+        let modulate = times(from.modulate, el.node.modulate);
         let extras = self.extras(el);
         let plain = rect.inset(&el.node.padding);
         let content = Rect::new(
@@ -591,6 +645,20 @@ impl Pass<'_> {
             );
             self.out.texts.insert(el.entity, block);
         }
+        if let Some(canvas) = &el.canvas {
+            let blocks = canvas
+                .elements
+                .iter()
+                .filter_map(|e| e.text_run())
+                .map(|(text, width)| TextBlock {
+                    // Canvas strings draw no theme outline or shadow (Godot's `draw_string`).
+                    outline: None,
+                    shadow: None,
+                    ..shape(self.fonts, self.assets, &text, &style, width, None)
+                })
+                .collect();
+            self.out.canvas_texts.insert(el.entity, blocks);
+        }
         self.parts(el, rect, plain, &style);
         if let Some(b) = &el.text_box {
             let parts = self.text_box(el, b, content, plain, &style);
@@ -603,21 +671,31 @@ impl Pass<'_> {
                 root: self.root,
                 rect,
                 content,
-                clip,
+                clip: from.clip,
                 style,
                 opacity,
+                transform,
+                clip_transform: from.clip_transform,
+                tint: times(modulate, el.node.self_modulate),
             },
         );
         self.out.order.push(el.entity);
-        let inner = if el.node.clip || el.scroll.is_some() {
-            clip.intersect(&rect)
+        let (clip, clip_transform) = if el.node.clip || el.scroll.is_some() {
+            (from.clip.intersect(&rect), transform)
         } else {
-            clip
+            (from.clip, from.clip_transform)
+        };
+        let inner = Inherit {
+            clip,
+            clip_transform,
+            opacity,
+            transform,
+            modulate,
         };
         let mut kids: Vec<&UiElement> = el.children.iter().collect();
         kids.sort_by_key(|c| (c.node.z, c.node.order, c.entity));
         for child in kids {
-            self.finish(child, inner, opacity);
+            self.finish(child, inner);
         }
     }
 

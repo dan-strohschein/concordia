@@ -7,7 +7,8 @@ use parley::{
 };
 
 use crate::fonts::{FontSource, UiFonts};
-use crate::style::ResolvedStyle;
+use crate::style::{ResolvedStyle, TextOutline, TextShadow};
+use crate::text_effect::TextEffect;
 use crate::widgets::{Overflow, TextAlign, UiText, Wrap};
 
 /// The ellipsis appended to a truncated line.
@@ -20,16 +21,22 @@ pub struct TextBlock {
     pub lines: Vec<TextLine>,
     /// Glyphs, in visual order per line.
     pub glyphs: Vec<PlacedGlyph>,
-    /// Underlines `[x, y, w, h]` with their run.
-    pub underlines: Vec<([f32; 4], u32)>,
+    /// Underlines and strikethroughs `[x, y, w, h]` with their run.
+    pub decorations: Vec<([f32; 4], u32)>,
     /// Each run's resolved color (linear RGBA).
     pub colors: Vec<[f32; 4]>,
+    /// Each run's animated effects (M21 21.43; presentation only, layout ignores them).
+    pub effects: Vec<Vec<TextEffect>>,
     /// The fonts glyphs name by index.
     pub fonts: Vec<FontData>,
     /// The widest line.
     pub width: f32,
     /// All lines' height.
     pub height: f32,
+    /// The outline drawn beneath the glyphs (M21 21.40; presentation only, layout ignores it).
+    pub outline: Option<TextOutline>,
+    /// The shadow drawn beneath the outline (M21 21.40; presentation only).
+    pub shadow: Option<TextShadow>,
 }
 
 /// One line's text and metrics.
@@ -84,12 +91,15 @@ pub fn shape(
     let runs = resolve_runs(fonts, source, text, style);
     let block = layout(fonts, text, &runs, max_width);
     let keep = lines_that_fit(text, &block, max_height);
-    if keep >= block.lines.len() {
-        return block;
-    }
-    match text.overflow {
-        Overflow::Ellipsis => ellipsize(fonts, text, &runs, max_width, &block, keep),
-        Overflow::Clip | Overflow::Visible => truncate(block, keep),
+    let block = match (keep >= block.lines.len(), text.overflow) {
+        (true, _) => block,
+        (false, Overflow::Ellipsis) => ellipsize(fonts, text, &runs, max_width, &block, keep),
+        (false, Overflow::Clip | Overflow::Visible) => truncate(block, keep),
+    };
+    TextBlock {
+        outline: style.text_outline.filter(|o| o.width > 0.0),
+        shadow: style.text_shadow,
+        ..block
     }
 }
 
@@ -103,6 +113,8 @@ struct Run {
     italic: bool,
     color: [f32; 4],
     underline: bool,
+    strikethrough: bool,
+    effects: Vec<TextEffect>,
 }
 
 fn resolve_runs(
@@ -129,6 +141,8 @@ fn resolve_runs(
             italic: run.italic.unwrap_or(style.italic),
             color: run.color.unwrap_or(style.color),
             underline: run.underline,
+            strikethrough: run.strikethrough,
+            effects: run.effects.clone(),
         })
         .collect()
 }
@@ -182,6 +196,7 @@ fn layout(fonts: &mut UiFonts, text: &UiText, runs: &[Run], max_width: Option<f3
 fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBlock {
     let mut block = TextBlock {
         colors: runs.iter().map(|r| r.color).collect(),
+        effects: runs.iter().map(|r| r.effects.clone()).collect(),
         ..TextBlock::default()
     };
     for line in shaped.lines() {
@@ -217,10 +232,14 @@ fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBloc
                     run: run_index,
                 });
             }
-            if runs.get(run_index as usize).is_some_and(|r| r.underline) {
-                let thickness = (size / 14.0).max(1.0);
-                let y = glyph_run.baseline() + size * 0.1;
-                block.underlines.push((
+            let Some(run) = runs.get(run_index as usize) else {
+                continue;
+            };
+            let thickness = (size / 14.0).max(1.0);
+            let lines = [(run.underline, 0.1), (run.strikethrough, -0.3)];
+            for (_, below) in lines.into_iter().filter(|(on, _)| *on) {
+                let y = glyph_run.baseline() + size * below;
+                block.decorations.push((
                     [glyph_run.offset(), y, glyph_run.advance(), thickness],
                     run_index,
                 ));
@@ -326,7 +345,7 @@ fn truncate(mut block: TextBlock, keep: usize) -> TextBlock {
     let bottom = block.lines[keep - 1].top + block.lines[keep - 1].height;
     block.lines.truncate(keep);
     block.glyphs.retain(|g| g.y <= bottom);
-    block.underlines.retain(|(r, _)| r[1] <= bottom);
+    block.decorations.retain(|(r, _)| r[1] <= bottom);
     block.height = bottom;
     block.width = block.lines.iter().map(|l| l.width).fold(0.0, f32::max);
     block

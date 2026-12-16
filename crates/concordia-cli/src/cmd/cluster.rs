@@ -66,7 +66,7 @@ fn print_stats(args: &StatsArgs) -> Result<(), Failure> {
 /// An asset reference as given, or the asset a file path imports to.
 fn resolve(db: &mut AssetDb, asset: &str) -> Result<AssetRef, concordia_assets::AssetError> {
     if asset.starts_with("asset:") {
-        return asset.parse();
+        return asset.parse().map_err(concordia_assets::AssetError::from);
     }
     let report = db.import(Path::new(asset))?;
     Ok(AssetRef::Asset {

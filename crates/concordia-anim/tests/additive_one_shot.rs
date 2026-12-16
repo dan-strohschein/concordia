@@ -127,6 +127,7 @@ fn held_clip(name: &str, duration: f32, bones: &[(&str, Transform)], event: &str
                 name: event.to_owned(),
             })
             .collect(),
+        properties: Vec::new(),
     }
 }
 
@@ -143,6 +144,7 @@ fn reset_clip() -> ClipData {
             1.0,
         )],
         events: Vec::new(),
+        properties: Vec::new(),
     }
 }
 
@@ -169,6 +171,7 @@ fn graph(shot: &str, mix: MixMode, fades: (f32, f32), filter: &[&str]) -> AnimGr
     let clip = |name: &str, looping| AnimNode::Clip {
         clip: clip_ref(name),
         looping,
+        start_position: 0.0,
     };
     AnimGraph {
         parameters: BTreeMap::from([("fire".to_owned(), Parameter::Trigger)]),

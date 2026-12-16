@@ -95,12 +95,22 @@ impl Rig {
 
     /// Defines emitter `e` of `effect` from `inputs` (project modules, other interfaces).
     pub(super) fn define_with(&mut self, effect: &Effect, inputs: &KernelInputs) -> DefinitionId {
+        self.define_emitter(effect, "e", inputs)
+    }
+
+    /// Defines emitter `name` of `effect` from `inputs`.
+    pub(super) fn define_emitter(
+        &mut self,
+        effect: &Effect,
+        name: &str,
+        inputs: &KernelInputs,
+    ) -> DefinitionId {
         let compiler = SparxKernelCompiler::new(test_gpu::compiler());
         self.sim
             .define(
                 "assets/vfx/test.vfx.ron",
                 effect,
-                "e",
+                name,
                 inputs,
                 &self.store,
                 &compiler,
@@ -245,6 +255,8 @@ pub(super) fn instance<'a>(
         bursts: &[],
         first_id: 0,
         inputs: None,
+        prewarm: true,
+        source: None,
     }
 }
 
@@ -270,8 +282,18 @@ pub(super) struct Error {
 /// Compares slice 0 with the reference: counters, slots and ids in list order exactly, and every
 /// attribute's components; returns the largest errors.
 pub(super) fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error {
+    compare_emitter(gpu, cpu, "e", floor)
+}
+
+/// [`compare`] for the reference's emitter `name`.
+pub(super) fn compare_emitter(
+    gpu: &SliceState,
+    cpu: &ReferenceSim,
+    name: &str,
+    floor: f64,
+) -> Error {
     let set = cpu.particles();
-    let e = &set.emitters["e"];
+    let e = &set.emitters[name];
     let c = e.counters;
     assert_eq!(
         &gpu.counters[..5],
@@ -301,7 +323,7 @@ pub(super) fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error
 
 /// Runs `effect` for `ticks` on the GPU (4 steps per frame) and the reference side by side,
 /// comparing every 20 ticks; returns the largest errors seen.
-fn run_against_reference(effect: &Effect, ticks: u64, floor: f64) -> Option<Error> {
+pub(super) fn run_against_reference(effect: &Effect, ticks: u64, floor: f64) -> Option<Error> {
     let mut rig = rig()?;
     let def = rig.define(effect);
     let params = BTreeMap::new();
@@ -372,6 +394,35 @@ fn gpu_matches_cpu_reference_for_curl_noise() {
 }
 
 #[test]
+fn gpu_matches_cpu_reference_for_ring_emission() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module(
+                "spawn_ring",
+                "\"axis\": Lit(Float3((0.3, 1.0, -0.2))), \"radius\": Lit(F32(2.0)), \"inner_radius\": Lit(F32(0.5)), \"height\": Lit(F32(0.25))",
+            ),
+            module("init_lifetime", "\"shortest\": Lit(F32(1.0)), \"longest\": Lit(F32(2.0))"),
+            module(
+                "init_velocity_cone",
+                "\"direction\": Lit(Float3((0.0, 0.0, -1.0))), \"angle\": Lit(F32(0.6))",
+            ),
+        ]
+        .join(", "),
+        &[module("gravity", ""), module("kill_by_age", "")].join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 240, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "ring emission, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
+#[test]
 fn gpu_matches_cpu_reference_for_rotation() {
     let effect = emitter(
         1024,
@@ -399,6 +450,45 @@ fn gpu_matches_cpu_reference_for_rotation() {
     };
     eprintln!(
         "rotation, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
+/// M21 21.53: `collide_plane` with `kill` (Niagara's Kill Particles; Godot's hide on contact)
+/// kills falling particles on the GPU exactly when and where its CPU mirror does.
+#[test]
+fn gpu_matches_cpu_reference_for_kill_on_contact() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
+            module(
+                "init_lifetime",
+                "\"shortest\": Lit(F32(1.0)), \"longest\": Lit(F32(2.0))",
+            ),
+            module(
+                "init_velocity_cone",
+                "\"direction\": Lit(Float3((0.0, 1.0, 0.0))), \"angle\": Lit(F32(0.8))",
+            ),
+        ]
+        .join(", "),
+        &[
+            module("gravity", ""),
+            module(
+                "collide_plane",
+                "\"origin\": Lit(Float3((0.0, -0.75, 0.0))), \"kill\": Lit(U32(1))",
+            ),
+            module("kill_by_age", ""),
+        ]
+        .join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 240, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "kill on contact, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
         err.relative, err.absolute
     );
     assert!(err.relative <= 1e-4, "{err:?}");

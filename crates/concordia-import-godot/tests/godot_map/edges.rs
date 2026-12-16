@@ -51,7 +51,11 @@ fn has_entry(doc: &IxDocument, object: &str, feature: &str, severity: Severity) 
 fn absent_properties_take_godot_defaults() {
     let doc = edges();
     let s = scene(&doc, "scenes/edges.tscn");
-    assert!(node(s, "Plain").active, "Node3D.visible defaults to true");
+    assert!(node(s, "Plain").visible, "Node3D.visible defaults to true");
+    assert!(
+        node(s, "Plain").active,
+        "Node.process_mode defaults to inherit"
+    );
     let IxComponent::Light(bulb) = component(node(s, "Bulb"), "Light") else {
         unreachable!()
     };

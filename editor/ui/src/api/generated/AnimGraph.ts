@@ -16,6 +16,11 @@ export type AnimNode =
          * Wraps at the end; otherwise holds the last pose.
          */
         looping?: boolean;
+        /**
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+         * written, as postcard artifacts can't skip a field.
+         */
+        start_position?: number;
       };
     }
   | {
@@ -311,6 +316,17 @@ export type Parameter =
  * An animation graph: parameters, named nodes and the node whose output is the pose.
  */
 export interface AnimGraph {
+  /**
+   * Editor positions (cosmetic, ADR-0422): a node by its name, a state as `<machine>/<state>`.
+   * Left out of the text when empty.
+   */
+  layout?: {
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    [k: string]: never[];
+  };
   /**
    * Nodes by name.
    */

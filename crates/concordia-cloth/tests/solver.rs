@@ -6,6 +6,7 @@ mod common;
 
 use common::{N, level_sheet, sheet};
 use concordia_cloth::{Cloth, ClothState, SolverSettings, TetherMode};
+use concordia_core::math::Vec3;
 use concordia_physics::SoftReference;
 
 const DT: f32 = 1.0 / 60.0;
@@ -226,4 +227,72 @@ fn bad_settings_and_inputs_are_errors() {
         c.step(&mut state, c.rest(), 0.0, &ok).is_err(),
         "a positive step"
     );
+}
+
+/// A closed box 0.14 × 0.43 × 0.14 m (the fixture mannequin's thigh), its top at y = 0.95:
+/// corners 0–3 on top, 4–7 below them; 12 triangles.
+fn closed_box() -> (Vec<Vec3>, Vec<[u32; 3]>) {
+    let (lo, hi) = (Vec3::new(0.03, 0.52, -0.07), Vec3::new(0.17, 0.95, 0.07));
+    let corner = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    let mut positions = Vec::new();
+    for y in [hi.y, lo.y] {
+        positions.extend([
+            corner(lo.x, y, lo.z),
+            corner(hi.x, y, lo.z),
+            corner(hi.x, y, hi.z),
+            corner(lo.x, y, hi.z),
+        ]);
+    }
+    let quads = [
+        [0, 1, 2, 3],
+        [7, 6, 5, 4],
+        [0, 4, 5, 1],
+        [1, 5, 6, 2],
+        [2, 6, 7, 3],
+        [3, 7, 4, 0],
+    ];
+    let faces = quads
+        .iter()
+        .flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]])
+        .collect();
+    (positions, faces)
+}
+
+/// How far the box's farthest vertex has moved after `ticks` with `pinned` corners skinned.
+fn box_swing(pinned: &[usize], ticks: u32) -> f32 {
+    let settings = SolverSettings::default();
+    let (positions, faces) = closed_box();
+    let inv_masses: Vec<f32> = (0..positions.len())
+        .map(|v| if pinned.contains(&v) { 0.0 } else { 100.0 })
+        .collect();
+    let c = Cloth::from_sheet(
+        &positions,
+        &faces,
+        &inv_masses,
+        &settings,
+        Some(TetherMode::Geodesic),
+    )
+    .unwrap();
+    let mut state = c.rest_state();
+    for _ in 0..ticks {
+        c.step(&mut state, &positions, DT, &settings).unwrap();
+    }
+    state
+        .positions
+        .iter()
+        .zip(&positions)
+        .map(|(p, q)| p.distance(*q))
+        .fold(0.0, f32::max)
+}
+
+/// A closed mesh is rigid under inextensible links: hung from its top face's diagonal (which
+/// passes over its centre) a box is balanced and stays put, as the garment-paint e2e's mirrored
+/// stroke pins the mannequin's thighs; hung from one corner it swings. Garments that should drape
+/// need an open mesh or a pin off the balance line.
+#[test]
+fn a_closed_box_hangs_still_from_its_diagonal_and_swings_from_a_corner() {
+    let balanced = box_swing(&[0, 2], 120);
+    assert!(balanced < 0.002, "balanced on its diagonal: {balanced} m");
+    let swung = box_swing(&[0], 120);
+    assert!(swung > 0.01, "hung from a corner it swings: {swung} m");
 }

@@ -47,6 +47,44 @@ pub struct IxUiElement {
     /// The class its theme look comes from (e.g. "Button").
     #[serde(default)]
     pub class: String,
+    /// How the laid-out box and its subtree are drawn (since 1.38; layout ignores it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render: Option<IxUiRender>,
+    /// Multiplies the colour of the box and its subtree, linear RGBA (since 1.38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modulate: Option<[f64; 4]>,
+    /// Multiplies the box's own colour only, linear RGBA (since 1.38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_modulate: Option<[f64; 4]>,
+    /// How an interactive widget takes keyboard focus (none: the engine's default, every way;
+    /// since 1.40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<IxUiFocusMode>,
+}
+
+/// How a widget takes keyboard focus (since 1.40): Godot's `focus_mode`, Unreal's
+/// `IsFocusable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxUiFocusMode {
+    /// By click, Tab, arrows and scripts.
+    All,
+    /// By click and scripts only.
+    Click,
+    /// Never.
+    None,
+}
+
+/// A box's render transform (since 1.38): scaled and turned about a pivot given in pixels from
+/// its top left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiRender {
+    /// Scale per axis (negative mirrors).
+    pub scale: [f64; 2],
+    /// Clockwise turn on screen, in degrees.
+    pub angle: f64,
+    /// The pivot, in pixels from the box's top left.
+    pub pivot_offset: [f64; 2],
 }
 
 fn yes() -> bool {
@@ -153,6 +191,8 @@ pub enum IxUiWidget {
         #[serde(default)]
         mode: IxUiImageMode,
     },
+    /// A picture cut into nine parts whose corners keep their size (since 1.21).
+    NinePatch(IxUiNinePatch),
     /// A bar between `min` and `max`.
     Progress {
         /// The value.
@@ -162,6 +202,141 @@ pub enum IxUiWidget {
         /// The full end.
         max: f64,
     },
+    /// A bar drawn from pictures (since 1.29).
+    TextureProgress(IxUiTextureProgress),
+    /// A clickable picture (since 1.29).
+    ImageButton {
+        /// The resting picture (none: an invisible button).
+        #[serde(default)]
+        image: Option<IxId>,
+        /// How it fills the box.
+        #[serde(default)]
+        mode: IxUiImageMode,
+    },
+    /// Clips its children and scrolls them (since 1.29).
+    Scroll {
+        /// The horizontal bar.
+        #[serde(default)]
+        horizontal: IxUiScrollBar,
+        /// The vertical bar.
+        #[serde(default)]
+        vertical: IxUiScrollBar,
+        /// How far the content starts scrolled, in pixels.
+        #[serde(default)]
+        offset: [f64; 2],
+    },
+    /// Pages under a row of titles; only the selected child shows (since 1.29).
+    Tabs {
+        /// The shown page.
+        #[serde(default)]
+        selected: u32,
+        /// One title per page.
+        #[serde(default)]
+        titles: Vec<String>,
+    },
+}
+
+/// When a scroll bar shows (since 1.29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiScrollBar {
+    /// When the content overflows that axis.
+    #[default]
+    Auto,
+    /// Always.
+    Always,
+    /// Never; the axis doesn't scroll.
+    Never,
+}
+
+/// How a picture bar fills (since 1.29), in Godot's and the engine's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiFill {
+    /// From the left.
+    #[default]
+    LeftToRight,
+    /// From the right.
+    RightToLeft,
+    /// From the top.
+    TopToBottom,
+    /// From the bottom.
+    BottomToTop,
+    /// Clockwise around the centre.
+    Clockwise,
+    /// Counter-clockwise around the centre.
+    CounterClockwise,
+    /// Outward from the vertical centre line.
+    BilinearH,
+    /// Outward from the horizontal centre line.
+    BilinearV,
+    /// Both ways around the centre.
+    ClockwiseAndCounter,
+}
+
+/// A bar drawn from pictures: `progress` revealed by the value over `under`, `over` on top
+/// (since 1.29).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiTextureProgress {
+    /// The value.
+    pub value: f64,
+    /// The empty end.
+    pub min: f64,
+    /// The full end.
+    pub max: f64,
+    /// How it fills.
+    #[serde(default)]
+    pub fill: IxUiFill,
+    /// Drawn under the fill.
+    #[serde(default)]
+    pub under: Option<IxId>,
+    /// Revealed by the fill.
+    #[serde(default)]
+    pub progress: Option<IxId>,
+    /// Drawn over the fill.
+    #[serde(default)]
+    pub over: Option<IxId>,
+    /// Multiplies the progress picture.
+    #[serde(default = "white")]
+    pub tint: [f64; 4],
+    /// Radial fills start here, degrees clockwise from up.
+    #[serde(default)]
+    pub radial_start_deg: f64,
+    /// Radial fills sweep this far, in degrees (0..=360).
+    #[serde(default = "full_turn")]
+    pub radial_sweep_deg: f64,
+}
+
+fn full_turn() -> f64 {
+    360.0
+}
+
+/// A nine-part picture (since 1.21).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiNinePatch {
+    /// The image asset.
+    pub image: IxId,
+    /// A sub-rect `[x, y, w, h]` in image pixels (none: all of it).
+    #[serde(default)]
+    pub region: Option<[f64; 4]>,
+    /// The fixed borders in image pixels: left, top, right, bottom.
+    pub margins: [f64; 4],
+    /// Horizontal edges and centre repeat rather than stretch.
+    #[serde(default)]
+    pub tile_h: bool,
+    /// Vertical edges and centre repeat rather than stretch.
+    #[serde(default)]
+    pub tile_v: bool,
+    /// Draws the centre part.
+    #[serde(default = "yes")]
+    pub draw_center: bool,
+    /// Colour multiplier.
+    #[serde(default = "white")]
+    pub tint: [f64; 4],
+}
+
+fn white() -> [f64; 4] {
+    [1.0; 4]
 }
 
 /// Text in a box.
@@ -179,6 +354,89 @@ pub struct IxUiText {
     /// Breaks lines at words.
     #[serde(default)]
     pub wrap: bool,
+    /// Styled runs that replace `text` when there are any (since 1.21).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<IxUiTextRun>,
+}
+
+/// A run of text with its own look (since 1.21); unset fields come from the element's style.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxUiTextRun {
+    /// The text.
+    pub text: String,
+    /// Bold.
+    pub bold: bool,
+    /// Italic.
+    pub italic: bool,
+    /// Underlined.
+    pub underline: bool,
+    /// Struck through.
+    pub strikethrough: bool,
+    /// Colour.
+    pub color: Option<[f64; 4]>,
+    /// Text size.
+    pub size: Option<f64>,
+    /// A link target the run stands for.
+    pub link: Option<String>,
+    /// Animated glyph effects, in order (since 1.34).
+    pub effects: Vec<IxUiTextEffect>,
+}
+
+/// An animated per-glyph text effect (since 1.34; Unreal's rich-text decorators, Godot's
+/// `RichTextLabel` effect tags). Rates in hertz, lengths in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxUiTextEffect {
+    /// Up and down along a sine wave.
+    Wave {
+        /// Peak offset.
+        amplitude: f64,
+        /// Cycles per second.
+        frequency: f64,
+        /// Distance along the line for one cycle.
+        wavelength: f64,
+    },
+    /// Round a circle.
+    Tornado {
+        /// Radius.
+        radius: f64,
+        /// Turns per second.
+        frequency: f64,
+        /// Distance along the line for one turn.
+        wavelength: f64,
+    },
+    /// Jitter.
+    Shake {
+        /// Largest offset per axis.
+        level: f64,
+        /// New offsets per second.
+        rate: f64,
+    },
+    /// Hue cycling.
+    Rainbow {
+        /// Hue cycles per second.
+        frequency: f64,
+        /// Distance along the line for one hue cycle.
+        wavelength: f64,
+        /// Saturation, 0..=1.
+        saturation: f64,
+        /// Value, 0..=1.
+        value: f64,
+    },
+    /// A colour multiplier eased in and out.
+    Pulse {
+        /// Pulses per second.
+        frequency: f64,
+        /// The multiplier at the peak (linear RGBA).
+        color: [f64; 4],
+    },
+    /// Alpha falling to zero along the run.
+    Fade {
+        /// The first fading glyph in the run.
+        start: u32,
+        /// Glyphs over which it fades.
+        length: u32,
+    },
 }
 
 /// Horizontal text alignment.
@@ -239,10 +497,42 @@ pub struct IxUiStyle {
     pub border_color: Option<[f64; 4]>,
     /// Corner radii `[top left, top right, bottom right, bottom left]`.
     pub radius: Option<[f64; 4]>,
+    /// The border fades into the fill (since 1.21).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_blend: Option<bool>,
     /// Text size.
     pub font_size: Option<f64>,
     /// Text colour.
     pub color: Option<[f64; 4]>,
+    /// An outline around the text (since 1.33).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_outline: Option<IxTextOutline>,
+    /// A shadow behind the text (since 1.33).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_shadow: Option<IxTextShadow>,
+}
+
+/// A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTextOutline {
+    /// Reach in pixels.
+    pub width: f64,
+    /// Linear RGBA.
+    pub color: [f64; 4],
+}
+
+/// A text shadow: its offset in pixels, colour and own outline (since 1.33).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTextShadow {
+    /// Offset in pixels (+x right, +y down).
+    pub offset: [f64; 2],
+    /// Linear RGBA.
+    pub color: [f64; 4],
+    /// The shadow's outline reach in pixels.
+    #[serde(default)]
+    pub outline: f64,
 }
 
 /// A theme: looks by class name.

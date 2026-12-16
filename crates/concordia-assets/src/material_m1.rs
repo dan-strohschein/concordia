@@ -4,9 +4,9 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::data::AlphaMode;
 use crate::material::{Material, Slab};
-use crate::reference::AssetRef;
 
 /// The fields and defaults of M1's material file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -71,7 +71,7 @@ impl M1Material {
         };
         Material {
             alpha_mode: self.alpha_mode,
-            double_sided: self.double_sided,
+            cull: crate::data::FaceCull::from_double_sided(self.double_sided),
             unlit: self.unlit,
             ..Material::from_slab(slab)
         }

@@ -13,6 +13,7 @@ const EPSILON: f64 = 1e-9;
 
 /// Counts down simulated time; fires on the tick it expires (a repeating one every period).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core")]
 pub struct Timer {
     /// Seconds of simulated time until the next fire.
     pub remaining: f64,

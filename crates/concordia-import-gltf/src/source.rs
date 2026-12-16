@@ -19,6 +19,41 @@ pub(crate) fn buffers(
         .collect()
 }
 
+/// The relative files a glTF's buffers and images name (percent-decoded, in order, each once):
+/// `data:` URIs, URLs with a scheme and absolute paths are not files beside it. A file that
+/// doesn't parse names none (its import reports why).
+pub(crate) fn external_files(bytes: &[u8]) -> Vec<String> {
+    let Ok(gltf) = gltf::Gltf::from_slice_without_validation(bytes) else {
+        return Vec::new();
+    };
+    let buffers = gltf.document.buffers().filter_map(|b| match b.source() {
+        gltf::buffer::Source::Uri(uri) => Some(uri),
+        gltf::buffer::Source::Bin => None,
+    });
+    let images = gltf.document.images().filter_map(|i| match i.source() {
+        gltf::image::Source::Uri { uri, .. } => Some(uri),
+        gltf::image::Source::View { .. } => None,
+    });
+    let mut out: Vec<String> = Vec::new();
+    for uri in buffers.chain(images).filter(|u| is_file_uri(u)) {
+        let name = percent_decode(uri);
+        if !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// A URI naming a file relative to the glTF (no scheme, not rooted).
+fn is_file_uri(uri: &str) -> bool {
+    let scheme = uri.split_once(':').is_some_and(|(s, _)| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    });
+    !uri.is_empty() && !scheme && !uri.starts_with('/')
+}
+
 /// Bytes of a `data:` URI or a relative file.
 pub(crate) fn uri_bytes(
     uri: &str,

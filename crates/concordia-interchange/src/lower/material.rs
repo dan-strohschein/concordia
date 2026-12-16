@@ -1,26 +1,37 @@
 //! Materials to Substrate (D2, ADR-0068): the PBR inputs become one slab; a clear coat becomes
-//! a coat slab layered over it. Out-of-range values are clamped and reported.
+//! a coat slab layered over it. Out-of-range values are clamped and reported. A material with
+//! translated Slang (since 1.16) keeps that slab and drives it from a `.slang` file written beside
+//! it, one per source shader, with its stand-in graph.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
-    write_material,
+    AlphaMode, AssetRef, FaceCull, LightModel, Material, MaterialNode, NormalBlend,
+    ProjectionSpace, Slab, SlangMaterial, Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
+use concordia_material_graph::ParamValue;
 
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
+use super::instance_params::{Declared, declared_by, instance_graph};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxTriplanar};
+use crate::model::{
+    IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxSlang, IxTextureUsage, IxTriplanar,
+};
 use crate::report::{ReportCategory, Severity};
 
-/// The lowered materials: files, and what meshes reference by source id.
+/// The slab a material's PBR inputs lower to (translated Slang drives it by this name).
+pub const BASE_SLAB: &str = "base";
+
+/// The lowered materials: files, what meshes reference by source id, and the per-instance
+/// parameters each declares (M21 21.10).
 pub(crate) struct Materials {
     pub files: Vec<PlannedFile>,
     pub ids: BTreeMap<String, AssetRef>,
+    pub declared: Declared,
 }
 
 /// Lowers every material in the document.
@@ -33,7 +44,11 @@ pub(crate) fn lower_materials(
     let mut out = Materials {
         files: Vec::new(),
         ids: BTreeMap::new(),
+        declared: Declared::new(),
     };
+    let mut shaders = SlangFiles::new(doc, ctx);
+    let decals = super::decal::decal_materials(doc);
+    let domains = super::domains::domain_materials(doc);
     for (m, name) in doc.materials.iter().zip(names) {
         if let Some(model) = &m.from_model {
             if let Some(r) = model_material(m, model, assets, ctx) {
@@ -44,7 +59,25 @@ pub(crate) fn lower_materials(
         let Ok(id) = ctx.id::<AssetId>("material", m.id.as_str()) else {
             continue;
         };
-        let material = material(m, assets, ctx);
+        let (mut material, mut declared) = material(m, assets, ctx);
+        if let Some(slang) = &m.slang {
+            let file = shaders.file(slang, &mut out.files);
+            attach_slang(m, slang, file, &mut material, assets, ctx);
+            declared = declared_by(&material);
+        }
+        if decals.contains(m.id.as_str()) {
+            super::decal::as_decal(m.id.as_str(), &mut material, ctx);
+            declared.clear();
+        } else if let Some(domain) = domains
+            .get(m.id.as_str())
+            .copied()
+            .or_else(|| super::domains::fitting_domain(&material))
+        {
+            super::domains::as_domain(m.id.as_str(), &mut material, domain, ctx);
+        }
+        if !declared.is_empty() {
+            out.declared.insert(m.id.as_str().to_owned(), declared);
+        }
         let text = write_material(&material).unwrap_or_else(|e| {
             ctx.report(entry(
                 Severity::Blocked,
@@ -59,6 +92,7 @@ pub(crate) fn lower_materials(
             path: format!("{}/materials/{name}.material.ron", ctx.opts.dest),
             content: PlannedContent::Text(text),
             asset: Some(PlannedAsset { id, settings: None }),
+            origin: Some(m.id.as_str().to_owned()),
         });
         out.ids
             .insert(m.id.as_str().to_owned(), AssetRef::Asset { id, sub: None });
@@ -90,8 +124,13 @@ fn model_material(
     Some(AssetRef::Asset { id, sub })
 }
 
-/// One material: its PBR inputs, its fallback's, or the default slab.
-fn material(m: &IxMaterial, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Material {
+/// One material: its PBR inputs, its fallback's (with its per-instance parameters), or the
+/// default slab; and the per-instance parameters it declares.
+fn material(
+    m: &IxMaterial,
+    assets: &mut Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> (Material, BTreeSet<String>) {
     let at = source("", m.id.as_str(), "");
     let (pbr, outcome) = match (&m.model, &m.fallback) {
         (Some(pbr), _) => (pbr.clone(), CoverageOutcome::Mapped),
@@ -129,7 +168,20 @@ fn material(m: &IxMaterial, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Mater
         }
     };
     ctx.cover(at, outcome);
-    substrate(m.id.as_str(), &pbr, assets, ctx)
+    let mut material = substrate(m.id.as_str(), &pbr, assets, ctx);
+    let params: Vec<_> = m
+        .fallback
+        .iter()
+        .flat_map(|f| &f.instance_parameters)
+        .chain(&m.instance_parameters)
+        .cloned()
+        .collect();
+    if params.is_empty() {
+        return (material, BTreeSet::new());
+    }
+    let (graph, declared) = instance_graph(m.id.as_str(), &params, BASE_SLAB, ctx);
+    material.shader = graph;
+    (material, declared)
 }
 
 fn shader(m: &IxMaterial) -> String {
@@ -183,7 +235,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
     }
     base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
-    let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
+    let mut nodes = BTreeMap::from([(BASE_SLAB.to_owned(), MaterialNode::Slab(base))]);
     let root = match &pbr.clearcoat {
         Some(coat) if coat.factor > 0.0 => {
             let at = source("", id, "");
@@ -200,15 +252,24 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             let roughness = clamp("clearcoat.roughness", coat.roughness, 0.0, 1.0);
             add_coat(&mut nodes, factor, roughness)
         }
-        _ => "base".to_owned(),
+        _ => BASE_SLAB.to_owned(),
     };
     Material {
+        domain: Default::default(),
         nodes,
         root,
         alpha_mode,
-        double_sided: pbr.double_sided,
+        cull: pbr
+            .cull
+            .unwrap_or(FaceCull::from_double_sided(pbr.double_sided)),
+        depth_test: pbr.depth_test,
+        depth_write: pbr.depth_write,
         unlit: pbr.unlit,
+        fog: pbr.fog,
+        receive_shadows: pbr.receive_shadows,
+        max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
         shader: None,
+        slang: None,
     }
 }
 
@@ -272,7 +333,7 @@ fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: 
         "coated".into(),
         MaterialNode::Vertical {
             top: "coat_cover".into(),
-            bottom: "base".into(),
+            bottom: BASE_SLAB.into(),
         },
     );
     "coated".into()
@@ -323,10 +384,13 @@ fn split(
     slot.map_or_else(Default::default, |(t, uv)| (Some(t), uv))
 }
 
-fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
+pub(crate) fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
     match mode {
         IxAlphaMode::Opaque => AlphaMode::Opaque,
         IxAlphaMode::Blend => AlphaMode::Blend,
+        IxAlphaMode::Additive => AlphaMode::Additive,
+        IxAlphaMode::Premultiplied => AlphaMode::Premultiplied,
+        IxAlphaMode::Modulate => AlphaMode::Modulate,
         IxAlphaMode::Mask { cutoff } => AlphaMode::Mask {
             cutoff: ctx.clamp(
                 ReportCategory::Material,
@@ -336,5 +400,113 @@ fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
                 (0.0, 1.0),
             ),
         },
+    }
+}
+
+/// The `.slang` files of the document's translated shaders: one per shader, named uniquely, each
+/// planned once.
+struct SlangFiles {
+    names: BTreeMap<String, String>,
+    planned: std::collections::BTreeSet<String>,
+    dest: String,
+}
+
+impl SlangFiles {
+    fn new(doc: &IxDocument, ctx: &Ctx<'_>) -> Self {
+        let mut shaders: Vec<(&str, &str)> = Vec::new();
+        for s in doc.materials.iter().filter_map(|m| m.slang.as_ref()) {
+            if !shaders.iter().any(|(id, _)| *id == s.shader.as_str()) {
+                shaders.push((s.shader.as_str(), s.name.as_str()));
+            }
+        }
+        let slugs = unique_slugs(shaders.iter().map(|(_, n)| *n));
+        Self {
+            names: shaders
+                .iter()
+                .zip(slugs)
+                .map(|((id, _), slug)| ((*id).to_owned(), format!("{slug}.slang")))
+                .collect(),
+            planned: Default::default(),
+            dest: ctx.opts.dest.clone(),
+        }
+    }
+
+    /// The file `slang`'s shader is written to (beside the materials), planned the first time.
+    fn file(&mut self, slang: &IxSlang, files: &mut Vec<PlannedFile>) -> String {
+        let name = self
+            .names
+            .get(slang.shader.as_str())
+            .cloned()
+            .unwrap_or_else(|| "shader.slang".to_owned());
+        if self.planned.insert(name.clone()) {
+            files.push(PlannedFile {
+                path: format!("{}/materials/{name}", self.dest),
+                content: PlannedContent::Text(slang.code.clone()),
+                asset: None,
+                origin: Some(slang.shader.as_str().to_owned()),
+            });
+        }
+        name
+    }
+}
+
+/// Makes `material` the Slang material `slang` names: its stand-in graph, and this material's
+/// parameter values and textures.
+fn attach_slang(
+    m: &IxMaterial,
+    slang: &IxSlang,
+    file: String,
+    material: &mut Material,
+    assets: &mut Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) {
+    let mut parameters = slang.parameters.clone();
+    for (name, t) in &slang.textures {
+        let at = source("", m.id.as_str(), &format!("slang.textures.{name}"));
+        let usage = match t.usage {
+            IxTextureUsage::Color => TextureUsage::Color,
+            IxTextureUsage::Data => TextureUsage::Data,
+            IxTextureUsage::Normal => TextureUsage::Normal,
+        };
+        if let Some(r) = assets.texture(ctx, &at, &t.texture, usage) {
+            parameters.insert(name.clone(), ParamValue::Texture(r.to_string()));
+        }
+    }
+    for p in &m.instance_parameters {
+        ctx.report(
+            entry(
+                Severity::Dropped,
+                ReportCategory::Material,
+                source("", m.id.as_str(), &p.name),
+                "instance_parameter",
+                format!(
+                    "per-instance parameter {:?} can't be added to translated Slang (its code \
+                     declares the parameters); instances' values for it are ignored",
+                    p.name
+                ),
+            )
+            .with_fallback("the material's value"),
+        );
+    }
+    material.shader = Some(slang.graph.clone());
+    material.slang = Some(SlangMaterial {
+        file,
+        parameters,
+        stand_in: slang.stand_in.clone(),
+        module: None,
+    });
+    custom_lit_by(material);
+}
+
+/// A translated `light()` (M21 21.16): a Slang material driving the light function makes its
+/// base slab custom-lit by it, each term it doesn't write dark (Godot's `light()` replaces
+/// lighting).
+fn custom_lit_by(material: &mut Material) {
+    let targets = material.shader.iter().flat_map(|g| g.drives.keys());
+    let Some(model) = LightModel::by_function(targets.map(String::as_str)) else {
+        return;
+    };
+    if let Some(MaterialNode::Slab(slab)) = material.nodes.get_mut(BASE_SLAB) {
+        slab.light = Some(model);
     }
 }

@@ -8,6 +8,7 @@ Effect(
             ),
             capacity: 1024,
             cull: None,
+            delay: None,
             duration: None,
             renderers: [
                 Sprite(
@@ -110,6 +111,7 @@ Effect(
             ),
             capacity: 512,
             cull: None,
+            delay: None,
             duration: None,
             renderers: [
                 Sprite(
@@ -212,6 +214,7 @@ Effect(
             ),
             capacity: 512,
             cull: None,
+            delay: None,
             duration: None,
             renderers: [
                 Sprite(

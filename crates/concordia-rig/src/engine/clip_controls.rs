@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_anim::{Axis, ChannelName, ControlField};
-use concordia_core::math::{EulerRot, Quat, Vec3};
+use concordia_core::math::{Quat, Vec3};
 
 use crate::format::{EulerOrder, Value};
 use crate::pose_library::blend_value;
@@ -152,7 +152,5 @@ pub fn control_keys(control: &str, value: Value) -> Vec<(String, f32)> {
 
 /// `q` as Euler degrees about x, y and z, applied X, then Y, then Z about the fixed axes.
 fn euler_degrees(q: Quat) -> Vec3 {
-    // `EulerOrder::Xyz` is z · y · x, which glam's intrinsic ZYX decomposes.
-    let (z, y, x) = q.to_euler(EulerRot::ZYX);
-    Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
+    Vec3::from(concordia_anim::euler_degrees(q))
 }

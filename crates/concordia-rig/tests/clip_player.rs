@@ -67,9 +67,6 @@ fn key(frame: u32, value: f32, interp: Interp) -> Key {
 /// One second at 30 fps, looping: the hand swings along x, rises along y and rolls about z.
 fn wave() -> Clip {
     Clip {
-        version: concordia_anim::CLIP_VERSION,
-        rate: 30,
-        frames: 30,
         looping: true,
         rig: Some(RIG.parse().unwrap()),
         curves: BTreeMap::from([
@@ -92,6 +89,7 @@ fn wave() -> Clip {
         ]),
         bones: BTreeMap::new(),
         events: BTreeMap::new(),
+        ..Clip::new(30, 30)
     }
 }
 
@@ -138,6 +136,7 @@ fn walk() -> ClipData {
             times: vec![0.0, 0.5, 1.0],
             values: vec![0.0, -1.0, 0.0, 0.5, -1.0, 0.0, 0.0, -1.0, 0.0],
         }],
+        properties: Vec::new(),
     }
 }
 
@@ -152,9 +151,11 @@ fn anim() -> AnimLibrary {
             AnimNode::Clip {
                 clip: WALK.parse().unwrap(),
                 looping: true,
+                start_position: 0.0,
             },
         )]),
         root: "walk".into(),
+        layout: Default::default(),
     };
     let bound = BoundGraph::bind(&graph, &skeleton, &mut |_| {
         BoundClip::bind(&walk(), &skeleton)

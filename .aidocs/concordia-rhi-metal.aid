@@ -6,7 +6,6 @@
 @purpose Concordia's Metal backend (ADR-0040): `MetalDevice` implements `concordia_rhi::Device` over `objc2-metal` (Metal 3...
 @depends [concordia-rhi]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -423,7 +422,7 @@
 @fn MetalDevice.color_targets
 @purpose Sets `formats` (≤ 8, validated), the blend and the write mask on a pipeline's color attachments
 @sig (attachments: MTLRenderPipelineColorAttachmentDescriptorArray, formats: [Format], (blend,writes): (BlendMode, ColorWrites)) -> None ! RhiError
-@calls [convert::pixel_format, concordia-rhi.ColorWrites.writes, blend]
+@calls [convert::pixel_format, concordia-rhi.ColorWrites.writes, concordia-rhi.BlendMode.factors, blend_factor]
 @source_file crates/concordia-rhi-metal/src/device.rs
 @source_line 287
 
@@ -813,7 +812,7 @@
   mesh_stages: bool — The device has object and mesh stages (their tables and push constants are bound)
   depth_resolve_min: bool — The device resolves depth with the min filter
   max_render_extent: u32 — `RhiCaps::max_render_extent`, checked against attachment-less passes
-@methods command, blit, bound_compute, compute, begin_pass, set_pipeline, apply_push, vertex_bound, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, temporal_scale, dispatch, dispatch_indirect
+@methods command, blit, bound_compute, compute, begin_pass, set_pipeline, apply_push, vertex_bound, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, copy_buffer_texture, temporal_scale, dispatch, dispatch_indirect
 @source_file crates/concordia-rhi-metal/src/encode.rs
 @source_line 50
 
@@ -821,7 +820,7 @@
 
 @fn Recorder.command
 @sig (mut self, command: Command) -> None ! RhiError
-@calls [Encoder.end, TimerPlan.begin, TimerPlan.end, Recorder.begin_pass, Recorder.temporal_scale, Recorder.set_pipeline, Recorder.apply_push, Recorder.vertex_bound, Recorder.draw, Recorder.draw_indexed, Recorder.dispatch, Recorder.draw_mesh_tasks, Recorder.dispatch_indirect, buffer, Recorder.blit, texture, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
+@calls [Encoder.end, TimerPlan.begin, TimerPlan.end, Recorder.begin_pass, Recorder.temporal_scale, Recorder.set_pipeline, Recorder.apply_push, Recorder.vertex_bound, Recorder.draw, Recorder.draw_indexed, Recorder.dispatch, Recorder.draw_mesh_tasks, Recorder.dispatch_indirect, buffer, Recorder.blit, Recorder.copy_buffer_texture, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
 @source_file crates/concordia-rhi-metal/src/encode.rs
 @source_line 132
 
@@ -831,7 +830,7 @@
 @sig (mut self) -> Retained[BlitEncoder]
 @calls [Encoder.end]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 263
+@source_line 255
 
 ---
 
@@ -840,7 +839,7 @@
 @sig (mut self, what: str) -> (Retained[ComputeEncoder], MTLSize) ! RhiError
 @calls [concordia-rhi.RhiError.invalid, Recorder.compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 278
+@source_line 270
 
 ---
 
@@ -848,7 +847,7 @@
 @sig (mut self) -> (Retained[ComputeEncoder], MTLSize)
 @calls [Encoder.end, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 297
+@source_line 289
 
 ---
 
@@ -856,7 +855,7 @@
 @sig (mut self, desc: RenderPassDesc) -> None ! RhiError
 @calls [Encoder.end, encode::texture_entry, concordia-rhi.render_extent, texture, load_action, concordia-rhi.depth_resolve, TimerPlan.attach_render, concordia-rhi.RhiError.invalid, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 337
+@source_line 329
 
 ---
 
@@ -864,14 +863,14 @@
 @sig (mut self, pipeline: Pipeline) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, set_render_state, concordia-rhi.RhiError.invalid, Recorder.compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 448
+@source_line 441
 
 ---
 
 @fn Recorder.apply_push
 @sig (self) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 497
+@source_line 490
 
 ---
 
@@ -880,7 +879,7 @@
 @sig (self) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 523
+@source_line 516
 
 ---
 
@@ -889,14 +888,14 @@
 @sig (self, groups: [u32; 3]) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 535
+@source_line 528
 
 ---
 
 @fn Recorder.draw
 @sig (self, vertices: Range[u32], instances: Range[u32]) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 557
+@source_line 550
 
 ---
 
@@ -904,7 +903,7 @@
 @sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
 @calls [buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 572
+@source_line 565
 
 ---
 
@@ -913,7 +912,7 @@
 @sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
 @calls [encode::buffer_entry, concordia-rhi.indirect_args, buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 599
+@source_line 592
 
 ---
 
@@ -921,7 +920,7 @@
 @sig (self) -> [NonZeroU32; 2] ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 640
+@source_line 633
 
 ---
 
@@ -930,7 +929,7 @@
 @sig (self, viewport: Viewport) -> None ! RhiError
 @calls [concordia-rhi.viewport_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 646
+@source_line 639
 
 ---
 
@@ -938,7 +937,7 @@
 @sig (self, rect: Rect) -> None ! RhiError
 @calls [concordia-rhi.scissor_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 661
+@source_line 654
 
 ---
 
@@ -947,7 +946,16 @@
 @sig (mut self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
 @calls [encode::texture_entry, concordia-rhi.texture_copy, Recorder.blit]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 675
+@source_line 668
+
+---
+
+@fn Recorder.copy_buffer_texture
+@purpose Copies between `buffer`'s `rows` and mip `mip` of `texture` (all of it, or `area` of each slice), after the shared...
+@sig (mut self, buffer: Buffer, rows: BufferRows, (texture,mip,area): (Texture, u32, Rect?), upload: bool) -> None ! RhiError
+@calls [encode::buffer_entry, encode::texture_entry, concordia-rhi.buffer_texture_copy, Recorder.blit]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 710
 
 ---
 
@@ -956,7 +964,7 @@
 @sig (mut self, scale: TemporalScale) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, encode::texture_entry, concordia-rhi.temporal_scale, check_usage, Encoder.end, encode]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 716
+@source_line 754
 
 ---
 
@@ -964,7 +972,7 @@
 @sig (mut self, groups: [u32; 3]) -> None ! RhiError
 @calls [Recorder.bound_compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 755
+@source_line 793
 
 ---
 
@@ -972,7 +980,7 @@
 @sig (mut self, args: Buffer, offset: u64) -> None ! RhiError
 @calls [buffer, Recorder.bound_compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 766
+@source_line 804
 
 ---
 
@@ -1453,50 +1461,50 @@
 @fn convert::pixel_format
 @sig (format: Format) -> MTLPixelFormat ! RhiError
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 11
+@source_line 9
 
 ---
 
 @fn texture_usage
 @sig (usage: TextureUsage) -> MTLTextureUsage
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 32
+@source_line 30
 
 ---
 
 @fn buffer_options
 @sig (memory: MemoryLocation) -> MTLResourceOptions
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 46
+@source_line 44
 
 ---
 
 @fn private_storage
 @sig () -> MTLStorageMode
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 54
+@source_line 52
 
 ---
 
 @fn compare
 @sig (op: CompareOp) -> MTLCompareFunction
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 58
+@source_line 56
 
 ---
 
 @fn cull
 @sig (mode: CullMode) -> MTLCullMode
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 69
+@source_line 67
 
 ---
 
-@fn blend
-@purpose (source, destination) factors for color and alpha, or `None` for no blending
-@sig (mode: BlendMode) -> (MTLBlendFactor, MTLBlendFactor)?
+@fn blend_factor
+@purpose A graphics-layer blend factor as Metal's
+@sig (f: BlendFactor) -> MTLBlendFactor
 @source_file crates/concordia-rhi-metal/src/convert.rs
-@source_line 78
+@source_line 76
 
 ---
 
@@ -1544,7 +1552,7 @@
 @fn load_action
 @sig (load: LoadOp) -> (MTLLoadAction, ClearValue?)
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 781
+@source_line 819
 
 ---
 
@@ -1552,7 +1560,7 @@
 @sig (inner: Inner, handle: Buffer) -> MtlBuffer ! RhiError
 @calls [encode::buffer_entry]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 789
+@source_line 827
 
 ---
 
@@ -1560,7 +1568,7 @@
 @sig (inner: Inner, handle: Buffer) -> BufferEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 793
+@source_line 831
 
 ---
 
@@ -1569,7 +1577,7 @@
 @sig (inner: Inner, handle: Texture, mip: u32) -> (MtlTexture, MTLSize) ! RhiError
 @calls [encode::texture_entry, concordia-rhi.RhiError.invalid, concordia-rhi.TextureDesc.mip_extent]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 805
+@source_line 843
 
 ---
 
@@ -1577,7 +1585,7 @@
 @sig (inner: Inner, handle: Texture) -> TextureEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 822
+@source_line 860
 
 ---
 
@@ -1585,7 +1593,7 @@
 @sig (inner: Inner, timeline: Timeline) -> MtlEvent ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 833
+@source_line 871
 
 ---
 
@@ -1594,7 +1602,7 @@
 @sig (inner: Inner) -> impl Iterator[Item=ProtocolObject[dyn MTLResource]]
 @calls [concordia-rhi.Slots.values]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 846
+@source_line 884
 
 ---
 
@@ -1602,7 +1610,7 @@
 @purpose Binds a render pipeline with its depth state and culling
 @sig (e: RenderEncoder, state: ProtocolObject[dyn MTLRenderPipelineState], depth: ProtocolObject[dyn MTLDepthStencilState]?, cull: MTLCullMode) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 867
+@source_line 905
 
 ---
 

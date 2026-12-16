@@ -9,7 +9,6 @@
   g_storage: ParameterBlock[StorageTable] — shader parameter (bindless.slang:47)
   g_accels: ParameterBlock[AccelTable] — shader parameter, binding 0 set 3, register(b4, space3) (raytracing.slang:11)
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -172,11 +171,27 @@
 
 ---
 
-@const SPARX_COUNTER_WORDS
+@const SPARX_KILLED_NOW
+@type uint
+@value 7
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 23
+
+---
+
+@const SPARX_COLLIDED_NOW
 @type uint
 @value 8
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 23
+@source_line 24
+
+---
+
+@const SPARX_COUNTER_WORDS
+@type uint
+@value 9
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 25
 
 ---
 
@@ -185,7 +200,7 @@
 @type uint
 @value 0
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 26
+@source_line 28
 
 ---
 
@@ -193,7 +208,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 27
+@source_line 29
 
 ---
 
@@ -201,7 +216,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 28
+@source_line 30
 
 ---
 
@@ -209,7 +224,7 @@
 @type uint
 @value 3
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 29
+@source_line 31
 
 ---
 
@@ -217,7 +232,7 @@
 @type uint
 @value 4
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 30
+@source_line 32
 
 ---
 
@@ -225,7 +240,7 @@
 @type uint
 @value 5
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 31
+@source_line 33
 
 ---
 
@@ -233,7 +248,7 @@
 @type uint
 @value 6
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 32
+@source_line 34
 
 ---
 
@@ -241,7 +256,7 @@
 @type uint
 @value 7
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 33
+@source_line 35
 
 ---
 
@@ -250,7 +265,7 @@
 @type uint
 @value 8
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 37
+@source_line 39
 
 ---
 
@@ -258,7 +273,7 @@
 @type uint
 @value 9
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 38
+@source_line 40
 
 ---
 
@@ -266,7 +281,7 @@
 @type uint
 @value 10
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 39
+@source_line 41
 
 ---
 
@@ -274,15 +289,113 @@
 @type uint
 @value 11
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 40
+@source_line 42
+
+---
+
+@const SPARX_RECORD_SOURCE_EACH
+@purpose The source of an emitter spawning at another's particles (`SpawnRule::FromParticles`): `each` spawns per source particle (0: no source), the source pool's counters, the list it reads (the current alive list, or the dead stack for death e...
+@type uint
+@value 12
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 48
+
+---
+
+@const SPARX_RECORD_SOURCE_COUNTERS
+@type uint
+@value 13
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 49
+
+---
+
+@const SPARX_RECORD_SOURCE_LIST
+@type uint
+@value 14
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 50
+
+---
+
+@const SPARX_RECORD_SOURCE_ATTRIBUTES
+@type uint
+@value 15
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 51
+
+---
+
+@const SPARX_RECORD_SOURCE_SLICE
+@type uint
+@value 16
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 52
+
+---
+
+@const SPARX_RECORD_SOURCE_CAPACITY
+@type uint
+@value 17
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 53
+
+---
+
+@const SPARX_RECORD_SOURCE_POSITION
+@type uint
+@value 18
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 54
+
+---
+
+@const SPARX_RECORD_SOURCE_ID
+@type uint
+@value 19
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 55
+
+---
+
+@const SPARX_RECORD_SOURCE_EVENT
+@type uint
+@value 20
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 56
 
 ---
 
 @const SPARX_RECORD_WORDS
 @type uint
-@value 12
+@value 21
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 41
+@source_line 57
+
+---
+
+@const SPARX_SOURCE_LOCATION
+@purpose Source events (`SourceEvent`): spawn at the live particles, at those killed in the last step, or at those that touched a collider in it (M21 21.56).
+@type uint
+@value 0
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 61
+
+---
+
+@const SPARX_SOURCE_DEATH
+@type uint
+@value 1
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 62
+
+---
+
+@const SPARX_SOURCE_COLLISION
+@type uint
+@value 2
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 63
 
 ---
 
@@ -291,7 +404,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 44
+@source_line 66
 
 ---
 
@@ -299,7 +412,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 45
+@source_line 67
 
 ---
 
@@ -307,7 +420,15 @@
 @type uint
 @value 4
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 46
+@source_line 68
+
+---
+
+@const SPARX_COLLISIONS
+@type uint
+@value 8
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 69
 
 ---
 
@@ -316,7 +437,7 @@
 @type uint
 @value 6
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 49
+@source_line 72
 
 ---
 
@@ -364,6 +485,20 @@
 
 ---
 
+@type HeightFogRows
+@kind struct
+@purpose The fog as five rows (`frame.rs`'s `height_fog_rows`): a = (density, height falloff, base height, start distance); b = (inscattered colour × intensity, exposed; max opacity); c = (directional inscattering, exposed; exponent); d = (sky af...
+@fields
+  a: float4
+  b: float4
+  c: float4
+  d: float4
+  e: float4
+@source_file crates/concordia-shaders/shaders/height_fog.slang
+@source_line 14
+
+---
+
 @type AccelTable
 @kind struct
 @fields
@@ -397,8 +532,11 @@
   capacity: uint
   record_base: uint
   param_words: uint
+  collide_flags: uint — Collision events (M21 21.56): one flag per listed particle (Update), their exclusive sums, and per slice the last step's contacts in list order (compaction).
+  collide_prefix: uint
+  collided: uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 52
+@source_line 75
 
 ---
 
@@ -460,10 +598,43 @@
 
 ---
 
+@fn height_fog_on
+@sig (f: HeightFogRows) -> bool
+@source_file crates/concordia-shaders/shaders/height_fog.slang
+@source_line 22
+
+---
+
+@fn height_fog_opacity
+@purpose The fraction hidden at `dist` metres from `eye` along unit `dir` (infinite: the sky), the fog starting at least `start` out.
+@sig (f: HeightFogRows, eye: float3, dir: float3, dist: float, start: float) -> float
+@calls [fog_optical_depth]
+@source_file crates/concordia-shaders/shaders/height_fog.slang
+@source_line 26
+
+---
+
+@fn height_fog_color
+@purpose The inscattered light along unit `dir`, brightened toward unit `to_sun` (exposed).
+@sig (f: HeightFogRows, dir: float3, to_sun: float3) -> float3
+@source_file crates/concordia-shaders/shaders/height_fog.slang
+@source_line 39
+
+---
+
+@fn height_fog_apply
+@purpose `color` (exposed) at `dist` from `eye` along unit `dir` seen through the fog; `coverage` scales the fog's own light (premultiplied blending).
+@sig (f: HeightFogRows, eye: float3, dir: float3, dist: float, to_sun: float3, color: float3, coverage: float) -> float3
+@calls [height_fog_on, height_fog_opacity, height_fog_color]
+@source_file crates/concordia-shaders/shaders/height_fog.slang
+@source_line 46
+
+---
+
 @fn sparx_buffer
 @sig (index: uint) -> *uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 76
+@source_line 104
 
 ---
 
@@ -471,7 +642,7 @@
 @purpose The linear thread index of a (possibly 2D) Sparx dispatch.
 @sig (tid: uint3) -> uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 82
+@source_line 110
 
 ---
 
@@ -479,7 +650,7 @@
 @purpose The slice whose run of the exclusive sums `prefix` (`slices + 1` words) holds item `t` (`t < prefix[slices]`): the last `s` with `prefix[s] <= t`.
 @sig (prefix: *uint, slices: uint, t: uint) -> uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 89
+@source_line 117
 
 ---
 
@@ -487,7 +658,7 @@
 @purpose Word `word` of slice `s`'s record for this step.
 @sig (push: SparxSimPush, s: uint, word: uint) -> uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 109
+@source_line 137
 
 ---
 
@@ -495,7 +666,25 @@
 @purpose Word `word` of slice `s`'s counters.
 @sig (push: SparxSimPush, s: uint, word: uint) -> uint
 @source_file crates/concordia-shaders/shaders/sparx_sim.slang
-@source_line 115
+@source_line 143
+
+---
+
+@fn sparx_source_listed
+@purpose The source particles slice `s` spawns at (`SpawnRule::FromParticles`; M21 21.52): its source slice's live particles, for death events those killed in its last step, and for collision events those that touched a collider in it (M21 21.56).
+@sig (push: SparxSimPush, s: uint) -> uint
+@calls [sparx_record]
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 151
+
+---
+
+@fn sparx_source_slot
+@purpose The slot of the `k`th source particle of slice `s` (`k < sparx_source_listed`): the alive list's (or the collision list's) `k`th, or the `k`th kill on top of the dead stack.
+@sig (push: SparxSimPush, s: uint, k: uint) -> uint
+@calls [sparx_record]
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 165
 
 ---
 

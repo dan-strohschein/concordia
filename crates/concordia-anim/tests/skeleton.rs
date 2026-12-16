@@ -84,6 +84,7 @@ fn model_space_chains_parents_offsets_and_locals() {
     assert!(close(at(1), Vec3::new(-1.0, 1.0, 2.0), 1e-6), "{}", at(1));
     let short = Pose {
         bones: vec![pose.bones[0]],
+        properties: Vec::new(),
     };
     assert!(
         skeleton.model_space(&short).is_err(),

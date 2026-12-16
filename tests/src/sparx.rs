@@ -363,10 +363,12 @@ pub fn instance<'a>(
         params,
         seed: fixed_seed(seed, emitter),
         playing: true,
+        prewarm: false,
         cull: EffectCull::Simulate,
         bursts: &[],
         first_id: 0,
         inputs: None,
+        source: None,
     }
 }
 

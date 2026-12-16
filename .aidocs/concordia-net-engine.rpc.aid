@@ -1,0 +1,567 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine/rpc
+@lang rust
+@version 0.0.0
+@purpose 22.2b: RPCs
+@depends [concordia-command, concordia-net-wire, concordia-reflect, concordia-reflect/wire, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const RPC_WIRE_VERSION
+@purpose The format version this build writes and reads
+@type u8
+@value 1
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 13
+
+---
+
+@const MAX_RPC_NAME
+@purpose The longest type name a call may carry, in bytes
+@type usize
+@value 256
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 15
+
+---
+
+@const MAX_RPC_ARGS
+@purpose The largest arguments a call may carry, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 17
+
+---
+
+@const RELIABLE
+@type u8
+@value 1
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 19
+
+---
+
+@type RpcOutcome
+@kind enum
+@purpose What became of one server RPC
+@variants
+  | Ok — Validated and raised on its target
+  | Refused(str) — Refused, changing nothing, for this reason
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 14
+
+---
+
+@type RpcLogEntry
+@kind struct
+@purpose One server RPC as the server saw it
+@fields
+  tick: u64 — The simulation tick it arrived before (the tick its handler runs in)
+  actor: Actor — The calling player, `player:<n>`
+  rpc: str — The RPC type's name
+  target: NetId — The target's network id
+  seq: u64? — The op's play-log sequence number (`None` when refused)
+  outcome: RpcOutcome — What happened
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 23
+
+---
+
+@type RpcLog
+@kind struct
+@purpose The server's most recent RPCs, oldest first (a world resource; the oldest drop when full)
+@fields
+  entries: [RpcLogEntry]
+  capacity: NonZeroUsize
+  dropped: u64
+@methods default, with_capacity, push, entries, refused, len, is_empty, capacity, dropped
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 40
+
+---
+
+@fn RpcLog.default
+@sig () -> RpcLog
+@calls [RpcLog.with_capacity]
+@trait_impl Default
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 47
+
+---
+
+@fn RpcLog.with_capacity
+@purpose An empty log keeping at most `capacity` entries
+@sig (capacity: NonZeroUsize) -> RpcLog
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 57
+
+---
+
+@fn RpcLog.push
+@purpose Appends `entry`, dropping the oldest when full
+@sig (mut self, entry: RpcLogEntry) -> None
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 66
+
+---
+
+@fn RpcLog.entries
+@purpose The entries, oldest first
+@sig (self) -> impl Iterator[Item=RpcLogEntry]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 75
+
+---
+
+@fn RpcLog.refused
+@purpose The refused entries, oldest first
+@sig (self) -> impl Iterator[Item=RpcLogEntry]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 80
+
+---
+
+@fn RpcLog.len
+@purpose Entries kept
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 87
+
+---
+
+@fn RpcLog.is_empty
+@purpose True with no entries
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 92
+
+---
+
+@fn RpcLog.capacity
+@purpose The most entries kept
+@sig (self) -> NonZeroUsize
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 97
+
+---
+
+@fn RpcLog.dropped
+@purpose Entries dropped because the log was full
+@sig (self) -> u64
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 102
+
+---
+
+@type Raised
+@kind struct
+@purpose One raised server RPC awaiting its handler
+@fields
+  tick: u64
+  rpc: str
+  target: EntityId
+  actor: Actor
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 109
+
+---
+
+@type RpcCallers
+@kind struct
+@purpose Who raised each server RPC signal delivered this tick or the next (a world resource)
+@fields
+  raised: [Raised]
+@methods record, caller
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 118
+
+---
+
+@fn RpcCallers.record
+@purpose Records that `actor` raised `rpc` on `target`, delivered in tick `tick`; forgets records older than the tick before
+@sig (mut self, tick: u64, rpc: str, target: EntityId, actor: Actor) -> None
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 125
+
+---
+
+@fn RpcCallers.caller
+@purpose The player whose call delivered `rpc` on `target` in tick `tick` (the latest, if several)
+@sig (self, tick: u64, rpc: str, target: EntityId) -> Actor?
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 136
+
+---
+
+@type RpcWorld
+@kind struct
+@purpose What a server RPC op is applied to: the server world and the RPC types
+@fields
+  world: World — The server world
+  rpcs: RpcRegistry — The RPC types
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 14
+
+---
+
+@type RaiseRpc
+@kind struct
+@purpose Raises a validated server RPC's signal on its target (the op a server RPC runs as)
+@fields
+  rpc: str — The RPC type's name
+  target: EntityId — The local target entity
+  args: Bytes — The signal value's canonical wire bytes
+@methods apply
+@implements [Debug, Clone, PartialEq, Eq, PlayOp[RpcWorld]]
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 23
+
+---
+
+@fn RaiseRpc.apply
+@sig (self, target: RpcWorld, stamp: PlayStamp) -> None ! str
+@calls [RpcRegistry.get, raise, record_caller]
+@trait_impl PlayOp[RpcWorld]
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 36
+
+---
+
+@type RpcPlays
+@kind newtype
+@purpose The server's play log of applied server RPCs (a world resource)
+@fields
+  0: PlayLog[RaiseRpc]
+@methods default
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 56
+
+---
+
+@fn RpcPlays.default
+@sig () -> RpcPlays
+@calls [concordia-command.PlayLog.default, concordia-command.PlayLog.set_recording]
+@trait_impl Default
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 59
+
+---
+
+@type RpcEntry
+@kind struct
+@purpose One RPC type: its reflect info, its marks and how to raise it
+@fields
+  info: TypeInfo
+  rpc: Rpc
+  component: ReflectComponent
+@methods info, name, rpc, component, fmt
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 46
+
+---
+
+@fn RpcEntry.info
+@purpose The signal type
+@sig (self) -> TypeInfo
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 54
+
+---
+
+@fn RpcEntry.name
+@purpose Its stable name
+@sig (self) -> str
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 59
+
+---
+
+@fn RpcEntry.rpc
+@purpose Where it runs and how it is sent
+@sig (self) -> Rpc
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 64
+
+---
+
+@fn RpcEntry.component
+@purpose How to decode and raise its values in a world
+@sig (self) -> ReflectComponent
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 69
+
+---
+
+@fn RpcEntry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 75
+
+---
+
+@type RpcRegistry
+@kind struct
+@purpose Every RPC type in the registry, plus Rust validation hooks
+@fields
+  entries: dict[str, RpcEntry]
+  hooks: dict[str, Arc[dyn RpcValidator]]
+@methods fmt, from_registry, validate_with, validate_typed, get, hook, of_kind, iter, len, is_empty
+@implements [Default, Clone, Debug]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 86
+
+---
+
+@fn RpcRegistry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 92
+
+---
+
+@fn RpcRegistry.from_registry
+@purpose Collects every `rpc` type in `registry`, Rust and script alike
+@sig (registry: TypeRegistry) -> RpcRegistry ! NetEngineError
+@calls [concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, entry_of, RpcEntry.name]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 102
+
+---
+
+@fn RpcRegistry.validate_with
+@purpose Adds (or replaces) the validation hook of the server RPC `name`
+@sig (mut self, name: str, hook: impl RpcValidator) -> RpcRegistry ! NetEngineError
+@calls [RpcRegistry.get]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 119
+
+---
+
+@fn RpcRegistry.validate_typed
+@purpose Adds a validation hook that reads the arguments as the Rust type `T`
+@sig [T: Reflect + DeserializeOwned](mut self, hook: fn(World, Actor, EntityId, T) -> Result[None, str] + Send + Sync) -> RpcRegistry ! NetEngineError
+@calls [concordia-reflect.Reflect.type_info, RpcRegistry.validate_with, concordia-reflect/wire.decode, concordia-reflect.DynamicValue.bytes]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 139
+
+---
+
+@fn RpcRegistry.get
+@purpose The RPC type named `name`
+@sig (self, name: str) -> RpcEntry?
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 155
+
+---
+
+@fn RpcRegistry.hook
+@purpose The validation hook of `name`, if any
+@sig (self, name: str) -> dyn RpcValidator?
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 160
+
+---
+
+@fn RpcRegistry.of_kind
+@purpose Every RPC type of `kind`, by name
+@sig (self, kind: RpcKind) -> impl Iterator[Item=RpcEntry]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 165
+
+---
+
+@fn RpcRegistry.iter
+@purpose Every RPC type, by name
+@sig (self) -> impl Iterator[Item=RpcEntry]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 170
+
+---
+
+@fn RpcRegistry.len
+@purpose Number of RPC types
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 175
+
+---
+
+@fn RpcRegistry.is_empty
+@purpose True with no RPC types
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 180
+
+---
+
+@trait RpcValidator
+@purpose A server RPC's validation hook: `Err(reason)` refuses the call and changes nothing
+@extends Send, Sync
+@requires
+  fn validate(self, world: World, caller: Actor, target: EntityId, args: DynamicValue) -> None ! str
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 18
+
+---
+
+@fn RpcValidator.validate
+@purpose Checks one call from `caller` on `target`, with the already type-checked `args`
+@sig (self, world: World, caller: Actor, target: EntityId, args: DynamicValue) -> None ! str
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 20
+
+---
+
+@fn caller
+@purpose The player whose server RPC delivered signal `rpc` on `target` this tick: handlers call this to attribute what they...
+@sig (world: World, tick: u64, rpc: str, target: EntityId) -> Actor?
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 147
+
+---
+
+@fn delivery_tick
+@purpose The tick the next delivery runs in (the clock's completed ticks; 0 with no clock)
+@sig (world: World) -> u64
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 155
+
+---
+
+@fn log
+@purpose Appends `entry` to the world's `RpcLog`, creating it on first use
+@sig (world: World, entry: RpcLogEntry) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, RpcLog.default, concordia-terra.World.resource_mut]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 160
+
+---
+
+@fn record_caller
+@purpose Records the caller of a raised server RPC, creating `RpcCallers` on first use
+@sig (world: World, tick: u64, rpc: str, target: EntityId, actor: Actor) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut]
+@source_file crates/concordia-net-engine/src/rpc/log.rs
+@source_line 170
+
+---
+
+@fn raise
+@purpose Raises the (already checked) arguments as `entry`'s signal on `entity`
+@sig (world: World, entry: RpcEntry, entity: EntityId, args: bytes) -> None ! str
+@calls [RpcEntry.name, concordia-reflect/wire.WireColumn.from_bytes, RpcEntry.info, RpcEntry.component, concordia-terra.ReflectComponent.from_wire, concordia-terra.ReflectComponent.signal]
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 67
+
+---
+
+@fn apply
+@purpose Applies `op` through the world's `RpcPlays` as `actor` at `tick`; returns its seq
+@sig (world: World, rpcs: RpcRegistry, actor: Actor, tick: u64, op: RaiseRpc) -> u64 ! str
+@calls [concordia-terra.World.remove_resource, concordia-terra.World.insert_resource]
+@source_file crates/concordia-net-engine/src/rpc/play.rs
+@source_line 86
+
+---
+
+@fn entry_of
+@purpose `registration` as an RPC entry; `None` for a type without `rpc`, an error for a bad one
+@sig (registration: TypeRegistration) -> RpcEntry? ! NetEngineError
+@calls [concordia-reflect.TypeRegistration.info, concordia-reflect.is_signal, concordia-reflect.TypeRegistration.data, concordia-reflect/wire.layout]
+@source_file crates/concordia-net-engine/src/rpc/registry.rs
+@source_line 186
+
+---
+
+@fn encode_call
+@purpose Encodes a call for the wire; refuses an empty or over-long name or over-large arguments
+@sig (call: RpcCall) -> Bytes ! NetEngineError
+@calls [check_name_len, check_args_len, concordia-net-wire.BitWriter.new, concordia-net-wire.BitWriter.write_bytes, concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 22
+
+---
+
+@fn decode_call
+@purpose Decodes a call; errors on a wrong version, unknown flags, bad lengths or trailing bytes
+@sig (bytes: bytes) -> RpcCall ! NetEngineError
+@calls [concordia-net-wire.BitReader.new, read_u8, invalid, read_name, read_target, read_args, concordia-net-wire.BitReader.remaining_bits]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 36
+
+---
+
+@fn invalid
+@sig (why: str) -> NetEngineError
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 63
+
+---
+
+@fn read_u8
+@sig (r: BitReader) -> u8 ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_bytes]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 67
+
+---
+
+@fn read_len
+@sig (r: BitReader) -> usize ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_varint]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 71
+
+---
+
+@fn check_name_len
+@sig (len: usize) -> None ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 75
+
+---
+
+@fn check_args_len
+@sig (len: usize) -> None ! NetEngineError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 85
+
+---
+
+@fn read_name
+@sig (r: BitReader) -> str ! NetEngineError
+@calls [read_len, check_name_len, concordia-net-wire.BitReader.read_bytes, invalid]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 95
+
+---
+
+@fn read_target
+@sig (r: BitReader) -> NetId ! NetEngineError
+@calls [concordia-net-wire.BitReader.read_varint, invalid]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 101
+
+---
+
+@fn read_args
+@sig (r: BitReader) -> Bytes ! NetEngineError
+@calls [read_len, check_args_len, concordia-net-wire.BitReader.read_bytes]
+@source_file crates/concordia-net-engine/src/rpc/wire.rs
+@source_line 108

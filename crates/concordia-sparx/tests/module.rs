@@ -39,6 +39,7 @@ fn test_module(
         stages: stages.to_vec(),
         reads: map(reads),
         writes: map(writes),
+        zeroed: Vec::new(),
         params: BTreeMap::new(),
         interfaces: Vec::new(),
         doc: "A test module.".to_owned(),
@@ -81,7 +82,7 @@ fn check_with(
 
 #[test]
 fn descriptor_roundtrips_canonically() {
-    assert_eq!(BUILTIN_MODULES.len(), 23);
+    assert_eq!(BUILTIN_MODULES.len(), 38);
     for module in BUILTIN_MODULES {
         let parsed = descriptor(module);
         let text = write_module(&parsed).expect("writes");

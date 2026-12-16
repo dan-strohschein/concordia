@@ -60,13 +60,27 @@ fn ix_rejects_unknown_major_version() {
 #[test]
 fn ix_accepts_newer_minor_with_unknown_fields_reported() {
     let mut d = doc();
-    d.schema_version = "1.9".into();
+    // One minor past the current one, so the test keeps meaning "newer" across bumps.
+    let newer = CURRENT_VERSION
+        .split_once('.')
+        .unwrap()
+        .1
+        .parse::<u32>()
+        .unwrap()
+        + 1;
+    d.schema_version = format!("1.{newer}");
     d.scenes.push(scene("level", vec![node("a", None)]));
     let mut value: serde_json::Value = serde_json::from_str(&to_json(&d).unwrap()).unwrap();
     value["scenes"][0]["nodes"][0]["lightmap_index"] = 3.into();
     value["future_section"] = serde_json::json!({"x": 1});
     let loaded = from_json(&value.to_string()).unwrap();
-    assert_eq!(loaded.version, SchemaVersion { major: 1, minor: 9 });
+    assert_eq!(
+        loaded.version,
+        SchemaVersion {
+            major: 1,
+            minor: newer
+        }
+    );
     assert_eq!(loaded.document.scenes[0].nodes[0].id, id("a"));
     let fields: Vec<&str> = loaded
         .entries
@@ -140,6 +154,8 @@ fn arb_component() -> impl Strategy<Value = IxComponent> {
                 },
             },
             shadows: true,
+            angular_radius: 0.0,
+            shadow: None,
         })),
         (arb_f64(), arb_f64()).prop_map(|(r, h)| IxComponent::Collider(IxCollider {
             shape: IxShape::Capsule {
@@ -164,19 +180,30 @@ fn arb_node() -> impl Strategy<Value = IxNode> {
         arb_text(),
         proptest::option::of(arb_text()),
         arb_trs(),
-        any::<bool>(),
+        (any::<bool>(), any::<bool>()),
         proptest::collection::vec(arb_text(), 0..3),
         proptest::option::of(0u32..32),
         proptest::collection::vec(arb_component(), 0..3),
         proptest::collection::vec(arb_text(), 0..2),
     )
         .prop_map(
-            |(id, name, parent, transform, active, tags, layer, components, instance_of)| IxNode {
+            |(
+                id,
+                name,
+                parent,
+                transform,
+                (active, visible),
+                tags,
+                layer,
+                components,
+                instance_of,
+            )| IxNode {
                 id: IxId::new(id),
                 name,
                 parent: parent.map(IxId::new),
                 transform,
                 active,
+                visible,
                 tags,
                 layer,
                 components,
@@ -201,9 +228,12 @@ fn arb_material() -> impl Strategy<Value = IxMaterial> {
             fallback: fallback.then(|| IxFallback {
                 reason: "custom shader".into(),
                 nearest: pbr,
+                instance_parameters: Vec::new(),
             }),
             source_shader: "ShaderMaterial".into(),
             from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
         }
     })
 }
@@ -272,9 +302,34 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_8() {
-    // 1.8 (M15 15.2c) added IxAsset.generate_uv1.
-    assert_eq!(CURRENT_VERSION, "1.8");
-    assert_eq!(version::CURRENT_MINOR, 8);
-    assert_eq!(doc().schema_version, "1.8");
+fn interchange_version_is_1_44() {
+    // 1.9 (M21 21.4) added IxDocument.meshes; 1.10 (M21 21.12) additive and premultiplied alpha
+    // modes and IxPbr's cull, depth_test and depth_write; 1.11 (M21 21.6) IxNode.visible;
+    // 1.12 (M21 21.5) skeleton rests, skins and animator playback; 1.13 and 1.15 unused (held
+    // for 21.20); 1.14 (M21 21.10) per-instance parameters; 1.16 (M21 21.14b) translated
+    // shaders; 1.17 (M21 21.20) property tracks on sampled clips; 1.18 (M21 21.12b) the
+    // Modulate alpha mode; 1.19 (M21 cleanup) model meshes named by their surfaces; 1.20 material-parameter tracks and materials'
+    // own per-instance parameters; 1.21 (M21 21.21) ring emission, particle shadows, facing,
+    // angle and turbulence, styled text runs, blended borders and nine-part pictures; 1.22
+    // unused; 1.23 (M21 21.19) billboards and 3D text;
+    // 1.24 (M21 21.18) decals; 1.25 unused (held for 21.16, which needed no bump); 1.26 (M21
+    // 21.17) sky materials and fog volumes; 1.27 (M21 21.22) particles' radial speed, its pivot
+    // and curve, speed limits, and particle systems; 1.28 (M21 21.11) instanced meshes' colours, custom data, shadows and visible count; 1.29 (M21 21.25)
+    // timers, signal links, picture bars and buttons, scroll boxes and tabs; 1.30 held for
+    // 21.26; 1.31 (M21 21.27) pause modes; 1.32 (M21 21.36) text assets; 1.33 (M21 21.38) overlap events, (M21
+    // 21.39) bone attachments, material overlays and animator clip libraries; 1.34 (M21 21.42,
+    // 21.43, 21.44) resource references in scripts' exported values, text effects, ambient light,
+    // height fog, background colours and sun shadows; 1.35 (M21 21.46) serde field defaults in
+    // the schema (`default` on fields that may be left out); 1.36 (M21 21.47) particle warmup,
+    // pivots, sort order, custom facing, mesh poses, velocity scaling, orbits, material
+    // parameters, sphere coverage, plane size reach and effects saved as resources;
+    // 1.37 (M21 21.48) material fog and shadow receiving, the Disabled pause mode, bus effects;
+    // 1.38 (M21 21.49) UI elements' render transform and colour multiplies; 1.39 (M21 21.50)
+    // node metadata; 1.40 (M21 21.51) emitter time scale and particle spawning; 1.41 (M21 21.53)
+    // particle colliders' kill on contact and scene-depth collision; 1.42 and 1.43 held for
+    // 21.54 and 21.55; 1.44 (M21 21.56) particle spawning at another emitter's deaths and
+    // collisions, and particles following their emitter.
+    assert_eq!(CURRENT_VERSION, "1.44");
+    assert_eq!(version::CURRENT_MINOR, 44);
+    assert_eq!(doc().schema_version, "1.44");
 }

@@ -18,10 +18,34 @@ fn engine() -> (tempfile::TempDir, Engine) {
         )),
         Arc::new(concordia_anim::AnimModule::new()),
         Arc::new(concordia_ui::UiModule::new()),
+        Arc::new(concordia_input::InputModule::default()),
+        Arc::new(concordia_assets::AssetsModule::new(dir.path())),
+        Arc::new(concordia_save::SavesModule::new(
+            concordia_save::SaveStore::new(concordia_save::UserFolder::at(dir.path())),
+        )),
+        Arc::new(RenderTypes),
     ];
     config.modules = modules;
     let engine = Engine::new(config).unwrap();
     (dir, engine)
+}
+
+/// The render components (lights, environment, fog) without a renderer, and the audio types.
+#[derive(Debug)]
+struct RenderTypes;
+
+impl EngineModule for RenderTypes {
+    fn name(&self) -> &'static str {
+        "render-types"
+    }
+
+    fn register_types(
+        &self,
+        registry: &mut concordia_reflect::TypeRegistry,
+    ) -> Result<(), concordia_reflect::RegistryError> {
+        concordia_render_types::register_components(registry)?;
+        concordia_audio::register_types(registry)
+    }
 }
 
 fn wit() -> WitWorld {
@@ -45,10 +69,17 @@ fn mapping_tables_validate_against_reflect_schema() {
         maps.idioms.idioms.len()
     );
     for e in &maps.api.entries {
-        // Global functions map to Rust's own (`clampi` → `i64::clamp`).
-        if e.status == ApiStatus::Mapped && !e.godot.starts_with('@') {
+        // Global functions and Variant types' members map to Rust's own (`clampi` →
+        // `i64::clamp`, `Array.append` → `Vec::push`; M21 21.24).
+        let class = concordia_translate::maps::class_of(&e.godot);
+        if e.status == ApiStatus::Mapped && !e.godot.starts_with('@') && !maps.api.is_variant(class)
+        {
+            // The guest SDK's paths count (M21 21.29; `noise_images.rs` checks they exist).
             assert!(
-                e.engine.iter().any(|t| !matches!(t, EngineTarget::Rust(_))),
+                e.engine.iter().any(|t| match t {
+                    EngineTarget::Rust(path) => path.starts_with("concordia_script_guest::"),
+                    _ => true,
+                }),
                 "{}: a mapped entry names a checked engine target",
                 e.godot
             );
@@ -360,4 +391,402 @@ fn k2_map_validation_checks_variable_entries_and_unmapped_targets() {
         assert!(text.contains(want), "{want} in {text}");
     }
     assert_eq!(text.matches("{ key:").count(), 5, "{text}");
+}
+
+/// M21 21.24: a map may not use `Project` (a call-site status), a Rust target's root must be
+/// std, glam, libm or an engine crate, and every Variant type must be a known class.
+#[test]
+fn validation_refuses_project_status_unknown_rust_roots_and_stray_variants() {
+    let (_dir, engine) = engine();
+    let mut maps = Maps::builtin().unwrap();
+    let mut project = maps.api.entries[0].clone();
+    project.godot = "Node.project_member".into();
+    project.status = ApiStatus::Project;
+    maps.api.entries.push(project);
+    let mut foreign = maps.api.entries[0].clone();
+    foreign.godot = "Node.foreign_rust".into();
+    foreign.engine = vec![EngineTarget::Rust("some_crate::Thing".into())];
+    maps.api.entries.push(foreign);
+    maps.api.variants.push("NoSuchVariant".into());
+    let problems = validate(&maps, engine.registry(), &wit());
+    let has = |f: &dyn Fn(&MapProblem) -> bool| problems.iter().any(f);
+    assert!(
+        has(&|p| matches!(p, MapProblem::InvalidStatus { key } if key == "Node.project_member")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(&|p| matches!(p, MapProblem::UnknownTarget { key, .. } if key == "Node.foreign_rust")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(&|p| matches!(p, MapProblem::UnknownClass { key } if key == "NoSuchVariant")),
+        "{problems:#?}"
+    );
+}
+
+/// M21 21.24: the map covers the features the engine already has (globals, Variant types, the
+/// scene tree, RNG, material parameters, scenes, time, audio, environment and UI), and its
+/// engine-crate Rust targets name crates that exist.
+#[test]
+fn the_map_covers_existing_engine_features() {
+    let maps = Maps::builtin().unwrap();
+    for (key, status) in [
+        ("@GlobalScope.maxf", ApiStatus::Mapped),
+        ("@GlobalScope.maxi", ApiStatus::Mapped),
+        ("@GlobalScope.lerpf", ApiStatus::Mapped),
+        ("@GlobalScope.smoothstep", ApiStatus::Mapped),
+        ("@GlobalScope.push_warning", ApiStatus::Mapped),
+        ("@GlobalScope.is_instance_valid", ApiStatus::Partial),
+        ("Array.append", ApiStatus::Mapped),
+        ("PackedVector3Array.append", ApiStatus::Mapped),
+        ("Dictionary.get", ApiStatus::Mapped),
+        ("String.strip_edges", ApiStatus::Mapped),
+        ("Vector3.normalized", ApiStatus::Mapped),
+        ("Basis.get_euler", ApiStatus::Mapped),
+        ("Transform3D.looking_at", ApiStatus::Mapped),
+        ("Color.lerp", ApiStatus::Mapped),
+        ("Node.get_parent", ApiStatus::Mapped),
+        ("Node.get_children", ApiStatus::Partial),
+        ("Node.remove_child", ApiStatus::Mapped),
+        ("Node3D.visible", ApiStatus::Mapped),
+        ("MeshInstance3D.hide", ApiStatus::Mapped),
+        ("RandomNumberGenerator.new", ApiStatus::Mapped),
+        ("Material.set_shader_parameter", ApiStatus::Mapped),
+        (
+            "MeshInstance3D.set_instance_shader_parameter",
+            ApiStatus::Mapped,
+        ),
+        ("PackedScene.instantiate", ApiStatus::Mapped),
+        // Mapped by 21.33 (`queries.clock`'s real time).
+        ("Time.get_ticks_msec", ApiStatus::Mapped),
+        ("AudioStreamPlayer.play", ApiStatus::Mapped),
+        ("AudioServer.set_bus_volume_db", ApiStatus::Mapped),
+        ("Environment.fog_density", ApiStatus::Mapped),
+        ("VBoxContainer.new", ApiStatus::Mapped),
+        ("Label.text", ApiStatus::Mapped),
+        ("Label.add_theme_color_override", ApiStatus::Mapped),
+        ("Control.set_anchors_preset", ApiStatus::Mapped),
+        ("OptionButton.add_item", ApiStatus::Mapped),
+        ("ProgressBar.value", ApiStatus::Mapped),
+        ("SceneTree.paused", ApiStatus::Mapped),
+        ("PopupMenu.new", ApiStatus::Unmapped),
+        // Mapped by 21.49 (material read-back, script focus, render transforms, modulate).
+        ("ShaderMaterial.get_shader_parameter", ApiStatus::Mapped),
+        ("Control.grab_focus", ApiStatus::Mapped),
+        ("Control.release_focus", ApiStatus::Mapped),
+        ("Control.find_valid_focus_neighbor", ApiStatus::Mapped),
+        ("Control.scale", ApiStatus::Mapped),
+        ("Control.modulate", ApiStatus::Mapped),
+        ("Viewport.get_texture", ApiStatus::Partial),
+    ] {
+        let (class, member) = key.rsplit_once('.').unwrap();
+        let e = maps
+            .api
+            .resolve_member(class, member)
+            .unwrap_or_else(|| panic!("no entry for {key}"));
+        assert_eq!(e.status, status, "{key}");
+    }
+    assert!(
+        maps.api
+            .entry("Node3D.hide")
+            .unwrap()
+            .engine
+            .contains(&EngineTarget::Component("Hidden".into())),
+        "visibility maps onto Hidden"
+    );
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for e in &maps.api.entries {
+        for t in &e.engine {
+            if let EngineTarget::Rust(path) = t
+                && let Some(krate) = path
+                    .split("::")
+                    .next()
+                    .filter(|r| r.starts_with("concordia_"))
+            {
+                assert!(
+                    crates.join(krate.replace('_', "-")).is_dir(),
+                    "{}: {path} names no crate",
+                    e.godot
+                );
+            }
+        }
+    }
+}
+
+/// M21 21.28: the input event, joypad and projection entries name targets that exist (the input
+/// module's `InputListener`, `InputDevices` and `ScreenView`, the WIT's processor ordering).
+#[test]
+fn input_event_and_projection_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            ["Input", "Viewport.", "Camera3D.", "Node._"]
+                .iter()
+                .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "Viewport.set_input_as_handled",
+        "Camera3D.unproject_position",
+        "Input.is_joy_button_pressed",
+        "Node._unhandled_input",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(
+            e.engine
+                .iter()
+                .any(|t| matches!(t, EngineTarget::Component(_))),
+            "{key} names a checked component"
+        );
+    }
+}
+
+/// M21 21.33: time dilation and the real-time clock, log severity, applied settings and
+/// run-time input-map edits name targets that exist (the WIT's `queries.clock`,
+/// `queries.set-time-dilation` and `save.apply-settings`, the input module's `InputMapEdit`, the
+/// saves module's `UserSettings`), and the calls the port uses most are Mapped.
+#[test]
+fn time_log_settings_and_input_map_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "Engine.",
+                "Time.",
+                "push_",
+                "InputMap.",
+                "Viewport.scaling_3d",
+                "time_scale",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "Engine.time_scale",
+        "Time.get_ticks_msec",
+        "Time.get_ticks_usec",
+        "@GlobalScope.push_error",
+        "@GlobalScope.push_warning",
+        "Engine.max_fps",
+        "InputMap.add_action",
+        "InputMap.erase_action",
+        "InputMap.action_add_event",
+        "InputMap.action_erase_events",
+        "InputMap.load_from_project_settings",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+    }
+    for key in ["Viewport.scaling_3d_scale", "Viewport.scaling_3d_mode"] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(
+            e.status,
+            ApiStatus::Partial,
+            "{key}: supersampling isn't built"
+        );
+    }
+}
+
+/// M21 21.35: Godot's scene changes map onto level travel (`queries.open-level`,
+/// `RunCtx::open_level` and `reload_level`) and validate.
+#[test]
+fn scene_change_entries_map_onto_level_travel() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| format!("{p:?}").contains("SceneTree."))
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for (key, call) in [
+        ("SceneTree.change_scene_to_file", "RunCtx::open_level"),
+        ("SceneTree.change_scene_to_packed", "RunCtx::open_level"),
+        ("SceneTree.reload_current_scene", "RunCtx::reload_level"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        let targets = format!("{:?}", e.engine);
+        assert!(targets.contains("queries.open-level"), "{key}: {targets}");
+        assert!(targets.contains(call), "{key}: {targets}");
+    }
+}
+
+/// M21 21.36: listing `res://` folders and reading the game's own text files map onto the asset
+/// registry (`queries.list-assets`) and text assets (`queries.text`), and validate.
+#[test]
+fn asset_registry_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "DirAccess.",
+                "FileAccess.",
+                "ResourceLoader.",
+                "list_res_folder",
+                "project_text",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for (key, wit, call) in [
+        (
+            "DirAccess.open",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "DirAccess.get_files_at",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "DirAccess.get_directories",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "ResourceLoader.list_directory",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "ResourceLoader.exists",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "FileAccess.get_file_as_string",
+            "queries.text",
+            "RunCtx::load_text",
+        ),
+        ("FileAccess.open", "queries.text", "RunCtx::load_text"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        let targets = format!("{:?}", e.engine);
+        assert!(targets.contains(wit), "{key}: {targets}");
+        assert!(targets.contains(call), "{key}: {targets}");
+        assert!(e.rule.contains("res://"), "{key}: {}", e.rule);
+    }
+    for idiom in ["list_res_folder", "project_text"] {
+        let i = maps
+            .idioms
+            .idioms
+            .iter()
+            .find(|i| i.key == idiom)
+            .unwrap_or_else(|| panic!("{idiom}"));
+        assert!(i.example.is_some(), "{idiom} has a compiled example");
+    }
+}
+
+/// M21 21.43: teleports, widgets' laid-out geometry, bus mute read-back and rich-text effects
+/// map onto `RunCtx::teleport`, `UiGeometry` and `TextRun.effects`, and validate.
+#[test]
+fn teleport_geometry_bus_and_text_effect_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "PhysicsBody3D.",
+                "Control.",
+                "AudioServer.",
+                "RichText",
+                "UiGeometry",
+                "Teleport",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "PhysicsBody3D.global_position",
+        "PhysicsBody3D.global_transform",
+        "PhysicsBody3D.position",
+        "Control.size",
+        "Control.get_size",
+        "Control.get_rect",
+        "Control.get_global_rect",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+    }
+    for key in [
+        "Control.global_position",
+        "AudioServer.is_bus_mute",
+        "RichTextLabel.text",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Partial, "{key}");
+    }
+    let custom = maps.api.entry("RichTextLabel.install_effect").unwrap();
+    assert_eq!(custom.status, ApiStatus::Unmapped);
+    // A CharacterBody3D's `global_position` resolves to the body entry, not Node3D's.
+    let resolved = maps
+        .api
+        .resolve_member("CharacterBody3D", "global_position")
+        .expect("resolves through ancestors");
+    assert_eq!(resolved.godot, "PhysicsBody3D.global_position");
+}
+
+/// M21 21.45: a script-preloaded shader is its own material (`asset_ref` of its path), and a
+/// decal's textures are parameters of the engine's white decal material, by Godot's names.
+#[test]
+fn script_shader_and_decal_texture_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            ["ShaderMaterial.", "Decal."]
+                .iter()
+                .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in ["ShaderMaterial.new", "ShaderMaterial.shader"] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(e.rule.contains("asset_ref"), "{key}: {}", e.rule);
+    }
+    let albedo = maps.api.entry("Decal.texture_albedo").unwrap();
+    assert!(
+        albedo.rule.contains("builtin:material/decal_textured")
+            && albedo.rule.contains("texture_albedo"),
+        "{}",
+        albedo.rule
+    );
+    for (key, param) in [
+        ("Decal.texture_normal", "texture_normal"),
+        ("Decal.texture_orm", "texture_orm"),
+        ("Decal.texture_emission", "texture_emission"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(e.rule.contains(param), "{key}: {}", e.rule);
+    }
 }

@@ -81,6 +81,8 @@ fn m1_example_modules_follow_core_in_manifest_order() {
             "vfx",
             "ui",
             "render",
+            // Applies the play world's user settings to the renderer (M21 21.33).
+            "settings",
             "pathtrace",
             "scripts"
         ]
@@ -1362,4 +1364,61 @@ fn manifest_with_plugins_serialises_the_section_and_round_trips() {
     let again: concordia_app::Manifest = toml::from_str(&text).unwrap();
     assert_eq!(again, manifest);
     assert_eq!(again.plugins.as_ref().map(|p| p.len()), Some(2));
+}
+
+/// `[scripts] fuel_per_run` and `fuel_per_row` (M21 21.35) default to today's budget, may be
+/// raised, and are refused at 0 when the project loads.
+#[test]
+fn scripts_fuel_is_configurable_and_checked() {
+    let (_dir, project) = project_with("[scripts]\n");
+    let fuel = project.unwrap().manifest.scripts.unwrap().fuel().unwrap();
+    assert_eq!(
+        (fuel.per_run, fuel.per_row),
+        (10_000_000, 50_000),
+        "today's defaults"
+    );
+    let (_dir, project) = project_with("[scripts]\nfuel_per_run = 80000000\nfuel_per_row = 7\n");
+    let fuel = project.unwrap().manifest.scripts.unwrap().fuel().unwrap();
+    assert_eq!((fuel.per_run, fuel.per_row), (80_000_000, 7));
+    for (bad, key) in [
+        ("fuel_per_run = 0", "fuel_per_run"),
+        ("fuel_per_row = 0", "fuel_per_row"),
+    ] {
+        let (_dir, project) = project_with(&format!("[scripts]\n{bad}\n"));
+        let err = project.unwrap_err();
+        assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+        assert!(err.to_string().contains(key), "{err}");
+    }
+    let (_dir, project) = project_with("[scripts]\nfuel_per_run = -1\n");
+    assert!(project.is_err(), "negative fuel doesn't parse");
+}
+
+/// `[scripts] memory_mib` (gap 51's companion) defaults to the backend's 64 MiB, may be raised up
+/// to WASM's 4 GiB, and is refused outside 1..=4096 when the project loads.
+#[test]
+fn scripts_memory_cap_is_configurable_and_checked() {
+    let (_dir, project) = project_with("[scripts]\n");
+    let cap = project
+        .unwrap()
+        .manifest
+        .scripts
+        .unwrap()
+        .memory_cap()
+        .unwrap();
+    assert_eq!(cap, 64 << 20, "the default");
+    let (_dir, project) = project_with("[scripts]\nmemory_mib = 512\n");
+    let cap = project
+        .unwrap()
+        .manifest
+        .scripts
+        .unwrap()
+        .memory_cap()
+        .unwrap();
+    assert_eq!(cap, 512 << 20);
+    for bad in ["memory_mib = 0", "memory_mib = 4097"] {
+        let (_dir, project) = project_with(&format!("[scripts]\n{bad}\n"));
+        let err = project.unwrap_err();
+        assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+        assert!(err.to_string().contains("memory_mib"), "{err}");
+    }
 }

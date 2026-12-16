@@ -10,15 +10,20 @@ mod events;
 mod jolt;
 mod layers;
 mod module;
+mod query;
 mod runtime;
+mod script;
 mod settings;
 mod soft;
 mod solids;
 
 pub use components::{
-    BodyKind, CharacterController, CharacterMotion, Collider, ColliderShape, ContactReports,
-    Impulse, PhysicsDisabled, RigidBody, Sleep, check_triangle_mesh,
+    BodyKind, CharacterController, CharacterLaunch, CharacterMotion, CharacterState, Collider,
+    ColliderShape, ContactReports, GroundState, HEIGHT_FIELD_MAX, Impulse, PhysicsDisabled,
+    RigidBody, Sleep, check_height_field, check_triangle_mesh, height_field_mesh,
 };
+pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
+pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;
@@ -26,6 +31,7 @@ pub use layers::{LayerMask, PhysicsLayer};
 pub use module::{
     PhysicsModule, PhysicsQueries, PhysicsRaycast, RaycastHit, RaycastParams, RaycastResult,
 };
+pub use query::{QueryFilter, QueryShape, Trace};
 pub use runtime::{NearbyBody, PhysicsRuntime, RayHit, StateHash, TickReport};
 pub use settings::PhysicsSettings;
 pub use soft::{SoftReference, SoftSheet};

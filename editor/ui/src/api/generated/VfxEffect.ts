@@ -5,6 +5,11 @@
  */
 export type EffectCull = "Simulate" | "PauseWhenHidden";
 /**
+ * What happens when a finite effect has finished (M21 21.40: Niagara's completion and
+ * `bAutoDestroy`, Godot's `one_shot` turning `emitting` off).
+ */
+export type EffectFinish = "Keep" | "Stop" | "Despawn";
+/**
  * Where a module argument (or a spawn rate) takes its value from.
  */
 export type ParamValue =
@@ -158,6 +163,7 @@ export interface VfxEffect {
    * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
    */
   effect: string;
+  finish?: EffectFinish;
   /**
    * Overrides of the effect's parameters, by name.
    */
@@ -168,6 +174,11 @@ export interface VfxEffect {
    * Spawning (default true); turning it back on restarts the effect.
    */
   playing?: boolean;
+  /**
+   * Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's
+   * Warmup Time, Godot's `preprocess`; M21 21.47).
+   */
+  prewarm?: boolean;
   /**
    * A fixed random seed (none: derived from the session seed and the entity).
    */

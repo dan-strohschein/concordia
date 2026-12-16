@@ -44,7 +44,7 @@ jobs:
           tool: just,cargo-nextest,wasm-tools
       - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/toolchain/slang

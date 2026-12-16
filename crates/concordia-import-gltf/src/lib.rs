@@ -31,6 +31,11 @@ pub const SUPPORTED_EXTENSIONS: [&str; 5] = [
 pub struct GltfImporter;
 
 impl Importer for GltfImporter {
+    /// The prefab and materials are named from the file's stem and reference its own sub-assets.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "gltf"
     }
@@ -41,7 +46,9 @@ impl Importer for GltfImporter {
         // 5 (M4 4.2): meshlets (`meshlets: auto | true | false`).
         // 6 (M5 5.0): texture slots' UV sets and `KHR_texture_transform`.
         // 7 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
-        7
+        // 8 (M21 21.12): materials' cull and depth state.
+        // 9 (M21 21.20): clips carry property tracks (`ClipData.properties`).
+        9
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -50,6 +57,10 @@ impl Importer for GltfImporter {
 
     fn default_settings(&self) -> serde_json::Value {
         ModelSettings::defaults()
+    }
+
+    fn companions(&self, _path: &std::path::Path, bytes: &[u8]) -> Vec<String> {
+        source::external_files(bytes)
     }
 
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {

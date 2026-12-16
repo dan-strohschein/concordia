@@ -313,3 +313,88 @@ fn set_bus_gain_signal_sets_a_bus_gain_from_gameplay() {
         .collect();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
+
+#[test]
+fn gameplay_bus_volume_and_mute_change_the_mixed_output() {
+    // M21 21.43 (Unreal's sound class volume, Godot's `AudioServer.set_bus_volume_db` /
+    // `set_bus_mute`): the looping DC cue (0.5) plays on SFX. −6.0206 dB raised on tick 2 is
+    // applied from tick 3, halving it to 0.25; a mute raised on tick 4 silences tick 5 and an
+    // unmute on tick 6 brings back 0.25 (the gain kept) from tick 7. Music never changes it.
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    rig.spawn(json!({"AudioEmitter": {"cue": cue}}));
+    let half = -20.0 * 2f32.log10();
+    rig.spawn(json!({"test.Fader": {"bus": "SFX", "gain_db": half, "at": 2}}));
+    rig.spawn(json!({"test.Fader": {"bus": "Music", "gain_db": -40.0, "at": 2}}));
+    rig.spawn(json!({"test.Muter": {"bus": "SFX", "mute": true, "at": 4}}));
+    rig.spawn(json!({"test.Muter": {"bus": "SFX", "mute": false, "at": 6}}));
+    rig.steps(8);
+    let left = rig.left();
+    let level = |tick: usize| {
+        let frames = &left[tick * 800..(tick + 1) * 800];
+        frames.iter().map(|v| v.abs()).fold(0.0f32, f32::max)
+    };
+    let end = |tick: usize| left[(tick + 1) * 800 - 1];
+    assert!((level(2) - 0.5).abs() < 1e-5, "tick 2: {}", level(2));
+    assert!(
+        (end(3) - 0.25).abs() < 1e-4,
+        "tick 3 ends at half: {}",
+        end(3)
+    );
+    assert!((level(4) - 0.25).abs() < 1e-4, "tick 4: {}", level(4));
+    assert!(end(5).abs() < 1e-6, "muted: {}", end(5));
+    assert!(
+        (end(7) - 0.25).abs() < 1e-4,
+        "unmuted, gain kept: {}",
+        end(7)
+    );
+    assert_eq!(rig.right(), left, "unpositioned: both channels");
+}
+
+#[test]
+fn gameplay_and_the_engine_api_change_a_bus_effect_chain() {
+    // M21 21.48 (Unreal's submix effect chain, Godot's `AudioServer.add_bus_effect` /
+    // `set_bus_effect_enabled`): the looping DC cue (0.5) plays on SFX. A 1 kHz high-pass raised
+    // on tick 1 runs from tick 2 and takes DC to silence within a tick (the RBJ high-pass rejects
+    // DC); a bypass raised on tick 4 brings back the dry 0.5 for all of tick 5. `audio.buses`
+    // reports the chain and removes the slot.
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    rig.spawn(json!({"AudioEmitter": {"cue": cue}}));
+    let filter = json!({"HighPass": {"cutoff_hz": 1000.0, "q": 0.5}});
+    rig.spawn(
+        json!({"test.Effector": {"bus": "SFX", "set": {"slot": 0, "effect": filter}, "at": 1}}),
+    );
+    rig.spawn(
+        json!({"test.Effector": {"bus": "SFX", "set": {"slot": 0, "bypass": true}, "at": 4}}),
+    );
+    rig.spawn(
+        json!({"test.Effector": {"bus": "Nope", "set": {"slot": 0, "remove": true}, "at": 4}}),
+    );
+    rig.steps(6);
+    let left = rig.left();
+    let level = |tick: usize| {
+        left[tick * 800 + 400..(tick + 1) * 800]
+            .iter()
+            .fold(0.0f32, |p, v| p.max(v.abs()))
+    };
+    assert!((level(1) - 0.5).abs() < 1e-5, "tick 1 is dry: {}", level(1));
+    assert!(level(3) < 1e-3, "the high-pass rejects DC: {}", level(3));
+    close(&left[4000..4800], &[0.5; 800]);
+    let buses = rig.ok("audio.buses", json!({}));
+    let sfx = buses["buses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == "SFX")
+        .unwrap()
+        .clone();
+    assert_eq!(sfx["effects"][0]["effect"], filter, "{sfx}");
+    assert_eq!(sfx["effects"][0]["bypass"], true);
+    assert!(sfx["effects"][1].is_null());
+    let set = json!({"set": [{"name": "SFX", "effects": [{"slot": 0, "remove": true}]}]});
+    let after = rig.ok("audio.buses", set);
+    assert!(after["buses"][1]["effects"][0].is_null(), "{after}");
+    let bad = json!({"set": [{"name": "SFX", "effects": [{"slot": 9, "remove": true}]}]});
+    assert!(rig.call("audio.buses", bad).is_err());
+}

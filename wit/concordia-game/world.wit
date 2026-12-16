@@ -7,7 +7,9 @@ package concordia:game@0.1.0;
 
 /// What the host gives a module: logging only. Everything else arrives in a batch.
 interface host {
-    /// Appends a line to the engine log, attributed to `script:<module>`.
+    /// Appends a line to the engine log, attributed to `script:<module>`. A line starting with
+    /// U+0001 and a letter carries a level (M21 21.33): `E` error, `W` warning, `I` info, `V`
+    /// verbose, `T` very verbose; any other line is info.
     log: func(message: string);
 }
 
@@ -32,7 +34,8 @@ interface types {
     record processor-desc {
         name: string,
         phase: phase,
-        /// Components read; each batch row has all of them.
+        /// Components read; each batch row has all of them. `SaveCache`, `subsystem:<name>` and
+        /// `lookup:<name>` name side columns instead (delivered beside the rows).
         reads: list<string>,
         /// Components written; each batch row has all of them.
         writes: list<string>,
@@ -49,6 +52,8 @@ interface types {
     }
 
     /// A trait: components (with their type defaults) and the processors its entities need.
+    /// A trait named `concordia:subsystem` instead declares its components as subsystems
+    /// (singletons, M21 21.32), with the scope (`world` or `game-instance`) in `docs`.
     record trait-desc {
         name: string,
         docs: string,
@@ -129,9 +134,470 @@ interface types {
     }
 }
 
+/// Transient assets a module makes at run time (M21 21.9, ADR-0440): meshes, material instances
+/// (Unreal's Dynamic Material Instance) and textures. Each call checks its arguments and returns
+/// at once; the change applies after the run, in plan order, to the play world's assets. A
+/// create returns the new asset's reference (`transient:<kind>/<n>`), usable at once in
+/// component values; the n-th create of a run is named from the run's seed, so a replay names it
+/// alike. `record: false` keeps the change out of the play session's log (content the module
+/// makes again on replay). Lights are entities: spawn one with a `PointLight` or `SpotLight`.
+interface assets {
+    use types.{entity-id};
+
+    /// A mesh's streams, flattened: 3 floats per position and normal, 4 per tangent (xyz, sign)
+    /// and linear colour, 2 per UV. Empty normals are computed; other empty streams are absent.
+    record mesh-arrays {
+        positions: list<f32>,
+        normals: list<f32>,
+        tangents: list<f32>,
+        uv0: list<f32>,
+        uv1: list<f32>,
+        colors: list<f32>,
+        /// Triangle-list indices.
+        indices: list<u32>,
+        /// Custom vertex data, 4 floats per vertex (Godot's `ARRAY_CUSTOM0`), or empty.
+        custom0: list<f32>,
+        /// Custom streams 1–3 (`ARRAY_CUSTOM1`–`3`), 4 floats per vertex each, or empty (M21 21.56).
+        custom1: list<f32>,
+        custom2: list<f32>,
+        custom3: list<f32>,
+        /// Skin joint indices, 4 per vertex (read only: imported skinned meshes), or empty.
+        joints: list<u16>,
+        /// Skin weights, 4 per vertex, beside `joints`, or empty.
+        weights: list<f32>,
+    }
+
+    /// New values for part of a mesh: the given streams from `first-vertex`, indices from
+    /// `first-index`; empty streams are left alone.
+    record mesh-patch {
+        first-vertex: u32,
+        positions: list<f32>,
+        normals: list<f32>,
+        tangents: list<f32>,
+        uv0: list<f32>,
+        uv1: list<f32>,
+        colors: list<f32>,
+        first-index: u32,
+        indices: list<u32>,
+    }
+
+    /// A material parameter's new value.
+    variant param-value {
+        /// A number.
+        scalar(f32),
+        /// 1 to 4 numbers: a vector or a linear colour.
+        vector(list<f32>),
+        /// A texture reference.
+        texture(string),
+        /// Any other field value as JSON (`alpha_mode`: `"Blend"`).
+        json(string),
+        /// Drops the override.
+        clear,
+    }
+
+    /// One override: `<node>.<field>` (`surface.base_color`) or a material field (`alpha_mode`,
+    /// `cull`, `depth_test`, `depth_write`, `unlit`).
+    record param {
+        name: string,
+        value: param-value,
+    }
+
+    /// A texture's texel format.
+    enum pixel-format {
+        rgba8-srgb,
+        rgba8-linear,
+        rgba16-float,
+        r8,
+    }
+
+    /// A single-mip texture: rows from the top, tightly packed.
+    record texture-image {
+        width: u32,
+        height: u32,
+        format: pixel-format,
+        bytes: list<u8>,
+    }
+
+    /// New texels for a rectangle of a texture, in its format.
+    record texture-patch {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        bytes: list<u8>,
+    }
+
+    /// Makes a mesh.
+    create-mesh: func(mesh: mesh-arrays, %record: bool) -> result<string, string>;
+    /// Replaces a mesh whole.
+    replace-mesh: func(id: string, mesh: mesh-arrays, %record: bool) -> result<_, string>;
+    /// Replaces part of a mesh.
+    patch-mesh: func(id: string, patch: mesh-patch, %record: bool) -> result<_, string>;
+    /// Makes a material instance of `parent` (a material asset, built-in or transient material).
+    create-material: func(parent: string, params: list<param>, %record: bool) -> result<string, string>;
+    /// Sets or drops a material instance's parameters.
+    set-params: func(id: string, params: list<param>, %record: bool) -> result<_, string>;
+    /// Makes a texture.
+    create-texture: func(image: texture-image, %record: bool) -> result<string, string>;
+    /// Makes a texture array from layers of one size and format, packed with a mip chain (M21
+    /// 21.44).
+    create-texture-array: func(layers: list<texture-image>, %record: bool) -> result<string, string>;
+    /// Builds a particle effect from its description (`.vfx.ron` text; M21 21.50): a
+    /// `transient:effect/<n>` a `VfxEffect` can play.
+    create-effect: func(description: string, %record: bool) -> result<string, string>;
+    /// Writes a rectangle of a texture.
+    patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
+    /// Releases an asset.
+    release: func(id: string, %record: bool) -> result<_, string>;
+    /// Draws Ui-domain material `material` over the whole of transient texture `target` (a render
+    /// target), replacing its texels (M21 21.49; `DrawMaterialToRenderTarget`).
+    draw-material: func(target: string, material: string, %record: bool) -> result<_, string>;
+
+    /// An edit of an entity's `InstancedMesh` instances (M21 21.11). Instances are flattened, 18
+    /// floats each: translation (3), rotation quaternion x, y, z, w (4), scale (3), linear colour
+    /// (4) and custom data (4).
+    variant instance-edit {
+        /// Appends instances.
+        add(list<f32>),
+        /// Replaces instances from the first index.
+        set(tuple<u32, list<f32>>),
+        /// Removes a count of instances from the first index.
+        remove(tuple<u32, u32>),
+        /// Removes every instance.
+        clear,
+        /// Draws only the first n (none: all).
+        visible(option<u32>),
+    }
+
+    /// Edits the instances of `entity`'s `InstancedMesh` (an entity that exists before the run);
+    /// only the changed range reaches the renderer.
+    edit-instances: func(entity: entity-id, edit: instance-edit, %record: bool) -> result<_, string>;
+}
+
+/// Save games and user settings (M21 21.26, ADR-0445): Unreal's `SaveGameToSlot` family and
+/// `UGameUserSettings`. Reads are not here: a processor that declares the `SaveCache` component
+/// gets the play world's saves and settings as a one-row column in its batch and reads them
+/// synchronously (`LoadGameFromSlot`, `DoesSaveGameExist`). These calls change that cache at the
+/// end of the run's phase and the files atomically (a crash keeps the old save). Slots are 1 to
+/// 64 of `A-Z a-z 0-9 _ - .`, not starting with a dot. A replay seeds the cache from its
+/// recording and writes nothing.
+interface save {
+    /// How a save's bytes are written.
+    enum save-format {
+        json,
+        ron,
+        text,
+        bytes,
+    }
+
+    /// A save's payload, stored as is (text formats must be UTF-8; JSON must parse).
+    record save-data {
+        format: save-format,
+        bytes: list<u8>,
+    }
+
+    /// Writes a slot of a user (`SaveGameToSlot`).
+    write: func(slot: string, user: u32, data: save-data) -> result<_, string>;
+    /// Deletes a slot (`DeleteGameInSlot`); a missing slot is not an error.
+    delete: func(slot: string, user: u32) -> result<_, string>;
+    /// Writes the player's settings, a `UserSettings` as JSON.
+    write-settings: func(settings: string) -> result<_, string>;
+    /// Puts settings (a `UserSettings` as JSON) into effect at the end of the phase without
+    /// saving them (M21 21.33; Unreal's `ApplyNonResolutionSettings`/`ApplyResolutionSettings`).
+    apply-settings: func(settings: string) -> result<_, string>;
+}
+
+/// Synchronous reads of the play world during a run (M21 21.27), answered from state fixed
+/// before the run so a replay sees the same answers: traces and overlaps against the physics
+/// world as of its last step (Unreal's `LineTrace*`/`Sweep*`/`OverlapMultiByChannel`, Godot's
+/// `intersect_ray`/`intersect_shape`), bone transforms from the last published pose (Unreal's
+/// `GetBoneTransform`, Godot's `get_bone_global_pose`), the game's pause state, and (M21 21.29)
+/// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
+/// `Texture2D.get_image`), and (M21 21.33) the clocks and the global time dilation (Unreal's
+/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`), and (M21 21.35) the level and
+/// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), (M21 21.36) the asset
+/// registry and text assets (`IAssetRegistry::GetAssetsByPath`, `FFileHelper::LoadFileToString`
+/// over project content), and (M21 21.37) navigation (`ProjectPointToNavigation`,
+/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`), and (M21
+/// 21.39) soft paths resolved to asset references (`FSoftObjectPath` → `TSoftObjectPtr`) and
+/// imported meshes' bounds, surfaces and streams (`UStaticMesh::GetBounds`, `GetNumSections`,
+/// `GetMaterial`).
+interface queries {
+    use types.{entity-id};
+    use assets.{texture-image, mesh-arrays, param};
+
+    /// A point or direction.
+    record vec3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    }
+
+    /// A unit quaternion.
+    record quat {
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
+    }
+
+    /// A query's shape: a line (traces only), or a primitive swept or overlapped.
+    variant query-shape {
+        line,
+        /// Radius.
+        sphere(f32),
+        /// Half the height of the cylinder part, and the radius (Y-up).
+        capsule(tuple<f32, f32>),
+        /// Half extents.
+        box(vec3),
+    }
+
+    /// Which bodies a query sees: layers (bit n = layer n), body kinds and ignored entities.
+    record query-filter {
+        layers: u16,
+        ignore: list<entity-id>,
+        solids: bool,
+        sensors: bool,
+        characters: bool,
+    }
+
+    /// A trace: the nearest hit, or with `multi` every body's nearest, by distance then entity.
+    record trace-query {
+        shape: query-shape,
+        start: vec3,
+        end: vec3,
+        rotation: quat,
+        filter: query-filter,
+        multi: bool,
+    }
+
+    /// An overlap of a shape at a pose.
+    record overlap-query {
+        shape: query-shape,
+        at: vec3,
+        rotation: quat,
+        filter: query-filter,
+    }
+
+    /// A trace hit; distance 0 started inside the body.
+    record hit {
+        entity: entity-id,
+        position: vec3,
+        normal: vec3,
+        distance: f32,
+    }
+
+    /// The space of a bone transform.
+    enum bone-space {
+        /// Relative to the posed entity.
+        component,
+        /// In the world.
+        %world,
+    }
+
+    /// A bone transform.
+    record bone-pose {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+
+    /// The play world's clocks as the tick began (M21 21.33): game time is dilated and stops
+    /// while paused, unpaused time is dilated, real time is neither and sums the unscaled fixed
+    /// steps (never the wall clock, so a replay reads the same).
+    record game-clock {
+        game-time: f64,
+        unpaused-time: f64,
+        real-time: f64,
+        /// Unscaled seconds per tick.
+        real-dt: f32,
+        /// The global time dilation (1 normal, 0 frozen).
+        time-dilation: f32,
+    }
+
+    /// The play world's level as the tick began (M21 21.35): its scene, travel URL options
+    /// (`?key=value`), travels made, the tick it was entered on, a travel asked for and not yet
+    /// made (a loading screen's cue), and the streamed scenes.
+    record level-info {
+        scene: string,
+        options: string,
+        travels: u32,
+        entered-tick: u64,
+        loading: option<string>,
+        streamed: list<string>,
+    }
+
+    /// A navmesh path (M21 21.37): corner points from the snapped start, whether the goal was
+    /// unreachable (the path ends at the closest reachable point), and its length in meters.
+    record nav-route {
+        points: list<vec3>,
+        partial: bool,
+        length: f32,
+    }
+
+    /// A registered asset (M21 21.36): what it was imported from (`godot:res://a/b.tres`), the
+    /// project file it became, and its class (a data document's type, `Text`, `Scene`, ...).
+    record asset-entry {
+        source: string,
+        path: string,
+        class: string,
+    }
+
+    /// One surface of an imported mesh (M21 21.39): its own mesh reference, the material the
+    /// import gave it, its vertex and index counts and its bounds.
+    record mesh-surface {
+        mesh: string,
+        material: option<string>,
+        vertices: u32,
+        indices: u32,
+        min: vec3,
+        max: vec3,
+        /// Its slot name: the imported material's name (M21 21.53).
+        name: string,
+    }
+
+    /// One node of a model (M21 21.53): name, parent's name, transform relative to the parent
+    /// and within the model, and the surfaces (mesh references) it draws.
+    record mesh-node {
+        name: string,
+        parent: option<string>,
+        local: bone-pose,
+        model: bone-pose,
+        surfaces: list<string>,
+    }
+
+    /// An imported mesh's bounds and surfaces, in sub-asset order (M21 21.39), and a model's
+    /// nodes, parents first (M21 21.53).
+    record mesh-info {
+        min: vec3,
+        max: vec3,
+        surfaces: list<mesh-surface>,
+        nodes: list<mesh-node>,
+    }
+
+    /// One bind of a skin (M21 21.50): the joint's name and its inverse bind matrix
+    /// (16 floats, column-major; Godot's bind pose); the parent is the index of the nearest
+    /// bound ancestor (M21 21.55; Unreal's `GetParentIndex`).
+    record skin-bind {
+        name: string,
+        inverse-bind: list<f32>,
+        parent: option<u32>,
+    }
+
+    /// A trace's hits.
+    trace: func(query: trace-query) -> result<list<hit>, string>;
+    /// The entities a shape overlaps, in entity order.
+    overlap: func(query: overlap-query) -> result<list<entity-id>, string>;
+    /// A bone's transform.
+    bone-transform: func(entity: entity-id, bone: string, space: bone-space) -> result<bone-pose, string>;
+    /// Whether the game is paused.
+    paused: func() -> bool;
+    /// Pauses or resumes the game at the end of the phase, like a command.
+    set-paused: func(paused: bool);
+    /// Mip 0 of an imported texture (`asset:…` or `builtin:…`), as imported: rows from the top.
+    texture: func(reference: string) -> result<texture-image, string>;
+    /// The clocks as the tick began.
+    clock: func() -> game-clock;
+    /// Sets the global time dilation from the next tick, like a command (clamped to 0..=20).
+    set-time-dilation: func(dilation: f32);
+    /// A data document (`.data.ron`) by its project path or the path it was imported from
+    /// (`res://items/sword.tres`), as JSON.
+    data: func(reference: string) -> result<string, string>;
+    /// The registered assets imported from folder `folder` (`res://skills`; empty for every
+    /// folder with `recursive`), with its subfolders' when `recursive`, of `class` only when
+    /// given, sorted by source (Unreal's `GetAssetsByPath` and `GetAssetsByClass`).
+    list-assets: func(folder: string, recursive: bool, class: option<string>) -> result<list<asset-entry>, string>;
+    /// Text asset `reference` (`res://quests/a.qst`, or its project path), project content only.
+    text: func(reference: string) -> result<string, string>;
+    /// The level as the tick began (M21 21.35).
+    level: func() -> level-info;
+    /// Travels to `scene` (a project-relative `.scene.ron`, empty for the current level) with
+    /// travel URL `options` before the next tick, like a command (Unreal's `OpenLevel`).
+    open-level: func(scene: string, options: string);
+    /// Streams `scene`'s entities into the play world (`load`) or out of it before the next
+    /// tick, like a command (Unreal's `LoadStreamLevel`/`UnloadStreamLevel`).
+    stream-level: func(scene: string, load: bool);
+    /// The nearest navmesh point to `point` within `extent` (half sizes; none: the navmesh's
+    /// search box), or none when nothing is that close (M21 21.37).
+    nav-project: func(point: vec3, extent: option<vec3>) -> result<option<vec3>, string>;
+    /// A path from `start` to `end` on the navmesh under `start` (M21 21.37).
+    nav-path: func(start: vec3, end: vec3) -> result<nav-route, string>;
+    /// Unix milliseconds as the tick began: the session's start, read from the wall clock once
+    /// and logged for replays, plus its real time (M21 21.37); none before the first tick.
+    date-time: func() -> option<s64>;
+    /// The asset reference (`asset:<id>[#sub]`) of what `reference` names (M21 21.39): the path
+    /// it was imported from (`res://ui/icon.png`, optionally `#mesh/Body`) or its project path.
+    asset-ref: func(reference: string) -> result<string, string>;
+    /// An imported mesh's bounds and surfaces: a model (`asset:<id>`), one mesh
+    /// (`#mesh/<name>`), one surface (`#mesh/<name>/<part>`) or a built-in (M21 21.39).
+    mesh: func(reference: string) -> result<mesh-info, string>;
+    /// One mesh surface's streams and indices (M21 21.39).
+    mesh-streams: func(reference: string) -> result<mesh-arrays, string>;
+    /// A material's parameters with their current values (M21 21.49; Unreal's
+    /// `GetScalarParameterValue`, `GetVectorParameterValue`, `GetTextureParameterValue`): named
+    /// parameters and each node's `<node>.<field>` numbers, colours and textures, sorted by name.
+    /// An imported or built-in material, or a transient instance as of the last applied commands.
+    material-values: func(reference: string) -> result<list<param>, string>;
+    /// A skin's binds in joint-index order (M21 21.50; a `Skinned` entity's `skin`).
+    mesh-skin: func(reference: string) -> result<list<skin-bind>, string>;
+}
+
+/// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase
+/// in plan order after the run's commands; a `pending(n)` target names the run's n-th spawn.
+interface edits {
+    use types.{entity-id, target, value};
+    use queries.{vec3, quat};
+
+    /// Where a spawned prefab's root goes, relative to its parent (M21 21.41).
+    record spawn-transform {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+
+    /// A component value for one node of a spawned prefab: names below the root joined by `/`
+    /// (empty: the root), applied after the prefab's own values (M21 21.41).
+    record prefab-override {
+        node: string,
+        value: value,
+    }
+
+    /// Parents `child` under `parent`, or makes it a root (UMG's `AddChild`, Godot's
+    /// `add_child`/`reparent`).
+    set-parent: func(child: target, parent: option<target>) -> result<_, string>;
+    /// Despawns an entity and every descendant (a widget's `RemoveFromParent`, Godot's
+    /// `queue_free`).
+    despawn-tree: func(entity: target) -> result<_, string>;
+    /// Merges a JSON object (RFC 7396) into a component the entity has (property writes such as
+    /// `SetFieldOfView`).
+    patch: func(entity: target, component: string, patch: string) -> result<_, string>;
+    /// Adds an impulse at the centre of mass (N·s) and an angular impulse (N·m·s) to a dynamic
+    /// body (`AddImpulse`).
+    add-impulse: func(entity: entity-id, linear: vec3, angular: vec3) -> result<_, string>;
+    /// Adds a force (N) and a torque (N·m) over the next physics step (`AddForce`).
+    add-force: func(entity: entity-id, force: vec3, torque: vec3) -> result<_, string>;
+    /// Makes a body ignore (or stop ignoring) another entity's body (`IgnoreActorWhenMoving`).
+    ignore-when-moving: func(entity: entity-id, other: entity-id, ignore: bool) -> result<_, string>;
+    /// Gives the run's spawn `spawn` (its `pending` index) the id `id`, which must be the
+    /// protocol's `spawn_id(seed, spawn)` for the run's seed (M21 21.38; Unreal's `SpawnActor`
+    /// returning the actor): the module knows the id in the same run and can keep it.
+    reserve-id: func(spawn: u32, id: entity-id) -> result<_, string>;
+    /// Fills `root` (usually the run's own spawn, `pending(n)`) from the prefab, scene or model
+    /// `prefab` names (the path it was imported from, `res://…`, or its project path) and spawns
+    /// the rest of its hierarchy (M21 21.41; Unreal's deferred `SpawnActor` of a soft class
+    /// path, Godot's `load(path).instantiate()` and `add_child`). Components the root already
+    /// has when it applies are kept; `transform` places the root (other top-level entities
+    /// follow), `parent` parents it, `overrides` apply last.
+    spawn-prefab: func(root: target, prefab: string, transform: option<spawn-transform>, parent: option<target>, overrides: list<prefab-override>) -> result<_, string>;
+}
+
 /// A gameplay module.
 world gameplay {
     import host;
+    import assets;
+    import save;
+    import queries;
+    import edits;
     use types.{module-desc, tick-context, batch, run-output};
 
     /// Declares the module's types, traits and processors.

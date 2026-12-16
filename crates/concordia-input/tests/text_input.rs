@@ -71,7 +71,7 @@ fn played_back_text_replaces_queued_text() {
 
 #[test]
 fn consumed_keys_hide_only_key_bound_actions() {
-    let def = |kind, bindings| ActionDef { kind, bindings };
+    let def = |kind, bindings| ActionDef::new(kind, bindings);
     let map = InputMap {
         actions: [
             (

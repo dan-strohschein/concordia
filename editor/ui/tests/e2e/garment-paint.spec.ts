@@ -1,8 +1,10 @@
 // Garment weight painting end to end (M8 8.10c). An agent wears one of the fixture mannequin's
-// skinned parts (the tallest) as a garment (asset.import, prefab.instantiate, cloth.create, WornGarment; any
-// skinned mesh will do, the test needs no real cloth); in the editor
-// the Garment paint panel frees all of it, then one brush stroke paints a region's max distance
+// skinned parts (the tallest) as a garment (asset.import, prefab.instantiate, cloth.create, WornGarment); in
+// the editor the Garment paint panel frees all of it, then one brush stroke paints a region's max distance
 // back to 0. In play the painted vertices follow the skin exactly while the rest moves as cloth.
+// The part is closed boxes, rigid under the solver's inextensible links: a box pinned at three corners,
+// or on its top face's diagonal (over its centre), hangs still. So the stroke pins only the pelvis's
+// top-front corner it aims at (and its mirror image): the pelvis hangs from that edge, off balance.
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -105,7 +107,8 @@ test("paint_max_distance_and_play_the_painted_region_stays_skinned", async ({ pa
   await panel.getByRole("button", { name: "Fill all" }).click();
   await expect.poll(async () => (await vertices(engine, part.id, "edit")).values.every((v) => v === FREE)).toBe(true);
   await panel.getByLabel("Value", { exact: true }).fill("0");
-  await panel.getByLabel("Radius", { exact: true }).fill("0.12");
+  // Under the mannequin's 0.14 m between corners: one corner per dab.
+  await panel.getByLabel("Radius", { exact: true }).fill("0.05");
   // A constant falloff paints every vertex under the brush to exactly 0 (a smooth one only at its centre).
   await panel.getByLabel("Falloff").selectOption("Constant");
   // Zoom towards the mannequin (the camera orbits a point 1 m up), then stroke across it.
@@ -125,9 +128,11 @@ test("paint_max_distance_and_play_the_painted_region_stays_skinned", async ({ pa
     })
     .toBe(true);
   const at = await aim(page, engine, part.id);
-  await page.mouse.move(at.x - 6, at.y);
+  // The press always dabs (later moves may be skipped while a dab is in flight), so it lands on the
+  // aimed corner; the stroke then runs left across the pelvis's front face, far from its other corners.
+  await page.mouse.move(at.x, at.y);
   await page.mouse.down();
-  for (let k = -5; k <= 5; k++) await page.mouse.move(at.x + k, at.y);
+  for (let k = 1; k <= 5; k++) await page.mouse.move(at.x - k, at.y);
   await page.mouse.up();
 
   await expect

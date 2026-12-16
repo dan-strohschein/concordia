@@ -18,6 +18,7 @@ pub fn doc() -> IxDocument {
         assets: Vec::new(),
         textures: Vec::new(),
         materials: Vec::new(),
+        meshes: Vec::new(),
         skeletons: Vec::new(),
         animations: Vec::new(),
         anim_controllers: Vec::new(),
@@ -34,6 +35,7 @@ pub fn doc() -> IxDocument {
         audio_buses: Vec::new(),
         ui_themes: Vec::new(),
         data: Vec::new(),
+        effects: Vec::new(),
         report: ImportReport::default(),
     }
 }
@@ -45,6 +47,7 @@ pub fn node(node_id: &str, parent: Option<&str>) -> IxNode {
         parent: parent.map(id),
         transform: IxTrs::IDENTITY,
         active: true,
+        visible: true,
         tags: Vec::new(),
         layer: None,
         components: Vec::new(),
@@ -80,6 +83,8 @@ pub fn point_light(lumens: f64) -> IxComponent {
             unit: IxLightUnit::Lumen,
         },
         shadows: false,
+        angular_radius: 0.0,
+        shadow: None,
     })
 }
 
@@ -116,6 +121,8 @@ pub fn material(material_id: &str, model: Option<IxPbr>) -> IxMaterial {
         fallback: None,
         source_shader: "StandardMaterial3D".into(),
         from_model: None,
+        slang: None,
+        instance_parameters: Vec::new(),
     }
 }
 

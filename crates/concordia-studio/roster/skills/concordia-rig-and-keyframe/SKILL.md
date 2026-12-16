@@ -1,6 +1,6 @@
 ---
 name: concordia-rig-and-keyframe
-description: "Builds procedural rigs (.rig.ron: controls, parameters and units such as two-bone IK, FABRIK, CCD, aim and look-at, run by setup, forward and backward events) with rig_apply and rig_validate, keys their controls in .clip.ron clips with anim_key_set, previews and measures frames with anim_preview, capture_screenshot and rig_evaluate, bakes clips to bones or onto controls with rig_bake, and saves, blends and mirrors poses in .poselib.ron libraries."
+description: "Builds procedural rigs (.rig.ron: controls, parameters and units such as two-bone IK, FABRIK, CCD, aim and look-at, run by setup, forward and backward events) with rig_apply and rig_validate, keys their controls in .clip.ron clips with anim_key_set, previews and measures frames with anim_preview, capture_screenshot and rig_evaluate, bakes clips to bones or onto controls with rig_bake, tweaks copies of imported clips with additive bone layers (anim_clip_copy, anim_clip_get, anim_render, anim_clip_apply), and saves, blends and mirrors poses in .poselib.ron libraries."
 when_to_use: "Use when a task asks for a character rig or IK (feet on the ground, a hand on a target, a head that looks), keyframed animation on rig controls, a clip from Blender or an imported model to edit on controls, a baked clip, or hand and face poses."
 user-invocable: false
 ---
@@ -94,6 +94,14 @@ Clip(
 - **Shipping:** nothing to do. Importing a clip that names a rig bakes it to bone tracks (`clip/<name>` of the clip's asset), which plays through `AnimPlayer` or a graph on characters with no `RigInstance`.
 - **Freezing a rig layer** (foot IK over a walk, say) into a clip of its own: `mcp__concordia__rig_bake {"clip": "assets/anim/clips/step.clip.ron", "to": "Bones", "path": "assets/anim/clips/step_baked.clip.ron"}`.
 - **Editing a clip made elsewhere on controls** (from Blender through `gen_run`, or a model's imported clip): bake it onto controls, which runs the rig's `backward` event at every frame and keeps only the keys a curve needs within `tolerance`: `mcp__concordia__rig_bake {"clip": "asset:0190a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b#clip/walk", "to": "Controls", "path": "assets/anim/clips/walk.clip.ron", "rig": "asset:0190a2b4-0000-7000-8000-0000000000f2", "tolerance": 0.0001}`. Then key it like any clip. The rig needs a `backward` unit for each control it should recover (`rig_validate` warns when one is missing).
+
+## Tweak an imported clip's bones (layers)
+To adjust a model's clip without a rig, work on an editable copy with additive bone layers (what the Sequence editor's Tracks group does):
+1. **Copy** the imported clip to a text clip (its bone motion, sampled): `mcp__concordia__anim_clip_copy {"clip": "asset:0190a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b#clip/walk", "path": "assets/anim/clips/walk_edit.clip.ron"}`.
+2. **Read** what it animates (bones and parts, keys, events, layers), and samples per frame when asked: `mcp__concordia__anim_clip_get {"clip": "assets/anim/clips/walk_edit.clip.ron", "samples": true, "bones": ["upper_arm_r"], "from": 10, "to": 10}`.
+3. **Look** before keying: `mcp__concordia__anim_render {"clip": "assets/anim/clips/walk_edit.clip.ron", "frame": 10, "layers": {"upper_arm_r.rotation.z": 20.0}}` draws the character with that layer value as if keyed (an image, plus each joint's place in it); it never saves.
+4. **Key** the layer: `anim_key_set` with `"target": "layers"` and channel `"<bone>.<translation|rotation|scale>.<x|y|z>"` (rotation in degrees, after the track's; scale multiplies). Only parts the clip animates take layers.
+5. **Bake or drop** them, and edit notifies, in one undo step: `mcp__concordia__anim_clip_apply {"clip": "assets/anim/clips/walk_edit.clip.ron", "edits": [{"ApplyLayers": {}}, {"AddEvent": {"name": "footstep", "frame": 12}}]}` (`RemoveLayers` drops them instead). On an imported clip, `anim_clip_apply` takes notify edits only, written to the model's `.import.ron`.
 
 ## When to use a pose
 Use a pose for a shape you will reuse (a fist, an open hand, a guard stance), a key pose to block a clip with, or the other side of the body:

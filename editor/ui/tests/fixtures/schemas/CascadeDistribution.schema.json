@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where a directional light's cascades split (M21 21.44).",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "Each cascade this many times deeper than the one before (Unreal's Cascade Distribution\nExponent; 1: uniform), > 0.",
+      "properties": {
+        "Exponent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "Exponent"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The first splits' far ends as fractions of `max_distance`, ascending in (0, 1) (Godot's\n`directional_shadow_split_1..3`; the last cascade ends at `max_distance`).",
+      "properties": {
+        "Fractions": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "Fractions"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "CascadeDistribution",
+  "x-concordia-type": "CascadeDistribution"
+}

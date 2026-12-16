@@ -1,0 +1,15 @@
+//! Godot shaders translated to Slang materials (M21 21.14b): the corpus, each mapping, the
+//! refusals and their hints, determinism, malformed input and speed.
+
+mod support;
+
+mod arrays;
+mod builtins;
+mod corpus;
+mod domains;
+mod levels;
+mod light;
+mod perf;
+mod port;
+mod refusals;
+mod robust;

@@ -40,6 +40,8 @@ pub(crate) enum Node {
         clip: BoundClip,
         reference: AssetRef,
         looping: bool,
+        /// Where (re)starts begin, in clip seconds (wrapped or clamped to the clip).
+        start: f32,
     },
     Blend2 {
         a: usize,
@@ -266,7 +268,8 @@ impl BoundGraph {
     }
 
     /// Advances the graph by `dt` and writes `pose`; stores the ints it writes back (auto-advance
-    /// writes `select`), then clears the player's triggers and travel, and resets the seek
+    /// writes `select`), then clears the player's triggers, travel and start requests, records
+    /// each state machine's current state in `states`, and resets the seek
     /// requests it used to −1. `seed` seeds its random draws. Returns the clip events crossed, in firing order.
     pub fn evaluate(
         &self,
@@ -277,15 +280,52 @@ impl BoundGraph {
         skeleton: &Skeleton,
         pose: &mut Pose,
     ) -> Result<Vec<AnimEvent>, AnimError> {
+        Ok(self.run(dt, seed, player, state, skeleton, pose, false).0)
+    }
+
+    /// [`Self::evaluate`], also returning each node's share of the output pose, indexed like
+    /// [`Self::node_names`] (previews; gameplay doesn't pay for it).
+    pub fn evaluate_traced(
+        &self,
+        dt: f32,
+        seed: &GraphSeed,
+        player: &mut AnimGraphPlayer,
+        state: &mut AnimGraphState,
+        skeleton: &Skeleton,
+        pose: &mut Pose,
+    ) -> (Vec<AnimEvent>, Vec<f32>) {
+        self.run(dt, seed, player, state, skeleton, pose, true)
+    }
+
+    /// The node names, in the order states and weights index them.
+    pub fn node_names(&self) -> &[String] {
+        &self.names
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "one evaluation's inputs")]
+    fn run(
+        &self,
+        dt: f32,
+        seed: &GraphSeed,
+        player: &mut AnimGraphPlayer,
+        state: &mut AnimGraphState,
+        skeleton: &Skeleton,
+        pose: &mut Pose,
+        trace: bool,
+    ) -> (Vec<AnimEvent>, Vec<f32>) {
         if state.nodes.len() != self.nodes.len() {
             *state = self.initial_state();
         }
         self.sanitize(state);
         let dt = if dt.is_finite() { dt } else { 0.0 };
-        let eval = Eval::new(self, player, skeleton, seed);
+        let mut eval = Eval::new(self, player, skeleton, seed);
+        if trace {
+            eval = eval.traced();
+        }
         eval.node(self.root, dt, &mut state.nodes, pose);
         let used = eval.used_seeks();
         let written = eval.written_ints();
+        let weights = if trace { eval.weights() } else { Vec::new() };
         let events = eval.events();
         for request in used {
             player.floats.insert(request, IDLE_SEEK);
@@ -293,7 +333,30 @@ impl BoundGraph {
         player.ints.extend(written);
         player.triggers.clear();
         player.travel.clear();
-        Ok(events)
+        player.start.clear();
+        self.write_states(state, player);
+        (events, weights)
+    }
+
+    /// Records each state machine's current state in the player (Godot's `get_current_node`).
+    /// Allocates only when a machine's state changes (a warmed-up graph allocates nothing).
+    fn write_states(&self, state: &AnimGraphState, player: &mut AnimGraphPlayer) {
+        for (n, node) in self.nodes.iter().enumerate() {
+            let Node::Machine(m) = node else {
+                continue;
+            };
+            let current = state.nodes.get(n).map(|s| s.current as usize);
+            let Some(name) = current.and_then(|c| m.states.get(c)) else {
+                continue;
+            };
+            match player.states.get_mut(&self.names[n]) {
+                Some(held) if held == name => {}
+                Some(held) => held.clone_from(name),
+                None => {
+                    player.states.insert(self.names[n].clone(), name.clone());
+                }
+            }
+        }
     }
 
     /// The node named `name`.
@@ -311,8 +374,13 @@ impl BoundGraph {
             Node::Machine(m) => m.start,
             _ => 0,
         };
+        let time = match &self.nodes[n] {
+            Node::Clip { start, .. } => *start,
+            _ => 0.0,
+        };
         NodeState {
             current,
+            time,
             ..NodeState::default()
         }
     }
@@ -377,11 +445,20 @@ fn bind_node(
     clips: &mut dyn FnMut(&AssetRef) -> Result<BoundClip, AnimError>,
 ) -> Result<Node, String> {
     Ok(match node {
-        AnimNode::Clip { clip, looping } => Node::Clip {
-            clip: clips(clip).map_err(|e| format!("clip {clip}: {e}"))?,
-            reference: clip.clone(),
-            looping: *looping,
-        },
+        AnimNode::Clip {
+            clip,
+            looping,
+            start_position,
+        } => {
+            let bound = clips(clip).map_err(|e| format!("clip {clip}: {e}"))?;
+            let start = crate::player::advance(0.0, *start_position, bound.duration(), *looping);
+            Node::Clip {
+                clip: bound,
+                reference: clip.clone(),
+                looping: *looping,
+                start,
+            }
+        }
         AnimNode::Blend2 {
             a,
             b,

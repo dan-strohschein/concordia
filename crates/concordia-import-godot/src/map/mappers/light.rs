@@ -1,10 +1,12 @@
-//! `DirectionalLight3D`, `OmniLight3D` and `SpotLight3D` → a unitless (`godot-energy`) light.
+//! `DirectionalLight3D`, `OmniLight3D` and `SpotLight3D` → a unitless (`godot-energy`) light; a
+//! directional light's angular size and shadow splits, blending and blur (M21 21.44).
 
 use concordia_interchange::{
-    IxComponent, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, ReportCategory, Severity,
+    IxComponent, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxSunShadow, ReportCategory,
+    Severity,
 };
 
-use super::{boolean, float};
+use super::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::srgb_to_linear;
 use crate::map::view::{MappedNode, NodeView};
@@ -35,10 +37,82 @@ impl NodeMapper for Light {
                 },
             },
             shadows: boolean(node, out, ReportCategory::Light, "shadow_enabled", false),
+            angular_radius: 0.0,
+            shadow: None,
+        };
+        let light = match light.kind {
+            IxLightKind::Directional => IxLight {
+                angular_radius: angular_radius(node, out),
+                shadow: SHADOW_KEYS
+                    .iter()
+                    .any(|k| node.get(k).is_some())
+                    .then(|| sun_shadow(node, out)),
+                ..light
+            },
+            _ => light,
         };
         out.components.push(IxComponent::Light(light));
     }
 }
+
+/// Half of `light_angular_distance` (Godot's angular diameter in degrees), in radians.
+fn angular_radius(node: &NodeView<'_>, out: &mut MappedNode) -> f64 {
+    let degrees = float(
+        node,
+        out,
+        ReportCategory::Light,
+        "light_angular_distance",
+        0.0,
+    );
+    (degrees.max(0.0) / 2.0).to_radians()
+}
+
+/// The sun's cascades: `directional_shadow_mode` (orthogonal, 2 or 4 splits), the split
+/// fractions, `directional_shadow_blend_splits`, `directional_shadow_max_distance` and
+/// `shadow_blur`.
+fn sun_shadow(node: &NodeView<'_>, out: &mut MappedNode) -> IxSunShadow {
+    let c = ReportCategory::Light;
+    let cascades: u8 = match int(node, out, c, "directional_shadow_mode", 2) {
+        0 => 1,
+        1 => 2,
+        _ => 4,
+    };
+    let splits = [
+        ("directional_shadow_split_1", 0.1),
+        ("directional_shadow_split_2", 0.2),
+        ("directional_shadow_split_3", 0.5),
+    ]
+    .map(|(key, default)| float(node, out, c, key, default));
+    let blend = boolean(node, out, c, "directional_shadow_blend_splits", false);
+    IxSunShadow {
+        cascades: Some(cascades),
+        max_distance: Some(float(
+            node,
+            out,
+            c,
+            "directional_shadow_max_distance",
+            100.0,
+        )),
+        split_fractions: Some(splits[..usize::from(cascades) - 1].to_vec()),
+        distribution_exponent: None,
+        transition: if blend { BLEND_FRACTION } else { 0.0 },
+        softness: float(node, out, c, "shadow_blur", 1.0).max(0.0),
+    }
+}
+
+/// The shadow properties of a `DirectionalLight3D`; with none set the engine's cascades apply.
+const SHADOW_KEYS: [&str; 7] = [
+    "directional_shadow_mode",
+    "directional_shadow_split_1",
+    "directional_shadow_split_2",
+    "directional_shadow_split_3",
+    "directional_shadow_blend_splits",
+    "directional_shadow_max_distance",
+    "shadow_blur",
+];
+
+/// The fraction of each cascade blended into the next when Godot blends its splits.
+const BLEND_FRACTION: f64 = 0.1;
 
 fn kind(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxLightKind> {
     let c = ReportCategory::Light;

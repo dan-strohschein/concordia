@@ -7,11 +7,12 @@ export type EdgeKind = "Extends" | "Preload" | "Load" | "ClassName" | "Autoload"
 /**
  * How the class was found.
  */
-export type Resolution = "Typed" | "SelfClass" | "Static" | "Global" | "ByName" | "Unknown";
+export type Resolution = "Typed" | "Inferred" | "SelfClass" | "Static" | "Global" | "ByName" | "Unknown";
 /**
- * The map's status for it (`Unresolved`: no entry could be found).
+ * The map's status for it (`Unresolved`: no entry could be found; `Project`: the project's
+ * own script).
  */
-export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved";
+export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved" | "Project";
 /**
  * How.
  */
@@ -262,6 +263,10 @@ export interface ApiCall {
    */
   godot: string;
   resolution: Resolution;
+  /**
+   * The project script (`res://`) a `Project` call goes into.
+   */
+  script?: null | string;
   span: Span;
   status: ApiStatus;
 }

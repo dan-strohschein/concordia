@@ -53,6 +53,7 @@ fn bone_clip(bone: &str) -> Clip {
         curves: BTreeMap::new(),
         bones,
         events,
+        ..Clip::new(4, 4)
     }
 }
 
@@ -159,6 +160,7 @@ fn rig_clip() -> Clip {
         curves,
         bones: BTreeMap::new(),
         events: BTreeMap::new(),
+        ..Clip::new(8, 8)
     }
 }
 
@@ -208,6 +210,7 @@ impl ClipBaker for FakeBaker {
                 values: vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
             }],
             events: Vec::new(),
+            properties: Vec::new(),
         })
     }
 }
@@ -286,7 +289,7 @@ fn bone_clip_times_events_and_paths_follow_the_rate() {
 
 #[test]
 fn importer_version_and_dependencies_include_the_bakers() {
-    assert_eq!(ClipImporter::default().version(), 1);
+    assert_eq!(ClipImporter::default().version(), 2);
     let rig: AssetRef = rig_clip().rig.unwrap();
     let skin: AssetRef = SKIN.parse().unwrap();
     let baker = Arc::new(FakeBaker {
@@ -297,7 +300,7 @@ fn importer_version_and_dependencies_include_the_bakers() {
     let importer = ClipImporter::with_baker(baker);
     assert_eq!(
         importer.version(),
-        1 + 3 * 256,
+        2 + 3 * 256,
         "own version plus the baker's, shifted"
     );
     let text = write_clip(&rig_clip()).unwrap();
@@ -358,4 +361,36 @@ fn import_errors_list_every_problem() {
         .unwrap_err()
         .to_string();
     assert!(e.contains("/rate") && e.contains("/version"), "{e}");
+}
+
+/// Two byte-identical clips (two scenes sampling one animation) each import as their own clip,
+/// named for their file and targeting their own asset (M21 21.5b: the second played nothing).
+#[test]
+fn identical_clips_in_two_files_import_as_their_own() {
+    let mut project = Project::new();
+    project.db.register(Arc::new(ClipImporter::default()));
+    let clip = bone_clip("hand");
+    let (a, b) = (
+        write(&project, "walk.clip.ron", &clip),
+        write(&project, "run.clip.ron", &clip),
+    );
+    let (a, b) = (
+        project.db.import(&a).unwrap(),
+        project.db.import(&b).unwrap(),
+    );
+    for (report, name) in [(&a, "walk"), (&b, "run")] {
+        let data: ClipData = project
+            .db
+            .load(
+                &Project::sub(report, &format!("clip/{name}")),
+                AssetKind::Clip,
+            )
+            .unwrap();
+        assert_eq!(data.name, name);
+        let own = EntityId::try_from(report.id.as_uuid()).unwrap();
+        assert!(
+            data.channels.iter().all(|c| c.target == own),
+            "{name} targets its own asset"
+        );
+    }
 }

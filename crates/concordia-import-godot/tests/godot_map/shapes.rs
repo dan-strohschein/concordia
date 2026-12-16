@@ -192,6 +192,19 @@ fn nested_bodies_are_hoisted_with_world_transform() {
         })
         .unwrap();
     assert!(!crate_entity.components.contains_key("Parent"));
+    // M21 21.45: the cart owns the body it lost, so despawning the cart takes it.
+    let cart = scene
+        .entities
+        .iter()
+        .find(|e| {
+            e.components.get("Name").and_then(|c| c.to_json().ok())
+                == Some(serde_json::json!("Cart"))
+        })
+        .unwrap();
+    assert_eq!(
+        crate_entity.components["OwnedBy"].to_json().unwrap(),
+        serde_json::json!(cart.id.to_string())
+    );
     let t = crate_entity.components["Transform"].to_json().unwrap();
     // Cart at x 10 scaled 2: the crate at (1, 0.5, 0) is at (12, 1, 0), scale 2. Godot is
     // Y-up right-handed like the engine, so the numbers carry over.

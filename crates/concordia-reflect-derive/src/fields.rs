@@ -53,7 +53,19 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
     let ty_ref = type_ref(ty);
     let docs = attrs::docs(&field.attrs);
     let optional = all_optional || attrs.serde_optional || attrs::is_option(ty);
-    let default = match &attrs.default {
+    // A serde default is the field's default too, so a value built from JSON without the field
+    // (a merge patch, a script's dynamic value) gets what serde would give, never zero.
+    let default_expr = match (&attrs.default, &attrs.serde_default) {
+        (Some(expr), _) => Some(quote! { #expr }),
+        (None, Some(attrs::SerdeDefault::Path(path))) => Some(quote! { #path() }),
+        // A missing `Option` is `None` already.
+        (None, Some(attrs::SerdeDefault::Trait)) if attrs::is_option(ty) => None,
+        (None, Some(attrs::SerdeDefault::Trait)) => {
+            Some(quote! { <#ty as ::std::default::Default>::default() })
+        }
+        (None, None) => None,
+    };
+    let default = match default_expr {
         Some(expr) => quote! {
             ::std::option::Option::Some(::concordia_reflect::DefaultValue::Fn(|| {
                 let value: #ty = #expr;
@@ -72,6 +84,7 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
         Some(w) => quote! { ::std::option::Option::Some(#w) },
         None => quote! { ::std::option::Option::None },
     };
+    let replicated = crate::net_attrs::replicated_tokens(attrs.replicated.as_ref());
     Ok(Some(quote! {
         ::concordia_reflect::FieldInfo {
             name: #name,
@@ -81,6 +94,7 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
             range: #range,
             widget: #widget,
             optional: #optional,
+            replicated: #replicated,
         }
     }))
 }
