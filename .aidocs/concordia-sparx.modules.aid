@@ -11,7 +11,7 @@
 @purpose Bounces particles off last frame's depth (the `scene_depth` interface): a particle that lies behind the depth surface at its pixel, by at most `thickness`, is pushed back onto the surface along its normal; if it is still moving in, its n...
 @sig (r: CollideDepthReads, inout w: CollideDepthWrites, p: CollideDepthParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_depth.slang
-@source_line 7
+@source_line 8
 
 ---
 
@@ -19,7 +19,7 @@
 @purpose Bounces particles off the plane through `origin` facing `normal`: a particle whose reach (`size_reach` of its larger size) is behind it is pushed back onto it, and if it is still moving in, its normal speed reflects scaled by `restitutio...
 @sig (r: CollidePlaneReads, inout w: CollidePlaneWrites, p: CollidePlaneParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_plane.slang
-@source_line 5
+@source_line 6
 
 ---
 
@@ -27,7 +27,7 @@
 @purpose Bounces particles off the scene's global distance field (the `scene_sdf` interface), on screen or off: a particle closer to a surface than `radius` is pushed out along the field's gradient; if it is still moving in, its normal speed refl...
 @sig (r: CollideSdfReads, inout w: CollideSdfWrites, p: CollideSdfParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_sdf.slang
-@source_line 6
+@source_line 7
 
 ---
 
@@ -68,6 +68,14 @@
 @sig (r: FlipbookFrameReads, inout w: FlipbookFrameWrites, p: FlipbookFrameParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/flipbook_frame.slang
 @source_line 3
+
+---
+
+@fn follow_emitter
+@purpose Pulls each particle towards the emitter: its velocity becomes, by `strength`, the one that reaches `offset` (emitter space) this step, so a World ribbon traces the emitter's path (a projectile's tail).
+@sig (r: FollowEmitterReads, inout w: FollowEmitterWrites, p: FollowEmitterParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/follow_emitter.slang
+@source_line 4
 
 ---
 

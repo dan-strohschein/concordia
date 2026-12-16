@@ -968,7 +968,7 @@
 @sig (p: MeshPatch) -> MeshPatch ! str
 @calls [concordia-script-protocol.mesh_items]
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 234
+@source_line 237
 
 ---
 
@@ -976,7 +976,7 @@
 @sig (p: Param) -> Param
 @calls [concordia-script-protocol.Param.new]
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 248
+@source_line 251
 
 ---
 
@@ -984,14 +984,14 @@
 @purpose Parameters back to the guest (M21 21.49's material values)
 @sig (params: [Param]) -> [Param]
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 260
+@source_line 263
 
 ---
 
 @fn assets::format
 @sig (f: PixelFormat) -> PixelFormat
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 276
+@source_line 279
 
 ---
 
@@ -999,7 +999,7 @@
 @purpose A mesh's arrays as the WIT record, flattened (M21 21.39's `queries.mesh-arrays` answer)
 @sig (m: MeshArrays) -> MeshArrays
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 286
+@source_line 289
 
 ---
 
@@ -1007,7 +1007,7 @@
 @purpose A texture as the WIT record (M21 21.29's `queries.texture` answer)
 @sig (t: TextureImage) -> TextureImage
 @source_file crates/concordia-script-wasm/src/assets.rs
-@source_line 302
+@source_line 308
 
 ---
 
@@ -1108,7 +1108,7 @@
 @purpose An asset reference sent as text
 @sig (reference: str) -> AssetRef ! str
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 250
+@source_line 251
 
 ---
 
@@ -1116,14 +1116,14 @@
 @sig (s: QueryShape) -> QueryShape
 @calls [queries::vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 254
+@source_line 255
 
 ---
 
 @fn filter
 @sig (f: QueryFilter) -> QueryFilter ! str
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 263
+@source_line 264
 
 ---
 
@@ -1131,35 +1131,35 @@
 @sig (h: TraceHit) -> Hit
 @calls [wit_id, wit_vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 277
+@source_line 278
 
 ---
 
 @fn queries::vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 286
+@source_line 287
 
 ---
 
 @fn wit_vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 290
+@source_line 291
 
 ---
 
 @fn quat
 @sig (q: Quat) -> Quat
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 298
+@source_line 299
 
 ---
 
 @fn wit_id
 @sig (id: EntityId) -> WitId
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 302
+@source_line 303
 
 ---
 
@@ -1168,7 +1168,7 @@
 @sig (pose: BonePose) -> BonePose
 @calls [wit_vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 311
+@source_line 312
 
 ---
 

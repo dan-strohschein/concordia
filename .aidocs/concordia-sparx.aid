@@ -18,11 +18,29 @@
 
 ---
 
+@const COLLIDED
+@purpose The per-tick collision flag (`U32`, 0 until a collider touches the particle): a collide module writes 1 on contact,...
+@type str
+@value "collided"
+@source_file crates/concordia-sparx/src/contract.rs
+@source_line 45
+
+---
+
+@const TICK_FLAGS
+@purpose Per-tick flags the Update kernel keeps in locals, not in the pool
+@type [str; 2]
+@value [ALIVE, COLLIDED]
+@source_file crates/concordia-sparx/src/contract.rs
+@source_line 48
+
+---
+
 @const FORBIDDEN
 @purpose Words a module's source may not use: hidden state and resources
 @type [str]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 256
+@source_line 268
 
 ---
 
@@ -31,7 +49,7 @@
 @type [str]
 @value &["Texture", "RWTexture", "Sampler"]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 277
+@source_line 289
 
 ---
 
@@ -58,7 +76,7 @@
 @type f32
 @value 1.0 / 30.0
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 36
+@source_line 46
 
 ---
 
@@ -67,7 +85,7 @@
 @type u32
 @value 300
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 39
+@source_line 49
 
 ---
 
@@ -76,7 +94,7 @@
 @type [f32; 2]
 @value [0.5, 0.5]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 336
+@source_line 351
 
 ---
 
@@ -85,7 +103,7 @@
 @type str
 @value "dynamic_param"
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 339
+@source_line 354
 
 ---
 
@@ -143,9 +161,9 @@
 ---
 
 @const INTERNAL_ATTRIBUTES
-@purpose Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's compaction scans
+@purpose Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's compaction scans, and...
 @type [str]
-@value &[ALIVE]
+@value &[ALIVE, COLLIDED]
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 29
 
@@ -266,7 +284,7 @@
   by: str
 @implements [Debug, Clone]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 44
+@source_line 52
 
 ---
 
@@ -406,9 +424,19 @@
   params: dict[str, Value] — Parameters by name, with their types and defaults
   emitters: dict[str, Emitter] — Emitters by name
   warmup: f32? — Seconds simulated at once when an instance starts, so it begins mid-play (Niagara's Warmup Time; none: it starts empty)
+@methods collision_source
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
 @source_line 19
+
+---
+
+@fn Effect.collision_source
+@purpose Whether another emitter spawns at `emitter`'s collisions (`SourceEvent::Collision`), so its Update kernel lists the...
+@sig (self, emitter: str) -> bool
+@calls [Emitter.source, Emitter.source_event]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 38
 
 ---
 
@@ -431,7 +459,7 @@
 @methods time_scale, source, source_event, per_source
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 51
+@source_line 61
 
 ---
 
@@ -439,7 +467,7 @@
 @purpose The emitter's time scale (1 when unset)
 @sig (self) -> f32
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 93
+@source_line 103
 
 ---
 
@@ -447,7 +475,7 @@
 @purpose The emitter whose particles it spawns from (`SpawnRule::FromParticles`), if any
 @sig (self) -> str?
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 98
+@source_line 108
 
 ---
 
@@ -455,7 +483,7 @@
 @purpose Which source particles it spawns at (`Location` when it has no source)
 @sig (self) -> SourceEvent
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 106
+@source_line 116
 
 ---
 
@@ -463,20 +491,21 @@
 @purpose Particles it spawns per source particle per step (0 when it has no source)
 @sig (self) -> u32
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 117
+@source_line 127
 
 ---
 
 @type SourceEvent
 @kind enum
-@purpose The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location and death events;...
+@purpose The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location, death and collision...
 @variants
   | Location — Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`)
   | Death — Each particle killed in the source's last step, once (death events; Godot's `SUB_EMITTER_AT_END`)
+  | Collision — Each particle that touched a collider (`collide_plane`, `collide_depth`, `collide_sdf`) in the source's last step,...
 @methods word
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 131
+@source_line 141
 
 ---
 
@@ -484,7 +513,7 @@
 @purpose Its record word (`SPARX_SOURCE_*` in `sparx_sim.slang`).
 @sig (self) -> u32
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 142
+@source_line 156
 
 ---
 
@@ -496,7 +525,7 @@
   | Local — The emitter's space: particles move with it
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 152
+@source_line 167
 
 ---
 
@@ -508,7 +537,7 @@
   max: [f32; 3] — The highest corner
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 163
+@source_line 178
 
 ---
 
@@ -519,7 +548,7 @@
   distance: f32 — Metres from the camera beyond which the emitter stops simulating
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 173
+@source_line 188
 
 ---
 
@@ -533,7 +562,7 @@
   | PerDistance(per_metre: ParamValue) — A count per metre the emitter travels
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 180
+@source_line 195
 
 ---
 
@@ -545,7 +574,7 @@
   args: dict[str, ParamValue] — Arguments by name
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 227
+@source_line 242
 
 ---
 
@@ -558,7 +587,7 @@
   | Mesh(mesh: str, material: str?, lighting: Lighting, orient: Orient, sort: SortMode, rotation: [f32; 4], scale: [f32; 3], spin_axis: [f32; 3]) — A mesh per particle, one indexed indirect draw per pool
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 237
+@source_line 252
 
 ---
 
@@ -571,7 +600,7 @@
   | AlphaClip — Opaque where the coverage reaches one half, nothing elsewhere; never sorted
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 371
+@source_line 386
 
 ---
 
@@ -583,7 +612,7 @@
   | Lit — One closure lit by the sun (shadowed), the clustered lights and the lighting volume
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 382
+@source_line 397
 
 ---
 
@@ -597,7 +626,7 @@
   | Custom(up: [f32; 3], normal: [f32; 3]) — Fixed in the world: its height along `up` and its face toward `normal`, turned by the `rotation` attribute...
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 391
+@source_line 406
 
 ---
 
@@ -609,7 +638,7 @@
   | Tile(f32) — Repeating every this many metres along the strip, from its oldest drawn point
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 410
+@source_line 425
 
 ---
 
@@ -621,7 +650,7 @@
   | Axis([f32; 3]) — Its width across this world axis (the strip lies in the plane the axis is normal to)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 419
+@source_line 434
 
 ---
 
@@ -633,7 +662,7 @@
   rows: u32 — Cells down
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 429
+@source_line 444
 
 ---
 
@@ -647,7 +676,7 @@
   | Camera — Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's Mesh Renderer facing the camera)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 440
+@source_line 455
 
 ---
 
@@ -659,7 +688,7 @@
   | ViewDepth — Back to front by view depth, ties by `Id` (a bitonic sort on the GPU)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 454
+@source_line 469
 
 ---
 
@@ -1348,14 +1377,14 @@
 @sig (stacks: Stacks) -> [VfxDiagnostic]
 @calls [builtin_types, agree, concordia-script-protocol.vfx::Value.ty, check_stage, check_interfaces, unwritten]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 50
+@source_line 58
 
 ---
 
 @fn builtin_types
 @sig () -> dict[str, Typed]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 102
+@source_line 112
 
 ---
 
@@ -1364,7 +1393,7 @@
 @sig (module: StackModule, available: set[str], at: str, out: [VfxDiagnostic]) -> None
 @calls [concordia-core.did_you_mean, VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 122
+@source_line 134
 
 ---
 
@@ -1372,7 +1401,7 @@
 @sig (module: StackModule, stage: Stage, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.contract, VfxDiagnostic.suggesting, Stage.stack]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 153
+@source_line 165
 
 ---
 
@@ -1380,7 +1409,7 @@
 @sig (types: dict[str, Typed], attr: str, ty: AttrType, by: str, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 183
+@source_line 195
 
 ---
 
@@ -1389,14 +1418,14 @@
 @sig (stacks: Stacks, stage: Stage, index: usize, module: StackModule, attr: str, at: str) -> VfxDiagnostic
 @calls [later_writer, VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 211
+@source_line 223
 
 ---
 
 @fn later_writer
 @sig (stacks: Stacks, stage: Stage, index: usize, attr: str) -> str?
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 237
+@source_line 249
 
 ---
 
@@ -1405,7 +1434,7 @@
 @sig (file: str, source: str) -> [VfxDiagnostic]
 @calls [strip_comments_and_strings, words, lint, top_level_statements]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 281
+@source_line 293
 
 ---
 
@@ -1413,7 +1442,7 @@
 @sig (file: str, line: usize, message: str) -> VfxDiagnostic
 @calls [VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 303
+@source_line 315
 
 ---
 
@@ -1421,7 +1450,7 @@
 @purpose The source with comments and string literals blanked out, newlines kept
 @sig (source: str) -> str
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 311
+@source_line 323
 
 ---
 
@@ -1429,7 +1458,7 @@
 @purpose Identifier words with their 1-based lines
 @sig (code: str) -> impl Iterator[Item=(str, usize)]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 358
+@source_line 370
 
 ---
 
@@ -1437,7 +1466,7 @@
 @purpose Lines where a statement ends with `;` outside every brace: a global declaration
 @sig (code: str) -> [usize]
 @source_file crates/concordia-sparx/src/contract.rs
-@source_line 367
+@source_line 379
 
 ---
 
@@ -1461,56 +1490,56 @@
 @purpose A warmup's steps: their count and seconds each (none for no warmup)
 @sig (seconds: f32?) -> (u32, f32)?
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 42
+@source_line 52
 
 ---
 
 @fn centre
 @sig () -> [f32; 2]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 341
+@source_line 356
 
 ---
 
 @fn param_attr
 @sig () -> str
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 345
+@source_line 360
 
 ---
 
 @fn no_turn
 @sig () -> [f32; 4]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 349
+@source_line 364
 
 ---
 
 @fn unit3
 @sig () -> [f32; 3]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 353
+@source_line 368
 
 ---
 
 @fn up3
 @sig () -> [f32; 3]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 357
+@source_line 372
 
 ---
 
 @fn size_attr
 @sig () -> str
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 361
+@source_line 376
 
 ---
 
 @fn color_attr
 @sig () -> str
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 365
+@source_line 380
 
 ---
 
@@ -1519,7 +1548,7 @@
 @sig (effect: Effect) -> str ! SceneError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 462
+@source_line 477
 
 ---
 
@@ -1594,7 +1623,7 @@
 @purpose The built-in module a reference names (`builtin:vfx-module/<name>`), if any
 @sig (reference: str) -> BuiltinModule?
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 250
+@source_line 251
 
 ---
 
@@ -1603,7 +1632,7 @@
 @sig (name: str) -> str
 @calls [pascal_case]
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 257
+@source_line 258
 
 ---
 
@@ -1611,7 +1640,7 @@
 @purpose `spawn_sphere` as `SpawnSphere`: the prefix of a module's generated struct names
 @sig (name: str) -> str
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 263
+@source_line 264
 
 ---
 

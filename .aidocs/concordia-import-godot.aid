@@ -3,8 +3,8 @@
 @module concordia-import-godot
 @lang rust
 @version 0.0.0
-@purpose Concordia's Godot 4 text-format readers: tscn, tres, `project.godot`, `.import` and `.uid` files into a typed...
-@depends [concordia-import-godot/text]
+@purpose Concordia's Godot 4 format readers: tscn, tres, binary `.res`, `project.godot`, `.import` and `.uid` files into a...
+@depends [concordia-import-godot/binary, concordia-import-godot/text]
 @aid_version 0.2
 
 ---
@@ -13,14 +13,14 @@
 @type [str]
 @value &["format", "uid", "load_steps", "type", "script_class"]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 210
+@source_line 224
 
 ---
 
 @const NODE_KEYS
 @type [str]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 468
+@source_line 482
 
 ---
 
@@ -83,7 +83,7 @@
 @sig (section: Section) -> Header ! ParseError
 @calls [concordia-import-godot/text.ParseError.new, required, int, concordia-import-godot/text.Format.from_number, uid, load_steps, string, extra]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 213
+@source_line 227
 
 ---
 
@@ -145,7 +145,7 @@
 @sig (section: Section) -> Node ! ParseError
 @calls [required, string, instance, res_path, groups, int, index, extra]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 481
+@source_line 495
 
 ---
 
@@ -203,7 +203,7 @@
   connections: [Connection] — The `[connection]` sections, in order (scenes only)
   editables: [Editable] — The `[editable]` sections, in order (scenes only)
   resource: MainResource? — The `[resource]` section (resources only)
-@methods parse, from_text, ext_resource, sub_resource
+@methods parse, from_bytes, from_text, ext_resource, sub_resource
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-import-godot/src/document.rs
 @source_line 147
@@ -219,12 +219,21 @@
 
 ---
 
+@fn ResourceDocument.from_bytes
+@purpose Parses a file's bytes: a binary resource (`RSRC`) or UTF-8 tscn/tres text
+@sig (bytes: bytes) -> ResourceDocument ! ParseError
+@calls [concordia-import-godot/binary.is_binary, ResourceDocument.from_text, concordia-import-godot/binary.parse_binary, concordia-import-godot/text.ParseError.new, ResourceDocument.parse]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 171
+
+---
+
 @fn ResourceDocument.from_text
 @purpose Builds the model from an already-parsed text document
 @sig (text: TextDocument) -> ResourceDocument ! ParseError
 @calls [concordia-import-godot/text.ParseError.new, Builder.new, Header.read, Builder.add]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 171
+@source_line 185
 
 ---
 
@@ -232,7 +241,7 @@
 @purpose The `[ext_resource]` with `id`
 @sig (self, id: str) -> ExtResource?
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 199
+@source_line 213
 
 ---
 
@@ -240,7 +249,7 @@
 @purpose The `[sub_resource]` with `id`
 @sig (self, id: str) -> SubResource?
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 205
+@source_line 219
 
 ---
 
@@ -253,21 +262,21 @@
   sub_ids: set[str]
 @methods new, is_scene, add, check_references, undeclared, declared, claim_id, ext_resource, sub_resource, node, connection, editable
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 262
+@source_line 276
 
 ---
 
 @fn Builder.new
 @sig (header: Header) -> Builder
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 269
+@source_line 283
 
 ---
 
 @fn Builder.is_scene
 @sig (self) -> bool
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 285
+@source_line 299
 
 ---
 
@@ -275,7 +284,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [Builder.is_scene, concordia-import-godot/text.ParseError.new, Builder.check_references, Builder.ext_resource, Builder.sub_resource, Builder.node, Builder.connection, Builder.editable]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 289
+@source_line 303
 
 ---
 
@@ -283,7 +292,7 @@
 @sig (self, props: [Property]) -> None ! ParseError
 @calls [concordia-import-godot/text.GodotVariant.visit, Builder.undeclared, concordia-import-godot/text.ParseError.new]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 321
+@source_line 335
 
 ---
 
@@ -292,14 +301,14 @@
 @sig (self, value: GodotVariant) -> ResourceRef?
 @calls [Builder.declared]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 340
+@source_line 354
 
 ---
 
 @fn Builder.declared
 @sig (self, r: ResourceRef) -> bool
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 356
+@source_line 370
 
 ---
 
@@ -307,7 +316,7 @@
 @sig (ids: set[str], id: str, section: Section) -> None ! ParseError
 @calls [concordia-import-godot/text.ParseError.new]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 363
+@source_line 377
 
 ---
 
@@ -315,7 +324,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [required, string, uid, res_path, extra, Builder.claim_id]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 374
+@source_line 388
 
 ---
 
@@ -323,7 +332,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [required, string, extra, Builder.claim_id]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 391
+@source_line 405
 
 ---
 
@@ -331,7 +340,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [Node.read, concordia-import-godot/text.ParseError.new]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 406
+@source_line 420
 
 ---
 
@@ -339,7 +348,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [required, string, wrong_type, int, extra]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 424
+@source_line 438
 
 ---
 
@@ -347,7 +356,7 @@
 @sig (mut self, section: Section) -> None ! ParseError
 @calls [required, string]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 457
+@source_line 471
 
 ---
 
@@ -965,7 +974,7 @@
 @purpose A Godot resource uid (the text after `uid://`)
 @fields
   0: str
-@methods parse, to_text, fmt
+@methods parse, from_id, to_text, fmt
 @implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Display]
 @source_file crates/concordia-import-godot/src/uid.rs
 @source_line 13
@@ -980,11 +989,19 @@
 
 ---
 
+@fn Uid.from_id
+@purpose The uid a binary resource stores as a number (`ResourceUID::id_to_text`'s base-34 digits, most significant first); a...
+@sig (id: i64) -> Uid?
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 111
+
+---
+
 @fn Uid.to_text
 @purpose The full text, `uid://...`.
 @sig (self) -> str
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 110
+@source_line 128
 
 ---
 
@@ -992,7 +1009,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 116
+@source_line 134
 
 ---
 
@@ -1050,7 +1067,7 @@
 @purpose An empty index
 @sig () -> UidIndex
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 135
+@source_line 153
 
 ---
 
@@ -1059,7 +1076,7 @@
 @sig (root: Path) -> ScanReport ! io.Error
 @calls [UidIndex.scan_files, project_files]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 140
+@source_line 158
 
 ---
 
@@ -1067,7 +1084,7 @@
 @purpose Reads the uids `files` (under `root`, as [`project_files`] lists them) declare
 @sig (root: Path, files: [PathBuf]) -> ScanReport
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 152
+@source_line 170
 
 ---
 
@@ -1075,7 +1092,7 @@
 @purpose Records that `uid` names `path`; an existing entry is kept and returned as an error
 @sig (mut self, uid: Uid, path: ResPath, source: UidSource) -> None ! ResPath
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 161
+@source_line 179
 
 ---
 
@@ -1083,7 +1100,7 @@
 @purpose The file `uid` names
 @sig (self, uid: Uid) -> ResPath?
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 173
+@source_line 191
 
 ---
 
@@ -1091,7 +1108,7 @@
 @purpose Which kind of file declared `uid`
 @sig (self, uid: Uid) -> UidSource?
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 179
+@source_line 197
 
 ---
 
@@ -1099,7 +1116,7 @@
 @purpose How many uids are known
 @sig (self) -> usize
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 185
+@source_line 203
 
 ---
 
@@ -1107,7 +1124,7 @@
 @purpose True when no uid is known
 @sig (self) -> bool
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 191
+@source_line 209
 
 ---
 
@@ -1116,7 +1133,7 @@
 @sig (self, uid: Uid?, path: ResPath) -> Resolution
 @calls [UidIndex.get]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 197
+@source_line 215
 
 ---
 
@@ -1163,7 +1180,7 @@
 @sig (mut self, root: Path, file: Path) -> None
 @calls [classify, declared_uid, UidIndex.insert]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 305
+@source_line 334
 
 ---
 
@@ -1175,7 +1192,7 @@
   skipped: [(PathBuf, SkippedFolder)] — Folders skipped with their contents, sorted
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 209
+@source_line 227
 
 ---
 
@@ -1188,7 +1205,7 @@
 @methods of
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 218
+@source_line 236
 
 ---
 
@@ -1196,7 +1213,7 @@
 @purpose Why `dir` is skipped, if it is (the project root never is)
 @sig (dir: Path) -> SkippedFolder?
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 227
+@source_line 245
 
 ---
 
@@ -1222,7 +1239,7 @@
 @sig (attrs: [Property]) -> u32? ! ParseError
 @calls [int, wrong_type]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 251
+@source_line 265
 
 ---
 
@@ -1230,7 +1247,7 @@
 @sig (attrs: [Property]) -> ResourceRef? ! ParseError
 @calls [wrong_type]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 501
+@source_line 515
 
 ---
 
@@ -1238,7 +1255,7 @@
 @sig (attrs: [Property]) -> [str] ! ParseError
 @calls [wrong_type]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 511
+@source_line 525
 
 ---
 
@@ -1247,7 +1264,7 @@
 @sig (attrs: [Property]) -> i64? ! ParseError
 @calls [wrong_type]
 @source_file crates/concordia-import-godot/src/document.rs
-@source_line 528
+@source_line 542
 
 ---
 
@@ -1436,7 +1453,7 @@
 @sig (src: str) -> Uid ! ParseError
 @calls [concordia-import-godot/text.Span.new, concordia-import-godot/text.ParseError.new, Uid.parse]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 122
+@source_line 140
 
 ---
 
@@ -1445,7 +1462,7 @@
 @sig (root: Path) -> ProjectFiles
 @calls [SkippedFolder.of]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 241
+@source_line 259
 
 ---
 
@@ -1454,13 +1471,22 @@
 @sig (root: Path, file: Path) -> (UidSource, ResPath)?
 @calls [ResPath.from_fs, ResPath.relative, ResPath.strip_suffix]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 274
+@source_line 292
 
 ---
 
 @fn declared_uid
 @purpose The uid one file declares, if any
-@sig (source: UidSource, src: str) -> Uid? ! ParseError
-@calls [parse_uid_file, ImportFile.parse, concordia-import-godot/text.parse_document, uid]
+@sig (source: UidSource, bytes: bytes) -> Uid? ! ParseError
+@calls [concordia-import-godot/binary.is_binary, header_uid, concordia-import-godot/binary.parse_binary, concordia-import-godot/text.ParseError.new, parse_uid_file, ImportFile.parse, concordia-import-godot/text.parse_document]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 289
+@source_line 307
+
+---
+
+@fn header_uid
+@purpose The `uid=` of a document's header section
+@sig (doc: TextDocument) -> Uid? ! ParseError
+@calls [uid]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 325

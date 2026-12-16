@@ -80,7 +80,10 @@
   time: float
   random: float
   color: float4 — The mesh's vertex colour, linear RGBA (white without one).
-  custom0: float4 — The mesh's custom vertex data (Godot's `CUSTOM0`; zero without any; M21 21.50).
+  custom0: float4 — The mesh's custom vertex data (Godot's `CUSTOM0`–`3`; zero without any; M21 21.50, 21.56).
+  custom1: float4
+  custom2: float4
+  custom3: float4
   model: float4x4 — Matrices store a column per row (`mul(v, m)` is m · v): object to world and its normal matrix, world to view and back, view to clip and back; the viewport in pixels.
   model_normal: float3x3
   view_matrix: float4x4
@@ -109,7 +112,7 @@
   metallic: float
   specular: float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 64
+@source_line 67
 
 ---
 
@@ -120,7 +123,7 @@
   i: ShaderIn
   d: D
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 77
+@source_line 80
 
 ---
 
@@ -209,7 +212,7 @@
 @shader_stage fragment
 @semantics p: SV_Position, return: SV_Target
 @source_file crates/concordia-material-graph/shaders/shader_check.slang
-@source_line 45
+@source_line 48
 
 ---
 
@@ -220,7 +223,7 @@
 @shader_stage fragment
 @semantics p: SV_Position, return: SV_Target
 @source_file crates/concordia-material-graph/shaders/shader_check.slang
-@source_line 57
+@source_line 60
 
 ---
 
@@ -230,7 +233,7 @@
 @shader_stage vertex
 @semantics p: POSITION, return: SV_Position
 @source_file crates/concordia-material-graph/shaders/shader_check.slang
-@source_line 78
+@source_line 81
 
 ---
 
@@ -239,7 +242,7 @@
 @sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float) -> float4
 @calls [IShaderData.sample, layer_uv]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 89
+@source_line 92
 
 ---
 
@@ -248,7 +251,7 @@
 @sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float, lod: float) -> float4
 @calls [IShaderData.sample_level, layer_uv]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 95
+@source_line 98
 
 ---
 
@@ -257,7 +260,7 @@
 @sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float, dx: float2, dy: float2) -> float4
 @calls [layer_v_scale, IShaderData.sample_grad, layer_uv]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 101
+@source_line 104
 
 ---
 
@@ -266,7 +269,7 @@
 @visibility internal
 @sig (layout: float4) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 108
+@source_line 111
 
 ---
 
@@ -275,7 +278,7 @@
 @visibility internal
 @sig (layout: float4, uv: float2, layer: float) -> float2
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 117
+@source_line 120
 
 ---
 
@@ -283,7 +286,7 @@
 @sig (a: float, b: float) -> float
 @sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 130
+@source_line 133
 
 ---
 
@@ -291,7 +294,7 @@
 @purpose `v` shortened to length `bound` when longer (World Position Offset; `stage::clamp_length`).
 @sig (v: float3, bound: float) -> float3
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 132
+@source_line 135
 
 ---
 
@@ -299,7 +302,7 @@
 @sig (lo: float, hi: float, x: float) -> float
 @sig [let N: int](lo: vector[float, N], hi: vector[float, N], x: vector[float, N]) -> vector[float, N]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 144
+@source_line 147
 
 ---
 
@@ -307,7 +310,7 @@
 @sig (v: float) -> float
 @sig [let N: int](v: vector[float, N]) -> vector[float, N]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 157
+@source_line 160
 
 ---
 
@@ -315,7 +318,7 @@
 @sig (v: float) -> float
 @sig [let N: int](v: vector[float, N]) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 164
+@source_line 167
 
 ---
 
@@ -323,7 +326,7 @@
 @sig (a: float, b: float) -> float
 @sig [let N: int](a: vector[float, N], b: vector[float, N]) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 167
+@source_line 170
 
 ---
 
@@ -332,7 +335,7 @@
 @sig (d: float3) -> float2
 @calls [sg_snorm]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 175
+@source_line 178
 
 ---
 
@@ -340,7 +343,7 @@
 @sig (i: ShaderIn) -> float2
 @calls [sg_sdiv]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 181
+@source_line 184
 
 ---
 
@@ -349,7 +352,7 @@
 @sig (i: ShaderIn, z: float) -> float
 @calls [sg_sdiv]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 183
+@source_line 186
 
 ---
 
@@ -357,7 +360,7 @@
 @purpose Metres ahead of the camera of the surface itself.
 @sig (i: ShaderIn) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 189
+@source_line 192
 
 ---
 
@@ -367,7 +370,7 @@
 @sig (v: float3) -> float3
 @sig (v: float4) -> float3
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 193
+@source_line 196
 
 ---
 
@@ -377,7 +380,7 @@
 @sig (v: float3) -> float4
 @sig (v: float4) -> float4
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 197
+@source_line 200
 
 ---
 
@@ -385,7 +388,7 @@
 @sig (a: float, b: float) -> float
 @sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 204
+@source_line 207
 
 ---
 
@@ -393,21 +396,21 @@
 @sig (a: float, b: float) -> float
 @sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 212
+@source_line 215
 
 ---
 
 @fn sg_hue_shift
 @sig (c: float3, turns: float) -> float3
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 220
+@source_line 223
 
 ---
 
 @fn sg_hash
 @sig (x: uint) -> uint
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 232
+@source_line 235
 
 ---
 
@@ -415,14 +418,14 @@
 @sig (i: int3) -> uint
 @calls [sg_hash]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 241
+@source_line 244
 
 ---
 
 @fn sg_unit_of
 @sig (h: uint) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 248
+@source_line 251
 
 ---
 
@@ -430,7 +433,7 @@
 @visibility internal
 @sig (t: float) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 250
+@source_line 253
 
 ---
 
@@ -438,7 +441,7 @@
 @visibility internal
 @sig (h: uint, d: float3) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 252
+@source_line 255
 
 ---
 
@@ -448,7 +451,7 @@
 @sig (p: float3, gradient: bool) -> float
 @calls [sg_hash3, sg_grad, sg_unit_of, sg_fade]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 261
+@source_line 264
 
 ---
 
@@ -456,7 +459,7 @@
 @sig (p: float3) -> float
 @calls [sg_lattice]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 281
+@source_line 284
 
 ---
 
@@ -464,7 +467,7 @@
 @sig (p: float3) -> float
 @calls [sg_lattice]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 282
+@source_line 285
 
 ---
 
@@ -472,7 +475,7 @@
 @sig (p: float3) -> float
 @calls [sg_gradient_signed]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 283
+@source_line 286
 
 ---
 
@@ -480,7 +483,7 @@
 @sig (p: float3, octaves: float, lacunarity: float, gain: float) -> float
 @calls [sg_gradient_signed]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 285
+@source_line 288
 
 ---
 
@@ -488,35 +491,35 @@
 @sig (p: float3, jitter: float) -> float2
 @calls [sg_hash3, sg_hash, sg_unit_of]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 300
+@source_line 303
 
 ---
 
 @fn sg_checker
 @sig (p: float3) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 324
+@source_line 327
 
 ---
 
 @fn sg_grid
 @sig (g: float2, width: float) -> float
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 330
+@source_line 333
 
 ---
 
 @fn sg_rotate_uv
 @sig (uv: float2, center: float2, angle: float) -> float2
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 340
+@source_line 343
 
 ---
 
 @fn sg_polar
 @sig (uv: float2, center: float2) -> float2
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 347
+@source_line 350
 
 ---
 
@@ -524,7 +527,7 @@
 @sig (normal: float3, view: float3, exponent: float, base: float) -> float
 @calls [sg_snorm]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 355
+@source_line 358
 
 ---
 
@@ -532,14 +535,14 @@
 @sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2) -> float4
 @calls [IShaderData.sample]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 363
+@source_line 366
 
 ---
 
 @fn sg_triplanar_weights
 @sig (n: float3, sharpness: float) -> float3
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 365
+@source_line 368
 
 ---
 
@@ -547,7 +550,7 @@
 @sig [D: IShaderData](cx: ShaderCx[D], k: uint, p: float3, n: float3, scale: float, sharpness: float) -> float4
 @calls [sg_triplanar_weights, IShaderData.sample]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 372
+@source_line 375
 
 ---
 
@@ -555,7 +558,7 @@
 @sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2, strength: float) -> float3
 @calls [IShaderData.sample, sg_snorm]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 378
+@source_line 381
 
 ---
 
@@ -563,7 +566,7 @@
 @sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2, strength: float, step_: float) -> float3
 @calls [IShaderData.sample, sg_snorm]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 384
+@source_line 387
 
 ---
 
@@ -571,7 +574,7 @@
 @purpose `ShaderIn::default()`: the origin of a mesh without vertex colours, identity matrices and a 1×1 viewport whose centre is the pixel.
 @sig () -> ShaderIn
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 396
+@source_line 399
 
 ---
 
@@ -580,7 +583,16 @@
 @sig (eye: float3, sun_dir: float3, sun_color: float3, camera: float3, time: float) -> ShaderIn
 @calls [sg_default_in]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 416
+@source_line 422
+
+---
+
+@fn sg_ui_in
+@purpose `UiIn::shader_in` (M21 21.57): point `uv` of a `size`-pixel box tinted `tint`, at screen `pixel` of a `viewport`-pixel screen, at `time`.
+@sig (uv: float2, size: float2, tint: float4, pixel: float2, viewport: float2, time: float) -> ShaderIn
+@calls [sg_default_in]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 435
 
 ---
 
@@ -589,4 +601,4 @@
 @sig (world: float3, object: float3, model: float4x4, uvw: float3, size: float3, sdf: float, camera: float3, time: float) -> ShaderIn
 @calls [sg_default_in, sg_snorm]
 @source_file crates/concordia-material-graph/shaders/shader_lib.slang
-@source_line 429
+@source_line 449

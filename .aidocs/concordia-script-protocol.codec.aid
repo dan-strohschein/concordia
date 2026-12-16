@@ -69,7 +69,7 @@
 @sig (mut self, p: MeshPatch) -> None
 @calls [concordia-script-protocol.Writer.u32, Writer.floats, Writer.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 155
+@source_line 158
 
 ---
 
@@ -77,7 +77,7 @@
 @sig (mut self, params: [Param]) -> None
 @calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.u32]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 167
+@source_line 170
 
 ---
 
@@ -85,7 +85,7 @@
 @sig (mut self) -> AssetCommand ! ProtocolError
 @calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid, Reader.mesh, Reader.id, Reader.patch, concordia-script-protocol.Reader.string, Reader.params, concordia-script-protocol.Reader.u32, Reader.format, concordia-script-protocol.Reader.bytes, Reader.entity, Reader.instance_edit]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 205
+@source_line 208
 
 ---
 
@@ -93,7 +93,7 @@
 @sig (mut self) -> TransientId ! ProtocolError
 @calls [concordia-script-protocol.Reader.string, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 268
+@source_line 271
 
 ---
 
@@ -101,7 +101,7 @@
 @sig (mut self) -> EntityId ! ProtocolError
 @calls [concordia-script-protocol.Reader.ids, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 274
+@source_line 277
 
 ---
 
@@ -109,7 +109,7 @@
 @sig (mut self) -> InstanceEdit ! ProtocolError
 @calls [concordia-script-protocol.Reader.u8, Reader.instances, concordia-script-protocol.Reader.u32, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 282
+@source_line 285
 
 ---
 
@@ -117,7 +117,7 @@
 @sig (mut self) -> [InstanceData] ! ProtocolError
 @calls [Reader.floats]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 303
+@source_line 306
 
 ---
 
@@ -125,7 +125,7 @@
 @sig (mut self) -> PixelFormat ! ProtocolError
 @calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 311
+@source_line 314
 
 ---
 
@@ -134,7 +134,7 @@
 @sig [const N: usize](mut self) -> [[f32; N]] ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 322
+@source_line 325
 
 ---
 
@@ -142,7 +142,7 @@
 @sig (mut self) -> [u32] ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 337
+@source_line 340
 
 ---
 
@@ -150,7 +150,7 @@
 @sig (mut self) -> MeshArrays ! ProtocolError
 @calls [Reader.floats, Reader.indices, Reader.joints]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 348
+@source_line 351
 
 ---
 
@@ -159,7 +159,7 @@
 @sig (mut self) -> [[u16; 4]] ! ProtocolError
 @calls [Reader.indices, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 364
+@source_line 370
 
 ---
 
@@ -167,7 +167,7 @@
 @sig (mut self) -> MeshPatch ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, Reader.floats, Reader.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 378
+@source_line 384
 
 ---
 
@@ -175,7 +175,7 @@
 @sig (mut self) -> [Param] ! ProtocolError
 @calls [concordia-script-protocol.Reader.list, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 392
+@source_line 398
 
 ---
 
@@ -280,7 +280,7 @@
 @fn asset::format_tag
 @sig (f: PixelFormat) -> u8
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 195
+@source_line 198
 
 ---
 

@@ -113,7 +113,7 @@
 @const COUNTER_WORDS
 @purpose Counter words per slice (`sparx_sim.slang`'s `SPARX_COUNTER_WORDS`)
 @type u32
-@value 8
+@value 9
 @source_file crates/concordia-render/src/sparx/pool.rs
 @source_line 23
 
@@ -164,12 +164,21 @@
 
 ---
 
+@const COLLIDED_NOW
+@purpose Particles that touched a collider in the last step (M21 21.56; collision sources only)
+@type usize
+@value 8
+@source_file crates/concordia-render/src/sparx/pool.rs
+@source_line 37
+
+---
+
 @const DISPATCH_WORDS
 @purpose Words of indirect dispatch arguments: spawn at word 0, update and compact at word 3
 @type u32
 @value 6
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -178,7 +187,7 @@
 @type u32
 @value 4
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 40
+@source_line 42
 
 ---
 
@@ -267,12 +276,21 @@
 
 ---
 
+@const COLLISIONS
+@purpose A collision source's record flag: compaction lists its contacts (`SPARX_COLLISIONS`)
+@type u32
+@value 8
+@source_file crates/concordia-render/src/sparx/sim.rs
+@source_line 57
+
+---
+
 @const UPDATE_DISPATCH
 @purpose Byte offset of the update (and compact) dispatch in the dispatch buffer
 @type u64
 @value 12
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 57
+@source_line 59
 
 ---
 
@@ -1148,7 +1166,7 @@
 @methods new, slices, slice_of, owners, acquire, release
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -1156,7 +1174,7 @@
 @purpose An empty allocator (no slices yet)
 @sig () -> SliceAllocator
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 64
+@source_line 66
 
 ---
 
@@ -1164,7 +1182,7 @@
 @purpose Slices the pool holds (owned and free)
 @sig (self) -> u32
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 69
+@source_line 71
 
 ---
 
@@ -1172,7 +1190,7 @@
 @purpose The slice `key` owns
 @sig (self, key: u64) -> u32?
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 74
+@source_line 76
 
 ---
 
@@ -1180,7 +1198,7 @@
 @purpose Every live instance and its slice
 @sig (self) -> dict[u64, u32]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 79
+@source_line 81
 
 ---
 
@@ -1189,7 +1207,7 @@
 @sig (mut self, key: u64) -> Acquired
 @calls [SliceAllocator.slice_of]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -1197,7 +1215,7 @@
 @purpose Frees `key`'s slice for the next instance
 @sig (mut self, key: u64) -> u32?
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 110
+@source_line 112
 
 ---
 
@@ -1210,7 +1228,7 @@
   grew_to: u32? — The pool's slice count after growing, if it grew
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 53
+@source_line 55
 
 ---
 
@@ -1227,18 +1245,21 @@
   alive: [Buffer; 2] — The two alive lists (ping-pong)
   flags: Buffer — Survival flags
   prefix: Buffer — The flags' exclusive sums
+  collide_flags: Buffer — Collision flags per listed particle (M21 21.56: collision events)
+  collide_prefix: Buffer — Their exclusive sums
+  collided: Buffer — Per slice, the last step's contacts in list order
   spawn_counts: Buffer — Spawn counts per slice and their exclusive sums
   spawn_prefix: Buffer — Exclusive sums of `spawn_counts`
   work_counts: Buffer — Listed counts per slice
   work_prefix: Buffer — Exclusive sums of `work_counts`
   dispatch: Buffer — Indirect dispatch arguments
   draws: Buffer — `DrawIndirect` arguments per slice
-  scans: [Scan; 3] — The three scans: spawn counts, listed counts, flags (the shared `scan`, V4)
+  scans: [Scan; 4] — The four scans: spawn counts, listed counts, flags, collision flags (the shared `scan`, V4)
   scratch: [Buffer]
 @methods new, buffers, copy_from, destroy
 @implements [Debug]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 119
+@source_line 121
 
 ---
 
@@ -1247,7 +1268,7 @@
 @sig (device: dyn Device, scan: ScanPipelines, layout: AttributeLayout, slices: u32) -> PoolBuffers ! RenderError
 @calls [concordia-sparx.AttributeLayout.capacity, concordia-sparx.AttributeLayout.pool_bytes, concordia-rhi.Device.create_buffer, concordia-render.Uploads.new, concordia-render.Scan.prepare]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 157
+@source_line 165
 
 ---
 
@@ -1255,7 +1276,7 @@
 @purpose Every buffer, for barriers and destruction
 @sig (self) -> [Buffer]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 232
+@source_line 247
 
 ---
 
@@ -1264,7 +1285,7 @@
 @sig (self, old: PoolBuffers) -> [Command]
 @calls [barrier, PoolBuffers.buffers, all_access, access]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 254
+@source_line 272
 
 ---
 
@@ -1273,7 +1294,7 @@
 @sig (self, device: dyn Device) -> None
 @calls [PoolBuffers.buffers, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 301
+@source_line 321
 
 ---
 
@@ -1610,10 +1631,13 @@
   capacity: u32 — Slots per slice
   record_base: u32 — This step's first record
   param_words: u32 — Words of one parameter block
+  collide_flags: u32 — Collision flags per listed particle (M21 21.56).
+  collide_prefix: u32 — Their exclusive sums
+  collided: u32 — The collision lists
 @methods bytes
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -1622,7 +1646,7 @@
 @sig (self) -> bytes
 @calls [words]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 176
+@source_line 190
 
 ---
 
@@ -1641,10 +1665,11 @@
   first: u32 — The first slice to empty
   count: u32 — Slices to empty
   first_id: u32 — The spawn counter they start at
+  collide_flags: u32 — Collision flags (M21 21.56).
 @methods bytes
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 131
+@source_line 142
 
 ---
 
@@ -1653,7 +1678,7 @@
 @sig (self) -> bytes
 @calls [words]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 204
+@source_line 221
 
 ---
 
@@ -1670,7 +1695,7 @@
 @methods new
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 223
+@source_line 241
 
 ---
 
@@ -1678,7 +1703,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> SparxPasses ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 233
+@source_line 251
 
 ---
 
@@ -1689,7 +1714,7 @@
   0: usize
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 255
+@source_line 273
 
 ---
 
@@ -1702,7 +1727,7 @@
   warm: bool — Its warmup runs with its first steps (a new instance whose effect warms and asks to)
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 260
+@source_line 278
 
 ---
 
@@ -1724,10 +1749,11 @@
   pool: PoolBuffers?
   parity: usize — Which of the two alive lists is current
   clocks: dict[u64, InstanceClock]
+  collisions: bool — Another emitter spawns at its collisions: compaction lists its contacts (M21 21.56).
 @methods layout, effect_path, emitter_name, slices, pool, interfaces, alive_list, slice_of
 @implements [Debug]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 269
+@source_line 287
 
 ---
 
@@ -1735,7 +1761,7 @@
 @purpose The attribute layout
 @sig (self) -> AttributeLayout
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 292
+@source_line 312
 
 ---
 
@@ -1743,7 +1769,7 @@
 @purpose The effect's path or reference, as `define` was given it
 @sig (self) -> str
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 297
+@source_line 317
 
 ---
 
@@ -1751,7 +1777,7 @@
 @purpose The emitter's name
 @sig (self) -> str
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 302
+@source_line 322
 
 ---
 
@@ -1760,7 +1786,7 @@
 @sig (self) -> dict[u64, u32]
 @calls [SliceAllocator.owners]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 307
+@source_line 327
 
 ---
 
@@ -1768,7 +1794,7 @@
 @purpose The pool's buffers, once an instance exists
 @sig (self) -> PoolBuffers?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 312
+@source_line 332
 
 ---
 
@@ -1776,7 +1802,7 @@
 @purpose The data interfaces of its Spawn and Update kernels, in slot order
 @sig (self) -> [[str]; 2]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 317
+@source_line 337
 
 ---
 
@@ -1784,7 +1810,7 @@
 @purpose The current alive lists
 @sig (self) -> Buffer?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 322
+@source_line 342
 
 ---
 
@@ -1793,7 +1819,7 @@
 @sig (self, key: u64) -> u32?
 @calls [SliceAllocator.slice_of]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 327
+@source_line 347
 
 ---
 
@@ -1815,7 +1841,7 @@
   source: u64? — The key of the instance whose particles it spawns at (`SpawnRule::FromParticles`: the same effect instance's source...
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 334
+@source_line 354
 
 ---
 
@@ -1823,9 +1849,9 @@
 @kind alias
 @purpose The words locating a source instance's particles: its counters, alive list, attributes, slice, capacity, `position`...
 @fields
-  (alias): [u32; 8]
+  (alias): [u32; 9]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 365
+@source_line 386
 
 ---
 
@@ -1839,7 +1865,7 @@
   interfaces: InterfaceResources? — The frame's data interface inputs (`None`: interfaces needing depth, the clipmap or textures fail to bind)
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 369
+@source_line 390
 
 ---
 
@@ -1852,7 +1878,7 @@
   hidden: usize — Instances culled from the view this frame
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 383
+@source_line 404
 
 ---
 
@@ -1867,7 +1893,7 @@
 @methods fmt, new, set_interfaces, define, retire, release_kernels, adopt, definitions, definition, frame, source_words, destroy
 @implements [Debug]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 393
+@source_line 414
 
 ---
 
@@ -1875,7 +1901,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 401
+@source_line 422
 
 ---
 
@@ -1884,7 +1910,7 @@
 @sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler) -> SparxSim ! RenderError
 @calls [SparxPasses.new, InterfaceBinder.default]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 410
+@source_line 431
 
 ---
 
@@ -1893,16 +1919,16 @@
 @sig (mut self, binder: InterfaceBinder) -> None
 @calls [InterfaceBinder.destroy]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 425
+@source_line 446
 
 ---
 
 @fn SparxSim.define
 @purpose Generates and compiles emitter `emitter` of `effect` (at `effect_path`) as a definition
 @sig (mut self, effect_path: str, effect: Effect, emitter: str, inputs: KernelInputs, store: KernelStore, compiler: dyn KernelCompiler[Module=ShaderModule]) -> DefinitionId ! RenderError
-@calls [concordia-sparx/codegen.layout_for, concordia-sparx/codegen.assemble, kernel_target, concordia-shaders.Target.from, concordia-rhi.Device.caps, concordia-sparx/codegen.compile_kernels, concordia-rhi.Device.create_compute_pipeline, concordia-shaders.ShaderModule.source, concordia-rhi.Device.destroy_pipeline, concordia-sparx/codegen.param_stride, SliceAllocator.new]
+@calls [concordia-sparx/codegen.layout_for, concordia-sparx/codegen.assemble, kernel_target, concordia-shaders.Target.from, concordia-rhi.Device.caps, concordia-sparx/codegen.compile_kernels, concordia-rhi.Device.create_compute_pipeline, concordia-shaders.ShaderModule.source, concordia-rhi.Device.destroy_pipeline, concordia-sparx/codegen.param_stride, SliceAllocator.new, concordia-sparx.Effect.collision_source]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 431
+@source_line 452
 
 ---
 
@@ -1911,7 +1937,7 @@
 @sig (mut self, id: DefinitionId) -> [Buffer]
 @calls [SliceAllocator.new]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 495
+@source_line 517
 
 ---
 
@@ -1920,7 +1946,7 @@
 @sig (mut self, id: DefinitionId) -> [Pipeline]
 @calls [SliceAllocator.new]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 507
+@source_line 529
 
 ---
 
@@ -1929,7 +1955,7 @@
 @sig (mut self, from: DefinitionId, into: DefinitionId) -> bool
 @calls [SliceAllocator.new]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 523
+@source_line 545
 
 ---
 
@@ -1937,7 +1963,7 @@
 @purpose Every definition, by [`DefinitionId`] order
 @sig (self) -> [Definition]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 546
+@source_line 568
 
 ---
 
@@ -1945,7 +1971,7 @@
 @purpose Definition `id`
 @sig (self, id: DefinitionId) -> Definition?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 551
+@source_line 573
 
 ---
 
@@ -1954,7 +1980,7 @@
 @sig (mut self, input: FrameInput) -> SimFrame ! RenderError
 @calls [concordia-render.Uploads.new, SparxSim.source_words, concordia-sparx.Emitter.source, Recorder.definition, concordia-render.Uploads.into_commands]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 557
+@source_line 579
 
 ---
 
@@ -1963,7 +1989,7 @@
 @sig (self) -> dict[u64, SourceWords] ! RenderError
 @calls [concordia-rhi.Device.buffer_index, concordia-sparx.AttributeLayout.region, SliceAllocator.owners]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 605
+@source_line 627
 
 ---
 
@@ -1972,7 +1998,7 @@
 @sig (self) -> None
 @calls [InterfaceBinder.destroy]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 635
+@source_line 658
 
 ---
 
@@ -1990,7 +2016,7 @@
   sources: dict[u64, SourceWords] — Source instances' particles, by key ([`SparxSim::source_words`])
 @methods definition, interfaces, grow, init, init_range, step
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 646
+@source_line 669
 
 ---
 
@@ -1999,7 +2025,7 @@
 @sig (mut self, d: Definition, instances: [SimInstance], steps: [ParticleStep], frustum: Frustum?) -> usize ! RenderError
 @calls [SliceAllocator.owners, SliceAllocator.release, SliceAllocator.acquire, Recorder.grow, Recorder.init, SliceAllocator.slices, concordia-sparx.warmup_steps, concordia-sparx.Emitter.time_scale, concordia-sparx.Emitter.per_source, SliceAllocator.slice_of, concordia-sparx/codegen.param_words, moved, concordia-sparx.Emitter.source_event, concordia-sparx.SourceEvent.word, requested, placement, words, concordia-render.Uploads.buffer, Recorder.interfaces, Recorder.step]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 660
+@source_line 683
 
 ---
 
@@ -2008,7 +2034,7 @@
 @sig (mut self, d: Definition, instances: [SimInstance], stage: Stage) -> u32 ! RenderError
 @calls [SliceAllocator.slices, SliceAllocator.slice_of, concordia-sparx/interface.InstanceInputs.default, InterfaceBinder.records, InterfaceBinder.table, concordia-render.Uploads.buffer, words_bytes, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 842
+@source_line 870
 
 ---
 
@@ -2017,7 +2043,7 @@
 @sig (mut self, d: Definition, slices: u32) -> None ! RenderError
 @calls [PoolBuffers.new, PoolBuffers.copy_from, Recorder.init_range]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 894
+@source_line 922
 
 ---
 
@@ -2025,7 +2051,7 @@
 @sig (mut self, d: Definition, slice: u32, first_id: u32) -> None ! RenderError
 @calls [Recorder.init_range]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 908
+@source_line 936
 
 ---
 
@@ -2034,7 +2060,7 @@
 @sig (mut self, d: Definition, first: u32, count: u32, first_id: u32) -> None ! RenderError
 @calls [concordia-rhi.Device.buffer_index, barrier, PoolBuffers.buffers, all_access, SparxInitPush.bytes, groups]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 913
+@source_line 941
 
 ---
 
@@ -2043,7 +2069,7 @@
 @sig (mut self, d: Definition, records: Buffer, params: Buffer, record_base: u32, interfaces: [u32; 2]) -> None ! RenderError
 @calls [concordia-rhi.Device.buffer_index, barrier, PoolBuffers.buffers, all_access, SparxSimPush.bytes, groups, concordia-render.Scan.commands]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 952
+@source_line 981
 
 ---
 
@@ -2445,7 +2471,7 @@
 @fn access
 @sig (stages: Stages, access: AccessFlags) -> Access
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 308
+@source_line 328
 
 ---
 
@@ -2454,7 +2480,7 @@
 @sig () -> Access
 @calls [access]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 317
+@source_line 337
 
 ---
 
@@ -2463,7 +2489,7 @@
 @sig () -> Access
 @calls [access]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 325
+@source_line 345
 
 ---
 
@@ -2471,7 +2497,7 @@
 @purpose A barrier on `buffers` from `before` to `after`
 @sig (buffers: [Buffer], before: Access, after: Access) -> Command
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 333
+@source_line 353
 
 ---
 
@@ -2538,7 +2564,7 @@
 @fn words
 @sig (push: [u32]) -> bytes
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 170
+@source_line 184
 
 ---
 
@@ -2547,7 +2573,7 @@
 @sig (emitter: Emitter, instance: SimInstance, step: ParticleStep, window: StepWindow, travelled: StepWindow) -> u32 ! RenderError
 @calls [concordia-sparx.spawn_count]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1056
+@source_line 1091
 
 ---
 
@@ -2556,7 +2582,7 @@
 @sig (emitter: Emitter, instance: SimInstance, window: StepWindow, travelled: StepWindow) -> SpawnPlacement ! RenderError
 @calls [concordia-sparx.spawn_placement]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1087
+@source_line 1122
 
 ---
 
@@ -2565,7 +2591,7 @@
 @sig (threads: u32) -> [u32; 3]
 @calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1109
+@source_line 1144
 
 ---
 
@@ -2574,7 +2600,7 @@
 @sig (graph: RenderGraph, commands: [Command]) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1114
+@source_line 1149
 
 ---
 
@@ -2583,14 +2609,14 @@
 @sig (instance: SimInstance) -> f32
 @calls [concordia-sparx/interface.TransformMirror.travelled]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1126
+@source_line 1161
 
 ---
 
 @fn words_bytes
 @sig (w: [u32]) -> bytes
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1138
+@source_line 1173
 
 ---
 

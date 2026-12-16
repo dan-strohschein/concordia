@@ -251,7 +251,7 @@
 @type uint
 @value 0
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 458
+@source_line 461
 
 ---
 
@@ -260,7 +260,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 458
+@source_line 461
 
 ---
 
@@ -269,7 +269,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 458
+@source_line 461
 
 ---
 
@@ -278,7 +278,7 @@
 @type uint
 @value 3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 458
+@source_line 461
 
 ---
 
@@ -287,7 +287,7 @@
 @type uint
 @value 4
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 458
+@source_line 461
 
 ---
 
@@ -295,7 +295,7 @@
 @type uint
 @value 0
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 460
+@source_line 463
 
 ---
 
@@ -303,7 +303,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 460
+@source_line 463
 
 ---
 
@@ -311,7 +311,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 460
+@source_line 463
 
 ---
 
@@ -319,7 +319,7 @@
 @type uint
 @value 256
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 461
+@source_line 464
 
 ---
 
@@ -400,6 +400,9 @@
   object_normal: float3
   color: float4
   custom0: float4
+  custom1: float4
+  custom2: float4
+  custom3: float4
 @source_file crates/concordia-material/shaders/material.slang
 @source_line 330
 
@@ -413,7 +416,7 @@
   m1: float3
   set: uint
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 348
+@source_line 351
 
 ---
 
@@ -425,7 +428,7 @@
   scale: float
   sharpness: float
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 373
+@source_line 376
 
 ---
 
@@ -437,7 +440,7 @@
   y: float2
   z: float2
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 404
+@source_line 407
 
 ---
 
@@ -456,7 +459,7 @@
   rim_power: float
   rim_tint: float
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 464
+@source_line 467
 
 ---
 
@@ -470,7 +473,7 @@
   fn_diffuse: float3
   fn_specular: float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 486
+@source_line 489
 
 ---
 
@@ -505,14 +508,14 @@
   fn texel(tex: uint, uv: float2) -> float4
 @implementors [TracerTexels, BindlessTexels, DecalTexels]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 415
+@source_line 418
 
 ---
 
 @fn ITexels.texel
 @sig (tex: uint, uv: float2) -> float4
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 415
+@source_line 418
 
 ---
 
@@ -522,14 +525,14 @@
   fn ramp(tex: uint, u: float) -> float3
 @implementors [TracerRamp, ClampedRamp]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 489
+@source_line 492
 
 ---
 
 @fn IRamp.ramp
 @sig (tex: uint, u: float) -> float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 489
+@source_line 492
 
 ---
 
@@ -836,7 +839,7 @@
 @purpose The UV entry at row `entry` of the material at `rows` (`rows.rs`); NO_UV: uv0, untransformed.
 @sig (rows: *uint4, entry: uint) -> SlotUv
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 351
+@source_line 354
 
 ---
 
@@ -844,14 +847,14 @@
 @purpose `transform_uv`.
 @sig (s: SlotUv, uv: float2) -> float2
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 366
+@source_line 369
 
 ---
 
 @fn projection_of
 @sig (r: *uint4) -> Projection
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 375
+@source_line 378
 
 ---
 
@@ -859,28 +862,28 @@
 @purpose No projection (mix textures read their UV set).
 @sig () -> Projection
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 384
+@source_line 387
 
 ---
 
 @fn projected
 @sig (pr: Projection) -> bool
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 392
+@source_line 395
 
 ---
 
 @fn projection_position
 @sig (pr: Projection, p: UvPoint) -> float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 393
+@source_line 396
 
 ---
 
 @fn projection_normal
 @sig (pr: Projection, p: UvPoint) -> float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 394
+@source_line 397
 
 ---
 
@@ -888,14 +891,14 @@
 @purpose `triplanar_weights`: |n|^sharpness, summing to one (even for a zero normal).
 @sig (n: float3, sharpness: float) -> float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 397
+@source_line 400
 
 ---
 
 @fn triplanar_coords
 @sig (p: float3, scale: float) -> Projected
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 405
+@source_line 408
 
 ---
 
@@ -904,7 +907,7 @@
 @sig [T: ITexels](texels: T, tex: uint, s: SlotUv, pr: Projection, p: UvPoint) -> float4
 @calls [projected, ITexels.texel, transform_uv, triplanar_weights, projection_normal, triplanar_coords, projection_position]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 418
+@source_line 421
 
 ---
 
@@ -912,14 +915,14 @@
 @purpose Reoriented normal mapping of `detail` onto `base` (`rnm`).
 @sig (base: float3, detail: float3) -> float3
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 427
+@source_line 430
 
 ---
 
 @fn sign_or_one
 @sig (c: float) -> float
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 433
+@source_line 436
 
 ---
 
@@ -928,14 +931,14 @@
 @sig (n: float3, tx: float3, ty: float3, tz: float3, w: float3, reoriented: bool) -> float3
 @calls [rnm, sign_or_one]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 436
+@source_line 439
 
 ---
 
 @fn light_model_of
 @sig (r: *uint4) -> LightModel
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 470
+@source_line 473
 
 ---
 
@@ -943,7 +946,7 @@
 @purpose Hermite smoothstep, a step at `x >= lo` when `hi == lo` (`light::smooth`).
 @sig (lo: float, hi: float, x: float) -> float
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 492
+@source_line 495
 
 ---
 
@@ -952,7 +955,7 @@
 @sig (x: float, bands: float, smoothness: float) -> float
 @calls [ls_smooth]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 499
+@source_line 502
 
 ---
 
@@ -961,7 +964,7 @@
 @sig (noh: float, size: float, smoothness: float) -> float
 @calls [ls_smooth]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 508
+@source_line 511
 
 ---
 
@@ -970,4 +973,4 @@
 @sig [R: IRamp](ramps: R, c: Closure, m: LightModel, v: float3, li: LightIn) -> float3
 @calls [toon_bands, IRamp.ramp, plain_specular, toon_highlight]
 @source_file crates/concordia-material/shaders/material.slang
-@source_line 516
+@source_line 519

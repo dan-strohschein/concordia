@@ -2490,7 +2490,7 @@
 @fn entries
 @purpose Entries for planned files made from a whole source file
 @sig (doc: IxDocument, assets: [(IxAsset, str)], files: [PlannedFile]) -> [AssetEntry]
-@calls [classes, registry::entry, concordia-interchange.IxId.as_str, is_file_source]
+@calls [classes, registry::entry, concordia-interchange.IxId.as_str, is_file_source, is_named_material]
 @source_file crates/concordia-interchange/src/lower/registry.rs
 @source_line 41
 
@@ -2512,11 +2512,19 @@
 
 ---
 
+@fn is_named_material
+@purpose Whether `e` is a material a file holds by name rather than as a sub-resource (M21 21.55: `<script>.gd#NAME`, a...
+@sig (e: AssetEntry) -> bool
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 106
+
+---
+
 @fn is_file_source
 @purpose Whether `source` names a whole file (no sub-object part)
 @sig (source: str) -> bool
 @source_file crates/concordia-interchange/src/lower/registry.rs
-@source_line 105
+@source_line 111
 
 ---
 

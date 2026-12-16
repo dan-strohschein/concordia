@@ -1,0 +1,976 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/binary
+@lang rust
+@version 0.0.0
+@purpose Godot 4's binary resource format (`.res`, magic `RSRC`) read into the same `TextDocument` a `.tres` parses to, so...
+@depends [concordia-import-godot, concordia-import-godot/text]
+@aid_version 0.2
+
+---
+
+@const MAGIC
+@purpose The magic of an uncompressed binary resource
+@type [u8; 4]
+@value b"RSRC"
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 24
+
+---
+
+@const MAGIC_COMPRESSED
+@purpose The magic of a compressed one (`FileAccessCompressed` blocks)
+@type [u8; 4]
+@value b"RSCC"
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 26
+
+---
+
+@const FORMAT_VERSION
+@purpose The newest format version read (6: Godot 4.3+, `PackedVector4Array`)
+@type u32
+@value 6
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 28
+
+---
+
+@const FLAG_NAMED_SCENE_IDS
+@purpose Sub-resource ids are strings (`local://id`) rather than indexes
+@type u32
+@value 1
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 30
+
+---
+
+@const FLAG_UIDS
+@purpose The header and external resources carry uids
+@type u32
+@value 2
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 32
+
+---
+
+@const FLAG_REAL_T_IS_DOUBLE
+@purpose `real_t` values are 64-bit
+@type u32
+@value 4
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 34
+
+---
+
+@const FLAG_HAS_SCRIPT_CLASS
+@purpose The header names the resource's script class
+@type u32
+@value 8
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 36
+
+---
+
+@const RESERVED_FIELDS
+@purpose Reserved 32-bit words after the header
+@type usize
+@value 11
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 38
+
+---
+
+@const TEXT_FORMAT
+@purpose The text format number the document claims (binary has no text format of its own)
+@type i64
+@value 3
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 40
+
+---
+
+@const NIL
+@type u32
+@value 1
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 8
+
+---
+
+@const BOOL
+@type u32
+@value 2
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 9
+
+---
+
+@const INT
+@type u32
+@value 3
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 10
+
+---
+
+@const FLOAT
+@type u32
+@value 4
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 11
+
+---
+
+@const STRING
+@type u32
+@value 5
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 12
+
+---
+
+@const VECTOR2
+@type u32
+@value 10
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 13
+
+---
+
+@const RECT2
+@type u32
+@value 11
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 14
+
+---
+
+@const VECTOR3
+@type u32
+@value 12
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 15
+
+---
+
+@const PLANE
+@type u32
+@value 13
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 16
+
+---
+
+@const QUATERNION
+@type u32
+@value 14
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 17
+
+---
+
+@const AABB
+@type u32
+@value 15
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 18
+
+---
+
+@const BASIS
+@type u32
+@value 16
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 19
+
+---
+
+@const TRANSFORM3D
+@type u32
+@value 17
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 20
+
+---
+
+@const TRANSFORM2D
+@type u32
+@value 18
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 21
+
+---
+
+@const COLOR
+@type u32
+@value 20
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 22
+
+---
+
+@const NODE_PATH
+@type u32
+@value 22
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 23
+
+---
+
+@const RID
+@type u32
+@value 23
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 24
+
+---
+
+@const OBJECT
+@type u32
+@value 24
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 25
+
+---
+
+@const DICTIONARY
+@type u32
+@value 26
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 26
+
+---
+
+@const ARRAY
+@type u32
+@value 30
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 27
+
+---
+
+@const PACKED_BYTES
+@type u32
+@value 31
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 28
+
+---
+
+@const PACKED_INT32
+@type u32
+@value 32
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 29
+
+---
+
+@const PACKED_FLOAT32
+@type u32
+@value 33
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 30
+
+---
+
+@const PACKED_STRING
+@type u32
+@value 34
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 31
+
+---
+
+@const PACKED_VECTOR3
+@type u32
+@value 35
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 32
+
+---
+
+@const PACKED_COLOR
+@type u32
+@value 36
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 33
+
+---
+
+@const PACKED_VECTOR2
+@type u32
+@value 37
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 34
+
+---
+
+@const INT64
+@type u32
+@value 40
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 35
+
+---
+
+@const DOUBLE
+@type u32
+@value 41
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 36
+
+---
+
+@const CALLABLE
+@type u32
+@value 42
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 37
+
+---
+
+@const SIGNAL
+@type u32
+@value 43
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 38
+
+---
+
+@const STRING_NAME
+@type u32
+@value 44
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 39
+
+---
+
+@const VECTOR2I
+@type u32
+@value 45
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 40
+
+---
+
+@const RECT2I
+@type u32
+@value 46
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 41
+
+---
+
+@const VECTOR3I
+@type u32
+@value 47
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 42
+
+---
+
+@const PACKED_INT64
+@type u32
+@value 48
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 43
+
+---
+
+@const PACKED_FLOAT64
+@type u32
+@value 49
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 44
+
+---
+
+@const VECTOR4
+@type u32
+@value 50
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 45
+
+---
+
+@const VECTOR4I
+@type u32
+@value 51
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 46
+
+---
+
+@const PROJECTION
+@type u32
+@value 52
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 47
+
+---
+
+@const PACKED_VECTOR4
+@type u32
+@value 53
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 48
+
+---
+
+@const OBJECT_EMPTY
+@type u32
+@value 0
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 51
+
+---
+
+@const OBJECT_EXTERNAL
+@type u32
+@value 1
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 52
+
+---
+
+@const OBJECT_INTERNAL
+@type u32
+@value 2
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 53
+
+---
+
+@const OBJECT_EXTERNAL_INDEX
+@type u32
+@value 3
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 54
+
+---
+
+@const FORMAT_NODEPATH_PROPERTY_SPLIT
+@purpose The node path encoding before format 3 counted the property as a sub-name
+@type u32
+@value 3
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 57
+
+---
+
+@type BinaryError
+@kind newtype
+@purpose Why a binary resource could not be read
+@fields
+  0: str
+@methods new
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 44
+
+---
+
+@fn BinaryError.new
+@sig (message: impl Into[str]) -> BinaryError
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 47
+
+---
+
+@type Header
+@kind struct
+@purpose The header fields the document keeps
+@fields
+  format: u32
+  type_name: str
+  uid: Uid?
+  script_class: str?
+  named_ids: bool
+  uids: bool
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 82
+
+---
+
+@type External
+@kind struct
+@purpose An external resource: another file
+@fields
+  type_name: str
+  path: str
+  uid: Uid?
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 128
+
+---
+
+@type Internal
+@kind struct
+@purpose An internal resource: its id and where its data starts
+@fields
+  id: str
+  offset: u64
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 135
+
+---
+
+@type Tables
+@kind struct
+@purpose The string table and the resource tables variants refer into
+@fields
+  format: u32
+  named_ids: bool
+  strings: [str]
+  externals: [External]
+  internals: [Internal]
+@methods name, internal_ref, external_ref, add_external
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 141
+
+---
+
+@fn Tables.name
+@purpose A name: an index into the string table, or (top bit set) an inline string
+@sig (self, r: Reader) -> str ! BinaryError
+@calls [Reader.u32, Reader.string_of, BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 151
+
+---
+
+@fn Tables.internal_ref
+@purpose The sub-resource id an internal reference names
+@sig (self, index: u32) -> str ! BinaryError
+@calls [BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 165
+
+---
+
+@fn Tables.external_ref
+@purpose The ext-resource id an external index names
+@sig (self, index: usize) -> str ! BinaryError
+@calls [external_id, BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 176
+
+---
+
+@fn Tables.add_external
+@purpose Declares an external resource named inline (old files); returns its id
+@sig (mut self, type_name: str, path: str, uid: Uid?) -> str
+@calls [external_id]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 187
+
+---
+
+@type Resource
+@kind struct
+@purpose One internal resource: its type and properties
+@fields
+  id: str
+  type_name: str
+  properties: [Property]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 250
+
+---
+
+@type Reader
+@kind struct
+@purpose Reads scalars, strings and arrays from a byte slice; every read checks the bounds
+@fields
+  bytes: bytes
+  pos: usize
+  real64: bool — Whether `real` values are 64-bit (`FORMAT_FLAG_REAL_T_IS_DOUBLE`)
+@methods new, seek, position, left, take, array, u16, u32, i32, u64, i64, f32, f64, real, reals, floats, ints, count, string, string_of, pad
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 6
+
+---
+
+@fn Reader.new
+@sig (bytes: bytes) -> Reader
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 14
+
+---
+
+@fn Reader.seek
+@purpose Moves to `offset` (an internal resource's start)
+@sig (mut self, offset: u64) -> None ! BinaryError
+@calls [BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 23
+
+---
+
+@fn Reader.position
+@purpose Where the next read starts
+@sig (self) -> usize
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 37
+
+---
+
+@fn Reader.left
+@purpose The bytes not read yet
+@sig (self) -> usize
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 42
+
+---
+
+@fn Reader.take
+@purpose The next `n` bytes
+@sig (mut self, n: usize) -> bytes ! BinaryError
+@calls [BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 47
+
+---
+
+@fn Reader.array
+@sig [const N: usize](mut self) -> [u8; N] ! BinaryError
+@calls [Reader.take]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 61
+
+---
+
+@fn Reader.u16
+@sig (mut self) -> u16 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 67
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 71
+
+---
+
+@fn Reader.i32
+@sig (mut self) -> i32 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 75
+
+---
+
+@fn Reader.u64
+@sig (mut self) -> u64 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 79
+
+---
+
+@fn Reader.i64
+@sig (mut self) -> i64 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 83
+
+---
+
+@fn Reader.f32
+@sig (mut self) -> f32 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 87
+
+---
+
+@fn Reader.f64
+@sig (mut self) -> f64 ! BinaryError
+@calls [Reader.array]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 91
+
+---
+
+@fn Reader.real
+@purpose A `real_t`: 32- or 64-bit as the header says
+@sig (mut self) -> f64 ! BinaryError
+@calls [Reader.f64, Reader.f32]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 96
+
+---
+
+@fn Reader.reals
+@purpose `N` reals
+@sig [const N: usize](mut self) -> [f64; N] ! BinaryError
+@calls [Reader.real]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 104
+
+---
+
+@fn Reader.floats
+@purpose `N` 32-bit floats (colours are always single precision)
+@sig [const N: usize](mut self) -> [f64; N] ! BinaryError
+@calls [Reader.f32]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 113
+
+---
+
+@fn Reader.ints
+@purpose `N` 32-bit integers
+@sig [const N: usize](mut self) -> [i32; N] ! BinaryError
+@calls [Reader.i32]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 122
+
+---
+
+@fn Reader.count
+@purpose An element count for items of at least `min_size` bytes each; a count the rest of the file can't hold is an error...
+@sig (mut self, min_size: usize) -> usize ! BinaryError
+@calls [Reader.u32, Reader.left, BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 132
+
+---
+
+@fn Reader.string
+@purpose A length-prefixed UTF-8 string (Godot writes a trailing NUL, dropped here)
+@sig (mut self) -> str ! BinaryError
+@calls [Reader.u32, Reader.string_of]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 145
+
+---
+
+@fn Reader.string_of
+@purpose `len` bytes of UTF-8, up to the first NUL
+@sig (mut self, len: usize) -> str ! BinaryError
+@calls [Reader.take, BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 151
+
+---
+
+@fn Reader.pad
+@purpose Skips the padding that aligns a byte array's end to four bytes
+@sig (mut self, len: usize) -> None ! BinaryError
+@calls [Reader.take]
+@source_file crates/concordia-import-godot/src/binary/reader.rs
+@source_line 159
+
+---
+
+@type Decoder
+@kind struct
+@purpose Decodes variants against a file's tables
+@fields
+  tables: Tables
+  depth: usize
+@methods new, variant, nested, container, node_path, object
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 60
+
+---
+
+@fn Decoder.new
+@sig (tables: Tables) -> Decoder
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 66
+
+---
+
+@fn Decoder.variant
+@purpose The next variant
+@sig (mut self, r: Reader) -> V ! BinaryError
+@calls [Reader.u32, scalar, packed, Reader.string, Decoder.node_path, Decoder.object, Decoder.nested, BinaryError.new, Reader.position]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 71
+
+---
+
+@fn Decoder.nested
+@sig (mut self, f: fn(Decoder) -> Result[V, BinaryError]) -> V ! BinaryError
+@calls [BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 92
+
+---
+
+@fn Decoder.container
+@sig (mut self, tag: u32, r: Reader) -> V ! BinaryError
+@calls [Reader.u32, Reader.left, BinaryError.new, Decoder.variant]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 107
+
+---
+
+@fn Decoder.node_path
+@purpose `names/sub:names`, with a leading `/` when absolute
+@sig (mut self, r: Reader) -> str ! BinaryError
+@calls [Reader.u16, Tables.name]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 131
+
+---
+
+@fn Decoder.object
+@sig (mut self, r: Reader) -> V ! BinaryError
+@calls [Reader.u32, Tables.internal_ref, Tables.external_ref, Reader.string, Tables.add_external, BinaryError.new]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 158
+
+---
+
+@fn ParseError.from
+@sig (e: BinaryError) -> ParseError
+@calls [concordia-import-godot/text.ParseError.new]
+@trait_impl From[BinaryError]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 53
+
+---
+
+@fn is_binary
+@purpose Whether `bytes` start like a binary resource (compressed or not)
+@sig (bytes: bytes) -> bool
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 60
+
+---
+
+@fn parse_binary
+@purpose Reads a binary resource into the sections a `.tres` holds: `[gd_resource]`, its `[ext_resource]`s, `[sub_resource]`s...
+@sig (bytes: bytes) -> TextDocument ! ParseError
+@calls [BinaryError.new, Reader.new, Reader.take, read_header, read_tables, read_resources, document]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 66
+
+---
+
+@fn read_header
+@sig (r: Reader) -> Header ! BinaryError
+@calls [Reader.u32, BinaryError.new, Reader.string, Reader.u64, Reader.i64, concordia-import-godot.Uid.from_id]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 91
+
+---
+
+@fn external_id
+@purpose The `ExtResource` id of the `index`th external resource
+@sig (index: usize) -> str
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 198
+
+---
+
+@fn read_tables
+@sig (r: Reader, header: Header) -> Tables ! BinaryError
+@calls [Reader.count, Reader.string, concordia-import-godot.Uid.from_id, Reader.i64, Reader.u64, internal_id]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 202
+
+---
+
+@fn internal_id
+@purpose `local://id` → `id`; an old `path::n` → `n`; else the index
+@sig (path: str, index: usize) -> str
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 239
+
+---
+
+@fn read_resources
+@sig (r: Reader, tables: Tables) -> [Resource] ! BinaryError
+@calls [BinaryError.new, Reader.seek, Reader.string, read_properties]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 256
+
+---
+
+@fn read_properties
+@sig (r: Reader, tables: Tables) -> [Property] ! BinaryError
+@calls [Reader.count, Tables.name, BinaryError.new, Decoder.new, Decoder.variant, is_unset_script, property]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 280
+
+---
+
+@fn is_unset_script
+@purpose `script = null`: the binary saver writes it, the text saver doesn't; both mean no script
+@sig (key: str, value: GodotVariant) -> bool
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 299
+
+---
+
+@fn document
+@purpose The document a `.tres` of the same resource parses to
+@sig (header: Header, tables: Tables, resources: [Resource]) -> TextDocument
+@calls [section, header_attributes, property, string, concordia-import-godot.Uid.to_text, external_id]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 304
+
+---
+
+@fn header_attributes
+@sig (header: Header) -> [Property]
+@calls [property, string, concordia-import-godot.Uid.to_text]
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 336
+
+---
+
+@fn string
+@sig (s: str) -> GodotVariant
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 348
+
+---
+
+@fn property
+@sig (key: str, value: GodotVariant) -> Property
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 352
+
+---
+
+@fn section
+@sig (name: str, attributes: [Property], properties: [Property]) -> Section
+@source_file crates/concordia-import-godot/src/binary/mod.rs
+@source_line 360
+
+---
+
+@fn scalar
+@purpose Fixed-size values; `None` when `tag` is not one
+@sig (tag: u32, r: Reader) -> V? ! BinaryError
+@calls [Reader.u32, Reader.i32, Reader.i64, Reader.real, Reader.f64, Reader.reals, Reader.ints, Reader.floats]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 185
+
+---
+
+@fn packed
+@purpose Packed arrays; `None` when `tag` is not one
+@sig (tag: u32, r: Reader) -> V? ! BinaryError
+@calls [Reader.count, Reader.take, Reader.pad, repeat]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 221
+
+---
+
+@fn repeat
+@purpose A count, then that many items read by `item` (each at least `size` bytes)
+@sig [T](r: Reader, size: usize, item: fn(Reader) -> Result[T, BinaryError]) -> [T] ! BinaryError
+@calls [Reader.count]
+@source_file crates/concordia-import-godot/src/binary/variant.rs
+@source_line 245
