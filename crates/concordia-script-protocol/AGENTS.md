@@ -70,6 +70,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.49 (ADR-0484): `MaterialValues` / `MaterialService`, `AssetOp::DrawMaterial` (codec asset tag 10), `RenderTransform` / modulates on `UiNode`, `UiFocusRequest` and `UiNavigation` from Epic's public docs (`UMaterialInstance` parameter getters, `FWidgetTransform`, `SetColorAndOpacity`, `SetFocus`, widget navigation, `DrawMaterialToRenderTarget`) and Godot's class reference (`ShaderMaterial`, `Control`, `CanvasItem`); no engine source was read.
 - M21 21.50 (ADR-0485): Epic's public docs on `UAssetUserData`, Niagara user parameters, `FSkinWeightVertexBuffer`, `USkinnedMeshComponent::GetBoneTransform` and `GetRefPoseMatrix`; Godot's class reference for `Object` metadata, `Skin`, `Mesh.ARRAY_CUSTOM0` and `GPUParticles3D`. Docs only (clean room).
 - M21 21.53 (ADR-0488): `MeshNode`, `MeshInfo::{nodes, surface_named, node}`, `MeshSurface.name` after Epic's `MaterialSlotName` and `GetRelativeTransform` docs and Godot's `surface_get_name` / `surface_find_by_name`. Docs only (clean room).
+- M21 21.55 (ADR-0490): `SkinBind.parent` and `SkinInfo::parent` after Epic's `FReferenceSkeleton::GetParentIndex` and Godot's `Skeleton3D.get_bone_parent`.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

@@ -2246,6 +2246,20 @@
             notes: "The importer translates every `.gdshader` a script names in a `\"res://…\"` literal (`preload`, `load`) to a Slang material registered under the shader's path, with its uniforms' defaults; a shader that doesn't translate gets the stand-in scene materials get.",
         ),
         (
+            godot: "Shader.new",
+            status: Mapped,
+            engine: [Wit("assets.create-material")],
+            rule: "A shader built from code a script holds in a constant (`var s := Shader.new()` then `s.code = NAME`, `const NAME := \"\"\"shader_type …\"\"\"`) is its own material: the importer translates each such constant (M21 21.55; Unreal has no run-time shader compile, a material asset is authored beside the actor). `ctx.asset_ref(\"res://<script>.gd#NAME\")` names it; `ShaderMaterial.new()` with `shader = s` becomes `ctx.create_material(&that.to_string(), params)`.",
+            notes: "Only constants whose string starts with `shader_type` are translated; code built at run time (concatenated, formatted) isn't.",
+        ),
+        (
+            godot: "Shader.code",
+            status: Mapped,
+            member: Property,
+            engine: [Wit("assets.create-material")],
+            rule: "`code = NAME` (a shader-code constant): the shader is the material `ctx.asset_ref(\"res://<script>.gd#NAME\")` (M21 21.55). Drop the `Shader` object; keep the reference.",
+        ),
+        (
             godot: "ShaderMaterial.shader",
             status: Mapped,
             member: Property,

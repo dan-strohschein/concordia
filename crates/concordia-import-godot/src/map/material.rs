@@ -81,6 +81,20 @@ impl Materials {
             None => "no shader".to_owned(),
         };
         let source = resolved.as_ref().and_then(|r| ShaderSource::of(r, ctx));
+        self.shader_of(view, ctx, view.id(), &shader, resolved.as_ref(), source)
+    }
+
+    /// A `ShaderMaterial` (`view`, under `id`) drawn with the shader `source`, named `shader` in
+    /// reports: translated to Slang, else a stand-in guessed from its uniforms.
+    fn shader_of(
+        &mut self,
+        view: &ResourceView<'_>,
+        ctx: &MapContext<'_>,
+        id: IxId,
+        shader: &str,
+        resolved: Option<&Resolved<'_>>,
+        source: Option<ShaderSource>,
+    ) -> IxMaterial {
         let mut m = Reader::new(self, view, ctx);
         let (nearest, guessed, unguessed) = m.nearest();
         let translation = source
@@ -90,7 +104,6 @@ impl Materials {
             .as_ref()
             .map(|t| t.render_modes.clone())
             .unwrap_or_default();
-        let id = view.id();
         let source_shader = format!("ShaderMaterial:{shader}");
         let material = |model, fallback, slang| IxMaterial {
             id: id.clone(),
@@ -128,7 +141,7 @@ impl Materials {
                     Some(Outcome::Untranslated(u)) => {
                         format!(" (not translated: line {}: {})", u.at.line, u.message)
                     }
-                    _ => shader_material::unread_reason(resolved.as_ref(), ctx),
+                    _ => shader_material::unread_reason(resolved, ctx),
                 };
                 let reason = format!(
                     "custom shader {shader}{why}: the stand-in is guessed from its uniforms ({}); \
@@ -181,6 +194,61 @@ impl Materials {
         };
         let material = self.shader(&view, ctx);
         self.materials.insert(id.to_string(), material);
+    }
+
+    /// The material a script makes from shader code it holds in a constant (M21 21.55:
+    /// `Shader.new()` with `code = NAME`), mapped as a `ShaderMaterial` with no values set under
+    /// `godot:res://<script>#<NAME>`, so scripts resolve it by `res://<script>#<NAME>`.
+    pub(crate) fn shader_code(
+        &mut self,
+        script: &ResPath,
+        name: &str,
+        code: &str,
+        ctx: &MapContext<'_>,
+    ) {
+        let id = script_shader_id(script, name);
+        if self.materials.contains_key(id.as_str()) {
+            return;
+        }
+        let text = format!(
+            "[gd_resource type=\"ShaderMaterial\" format=3]\n\n[resource]\nresource_name = \"{name}\"\n"
+        );
+        let Ok(doc) = crate::document::ResourceDocument::parse(&text) else {
+            return;
+        };
+        let Some(main) = doc.resource.as_ref() else {
+            return;
+        };
+        let view = ResourceView {
+            file: script,
+            doc: &doc,
+            sub_id: None,
+            type_name: "ShaderMaterial",
+            properties: &main.properties,
+        };
+        let source = ShaderSource {
+            id: format!("{}::{name}", file_id(script)),
+            file: script.to_string(),
+            code: code.to_owned(),
+        };
+        let label = format!("{script}#{name}");
+        let material = self.shader_of(&view, ctx, id.clone(), &label, None, Some(source));
+        self.materials.insert(id.to_string(), material);
+        let at = SourceRef {
+            file: file_id(script).to_string(),
+            object: id.to_string(),
+            property_path: String::new(),
+        };
+        self.entries.push(entry(
+            Severity::Info,
+            ReportCategory::Material,
+            at,
+            "script_shader_code",
+            format!(
+                "the shader code in {script}'s constant {name} (built with Shader.new()) is a \
+                 material; scripts resolve it by path (asset_ref(\"{label}\"))"
+            ),
+        ));
     }
 
     /// The material a `Decal`'s textures make (M21 21.18): white, its albedo's alpha as
@@ -424,6 +492,11 @@ fn view_of<'a>(id: &str, ctx: &MapContext<'a>) -> Option<ResourceView<'a>> {
             })
         }
     }
+}
+
+/// The id of the material a script's shader-code constant `name` makes (M21 21.55).
+pub(crate) fn script_shader_id(script: &ResPath, name: &str) -> IxId {
+    IxId::new(format!("{}#{name}", file_id(script)))
 }
 
 fn name(view: &ResourceView<'_>) -> String {

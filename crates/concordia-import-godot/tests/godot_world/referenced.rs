@@ -574,3 +574,91 @@ fn a_five_one_ogg_imports_folded_to_stereo_and_is_approximated() {
     assert_eq!(data.frames(), 8 * 128, "every short block after the first");
     assert!(data.samples().iter().all(|s| *s == 0.0), "silent");
 }
+
+const ARROW: &str = r#"extends Node3D
+
+const ARROW_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec4 color : source_color;
+uniform float energy = 4.0;
+void fragment() {
+	ALBEDO = color.rgb * energy;
+}
+"""
+
+const TRAIL_CODE: String = "shader_type spatial;\nrender_mode unshaded, blend_add;\nuniform float fade = 1.0;\nvoid fragment() { ALBEDO = vec3(fade); }"
+
+const GREETING := """hello"""
+
+func make() -> ShaderMaterial:
+	var s := Shader.new()
+	s.code = ARROW_CODE
+	var m := ShaderMaterial.new()
+	m.shader = s
+	return m
+"#;
+
+/// M21 21.55 (gap 67): shader code a script holds in a constant (`Shader.new()` with
+/// `code = NAME`) is translated to a Slang material under `res://<script>#<NAME>`, reported
+/// Info naming the script, registered as a Material and resolved by `asset_ref` (Unreal authors
+/// the material beside the actor). A string constant that isn't shader code stays out.
+#[test]
+fn shader_code_a_script_holds_in_a_constant_becomes_a_material() {
+    let p = Project::new();
+    p.write("fx/arrow.gd", ARROW);
+    let doc = p.read();
+    for (name, uniform) in [("ARROW_CODE", "energy"), ("TRAIL_CODE", "fade")] {
+        let id = format!("godot:res://fx/arrow.gd#{name}");
+        let m = doc
+            .materials
+            .iter()
+            .find(|m| m.id.as_str() == id)
+            .unwrap_or_else(|| panic!("{id}: {:#?}", doc.materials));
+        assert_eq!(m.name, name);
+        let slang = m.slang.as_ref().expect("translated to Slang");
+        assert!(slang.code.contains(uniform), "{}", slang.code);
+        let e = doc
+            .report
+            .entries
+            .iter()
+            .find(|e| e.source_ref.object == id && e.feature == "script_shader_code")
+            .expect("reported");
+        assert_eq!(e.severity, Severity::Info);
+        assert_eq!(e.source_ref.file, "godot:res://fx/arrow.gd");
+    }
+    assert!(
+        !doc.materials
+            .iter()
+            .any(|m| m.id.as_str().contains("GREETING")),
+        "a constant that isn't shader code"
+    );
+
+    let plan = p.lower(&doc);
+    let registry = read_registry(text(
+        &plan,
+        &format!("{DEST}/{}", concordia_assets::REGISTRY_FILE),
+    ))
+    .unwrap();
+    let entry = registry
+        .entries
+        .iter()
+        .find(|e| e.source == "godot:res://fx/arrow.gd#ARROW_CODE")
+        .unwrap_or_else(|| panic!("{:#?}", registry.entries));
+    assert_eq!(entry.class, "Material");
+
+    let out = materialize(&plan);
+    let mut db = db(out.path());
+    let id = db.import(Path::new(&entry.path)).unwrap().id;
+    let material = db
+        .load_material(&AssetRef::Asset { id, sub: None })
+        .unwrap();
+    assert!(material.slang.is_some());
+    assert!(material.parameters().contains_key("energy"));
+    drop(db);
+    let data = ScriptData::new(out.path());
+    assert_eq!(
+        data.asset_ref("res://fx/arrow.gd#ARROW_CODE").unwrap(),
+        AssetRef::Asset { id, sub: None }
+    );
+}
