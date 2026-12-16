@@ -274,6 +274,59 @@ fn custom0_reads_the_mesh_s_custom_stream() {
     assert_eq!(count(false, green), 0);
 }
 
+/// M21 21.56: `CUSTOM1`–`CUSTOM3` read the mesh's other custom streams (`custom1`–`custom3`,
+/// Godot's `ARRAY_CUSTOM1`–`3`; Unreal's extra UV channels): red, green and blue each from its
+/// own stream on the left tile (white); zero on the right, which has none (magenta, from the
+/// missing `CUSTOM1.w`).
+#[test]
+fn custom1_to_3_read_the_mesh_s_other_custom_streams() {
+    let Some(mut r) = renderer() else { return };
+    let code = "shader_type spatial;\nrender_mode unshaded;\nvarying vec4 c;\n\
+        void vertex() { c = vec4(CUSTOM1.x, CUSTOM2.y, CUSTOM3.z, CUSTOM1.w); }\n\
+        void fragment() { ALBEDO = c.rgb + vec3(1.0 - c.a, 0.0, 1.0 - c.a); }\n";
+    let shader = translated_code(code);
+    let mut s = common::Scene::new();
+    let custom = s.material("custom", material("customs", &shader, true));
+    let mut mesh = common::grid(2);
+    let n = mesh.positions.len();
+    mesh.custom1 = vec![[1.0, 0.0, 0.0, 1.0]; n];
+    mesh.custom2 = vec![[0.0, 1.0, 0.0, 0.0]; n];
+    mesh.custom3 = vec![[0.0, 0.0, 1.0, 0.0]; n];
+    let with = s.assets.insert_mesh("with", mesh);
+    let without = s.assets.insert_mesh("without", common::grid(2));
+    let face_up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for (x, mesh) in [(-0.9, with), (0.9, without)] {
+        let id = s.entity(Vec3::new(x, 0.0, 0.0), face_up, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh,
+            material: custom.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+    }
+    common::slang::at_time(&mut s, 0.0);
+    common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+    let image = render(&mut r, s);
+    screenshot("21.56", "custom1_3", &image);
+    let count = |left: bool, keep: fn([u8; 4]) -> bool| {
+        (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, _)| (x < image.width / 2) == left)
+            .filter(|&(x, y)| keep(common::pixel(&image, x, y)))
+            .count()
+    };
+    let white: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] > 200 && p[2] > 200;
+    let magenta: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] > 200;
+    assert!(
+        count(true, white) > 500,
+        "each stream lights its own channel"
+    );
+    assert_eq!(count(true, magenta), 0, "the streams are read everywhere");
+    assert!(count(false, magenta) > 500, "zero without the streams");
+    assert_eq!(count(false, white), 0);
+}
+
 /// A gdshader `code` translated (panicking when it isn't).
 fn translated_code(code: &str) -> SlangShader {
     let t = translate(

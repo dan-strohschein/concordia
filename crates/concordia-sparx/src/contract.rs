@@ -39,6 +39,14 @@ pub struct Stacks<'a> {
 /// and a module kills its particle by writing 0. It is not stored in the pool.
 pub const ALIVE: &str = "alive";
 
+/// The per-tick collision flag (`U32`, 0 until a collider touches the particle): a collide module
+/// writes 1 on contact, bounced or killed, and the particle joins the step's collision events (M21
+/// 21.56). It is not stored in the pool.
+pub const COLLIDED: &str = "collided";
+
+/// Per-tick flags the Update kernel keeps in locals, not in the pool.
+pub const TICK_FLAGS: [&str; 2] = [ALIVE, COLLIDED];
+
 /// Who first gave an attribute its type.
 #[derive(Debug, Clone)]
 struct Typed {
@@ -65,7 +73,9 @@ pub fn check_stacks(stacks: &Stacks<'_>) -> Vec<VfxDiagnostic> {
     for builtin in Builtin::ALL.into_iter().filter(|b| b.always_present()) {
         written.insert(builtin.name().to_owned(), "the simulation".to_owned());
     }
-    written.insert(ALIVE.to_owned(), "the simulation".to_owned());
+    for flag in TICK_FLAGS {
+        written.insert(flag.to_owned(), "the simulation".to_owned());
+    }
     for name in stacks.defaults.keys() {
         written.insert(name.clone(), "the emitter's defaults".to_owned());
     }
@@ -107,14 +117,16 @@ fn builtin_types() -> BTreeMap<String, Typed> {
             (b.name().to_owned(), Typed { ty: b.ty(), by })
         })
         .collect();
-    let by = "the simulation's alive flag".to_owned();
-    types.insert(
-        ALIVE.to_owned(),
-        Typed {
-            ty: AttrType::U32,
-            by,
-        },
-    );
+    for flag in TICK_FLAGS {
+        let by = format!("the simulation's `{flag}` flag");
+        types.insert(
+            flag.to_owned(),
+            Typed {
+                ty: AttrType::U32,
+                by,
+            },
+        );
+    }
     types
 }
 

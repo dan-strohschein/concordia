@@ -9,6 +9,7 @@
 mod draft;
 mod draw;
 mod emitter;
+mod events;
 mod keys;
 mod modules;
 mod part;
@@ -63,12 +64,18 @@ impl NodeMapper for NovaSystem {
 /// The system's emitters; none (reported) when no emitter maps.
 fn emitters(system: Res<'_>, out: &mut MappedNode) -> Option<Vec<IxParticles>> {
     let mut system = Part::new(system, "system".to_owned());
+    let mut events = Vec::new();
     let mut emitters: Vec<_> = system
         .list("emitters")
         .into_iter()
         .filter_map(|e| emitter::map(e, out))
+        .map(|(p, sent)| {
+            events.extend(sent.into_iter().map(|e| (p.name.clone(), e)));
+            p
+        })
         .collect();
     size_trails(&mut emitters);
+    events::apply(&mut emitters, events, out);
     system.finish(
         out,
         "the particle system resource has no such property to map",
@@ -97,7 +104,7 @@ fn size_trails(emitters: &mut [IxParticles]) {
         .map(|p| (p.name.clone(), p.amount))
         .collect();
     for p in emitters.iter_mut() {
-        let Some(IxSpawn::FromEmitter { emitter, count }) = &p.spawn else {
+        let Some(IxSpawn::FromEmitter { emitter, count, .. }) = &p.spawn else {
             continue;
         };
         let Some((_, source)) = amounts.iter().find(|(n, _)| n == emitter) else {

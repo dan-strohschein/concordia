@@ -37,6 +37,9 @@ fn mesh_asset() -> TransientAsset {
             colors: Vec::new(),
             indices: m.indices,
             custom0: Vec::new(),
+            custom1: Vec::new(),
+            custom2: Vec::new(),
+            custom3: Vec::new(),
         }
         .into_mesh(),
     )
@@ -197,6 +200,9 @@ fn uv_quad(tangents: Vec<[f32; 4]>) -> concordia_assets::transient::MeshStreams 
         colors: Vec::new(),
         indices: vec![0, 2, 1, 0, 3, 2],
         custom0: Vec::new(),
+        custom1: Vec::new(),
+        custom2: Vec::new(),
+        custom3: Vec::new(),
     }
 }
 

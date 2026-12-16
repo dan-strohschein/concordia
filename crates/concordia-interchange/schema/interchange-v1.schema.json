@@ -4192,6 +4192,36 @@
       "type": "object",
       "x-concordia-type": "IxFogVolume"
     },
+    "IxFollow": {
+      "additionalProperties": false,
+      "description": "Particles pulled towards their emitter (since 1.44).",
+      "properties": {
+        "offset": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "The point they are pulled to, relative to the node.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "strength": {
+          "description": "The share of the pull, 0..=1: 1 locks particles to the point, less lags behind.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "strength"
+      ],
+      "title": "IxFollow",
+      "type": "object",
+      "x-concordia-type": "IxFollow"
+    },
     "IxFrames": {
       "description": "How a particle picks its flipbook cell (since 1.27).",
       "oneOf": [
@@ -6421,6 +6451,17 @@
           ],
           "description": "A flipbook texture's cells and how particles pick one (since 1.27)."
         },
+        "follow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxFollow"
+            }
+          ],
+          "description": "The particles are pulled towards the emitter each step, so a trail traces its path (a\nprojectile's tail; since 1.44)."
+        },
         "forces": {
           "default": [],
           "description": "Forces and colliders acting on the particles, in order (since 1.27).",
@@ -8486,7 +8527,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`count` particles per step at each live particle of another emitter of the same system\n(Niagara's location event handler; since 1.40).",
+          "description": "`count` particles per step at each live particle of another emitter of the same system\n(Niagara's location event handler; since 1.40), or once at each of its particles' deaths or\ncollisions (`on`; since 1.44).",
           "properties": {
             "FromEmitter": {
               "additionalProperties": false,
@@ -8500,6 +8541,11 @@
                 "emitter": {
                   "description": "The source emitter's `name`.",
                   "type": "string"
+                },
+                "on": {
+                  "$ref": "#/$defs/IxSpawnEvent",
+                  "default": "Location",
+                  "description": "Which of the source's particles it spawns at (default: every live one; since 1.44)."
                 }
               },
               "required": [
@@ -8551,6 +8597,25 @@
       ],
       "title": "IxSpawn",
       "x-concordia-type": "IxSpawn"
+    },
+    "IxSpawnEvent": {
+      "description": "The source particles an `IxSpawn::FromEmitter` emitter spawns at (since 1.44): Niagara's\nlocation, death and collision event handlers; Godot's sub-emitter modes.",
+      "oneOf": [
+        {
+          "const": "Location",
+          "description": "Every live particle, each step."
+        },
+        {
+          "const": "Death",
+          "description": "Each particle as it dies."
+        },
+        {
+          "const": "Collision",
+          "description": "Each particle as it touches a collider."
+        }
+      ],
+      "title": "IxSpawnEvent",
+      "x-concordia-type": "IxSpawnEvent"
     },
     "IxSpriteDraw": {
       "additionalProperties": false,
@@ -13977,7 +14042,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.41",
+        "schema_version": "1.44",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14072,6 +14137,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.41",
+  "x-concordia-schema-version": "1.44",
   "x-concordia-type": "IxDocument"
 }

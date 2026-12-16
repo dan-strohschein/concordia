@@ -42,7 +42,7 @@ impl RunAssets {
             id
         });
         self.commands
-            .push(Command::Asset(AssetCommand { op, record }));
+            .push(Command::Asset(Box::new(AssetCommand { op, record })));
         Ok(id)
     }
 
@@ -226,6 +226,9 @@ fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
         colors: mesh_items(m.colors, "colors")?,
         indices: m.indices,
         custom0: mesh_items(m.custom0, "custom0")?,
+        custom1: mesh_items(m.custom1, "custom1")?,
+        custom2: mesh_items(m.custom2, "custom2")?,
+        custom3: mesh_items(m.custom3, "custom3")?,
         joints: mesh_items(m.joints, "joints")?,
         weights: mesh_items(m.weights, "weights")?,
     })
@@ -293,6 +296,9 @@ pub(crate) fn wit_mesh_arrays(m: MeshArrays) -> w::MeshArrays {
         colors: m.colors.into_flattened(),
         indices: m.indices,
         custom0: m.custom0.into_flattened(),
+        custom1: m.custom1.into_flattened(),
+        custom2: m.custom2.into_flattened(),
+        custom3: m.custom3.into_flattened(),
         joints: m.joints.into_flattened(),
         weights: m.weights.into_flattened(),
     }

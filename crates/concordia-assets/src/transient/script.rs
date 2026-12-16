@@ -248,6 +248,9 @@ fn streams(m: MeshArrays) -> MeshStreams {
         colors: m.colors,
         indices: m.indices,
         custom0: m.custom0,
+        custom1: m.custom1,
+        custom2: m.custom2,
+        custom3: m.custom3,
     }
 }
 

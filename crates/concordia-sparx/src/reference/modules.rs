@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::contract::ALIVE;
+use crate::contract::{ALIVE, COLLIDED};
 use crate::format::{AttrType, Value};
 use crate::interface::{
     InterfaceMirror, MirrorSet, SceneDepthInterface, SceneDepthMirror, SceneSdfInterface,
@@ -246,6 +246,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
     ModuleMirror {
         name: "inherit_velocity",
         run: inherit_velocity,
+    },
+    ModuleMirror {
+        name: "follow_emitter",
+        run: follow_emitter,
     },
     ModuleMirror {
         name: "init_color",
@@ -652,6 +656,28 @@ fn inherit_motion(
     w.set("velocity", Value::Float3(add(r.float3("velocity")?, added)))
 }
 
+/// `follow_emitter` (M21 21.56): the velocity reaching the emitter's `offset` this step, by
+/// `strength`.
+fn follow_emitter(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let offset = p.float3("offset")?;
+    let target = match p.u32("follow")? != 0 {
+        true => ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .point(offset),
+        false => offset,
+    };
+    let v = r.float3("velocity")?;
+    let reach = scale(sub(target, r.float3("position")?), 1.0 / ctx.dt.max(1e-4));
+    let k = p.f32("strength")?;
+    let pulled = std::array::from_fn(|i| v[i] + (reach[i] - v[i]) * k);
+    w.set("velocity", Value::Float3(pulled))
+}
+
 fn inherit_velocity(
     r: &Slots,
     w: &mut Slots,
@@ -887,9 +913,10 @@ fn bounce(v: [f32; 3], n: [f32; 3], restitution: f32, friction: f32) -> Option<[
     })
 }
 
-/// A collider's `kill` response (M21 21.53): with it set, the touching particle dies; `true` when
-/// it did.
+/// A collider's contact: it sets `collided` (M21 21.56: collision events), and with `kill` set
+/// (M21 21.53) the touching particle dies; `true` when it did.
 fn killed(w: &mut Slots, p: &Slots) -> Result<bool, ReferenceError> {
+    w.set(COLLIDED, Value::U32(1))?;
     let kill = p.u32("kill")? != 0;
     if kill {
         w.set(ALIVE, Value::U32(0))?;

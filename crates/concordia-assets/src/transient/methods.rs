@@ -52,6 +52,15 @@ pub struct MeshStreams {
     /// Custom vertex data, four floats a vertex (optional; M21 21.50, Godot's `ARRAY_CUSTOM0`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom0: Vec<[f32; 4]>,
+    /// Custom streams 1–3 (optional; M21 21.56, `ARRAY_CUSTOM1`–`3`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom1: Vec<[f32; 4]>,
+    /// The third custom stream (optional).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom2: Vec<[f32; 4]>,
+    /// The fourth custom stream (optional).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom3: Vec<[f32; 4]>,
 }
 
 impl MeshStreams {
@@ -67,6 +76,9 @@ impl MeshStreams {
             uv1: self.uv1,
             colors: self.colors,
             custom0: self.custom0,
+            custom1: self.custom1,
+            custom2: self.custom2,
+            custom3: self.custom3,
             normals,
             positions: self.positions,
             indices: self.indices,

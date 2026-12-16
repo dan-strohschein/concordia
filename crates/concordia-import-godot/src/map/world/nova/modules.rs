@@ -1,13 +1,13 @@
 //! Spawn and update modules onto the emitter being built, each by its script's file name.
 
 use concordia_interchange::{
-    IxEmission, IxFrames, IxOrbit, IxParticleForce, IxPointVelocity, IxTurbulence, IxVelocityScale,
-    Severity,
+    IxEmission, IxFollow, IxFrames, IxOrbit, IxParticleForce, IxPointVelocity, IxSpawnEvent,
+    IxTurbulence, IxVelocityScale, Severity,
 };
 use glam::{DQuat, DVec3, EulerRot};
 
 use super::super::particles::gradient;
-use super::draft::Draft;
+use super::draft::{Draft, SubEvent};
 use super::keys::{self, Keys};
 use super::part::Part;
 use crate::map::view::MappedNode;
@@ -86,6 +86,13 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
                 y_axis: unit(m.v3("y_axis", UP), UP),
             });
         }
+        "follow_emitter" => {
+            d.p.follow = Some(IxFollow {
+                strength: m.f("strength", 1.0).clamp(0.0, 1.0),
+                offset: m.v3("offset", [0.0; 3]),
+            });
+        }
+        "sub_emitter_event" => sub_emitter_event(&mut m, d, out),
         other => {
             let why = unmapped_update(other);
             m.note(out, Severity::Dropped, "script", why.clone());
@@ -97,19 +104,82 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 
 /// Why an update module with no Sparx counterpart is dropped.
 fn unmapped_update(kind: &str) -> String {
-    match kind {
-        "follow_emitter" => {
-            "Sparx emitters don't follow another emitter's particles after they spawn; trail \
-             emitters spawn at them (`spawn_from_location_events`)"
-                .to_owned()
+    format!("update module {kind} has no Sparx mapping")
+}
+
+/// The addon's `Event` values.
+const ON_DEATH: i64 = 0;
+const CONTINUOUS: i64 = 2;
+
+/// An event spawning into another emitter (M21 21.56): recorded on the draft, applied to its
+/// target once the system's emitters are read (`events::apply`).
+fn sub_emitter_event(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
+    let target = m.string("target_emitter");
+    let (on, count, rate) = match m.i("event", ON_DEATH) {
+        ON_DEATH => (
+            IxSpawnEvent::Death,
+            m.i("count", 10).clamp(1, 1000) as u32,
+            None,
+        ),
+        CONTINUOUS => (IxSpawnEvent::Location, 1, Some(m.f("rate", 20.0).max(0.01))),
+        _ => {
+            m.note(
+                out,
+                Severity::Dropped,
+                "event",
+                "Sparx has no spawn events: an emitter spawns at another's live particles, deaths \
+                 or collisions",
+            );
+            m.consider(&[
+                "target_emitter",
+                "count",
+                "rate",
+                "inherit_velocity",
+                "inherit_color",
+                "max_particles",
+            ]);
+            return;
         }
-        "sub_emitter_event" => {
-            "the event module isn't mapped: Sparx emitters spawn at another emitter's live \
-             particles or its deaths (`FromParticles` with `on: Death`), not on its collisions"
-                .to_owned()
-        }
-        other => format!("update module {other} has no Sparx mapping"),
+    };
+    m.consider(&["count", "rate"]);
+    if m.f("inherit_velocity", 0.0) != 0.0 {
+        m.note(
+            out,
+            Severity::Approximated,
+            "inherit_velocity",
+            "spawned particles start with their own spawn velocity, not their source's",
+        );
     }
+    if m.b("inherit_color", false) {
+        m.note(
+            out,
+            Severity::Approximated,
+            "inherit_color",
+            "spawned particles keep their own colour, not their source's",
+        );
+    }
+    if let Some(hz) = rate {
+        m.note(
+            out,
+            Severity::Approximated,
+            "rate",
+            format!(
+                "Sparx spawns one particle per source particle each step (location events), not \
+                 {hz} per second"
+            ),
+        );
+    }
+    let pool = u32::try_from(m.i("max_particles", 0))
+        .ok()
+        .filter(|n| *n > 0);
+    d.events.push(SubEvent {
+        target,
+        on,
+        count,
+        rate,
+        pool,
+        at: m.at.clone(),
+    });
 }
 
 /// Lifetime, spawn colour, size and rotation.

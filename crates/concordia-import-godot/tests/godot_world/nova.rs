@@ -334,7 +334,8 @@ fn nova_system_node_maps_to_a_particle_system_not_a_script() {
         trail.spawn,
         Some(IxSpawn::FromEmitter {
             emitter: "Sparks".into(),
-            count: 1
+            count: 1,
+            on: IxSpawnEvent::Location
         })
     );
     assert!(trail.trail.is_some());
@@ -1055,7 +1056,8 @@ fn nova_trails_random_bursts_and_speed_scale_map_onto_sparx() {
         tail.spawn,
         Some(IxSpawn::FromEmitter {
             emitter: "Shot".into(),
-            count: 1
+            count: 1,
+            on: IxSpawnEvent::Location
         })
     );
     assert_eq!(
@@ -1134,4 +1136,165 @@ fn nova_trails_random_bursts_and_speed_scale_map_onto_sparx() {
         })
         .collect();
     assert_eq!(ribbons.len() as u32, shots);
+}
+
+const EVENTS: &str = r#"[gd_resource type="Resource" script_class="NovaSystem" load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://addons/nova/core/nova_system.gd" id="1_sys"]
+[ext_resource type="Script" path="res://addons/nova/core/nova_emitter.gd" id="2_em"]
+[ext_resource type="Script" path="res://addons/nova/spawners/spawn_rate.gd" id="3_rate"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/sub_emitter_event.gd" id="4_event"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/follow_emitter.gd" id="5_follow"]
+[ext_resource type="Script" path="res://addons/nova/modules/spawn/initialize_particle.gd" id="6_init"]
+
+[sub_resource type="Resource" id="Resource_rate"]
+script = ExtResource("3_rate")
+rate = 10.0
+
+[sub_resource type="Resource" id="Resource_shell_init"]
+script = ExtResource("6_init")
+lifetime_min = 1.0
+lifetime_max = 1.0
+
+[sub_resource type="Resource" id="Resource_on_death"]
+script = ExtResource("4_event")
+target_emitter = "Pop"
+count = 4
+inherit_velocity = 0.5
+
+[sub_resource type="Resource" id="Resource_follow"]
+script = ExtResource("5_follow")
+strength = 0.5
+offset = Vector3(0, 0.5, 0)
+
+[sub_resource type="Resource" id="Resource_shell"]
+script = ExtResource("2_em")
+emitter_name = "Shell"
+spawner = SubResource("Resource_rate")
+spawn_modules = Array[Resource]([SubResource("Resource_shell_init")])
+update_modules = Array[Resource]([SubResource("Resource_on_death"), SubResource("Resource_follow")])
+
+[sub_resource type="Resource" id="Resource_pop_init"]
+script = ExtResource("6_init")
+lifetime_min = 0.5
+lifetime_max = 0.5
+
+[sub_resource type="Resource" id="Resource_pop"]
+script = ExtResource("2_em")
+emitter_name = "Pop"
+spawner = SubResource("Resource_rate")
+spawn_modules = Array[Resource]([SubResource("Resource_pop_init")])
+
+[sub_resource type="Resource" id="Resource_on_spawn"]
+script = ExtResource("4_event")
+target_emitter = "Pop"
+event = 1
+
+[sub_resource type="Resource" id="Resource_continuous"]
+script = ExtResource("4_event")
+target_emitter = "Glow"
+event = 2
+rate = 30.0
+max_particles = 500
+
+[sub_resource type="Resource" id="Resource_spark"]
+script = ExtResource("2_em")
+emitter_name = "Spark"
+spawner = SubResource("Resource_rate")
+update_modules = Array[Resource]([SubResource("Resource_on_spawn"), SubResource("Resource_continuous")])
+
+[sub_resource type="Resource" id="Resource_glow"]
+script = ExtResource("2_em")
+emitter_name = "Glow"
+spawner = SubResource("Resource_rate")
+
+[resource]
+script = ExtResource("1_sys")
+emitters = Array[ExtResource("2_em")]([SubResource("Resource_shell"), SubResource("Resource_pop"), SubResource("Resource_spark"), SubResource("Resource_glow")])
+"#;
+
+/// M21 21.56: the addon's `sub_emitter_event` points its target at the sender's deaths (Sparx
+/// death events) or live particles (continuous), its spawn-time event is reported, and
+/// `follow_emitter` pulls particles to the emitter (Sparx `follow_emitter`, last of the forces).
+#[test]
+fn nova_sub_emitter_events_and_follow_emitter_map_onto_sparx() {
+    use concordia_sparx::format::SourceEvent;
+    let p = Project::new();
+    p.write("vfx/events.tres", EVENTS);
+    let doc = p.read();
+    let fx = effect_res(&doc, "vfx/events.tres");
+    let pop = emitter(&fx.system, "Pop");
+    assert_eq!(
+        pop.spawn,
+        Some(IxSpawn::FromEmitter {
+            emitter: "Shell".into(),
+            count: 4,
+            on: IxSpawnEvent::Death
+        })
+    );
+    // The addon's estimate: 11 shells alive (10/s for 1 s, plus one) × 4 × (1 + ⌈0.5 / 1⌉).
+    assert_eq!(pop.amount, 88);
+    let glow = emitter(&fx.system, "Glow");
+    assert_eq!(
+        glow.spawn,
+        Some(IxSpawn::FromEmitter {
+            emitter: "Spark".into(),
+            count: 1,
+            on: IxSpawnEvent::Location
+        })
+    );
+    assert_eq!(glow.amount, 500, "max_particles sizes the pool");
+    let shell = emitter(&fx.system, "Shell");
+    assert_eq!(
+        shell.follow,
+        Some(IxFollow {
+            strength: 0.5,
+            offset: [0.0, 0.5, 0.0]
+        })
+    );
+    let reported = |gone: &str, severity: Severity| {
+        doc.report.entries.iter().any(|e| {
+            e.source_ref.file.ends_with("events.tres")
+                && e.source_ref.property_path.ends_with(gone)
+                && e.severity == severity
+        })
+    };
+    assert!(reported("inherit_velocity", Severity::Approximated));
+    assert!(reported("rate", Severity::Approximated));
+    assert!(reported("event", Severity::Dropped), "spawn events");
+    assert!(!reported("script", Severity::Dropped), "both modules map");
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let path = format!("{DEST}/effects/events.vfx.ron");
+    let effect =
+        concordia_sparx::read_effect_with(text(&plan, &path), &concordia_sparx::NoAssetModules)
+            .unwrap_or_else(|d| panic!("{d:#?}"));
+    let pop = &effect.emitters["Pop"];
+    assert_eq!(pop.source(), Some("Shell"));
+    assert_eq!(pop.source_event(), SourceEvent::Death);
+    assert_eq!(
+        effect.emitters["Glow"].source_event(),
+        SourceEvent::Location
+    );
+    let shell = &effect.emitters["Shell"];
+    let follow = shell
+        .update_stack
+        .iter()
+        .position(|m| m.module == "builtin:vfx-module/follow_emitter")
+        .expect("follow_emitter");
+    let gravity = shell
+        .update_stack
+        .iter()
+        .position(|m| m.module == "builtin:vfx-module/gravity")
+        .unwrap();
+    assert!(follow > gravity, "it overrides the forces");
+    let follows = match shell.sim_space {
+        SimSpace::World => 1,
+        SimSpace::Local => 0,
+    };
+    assert_eq!(
+        shell.update_stack[follow].args["follow"],
+        concordia_sparx::format::ParamValue::Lit(Value::U32(follows))
+    );
 }

@@ -187,6 +187,9 @@ fn slot_name(material: &AssetRef) -> String {
 fn arrays(m: MeshData) -> MeshArrays {
     MeshArrays {
         custom0: m.custom0,
+        custom1: m.custom1,
+        custom2: m.custom2,
+        custom3: m.custom3,
         joints: m.joints,
         weights: m.weights,
         positions: m.positions,

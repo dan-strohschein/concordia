@@ -40,6 +40,12 @@ pub struct DrawPush {
     pub colors: u32,
     /// Custom vertex data stream (`float4` per vertex), or `u32::MAX` (M21 21.50).
     pub custom0: u32,
+    /// Custom streams 1–3, or `u32::MAX` (M21 21.56).
+    pub custom1: u32,
+    /// The third custom stream.
+    pub custom2: u32,
+    /// The fourth custom stream.
+    pub custom3: u32,
     /// 1 for a translucent material's depth pre-pass draw (M21 21.50), else 0.
     pub prepass: u32,
 }
@@ -60,6 +66,9 @@ concordia_shaders::shader_struct!(DrawPush {
     uv1s,
     colors,
     custom0,
+    custom1,
+    custom2,
+    custom3,
     prepass
 });
 
@@ -82,6 +91,9 @@ impl DrawPush {
             self.uv1s,
             self.colors,
             self.custom0,
+            self.custom1,
+            self.custom2,
+            self.custom3,
             self.prepass,
         ]
         .iter()

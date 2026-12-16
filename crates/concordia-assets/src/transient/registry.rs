@@ -78,7 +78,7 @@ impl Content {
                     + size(m.tangents.len() + m.colors.len() + m.weights.len(), 16)
                     + size(m.uv0.len() + m.uv1.len() + m.joints.len(), 8)
                     + size(m.indices.len(), 4)
-                    + size(m.custom0.len(), 16)
+                    + size(m.customs().iter().map(|c| c.len()).sum(), 16)
             }
             Self::Material(_) => 0,
             Self::Texture(t) => t.mips.iter().map(|m| m.len() as u64).sum(),
@@ -314,12 +314,12 @@ impl TransientAssets {
             let bytes = match &entry.content {
                 Content::Mesh(m) => postcard::to_allocvec(m.as_ref()).map(|mut b| {
                     // Run-time custom data isn't in the artifact encoding.
-                    b.extend(
-                        m.custom0
-                            .as_flattened()
-                            .iter()
-                            .flat_map(|v| v.to_le_bytes()),
-                    );
+                    for (k, custom) in m.customs().into_iter().enumerate() {
+                        if !custom.is_empty() {
+                            b.push(k as u8);
+                            b.extend(custom.as_flattened().iter().flat_map(|v| v.to_le_bytes()));
+                        }
+                    }
                     b
                 }),
                 Content::Material(m) => postcard::to_allocvec(&m.1),

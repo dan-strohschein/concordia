@@ -260,12 +260,12 @@ fn vertex(name: &str) -> Option<Builtin> {
             ..value("int", "0")
         },
         "INSTANCE_CUSTOM" => value("vec4", "gd_cx.d.instance(0u)"),
-        // The mesh's custom vertex stream (M21 21.50: script meshes' `custom0`, ARRAY_CUSTOM0).
+        // The mesh's custom vertex streams (M21 21.50 and 21.56: script meshes' `custom0`–`3`,
+        // ARRAY_CUSTOM0–3; Unreal's extra UV channels).
         "CUSTOM0" => value("vec4", "gd_cx.i.custom0"),
-        "CUSTOM1" | "CUSTOM2" | "CUSTOM3" => Builtin {
-            on_use: NOT_IN_CONTEXT,
-            ..value("vec4", "float4(0.0)")
-        },
+        "CUSTOM1" => value("vec4", "gd_cx.i.custom1"),
+        "CUSTOM2" => value("vec4", "gd_cx.i.custom2"),
+        "CUSTOM3" => value("vec4", "gd_cx.i.custom3"),
         "BONE_INDICES" | "BONE_WEIGHTS" => Builtin {
             on_use: report(
                 NoteKind::NeedsAgent,

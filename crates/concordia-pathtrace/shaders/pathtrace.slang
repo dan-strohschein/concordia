@@ -256,6 +256,9 @@ UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     p.color = c.has_colors == 0 ? float4(1.0) : c.colors[base] * b0 + c.colors[base + 1] * u + c.colors[base + 2] * w;
     p.color *= c.shading[inst * SHADING_ROWS + 7];
     p.custom0 = float4(0.0);
+    p.custom1 = float4(0.0);
+    p.custom2 = float4(0.0);
+    p.custom3 = float4(0.0);
     p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
     p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
     float4 h = float4(p.object, 1.0);
@@ -340,6 +343,9 @@ ShaderCx<GraphData> graph_cx(Ctx c, uint mat, uint inst, Point p, float3 view) {
     cx.i.random = c.shading[inst * SHADING_ROWS + 3].z;
     cx.i.color = p.uv.color;
     cx.i.custom0 = p.uv.custom0;
+    cx.i.custom1 = p.uv.custom1;
+    cx.i.custom2 = p.uv.custom2;
+    cx.i.custom3 = p.uv.custom3;
     // The instance's world rows (4–6) and normal rows (0–2), turned to a column per row.
     uint row = inst * SHADING_ROWS;
     cx.i.model = transpose(float4x4(c.shading[row + 4], c.shading[row + 5], c.shading[row + 6], float4(0.0, 0.0, 0.0, 1.0)));

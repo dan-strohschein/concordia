@@ -416,8 +416,9 @@ pub(crate) struct GpuMesh {
     pub(crate) uv1s: u32,
     /// Vertex colours (`float4` per vertex), or [`NO_BUFFER`] for a mesh without them (M21 21.13).
     pub(crate) colors: u32,
-    /// Custom vertex data (`float4` per vertex), or [`NO_BUFFER`] (M21 21.50).
-    pub(crate) custom0: u32,
+    /// Custom vertex data streams 0–3 (`float4` per vertex each), or [`NO_BUFFER`] (M21 21.50;
+    /// 1–3 since 21.56).
+    pub(crate) custom: [u32; 4],
     /// Joint indices (`uint4` per vertex), or [`NO_BUFFER`].
     pub(crate) joints: u32,
     /// Joint weights (`float4` per vertex), or [`NO_BUFFER`].
@@ -434,7 +435,7 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
-    buffers: [Option<Buffer>; 11],
+    buffers: [Option<Buffer>; 14],
 }
 
 impl GpuMesh {
@@ -473,10 +474,12 @@ impl GpuMesh {
             true => Some(up.buffer(device, &bytes(mesh.colors.as_flattened()), label)?),
             false => None,
         };
-        let custom0 = match has_custom0(mesh) {
-            true => Some(up.buffer(device, &bytes(mesh.custom0.as_flattened()), label)?),
-            false => None,
-        };
+        let mut custom = [None; 4];
+        for (slot, stream) in custom.iter_mut().zip(mesh.customs()) {
+            if has_custom(mesh, stream) {
+                *slot = Some(up.buffer(device, &bytes(stream.as_flattened()), label)?);
+            }
+        }
         let skin = match skinnable(mesh) {
             true => Some((
                 up.buffer(device, &joint_words(mesh), label)?,
@@ -508,7 +511,12 @@ impl GpuMesh {
             uvs: index(uvs)?,
             uv1s: index(uv1s.unwrap_or(uvs))?,
             colors: colors.map_or(Ok(NO_BUFFER), index)?,
-            custom0: custom0.map_or(Ok(NO_BUFFER), index)?,
+            custom: [
+                custom[0].map_or(Ok(NO_BUFFER), index)?,
+                custom[1].map_or(Ok(NO_BUFFER), index)?,
+                custom[2].map_or(Ok(NO_BUFFER), index)?,
+                custom[3].map_or(Ok(NO_BUFFER), index)?,
+            ],
             joints: skin.map_or(Ok(NO_BUFFER), |(j, _)| index(j))?,
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
@@ -531,7 +539,10 @@ impl GpuMesh {
                 skin.map(|(_, w)| w),
                 blob.map(|(b, _)| b),
                 colors,
-                custom0,
+                custom[0],
+                custom[1],
+                custom[2],
+                custom[3],
             ],
         })
     }
@@ -610,9 +621,9 @@ fn has_colors(mesh: &MeshData) -> bool {
     !mesh.colors.is_empty() && mesh.colors.len() == mesh.positions.len()
 }
 
-/// A mesh with custom data for every vertex (M21 21.50).
-fn has_custom0(mesh: &MeshData) -> bool {
-    !mesh.custom0.is_empty() && mesh.custom0.len() == mesh.positions.len()
+/// A custom stream of `mesh` with data for every vertex (M21 21.50).
+fn has_custom(mesh: &MeshData, stream: &[[f32; 4]]) -> bool {
+    !stream.is_empty() && stream.len() == mesh.positions.len()
 }
 
 /// A mesh with one joint and one weight row per vertex.

@@ -236,7 +236,7 @@ impl RunCtx<'_> {
         let record = self.recording;
         self.out
             .commands
-            .push(Command::Asset(AssetCommand { op, record }));
+            .push(Command::Asset(Box::new(AssetCommand { op, record })));
     }
 }
 

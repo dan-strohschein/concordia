@@ -174,6 +174,21 @@ pub struct IxParticles {
     /// particle (Niagara's Ribbon renderer; since 1.40).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trail: Option<IxTrail>,
+    /// The particles are pulled towards the emitter each step, so a trail traces its path (a
+    /// projectile's tail; since 1.44).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<IxFollow>,
+}
+
+/// Particles pulled towards their emitter (since 1.44).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxFollow {
+    /// The share of the pull, 0..=1: 1 locks particles to the point, less lags behind.
+    pub strength: f64,
+    /// The point they are pulled to, relative to the node.
+    #[serde(default)]
+    pub offset: [f64; 3],
 }
 
 /// A trail drawn through an emitter's particles (since 1.40).
@@ -314,6 +329,7 @@ impl Default for IxParticles {
             material_params: None,
             time_scale: None,
             trail: None,
+            follow: None,
         }
     }
 }
@@ -334,12 +350,16 @@ pub enum IxSpawn {
         most: Option<u32>,
     },
     /// `count` particles per step at each live particle of another emitter of the same system
-    /// (Niagara's location event handler; since 1.40).
+    /// (Niagara's location event handler; since 1.40), or once at each of its particles' deaths or
+    /// collisions (`on`; since 1.44).
     FromEmitter {
         /// The source emitter's `name`.
         emitter: String,
         /// Particles per source particle per step.
         count: u32,
+        /// Which of the source's particles it spawns at (default: every live one; since 1.44).
+        #[serde(default, skip_serializing_if = "IxSpawnEvent::is_location")]
+        on: IxSpawnEvent,
     },
     /// A steady rate.
     Rate {
@@ -349,6 +369,26 @@ pub enum IxSpawn {
         #[serde(default)]
         duration: Option<f64>,
     },
+}
+
+/// The source particles an `IxSpawn::FromEmitter` emitter spawns at (since 1.44): Niagara's
+/// location, death and collision event handlers; Godot's sub-emitter modes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxSpawnEvent {
+    /// Every live particle, each step.
+    #[default]
+    Location,
+    /// Each particle as it dies.
+    Death,
+    /// Each particle as it touches a collider.
+    Collision,
+}
+
+impl IxSpawnEvent {
+    /// Whether it is the default, every live particle.
+    pub fn is_location(&self) -> bool {
+        *self == Self::Location
+    }
 }
 
 /// Speed away from a point (since 1.27).

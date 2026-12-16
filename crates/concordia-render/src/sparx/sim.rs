@@ -53,6 +53,8 @@ pub const RECORD_WORDS: u32 = 21;
 const ACTIVE: u32 = 1;
 const PAUSED: u32 = 2;
 const VISIBLE: u32 = 4;
+/// A collision source's record flag: compaction lists its contacts (`SPARX_COLLISIONS`).
+const COLLISIONS: u32 = 8;
 /// Byte offset of the update (and compact) dispatch in the dispatch buffer.
 const UPDATE_DISPATCH: u64 = 12;
 
@@ -100,6 +102,12 @@ pub struct SparxSimPush {
     pub record_base: u32,
     /// Words of one parameter block.
     pub param_words: u32,
+    /// Collision flags per listed particle (M21 21.56).
+    pub collide_flags: u32,
+    /// Their exclusive sums.
+    pub collide_prefix: u32,
+    /// The collision lists.
+    pub collided: u32,
 }
 
 concordia_shaders::shader_struct!(SparxSimPush {
@@ -122,7 +130,10 @@ concordia_shaders::shader_struct!(SparxSimPush {
     slices,
     capacity,
     record_base,
-    param_words
+    param_words,
+    collide_flags,
+    collide_prefix,
+    collided
 });
 
 /// Push constants of `sparx_init` (`sparx_passes.slang`).
@@ -151,6 +162,8 @@ pub struct SparxInitPush {
     pub count: u32,
     /// The spawn counter they start at.
     pub first_id: u32,
+    /// Collision flags (M21 21.56).
+    pub collide_flags: u32,
 }
 
 concordia_shaders::shader_struct!(SparxInitPush {
@@ -164,7 +177,8 @@ concordia_shaders::shader_struct!(SparxInitPush {
     pool_words,
     first,
     count,
-    first_id
+    first_id,
+    collide_flags
 });
 
 fn words(push: &[u32]) -> Vec<u8> {
@@ -195,6 +209,9 @@ impl SparxSimPush {
             self.capacity,
             self.record_base,
             self.param_words,
+            self.collide_flags,
+            self.collide_prefix,
+            self.collided,
         ])
     }
 }
@@ -214,6 +231,7 @@ impl SparxInitPush {
             self.first,
             self.count,
             self.first_id,
+            self.collide_flags,
         ])
     }
 }
@@ -285,6 +303,8 @@ pub struct Definition {
     /// Which of the two alive lists is current.
     parity: usize,
     clocks: BTreeMap<u64, InstanceClock>,
+    /// Another emitter spawns at its collisions: compaction lists its contacts (M21 21.56).
+    collisions: bool,
 }
 
 impl Definition {
@@ -361,8 +381,9 @@ pub struct SimInstance<'a> {
 }
 
 /// The words locating a source instance's particles: its counters, alive list, attributes,
-/// slice, capacity, `position` and `Id` addresses, then its dead stack (M21 21.52).
-type SourceWords = [u32; 8];
+/// slice, capacity, `position` and `Id` addresses, then its dead stack (M21 21.52) and its
+/// collision list (M21 21.56).
+type SourceWords = [u32; 9];
 
 /// What a frame simulates.
 #[derive(Debug, Clone, Default)]
@@ -484,6 +505,7 @@ impl SparxSim {
             pool: None,
             parity: 0,
             clocks: BTreeMap::new(),
+            collisions: effect.collision_source(emitter),
         };
         self.definitions.push(definition);
         Ok(DefinitionId(self.definitions.len() - 1))
@@ -624,6 +646,7 @@ impl SparxSim {
                         (start + position) as u32,
                         (start + id) as u32,
                         index(pool.dead)?,
+                        index(pool.collided)?,
                     ],
                 );
             }
@@ -735,7 +758,8 @@ impl Recorder<'_> {
             let clock = d.clocks.entry(instance.key).or_default();
             clock.warm = false;
             let warm_dt = warmup.map_or(0.0, |(_, dt)| dt);
-            // Death events read the source's dead stack, where its last step's kills are on top.
+            // Death events read the source's dead stack, where its last step's kills are on top;
+            // collision events its collision list.
             let event = d.emitter.source_event();
             let source = match (each, instance.source.and_then(|k| self.sources.get(&k))) {
                 (0, _) | (_, None) => [0; 9],
@@ -743,6 +767,7 @@ impl Recorder<'_> {
                     let list = match event {
                         SourceEvent::Location => w[1],
                         SourceEvent::Death => w[7],
+                        SourceEvent::Collision => w[8],
                     };
                     [each, w[0], list, w[2], w[3], w[4], w[5], w[6], event.word()]
                 }
@@ -787,7 +812,10 @@ impl Recorder<'_> {
                     false => requested(&d.emitter, instance, &step, window, travelled)?,
                 };
                 let place = placement(&d.emitter, instance, window, travelled)?;
-                let flags = ACTIVE | if hold { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
+                let flags = ACTIVE
+                    | if hold { PAUSED } else { 0 }
+                    | if seen { VISIBLE } else { 0 }
+                    | if d.collisions { COLLISIONS } else { 0 };
                 let record = [
                     flags,
                     requested,
@@ -934,6 +962,7 @@ impl Recorder<'_> {
             first,
             count,
             first_id,
+            collide_flags: index(pool.collide_flags)?,
         };
         let threads = pool_words.max(pool.capacity) * count;
         self.out.extend([
@@ -982,6 +1011,9 @@ impl Recorder<'_> {
             capacity: pool.capacity,
             record_base,
             param_words: d.param_words,
+            collide_flags: index(pool.collide_flags)?,
+            collide_prefix: index(pool.collide_prefix)?,
+            collided: index(pool.collided)?,
         };
         let sync = || barrier(&pool.buffers(), all_access(), all_access());
         let p = self.passes;
@@ -1033,6 +1065,9 @@ impl Recorder<'_> {
             sync(),
         ]);
         out.extend(pool.scans[2].commands().iter().cloned());
+        if d.collisions {
+            out.extend(pool.scans[3].commands().iter().cloned());
+        }
         out.extend([
             sync(),
             Command::SetPipeline(p.compact),

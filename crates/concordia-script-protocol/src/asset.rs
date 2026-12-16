@@ -38,6 +38,15 @@ pub struct MeshArrays {
     /// Unreal's extra UV channels, `TexCoord[2..3]`), or empty (M21 21.50).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom0: Vec<[f32; 4]>,
+    /// The second custom stream (`ARRAY_CUSTOM1`, `CUSTOM1`; M21 21.56), or empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom1: Vec<[f32; 4]>,
+    /// The third custom stream (`ARRAY_CUSTOM2`, `CUSTOM2`), or empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom2: Vec<[f32; 4]>,
+    /// The fourth custom stream (`ARRAY_CUSTOM3`, `CUSTOM3`), or empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom3: Vec<[f32; 4]>,
     /// Skin joint indices, four a vertex (an imported skinned mesh's, in its skin's bind order;
     /// Unreal's `FSkinWeightVertexBuffer`), or empty. Read only: script meshes aren't skinned.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -516,6 +525,9 @@ impl MeshArrays {
             uv1: pick(self.uv1.len()).map(|v| self.uv1[v]).collect(),
             colors: pick(self.colors.len()).map(|v| self.colors[v]).collect(),
             custom0: pick(self.custom0.len()).map(|v| self.custom0[v]).collect(),
+            custom1: pick(self.custom1.len()).map(|v| self.custom1[v]).collect(),
+            custom2: pick(self.custom2.len()).map(|v| self.custom2[v]).collect(),
+            custom3: pick(self.custom3.len()).map(|v| self.custom3[v]).collect(),
             joints: pick(self.joints.len()).map(|v| self.joints[v]).collect(),
             weights: pick(self.weights.len()).map(|v| self.weights[v]).collect(),
             indices: corners
@@ -539,7 +551,9 @@ impl MeshArrays {
         add(&mut key, &self.uv0, v);
         add(&mut key, &self.uv1, v);
         add(&mut key, &self.colors, v);
-        add(&mut key, &self.custom0, v);
+        for custom in self.customs() {
+            add(&mut key, custom, v);
+        }
         add(&mut key, &self.weights, v);
         if let Some(joints) = self.joints.get(v) {
             key.extend(joints.iter().map(|&j| u32::from(j)));
@@ -547,7 +561,12 @@ impl MeshArrays {
         key
     }
 
-    fn stream_lens(&self) -> [(&'static str, usize); 8] {
+    /// The four custom streams, `custom0` first.
+    pub fn customs(&self) -> [&Vec<[f32; 4]>; 4] {
+        [&self.custom0, &self.custom1, &self.custom2, &self.custom3]
+    }
+
+    fn stream_lens(&self) -> [(&'static str, usize); 11] {
         [
             ("normals", self.normals.len()),
             ("tangents", self.tangents.len()),
@@ -555,12 +574,15 @@ impl MeshArrays {
             ("uv1", self.uv1.len()),
             ("colors", self.colors.len()),
             ("custom0", self.custom0.len()),
+            ("custom1", self.custom1.len()),
+            ("custom2", self.custom2.len()),
+            ("custom3", self.custom3.len()),
             ("joints", self.joints.len()),
             ("weights", self.weights.len()),
         ]
     }
 
-    fn streams(&self) -> [(&'static str, &[f32], usize); 7] {
+    fn streams(&self) -> [(&'static str, &[f32], usize); 10] {
         [
             ("positions", self.positions.as_flattened(), 3),
             ("normals", self.normals.as_flattened(), 3),
@@ -569,6 +591,9 @@ impl MeshArrays {
             ("uv1", self.uv1.as_flattened(), 2),
             ("colors", self.colors.as_flattened(), 4),
             ("custom0", self.custom0.as_flattened(), 4),
+            ("custom1", self.custom1.as_flattened(), 4),
+            ("custom2", self.custom2.as_flattened(), 4),
+            ("custom3", self.custom3.as_flattened(), 4),
         ]
     }
 }

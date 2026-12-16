@@ -182,3 +182,37 @@ fn indexed_keeps_vertices_whose_custom_data_differs() {
     assert_eq!(indexed.positions.len(), n);
     assert_eq!(indexed.custom0.len(), n);
 }
+
+/// CUSTOM1–3 streams are checked and kept apart like `custom0` (M21 21.56).
+#[test]
+fn custom_streams_one_to_three_are_checked_and_kept_apart() {
+    for k in 1..=3 {
+        let mut m = tri();
+        let mut short = tri();
+        let stream = vec![[k as f32, 2.0, 3.0, 4.0]; 3];
+        match k {
+            1 => (m.custom1, short.custom1) = (stream, vec![[0.0; 4]; 2]),
+            2 => (m.custom2, short.custom2) = (stream, vec![[0.0; 4]; 2]),
+            _ => (m.custom3, short.custom3) = (stream, vec![[0.0; 4]; 2]),
+        }
+        assert_eq!(AssetOp::CreateMesh(m.clone()).check(), Ok(()));
+        let err = AssetOp::CreateMesh(short).check().unwrap_err();
+        assert!(err.contains(&format!("custom{k}")), "{err}");
+        assert_eq!(m.customs()[k].len(), 3);
+    }
+    let mut m = quad_corners(false);
+    m.custom2 = (0..m.positions.len())
+        .map(|i| [0.0, 0.0, i as f32, 0.0])
+        .collect();
+    let n = m.positions.len();
+    let indexed = m.indexed();
+    assert_eq!(
+        indexed.positions.len(),
+        n,
+        "differing CUSTOM2 keeps vertices apart"
+    );
+    assert_eq!(indexed.custom2.len(), n);
+    let mut nan = tri();
+    nan.custom3 = vec![[f32::NAN, 0.0, 0.0, 0.0]; 3];
+    assert!(AssetOp::CreateMesh(nan).check().is_err());
+}

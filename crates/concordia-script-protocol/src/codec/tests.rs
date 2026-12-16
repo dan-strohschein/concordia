@@ -132,7 +132,11 @@ fn every_command() -> Vec<Command> {
         ))),
     ]
     .into_iter()
-    .chain(asset_commands().into_iter().map(Command::Asset))
+    .chain(
+        asset_commands()
+            .into_iter()
+            .map(|a| Command::Asset(Box::new(a))),
+    )
     .collect()
 }
 
@@ -183,6 +187,8 @@ fn asset_commands() -> Vec<AssetCommand> {
             id(TransientKind::Mesh),
             MeshArrays {
                 custom0: vec![[0.5, -1.0, 2.0, 0.25]; 3],
+                custom1: vec![[1.5, 0.0, -2.0, 8.0]; 3],
+                custom3: vec![[0.0, 0.0, 0.0, -1.0]; 3],
                 joints: vec![[0, 1, 300, 2]; 3],
                 weights: vec![[0.5, 0.25, 0.25, 0.0]; 3],
                 ..mesh
@@ -367,13 +373,13 @@ fn instance_edits_roundtrip_and_check() {
     let commands: Vec<Command> = edits
         .iter()
         .map(|edit| {
-            Command::Asset(AssetCommand {
+            Command::Asset(Box::new(AssetCommand {
                 op: crate::AssetOp::Instances {
                     entity,
                     edit: edit.clone(),
                 },
                 record: true,
-            })
+            }))
         })
         .collect();
     let reply = Reply {

@@ -69,7 +69,7 @@ pub fn run_gameplay<M: Module>(
     let mut made = 0;
     let world = crate::wasm_queries::WasmWorld;
     run_with::<M>(processor, ctx, batch, &world, &mut |c| match c {
-        p::Command::Asset(asset) => crate::wasm_assets::send(asset, seed, &mut made),
+        p::Command::Asset(asset) => crate::wasm_assets::send(*asset, seed, &mut made),
         p::Command::Save(op) => crate::wasm_save::send(op),
         p::Command::SetPaused(paused) => {
             crate::wasm_queries::set_paused(paused);

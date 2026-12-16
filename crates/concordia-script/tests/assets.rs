@@ -132,7 +132,7 @@ fn raw(phase: concordia_script::protocol::Phase, commands: Vec<Command>) -> Rig 
 }
 
 fn asset(op: AssetOp) -> Command {
-    Command::Asset(AssetCommand { op, record: true })
+    Command::Asset(Box::new(AssetCommand { op, record: true }))
 }
 
 #[test]

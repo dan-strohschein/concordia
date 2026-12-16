@@ -254,7 +254,8 @@ pub enum Command {
     Signal(Target, Value),
     /// Changes the play world's transient assets (M21 21.9; queued at the end of the phase in
     /// plan order). On WASM it crosses through the `assets` imports, not the `command` variant.
-    Asset(AssetCommand),
+    /// Boxed: a mesh's streams make it far larger than the other commands.
+    Asset(Box<AssetCommand>),
     /// Writes or deletes a save, or writes the settings (M21 21.26; the play world's save cache
     /// and the files change at the end of the phase in plan order). On WASM it crosses through
     /// the `save` imports.

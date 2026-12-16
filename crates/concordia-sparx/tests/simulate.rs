@@ -950,3 +950,100 @@ fn death_events_spawn_once_at_each_killed_particle() {
     let set = simulate(&e, &run(30, 1.0 / 60.0)).unwrap();
     assert!(set.emitters["pop"].counters.spawned > 12);
 }
+
+#[test]
+fn collision_events_spawn_at_each_particle_that_touched_a_collider() {
+    // Niagara's collision event handler (Godot's SUB_EMITTER_AT_COLLISION): four sparks fall onto
+    // a plane at y = -0.2; each contact spawns two pops where it touched.
+    let text = r#"Effect(version: 1, emitters: {
+        "src": (capacity: 8, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [Burst(at: 0.0, count: 4)],
+            spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(2.0)), "longest": Lit(F32(2.0)) }),
+                (module: "builtin:vfx-module/init_velocity_box", args: { "low": Lit(Float3((0.0, -1.0, 0.0))), "high": Lit(Float3((0.0, -1.0, 0.0))) })],
+            update_stack: [(module: "builtin:vfx-module/collide_plane", args: { "origin": Lit(Float3((0.0, -0.2, 0.0))), "restitution": Lit(F32(0.0)), "kill": Lit(U32(1)) }),
+                (module: "builtin:vfx-module/kill_by_age", args: {})]),
+        "pop": (capacity: 64, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [FromParticles(emitter: "src", count: 2, on: Collision)], spawn_stack: []),
+    })"#;
+    let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
+    assert!(e.collision_source("src") && !e.collision_source("pop"));
+    let set = simulate(&e, &run(60, 1.0 / 60.0)).unwrap();
+    // Killed on contact: each spark touches once, so two pops each.
+    assert_eq!(set.emitters["src"].counters.killed, 4);
+    assert_eq!(set.emitters["pop"].counters.spawned, 8, "two per contact");
+    for p in &set.emitters["pop"].particles {
+        let y = f3(&p.attributes["position"])[1];
+        assert!(
+            (-0.3..-0.15).contains(&y),
+            "a pop is where its spark touched: {y}"
+        );
+    }
+    // Bounced (no kill, no restitution) under gravity: a spark resting on the plane touches it
+    // every step, so pops keep coming while it lives.
+    let resting = text.replace(r#", "kill": Lit(U32(1))"#, "").replace(
+        "update_stack: [",
+        r#"update_stack: [(module: "builtin:vfx-module/gravity", args: { "acceleration": Lit(Float3((0.0, -9.8, 0.0))) }), "#,
+    );
+    let e = concordia_sparx::read_effect_with(&resting, &concordia_sparx::NoAssetModules).unwrap();
+    let set = simulate(&e, &run(60, 1.0 / 60.0)).unwrap();
+    assert_eq!(set.emitters["src"].counters.killed, 0);
+    let pops = &set.emitters["pop"].counters;
+    assert!(pops.spawned + pops.dropped > 8 * 10, "{pops:?}");
+    // A source with no collider raises no collision events.
+    let none = text.replace("collide_plane", "drag").replace(
+        r#"args: { "origin": Lit(Float3((0.0, -0.2, 0.0))), "restitution": Lit(F32(0.0)), "kill": Lit(U32(1)) }"#,
+        r#"args: {}"#,
+    );
+    let e = concordia_sparx::read_effect_with(&none, &concordia_sparx::NoAssetModules).unwrap();
+    let set = simulate(&e, &run(60, 1.0 / 60.0)).unwrap();
+    assert_eq!(set.emitters["pop"].counters.spawned, 0);
+}
+
+#[test]
+fn follow_emitter_pulls_particles_to_the_emitter_by_its_strength() {
+    // The addon's follow_emitter (M21 21.56): strength 1 reaches the offset in one step; 0.5 moves
+    // half way from the particle's own velocity to the reaching one.
+    let spawn_stack = module(
+        "init_velocity_box",
+        "\"low\": Lit(Float3((3.0, 0.0, 0.0))), \"high\": Lit(Float3((3.0, 0.0, 0.0)))",
+    );
+    let follow = |strength: f32, world: u32| {
+        module(
+            "follow_emitter",
+            &format!(
+                "\"strength\": Lit(F32({strength:?})), \"offset\": Lit(Float3((0.0, 1.0, 0.0))), \
+                 \"follow\": Lit(U32({world}))"
+            ),
+        )
+    };
+    let dt = 0.1;
+    let one = |e: &Effect, run: ReferenceRun| {
+        let set = simulate(e, &run).unwrap();
+        f3(&set.emitters["e"].particles[0].attributes["position"])
+    };
+    let e = effect(4, "Burst(at: 0.0, count: 1)", &spawn_stack, &follow(1.0, 0));
+    let at = one(&e, run(1, dt));
+    assert!((at[0]).abs() < 1e-5 && (at[1] - 1.0).abs() < 1e-5, "{at:?}");
+    let e = effect(4, "Burst(at: 0.0, count: 1)", &spawn_stack, &follow(0.5, 0));
+    let at = one(&e, run(1, dt));
+    // Velocity (3, 0, 0) half way to (0, 10, 0): (1.5, 5, 0), for 0.1 s.
+    assert!(
+        (at[0] - 0.15).abs() < 1e-5 && (at[1] - 0.5).abs() < 1e-5,
+        "{at:?}"
+    );
+    // World particles follow the offset through the emitter's transform.
+    let world = effect(4, "Burst(at: 0.0, count: 1)", &spawn_stack, &follow(1.0, 1));
+    let mut world = world.clone();
+    world.emitters.get_mut("e").unwrap().sim_space = concordia_sparx::format::SimSpace::World;
+    let moved = concordia_core::math::Mat4::from_translation(concordia_core::math::Vec3::new(
+        5.0, 0.0, 0.0,
+    ));
+    let mut r = run(2, dt);
+    r.instance.world = moved;
+    r.instance.previous_world = moved;
+    let at = one(&world, r);
+    assert!(
+        (at[0] - 5.0).abs() < 1e-4 && (at[1] - 1.0).abs() < 1e-4,
+        "{at:?}"
+    );
+}

@@ -131,7 +131,7 @@
       "x-concordia-type": "ParamValue"
     },
     "SourceEvent": {
-      "description": "The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location\nand death events; Godot's sub-emitter modes).",
+      "description": "The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location,\ndeath and collision events; Godot's sub-emitter modes).",
       "oneOf": [
         {
           "const": "Location",
@@ -140,6 +140,10 @@
         {
           "const": "Death",
           "description": "Each particle killed in the source's last step, once (death events; Godot's\n`SUB_EMITTER_AT_END`)."
+        },
+        {
+          "const": "Collision",
+          "description": "Each particle that touched a collider (`collide_plane`, `collide_depth`, `collide_sdf`) in\nthe source's last step, bounced or killed (M21 21.56: collision events; Godot's\n`SUB_EMITTER_AT_COLLISION`)."
         }
       ],
       "title": "SourceEvent",

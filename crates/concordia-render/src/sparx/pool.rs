@@ -20,7 +20,7 @@ use crate::gpu::Uploads;
 use crate::scan::{Scan, ScanPipelines};
 
 /// Counter words per slice (`sparx_sim.slang`'s `SPARX_COUNTER_WORDS`).
-pub const COUNTER_WORDS: u32 = 8;
+pub const COUNTER_WORDS: u32 = 9;
 /// The counters' word indices (`SPARX_ALIVE` …).
 pub mod counter {
     /// Particles alive.
@@ -33,6 +33,8 @@ pub mod counter {
     pub const KILLED: usize = 3;
     /// Spawns refused for want of a slot so far.
     pub const DROPPED: usize = 4;
+    /// Particles that touched a collider in the last step (M21 21.56; collision sources only).
+    pub const COLLIDED_NOW: usize = 8;
 }
 /// Words of indirect dispatch arguments: spawn at word 0, update and compact at word 3.
 pub const DISPATCH_WORDS: u32 = 6;
@@ -135,6 +137,12 @@ pub struct PoolBuffers {
     pub flags: Buffer,
     /// The flags' exclusive sums.
     pub prefix: Buffer,
+    /// Collision flags per listed particle (M21 21.56: collision events).
+    pub collide_flags: Buffer,
+    /// Their exclusive sums.
+    pub collide_prefix: Buffer,
+    /// Per slice, the last step's contacts in list order.
+    pub collided: Buffer,
     /// Spawn counts per slice and their exclusive sums.
     pub spawn_counts: Buffer,
     /// Exclusive sums of `spawn_counts`.
@@ -147,8 +155,8 @@ pub struct PoolBuffers {
     pub dispatch: Buffer,
     /// `DrawIndirect` arguments per slice.
     pub draws: Buffer,
-    /// The three scans: spawn counts, listed counts, flags (the shared `scan`, V4).
-    pub(crate) scans: [Scan; 3],
+    /// The four scans: spawn counts, listed counts, flags, collision flags (the shared `scan`, V4).
+    pub(crate) scans: [Scan; 4],
     scratch: Vec<Buffer>,
 }
 
@@ -191,6 +199,9 @@ impl PoolBuffers {
         let alive = [words(items, "alive a")?, words(items, "alive b")?];
         let flags = words(items, "flags")?;
         let prefix = words(items + 1, "prefix")?;
+        let collide_flags = words(items, "collide flags")?;
+        let collide_prefix = words(items + 1, "collide prefix")?;
+        let collided = words(items, "collided")?;
         let spawn_counts = words(n, "spawn counts")?;
         let spawn_prefix = words(n + 1, "spawn prefix")?;
         let work_counts = words(n, "work counts")?;
@@ -206,6 +217,7 @@ impl PoolBuffers {
             scan_of(spawn_counts, spawn_prefix, slices)?,
             scan_of(work_counts, work_prefix, slices)?,
             scan_of(flags, prefix, items as u32)?,
+            scan_of(collide_flags, collide_prefix, items as u32)?,
         ];
         Ok(Self {
             slices,
@@ -217,6 +229,9 @@ impl PoolBuffers {
             alive,
             flags,
             prefix,
+            collide_flags,
+            collide_prefix,
+            collided,
             spawn_counts,
             spawn_prefix,
             work_counts,
@@ -238,6 +253,9 @@ impl PoolBuffers {
             self.alive[1],
             self.flags,
             self.prefix,
+            self.collide_flags,
+            self.collide_prefix,
+            self.collided,
             self.spawn_counts,
             self.spawn_prefix,
             self.work_counts,
@@ -269,6 +287,8 @@ impl PoolBuffers {
             (old.alive[0], self.alive[0], items),
             (old.alive[1], self.alive[1], items),
             (old.flags, self.flags, items),
+            (old.collide_flags, self.collide_flags, items),
+            (old.collided, self.collided, items),
             (
                 old.draws,
                 self.draws,

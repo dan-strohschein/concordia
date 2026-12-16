@@ -302,7 +302,7 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_41() {
+fn interchange_version_is_1_44() {
     // 1.9 (M21 21.4) added IxDocument.meshes; 1.10 (M21 21.12) additive and premultiplied alpha
     // modes and IxPbr's cull, depth_test and depth_write; 1.11 (M21 21.6) IxNode.visible;
     // 1.12 (M21 21.5) skeleton rests, skins and animator playback; 1.13 and 1.15 unused (held
@@ -326,8 +326,10 @@ fn interchange_version_is_1_41() {
     // 1.37 (M21 21.48) material fog and shadow receiving, the Disabled pause mode, bus effects;
     // 1.38 (M21 21.49) UI elements' render transform and colour multiplies; 1.39 (M21 21.50)
     // node metadata; 1.40 (M21 21.51) emitter time scale and particle spawning; 1.41 (M21 21.53)
-    // particle colliders' kill on contact and scene-depth collision.
-    assert_eq!(CURRENT_VERSION, "1.41");
-    assert_eq!(version::CURRENT_MINOR, 41);
-    assert_eq!(doc().schema_version, "1.41");
+    // particle colliders' kill on contact and scene-depth collision; 1.42 and 1.43 held for
+    // 21.54 and 21.55; 1.44 (M21 21.56) particle spawning at another emitter's deaths and
+    // collisions, and particles following their emitter.
+    assert_eq!(CURRENT_VERSION, "1.44");
+    assert_eq!(version::CURRENT_MINOR, 44);
+    assert_eq!(doc().schema_version, "1.44");
 }
