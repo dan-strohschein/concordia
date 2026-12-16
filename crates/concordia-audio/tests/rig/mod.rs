@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use concordia_api::{Engine, EngineConfig, EngineModule, PlaySetup};
 use concordia_assets::{AssetRef, AssetsModule};
-use concordia_audio::{AudioModule, AudioSettings, AudioShared, Backend, PlayCue};
+use concordia_audio::{AudioModule, AudioSettings, AudioShared, Backend, SoundVoice};
 use concordia_core::id::SessionId;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
 use concordia_terra::{Phase, SystemCtx, View, World, processor, register_component};
@@ -32,12 +32,17 @@ const PINNED: [&str; 6] = [
 ];
 
 /// Gameplay's test bell: raises `PlayCue { cue }` on its entity once per entry of `at` naming
-/// the tick (so `[2, 2]` rings twice on tick 2).
+/// the tick (so `[2, 2]` rings twice on tick 2), at pitch multiplier `pitch` (default 1) on
+/// `bus` (default the cue's).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "test.Bell")]
 pub struct Bell {
     pub cue: AssetRef,
     pub at: Vec<u64>,
+    #[serde(default)]
+    pub pitch: Option<f32>,
+    #[serde(default)]
+    pub bus: Option<String>,
 }
 
 /// Gameplay's test hush: raises `StopCue { cue: None }` on its entity on tick `at`.
@@ -114,18 +119,14 @@ impl EngineModule for Bells {
                     let mut rings = Vec::new();
                     view.query::<&Bell>().unwrap().for_each(|id, bell| {
                         for _ in bell.at.iter().filter(|t| **t == ctx.tick.0) {
-                            rings.push((id, bell.cue.clone()));
+                            let mut voice = SoundVoice::default().pitch(bell.pitch.unwrap_or(1.0));
+                            voice.bus = bell.bus.clone();
+                            rings.push((id, voice.play(bell.cue.clone())));
                         }
                     });
                     let commands = view.commands().unwrap();
-                    for (id, cue) in rings {
-                        commands.signal(
-                            id,
-                            PlayCue {
-                                cue,
-                                volume_db: 0.0,
-                            },
-                        );
+                    for (id, play) in rings {
+                        commands.signal(id, play);
                     }
                     for id in hushes {
                         commands.signal(id, concordia_audio::StopCue { cue: None });

@@ -116,6 +116,8 @@ impl Method for AudioPlay {
             entity: None,
             position: p.at,
             volume_db,
+            pitch: 1.0,
+            bus: None,
             key,
         };
         let voice = core

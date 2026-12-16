@@ -742,6 +742,29 @@
     },
     {
       "additionalProperties": false,
+      "description": "A pinch (magnify) gesture on a trackpad or touch screen (M21 21.60; Godot's\n`InputEventMagnifyGesture`, Unreal's `EKeys::Gesture_Pinch`): `factor` above 1 zooms in,\nbelow 1 out; finite and positive, or `input.inject` refuses it.",
+      "properties": {
+        "Magnify": {
+          "additionalProperties": false,
+          "properties": {
+            "factor": {
+              "description": "The scale change since the last pinch event (1: none).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "factor"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Magnify"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "The viewport's size in logical pixels (window open, resize, scale change); it holds\nuntil the next.",
       "properties": {
         "Viewport": {

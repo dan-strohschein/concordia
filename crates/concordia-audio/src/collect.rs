@@ -285,6 +285,8 @@ impl Collector {
                 entity: Some(*id),
                 position: g.position(*id),
                 volume_db: emitter.volume_db,
+                pitch: emitter.pitch,
+                bus: emitter.bus.as_deref(),
                 key: key(*id, tick, n),
             };
             let voice = self.start(core, start);
@@ -313,26 +315,25 @@ impl Collector {
                 !hit
             });
         }
-        let mut plays: Vec<(EntityId, AssetRef, f32)> = g
-            .plays
-            .iter()
-            .map(|(id, p)| (*id, p.cue.clone(), p.volume_db))
-            .collect();
+        let mut plays: Vec<(EntityId, PlayCue)> =
+            g.plays.iter().map(|(id, p)| (*id, p.clone())).collect();
         for (id, name) in &g.events {
             if let Some(cue) = g.anim_cues.get(id).and_then(|c| c.cues.get(name)) {
-                plays.push((*id, cue.clone(), 0.0));
+                plays.push((*id, PlayCue::new(cue.clone())));
             }
         }
-        for (id, cue, volume_db) in plays {
+        for (id, play) in plays {
             let start = Start {
-                cue: &cue,
+                cue: &play.cue,
                 entity: Some(id),
                 position: g.position(id),
-                volume_db,
+                volume_db: play.volume_db,
+                pitch: play.pitch,
+                bus: play.bus.as_deref(),
                 key: key(id, tick, n),
             };
             if let Some(voice) = self.start(core, start) {
-                self.started.entry(id).or_default().push((cue, voice));
+                self.started.entry(id).or_default().push((play.cue, voice));
             }
         }
     }

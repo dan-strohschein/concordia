@@ -774,13 +774,7 @@ impl<'s> Tick<'s> {
                 Signal::Focus(focused) => world.signal(id, UiFocusChanged { focused }),
                 Signal::TextChanged(text) => world.signal(id, UiTextChanged { text }),
                 Signal::Submitted(text) => world.signal(id, UiTextSubmitted { text }),
-                Signal::Cue(cue) => world.signal(
-                    id,
-                    PlayCue {
-                        cue,
-                        volume_db: 0.0,
-                    },
-                ),
+                Signal::Cue(cue) => world.signal(id, PlayCue::new(cue)),
             }
         }
     }

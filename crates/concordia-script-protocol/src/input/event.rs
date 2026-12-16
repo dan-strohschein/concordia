@@ -52,6 +52,13 @@ pub enum InputEvent {
         /// Vertical scroll.
         dy: f32,
     },
+    /// A pinch (magnify) gesture on a trackpad or touch screen (M21 21.60; Godot's
+    /// `InputEventMagnifyGesture`, Unreal's `EKeys::Gesture_Pinch`): `factor` above 1 zooms in,
+    /// below 1 out; finite and positive, or `input.inject` refuses it.
+    Magnify {
+        /// The scale change since the last pinch event (1: none).
+        factor: f32,
+    },
     /// The viewport's size in logical pixels (window open, resize, scale change); it holds
     /// until the next.
     Viewport {

@@ -44,12 +44,13 @@ fn is_device(event: &InputEvent) -> bool {
 }
 
 /// Appends `event` to a tick's device events, merging pointer moves (the last wins), mouse
-/// motion (summed) and one pad axis's moves (the last wins) with the event before, as Godot's
-/// accumulated input does.
+/// motion (summed), pinches (multiplied) and one pad axis's moves (the last wins) with the event
+/// before, as Godot's accumulated input does.
 fn push_coalesced(events: &mut Vec<InputEvent>, event: InputEvent) {
-    use InputEvent::{GamepadAxis, MouseMotion, PointerMove};
+    use InputEvent::{GamepadAxis, Magnify, MouseMotion, PointerMove};
     match (events.last_mut(), event) {
         (Some(last @ PointerMove { .. }), next @ PointerMove { .. }) => *last = next,
+        (Some(Magnify { factor }), Magnify { factor: next }) => *factor *= next,
         (Some(MouseMotion { dx, dy }), MouseMotion { dx: x, dy: y }) => {
             *dx += x;
             *dy += y;
@@ -182,6 +183,7 @@ impl InputSampler {
                 normalized_ray(*origin, *direction).map(|_| ())
             }
             InputEvent::Viewport { width, height } => check_viewport(*width, *height),
+            InputEvent::Magnify { factor } => check_magnify(*factor),
             InputEvent::GamepadAxis { axis, value, .. } => {
                 axis.check(*value).map_err(InputError::Gamepad)
             }
@@ -344,7 +346,8 @@ impl InputSampler {
                 value,
             } => d.pads.set_axis(gamepad, axis, value),
             InputEvent::GamepadDisconnected { gamepad } => d.pads.disconnect(gamepad),
-            InputEvent::Text(_) => {}
+            // Heard by listeners only: no binding reads a pinch.
+            InputEvent::Text(_) | InputEvent::Magnify { .. } => {}
             InputEvent::Action { action, value } => {
                 let value = ray_value(value).unwrap_or(value);
                 self.forced.insert(action, value);
@@ -412,6 +415,16 @@ fn check_viewport(width: f32, height: f32) -> Result<(), InputError> {
         true => Ok(()),
         false => Err(InputError::Pointer(format!(
             "viewport {width} x {height}: both must be finite and positive"
+        ))),
+    }
+}
+
+/// A pinch's factor must be finite and positive.
+fn check_magnify(factor: f32) -> Result<(), InputError> {
+    match factor.is_finite() && factor > 0.0 {
+        true => Ok(()),
+        false => Err(InputError::Pointer(format!(
+            "pinch factor {factor} must be finite and positive"
         ))),
     }
 }

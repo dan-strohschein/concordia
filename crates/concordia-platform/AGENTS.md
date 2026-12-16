@@ -33,6 +33,7 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 
 ## References
 - winit 0.30 `ApplicationHandler` documentation; notify / notify-debouncer-full documentation; gilrs 0.11 documentation (MIT/Apache-2.0).
+- M21 21.60 (ADR-0495): `magnify_from_winit` turns winit's `WindowEvent::PinchGesture` delta into `InputEvent::Magnify { factor: 1 + delta }` (winit 0.30 docs; Godot's `InputEventMagnifyGesture.factor`).
 
 ## Status
 M1 phase 1.1. M2 phase 2.7b.2: `CursorIcon` (`cursor_to_winit`) and `WindowApp::cursor`, which the runner applies after every event; `PageUp`, `PageDown`, `Home` and `End` map to engine keys. M2 phase 2.7b.3: key presses also become typed text (`text_from_key`, `Modifiers`, `insert`): editing keys and Ctrl/Cmd shortcuts are `Edit` commands (repeats kept), other keys insert the OS's text; the runner tracks modifiers. M3 phase 3.0b: trackpad pixels arrive as lines (`scroll_from_winit`, `tests/scroll.rs`); `RunOptions::stop` lets the latency bench close the window when it is done. M4 4.1v(b): `NativeView` becomes an enum with Xlib, XCB and Wayland handles (`tests/window.rs`); `WindowEvent::Closing`. M21 21.7: gamepads through gilrs (`gamepad.rs`, `tests/gamepad.rs`).

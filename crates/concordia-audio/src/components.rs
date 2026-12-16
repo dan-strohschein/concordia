@@ -7,7 +7,7 @@ use concordia_terra::register_component;
 
 pub use concordia_script_protocol::audio::{
     AnimEventCues, AudioEmitter, AudioFinished, AudioListener, AudioPlayback, PlayCue, SetBusGain,
-    SetBusMute, StopCue,
+    SetBusMute, SoundVoice, StopCue,
 };
 
 /// Registers the audio components and signals, plus `Cue` and `BusLayout` (for `schema.get`).

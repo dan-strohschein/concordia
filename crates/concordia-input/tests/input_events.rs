@@ -492,6 +492,37 @@ fn mouse_motion_and_wheel_reach_listeners() {
     assert!(rig.heard(keys).is_empty());
 }
 
+/// A pinch reaches listeners as a device event (M21 21.60; Godot's `InputEventMagnifyGesture`,
+/// Unreal's `Gesture_Pinch`), one tick's pinches multiplied as Godot accumulates them
+/// (1.25 × 1.2 = 1.5); a factor that isn't finite and positive is refused.
+#[test]
+fn a_pinch_reaches_listeners_and_a_bad_factor_is_refused() {
+    let mut rig = Rig::new(vec![]);
+    let all = rig.listener(&InputListener::default());
+    rig.inject(
+        0,
+        &[
+            InputEvent::Magnify { factor: 1.25 },
+            InputEvent::Magnify { factor: 1.2 },
+        ],
+    );
+    rig.step();
+    let heard = devices_heard(&rig.heard(all));
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    let InputEvent::Magnify { factor } = heard[0] else {
+        panic!("{heard:?}");
+    };
+    assert!((factor - 1.5).abs() < 1e-6, "{factor}");
+    let mut sampler = InputSampler::new(InputMap::default());
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let e = sampler
+            .push(0, InputEvent::Magnify { factor: bad })
+            .unwrap_err();
+        assert!(e.to_string().contains("pinch factor"), "{bad}: {e}");
+    }
+    assert!(sampler.push(0, InputEvent::Magnify { factor: 0.5 }).is_ok());
+}
+
 /// `InputDevices` answers Godot's `is_joy_button_pressed` and `get_joy_axis` per pad; an unplugged
 /// pad reads released.
 #[test]

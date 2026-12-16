@@ -14,6 +14,10 @@ use crate::reference::AssetRef;
 /// The quietest and loudest gain a request may set, in decibels.
 pub const GAIN_DB_RANGE: std::ops::RangeInclusive<f32> = -80.0..=24.0;
 
+/// The lowest and highest pitch multiplier a play may set (M21 21.60; Unreal's
+/// `PitchMultiplier`, Godot's `pitch_scale`); the mixer's playback-rate limit is the top.
+pub const PITCH_RANGE: std::ops::RangeInclusive<f32> = 0.01..=16.0;
+
 /// Plays a cue (or a sound, played as a one-sound cue) while `playing` is true: a looping cue
 /// loops; a one-shot cue plays once each time `playing` turns true. Positioned at the entity's
 /// `Transform` when the cue is spatial. Unreal's `UAudioComponent`, Godot's `AudioStreamPlayer`.
@@ -30,10 +34,43 @@ pub struct AudioEmitter {
     #[serde(default)]
     #[reflect(range(min = -80.0, max = 24.0))]
     pub volume_db: f32,
+    /// Pitch multiplier on the cue's drawn pitch, in [0.01, 16] (M21 21.60; Unreal's
+    /// `PitchMultiplier`, Godot's `pitch_scale`); it changes duration too.
+    #[serde(default = "unit", skip_serializing_if = "is_unit")]
+    #[reflect(range(min = 0.01, max = 16.0))]
+    pub pitch: f32,
+    /// The bus it plays on instead of the cue's (M21 21.60; Unreal's Sound Class override,
+    /// Godot's `bus`); none: the cue's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
 }
 
 fn yes() -> bool {
     true
+}
+
+fn unit() -> f32 {
+    1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+fn is_unit(v: &f32) -> bool {
+    *v == 1.0
+}
+
+/// Checks a play's pitch multiplier and bus override (M21 21.60).
+pub fn check_voice(pitch: f32, bus: Option<&str>) -> Result<(), String> {
+    if !(pitch.is_finite() && PITCH_RANGE.contains(&pitch)) {
+        return Err(format!(
+            "a pitch multiplier must be in [{}, {}], got {pitch}",
+            PITCH_RANGE.start(),
+            PITCH_RANGE.end()
+        ));
+    }
+    if bus.is_some_and(|b| b.trim().is_empty()) {
+        return Err("a bus override must name a bus".into());
+    }
+    Ok(())
 }
 
 impl AudioEmitter {
@@ -43,6 +80,94 @@ impl AudioEmitter {
             cue,
             playing: true,
             volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
+        }
+    }
+}
+
+/// How one play sounds (M21 21.60): extra volume, a pitch multiplier and a bus override. Unreal's
+/// `PlaySound2D`/`PlaySoundAtLocation` volume and pitch multipliers and Sound Class; Godot's
+/// player `volume_db`, `pitch_scale` and `bus`. A plain `f32` is a volume in decibels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SoundVoice {
+    /// Extra volume in decibels, in [−80, 24].
+    pub volume_db: f32,
+    /// Pitch multiplier, in [0.01, 16].
+    pub pitch: f32,
+    /// The bus instead of the cue's (none: the cue's).
+    pub bus: Option<String>,
+}
+
+impl Default for SoundVoice {
+    fn default() -> Self {
+        Self {
+            volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
+        }
+    }
+}
+
+impl From<f32> for SoundVoice {
+    fn from(volume_db: f32) -> Self {
+        Self {
+            volume_db,
+            ..Self::default()
+        }
+    }
+}
+
+/// A bare float literal (`play_sound_2d(&s, -3.0)`) falls back to `f64`.
+impl From<f64> for SoundVoice {
+    fn from(volume_db: f64) -> Self {
+        Self::from(volume_db as f32)
+    }
+}
+
+impl SoundVoice {
+    /// The same voice at pitch multiplier `pitch`.
+    #[must_use]
+    pub fn pitch(mut self, pitch: f32) -> Self {
+        self.pitch = pitch;
+        self
+    }
+
+    /// The same voice on bus `bus`.
+    #[must_use]
+    pub fn bus(mut self, bus: impl Into<String>) -> Self {
+        self.bus = Some(bus.into());
+        self
+    }
+
+    /// Refuses a volume, pitch or bus out of range.
+    pub fn check(&self) -> Result<(), String> {
+        check_gain_db(self.volume_db).map_err(|_| {
+            format!(
+                "a sound's volume must be in [-80, 24] dB, got {}",
+                self.volume_db
+            )
+        })?;
+        check_voice(self.pitch, self.bus.as_deref())
+    }
+
+    /// An emitter playing `cue` with this voice.
+    pub fn emitter(&self, cue: AssetRef) -> AudioEmitter {
+        AudioEmitter {
+            volume_db: self.volume_db,
+            pitch: self.pitch,
+            bus: self.bus.clone(),
+            ..AudioEmitter::playing(cue)
+        }
+    }
+
+    /// A `PlayCue` playing `cue` once with this voice.
+    pub fn play(&self, cue: AssetRef) -> PlayCue {
+        PlayCue {
+            cue,
+            volume_db: self.volume_db,
+            pitch: self.pitch,
+            bus: self.bus.clone(),
         }
     }
 }
@@ -85,6 +210,27 @@ pub struct PlayCue {
     /// Extra volume in decibels.
     #[serde(default)]
     pub volume_db: f32,
+    /// Pitch multiplier on the cue's drawn pitch, in [0.01, 16] (M21 21.60; Unreal's
+    /// `PlaySound2D` `PitchMultiplier`, Godot's `pitch_scale`).
+    #[serde(default = "unit", skip_serializing_if = "is_unit")]
+    #[reflect(range(min = 0.01, max = 16.0))]
+    pub pitch: f32,
+    /// The bus it plays on instead of the cue's (M21 21.60; Unreal's Sound Class override,
+    /// Godot's `bus`); none: the cue's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
+}
+
+impl PlayCue {
+    /// Plays `cue` once at its own volume, pitch and bus.
+    pub fn new(cue: AssetRef) -> Self {
+        Self {
+            cue,
+            volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
+        }
+    }
 }
 
 /// A signal: stop what the target entity started (that cue only, or everything), with the
@@ -323,5 +469,79 @@ mod tests {
         assert!(check_gain_db(-6.0).is_ok());
         assert!(check_gain_db(-81.0).is_err());
         assert!(check_gain_db(f32::NAN).is_err());
+    }
+
+    #[test]
+    fn a_voice_checks_its_volume_pitch_and_bus() {
+        assert_eq!(
+            SoundVoice::from(-6.0),
+            SoundVoice {
+                volume_db: -6.0,
+                pitch: 1.0,
+                bus: None
+            }
+        );
+        assert!(
+            SoundVoice::from(0.0)
+                .pitch(0.01)
+                .bus("Music")
+                .check()
+                .is_ok()
+        );
+        assert!(SoundVoice::from(0.0).pitch(16.0).check().is_ok());
+        for bad in [0.0, -1.0, 0.009, 16.5, f32::NAN, f32::INFINITY] {
+            let e = SoundVoice::default().pitch(bad).check().unwrap_err();
+            assert!(e.contains("pitch multiplier"), "{bad}: {e}");
+        }
+        assert!(
+            SoundVoice::default()
+                .bus(" ")
+                .check()
+                .unwrap_err()
+                .contains("bus")
+        );
+        assert!(
+            SoundVoice::from(30.0)
+                .check()
+                .unwrap_err()
+                .contains("volume")
+        );
+    }
+
+    #[test]
+    fn a_float_literal_is_a_volume() {
+        fn voice(v: impl Into<SoundVoice>) -> SoundVoice {
+            v.into()
+        }
+        assert_eq!(voice(-3.0), SoundVoice::from(-3.0f32));
+        assert_eq!(voice(0.0).pitch, 1.0);
+    }
+
+    #[test]
+    fn a_voice_builds_its_emitter_and_play() {
+        let cue: AssetRef = "builtin:sound/beep".parse().unwrap();
+        let voice = SoundVoice::from(-3.0).pitch(1.5).bus("Music");
+        let emitter = voice.emitter(cue.clone());
+        assert!(emitter.playing);
+        assert_eq!((emitter.volume_db, emitter.pitch), (-3.0, 1.5));
+        assert_eq!(emitter.bus.as_deref(), Some("Music"));
+        let play = voice.play(cue.clone());
+        assert_eq!((play.cue, play.volume_db, play.pitch), (cue, -3.0, 1.5));
+        assert_eq!(play.bus.as_deref(), Some("Music"));
+    }
+
+    #[test]
+    fn pitch_and_bus_default_and_stay_out_of_the_text() {
+        let emitter: AudioEmitter =
+            serde_json::from_str(r#"{"cue": "builtin:sound/beep"}"#).unwrap();
+        assert_eq!((emitter.pitch, emitter.bus.as_deref()), (1.0, None));
+        let text = serde_json::to_string(&emitter).unwrap();
+        assert!(!text.contains("pitch") && !text.contains("bus"), "{text}");
+        let play: PlayCue = serde_json::from_str(r#"{"cue": "builtin:sound/beep"}"#).unwrap();
+        assert_eq!(play, PlayCue::new("builtin:sound/beep".parse().unwrap()));
+        let pitched: PlayCue =
+            serde_json::from_str(r#"{"cue": "builtin:sound/beep", "pitch": 0.5, "bus": "UI"}"#)
+                .unwrap();
+        assert_eq!((pitched.pitch, pitched.bus.as_deref()), (0.5, Some("UI")));
     }
 }
