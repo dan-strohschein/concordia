@@ -16,13 +16,30 @@ export type SpawnRule =
          */
         at: number;
         /**
-         * Particles spawned.
+         * Particles spawned (the least, when `most` is set).
          */
         count: number;
         /**
          * Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
          */
         every?: null | number;
+        /**
+         * The most particles a burst spawns: each firing draws its count from `count..=most`
+         * by the instance seed (Niagara's random Spawn Count; none: always `count`).
+         */
+        most?: null | number;
+      };
+    }
+  | {
+      FromParticles: {
+        /**
+         * Particles per source particle per step (1..=64).
+         */
+        count: number;
+        /**
+         * The source emitter's name.
+         */
+        emitter: string;
       };
     }
   | {

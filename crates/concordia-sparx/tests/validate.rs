@@ -787,3 +787,96 @@ fn parity_settings_are_checked() {
     let warm = r#"Effect(version: 1, warmup: Some(-1.0), emitters: {})"#;
     assert_eq!(paths(&errors(warm)), ["/warmup"]);
 }
+
+/// Two emitters, `src` and `trail`, with `src_fields` and `trail_fields` spliced in.
+fn sourced(src_fields: &str, trail_fields: &str) -> String {
+    format!(
+        r#"Effect(version: 1, emitters: {{
+            "src": Emitter(capacity: 8, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                {src_fields}),
+            "trail": Emitter(capacity: 64, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                {trail_fields}),
+        }})"#
+    )
+}
+
+#[test]
+fn spawning_from_another_emitters_particles_is_checked() {
+    let good = sourced(
+        "spawn: [Burst(at: 0.0, count: 2)]",
+        r#"spawn: [FromParticles(emitter: "src", count: 2)]"#,
+    );
+    let effect = read_effect(&good).expect("a source and its trail");
+    assert_eq!(effect.emitters["trail"].source(), Some("src"));
+    assert_eq!(effect.emitters["trail"].per_source(), 2);
+    assert_eq!(effect.emitters["src"].per_source(), 0);
+    let at = |src: &str, trail: &str| {
+        let found = errors(&sourced(src, trail));
+        let mut got: Vec<String> = paths(&found).iter().map(|p| p.to_string()).collect();
+        got.sort_unstable();
+        got
+    };
+    let path = "/emitters/trail/spawn/0/FromParticles/emitter";
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "nobody", count: 1)]"#),
+        [path],
+        "an unknown source"
+    );
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "trail", count: 1)]"#),
+        [path],
+        "itself"
+    );
+    assert_eq!(
+        at(
+            "sim_space: Local",
+            r#"spawn: [FromParticles(emitter: "src", count: 1)]"#
+        ),
+        [path],
+        "another space"
+    );
+    assert_eq!(
+        at(
+            r#"spawn: [FromParticles(emitter: "trail", count: 1)]"#,
+            r#"spawn: [FromParticles(emitter: "src", count: 1)]"#
+        ),
+        ["/emitters/src/spawn/0/FromParticles/emitter", path],
+        "a chain"
+    );
+    assert_eq!(
+        at(
+            "",
+            r#"spawn: [FromParticles(emitter: "src", count: 1), Rate(per_second: Lit(F32(1.0)))]"#
+        ),
+        ["/emitters/trail/spawn"],
+        "other rules beside it"
+    );
+    assert_eq!(
+        at("", r#"spawn: [FromParticles(emitter: "src", count: 0)]"#),
+        ["/emitters/trail/spawn/0/FromParticles/count"],
+        "no particles per source particle"
+    );
+}
+
+#[test]
+fn burst_ranges_and_time_scales_are_checked() {
+    assert!(
+        read_effect(&effect(
+            "",
+            "spawn: [Burst(at: 0.0, count: 2, most: Some(5))]"
+        ))
+        .is_ok()
+    );
+    assert!(read_effect(&effect("", "time_scale: Some(2.5)")).is_ok());
+    let found = errors(&effect(
+        "",
+        "time_scale: Some(0.0), spawn: [Burst(at: 0.0, count: 5, most: Some(2))]",
+    ));
+    let mut got = paths(&found);
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        ["/emitters/e/spawn/0/Burst/most", "/emitters/e/time_scale"],
+        "{found:#?}"
+    );
+}

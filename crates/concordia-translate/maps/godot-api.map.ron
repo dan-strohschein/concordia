@@ -6725,6 +6725,13 @@
             rule: "`UiState.focused`.",
         ),
         (
+            godot: "Control.focus_mode",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiFocus.mode")],
+            rule: "`UiFocus.mode` (M21 21.51; Unreal's `SetIsFocusable`): `FOCUS_NONE` → `FocusMode::None` (never focused: clicks, Tab, arrows and `ctx.set_focus` pass it by), `FOCUS_CLICK` → `Click` (clicks and scripts only), `FOCUS_ALL` → `All` (the default). Scripts set it by writing the widget's `UiFocus`.",
+        ),
+        (
             godot: "Control.mouse_entered",
             status: Mapped,
             member: Signal,

@@ -76,15 +76,18 @@ pub use concordia_script_protocol::ui::{
 };
 pub use context::UiContext;
 pub use controls::{
-    ActionOn, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES, ScrollBar,
-    ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiPressed, UiScroll, UiSelected,
-    UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged,
+    ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
+    ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiPressed, UiScroll,
+    UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip,
+    UiValueChanged,
 };
 pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
 };
 pub use error::UiError;
-pub use focus::{Dir, arrow, focusable, navigations, publish_navigation, step, tab_order};
+pub use focus::{
+    Dir, arrow, focusable, navigable, navigations, publish_navigation, step, tab_order,
+};
 pub use fonts::{Font, FontImporter, FontSource, NoFonts, UiFonts, font_families, read_font};
 pub use geom::{Edges, Rect};
 pub use geometry::{geometries, publish_geometry};

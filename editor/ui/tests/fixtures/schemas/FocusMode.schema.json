@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How an interactive widget takes keyboard focus.",
+  "oneOf": [
+    {
+      "const": "All",
+      "description": "By click, Tab, arrows and scripts (Godot's `FOCUS_ALL`)."
+    },
+    {
+      "const": "Click",
+      "description": "By click and scripts only: Tab and arrows pass it by (Godot's `FOCUS_CLICK`)."
+    },
+    {
+      "const": "None",
+      "description": "Never (Unreal's `SetIsFocusable(false)`; Godot's `FOCUS_NONE`)."
+    }
+  ],
+  "title": "FocusMode",
+  "x-concordia-type": "FocusMode"
+}

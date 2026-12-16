@@ -368,6 +368,7 @@ pub fn instance<'a>(
         bursts: &[],
         first_id: 0,
         inputs: None,
+        source: None,
     }
 }
 

@@ -116,29 +116,77 @@ pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimEr
                     false => 0,
                 }
             }
-            SpawnRule::Burst { at, count, every } => {
-                let times = bursts(f64::from(*at), every.map(f64::from), inputs.window, window);
-                count.saturating_mul(times)
+            SpawnRule::Burst {
+                at,
+                count,
+                every,
+                most,
+            } => {
+                let (first, times) =
+                    bursts(f64::from(*at), every.map(f64::from), inputs.window, window);
+                match most.filter(|m| m > count) {
+                    Some(most) => burst_counts(*count, most, rule, first, times, inputs),
+                    None => count.saturating_mul(times),
+                }
             }
+            // Counted on the GPU from the source's live particles (`per_source`).
+            SpawnRule::FromParticles { .. } => 0,
         };
         total = total.saturating_add(count);
     }
     Ok(total)
 }
 
-/// How many times a burst at `at`, repeating every `every` seconds, fires in `step`: at each
-/// `at + k * every` (k ≥ 0) with `start <= t < end`, if `t` is inside the `duration`.
-fn bursts(at: f64, every: Option<f64>, step: StepWindow, duration: Option<f64>) -> u32 {
+/// The most firings of one step whose counts are drawn; any beyond take the range's middle.
+const MOST_DRAWN_FIRINGS: u32 = 1024;
+
+/// The particles of `times` firings of a random-count burst from firing `first` on: each draws
+/// `least..=most` from the instance seed, the rule and the firing's index, so every run and the
+/// GPU and the reference agree.
+fn burst_counts(
+    least: u32,
+    most: u32,
+    rule: usize,
+    first: u32,
+    times: u32,
+    inputs: &SpawnInputs,
+) -> u32 {
+    let span = f64::from(most - least) + 1.0;
+    let drawn = times.min(MOST_DRAWN_FIRINGS);
+    let mut total = (times - drawn).saturating_mul(least + (most - least) / 2);
+    for k in 0..drawn {
+        // The firing's index stands in the particle id (argument draws leave the tick out).
+        let key = RandomKey {
+            instance_seed: inputs.instance_seed,
+            id: first.wrapping_add(k),
+            module: RATE_DRAW - 1,
+            tick: 0,
+        };
+        let t = f64::from(sparx_argument_random(&key, rule as u32));
+        let extra = ((t * span).floor() as u32).min(most - least);
+        total = total.saturating_add(least + extra);
+    }
+    total
+}
+
+/// The firings of a burst at `at`, repeating every `every` seconds, in `step`: the index of the
+/// first and how many, at each `at + k * every` (k ≥ 0) with `start <= t < end`, if `t` is
+/// inside the `duration`.
+fn bursts(at: f64, every: Option<f64>, step: StepWindow, duration: Option<f64>) -> (u32, u32) {
     let Some(every) = every.filter(|e| e.is_finite() && *e > 0.0) else {
         let fires = step.start <= at && at < step.end;
-        return u32::from(fires && duration.is_none_or(|w| at <= w));
+        return (0, u32::from(fires && duration.is_none_or(|w| at <= w)));
     };
     let first = ((step.start - at) / every).ceil().max(0.0);
     let mut past = ((step.end - at) / every).ceil().max(0.0);
     if let Some(w) = duration {
         past = past.min(((w - at) / every).floor() + 1.0);
     }
-    (past - first).clamp(0.0, f64::from(u32::MAX)) as u32
+    let limit = f64::from(u32::MAX);
+    (
+        first.min(limit) as u32,
+        (past - first).clamp(0.0, limit) as u32,
+    )
 }
 
 /// `inputs` with its time window counted from the emitter's `delay`.

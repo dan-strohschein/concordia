@@ -46,38 +46,67 @@ pub fn effect_duration(
     effect: &Effect,
     overrides: &BTreeMap<String, ParamValue>,
 ) -> Result<EffectDuration, DurationError> {
-    let mut longest = 0.0f64;
-    for (name, emitter) in &effect.emitters {
-        let fail = |message: String| DurationError {
-            emitter: name.clone(),
-            message,
-        };
-        let endless = |reason: &str| EffectDuration::Endless {
-            emitter: name.clone(),
-            reason: reason.to_owned(),
-        };
-        let Some(spawn_end) = last_spawn(emitter) else {
-            return Ok(endless(
-                "it spawns at a rate or repeats a burst with no duration",
-            ));
-        };
-        let Some(spawn_end) = spawn_end else {
-            continue;
-        };
-        if !emitter
-            .update_stack
-            .iter()
-            .any(|m| is_builtin(&m.module, KILL_BY_AGE))
-        {
-            return Ok(endless(
-                "no kill_by_age in its update stack, so particles never die of age",
-            ));
+    let mut ends = BTreeMap::new();
+    // Sources first: an emitter spawning from another's particles ends after its source.
+    let mut order: Vec<_> = effect.emitters.iter().collect();
+    order.sort_by_key(|(_, e)| e.source().is_some());
+    for (name, emitter) in order {
+        let source_end = emitter.source().and_then(|s| ends.get(s).copied());
+        match emitter_end(effect, name, emitter, source_end, overrides)? {
+            Ok(end) => {
+                ends.insert(name.as_str(), end);
+            }
+            Err(endless) => return Ok(endless),
         }
-        let life = max_lifetime(effect, emitter, overrides).map_err(fail)?;
-        let delay = emitter.delay.map_or(0.0, f64::from);
-        longest = longest.max(delay + spawn_end + life);
     }
-    Ok(EffectDuration::Finite(longest))
+    Ok(EffectDuration::Finite(
+        ends.values().copied().fold(0.0, f64::max),
+    ))
+}
+
+/// When the emitter's last particle dies, in instance seconds (0 when it never spawns), or why
+/// it never ends; `source_end` is its source emitter's (`SpawnRule::FromParticles`). Its times
+/// are its own, run `time_scale` times as fast.
+fn emitter_end(
+    effect: &Effect,
+    name: &str,
+    emitter: &Emitter,
+    source_end: Option<f64>,
+    overrides: &BTreeMap<String, ParamValue>,
+) -> Result<Result<f64, EffectDuration>, DurationError> {
+    let fail = |message: String| DurationError {
+        emitter: name.to_owned(),
+        message,
+    };
+    let endless = |reason: &str| {
+        Ok(Err(EffectDuration::Endless {
+            emitter: name.to_owned(),
+            reason: reason.to_owned(),
+        }))
+    };
+    let scale = f64::from(emitter.time_scale());
+    let spawn_end = match (emitter.source(), source_end) {
+        (Some(_), Some(end)) => Some(end * scale),
+        (Some(_), None) => return endless("it spawns from an emitter that never ends"),
+        (None, _) => match last_spawn(emitter) {
+            Some(end) => end.map(|e| e + emitter.delay.map_or(0.0, f64::from)),
+            None => {
+                return endless("it spawns at a rate or repeats a burst with no duration");
+            }
+        },
+    };
+    let Some(spawn_end) = spawn_end else {
+        return Ok(Ok(0.0));
+    };
+    if !emitter
+        .update_stack
+        .iter()
+        .any(|m| is_builtin(&m.module, KILL_BY_AGE))
+    {
+        return endless("no kill_by_age in its update stack, so particles never die of age");
+    }
+    let life = max_lifetime(effect, emitter, overrides).map_err(fail)?;
+    Ok(Ok((spawn_end + life) / scale))
 }
 
 /// When the emitter last spawns: `None` if never ending, `Some(None)` if it never spawns.
@@ -87,6 +116,7 @@ fn last_spawn(emitter: &Emitter) -> Option<Option<f64>> {
     for rule in &emitter.spawn {
         let at = match rule {
             SpawnRule::Rate { .. } | SpawnRule::PerDistance { .. } => Some(window?),
+            SpawnRule::FromParticles { .. } => None,
             SpawnRule::Burst { at, every, .. } => {
                 let at = f64::from(*at);
                 match every.map(f64::from) {

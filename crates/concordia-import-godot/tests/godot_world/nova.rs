@@ -304,7 +304,7 @@ fn emitter<'s>(s: &'s IxParticleSystem, name: &str) -> &'s IxParticles {
         .unwrap_or_else(|| panic!("no emitter {name}"))
 }
 
-/// The node is not a script to translate: its system's emitters map, the trail is reported.
+/// The node is not a script to translate: its system's emitters map, the trail too.
 #[test]
 fn nova_system_node_maps_to_a_particle_system_not_a_script() {
     let p = nova_project();
@@ -320,7 +320,7 @@ fn nova_system_node_maps_to_a_particle_system_not_a_script() {
     let s = system(&doc);
     assert!(s.playing);
     let names: Vec<&str> = s.emitters.iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(names, ["Sparks", "Smoke", "Debris"]);
+    assert_eq!(names, ["Sparks", "Smoke", "Debris", "Trail"]);
     let entries = &doc.report.entries;
     assert!(
         !entries
@@ -328,7 +328,16 @@ fn nova_system_node_maps_to_a_particle_system_not_a_script() {
             .any(|e| e.severity == Severity::NeedsAgent && e.source_ref.object == "Burst"),
         "nothing about the node needs an agent"
     );
-    assert_reported(entries, "Burst", "nova_emitter.spawner", Severity::Dropped);
+    // M21 21.51: the trail spawns at the sparks' particles and draws as a ribbon.
+    let trail = emitter(s, "Trail");
+    assert_eq!(
+        trail.spawn,
+        Some(IxSpawn::FromEmitter {
+            emitter: "Sparks".into(),
+            count: 1
+        })
+    );
+    assert!(trail.trail.is_some());
 }
 
 /// The burst, a ring, a cone, drawn colours and sizes, gravity, drag, colour curves, spin, random
@@ -341,7 +350,8 @@ fn nova_spawn_modules_and_sprite_renderer_map() {
         e.spawn,
         Some(IxSpawn::Burst {
             count: 12,
-            every: None
+            every: None,
+            most: None
         })
     );
     assert_eq!(e.amount, 12);
@@ -461,7 +471,8 @@ fn nova_looping_burst_forces_and_mesh_renderer_map() {
         e.spawn,
         Some(IxSpawn::Burst {
             count: 1,
-            every: Some(1.0)
+            every: Some(1.0),
+            most: None
         }),
         "the period is at least the lifetime"
     );
@@ -530,7 +541,16 @@ fn nova_effect_lowers_and_simulates() {
     let (vfx, effect) = effect_of(&plan, &s, "Burst");
     assert!(vfx.playing);
     let names: Vec<&str> = effect.emitters.keys().map(String::as_str).collect();
-    assert_eq!(names, ["Debris", "Smoke", "Sparks"]);
+    assert_eq!(names, ["Debris", "Smoke", "Sparks", "Trail"]);
+    let trail = &effect.emitters["Trail"];
+    assert_eq!(
+        trail.spawn,
+        [SpawnRule::FromParticles {
+            emitter: "Sparks".into(),
+            count: 1
+        }]
+    );
+    assert!(matches!(trail.renderers[0], RendererDesc::Ribbon { .. }));
 
     let sparks = &effect.emitters["Sparks"];
     assert_eq!(
@@ -538,7 +558,8 @@ fn nova_effect_lowers_and_simulates() {
         [SpawnRule::Burst {
             at: 0.0,
             count: 12,
-            every: None
+            every: None,
+            most: None
         }]
     );
     for m in ["init_color", "init_size", "init_frame", "init_rotation"] {
@@ -584,7 +605,8 @@ fn nova_effect_lowers_and_simulates() {
         [SpawnRule::Burst {
             at: 0.0,
             count: 1,
-            every: Some(1.0)
+            every: Some(1.0),
+            most: None
         }],
         "the burst repeats each period (M21 21.47)"
     );
@@ -611,6 +633,11 @@ fn nova_effect_lowers_and_simulates() {
     assert_eq!(alive("Sparks"), 12);
     assert_eq!(alive("Smoke"), 0);
     assert_eq!(alive("Debris"), 1);
+    assert_eq!(
+        set.emitters["Trail"].counters.spawned,
+        12 * 20,
+        "a trail point at each spark every step"
+    );
     for spark in &set.emitters["Sparks"].particles {
         let (Value::Float4(color), Value::Float4(base)) =
             (spark.attributes["color"], spark.attributes["base_color"])
@@ -938,4 +965,170 @@ fn a_nova_system_resource_is_an_effect_addressed_by_its_path() {
     use concordia_script_protocol::query::DataService;
     let got = data.asset_ref("res://vfx/parity.tres").unwrap();
     assert_eq!(path_of(&plan, &got), entry.path);
+}
+
+/// M21 21.51: a shot bursting a random count, played twice as fast and raising location events,
+/// and a tail spawning at its particles, drawn as a ribbon.
+const TRAILS: &str = r#"[gd_resource type="Resource" script_class="NovaSystem" load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://addons/nova/core/nova_system.gd" id="1_sys"]
+[ext_resource type="Script" path="res://addons/nova/core/nova_emitter.gd" id="2_em"]
+[ext_resource type="Script" path="res://addons/nova/spawners/spawn_burst.gd" id="3_burst"]
+[ext_resource type="Script" path="res://addons/nova/spawners/spawn_from_location_events.gd" id="4_events"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/generate_location_event.gd" id="5_gen"]
+[ext_resource type="Script" path="res://addons/nova/modules/spawn/add_velocity.gd" id="6_vel"]
+[ext_resource type="Script" path="res://addons/nova/renderers/ribbon_renderer.gd" id="7_ribbon"]
+[ext_resource type="Script" path="res://addons/nova/modules/spawn/initialize_particle.gd" id="8_init"]
+
+[sub_resource type="Resource" id="Resource_shot_spawner"]
+script = ExtResource("3_burst")
+count = 9
+randomize_count = true
+count_min = 3
+
+[sub_resource type="Resource" id="Resource_shot_init"]
+script = ExtResource("8_init")
+lifetime_min = 2.0
+lifetime_max = 2.0
+
+[sub_resource type="Resource" id="Resource_shot_vel"]
+script = ExtResource("6_vel")
+
+[sub_resource type="Resource" id="Resource_shot_events"]
+script = ExtResource("5_gen")
+
+[sub_resource type="Resource" id="Resource_shot"]
+script = ExtResource("2_em")
+emitter_name = "Shot"
+speed_scale = 2.0
+spawner = SubResource("Resource_shot_spawner")
+spawn_modules = Array[Resource]([SubResource("Resource_shot_init"), SubResource("Resource_shot_vel")])
+update_modules = Array[Resource]([SubResource("Resource_shot_events")])
+
+[sub_resource type="Resource" id="Resource_tail_spawner"]
+script = ExtResource("4_events")
+source_emitter = "Shot"
+
+[sub_resource type="Curve" id="Curve_width"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Resource" id="Resource_tail_draw"]
+script = ExtResource("7_ribbon")
+trail_lifetime = 0.25
+width_curve = SubResource("Curve_width")
+sections = 20
+section_segments = 1
+blend_mode = 1
+
+[sub_resource type="Resource" id="Resource_tail"]
+script = ExtResource("2_em")
+emitter_name = "Tail"
+spawner = SubResource("Resource_tail_spawner")
+renderer = SubResource("Resource_tail_draw")
+
+[resource]
+script = ExtResource("1_sys")
+emitters = Array[ExtResource("2_em")]([SubResource("Resource_shot"), SubResource("Resource_tail")])
+"#;
+
+#[test]
+fn nova_trails_random_bursts_and_speed_scale_map_onto_sparx() {
+    let p = Project::new();
+    p.write("vfx/trails.tres", TRAILS);
+    let doc = p.read();
+    let fx = effect_res(&doc, "vfx/trails.tres");
+    let shot = emitter(&fx.system, "Shot");
+    assert_eq!(shot.time_scale, Some(2.0));
+    assert_eq!(
+        shot.spawn,
+        Some(IxSpawn::Burst {
+            count: 3,
+            every: None,
+            most: Some(9)
+        })
+    );
+    let tail = emitter(&fx.system, "Tail");
+    assert_eq!(
+        tail.spawn,
+        Some(IxSpawn::FromEmitter {
+            emitter: "Shot".into(),
+            count: 1
+        })
+    );
+    assert_eq!(
+        tail.trail,
+        Some(IxTrail {
+            segments: 20,
+            axis: None
+        })
+    );
+    assert_eq!(
+        tail.lifetime, 0.25,
+        "trail points live the trail's lifetime"
+    );
+    assert_eq!(tail.amount, 9 * 16, "room for a point per shot per step");
+    for gone in [
+        "speed_scale",
+        "randomize_count",
+        "spawner",
+        "script",
+        "trail_lifetime",
+        "width_curve",
+        "sections",
+    ] {
+        let found: Vec<_> = doc
+            .report
+            .entries
+            .iter()
+            .filter(|e| e.source_ref.file.ends_with("trails.tres"))
+            .filter(|e| e.source_ref.property_path.ends_with(gone))
+            .filter(|e| e.severity != Severity::Info)
+            .collect();
+        assert!(found.is_empty(), "{gone}: {found:#?}");
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let path = format!("{DEST}/effects/trails.vfx.ron");
+    let effect =
+        concordia_sparx::read_effect_with(text(&plan, &path), &concordia_sparx::NoAssetModules)
+            .unwrap_or_else(|d| panic!("{d:#?}"));
+    let shot = &effect.emitters["Shot"];
+    assert_eq!(shot.time_scale, Some(2.0));
+    assert!(matches!(
+        shot.spawn[..],
+        [SpawnRule::Burst {
+            count: 3,
+            most: Some(9),
+            ..
+        }]
+    ));
+    let tail = &effect.emitters["Tail"];
+    assert_eq!(
+        tail.spawn,
+        [SpawnRule::FromParticles {
+            emitter: "Shot".into(),
+            count: 1
+        }]
+    );
+    assert_eq!(tail.sim_space, shot.sim_space);
+    let RendererDesc::Ribbon { max_segments, .. } = &tail.renderers[0] else {
+        panic!("{:?}", tail.renderers)
+    };
+    assert_eq!(*max_segments, 20);
+
+    // Each shot particle grows its own trail, named by its Id.
+    let set = simulate(&effect, &ReferenceRun::new(10)).expect("the effect simulates");
+    let shots = set.emitters["Shot"].counters.alive;
+    assert!((3..=9).contains(&shots), "{shots}");
+    let ribbons: std::collections::BTreeSet<u32> = set.emitters["Tail"]
+        .particles
+        .iter()
+        .map(|p| match p.attributes["ribbon_id"] {
+            Value::U32(id) => id,
+            ref other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(ribbons.len() as u32, shots);
 }

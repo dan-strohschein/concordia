@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_script_protocol::ui::UiNavigation;
+use concordia_script_protocol::ui::{FocusMode, UiNavigation};
 use concordia_terra::World;
 
 use crate::hit::Index;
@@ -24,12 +24,22 @@ pub enum Dir {
     Right,
 }
 
-/// Whether `el` can take focus: an enabled button, toggle, slider, dropdown or tabs.
+/// Whether `el` can take focus (by click or a script): an enabled button, toggle, slider,
+/// dropdown or tabs whose `UiFocus.mode` isn't `None` (Unreal's `IsFocusable`).
 pub fn focusable(el: &UiElement) -> bool {
-    el.is_interactive() && !el.disabled()
+    el.is_interactive() && !el.disabled() && mode(el) != FocusMode::None
 }
 
-/// Focusable widgets that were laid out, in Tab order: those with a `UiFocus.order` first
+/// Whether Tab and the arrows reach `el`: focusable, and its mode is `All`.
+pub fn navigable(el: &UiElement) -> bool {
+    focusable(el) && mode(el) == FocusMode::All
+}
+
+fn mode(el: &UiElement) -> FocusMode {
+    el.focus.map_or(FocusMode::All, |f| f.mode)
+}
+
+/// Navigable widgets ([`navigable`]) that were laid out, in Tab order: those with a `UiFocus.order` first
 /// (ascending), then tree order.
 pub fn tab_order(index: &Index<'_>, layout: &UiLayout) -> Vec<EntityId> {
     let mut ids: Vec<(usize, EntityId)> = index
@@ -37,7 +47,7 @@ pub fn tab_order(index: &Index<'_>, layout: &UiLayout) -> Vec<EntityId> {
         .iter()
         .enumerate()
         .filter(|(_, id)| layout.nodes.contains_key(id))
-        .filter(|(_, id)| index.elements.get(id).is_some_and(|e| focusable(e)))
+        .filter(|(_, id)| index.elements.get(id).is_some_and(|e| navigable(e)))
         .map(|(i, id)| (i, *id))
         .collect();
     let order = |id: &EntityId| index.elements[id].focus.and_then(|f| f.order);

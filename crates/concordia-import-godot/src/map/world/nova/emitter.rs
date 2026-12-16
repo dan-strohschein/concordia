@@ -50,7 +50,7 @@ pub(super) fn map(mut e: Part<'_>, out: &mut MappedNode) -> Option<IxParticles> 
         ),
     }
     match spawner.as_mut() {
-        Some(s) => spawn(s, &mut d, out),
+        Some(s) => spawn(s, &mut d),
         None => {
             e.note(
                 out,
@@ -71,12 +71,7 @@ pub(super) fn map(mut e: Part<'_>, out: &mut MappedNode) -> Option<IxParticles> 
 /// Why a spawner has no Sparx rule, if it hasn't.
 fn unsupported_spawner(s: &Part<'_>) -> Option<String> {
     match s.kind().as_str() {
-        "spawn_burst" | "spawn_rate" => None,
-        "spawn_from_location_events" => Some(
-            "the emitter follows another emitter's particles as trails; Sparx has no emitter \
-             spawning from another's particles, so it is not imported"
-                .to_owned(),
-        ),
+        "spawn_burst" | "spawn_rate" | "spawn_from_location_events" => None,
         other => Some(format!("spawner {other} has no Sparx spawn rule")),
     }
 }
@@ -88,12 +83,15 @@ fn settings(e: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     d.p.warmup = e.f("warmup", 0.0).clamp(0.0, 60.0);
     let speed = e.f("speed_scale", 1.0);
     if (speed - 1.0).abs() > 1e-6 {
-        e.note(
-            out,
-            Severity::Approximated,
-            "speed_scale",
-            format!("Sparx plays emitters at normal speed, not {speed}×"),
-        );
+        match speed > 0.0 && speed.is_finite() {
+            true => d.p.time_scale = Some(speed),
+            false => e.note(
+                out,
+                Severity::Approximated,
+                "speed_scale",
+                format!("speed_scale {speed} isn't above 0; the emitter plays at normal speed"),
+            ),
+        }
     }
     e.consider(&["fixed_fps"]);
     let b = match e.res.get("bounds") {
@@ -105,34 +103,36 @@ fn settings(e: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 }
 
 /// The spawner's rule and the particles alive at once it implies.
-fn spawn(s: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
+fn spawn(s: &mut Part<'_>, d: &mut Draft) {
     let life = d.p.lifetime;
     match s.kind().as_str() {
         "spawn_burst" => {
-            let most = s.i("count", 50).max(1);
-            let count = match s.b("randomize_count", false) {
-                true => {
-                    let least = s.i("count_min", 25).clamp(0, most);
-                    let mean = (least + most) / 2;
-                    s.note(
-                        out,
-                        Severity::Approximated,
-                        "randomize_count",
-                        format!(
-                            "Sparx bursts a fixed count: {mean}, the middle of {least}..{most}"
-                        ),
-                    );
-                    mean.max(1)
-                }
-                false => most,
+            let top = s.i("count", 50).max(1).min(u32::MAX as i64);
+            // A random count draws from `count_min..=count` per burst (Niagara's random Spawn
+            // Count).
+            let least = match s.b("randomize_count", false) {
+                true => s.i("count_min", 25).clamp(0, top),
+                false => top,
             };
             s.consider(&["count_min"]);
             let every = s.b("loop", false).then(|| life.max(s.f("interval", 2.0)));
             s.consider(&["interval"]);
-            let count = count.min(u32::MAX as i64) as u32;
+            let (count, most) = (least as u32, top as u32);
             let cycles = every.map_or(1.0, |t| (life / t).ceil() + 1.0);
-            d.capacity(f64::from(count) * cycles);
-            d.p.spawn = Some(IxSpawn::Burst { count, every });
+            d.capacity(f64::from(most) * cycles);
+            d.p.spawn = Some(IxSpawn::Burst {
+                count,
+                every,
+                most: (most > count).then_some(most),
+            });
+        }
+        "spawn_from_location_events" => {
+            // One location event per source particle per step (the addon's default), each
+            // spawning one trail point; capacity is set from the source once the system is read.
+            d.p.spawn = Some(IxSpawn::FromEmitter {
+                emitter: s.string("source_emitter"),
+                count: 1,
+            });
         }
         _ => {
             let rate = s.f("rate", 20.0).max(0.0);

@@ -1283,6 +1283,8 @@ struct OwnedInstance {
     emitter: concordia_sparx::Emitter,
     inputs: InstanceInputs,
     prewarm: bool,
+    /// The same instance's source emitter's key (`SpawnRule::FromParticles`).
+    source: Option<u64>,
 }
 
 impl OwnedInstance {
@@ -1315,6 +1317,11 @@ impl OwnedInstance {
                 .filter(|b| &b.emitter == e.emitter)
                 .map(|b| (b.step, b.count))
                 .collect(),
+            source: effect
+                .emitters
+                .get(e.emitter)?
+                .source()
+                .map(|s| instance_key(e.instance, s)),
             emitter: effect.emitters.get(e.emitter)?.clone(),
             inputs,
             prewarm: e.instance.prewarm,
@@ -1334,6 +1341,7 @@ impl OwnedInstance {
             first_id: 0,
             inputs: Some(&self.inputs),
             prewarm: self.prewarm,
+            source: self.source,
         }
     }
 }

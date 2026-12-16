@@ -12,7 +12,8 @@ use concordia_ui::{
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 use concordia_ui::{
-    MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline, TextShadow, WHITE,
+    FocusMode, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline,
+    TextShadow, UiFocus, WHITE,
 };
 
 use super::super::assets::Assets;
@@ -22,10 +23,10 @@ use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
-    IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign,
-    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
-    IxUiWidget,
+    IxDocument, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode, IxUiLayout,
+    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiText,
+    IxUiTextAlign, IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme,
+    IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -150,7 +151,21 @@ pub(crate) fn element(
     if let Some(t) = themed(e, scope, refs.themes, at, ctx) {
         out.push(named(t));
     }
+    if let Some(mode) = e.focus {
+        out.push(named(UiFocus {
+            mode: focus_mode(mode),
+            ..UiFocus::default()
+        }));
+    }
     Lowered::Mapped(out)
+}
+
+fn focus_mode(m: IxUiFocusMode) -> FocusMode {
+    match m {
+        IxUiFocusMode::All => FocusMode::All,
+        IxUiFocusMode::Click => FocusMode::Click,
+        IxUiFocusMode::None => FocusMode::None,
+    }
 }
 
 fn edges(v: [f64; 4]) -> Edges {

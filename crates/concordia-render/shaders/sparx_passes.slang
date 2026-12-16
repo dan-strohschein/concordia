@@ -62,7 +62,8 @@ void sparx_init(uint3 tid : SV_DispatchThreadID, uniform SparxInitPush push)
     }
 }
 
-// `sparx_setup`, one thread per slice: the step's spawn count, the record's request clamped to
+// `sparx_setup`, one thread per slice: the step's spawn count, the record's request (plus a
+// sourced emitter's spawns at its source's particles, read from the source's counters) clamped to
 // the free slots (the rest counted in `dropped`, never lost), and the listed count. A paused
 // slice spawns nothing and lists its live particles, which `sparx_update` leaves untouched.
 [shader("compute")]
@@ -82,6 +83,14 @@ void sparx_setup(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     if ((flags & SPARX_ACTIVE) != 0u)
     {
         uint requested = (flags & SPARX_PAUSED) != 0u ? 0u : sparx_record(push, s, SPARX_RECORD_REQUESTED);
+        // Spawning at another emitter's particles: `each` per particle of its source slice.
+        uint each = sparx_record(push, s, SPARX_RECORD_SOURCE_EACH);
+        if ((flags & SPARX_PAUSED) == 0u && each != 0u)
+        {
+            uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
+            uint listed = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS))[from * SPARX_COUNTER_WORDS + SPARX_ALIVE];
+            requested += each * listed;
+        }
         spawn = min(requested, counters[c + SPARX_DEAD]);
         counters[c + SPARX_DROPPED] += requested - spawn;
         work = counters[c + SPARX_ALIVE] + spawn;

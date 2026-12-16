@@ -258,10 +258,7 @@ impl ReferenceSim {
             window,
             params: &self.params,
         };
-        for (name, sim) in &mut self.emitters {
-            let extra = bursts.get(name).copied().unwrap_or(0);
-            sim.step(&step, extra, true)?;
-        }
+        step_all(&mut self.emitters, &step, bursts, true)?;
         self.time = window.end;
         self.tick = self.tick.wrapping_add(1);
         Ok(())
@@ -284,9 +281,7 @@ impl ReferenceSim {
                 window,
                 params: &self.params,
             };
-            for sim in self.emitters.values_mut() {
-                sim.step(&step, 0, false)?;
-            }
+            step_all(&mut self.emitters, &step, &BTreeMap::new(), false)?;
             self.time = window.end;
         }
         Ok(())
@@ -317,9 +312,80 @@ struct Step<'a> {
     params: &'a BTreeMap<String, Value>,
 }
 
+impl Step<'_> {
+    /// The step in the time of an emitter running `scale` times as fast (`Emitter::time_scale`).
+    fn scaled(&self, scale: f32) -> Self {
+        let s = f64::from(scale);
+        Step {
+            dt: self.dt * scale,
+            window: StepWindow {
+                start: self.window.start * s,
+                end: self.window.end * s,
+            },
+            ..*self
+        }
+    }
+}
+
+/// A source particle a sourced emitter spawns at: its position and `Id`.
+type SourceParticle = ([f32; 3], u32);
+
+/// Steps every emitter: sources (and every emitter spawning from none) first, then those
+/// spawning from their particles (`SpawnRule::FromParticles`), which read the source's alive
+/// list after its step, as the GPU runs their definitions.
+fn step_all(
+    emitters: &mut BTreeMap<String, EmitterSim>,
+    step: &Step,
+    bursts: &BTreeMap<String, u32>,
+    moving: bool,
+) -> Result<(), ReferenceError> {
+    for sourced in [false, true] {
+        let names: Vec<String> = emitters
+            .iter()
+            .filter(|(_, e)| e.emitter.source().is_some() == sourced)
+            .map(|(n, _)| n.clone())
+            .collect();
+        for name in names {
+            let source: Option<Vec<SourceParticle>> = emitters[&name]
+                .emitter
+                .source()
+                .and_then(|s| emitters.get(s))
+                .map(EmitterSim::source_particles);
+            let sim = emitters.get_mut(&name).expect("listed above");
+            let extra = bursts.get(&name).copied().unwrap_or(0);
+            let own = step.scaled(sim.emitter.time_scale());
+            sim.step(&own, extra, moving, source.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
 impl EmitterSim {
+    /// Its live particles' positions and ids, in alive-list order.
+    fn source_particles(&self) -> Vec<SourceParticle> {
+        self.alive
+            .iter()
+            .map(|&slot| {
+                let p = &self.slots[slot as usize];
+                let id = match p.get(Builtin::Id.name()) {
+                    Some(Value::U32(id)) => *id,
+                    _ => 0,
+                };
+                (f3_of(p, Builtin::Position.name()), id)
+            })
+            .collect()
+    }
+
     /// One step; the instance moves its stride when `moving` (a warmup step stands still).
-    fn step(&mut self, step: &Step, bursts: u32, moving: bool) -> Result<(), ReferenceError> {
+    /// `source` holds the source emitter's particles of a sourced emitter: `per_source` spawn at
+    /// each, before the rules' and bursts' spawns.
+    fn step(
+        &mut self,
+        step: &Step,
+        bursts: u32,
+        moving: bool,
+        source: Option<&[SourceParticle]>,
+    ) -> Result<(), ReferenceError> {
         let stride = if moving { self.stride } else { 0.0 };
         let inputs = SpawnInputs {
             params: Some(step.params),
@@ -331,9 +397,13 @@ impl EmitterSim {
             },
         };
         self.travelled += stride;
+        let per = self.emitter.per_source();
+        let source = source.unwrap_or_default();
+        let sourced = per.saturating_mul(source.len() as u32);
         let requested = spawn_count(&self.emitter, &inputs)
             .map_err(|e| unsupported(e.to_string()))?
-            .saturating_add(bursts);
+            .saturating_add(bursts)
+            .saturating_add(sourced);
         // Each step is a frame of one step: its odometer window is the frame's movement.
         let place = spawn_placement(&self.emitter, &inputs, inputs.travelled)
             .map_err(|e| unsupported(e.to_string()))?;
@@ -343,7 +413,8 @@ impl EmitterSim {
         for j in 0..spawned {
             let slot = self.dead[(free - 1 - j) as usize];
             let id = self.counters.spawned.wrapping_add(j);
-            self.spawn_particle(slot, id, step, place.fraction(j))?;
+            let from = (j < sourced).then(|| source[(j / per) as usize]);
+            self.spawn_particle(slot, id, step, place.fraction(j), from)?;
             self.alive.push(slot);
         }
         self.dead.truncate((free - spawned) as usize);
@@ -363,18 +434,25 @@ impl EmitterSim {
         Ok(())
     }
 
-    /// The Spawn glue: every attribute at zero, `id` set, the Spawn stack.
+    /// The Spawn glue: every attribute at zero, `id` set (and `ribbon_id` to a source
+    /// particle's `Id`), the Spawn stack, then placed in the world or at the source particle.
     fn spawn_particle(
         &mut self,
         slot: u32,
         id: u32,
         step: &Step,
         place: f32,
+        from: Option<SourceParticle>,
     ) -> Result<(), ReferenceError> {
         let mut particle = blank(&self.layout);
         particle.insert(Builtin::Id.name().to_owned(), Value::U32(id));
         if particle.contains_key(Builtin::SpawnIndex.name()) {
             particle.insert(Builtin::SpawnIndex.name().to_owned(), Value::U32(id));
+        }
+        if let (Some((_, source_id)), true) =
+            (from, particle.contains_key(Builtin::RibbonId.name()))
+        {
+            particle.insert(Builtin::RibbonId.name().to_owned(), Value::U32(source_id));
         }
         let ctx = self.ctx(step, id, step.window.start);
         run_stack(
@@ -386,8 +464,12 @@ impl EmitterSim {
             &self.resources,
         )?;
         particle.remove(ALIVE);
-        if self.emitter.sim_space == SimSpace::World {
-            self.place(&mut particle, place)?;
+        match from {
+            Some((at, _)) => self.place_at(&mut particle, at)?,
+            None if self.emitter.sim_space == SimSpace::World => {
+                self.place(&mut particle, place)?;
+            }
+            None => {}
         }
         self.slots[slot as usize] = particle;
         Ok(())
@@ -446,6 +528,32 @@ impl EmitterSim {
             Builtin::Velocity.name().to_owned(),
             Value::Float3(t.vector(v)),
         );
+        Ok(())
+    }
+
+    /// The Spawn glue of a sourced emitter: the stack's position offset from the source
+    /// particle's (turned by the instance's transform in `World`, whose velocity it turns too).
+    fn place_at(
+        &self,
+        particle: &mut BTreeMap<String, Value>,
+        at: [f32; 3],
+    ) -> Result<(), ReferenceError> {
+        let (mut p, mut v) = (
+            f3_of(particle, Builtin::Position.name()),
+            f3_of(particle, Builtin::Velocity.name()),
+        );
+        if self.emitter.sim_space == SimSpace::World {
+            let t = self
+                .mirrors
+                .get::<TransformMirror>(TransformInterface::NAME)
+                .ok_or_else(|| ReferenceError::NoInterface {
+                    name: TransformInterface::NAME.to_owned(),
+                })?;
+            (p, v) = (t.vector(p), t.vector(v));
+        }
+        let placed = std::array::from_fn(|i| at[i] + p[i]);
+        particle.insert(Builtin::Position.name().to_owned(), Value::Float3(placed));
+        particle.insert(Builtin::Velocity.name().to_owned(), Value::Float3(v));
         Ok(())
     }
 

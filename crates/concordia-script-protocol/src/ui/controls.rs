@@ -405,6 +405,20 @@ pub struct UiFocus {
     pub next: Option<EntityId>,
     /// Shift-Tab goes here.
     pub prev: Option<EntityId>,
+    /// How the widget takes focus (Unreal's `SetIsFocusable`; Godot's `focus_mode`).
+    pub mode: FocusMode,
+}
+
+/// How an interactive widget takes keyboard focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum FocusMode {
+    /// By click, Tab, arrows and scripts (Godot's `FOCUS_ALL`).
+    #[default]
+    All,
+    /// By click and scripts only: Tab and arrows pass it by (Godot's `FOCUS_CLICK`).
+    Click,
+    /// Never (Unreal's `SetIsFocusable(false)`; Godot's `FOCUS_NONE`).
+    None,
 }
 
 impl UiFocus {

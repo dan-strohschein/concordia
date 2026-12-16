@@ -14,7 +14,8 @@ mod modules;
 mod part;
 
 use concordia_interchange::{
-    IxComponent, IxEffect, IxParticleSystem, IxParticles, ReportCategory, Severity, SourceRef,
+    IxComponent, IxEffect, IxParticleSystem, IxParticles, IxSpawn, ReportCategory, Severity,
+    SourceRef,
 };
 
 use super::res::Res;
@@ -62,11 +63,12 @@ impl NodeMapper for NovaSystem {
 /// The system's emitters; none (reported) when no emitter maps.
 fn emitters(system: Res<'_>, out: &mut MappedNode) -> Option<Vec<IxParticles>> {
     let mut system = Part::new(system, "system".to_owned());
-    let emitters: Vec<_> = system
+    let mut emitters: Vec<_> = system
         .list("emitters")
         .into_iter()
         .filter_map(|e| emitter::map(e, out))
         .collect();
+    size_trails(&mut emitters);
     system.finish(
         out,
         "the particle system resource has no such property to map",
@@ -82,6 +84,29 @@ fn emitters(system: Res<'_>, out: &mut MappedNode) -> Option<Vec<IxParticles>> {
         return None;
     }
     Some(emitters)
+}
+
+/// Steps per second a trail's capacity allows for (the engine's default tick rate).
+const TRAIL_STEPS_PER_SECOND: f64 = 60.0;
+
+/// Room for every point of an emitter spawning at another's particles: `count` per source
+/// particle per step for a point's lifetime.
+fn size_trails(emitters: &mut [IxParticles]) {
+    let amounts: Vec<(String, u32)> = emitters
+        .iter()
+        .map(|p| (p.name.clone(), p.amount))
+        .collect();
+    for p in emitters.iter_mut() {
+        let Some(IxSpawn::FromEmitter { emitter, count }) = &p.spawn else {
+            continue;
+        };
+        let Some((_, source)) = amounts.iter().find(|(n, _)| n == emitter) else {
+            continue;
+        };
+        let steps = (p.lifetime * TRAIL_STEPS_PER_SECOND).ceil() + 1.0;
+        let alive = f64::from(*source) * f64::from(*count) * steps;
+        p.amount = alive.clamp(1.0, 4_194_304.0) as u32;
+    }
 }
 
 /// Every system resource file of the project as an effect addressed by its path (M21 21.47;

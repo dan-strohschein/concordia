@@ -82,6 +82,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - **Visibility and process mode** (M21 21.6): `Node3D.visible` → `IxNode.visible` (`Hidden`); `Node.process_mode` (the `node` mapper) `DISABLED` → `IxNode.active = false` (`Inactive`), `INHERIT`/`PAUSABLE` → nothing (the hierarchy decides), `WHEN_PAUSED`/`ALWAYS` Approximated, anything else Dropped.
 
 ## References
+- M21 21.51 (ADR-0486): Godot's class reference (`GPUParticles3D.speed_scale`, `CPUParticles3D.speed_scale`, `GPUParticles3D.sub_emitter`, `Control.focus_mode`); the Niagara-style addon's resource properties (`spawn_from_location_events.source_emitter`, `ribbon_renderer`'s `trail_lifetime`, `width_curve`, `sections`, `section_segments`, `speed_scale`, `randomize_count`/`count_min`) read from the author's own `.tres` files; Epic's public Niagara docs (event handlers, Ribbon Renderer) for the target behaviour.
 - M21 21.38 (ADR-0453): Godot's class reference: `Area3D` (`monitoring`, `monitorable`), Godot's audio import docs (WAV, Ogg Vorbis, MP3), Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.

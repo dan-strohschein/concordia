@@ -648,9 +648,13 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
             out,
         );
     }
+    if let Some(scale) = emitter.time_scale {
+        check_positive(scale, &format!("{at}/time_scale"), "a time scale", out);
+    }
     for (i, rule) in emitter.spawn.iter().enumerate() {
         check_spawn(effect, rule, &format!("{at}/spawn/{i}"), out);
     }
+    check_source(effect, emitter, at, out);
     for name in emitter.attributes.keys() {
         let here = format!("{at}{}", pointer(&["attributes", name]));
         check_name(name, &here, out);
@@ -868,9 +872,26 @@ fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDia
                 out,
             );
         }
+        SpawnRule::FromParticles { count, .. } => {
+            if !(1..=64).contains(count) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/FromParticles/count"),
+                    format!("particles per source particle must be 1..=64, found {count}"),
+                ));
+            }
+        }
         SpawnRule::Burst {
-            at: time, every, ..
+            at: time,
+            every,
+            count,
+            most,
         } => {
+            if let Some(most) = most.filter(|m| m < count) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/Burst/most"),
+                    format!("a burst's most ({most}) must be at least its count ({count})"),
+                ));
+            }
             if !(time.is_finite() && *time >= 0.0) {
                 out.push(VfxDiagnostic::schema(
                     format!("{at}/Burst/at"),
@@ -881,6 +902,57 @@ fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDia
                 check_positive(*every, &format!("{at}/Burst/every"), "a burst period", out);
             }
         }
+    }
+}
+
+/// An emitter spawning from another's particles (`SpawnRule::FromParticles`) has that one rule,
+/// and its source is another emitter of the effect, in the same space, with no source itself.
+fn check_source(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let sourced: Vec<usize> = emitter
+        .spawn
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, SpawnRule::FromParticles { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let Some(&first) = sourced.first() else {
+        return;
+    };
+    let here = format!("{at}/spawn/{first}/FromParticles/emitter");
+    if emitter.spawn.len() > 1 {
+        out.push(
+            VfxDiagnostic::schema(
+                format!("{at}/spawn"),
+                "an emitter spawning from another emitter's particles has no other spawn rule",
+            )
+            .suggesting(Some("move the other rules to a separate emitter".into())),
+        );
+    }
+    let name = emitter.source().unwrap_or_default();
+    let Some(source) = effect.emitters.get(name) else {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!("the effect has no emitter `{name}` to spawn from"),
+        ));
+        return;
+    };
+    if std::ptr::eq(source, emitter) {
+        out.push(VfxDiagnostic::schema(
+            here,
+            "an emitter can't spawn from itself",
+        ));
+    } else if source.source().is_some() {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!(
+                "`{name}` spawns from another emitter's particles itself; chains aren't supported"
+            ),
+        ));
+    } else if source.sim_space != emitter.sim_space {
+        out.push(VfxDiagnostic::schema(
+            here,
+            format!("`{name}` simulates in another space; a source must share the emitter's space"),
+        ));
     }
 }
 

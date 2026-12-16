@@ -95,12 +95,22 @@ impl Rig {
 
     /// Defines emitter `e` of `effect` from `inputs` (project modules, other interfaces).
     pub(super) fn define_with(&mut self, effect: &Effect, inputs: &KernelInputs) -> DefinitionId {
+        self.define_emitter(effect, "e", inputs)
+    }
+
+    /// Defines emitter `name` of `effect` from `inputs`.
+    pub(super) fn define_emitter(
+        &mut self,
+        effect: &Effect,
+        name: &str,
+        inputs: &KernelInputs,
+    ) -> DefinitionId {
         let compiler = SparxKernelCompiler::new(test_gpu::compiler());
         self.sim
             .define(
                 "assets/vfx/test.vfx.ron",
                 effect,
-                "e",
+                name,
                 inputs,
                 &self.store,
                 &compiler,
@@ -246,6 +256,7 @@ pub(super) fn instance<'a>(
         first_id: 0,
         inputs: None,
         prewarm: true,
+        source: None,
     }
 }
 
@@ -271,8 +282,18 @@ pub(super) struct Error {
 /// Compares slice 0 with the reference: counters, slots and ids in list order exactly, and every
 /// attribute's components; returns the largest errors.
 pub(super) fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error {
+    compare_emitter(gpu, cpu, "e", floor)
+}
+
+/// [`compare`] for the reference's emitter `name`.
+pub(super) fn compare_emitter(
+    gpu: &SliceState,
+    cpu: &ReferenceSim,
+    name: &str,
+    floor: f64,
+) -> Error {
     let set = cpu.particles();
-    let e = &set.emitters["e"];
+    let e = &set.emitters[name];
     let c = e.counters;
     assert_eq!(
         &gpu.counters[..5],
@@ -302,7 +323,7 @@ pub(super) fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error
 
 /// Runs `effect` for `ticks` on the GPU (4 steps per frame) and the reference side by side,
 /// comparing every 20 ticks; returns the largest errors seen.
-fn run_against_reference(effect: &Effect, ticks: u64, floor: f64) -> Option<Error> {
+pub(super) fn run_against_reference(effect: &Effect, ticks: u64, floor: f64) -> Option<Error> {
     let mut rig = rig()?;
     let def = rig.define(effect);
     let params = BTreeMap::new();

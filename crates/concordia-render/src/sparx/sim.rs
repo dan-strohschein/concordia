@@ -35,7 +35,7 @@ use concordia_sparx::codegen::{
 use concordia_sparx::engine::{EffectCull, ParticleStep};
 use concordia_sparx::format::{Emitter, Value, warmup_steps};
 use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
-use concordia_sparx::layout::AttributeLayout;
+use concordia_sparx::layout::{AttributeLayout, Builtin};
 use concordia_sparx::module::Stage;
 use concordia_sparx::sim::{SpawnInputs, SpawnPlacement, StepWindow, spawn_count, spawn_placement};
 
@@ -49,7 +49,7 @@ use crate::scan::ScanPipelines;
 /// The render graph pass that runs Sparx's simulation (before the forward pass).
 pub const SIMULATE_PASS: &str = "sparx.simulate";
 /// Words per slice and step of the uploaded records (`SPARX_RECORD_WORDS`).
-pub const RECORD_WORDS: u32 = 12;
+pub const RECORD_WORDS: u32 = 20;
 const ACTIVE: u32 = 1;
 const PAUSED: u32 = 2;
 const VISIBLE: u32 = 4;
@@ -355,7 +355,13 @@ pub struct SimInstance<'a> {
     pub inputs: Option<&'a InstanceInputs>,
     /// Runs its effect's warmup with its first steps (`VfxEffect::prewarm`).
     pub prewarm: bool,
+    /// The key of the instance whose particles it spawns at (`SpawnRule::FromParticles`: the
+    /// same effect instance's source emitter; none: no source).
+    pub source: Option<u64>,
 }
+
+/// The record words (`SPARX_RECORD_SOURCE_COUNTERS` on) locating a source instance's particles.
+type SourceWords = [u32; 7];
 
 /// What a frame simulates.
 #[derive(Debug, Clone, Default)]
@@ -553,25 +559,35 @@ impl SparxSim {
         let mut passes = Vec::new();
         let mut hidden = 0;
         let frustum = input.view_proj.map(Frustum::new);
-        for (index, definition) in self.definitions.iter_mut().enumerate() {
-            if definition.released {
-                continue;
+        // Sources first: a definition spawning at another's particles reads them after their
+        // frame (`SpawnRule::FromParticles`).
+        let mut sources = BTreeMap::new();
+        for sourced in [false, true] {
+            if sourced {
+                sources = self.source_words()?;
             }
-            let instances: Vec<&SimInstance> = input
-                .instances
-                .iter()
-                .filter(|i| i.definition.0 == index)
-                .collect();
-            let mut recorder = Recorder {
-                device: self.device.as_ref(),
-                passes: &self.passes,
-                up: &mut up,
-                keep: &mut keep,
-                out: &mut passes,
-                binder: &mut self.binder,
-                resources: input.interfaces,
-            };
-            hidden += recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
+            for (index, definition) in self.definitions.iter_mut().enumerate() {
+                if definition.released || definition.emitter.source().is_some() != sourced {
+                    continue;
+                }
+                let instances: Vec<&SimInstance> = input
+                    .instances
+                    .iter()
+                    .filter(|i| i.definition.0 == index)
+                    .collect();
+                let mut recorder = Recorder {
+                    device: self.device.as_ref(),
+                    passes: &self.passes,
+                    up: &mut up,
+                    keep: &mut keep,
+                    out: &mut passes,
+                    binder: &mut self.binder,
+                    resources: input.interfaces,
+                    sources: &sources,
+                };
+                hidden +=
+                    recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
+            }
         }
         let (mut commands, staging) = up.into_commands();
         keep.extend(staging);
@@ -581,6 +597,36 @@ impl SparxSim {
             keep,
             hidden,
         })
+    }
+
+    /// Where every live instance's particles are, by instance key, for the definitions spawning
+    /// at them.
+    fn source_words(&self) -> Result<BTreeMap<u64, SourceWords>, RenderError> {
+        let mut out = BTreeMap::new();
+        let index = |b: Buffer| self.device.buffer_index(b).map(|i| i.0);
+        for d in self.definitions.iter().filter(|d| !d.released) {
+            let Some(pool) = &d.pool else {
+                continue;
+            };
+            let region = |name: &str| d.layout.region(name).map_or(0, |r| r.offset);
+            let (position, id) = (region(Builtin::Position.name()), region(Builtin::Id.name()));
+            for (&key, &slice) in d.allocator.owners() {
+                let start = u64::from(slice) * pool.pool_bytes;
+                out.insert(
+                    key,
+                    [
+                        index(pool.counters)?,
+                        index(pool.alive[d.parity])?,
+                        index(pool.attributes)?,
+                        slice,
+                        pool.capacity,
+                        (start + position) as u32,
+                        (start + id) as u32,
+                    ],
+                );
+            }
+        }
+        Ok(out)
     }
 
     /// Destroys every pool (after the GPU has finished with them).
@@ -603,6 +649,8 @@ struct Recorder<'a> {
     out: &'a mut Vec<Command>,
     binder: &'a mut InterfaceBinder,
     resources: Option<&'a InterfaceResources<'a>>,
+    /// Source instances' particles, by key ([`SparxSim::source_words`]).
+    sources: &'a BTreeMap<u64, SourceWords>,
 }
 
 impl Recorder<'_> {
@@ -661,6 +709,8 @@ impl Recorder<'_> {
         }
         let slices = d.allocator.slices();
         let warmup = warmup_steps(d.effect.warmup);
+        let scale = d.emitter.time_scale();
+        let each = d.emitter.per_source();
         let warming: Vec<bool> = instances
             .iter()
             .map(|i| warmup.is_some() && d.clocks.get(&i.key).is_some_and(|c| c.warm))
@@ -683,6 +733,10 @@ impl Recorder<'_> {
             let clock = d.clocks.entry(instance.key).or_default();
             clock.warm = false;
             let warm_dt = warmup.map_or(0.0, |(_, dt)| dt);
+            let source = match (each, instance.source.and_then(|k| self.sources.get(&k))) {
+                (0, _) | (_, None) => [0; 8],
+                (each, Some(w)) => [each, w[0], w[1], w[2], w[3], w[4], w[5], w[6]],
+            };
             let first_tick = steps[0].tick;
             for k in 0..total {
                 let (step, share, hold) = match k.checked_sub(warm_steps) {
@@ -704,6 +758,11 @@ impl Recorder<'_> {
                         };
                         (step, 0.0, !warms)
                     }
+                };
+                // The emitter's own time runs `time_scale` times as fast.
+                let step = ParticleStep {
+                    dt: step.dt * scale,
+                    ..step
                 };
                 let window = StepWindow {
                     start: clock.time,
@@ -732,6 +791,14 @@ impl Recorder<'_> {
                     place.spacing.to_bits(),
                     place.trail,
                     place.rest.to_bits(),
+                    source[0],
+                    source[1],
+                    source[2],
+                    source[3],
+                    source[4],
+                    source[5],
+                    source[6],
+                    source[7],
                 ];
                 let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
