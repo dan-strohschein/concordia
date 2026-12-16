@@ -206,7 +206,11 @@ fn custom_streams_one_to_three_are_checked_and_kept_apart() {
         .collect();
     let n = m.positions.len();
     let indexed = m.indexed();
-    assert_eq!(indexed.positions.len(), n, "differing CUSTOM2 keeps vertices apart");
+    assert_eq!(
+        indexed.positions.len(),
+        n,
+        "differing CUSTOM2 keeps vertices apart"
+    );
     assert_eq!(indexed.custom2.len(), n);
     let mut nan = tri();
     nan.custom3 = vec![[f32::NAN, 0.0, 0.0, 0.0]; 3];

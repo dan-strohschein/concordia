@@ -42,7 +42,7 @@ impl RunAssets {
             id
         });
         self.commands
-            .push(Command::Asset(AssetCommand { op, record }));
+            .push(Command::Asset(Box::new(AssetCommand { op, record })));
         Ok(id)
     }
 

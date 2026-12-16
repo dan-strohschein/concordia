@@ -1027,7 +1027,10 @@ fn follow_emitter_pulls_particles_to_the_emitter_by_its_strength() {
     let e = effect(4, "Burst(at: 0.0, count: 1)", &spawn_stack, &follow(0.5, 0));
     let at = one(&e, run(1, dt));
     // Velocity (3, 0, 0) half way to (0, 10, 0): (1.5, 5, 0), for 0.1 s.
-    assert!((at[0] - 0.15).abs() < 1e-5 && (at[1] - 0.5).abs() < 1e-5, "{at:?}");
+    assert!(
+        (at[0] - 0.15).abs() < 1e-5 && (at[1] - 0.5).abs() < 1e-5,
+        "{at:?}"
+    );
     // World particles follow the offset through the emitter's transform.
     let world = effect(4, "Burst(at: 0.0, count: 1)", &spawn_stack, &follow(1.0, 1));
     let mut world = world.clone();
@@ -1039,5 +1042,8 @@ fn follow_emitter_pulls_particles_to_the_emitter_by_its_strength() {
     r.instance.world = moved;
     r.instance.previous_world = moved;
     let at = one(&world, r);
-    assert!((at[0] - 5.0).abs() < 1e-4 && (at[1] - 1.0).abs() < 1e-4, "{at:?}");
+    assert!(
+        (at[0] - 5.0).abs() < 1e-4 && (at[1] - 1.0).abs() < 1e-4,
+        "{at:?}"
+    );
 }

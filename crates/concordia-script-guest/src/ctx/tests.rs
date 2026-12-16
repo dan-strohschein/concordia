@@ -149,7 +149,7 @@ fn log_lines_go_to_the_sink() {
 
 mod assets {
     use concordia_core::transient::{TransientId, TransientKind};
-    use concordia_script_protocol::asset::{AssetCommand, AssetOp, MeshPatch, Param};
+    use concordia_script_protocol::asset::{AssetOp, MeshPatch, Param};
 
     use super::*;
     use crate::{MeshBuilder, material};
@@ -189,7 +189,7 @@ mod assets {
             .commands
             .iter()
             .map(|c| match c {
-                Command::Asset(AssetCommand { record, .. }) => *record,
+                Command::Asset(a) => a.record,
                 other => panic!("{other:?}"),
             })
             .collect();
@@ -288,7 +288,7 @@ mod assets {
 
     mod surfaces {
         use concordia_core::transient::{TransientId, TransientKind};
-        use concordia_script_protocol::asset::{AssetCommand, AssetOp, MeshPatch};
+        use concordia_script_protocol::asset::{AssetOp, MeshPatch};
 
         use super::super::*;
         use super::tri;
@@ -299,7 +299,7 @@ mod assets {
 
         fn op(c: &Command) -> &AssetOp {
             match c {
-                Command::Asset(AssetCommand { op, .. }) => op,
+                Command::Asset(a) => &a.op,
                 other => panic!("{other:?}"),
             }
         }

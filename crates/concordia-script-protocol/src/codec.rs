@@ -383,7 +383,7 @@ impl<'a> Reader<'a> {
             3 => Command::Remove(self.target()?, self.string()?),
             4 => Command::Despawn(self.target()?),
             5 => Command::Signal(self.target()?, self.value()?),
-            6 => Command::Asset(self.asset()?),
+            6 => Command::Asset(Box::new(self.asset()?)),
             7 => Command::Save(self.save()?),
             8 => Command::SetPaused(self.flag("pause")?),
             9 => Command::SetTimeDilation(f32::from_bits(self.u32()?)),

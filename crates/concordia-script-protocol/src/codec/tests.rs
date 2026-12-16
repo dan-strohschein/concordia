@@ -132,7 +132,11 @@ fn every_command() -> Vec<Command> {
         ))),
     ]
     .into_iter()
-    .chain(asset_commands().into_iter().map(Command::Asset))
+    .chain(
+        asset_commands()
+            .into_iter()
+            .map(|a| Command::Asset(Box::new(a))),
+    )
     .collect()
 }
 
@@ -369,13 +373,13 @@ fn instance_edits_roundtrip_and_check() {
     let commands: Vec<Command> = edits
         .iter()
         .map(|edit| {
-            Command::Asset(AssetCommand {
+            Command::Asset(Box::new(AssetCommand {
                 op: crate::AssetOp::Instances {
                     entity,
                     edit: edit.clone(),
                 },
                 record: true,
-            })
+            }))
         })
         .collect();
     let reply = Reply {

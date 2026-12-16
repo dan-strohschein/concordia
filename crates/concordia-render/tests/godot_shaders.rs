@@ -318,7 +318,10 @@ fn custom1_to_3_read_the_mesh_s_other_custom_streams() {
     };
     let white: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] > 200 && p[2] > 200;
     let magenta: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] > 200;
-    assert!(count(true, white) > 500, "each stream lights its own channel");
+    assert!(
+        count(true, white) > 500,
+        "each stream lights its own channel"
+    );
     assert_eq!(count(true, magenta), 0, "the streams are read everywhere");
     assert!(count(false, magenta) > 500, "zero without the streams");
     assert_eq!(count(false, white), 0);
