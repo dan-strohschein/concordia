@@ -257,6 +257,7 @@ export type SpawnRule =
          * The source emitter's name.
          */
         emitter: string;
+        on?: SourceEvent;
       };
     }
   | {
@@ -406,6 +407,10 @@ export type Value2 =
   | {
       I32: number;
     };
+/**
+ * Which source particles it spawns at (M21 21.52; default: every live one).
+ */
+export type SourceEvent = "Location" | "Death";
 /**
  * Where a module argument (or a spawn rate) takes its value from.
  */
