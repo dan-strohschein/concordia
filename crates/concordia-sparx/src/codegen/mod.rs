@@ -37,7 +37,7 @@ pub use template::{
     param_stride, param_words, prelude,
 };
 
-use crate::contract::ALIVE;
+use crate::contract::TICK_FLAGS;
 use crate::format::{Effect, Emitter, RendererDesc};
 use crate::layout::{AttributeLayout, AttributeUse, Builtin};
 use crate::module::{BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, read_module};
@@ -305,11 +305,11 @@ pub fn attribute_uses(
     }
 }
 
-/// A descriptor's reads and writes as an [`AttributeUse`], without [`ALIVE`].
+/// A descriptor's reads and writes as an [`AttributeUse`], without the tick flags ([`TICK_FLAGS`]).
 pub fn descriptor_use(descriptor: &ModuleDescriptor) -> AttributeUse {
     let names = |m: &BTreeMap<String, _>| {
         m.keys()
-            .filter(|n| n.as_str() != ALIVE)
+            .filter(|n| !TICK_FLAGS.contains(&n.as_str()))
             .cloned()
             .collect::<BTreeSet<_>>()
     };

@@ -7,7 +7,8 @@ use concordia_sparx::format::{AttrType, ModuleUse, PARAM_ATTR, ParamValue, SimSp
 use super::super::super::ctx::{Ctx, entry};
 use super::C;
 use crate::model::{
-    IxEmission, IxFrames, IxMaterialParams, IxOrbit, IxParticleForce, IxParticles, IxVelocityScale,
+    IxEmission, IxFollow, IxFrames, IxMaterialParams, IxOrbit, IxParticleForce, IxParticles,
+    IxVelocityScale,
 };
 use crate::report::{Severity, SourceRef};
 
@@ -224,6 +225,10 @@ pub(super) fn update_stack(
     if let Some(o) = &p.orbit {
         out.push(orbit(o, space));
     }
+    // After every force: it overrides their pull by its strength.
+    if let Some(f) = &p.follow {
+        out.push(follow_emitter(f, space));
+    }
     out.extend(color(p));
     out.extend(size(p));
     out.extend(flipbook_frame(p, at, ctx));
@@ -242,6 +247,19 @@ fn scale_velocity(v: &IxVelocityScale) -> ModuleUse {
         false => v.curve.iter().map(|[t, f]| (*t, at(*f))).collect(),
     };
     keyed_module("scale_velocity", vec![("factor", keyed(&keys))])
+}
+
+/// `follow_emitter` towards the offset, through the emitter's transform when particles are in
+/// the world (M21 21.56).
+fn follow_emitter(f: &IxFollow, space: SimSpace) -> ModuleUse {
+    module(
+        "follow_emitter",
+        &[
+            ("strength", Value::F32(f.strength.clamp(0.0, 1.0) as f32)),
+            ("offset", f3(f.offset)),
+            ("follow", Value::U32(u32::from(space == SimSpace::World))),
+        ],
+    )
 }
 
 /// `orbit` round the circle, which moves with the emitter when particles are in the world.

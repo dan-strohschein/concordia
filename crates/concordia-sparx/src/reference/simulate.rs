@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::codegen::{EmitterSource, KernelInputs, layout_for};
-use crate::contract::ALIVE;
+use crate::contract::{ALIVE, COLLIDED};
 use crate::engine::fixed_seed;
 use crate::format::{
     AttrType, Effect, Emitter, ModuleUse, ParamValue, SimSpace, SourceEvent, Value,
@@ -167,6 +167,8 @@ struct EmitterSim {
     dead: Vec<u32>,
     /// Slots killed in the last step, in list order (M21 21.52: death events).
     died: Vec<u32>,
+    /// Slots that touched a collider in the last step, in list order (M21 21.56: collision events).
+    collided: Vec<u32>,
     counters: Counters,
 }
 
@@ -218,6 +220,7 @@ impl ReferenceSim {
                 alive: Vec::new(),
                 dead: (0..capacity).rev().collect(),
                 died: Vec::new(),
+                collided: Vec::new(),
                 counters: Counters {
                     dead: capacity,
                     spawned: run.first_id,
@@ -367,12 +370,13 @@ fn step_all(
 }
 
 impl EmitterSim {
-    /// Its live particles' (or for death events, its last step's kills') positions and ids, in
-    /// list order.
+    /// Its live particles' (or for death and collision events, its last step's kills or contacts')
+    /// positions and ids, in list order.
     fn source_particles(&self, event: SourceEvent) -> Vec<SourceParticle> {
         let listed = match event {
             SourceEvent::Location => &self.alive,
             SourceEvent::Death => &self.died,
+            SourceEvent::Collision => &self.collided,
         };
         listed
             .iter()
@@ -432,12 +436,18 @@ impl EmitterSim {
         self.counters.spawned = self.counters.spawned.wrapping_add(spawned);
         let listed = std::mem::take(&mut self.alive);
         let mut killed = Vec::new();
+        let mut collided = Vec::new();
         for slot in listed {
-            match self.update_particle(slot, step)? {
+            let (alive, touched) = self.update_particle(slot, step)?;
+            match alive {
                 true => self.alive.push(slot),
                 false => killed.push(slot),
             }
+            if touched {
+                collided.push(slot);
+            }
         }
+        self.collided = collided;
         self.counters.killed = self.counters.killed.wrapping_add(killed.len() as u32);
         self.dead.extend_from_slice(&killed);
         self.died = killed;
@@ -476,6 +486,7 @@ impl EmitterSim {
             &self.resources,
         )?;
         particle.remove(ALIVE);
+        particle.remove(COLLIDED);
         match from {
             Some((at, _)) => self.place_at(&mut particle, at)?,
             None if self.emitter.sim_space == SimSpace::World => {
@@ -487,8 +498,9 @@ impl EmitterSim {
         Ok(())
     }
 
-    /// The Update glue: age by `dt`, the Update stack, move by `velocity * dt`; the alive flag.
-    fn update_particle(&mut self, slot: u32, step: &Step) -> Result<bool, ReferenceError> {
+    /// The Update glue: age by `dt`, the Update stack, move by `velocity * dt`; the alive and
+    /// collision flags.
+    fn update_particle(&mut self, slot: u32, step: &Step) -> Result<(bool, bool), ReferenceError> {
         let mut particle = std::mem::take(&mut self.slots[slot as usize]);
         let id = match particle.get(Builtin::Id.name()) {
             Some(Value::U32(id)) => *id,
@@ -507,12 +519,13 @@ impl EmitterSim {
             &self.resources,
         )?;
         let alive = !matches!(particle.remove(ALIVE), Some(Value::U32(0)));
+        let collided = matches!(particle.remove(COLLIDED), Some(Value::U32(c)) if c != 0);
         let p = f3_of(&particle, Builtin::Position.name());
         let v = f3_of(&particle, Builtin::Velocity.name());
         let moved = std::array::from_fn(|i| p[i] + v[i] * step.dt);
         particle.insert(Builtin::Position.name().to_owned(), Value::Float3(moved));
         self.slots[slot as usize] = particle;
-        Ok(alive)
+        Ok((alive, collided))
     }
 
     /// The Spawn glue of a `World` emitter: the stack's emitter-relative position and velocity

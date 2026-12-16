@@ -1,7 +1,9 @@
 //! An emitter being built: the interchange emitter plus the factors over life that multiply
 //! into its colour ramp and scale curves once every module is read.
 
-use concordia_interchange::{IxFlipbook, IxFrames, IxGradientStop, IxMaterialParams, IxParticles};
+use concordia_interchange::{
+    IxFlipbook, IxFrames, IxGradientStop, IxMaterialParams, IxParticles, IxSpawnEvent,
+};
 
 use super::keys::{self, Keys};
 
@@ -28,6 +30,26 @@ pub(super) struct Draft {
     pub param_defaults: [f64; 2],
     /// The renderer draws with a custom material, which reads the particle's custom data.
     pub custom_material: bool,
+    /// Events its particles send into other emitters (`sub_emitter_event`; M21 21.56).
+    pub events: Vec<SubEvent>,
+}
+
+/// An event an emitter's particles send into another emitter of the system (the addon's
+/// `sub_emitter_event`, Niagara's Generate/Receive Event).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct SubEvent {
+    /// The receiving emitter's `emitter_name`.
+    pub target: String,
+    /// Which source particles it spawns at.
+    pub on: IxSpawnEvent,
+    /// Particles per event.
+    pub count: u32,
+    /// Events per second of a continuous event.
+    pub rate: Option<f64>,
+    /// The receiver's pool size when set (`max_particles`).
+    pub pool: Option<u32>,
+    /// The module's report path.
+    pub at: String,
 }
 
 impl Draft {
@@ -50,6 +72,7 @@ impl Draft {
             params: [None, None],
             param_defaults: [0.0; 2],
             custom_material: false,
+            events: Vec::new(),
         }
     }
 

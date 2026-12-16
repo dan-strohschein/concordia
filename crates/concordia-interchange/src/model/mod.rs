@@ -37,9 +37,9 @@ pub use data::{IxDataDoc, IxDataValue};
 pub use decal::IxDecal;
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
 pub use effects::{
-    IxEffect, IxEmission, IxFlipbook, IxFrames, IxGradientStop, IxMaterialParams, IxMeshPose,
-    IxOrbit, IxParticleForce, IxParticleSystem, IxParticles, IxPointVelocity, IxSpawn, IxTrail,
-    IxTurbulence, IxVelocityScale,
+    IxEffect, IxEmission, IxFlipbook, IxFollow, IxFrames, IxGradientStop, IxMaterialParams,
+    IxMeshPose, IxOrbit, IxParticleForce, IxParticleSystem, IxParticles, IxPointVelocity, IxSpawn,
+    IxSpawnEvent, IxTrail, IxTurbulence, IxVelocityScale,
 };
 pub use environment::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
 pub use fog_volume::{IxFogShape, IxFogVolume};

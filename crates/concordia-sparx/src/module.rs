@@ -215,6 +215,7 @@ pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
     "drag",
     "dynamic_parameter",
     "flipbook_frame",
+    "follow_emitter",
     "gravity",
     "inherit_motion",
     "inherit_velocity",

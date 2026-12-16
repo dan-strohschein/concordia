@@ -32,6 +32,16 @@ pub struct Effect {
     pub warmup: Option<f32>,
 }
 
+impl Effect {
+    /// Whether another emitter spawns at `emitter`'s collisions (`SourceEvent::Collision`), so its
+    /// Update kernel lists the particles that touched a collider (M21 21.56).
+    pub fn collision_source(&self, emitter: &str) -> bool {
+        self.emitters
+            .values()
+            .any(|e| e.source() == Some(emitter) && e.source_event() == SourceEvent::Collision)
+    }
+}
+
 /// The step a warmup simulates in, in seconds (Niagara's Warmup Tick Delta).
 pub const WARMUP_TICK: f32 = 1.0 / 30.0;
 
@@ -125,8 +135,8 @@ impl Emitter {
     }
 }
 
-/// The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location
-/// and death events; Godot's sub-emitter modes).
+/// The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location,
+/// death and collision events; Godot's sub-emitter modes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 pub enum SourceEvent {
     /// Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`).
@@ -135,6 +145,10 @@ pub enum SourceEvent {
     /// Each particle killed in the source's last step, once (death events; Godot's
     /// `SUB_EMITTER_AT_END`).
     Death,
+    /// Each particle that touched a collider (`collide_plane`, `collide_depth`, `collide_sdf`) in
+    /// the source's last step, bounced or killed (M21 21.56: collision events; Godot's
+    /// `SUB_EMITTER_AT_COLLISION`).
+    Collision,
 }
 
 impl SourceEvent {
@@ -143,6 +157,7 @@ impl SourceEvent {
         match self {
             Self::Location => 0,
             Self::Death => 1,
+            Self::Collision => 2,
         }
     }
 }

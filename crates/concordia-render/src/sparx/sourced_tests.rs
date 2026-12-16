@@ -20,6 +20,11 @@ fn trail_effect() -> concordia_sparx::Effect {
 
 /// [`trail_effect`] with `on` after the trail's `FromParticles` count (`""`: location events).
 fn sourced_effect(on: &str) -> concordia_sparx::Effect {
+    sourced_effect_with(on, "0.2", &module("kill_by_age", ""))
+}
+
+/// [`sourced_effect`] whose sources live at least `shortest` seconds and run `update`.
+fn sourced_effect_with(on: &str, shortest: &str, update: &str) -> concordia_sparx::Effect {
     let src_spawn = [
         module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
         module(
@@ -28,7 +33,7 @@ fn sourced_effect(on: &str) -> concordia_sparx::Effect {
         ),
         module(
             "init_lifetime",
-            "\"shortest\": Lit(F32(0.2)), \"longest\": Lit(F32(0.4))",
+            &format!("\"shortest\": Lit(F32({shortest})), \"longest\": Lit(F32(0.4))"),
         ),
     ]
     .join(", ");
@@ -41,7 +46,7 @@ fn sourced_effect(on: &str) -> concordia_sparx::Effect {
         r#"Effect(version: 1, emitters: {{
             "src": (capacity: 64, bounds: (min: (-4.0, -4.0, -4.0), max: (4.0, 4.0, 4.0)),
                 spawn: [Rate(per_second: Lit(F32(40.0)))],
-                spawn_stack: [{src_spawn}], update_stack: [{kill}]),
+                spawn_stack: [{src_spawn}], update_stack: [{update}]),
             "trail": (capacity: 1024, bounds: (min: (-4.0, -4.0, -4.0), max: (4.0, 4.0, 4.0)),
                 spawn: [FromParticles(emitter: "src", count: 2{on})],
                 spawn_stack: [{trail_spawn}], update_stack: [{kill}],
@@ -62,6 +67,25 @@ fn gpu_matches_cpu_reference_for_emitters_spawning_at_another_emitters_particles
 #[test]
 fn gpu_matches_cpu_reference_for_death_events() {
     sourced_parity(&sourced_effect(", on: Death"), 30);
+}
+
+/// M21 21.56: an emitter spawning at each particle that touched a collider in its source's last
+/// step (Niagara's collision events, Godot's `SUB_EMITTER_AT_COLLISION`) matches the reference on
+/// the GPU, for bounces and for kills on contact.
+#[test]
+fn gpu_matches_cpu_reference_for_collision_events() {
+    for kill in [0, 1] {
+        let update = [
+            module("gravity", "\"acceleration\": Lit(Float3((0.0, -9.8, 0.0)))"),
+            module(
+                "collide_plane",
+                &format!("\"origin\": Lit(Float3((0.0, -0.3, 0.0))), \"kill\": Lit(U32({kill}))"),
+            ),
+            module("kill_by_age", ""),
+        ]
+        .join(", ");
+        sourced_parity(&sourced_effect_with(", on: Collision", "0.4", &update), 20);
+    }
 }
 
 /// Runs `effect`'s `src` and its sourced `trail` 60 one-step frames on the GPU and the reference,

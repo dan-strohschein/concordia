@@ -12,7 +12,7 @@ use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::{Deserialize, Serialize};
 
-use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
+use crate::contract::{ALIVE, COLLIDED, StackModule, Stacks, check_stacks};
 use crate::format::{
     AttrType, Blend, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing,
     RibbonUv, SpawnRule, Value,
@@ -25,8 +25,8 @@ use crate::module::{
 };
 
 /// Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's
-/// compaction scans.
-pub const INTERNAL_ATTRIBUTES: &[&str] = &[ALIVE];
+/// compaction scans, and `collided`, the collision events' flag (M21 21.56).
+pub const INTERNAL_ATTRIBUTES: &[&str] = &[ALIVE, COLLIDED];
 
 /// Whether an emitter may not declare `name` as a custom attribute, in any case: a built-in
 /// ([`Builtin::ALL`], the layout's list) or an [`INTERNAL_ATTRIBUTES`] name.

@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxId, IxParticleForce, IxParticles, IxTurbulence,
-    ReportCategory, Severity,
+    IxComponent, IxEmission, IxGradientStop, IxId, IxParticleForce, IxParticleSystem, IxParticles,
+    IxTurbulence, ReportCategory, Severity,
 };
 
 use concordia_sparx::interface::Curve as SparxCurve;
@@ -13,6 +13,7 @@ use concordia_sparx::interface::Curve as SparxCurve;
 use super::curve;
 use super::res::Res;
 use super::style::linear;
+use super::sub_emitter;
 use crate::map::mappers::{self, boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::number;
@@ -78,7 +79,7 @@ fn unmapped_reason(key: &str) -> String {
     } else if key.starts_with("hue_variation") || key == "color_initial_ramp" {
         "Sparx colours particles by one ramp over life, without per-particle variation"
     } else if key.starts_with("collision") || key.starts_with("sub_emitter") {
-        "collision and sub-emitters are set up per effect in Sparx (collide_* modules, bursts)"
+        "collision and sub-emitters map only as their modes and sub_emitter node allow"
     } else if key.starts_with("attractor") {
         "Godot's attractor nodes have no Sparx equivalent; point_attractor is per effect"
     } else {
@@ -147,6 +148,8 @@ impl NodeMapper for Particles {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let gpu = node.ctx.is_a(node.type_name, "GPUParticles3D");
+        // M21 21.56: a sub-emitter is drawn by its parent's system, not on its own.
+        let parent = gpu.then(|| sub_emitter::parent_of(node)).flatten();
         let params = match gpu {
             true => match Res::of_node(node, "process_material") {
                 Some(m) if m.type_name == "ParticleProcessMaterial" => Params::Material(m),
@@ -162,8 +165,16 @@ impl NodeMapper for Particles {
             },
             false => Params::Node(node),
         };
+        let link = sub_emitter::link(node);
         if let Params::Material(m) = &params {
-            let read: BTreeSet<&str> = PROCESS_KEYS.into_iter().collect();
+            let mut read: BTreeSet<&str> = PROCESS_KEYS.into_iter().collect();
+            match link.is_some() {
+                true => read.extend(sub_emitter::SUB_EMITTER_KEYS),
+                false => {
+                    sub_emitter::report_unmapped(node, out);
+                    read.insert("sub_emitter_mode");
+                }
+            }
             m.keep_unread(
                 &read,
                 "process_material",
@@ -173,8 +184,51 @@ impl NodeMapper for Particles {
             );
         }
         let emitter = emitter(node, &params, gpu, out);
-        out.components.push(IxComponent::Particles(emitter));
+        if let Some(parent) = parent {
+            out.note(
+                Severity::Info,
+                C,
+                "sub_emitter",
+                "sub_emitter",
+                format!("the sub-emitter of {parent}: its particles are spawned by that effect"),
+            );
+            return;
+        }
+        let child = link.as_ref().and_then(|l| {
+            let target = node.at(&l.child)?;
+            let Some(Params::Material(m)) = gpu_params(&target) else {
+                return None;
+            };
+            // The child node reports its own parameters when it maps.
+            let mut quiet = MappedNode::default();
+            Some(self::emitter(
+                &target,
+                &Params::Material(m),
+                true,
+                &mut quiet,
+            ))
+        });
+        match (link, child) {
+            (Some(link), Some(child)) => {
+                let playing = emitter.emitting;
+                let emitters = sub_emitter::merge(node, &link, emitter, child, out);
+                out.components
+                    .push(IxComponent::ParticleSystem(IxParticleSystem {
+                        emitters,
+                        playing,
+                    }));
+            }
+            _ => out.components.push(IxComponent::Particles(emitter)),
+        }
     }
+}
+
+/// A `GPUParticles3D`'s process parameters, when its process material is a
+/// `ParticleProcessMaterial`.
+fn gpu_params<'n, 'a>(node: &'n NodeView<'a>) -> Option<Params<'n, 'a>> {
+    Res::of_node(node, "process_material")
+        .filter(|m| m.type_name == "ParticleProcessMaterial")
+        .map(Params::Material)
 }
 
 /// Maps Godot's particle collider nodes (M21 21.53): no component; emitters with a collision

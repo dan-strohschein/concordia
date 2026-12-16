@@ -80,7 +80,8 @@ Name them `builtin:vfx-module/<name>`. Spawn stage:
 Update stage:
 - Forces: `gravity` (`acceleration`), `drag` (`coefficient`), `curl_noise_force` (`frequency`, `strength`, `scroll`; swirling smoke and embers), `vortex_force` (`axis`, `center`, `strength`, `pull`), `point_attractor` (`target`, `strength`, `radius`), `limit_speed` (`limit`, a curve over life is fine), `radial_velocity` (`pivot`, `speed`, `scale`, `follow`: moves straight away from the pivot without building up velocity).
 - Looks: `color_over_life` (`start`, `end`), `size_over_life` (`start`, `end`), `rotate` (`rate`; a random spin is `rate: Random(..)`), `flipbook_frame` (`frames`, `rate`; the emitter declares `frame: U32`), `scale_color` (`factor`: the drawn base colour times a curve), `scale_size` (`factor`: the drawn base size times a curve).
-- Collisions: `collide_plane` (`origin`, `normal`, `restitution`, `friction`), `collide_depth` (`thickness`, `restitution`, `friction`; uses `scene_depth`), `collide_sdf` (`radius`, `restitution`, `friction`; uses `scene_sdf`).
+- Collisions: `collide_plane` (`origin`, `normal`, `restitution`, `friction`), `collide_depth` (`thickness`, `restitution`, `friction`; uses `scene_depth`), `collide_sdf` (`radius`, `restitution`, `friction`; uses `scene_sdf`). Each takes `kill: U32(1)` to kill on contact. Another emitter spawns at each contact with `FromParticles(emitter: "<name>", count: n, on: Collision)` (`on: Death` spawns at each death; the default, every live particle).
+- `follow_emitter` (`strength`, `offset`, `follow`: 1 for World emitters; uses `transform`): pulls particles towards the emitter each step, so a World ribbon traces its path. Put it last in the Update stack.
 - Killers: `kill_by_age`, `kill_in_box` (`center`, `extent`, `invert`).
 
 `mcp__concordia__schema_get {"name": "VfxEffect"}` shows the component; a module's parameters, ranges and defaults come back in `vfx_validate`'s diagnostics when an argument is wrong.

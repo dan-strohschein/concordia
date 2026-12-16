@@ -65,6 +65,7 @@ ModuleDescriptor(
     ],
     writes: {
         "alive": U32,
+        "collided": U32,
         "position": Float3,
         "velocity": Float3,
     },

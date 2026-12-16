@@ -1,8 +1,8 @@
 //! One emitter resource: its settings, spawner, module stacks and renderer.
 
-use concordia_interchange::{IxParticles, IxSpawn, Severity};
+use concordia_interchange::{IxParticles, IxSpawn, IxSpawnEvent, Severity};
 
-use super::draft::Draft;
+use super::draft::{Draft, SubEvent};
 use super::part::Part;
 use super::{draw, modules};
 use crate::map::view::MappedNode;
@@ -12,7 +12,8 @@ use crate::text::GodotVariant;
 const DEFAULT_BOUNDS: [f64; 6] = [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0];
 
 /// The emitter `e` describes, or none when it can't spawn in Sparx (reported).
-pub(super) fn map(mut e: Part<'_>, out: &mut MappedNode) -> Option<IxParticles> {
+/// With it, the events its particles send into other emitters.
+pub(super) fn map(mut e: Part<'_>, out: &mut MappedNode) -> Option<(IxParticles, Vec<SubEvent>)> {
     let name = match e.string("emitter_name") {
         n if n.is_empty() => "Emitter".to_owned(),
         n => n,
@@ -65,7 +66,8 @@ pub(super) fn map(mut e: Part<'_>, out: &mut MappedNode) -> Option<IxParticles> 
         s.finish(out, "the spawner has no such property to map");
     }
     e.finish(out, "the emitter has no such property to map");
-    Some(d.finish())
+    let events = std::mem::take(&mut d.events);
+    Some((d.finish(), events))
 }
 
 /// Why a spawner has no Sparx rule, if it hasn't.
@@ -132,6 +134,7 @@ fn spawn(s: &mut Part<'_>, d: &mut Draft) {
             d.p.spawn = Some(IxSpawn::FromEmitter {
                 emitter: s.string("source_emitter"),
                 count: 1,
+                on: IxSpawnEvent::Location,
             });
         }
         _ => {

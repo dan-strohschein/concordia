@@ -21,7 +21,8 @@ public static const uint SPARX_DROPPED = 4;
 public static const uint SPARX_SPAWN_NOW = 5; // spawned this step
 public static const uint SPARX_WORK_NOW = 6; // listed this step (alive + spawned)
 public static const uint SPARX_KILLED_NOW = 7; // killed in the last step, on top of the dead stack
-public static const uint SPARX_COUNTER_WORDS = 8;
+public static const uint SPARX_COLLIDED_NOW = 8; // touched a collider in the last step (collision list)
+public static const uint SPARX_COUNTER_WORDS = 9;
 
 // Per step and slice, SPARX_RECORD_WORDS words uploaded by the CPU.
 public static const uint SPARX_RECORD_FLAGS = 0;
@@ -55,14 +56,17 @@ public static const uint SPARX_RECORD_SOURCE_ID = 19;
 public static const uint SPARX_RECORD_SOURCE_EVENT = 20;
 public static const uint SPARX_RECORD_WORDS = 21;
 
-// Source events (`SourceEvent`): spawn at the live particles, or at those killed in the last step.
+// Source events (`SourceEvent`): spawn at the live particles, at those killed in the last step,
+// or at those that touched a collider in it (M21 21.56).
 public static const uint SPARX_SOURCE_LOCATION = 0;
 public static const uint SPARX_SOURCE_DEATH = 1;
+public static const uint SPARX_SOURCE_COLLISION = 2;
 
 // Record flags.
 public static const uint SPARX_ACTIVE = 1; // an instance owns the slice
 public static const uint SPARX_PAUSED = 2; // hidden and PauseWhenHidden: no spawn, no update
 public static const uint SPARX_VISIBLE = 4; // inside the view: drawn
+public static const uint SPARX_COLLISIONS = 8; // a collision source: compaction lists its contacts
 
 // Vertices per particle in the finalized draw arguments (a two-triangle quad; 11.8 pulls them).
 public static const uint SPARX_VERTICES = 6;
@@ -90,6 +94,11 @@ public struct SparxSimPush
     public uint capacity;
     public uint record_base; // this step's first record: step * slices
     public uint param_words;
+    // Collision events (M21 21.56): one flag per listed particle (Update), their exclusive sums,
+    // and per slice the last step's contacts in list order (compaction).
+    public uint collide_flags;
+    public uint collide_prefix;
+    public uint collided;
 };
 
 public uint* sparx_buffer(uint index)
@@ -137,16 +146,22 @@ public uint sparx_counter(SparxSimPush push, uint s, uint word)
 }
 
 // The source particles slice `s` spawns at (`SpawnRule::FromParticles`; M21 21.52): its source
-// slice's live particles, or for death events those killed in its last step.
+// slice's live particles, for death events those killed in its last step, and for collision
+// events those that touched a collider in it (M21 21.56).
 public uint sparx_source_listed(SparxSimPush push, uint s)
 {
     uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
     uint* c = g_buffers.ptr[sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS)] + from * SPARX_COUNTER_WORDS;
-    return sparx_record(push, s, SPARX_RECORD_SOURCE_EVENT) == SPARX_SOURCE_DEATH ? c[SPARX_KILLED_NOW] : c[SPARX_ALIVE];
+    uint event = sparx_record(push, s, SPARX_RECORD_SOURCE_EVENT);
+    if (event == SPARX_SOURCE_DEATH)
+    {
+        return c[SPARX_KILLED_NOW];
+    }
+    return event == SPARX_SOURCE_COLLISION ? c[SPARX_COLLIDED_NOW] : c[SPARX_ALIVE];
 }
 
 // The slot of the `k`th source particle of slice `s` (`k < sparx_source_listed`): the alive
-// list's `k`th, or the `k`th kill on top of the dead stack.
+// list's (or the collision list's) `k`th, or the `k`th kill on top of the dead stack.
 public uint sparx_source_slot(SparxSimPush push, uint s, uint k)
 {
     uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);

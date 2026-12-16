@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
 use concordia_sparx::engine::VfxEffect;
-use concordia_sparx::format::{Bounds, Emitter, ParamValue, SimSpace, SpawnRule, Value};
+use concordia_sparx::format::{
+    Bounds, Emitter, ParamValue, SimSpace, SourceEvent, SpawnRule, Value,
+};
 use concordia_sparx::{Effect, write_effect};
 
 use concordia_core::id::AssetId;
@@ -19,7 +21,7 @@ use super::super::ctx::{Ctx, entry, source};
 use super::super::entity::{Lowered, Refs, named, not_mapped};
 use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxEffect, IxParticleForce, IxParticles, IxSpawn};
+use crate::model::{IxEffect, IxParticleForce, IxParticles, IxSpawn, IxSpawnEvent};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Effects;
@@ -309,12 +311,12 @@ fn spawn_rule(
             };
             (vec![rule], None)
         }
-        IxSpawn::FromEmitter { emitter, count } => match source {
+        IxSpawn::FromEmitter { emitter, count, on } => match source {
             Some(source) => {
                 let rule = SpawnRule::FromParticles {
                     emitter: source.to_owned(),
                     count: (*count).clamp(1, 64),
-                    on: Default::default(),
+                    on: source_event(*on),
                 };
                 (vec![rule], None)
             }
@@ -363,5 +365,14 @@ fn bounds(p: &IxParticles) -> Bounds {
     Bounds {
         min: [f(0), f(1), f(2)],
         max: [f(3), f(4), f(5)],
+    }
+}
+
+/// The Sparx source event of an interchange spawn event (M21 21.56).
+fn source_event(on: IxSpawnEvent) -> SourceEvent {
+    match on {
+        IxSpawnEvent::Location => SourceEvent::Location,
+        IxSpawnEvent::Death => SourceEvent::Death,
+        IxSpawnEvent::Collision => SourceEvent::Collision,
     }
 }
