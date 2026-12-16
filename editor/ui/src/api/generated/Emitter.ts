@@ -410,7 +410,7 @@ export type Value2 =
 /**
  * Which source particles it spawns at (M21 21.52; default: every live one).
  */
-export type SourceEvent = "Location" | "Death";
+export type SourceEvent = "Location" | "Death" | "Collision";
 /**
  * Where a module argument (or a spawn rate) takes its value from.
  */

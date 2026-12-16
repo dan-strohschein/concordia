@@ -328,8 +328,8 @@ fn interchange_version_is_1_44() {
     // node metadata; 1.40 (M21 21.51) emitter time scale and particle spawning; 1.41 (M21 21.53)
     // particle colliders' kill on contact and scene-depth collision; 1.42 and 1.43 held for
     // 21.54 and 21.55; 1.44 (M21 21.56) particle spawning at another emitter's deaths and
-    // collisions.
+    // collisions, and particles following their emitter.
     assert_eq!(CURRENT_VERSION, "1.44");
-    assert_eq!(version::CURRENT_MINOR, 41);
-    assert_eq!(doc().schema_version, "1.41");
+    assert_eq!(version::CURRENT_MINOR, 44);
+    assert_eq!(doc().schema_version, "1.44");
 }

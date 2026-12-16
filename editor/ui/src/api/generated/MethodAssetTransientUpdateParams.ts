@@ -66,6 +66,18 @@ export interface MeshStreams {
    */
   custom0?: [number, number, number, number][];
   /**
+   * Custom streams 1–3 (optional; M21 21.56, `ARRAY_CUSTOM1`–`3`).
+   */
+  custom1?: [number, number, number, number][];
+  /**
+   * The third custom stream (optional).
+   */
+  custom2?: [number, number, number, number][];
+  /**
+   * The fourth custom stream (optional).
+   */
+  custom3?: [number, number, number, number][];
+  /**
    * Triangle-list indices.
    */
   indices: number[];

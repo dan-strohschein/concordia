@@ -193,7 +193,7 @@ export type Value2 =
 /**
  * Which source particles it spawns at (M21 21.52; default: every live one).
  */
-export type SourceEvent = "Location" | "Death";
+export type SourceEvent = "Location" | "Death" | "Collision";
 /**
  * Particles per metre (finite, ≥ 0).
  */
