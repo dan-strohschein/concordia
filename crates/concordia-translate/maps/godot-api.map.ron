@@ -5531,7 +5531,7 @@
             status: Partial,
             engine: [Wit("assets.draw-material"), Rust("concordia_script_guest::RunCtx::create_render_target"), Rust("concordia_script_guest::RunCtx::draw_material_to_render_target")],
             rule: "A `SubViewport` that only runs a full-rect material (a feedback or ping-pong pass) maps by hand onto render targets (Unreal's `UTextureRenderTarget2D` and `DrawMaterialToRenderTarget`, M21 21.49): `ctx.create_render_target(w, h)` per buffer, then each tick `ctx.draw_material_to_render_target(target, material)` with a Ui-domain material whose `param.texture` reads the other buffer; sample the target like any texture.",
-            notes: "Drawn on the CPU (at most 512 × 512); a SubViewport rendering a 3D scene has no counterpart.",
+            notes: "Drawn on the GPU with a renderer (M21 21.57; at most 4096 × 4096, RGBA8), else on the CPU; a SubViewport rendering a 3D scene has no counterpart.",
         ),
         (
             godot: "Viewport.scaling_3d_scale",

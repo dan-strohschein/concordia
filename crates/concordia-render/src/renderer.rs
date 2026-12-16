@@ -3344,7 +3344,6 @@ impl Renderer {
             let size = [desc.width.get(), desc.height.get()];
             out.push(crate::render_targets::TargetDraw {
                 target,
-                desc,
                 pipeline,
                 push: crate::render_targets::push((materials, *row), d.time, size, base),
             });
@@ -4318,7 +4317,6 @@ impl Renderer {
             Layout::Undefined,
             Some(final_layout),
         );
-        crate::render_targets::add_passes(&mut graph, target_draws);
         crate::cloth::add_pass(&mut graph, cloth);
         if let Some(m) = &meshlets {
             m.add_pass(&mut graph);
@@ -4583,6 +4581,7 @@ impl Renderer {
         let transients = frame.place(device, &graph, &compiled, &mut self.recycle)?;
         let mut list = uploads;
         list.label = "frame".into();
+        crate::render_targets::record(&mut list, target_draws);
         // Fragments and the fog's froxels (compute; M9 9.8a2) read the light clusters.
         let fragment_read = Access {
             stages: Stages::FRAGMENT | Stages::COMPUTE,

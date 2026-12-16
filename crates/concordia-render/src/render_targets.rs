@@ -2,8 +2,8 @@
 //! `UKismetRenderingLibrary::DrawMaterialToRenderTarget`): the play world queues
 //! `MaterialDraw`s ([`concordia_assets::GpuDraws`]); the renderer runs them at its next frame,
 //! before anything else draws and in queue order, each a full-screen pass of the `Ui` material
-//! (`draw_target.slang`) into the target's texture, so a draw reads what the draws before it
-//! wrote (ping-pong) and the frame's materials read the last. Targets are the play world's
+//! (`draw_target.slang`) into the target's texture between barriers, so a draw reads what the
+//! draws before it wrote (ping-pong) and the frame's materials read the last. Targets are the play world's
 //! transient RGBA8 textures, uploaded with render-target usage.
 
 use std::collections::BTreeMap;
@@ -11,11 +11,9 @@ use std::num::NonZeroU32;
 
 use concordia_assets::{AssetRef, MaterialDraw, TextureData, TextureFormat};
 use concordia_rhi::{
-    ColorAttachment, Command, Layout, LoadOp, Pipeline, RenderPassDesc, StoreOp, Texture,
-    TextureDesc, TextureUsage,
+    Access, AccessFlags, ColorAttachment, Command, CommandList, Layout, LoadOp, Pipeline,
+    RenderPassDesc, Stages, StoreOp, Texture, TextureBarrier, TextureDesc, TextureUsage,
 };
-
-use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 
 /// The draws waiting for a frame and the render-target textures uploaded.
 #[derive(Debug, Default)]
@@ -88,11 +86,10 @@ impl RenderTargets {
     }
 }
 
-/// One draw ready to record: the target, its description, the pipeline and push constants.
+/// One draw ready to record: the target, the pipeline and push constants.
 #[derive(Debug, Clone)]
 pub(crate) struct TargetDraw {
     pub(crate) target: Texture,
-    pub(crate) desc: TextureDesc,
     pub(crate) pipeline: Pipeline,
     pub(crate) push: Vec<u8>,
 }
@@ -122,58 +119,59 @@ pub(crate) fn push(
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
 }
 
-/// Adds `draws` to `graph` in order (before the frame's other passes): each target imported
-/// once, read by later draws, and left shader-readable.
-pub(crate) fn add_passes(graph: &mut RenderGraph, draws: Vec<TargetDraw>) {
-    let mut imported: Vec<(Texture, GraphTexture)> = Vec::new();
-    for draw in &draws {
-        if !imported.iter().any(|(t, _)| *t == draw.target) {
-            let g = graph.import_texture(
-                &draw.desc.label,
-                draw.target,
-                draw.desc.clone(),
-                Layout::ShaderRead,
-                Some(Layout::ShaderRead),
-            );
-            imported.push((draw.target, g));
-        }
-    }
+/// Records `draws` in order into `list` (after the uploads, before the frame graph): each
+/// target goes from shader-readable to a colour attachment and back, so later draws and the
+/// frame read what it wrote. The graph can't order them: a ping-pong writes each target twice.
+pub(crate) fn record(list: &mut CommandList, draws: Vec<TargetDraw>) {
     for draw in draws {
-        let Some(&(_, out)) = imported.iter().find(|(t, _)| *t == draw.target) else {
-            continue;
-        };
-        let reads: Vec<GraphTexture> = imported
-            .iter()
-            .filter(|(t, _)| *t != draw.target)
-            .map(|(_, g)| *g)
-            .collect();
-        graph.add_pass_recorded(
-            "draw_target",
-            |p| {
-                reads.iter().for_each(|r| p.uses(*r, Use::SampledRead));
-                p.uses(out, Use::ColorWrite);
-                p.side_effect();
-            },
-            Some(Box::new(move |ctx: &mut PassContext<'_>| {
-                ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
-                    colors: vec![ColorAttachment {
-                        texture: ctx.texture(out),
-                        resolve: None,
-                        load: LoadOp::DontCare,
-                        store: StoreOp::Store,
-                    }],
-                    depth: None,
-                    extent: None,
-                }));
-                ctx.commands.push(Command::SetPipeline(draw.pipeline));
-                ctx.commands.push(Command::PushConstants(draw.push.clone()));
-                ctx.commands.push(Command::Draw {
-                    vertices: 0..3,
-                    instances: 0..1,
-                });
-                ctx.commands.push(Command::EndRenderPass);
-                Ok(())
-            })),
-        );
+        list.push(barrier(draw.target, read(), written()));
+        list.push(Command::BeginRenderPass(RenderPassDesc {
+            colors: vec![ColorAttachment {
+                texture: draw.target,
+                resolve: None,
+                load: LoadOp::DontCare,
+                store: StoreOp::Store,
+            }],
+            depth: None,
+            extent: None,
+        }));
+        list.push(Command::SetPipeline(draw.pipeline));
+        list.push(Command::PushConstants(draw.push));
+        list.push(Command::Draw {
+            vertices: 0..3,
+            instances: 0..1,
+        });
+        list.push(Command::EndRenderPass);
+        list.push(barrier(draw.target, written(), read()));
+    }
+}
+
+/// Shader reads of a sampled texture (any stage that samples materials).
+fn read() -> Access {
+    Access {
+        stages: Stages::VERTEX | Stages::FRAGMENT | Stages::COMPUTE,
+        access: AccessFlags::SHADER_READ,
+        layout: Layout::ShaderRead,
+    }
+}
+
+/// A colour attachment's writes.
+fn written() -> Access {
+    Access {
+        stages: Stages::COLOR_OUTPUT,
+        access: AccessFlags::COLOR_WRITE,
+        layout: Layout::ColorAttachment,
+    }
+}
+
+fn barrier(texture: Texture, before: Access, after: Access) -> Command {
+    Command::Barrier {
+        buffers: Vec::new(),
+        textures: vec![TextureBarrier {
+            texture,
+            before,
+            after,
+            aliasing: None,
+        }],
     }
 }
