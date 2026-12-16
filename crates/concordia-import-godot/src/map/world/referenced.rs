@@ -2,7 +2,7 @@
 //! references from primary assets and cooks its additional directories: files the data
 //! resources link to, files a script names in a `"res://…"` literal, every file in a folder a
 //! script lists or builds paths in at run time, and every file in an `[import.godot]
-//! always_import` folder. Each is imported (and so registered under its source path) and
+//! always_import` folder, and (M21 21.58) mesh resources a script names. Each is imported (and so registered under its source path) and
 //! reported as Info naming what referenced it; one the engine can't import is Dropped.
 
 use std::collections::BTreeMap;
@@ -14,9 +14,13 @@ use concordia_interchange::{
 };
 use concordia_ui::FontImporter;
 
+use super::res::Res;
 use super::script_refs::{names, project_literals};
+use crate::map::mappers::{PRIMITIVES, data_mesh};
 use crate::map::project_mapper::{ProjectMapper, ProjectView};
+use crate::map::scene::{SceneExtras, entry};
 use crate::map::value::{file_asset, file_id};
+use crate::map::view::{MapContext, MappedNode};
 use crate::res_path::ResPath;
 use crate::uid::project_files;
 
@@ -154,6 +158,55 @@ pub(crate) fn script_shaders(root: &std::path::Path, files: &[ResPath]) -> Vec<R
     out.sort();
     out.dedup();
     out
+}
+
+/// Meshes saved as resources (`.tres`, binary `.res`) that a script names in a `"res://…"`
+/// literal (M21 21.58: `preload("res://…/pile.res")` for a mesh a script spawns), each mapped as
+/// a data mesh under its own path so `asset_ref` finds it, as a soft reference cooks its asset.
+/// The surfaces' own materials aren't carried (the node a script makes picks its material).
+pub(crate) fn script_meshes(ctx: &MapContext<'_>, files: &[ResPath], extras: &mut SceneExtras) {
+    let by_rel: BTreeMap<&str, &ResPath> = files.iter().map(|f| (f.relative(), f)).collect();
+    let mut named: BTreeMap<ResPath, ResPath> = BTreeMap::new();
+    for (script, literals) in project_literals(ctx.root, files) {
+        for lit in literals.into_iter().filter(|l| !l.dynamic) {
+            if let Some(f) = by_rel.get(lit.path.as_str())
+                && ctx.resources.contains_key(*f)
+            {
+                named.entry((*f).clone()).or_insert_with(|| script.clone());
+            }
+        }
+    }
+    for (path, script) in named {
+        let Some(res) = Res::of_file(ctx, &path) else {
+            continue;
+        };
+        let is_mesh = res.type_name == "ArrayMesh" || PRIMITIVES.contains(&res.type_name);
+        if !is_mesh || extras.meshes.iter().any(|m| m.id == res.id()) {
+            continue;
+        }
+        let mut out = MappedNode::default();
+        let mapped = data_mesh(&res, &mut out).is_some();
+        let reason = Reason::Script(script);
+        for note in out.notes {
+            let at = SourceRef {
+                file: path.to_string(),
+                object: String::new(),
+                property_path: note.property,
+            };
+            let e = entry(
+                note.severity,
+                note.category,
+                at,
+                &note.feature,
+                note.message,
+            );
+            extras.entries.push(e);
+        }
+        extras.meshes.append(&mut out.meshes);
+        if mapped {
+            extras.entries.push(imported(&path, &reason));
+        }
+    }
 }
 
 /// Whether the shader at `path` was translated to a material of its own ([`script_shaders`]).

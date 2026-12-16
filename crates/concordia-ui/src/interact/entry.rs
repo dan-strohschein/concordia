@@ -33,7 +33,7 @@ impl Tick<'_> {
 
     /// Steps a spin box by `dir` steps and shows the new value.
     pub(super) fn spin_step(&mut self, w: EntityId, dir: f32) {
-        let Some(spin) = self.spins.get(&w).copied() else {
+        let Some(spin) = self.spins.get(&w).cloned() else {
             return;
         };
         self.set_spin(w, spin.fit(spin.value + dir * spin.step));
@@ -62,10 +62,10 @@ impl Tick<'_> {
 
     /// Reads a spin box's typed text back into its value (clamped, rounded).
     fn commit(&mut self, w: EntityId) {
-        let (Some(spin), Some(b)) = (self.spins.get(&w).copied(), self.text_boxes.get(&w)) else {
+        let (Some(spin), Some(b)) = (self.spins.get(&w).cloned(), self.text_boxes.get(&w)) else {
             return;
         };
-        let typed = b.text.trim().parse::<f32>().ok().filter(|v| v.is_finite());
+        let typed = spin.parse(&b.text);
         self.set_spin(w, typed.map_or(spin.value, |v| spin.fit(v)));
     }
 
@@ -160,7 +160,7 @@ impl Tick<'_> {
             if self.focused_before == Some(id) && !focused {
                 self.commit(id);
             }
-            if !focused && let Some(spin) = self.spins.get(&id).copied() {
+            if !focused && let Some(spin) = self.spins.get(&id).cloned() {
                 self.set_spin(id, spin.value);
             }
         }

@@ -270,6 +270,7 @@ fn dropdown(t: &mut Tree, node: UiNode, max_visible: u32, item: Option<u32>) -> 
             selected: Some(0),
             open: true,
             max_visible,
+            ..UiDropdown::default()
         },
     );
     with(

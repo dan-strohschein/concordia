@@ -329,7 +329,8 @@ fn interchange_version_is_1_44() {
     // particle colliders' kill on contact and scene-depth collision; 1.42 and 1.43 held for
     // 21.54 and 21.55; 1.44 (M21 21.56) particle spawning at another emitter's deaths and
     // collisions, and particles following their emitter.
-    assert_eq!(CURRENT_VERSION, "1.44");
+    // 1.45 (M21 21.58) dropdowns with item icons and spin boxes with a prefix and suffix.
+    assert_eq!(CURRENT_VERSION, "1.45");
     assert_eq!(version::CURRENT_MINOR, 44);
-    assert_eq!(doc().schema_version, "1.44");
+    assert_eq!(doc().schema_version, "1.45");
 }

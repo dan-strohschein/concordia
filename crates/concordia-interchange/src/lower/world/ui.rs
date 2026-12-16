@@ -12,8 +12,8 @@ use concordia_ui::{
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 use concordia_ui::{
-    FocusMode, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline,
-    TextShadow, UiFocus, WHITE,
+    FocusMode, MAX_AFFIX, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline,
+    TextShadow, UiDropdown, UiFocus, UiSpinBox, UiTextBox, WHITE,
 };
 
 use super::super::assets::Assets;
@@ -348,6 +348,82 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
             selected: *selected,
             titles: titles.clone(),
         })],
+        IxUiWidget::Dropdown {
+            options,
+            selected,
+            icons,
+        } => vec![named(dropdown(options, *selected, icons, assets, at, ctx))],
+        IxUiWidget::SpinBox {
+            value,
+            min,
+            max,
+            step,
+            prefix,
+            suffix,
+        } => {
+            let spin = spin_box([*value, *min, *max, *step], prefix, suffix);
+            let text = UiTextBox {
+                text: spin.format(spin.value),
+                ..UiTextBox::default()
+            };
+            vec![named(spin), named(text)]
+        }
+    }
+}
+
+/// A dropdown: its options (at most as many icons; an icon that isn't an asset is reported and
+/// left out) and a selection inside them.
+fn dropdown(
+    options: &[String],
+    selected: Option<u32>,
+    icons: &[Option<IxId>],
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> UiDropdown {
+    let icons = icons
+        .iter()
+        .take(options.len())
+        .map(|icon| {
+            let id = picture(icon.as_ref()?, assets, at, ctx)?;
+            Some(AssetRef::Asset { id, sub: None })
+        })
+        .collect();
+    UiDropdown {
+        options: options.to_vec(),
+        selected: selected.filter(|&i| (i as usize) < options.len()),
+        icons,
+        ..UiDropdown::default()
+    }
+}
+
+/// A spin box from `[value, min, max, step]`: ordered, finite, the value inside, a positive step
+/// whose decimals are shown (at most 6).
+fn spin_box(v: [f64; 4], prefix: &str, suffix: &str) -> UiSpinBox {
+    let [value, min, max, step] = v.map(|x| if x.is_finite() { x as f32 } else { 0.0 });
+    let (lo, hi) = (min.min(max), max.max(min));
+    let hi = if hi > lo { hi } else { lo + 1.0 };
+    let step = if step > 0.0 { step } else { 1.0 };
+    let decimals = (0..=6u32)
+        .find(|&d| {
+            let scaled = f64::from(step) * 10f64.powi(d as i32);
+            (scaled - scaled.round()).abs() < 1e-4
+        })
+        .unwrap_or(6);
+    let clip = |t: &str| {
+        t.chars()
+            .take(MAX_AFFIX)
+            .filter(|c| !c.is_control())
+            .collect()
+    };
+    UiSpinBox {
+        value: value.clamp(lo, hi),
+        min: lo,
+        max: hi,
+        step,
+        decimals,
+        prefix: clip(prefix),
+        suffix: clip(suffix),
     }
 }
 

@@ -156,13 +156,15 @@ impl GodotFormat {
         }
         // Particle systems saved as resources, played by path (M21 21.47).
         super::world::nova_resources(&ctx, &mut extras);
-        report.append(&mut extras.entries);
-        let mut materials = materials(&ix_scenes, &ctx);
-        // Shaders scripts preload for materials they build (M21 21.45).
         let res_files: Vec<ResPath> = files
             .iter()
             .filter_map(|f| ResPath::from_fs(source, f))
             .collect();
+        // Mesh resources scripts preload or name (M21 21.58).
+        super::world::referenced::script_meshes(&ctx, &res_files, &mut extras);
+        report.append(&mut extras.entries);
+        let mut materials = materials(&ix_scenes, &ctx);
+        // Shaders scripts preload for materials they build (M21 21.45).
         for shader in super::world::referenced::script_shaders(source, &res_files) {
             materials.shader_file(&shader, &ctx);
         }

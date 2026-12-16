@@ -131,8 +131,8 @@ pub use text::{ELLIPSIS, PlacedGlyph, TextBlock, TextLine, byte_at, caret_x, sha
 pub use text_effect::{MAX_EFFECT_OFFSET, MAX_EFFECT_RATE, MAX_TEXT_EFFECTS, TextEffect};
 pub use text_fx::{GlyphAt, GlyphFx, glyph_fx};
 pub use textbox::{
-    EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,
-    UiTextBox, UiTextChanged, UiTextSubmitted, edit,
+    EditResult, MASK, MAX_AFFIX, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList,
+    UiSpinBox, UiTextBox, UiTextChanged, UiTextSubmitted, edit,
 };
 pub use theme::{Theme, ThemeClass, ThemeImporter, read_theme, resolve, write_theme};
 pub use widgets::{

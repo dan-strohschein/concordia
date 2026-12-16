@@ -7160,6 +7160,18 @@
             rule: "`UiToggle.group` (one name per group).",
         ),
         (
+            godot: "OptionButton.set_item_icon",
+            status: Mapped,
+            engine: [Component("UiDropdown.icons")],
+            rule: "`UiDropdown.icons[index] = Some(texture_ref)` (M21 21.58; Unreal's `UComboBoxString` `OnGenerateWidget` item with an image): pad `icons` with `None` up to the index; the icon is drawn square, left of the option's text, in the list and on the face.",
+        ),
+        (
+            godot: "OptionButton.add_icon_item",
+            status: Mapped,
+            engine: [Component("UiDropdown.options"), Component("UiDropdown.icons")],
+            rule: "Push the label to `UiDropdown.options` and `Some(texture_ref)` to `UiDropdown.icons` at the same index (M21 21.58).",
+        ),
+        (
             godot: "OptionButton.add_item",
             status: Mapped,
             engine: [Component("UiDropdown.options")],
@@ -7347,6 +7359,20 @@
             member: Property,
             engine: [Component("UiSpinBox.value")],
             rule: "`UiSpinBox.value`.",
+        ),
+        (
+            godot: "SpinBox.suffix",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiSpinBox.suffix")],
+            rule: "`UiSpinBox.suffix` (M21 21.58; Unreal's `SSpinBox` unit display, e.g. `EUnit::Percent`): drawn right after the value, display only; typed text may carry it or not. Godot puts a space before it: write `\" %\"` to keep one.",
+        ),
+        (
+            godot: "SpinBox.prefix",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiSpinBox.prefix")],
+            rule: "`UiSpinBox.prefix` (M21 21.58): drawn right before the value, display only. Godot puts a space after it: write `\"$ \"` to keep one.",
         ),
         (
             godot: "TextureRect.texture",

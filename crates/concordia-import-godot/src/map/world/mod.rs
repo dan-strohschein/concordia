@@ -47,6 +47,8 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(ui_widgets::NinePatchRect),
         Arc::new(ui_widgets::ScrollContainer),
         Arc::new(ui_widgets::TabContainer),
+        Arc::new(ui_widgets::OptionButton),
+        Arc::new(ui_widgets::SpinBox),
         Arc::new(ui_widgets::Sprite2dInUi),
         Arc::new(audio::StreamPlayer),
         Arc::new(particles::Particles),
