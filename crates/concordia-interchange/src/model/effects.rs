@@ -400,7 +400,33 @@ pub enum IxParticleForce {
         /// since 1.36).
         #[serde(default, skip_serializing_if = "is_zero")]
         size_reach: f64,
+        /// A particle that touches the plane dies instead of bouncing (Niagara's Kill Particles;
+        /// Godot's hide on contact; since 1.41).
+        #[serde(default, skip_serializing_if = "is_false")]
+        kill: bool,
     },
+    /// Collide with the scene's depth as last drawn: everything on screen, following the camera
+    /// (Niagara's scene-depth collision; Godot's camera-following heightfield collider; since
+    /// 1.41).
+    SceneDepth {
+        /// Normal speed kept on a bounce (0..1).
+        restitution: f64,
+        /// Tangential speed lost on a bounce (0..1).
+        friction: f64,
+        /// Metres behind a surface a particle still collides (0: the engine default, 0.5).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        thickness: f64,
+        /// A particle that touches the surface dies instead of bouncing.
+        #[serde(default, skip_serializing_if = "is_false")]
+        kill: bool,
+    },
+}
+
+impl IxParticleForce {
+    /// Whether it is placed relative to the node (scene-depth collision is in the world).
+    pub fn is_placed(&self) -> bool {
+        !matches!(self, Self::SceneDepth { .. })
+    }
 }
 
 /// A flipbook (since 1.27).
@@ -430,6 +456,10 @@ pub enum IxFrames {
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn is_zero_i32(v: &i32) -> bool {

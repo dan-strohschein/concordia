@@ -58,16 +58,7 @@ impl w::Host for crate::backend::RunState {
             w::BoneSpace::World => BoneSpace::World,
         };
         let pose = self.world.bone(entity_id(entity)?, &bone, space)?;
-        Ok(w::BonePose {
-            translation: wit_vec3(pose.translation),
-            rotation: w::Quat {
-                x: pose.rotation.x,
-                y: pose.rotation.y,
-                z: pose.rotation.z,
-                w: pose.rotation.w,
-            },
-            scale: wit_vec3(pose.scale),
-        })
+        Ok(wit_pose(pose))
     }
 
     fn paused(&mut self) -> bool {
@@ -212,6 +203,18 @@ impl w::Host for crate::backend::RunState {
                     indices: s.indices,
                     min: wit_vec3(s.min),
                     max: wit_vec3(s.max),
+                    name: s.name,
+                })
+                .collect(),
+            nodes: info
+                .nodes
+                .into_iter()
+                .map(|n| w::MeshNode {
+                    name: n.name,
+                    parent: n.parent,
+                    local: wit_pose(n.local),
+                    model: wit_pose(n.model),
+                    surfaces: n.surfaces.iter().map(ToString::to_string).collect(),
                 })
                 .collect(),
         })
@@ -301,5 +304,19 @@ fn wit_id(id: EntityId) -> WitId {
     WitId {
         hi: (n >> 64) as u64,
         lo: n as u64,
+    }
+}
+
+/// A transform as the WIT's bone pose.
+fn wit_pose(pose: concordia_script_protocol::query::BonePose) -> w::BonePose {
+    w::BonePose {
+        translation: wit_vec3(pose.translation),
+        rotation: w::Quat {
+            x: pose.rotation.x,
+            y: pose.rotation.y,
+            z: pose.rotation.z,
+            w: pose.rotation.w,
+        },
+        scale: wit_vec3(pose.scale),
     }
 }

@@ -3,7 +3,7 @@ source: crates/concordia-sparx/tests/module.rs
 expression: text
 ---
 ModuleDescriptor(
-    doc: "Bounces particles off an infinite plane, with restitution and friction; a particle touches it at a share of its size from its centre.",
+    doc: "Bounces particles off an infinite plane, with restitution and friction, or kills them on contact; a particle touches it at a share of its size from its centre.",
     interfaces: [],
     params: {
         "friction": (
@@ -14,6 +14,15 @@ ModuleDescriptor(
                 min: 0.0,
             )),
             ty: F32,
+        ),
+        "kill": (
+            default: U32(0),
+            doc: "1 kills a particle on contact instead of bouncing it (Niagara's Kill Particles collision response; Godot's hide on contact).",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
         ),
         "normal": (
             default: Float3((0.0, 1.0, 0.0)),
@@ -55,6 +64,7 @@ ModuleDescriptor(
         Update,
     ],
     writes: {
+        "alive": U32,
         "position": Float3,
         "velocity": Float3,
     },

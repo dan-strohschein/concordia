@@ -17,22 +17,30 @@ use crate::data::{MeshData, SkinData};
 use crate::db::AssetDb;
 use crate::importer::AssetKind;
 use crate::{AssetRef, MeshRenderer, ScriptTextures};
+use concordia_scene::PrefabDoc;
 
 impl MeshService for ScriptTextures {
     fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String> {
         refuse_transient(reference)?;
         self.with_db(|db| {
             let parts = parts_of(db, reference)?;
-            let materials = materials_of(db, reference);
+            let model = model_of(db, reference);
+            let materials = model.as_ref().map(materials_of).unwrap_or_default();
             let surfaces = parts
-                .into_iter()
+                .iter()
                 .map(|part| {
-                    let mesh = db.load_mesh(&part).map_err(|e| e.to_string())?;
-                    let material = materials.get(&part).cloned();
-                    Ok(surface(part, material, &mesh))
+                    let mesh = db.load_mesh(part).map_err(|e| e.to_string())?;
+                    let material = materials.get(part).cloned();
+                    Ok(surface(part.clone(), material, &mesh))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            MeshInfo::of(surfaces).ok_or_else(|| format!("{reference} holds no mesh"))
+            let mut info =
+                MeshInfo::of(surfaces).ok_or_else(|| format!("{reference} holds no mesh"))?;
+            if let Some(doc) = &model {
+                let whole = matches!(reference, AssetRef::Asset { sub: None, .. });
+                info.nodes = crate::script_mesh_nodes::nodes_of(doc, &parts, whole);
+            }
+            Ok(info)
         })?
     }
 
@@ -120,22 +128,20 @@ fn parts_of(db: &AssetDb, reference: &AssetRef) -> Result<Vec<AssetRef>, String>
     }
 }
 
-/// The material each mesh part of a model is drawn with, from its prefab (empty for a mesh that
-/// isn't a model, or a prefab that can't be read).
-fn materials_of(db: &mut AssetDb, reference: &AssetRef) -> BTreeMap<AssetRef, AssetRef> {
+/// A model's prefab (none for a mesh that isn't a model, or a prefab that can't be read).
+fn model_of(db: &mut AssetDb, reference: &AssetRef) -> Option<PrefabDoc> {
     let AssetRef::Asset { id, .. } = reference else {
-        return BTreeMap::new();
+        return None;
     };
     let mut registry = concordia_reflect::TypeRegistry::new();
-    let registered = concordia_scene::builtin::register(&mut registry)
-        .and_then(|()| crate::register_types(&mut registry));
+    concordia_scene::builtin::register(&mut registry).ok()?;
+    crate::register_types(&mut registry).ok()?;
     let model = AssetRef::Asset { id: *id, sub: None };
-    let Ok(doc) = registered.map_err(|e| e.to_string()).and_then(|()| {
-        db.load_prefab_doc(&model, &registry)
-            .map_err(|e| e.to_string())
-    }) else {
-        return BTreeMap::new();
-    };
+    db.load_prefab_doc(&model, &registry).ok()
+}
+
+/// The material each mesh part of a model is drawn with, from its prefab.
+fn materials_of(doc: &PrefabDoc) -> BTreeMap<AssetRef, AssetRef> {
     doc.entities
         .iter()
         .filter_map(|e| e.components.get("MeshRenderer")?.to_json().ok())
@@ -149,11 +155,23 @@ fn surface(mesh: AssetRef, material: Option<AssetRef>, data: &MeshData) -> MeshS
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     MeshSurface {
         mesh,
-        material,
         vertices: count(data.positions.len()),
         indices: count(data.indices.len()),
         min: Vec3::from_array(data.aabb.0),
         max: Vec3::from_array(data.aabb.1),
+        name: material.as_ref().map(slot_name).unwrap_or_default(),
+        material,
+    }
+}
+
+/// A surface's slot name (M21 21.53): its imported material's name (the model importers name
+/// each material sub-asset `material/<source name>`), empty for built-in or other materials.
+fn slot_name(material: &AssetRef) -> String {
+    match material {
+        AssetRef::Asset { sub: Some(sub), .. } => {
+            sub.strip_prefix("material/").unwrap_or_default().to_owned()
+        }
+        _ => String::new(),
     }
 }
 

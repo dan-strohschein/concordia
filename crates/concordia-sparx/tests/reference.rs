@@ -1187,6 +1187,49 @@ fn collide_plane_bounces_the_particles_edge_by_its_size_reach() {
     assert_eq!(f3(&p, "velocity"), [0.0, -1.0, 0.0]);
 }
 
+/// M21 21.53: each collider's `kill` response kills a touching particle where it stands and
+/// leaves one clear of the surface alive (Niagara's Kill Particles; Godot's hide on contact).
+#[test]
+fn colliders_kill_particles_on_contact_when_asked() {
+    let frame = FrameData {
+        depth: Some(floor_depth(64)),
+        sdf: Some(floor_clipmap()),
+        ..FrameData::default()
+    };
+    let set = interface_mirrors(&["scene_depth", "scene_sdf"], &frame);
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let kill = [("kill", Value::U32(1)), ("radius", Value::F32(0.1))];
+    for module in ["collide_plane", "collide_depth", "collide_sdf"] {
+        let args: Vec<_> = kill
+            .iter()
+            .filter(|(n, _)| *n != "radius" || module == "collide_sdf")
+            .cloned()
+            .collect();
+        let touching = [1.0, -0.05, 0.1];
+        let mut p = particle(&[
+            ("position", Value::Float3(touching)),
+            ("velocity", Value::Float3([1.0, -2.0, 0.0])),
+            ("size", Value::Float2([0.0; 2])),
+        ]);
+        run(module, &mut p, &args, &c);
+        assert_eq!(u1(&p, "alive"), 0, "{module}: killed on contact");
+        assert_eq!(f3(&p, "position"), touching, "{module}: not pushed out");
+        assert_eq!(
+            f3(&p, "velocity"),
+            [1.0, -2.0, 0.0],
+            "{module}: not bounced"
+        );
+        let mut p = particle(&[
+            ("position", Value::Float3([1.0, 1.0, 0.1])),
+            ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+            ("size", Value::Float2([0.0; 2])),
+        ]);
+        run(module, &mut p, &args, &c);
+        assert_eq!(u1(&p, "alive"), 1, "{module}: clear of the surface, alive");
+    }
+}
+
 fn moved_by(world: Mat4) -> MirrorSet {
     let mut set = MirrorSet::default();
     set.insert(

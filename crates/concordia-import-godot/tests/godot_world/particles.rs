@@ -260,11 +260,17 @@ fn unmapped_particle_params_reported() {
         "process_material/orbit_velocity_min",
         "process_material/angular_velocity_min",
         "process_material/hue_variation_min",
-        "process_material/collision_mode",
         "process_material/sub_emitter_mode",
     ] {
         assert_reported(entries, "Odd", param, Severity::Dropped);
     }
+    // M21 21.53: collision maps to scene-depth collision.
+    assert_reported(
+        entries,
+        "Odd",
+        "process_material/collision_mode",
+        Severity::Approximated,
+    );
     assert_reported(
         entries,
         "Odd",
@@ -790,4 +796,87 @@ speed_scale = 1.0
         effect.emitters.values().next().unwrap().time_scale,
         Some(1.5)
     );
+}
+
+const RAIN: &str = r#"[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
+gravity = Vector3(0, -9.8, 0)
+collision_mode = 2
+collision_use_scale = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_hail"]
+collision_mode = 1
+collision_bounce = 0.4
+collision_friction = 0.25
+
+[node name="Weather" type="Node3D"]
+
+[node name="Rain" type="GPUParticles3D" parent="."]
+process_material = SubResource("ParticleProcessMaterial_rain")
+
+[node name="Hail" type="GPUParticles3D" parent="."]
+process_material = SubResource("ParticleProcessMaterial_hail")
+
+[node name="Ground" type="GPUParticlesCollisionHeightField3D" parent="."]
+size = Vector3(40, 10, 40)
+follow_camera_enabled = true
+"#;
+
+/// M21 21.53 (gap 65): hide-on-contact and rigid collision become scene-depth collision
+/// (`collide_depth`, Niagara's GPU default; kill on contact for hide-on-contact), the camera-following
+/// heightfield is noted, and the emitters stay in world space.
+#[test]
+fn particle_collision_maps_to_scene_depth_with_kill_on_contact() {
+    let p = Project::new();
+    p.write("scenes/weather.tscn", RAIN);
+    let doc = p.read();
+    let weather = scene(&doc, "scenes/weather.tscn");
+    let force = |name: &str| {
+        let IxComponent::Particles(e) = component(node(weather, name), "Particles") else {
+            unreachable!()
+        };
+        e.forces.clone()
+    };
+    assert_eq!(
+        force("Rain"),
+        [IxParticleForce::SceneDepth {
+            restitution: 0.0,
+            friction: 0.0,
+            thickness: 0.0,
+            kill: true
+        }]
+    );
+    assert_eq!(
+        force("Hail"),
+        [IxParticleForce::SceneDepth {
+            restitution: 0.4,
+            friction: 0.25,
+            thickness: 0.0,
+            kill: false
+        }]
+    );
+    let entries = &doc.report.entries;
+    for (at, what) in [
+        ("Rain", "process_material/collision_mode"),
+        ("Rain", "process_material/collision_use_scale"),
+        ("Ground", "particle_collider"),
+    ] {
+        assert_reported(entries, at, what, Severity::Approximated);
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "weather");
+    let (_, rain) = effect_of(&plan, &s, "Rain");
+    let e = rain.emitters.values().next().unwrap();
+    let depth = module(&e.update_stack, "collide_depth");
+    assert_eq!(lit(depth, "kill"), Value::U32(1));
+    assert_eq!(e.sim_space, SimSpace::World, "scene depth is in the world");
+    let (_, hail) = effect_of(&plan, &s, "Hail");
+    let e = hail.emitters.values().next().unwrap();
+    let depth = module(&e.update_stack, "collide_depth");
+    assert_eq!(lit(depth, "restitution"), Value::F32(0.4));
+    assert_eq!(lit(depth, "friction"), Value::F32(0.25));
+    assert!(!args(depth).contains_key("kill"), "bounces by default");
 }

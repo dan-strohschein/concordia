@@ -448,13 +448,27 @@ interface queries {
         indices: u32,
         min: vec3,
         max: vec3,
+        /// Its slot name: the imported material's name (M21 21.53).
+        name: string,
     }
 
-    /// An imported mesh's bounds and surfaces, in sub-asset order (M21 21.39).
+    /// One node of a model (M21 21.53): name, parent's name, transform relative to the parent
+    /// and within the model, and the surfaces (mesh references) it draws.
+    record mesh-node {
+        name: string,
+        parent: option<string>,
+        local: bone-pose,
+        model: bone-pose,
+        surfaces: list<string>,
+    }
+
+    /// An imported mesh's bounds and surfaces, in sub-asset order (M21 21.39), and a model's
+    /// nodes, parents first (M21 21.53).
     record mesh-info {
         min: vec3,
         max: vec3,
         surfaces: list<mesh-surface>,
+        nodes: list<mesh-node>,
     }
 
     /// One bind of a skin (M21 21.50): the joint's name and its inverse bind matrix

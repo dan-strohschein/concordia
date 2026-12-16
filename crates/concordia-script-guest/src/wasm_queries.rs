@@ -7,7 +7,7 @@ use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::date::DateTime;
-use concordia_script_protocol::mesh::{MeshInfo, MeshSurface, SkinBind, SkinInfo};
+use concordia_script_protocol::mesh::{MeshInfo, MeshNode, MeshSurface, SkinBind, SkinInfo};
 use concordia_script_protocol::prefab::PrefabSpawn;
 use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
@@ -53,12 +53,7 @@ impl WorldQuery for WasmWorld {
             BoneSpace::Component => w::BoneSpace::Component,
             BoneSpace::World => w::BoneSpace::World,
         };
-        let p = w::bone_transform(wit_id(e), bone, space)?;
-        Ok(BonePose {
-            translation: from_vec3(p.translation),
-            rotation: Quat::from_xyzw(p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w),
-            scale: from_vec3(p.scale),
-        })
+        Ok(from_pose(w::bone_transform(wit_id(e), bone, space)?))
     }
 
     fn paused(&self) -> bool {
@@ -146,6 +141,24 @@ impl WorldQuery for WasmWorld {
                     indices: s.indices,
                     min: from_vec3(s.min),
                     max: from_vec3(s.max),
+                    name: s.name,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let nodes = info
+            .nodes
+            .into_iter()
+            .map(|n| {
+                Ok(MeshNode {
+                    name: n.name,
+                    parent: n.parent,
+                    local: from_pose(n.local),
+                    model: from_pose(n.model),
+                    surfaces: n
+                        .surfaces
+                        .iter()
+                        .map(|s| parse_ref(s))
+                        .collect::<Result<_, _>>()?,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -153,6 +166,7 @@ impl WorldQuery for WasmWorld {
             min: from_vec3(info.min),
             max: from_vec3(info.max),
             surfaces,
+            nodes,
         })
     }
 
@@ -178,6 +192,15 @@ impl WorldQuery for WasmWorld {
             })
             .collect::<Result<Vec<_>, String>>()?;
         Ok(SkinInfo { binds })
+    }
+}
+
+/// A transform the host sent as a bone pose.
+fn from_pose(p: w::BonePose) -> BonePose {
+    BonePose {
+        translation: from_vec3(p.translation),
+        rotation: Quat::from_xyzw(p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w),
+        scale: from_vec3(p.scale),
     }
 }
 

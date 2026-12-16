@@ -2024,6 +2024,19 @@
             rule: "`mesh.surfaces()[i].material`, or the surface entity's `MeshRenderer.material`. An imported mesh: `ctx.mesh_info(&mesh)?.surfaces[i].material` (M21 21.39).",
         ),
         (
+            godot: "Mesh.surface_get_name",
+            status: Mapped,
+            engine: [Wit("queries.mesh"), Rust("concordia_script_guest::MeshSurface")],
+            rule: "An imported mesh: `ctx.mesh_info(&mesh)?.surfaces[i].name`, the surface's slot name (its glTF/FBX material's name, as Godot names imported surfaces; Unreal's `MaterialSlotName`; empty for the default material; M21 21.53). A `SurfaceMesh` names no surfaces: keep the names beside it.",
+            notes: "The importers name material sub-assets `material/<name>` with `/` made `_` and duplicates suffixed `#<index>`; the slot name is that name.",
+        ),
+        (
+            godot: "ArrayMesh.surface_find_by_name",
+            status: Mapped,
+            engine: [Wit("queries.mesh"), Rust("concordia_script_guest::MeshInfo::surface_named")],
+            rule: "`ctx.mesh_info(&mesh)?.surfaces.iter().position(|s| s.name == name)` (-1 when none), or `info.surface_named(name)` for the surface itself (M21 21.53). With it, `get_surface_override_material` / `set_surface_override_material` by name: find the index, then read or write that surface entity's `MeshRenderer.material`.",
+        ),
+        (
             godot: "ArrayMesh.surface_update_vertex_region",
             status: Partial,
             engine: [Wit("assets.patch-mesh"), Rust("concordia_script_guest::SurfaceMesh::patch_surface")],

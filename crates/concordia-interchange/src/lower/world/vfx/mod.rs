@@ -19,7 +19,7 @@ use super::super::ctx::{Ctx, entry, source};
 use super::super::entity::{Lowered, Refs, named, not_mapped};
 use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxEffect, IxParticles, IxSpawn};
+use crate::model::{IxEffect, IxParticleForce, IxParticles, IxSpawn};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Effects;
@@ -241,7 +241,7 @@ fn sim_space(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> SimSpace {
     if p.local_coords {
         return SimSpace::Local;
     }
-    if !p.forces.is_empty() {
+    if p.forces.iter().any(IxParticleForce::is_placed) {
         ctx.report(entry(
             Severity::Approximated,
             C,

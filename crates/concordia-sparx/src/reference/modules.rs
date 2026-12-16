@@ -849,7 +849,7 @@ fn collide_plane(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(
     let size = r.float2("size")?;
     let reach = p.f32("size_reach")? * size[0].max(size[1]);
     let depth = dot(sub(position, p.float3("origin")?), n) - reach;
-    if depth >= 0.0 {
+    if depth >= 0.0 || killed(w, p)? {
         return Ok(());
     }
     w.set("position", Value::Float3(sub(position, scale(n, depth))))?;
@@ -887,6 +887,16 @@ fn bounce(v: [f32; 3], n: [f32; 3], restitution: f32, friction: f32) -> Option<[
     })
 }
 
+/// A collider's `kill` response (M21 21.53): with it set, the touching particle dies; `true` when
+/// it did.
+fn killed(w: &mut Slots, p: &Slots) -> Result<bool, ReferenceError> {
+    let kill = p.u32("kill")? != 0;
+    if kill {
+        w.set(ALIVE, Value::U32(0))?;
+    }
+    Ok(kill)
+}
+
 fn collide_depth(
     r: &Slots,
     w: &mut Slots,
@@ -911,7 +921,7 @@ fn collide_depth(
     }
     let n = depth.normal(px);
     let d = dot(sub(pos, s), n);
-    if d >= 0.0 {
+    if d >= 0.0 || killed(w, p)? {
         return Ok(());
     }
     w.set("position", Value::Float3(sub(pos, scale(n, d))))?;
@@ -926,7 +936,7 @@ fn collide_sdf(r: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(
     let (pos, vel) = (r.float3("position")?, r.float3("velocity")?);
     let radius = p.f32("radius")?;
     let d = sdf.distance(pos);
-    if d >= radius {
+    if d >= radius || killed(w, p)? {
         return Ok(());
     }
     let n = sdf.gradient(pos);

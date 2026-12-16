@@ -2,11 +2,12 @@
 //! materials, and a surface's vertex streams (Unreal's `UStaticMesh::GetBounds`,
 //! `GetNumSections`, `GetMaterial` and mesh description reads; Godot's `Mesh.get_aabb`,
 //! `get_surface_count`, `surface_get_material` and `surface_get_arrays`), answered from the
-//! import artifacts, which are fixed during play.
+//! import artifacts, which are fixed during play. M21 21.53 adds slot names and a model's nodes.
 
 use concordia_core::math::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::query::BonePose;
 use crate::reference::AssetRef;
 
 /// One surface (an Unreal section, a glTF primitive) of a mesh.
@@ -25,6 +26,26 @@ pub struct MeshSurface {
     pub min: Vec3,
     /// Bounds' high corner.
     pub max: Vec3,
+    /// Its slot name (M21 21.53; Unreal's `MaterialSlotName`, Godot's `surface_get_name`): the
+    /// import's name for its material, empty for the default material.
+    #[serde(default)]
+    pub name: String,
+}
+
+/// One node of a model (M21 21.53): its name, parent and transforms, and the surfaces it draws
+/// (Unreal's component `GetRelativeTransform`; Godot's imported `MeshInstance3D` nodes).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeshNode {
+    /// The node's name in the source file.
+    pub name: String,
+    /// Its parent node's name (none: the model's root).
+    pub parent: Option<String>,
+    /// Its transform relative to its parent.
+    pub local: BonePose,
+    /// Its transform within the model (relative to the model's root).
+    pub model: BonePose,
+    /// The surfaces it draws (their `mesh` references), in sub-asset order.
+    pub surfaces: Vec<AssetRef>,
 }
 
 /// What a mesh reference holds: every surface, in sub-asset order, and their joint bounds.
@@ -36,6 +57,9 @@ pub struct MeshInfo {
     pub max: Vec3,
     /// The surfaces.
     pub surfaces: Vec<MeshSurface>,
+    /// A model's nodes, parents before children (M21 21.53; empty for a lone mesh).
+    #[serde(default)]
+    pub nodes: Vec<MeshNode>,
 }
 
 impl MeshInfo {
@@ -55,7 +79,22 @@ impl MeshInfo {
         let (min, max) = surfaces.iter().fold((first.min, first.max), |(lo, hi), s| {
             (lo.min(s.min), hi.max(s.max))
         });
-        Some(Self { min, max, surfaces })
+        Some(Self {
+            min,
+            max,
+            surfaces,
+            nodes: Vec::new(),
+        })
+    }
+
+    /// The surface whose slot name is `name` (Godot's `surface_find_by_name`), if any.
+    pub fn surface_named(&self, name: &str) -> Option<&MeshSurface> {
+        self.surfaces.iter().find(|s| s.name == name)
+    }
+
+    /// The node named `name`, if any.
+    pub fn node(&self, name: &str) -> Option<&MeshNode> {
+        self.nodes.iter().find(|n| n.name == name)
     }
 }
 
