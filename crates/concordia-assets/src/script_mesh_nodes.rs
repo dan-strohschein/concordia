@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
-use concordia_script_protocol::mesh::MeshNode;
-use concordia_script_protocol::query::BonePose;
 use concordia_scene::PrefabDoc;
 use concordia_scene::builtin::{Name, Parent, Transform};
+use concordia_script_protocol::mesh::MeshNode;
+use concordia_script_protocol::query::BonePose;
 use serde::de::DeserializeOwned;
 
 use crate::{AssetRef, MeshRenderer};
@@ -50,7 +50,9 @@ pub(crate) fn nodes_of(doc: &PrefabDoc, parts: &[AssetRef], whole: bool) -> Vec<
 
 fn entry(e: &concordia_scene::EntityDoc) -> Entry {
     Entry {
-        name: component::<Name>(e, "Name").map(|n| n.0).unwrap_or_default(),
+        name: component::<Name>(e, "Name")
+            .map(|n| n.0)
+            .unwrap_or_default(),
         parent: component::<Parent>(e, "Parent").map(|p| p.0),
         local: component::<Transform>(e, "Transform").unwrap_or_default(),
         mesh: component::<MeshRenderer>(e, "MeshRenderer").map(|r| r.mesh),
@@ -90,10 +92,12 @@ fn in_tree_order(root: EntityId, entries: &BTreeMap<EntityId, Entry>) -> Vec<Ent
 fn folded_into(e: &Entry, entries: &BTreeMap<EntityId, Entry>) -> Option<EntityId> {
     let parent = e.parent?;
     let owner = entries.get(&parent)?;
-    let rest = e.name.strip_prefix(&owner.name)?.strip_prefix(" primitive ")?;
-    let is_part = e.mesh.is_some()
-        && rest.parse::<u32>().is_ok()
-        && e.local == Transform::default();
+    let rest = e
+        .name
+        .strip_prefix(&owner.name)?
+        .strip_prefix(" primitive ")?;
+    let is_part =
+        e.mesh.is_some() && rest.parse::<u32>().is_ok() && e.local == Transform::default();
     is_part.then_some(parent)
 }
 

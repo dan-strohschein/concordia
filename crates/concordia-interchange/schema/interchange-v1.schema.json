@@ -6120,6 +6120,11 @@
                   "description": "Tangential speed lost on a bounce (0..1).",
                   "type": "number"
                 },
+                "kill": {
+                  "default": false,
+                  "description": "A particle that touches the plane dies instead of bouncing (Niagara's Kill Particles;\nGodot's hide on contact; since 1.41).",
+                  "type": "boolean"
+                },
                 "normal": {
                   "description": "The side particles stay on.",
                   "items": {
@@ -6159,6 +6164,44 @@
           },
           "required": [
             "Plane"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Collide with the scene's depth as last drawn: everything on screen, following the camera\n(Niagara's scene-depth collision; Godot's camera-following heightfield collider; since\n1.41).",
+          "properties": {
+            "SceneDepth": {
+              "additionalProperties": false,
+              "properties": {
+                "friction": {
+                  "description": "Tangential speed lost on a bounce (0..1).",
+                  "type": "number"
+                },
+                "kill": {
+                  "default": false,
+                  "description": "A particle that touches the surface dies instead of bouncing.",
+                  "type": "boolean"
+                },
+                "restitution": {
+                  "description": "Normal speed kept on a bounce (0..1).",
+                  "type": "number"
+                },
+                "thickness": {
+                  "default": 0.0,
+                  "description": "Metres behind a surface a particle still collides (0: the engine default, 0.5).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "restitution",
+                "friction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SceneDepth"
           ],
           "type": "object"
         }
@@ -13934,7 +13977,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.40",
+        "schema_version": "1.41",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14029,6 +14072,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.40",
+  "x-concordia-schema-version": "1.41",
   "x-concordia-type": "IxDocument"
 }

@@ -168,10 +168,9 @@ fn surface(mesh: AssetRef, material: Option<AssetRef>, data: &MeshData) -> MeshS
 /// each material sub-asset `material/<source name>`), empty for built-in or other materials.
 fn slot_name(material: &AssetRef) -> String {
     match material {
-        AssetRef::Asset { sub: Some(sub), .. } => sub
-            .strip_prefix("material/")
-            .unwrap_or_default()
-            .to_owned(),
+        AssetRef::Asset { sub: Some(sub), .. } => {
+            sub.strip_prefix("material/").unwrap_or_default().to_owned()
+        }
         _ => String::new(),
     }
 }

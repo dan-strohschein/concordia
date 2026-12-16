@@ -17,7 +17,7 @@ The reference port hit two more gaps:
    - `MeshInfo::surface_named` (Godot's `surface_find_by_name`) and `MeshInfo::node` find by name.
    - The translate map adds `Mesh.surface_get_name` and `ArrayMesh.surface_find_by_name`; with the index, `get_surface_override_material` / `set_surface_override_material` by name use their existing rules.
 2. **Sparx colliders kill on contact.** `collide_plane`, `collide_depth` and `collide_sdf` take `kill: U32` (default 0). With it set, a particle that would be pushed out is killed instead (`alive = 0`), where it stands, and not moved or bounced. The GPU module and the CPU oracle share the contact test.
-3. **Godot's camera-following heightfield is scene-depth collision.** Interchange 1.42 adds `IxParticleForce::SceneDepth { restitution, friction, thickness, kill }`, lowered to `collide_depth`, and `kill` on `IxParticleForce::Plane`.
+3. **Godot's camera-following heightfield is scene-depth collision.** Interchange 1.41 adds `IxParticleForce::SceneDepth { restitution, friction, thickness, kill }`, lowered to `collide_depth`, and `kill` on `IxParticleForce::Plane`.
    - Scene depth covers what the camera sees and moves with it, as a heightfield that follows the camera does. It is Niagara's default GPU collision mode, and it needs no extra GPU pass or interface.
    - The Godot importer maps a `ParticleProcessMaterial` with `collision_mode` rigid or hide-on-contact to `SceneDepth`, with `collision_bounce` as restitution and `collision_friction` as friction. Hide-on-contact sets `kill`. Both are reported as Approximated.
    - `GPUParticlesCollision3D` nodes (the heightfield among them) map to no component, with an Approximated note.

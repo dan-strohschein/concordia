@@ -1215,7 +1215,11 @@ fn colliders_kill_particles_on_contact_when_asked() {
         run(module, &mut p, &args, &c);
         assert_eq!(u1(&p, "alive"), 0, "{module}: killed on contact");
         assert_eq!(f3(&p, "position"), touching, "{module}: not pushed out");
-        assert_eq!(f3(&p, "velocity"), [1.0, -2.0, 0.0], "{module}: not bounced");
+        assert_eq!(
+            f3(&p, "velocity"),
+            [1.0, -2.0, 0.0],
+            "{module}: not bounced"
+        );
         let mut p = particle(&[
             ("position", Value::Float3([1.0, 1.0, 0.1])),
             ("velocity", Value::Float3([0.0, -1.0, 0.0])),
