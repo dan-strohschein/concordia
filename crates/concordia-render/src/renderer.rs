@@ -234,6 +234,8 @@ pub struct Renderer {
     texture_patches: Vec<(AssetRef, concordia_assets::TextureRegion)>,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
+    /// Render-target draws waiting for a frame, and the targets uploaded (M21 21.57).
+    render_targets: crate::render_targets::RenderTargets,
     /// Frames numbered below this are known finished on the GPU (the readback rings' clock).
     finished_frames: u64,
     /// The EV100 auto-exposure gave the last frame (M16 16.2).
@@ -407,6 +409,8 @@ struct FramePlan<'a> {
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
     cloth: Vec<Command>,
+    /// Render-target draws, first of all (M21 21.57).
+    target_draws: Vec<crate::render_targets::TargetDraw>,
     /// Auto-exposure's metering mode and the frame's exposure, when the frame meters (M16 16.2).
     metering: Option<(crate::Metering, f32)>,
 }
@@ -634,6 +638,7 @@ impl Renderer {
             patches: Vec::new(),
             texture_patches: Vec::new(),
             particles: Default::default(),
+            render_targets: Default::default(),
             finished_frames: 0,
             adapted_ev100: None,
             unskinnable: std::collections::BTreeSet::new(),
@@ -1090,6 +1095,7 @@ impl Renderer {
         let start = exposed_at(view, auto.start_ev100());
         let callbacks = std::mem::take(&mut self.callbacks);
         let steps = self.particles.take_steps();
+        let target_draws = self.render_targets.take();
         let mut frame = FrameResources::default();
         let rendered = self.render_frame(world, assets, &start, grid, primer, &mut frame);
         self.frames += 1;
@@ -1098,6 +1104,7 @@ impl Renderer {
         }
         frame.release(self.device.as_ref(), &mut self.recycle);
         self.particles.restore_steps(steps);
+        self.render_targets.restore(target_draws);
         self.callbacks = callbacks;
         rendered?;
         let device = self.device.clone();
@@ -1164,6 +1171,78 @@ impl Renderer {
         max: usize,
     ) {
         self.particles.queue_steps(steps, max);
+    }
+
+    /// Queues render-target draws (`GpuDraws`, M21 21.57) for the next frame, after those
+    /// waiting; each runs once, before anything else draws.
+    pub fn queue_material_draws(&mut self, draws: Vec<concordia_assets::MaterialDraw>) {
+        self.render_targets.queue(draws);
+    }
+
+    /// Render-target draws waiting for a frame.
+    pub fn queued_material_draws(&self) -> usize {
+        self.render_targets.queued()
+    }
+
+    /// Render target `reference`'s texels, copied back after waiting for the GPU (tests and
+    /// tools; `None` when it is not uploaded as a render target).
+    pub fn read_render_target(
+        &mut self,
+        reference: &AssetRef,
+    ) -> Result<Option<concordia_assets::TextureData>, RenderError> {
+        let (Some((texture, _)), Some((desc, format))) = (
+            self.assets.textures.get(reference).copied(),
+            self.render_targets.desc(reference).cloned(),
+        ) else {
+            return Ok(None);
+        };
+        let device = self.device.clone();
+        let device = device.as_ref();
+        device.wait_idle()?;
+        let mut graph = RenderGraph::new();
+        let imported = graph.import_texture(
+            "render target",
+            texture,
+            desc.clone(),
+            Layout::ShaderRead,
+            Some(Layout::ShaderRead),
+        );
+        let mut frame = FrameResources::default();
+        let size = (desc.width, desc.height);
+        let read = self.run_readback(&mut graph, &mut frame, (imported, size));
+        frame.release(device, &mut self.recycle);
+        Ok(Some(concordia_assets::TextureData {
+            width: desc.width.get(),
+            height: desc.height.get(),
+            format,
+            mips: vec![read?],
+        }))
+    }
+
+    /// Runs `graph` with a readback of `out` (4 bytes a texel) added, waiting for the GPU.
+    fn run_readback(
+        &mut self,
+        graph: &mut RenderGraph,
+        frame: &mut FrameResources,
+        (out, size): (GraphTexture, (NonZeroU32, NonZeroU32)),
+    ) -> Result<Vec<u8>, RenderError> {
+        let device = self.device.clone();
+        let device = device.as_ref();
+        let buffer = add_readback(graph, ("readback", out), frame, device, size, &self.recycle)?;
+        let compiled =
+            graph.compile(&|d: &TextureDesc| device.texture_heap_footprint(d).unwrap_or((0, 1)))?;
+        let transients = frame.place(device, graph, &compiled, &mut self.recycle)?;
+        let mut list = CommandList::new("readback");
+        compiled.execute(graph, &transients, &mut list)?;
+        device.submit(Submit {
+            queue: QueueKind::Graphics,
+            commands: &list,
+            wait: &[],
+            signal: &[],
+        })?;
+        device.wait_idle()?;
+        let bytes = u64::from(size.0.get()) * u64::from(size.1.get()) * 4;
+        Ok(device.read_buffer(buffer, 0, bytes)?)
     }
 
     /// Where generated material shader graphs are written (the project DDC's `material-shaders`).
@@ -1559,6 +1638,7 @@ impl Renderer {
         if let Some((texture, _)) = self.assets.textures.remove(reference) {
             self.retired.textures.push(texture);
         }
+        self.render_targets.forget(reference);
         if let Some(lut) = self.assets.luts.remove(reference) {
             self.retired.textures.push(lut.texture);
         }
@@ -1692,7 +1772,9 @@ impl Renderer {
         let dof = self.dof_job(&view.camera, shown, (width, height), aspect)?;
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
+        let target_draws = self.render_targets.take();
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
+        crate::assets::add_draws(&mut resolved, &target_draws, assets, &|r| self.holds(r))?;
         let mut materials = self.load_assets(&resolved, &mut up)?;
         self.write_patches(&mut up)?;
         self.stats.asset_upload_bytes = up.staged_bytes();
@@ -2177,6 +2259,7 @@ impl Renderer {
         let mesh_buf = frame.keep(up.buffer(device, &mesh_table, "meshlet meshes")?);
         let ui = self.ui_prepare(device, &mut up, frame, &ui)?;
         let (frame_i, inst_i, mat_i) = (index(frame_buf)?, index(inst_buf)?, index(mat_buf)?);
+        let target_draws = self.target_draws(device, &target_draws, (&material_rows, mat_i))?;
         let route = crate::meshlet::route(device.caps(), view_mode);
         let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
@@ -2826,6 +2909,7 @@ impl Renderer {
             _ => Vec::new(),
         };
         let plan = FramePlan {
+            target_draws,
             draws,
             cull,
             hzb,
@@ -3227,6 +3311,47 @@ impl Renderer {
             .map(crate::environment::GpuEnvironment::lighting))
     }
 
+    /// The queued render-target draws ready to record (M21 21.57); one whose target or material
+    /// isn't loaded is skipped with a warning.
+    fn target_draws(
+        &mut self,
+        device: &dyn Device,
+        draws: &[concordia_assets::MaterialDraw],
+        (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
+    ) -> Result<Vec<crate::render_targets::TargetDraw>, RenderError> {
+        let mut out = Vec::with_capacity(draws.len());
+        for d in draws {
+            let texture = self.assets.textures.get(&d.target).map(|(t, _)| *t);
+            let desc = self.render_targets.desc(&d.target).cloned();
+            let program = self.programs.program(&d.material);
+            let (Some(target), Some((desc, format)), Some(row), Some(program)) =
+                (texture, desc, rows.get(&d.material), program)
+            else {
+                tracing::warn!(target: "concordia::render", target = %d.target, material = %d.material, "render-target draw skipped: its target or material is not loaded");
+                continue;
+            };
+            let base = program
+                .slabs()
+                .first()
+                .map_or([0.0; 4], |(_, s)| s.base_color);
+            let shader = self
+                .programs
+                .shape(&d.material)
+                .and_then(|s| s.shader())
+                .cloned();
+            let srgb = format == concordia_assets::TextureFormat::Rgba8Srgb;
+            let pipeline = self.pipelines.draw_target(device, srgb, shader.as_ref())?;
+            let size = [desc.width.get(), desc.height.get()];
+            out.push(crate::render_targets::TargetDraw {
+                target,
+                desc,
+                pipeline,
+                push: crate::render_targets::push((materials, *row), d.time, size, base),
+            });
+        }
+        Ok(out)
+    }
+
     /// The sky material's full-screen draw (`sky_material_fs`): its pipeline and push.
     fn sky_material_draw(
         &mut self,
@@ -3498,7 +3623,11 @@ impl Renderer {
             if self.environments.holds(reference) {
                 continue;
             }
-            let texture = up.texture(device, data, &reference.to_string())?;
+            let extra = crate::render_targets::RenderTargets::extra_usage(reference, data);
+            let texture = up.texture_with(device, data, &reference.to_string(), extra)?;
+            if !extra.is_empty() {
+                self.render_targets.note(reference, data);
+            }
             self.assets.textures.insert(
                 reference.clone(),
                 (texture, device.texture_index(texture)?.0),
@@ -4091,6 +4220,7 @@ impl Renderer {
         frame: &mut FrameResources,
     ) -> Result<(Option<Image>, Overflow), RenderError> {
         let FramePlan {
+            target_draws,
             draws,
             cull,
             hzb,
@@ -4188,6 +4318,7 @@ impl Renderer {
             Layout::Undefined,
             Some(final_layout),
         );
+        crate::render_targets::add_passes(&mut graph, target_draws);
         crate::cloth::add_pass(&mut graph, cloth);
         if let Some(m) = &meshlets {
             m.add_pass(&mut graph);

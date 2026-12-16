@@ -335,6 +335,31 @@ fn add_sourced(
     Ok(())
 }
 
+/// Adds what render-target draws read (M21 21.57) that is neither held nor in `out`: each
+/// draw's material (with its textures) and its target.
+pub(crate) fn add_draws(
+    out: &mut MemoryAssets,
+    draws: &[concordia_assets::MaterialDraw],
+    source: &mut dyn AssetSource,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    for draw in draws {
+        if !held(&draw.material) && !out.contains(&draw.material) {
+            add_material(out, source, &draw.material, held)?;
+        }
+        if !held(&draw.target) && !out.contains(&draw.target) {
+            add_sourced(
+                out,
+                source,
+                concordia_assets::AssetKind::Texture,
+                &draw.target,
+                held,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Adds a material and its textures that are neither held nor already in `out`.
 fn add_material(
     out: &mut MemoryAssets,

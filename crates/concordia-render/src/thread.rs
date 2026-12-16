@@ -55,6 +55,8 @@ pub(crate) struct TransientChanges {
     /// Meshes changed only in these ranges, textures only in these regions: only those bytes
     /// are copied.
     pub(crate) patches: Vec<(concordia_assets::AssetRef, crate::transient::Patch)>,
+    /// Material draws into render targets since the last update, in order (M21 21.57).
+    pub(crate) draws: Vec<concordia_assets::MaterialDraw>,
 }
 
 /// A viewport frame to present: the scene update, the view, and its `viewport.stats` record.
@@ -605,13 +607,20 @@ impl Worker {
     /// Applies a scene update (taking its delta and assets). An asset sent again changed (hot
     /// reload), so the renderer drops its GPU copy and uploads the new data.
     fn update(&mut self, scene: &mut SceneUpdate) {
-        let TransientChanges { released, patches } = std::mem::take(&mut scene.transient);
+        let TransientChanges {
+            released,
+            patches,
+            draws,
+        } = std::mem::take(&mut scene.transient);
         self.release(&released);
         scene.assets.refs().for_each(|r| self.renderer.forget(r));
         self.store.merge(std::mem::take(&mut scene.assets));
         patches
             .into_iter()
             .for_each(|(r, part)| self.patch(&r, part));
+        if !draws.is_empty() {
+            self.renderer.queue_material_draws(draws);
+        }
         let empty = SceneDelta::Changes {
             upserts: Vec::new(),
             removed: Vec::new(),

@@ -82,15 +82,15 @@ pub fn bake(
         width,
         height,
         srgb: true,
-        pixels: run(material, input, &mut image, true)?.into(),
+        pixels: run(material, (input, [width, height]), &mut image, true)?.into(),
     })
 }
 
-/// Runs a `Ui` material over `input`'s resolution, reading its textures through `image`: RGBA8
-/// rows from the top, sRGB-encoded when `srgb` (alpha straight, never encoded).
+/// Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`:
+/// RGBA8 rows from the top, sRGB-encoded when `srgb` (alpha straight, never encoded).
 fn run(
     material: &Material,
-    input: &BakeIn<'_>,
+    (input, [w, h]): (&BakeIn<'_>, [u32; 2]),
     image: &mut dyn FnMut(&AssetRef) -> Option<TextureData>,
     srgb: bool,
 ) -> Result<Vec<u8>, String> {
@@ -118,7 +118,6 @@ fn run(
         true => srgb_encode(v),
         false => v.clamp(0.0, 1.0),
     };
-    let [w, h] = input.resolution();
     let [x0, y0, rw, rh] = input.rect;
     let mut pixels = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
@@ -142,7 +141,8 @@ fn run(
 
 /// Draws `Ui` materials into render targets (M21 21.49; Unreal's
 /// `DrawMaterialToRenderTarget`): the bake's CPU evaluation over the whole target, its UV
-/// spanning the texture and its size the texture's. The UI module gives the play world one.
+/// spanning the texture and its size the texture's. The UI module gives the play world one; with
+/// a renderer the GPU draws instead (M21 21.57) and this is the fallback and its oracle.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UiPainter;
 
@@ -155,20 +155,9 @@ impl MaterialPainter for UiPainter {
         time: f32,
         textures: &mut dyn AssetSource,
     ) -> Result<TextureData, String> {
-        let srgb = match format {
-            TextureFormat::Rgba8Srgb => true,
-            TextureFormat::Rgba8Linear => false,
-            other => {
-                return Err(format!(
-                    "a material draws into RGBA8 render targets, not {other:?}"
-                ));
-            }
-        };
-        if size.iter().any(|s| *s == 0 || *s > MAX_BAKE) {
-            return Err(format!(
-                "a render target is 1..={MAX_BAKE} texels a side, got {size:?}"
-            ));
-        }
+        concordia_assets::check_drawable(material, format)?;
+        concordia_assets::check_draw_size(size)?;
+        let srgb = format == TextureFormat::Rgba8Srgb;
         let [w, h] = size.map(|v| v as f32);
         let input = BakeIn {
             texture: None,
@@ -182,7 +171,7 @@ impl MaterialPainter for UiPainter {
             width: size[0],
             height: size[1],
             format,
-            mips: vec![run(material, &input, &mut image, srgb)?],
+            mips: vec![run(material, (&input, size), &mut image, srgb)?],
         })
     }
 }

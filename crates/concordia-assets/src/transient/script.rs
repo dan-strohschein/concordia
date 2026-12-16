@@ -92,18 +92,23 @@ fn apply_queued(
         });
     }
     let drawn = match &queued.command.op {
-        AssetOp::DrawMaterial { target, material } => Some(
-            super::draw::draw_update(world, *target, material, parents)
-                .map(|update| TransientOp::Update {
-                    id: *target,
-                    update,
-                })
-                .map_err(|error| ScriptAssetRefusal {
+        AssetOp::DrawMaterial { target, material } => {
+            let drawn = super::draw::draw(world, *target, material, parents).map_err(|error| {
+                ScriptAssetRefusal {
                     actor: queued.actor.clone(),
                     tick: queued.tick,
                     error,
-                })?,
-        ),
+                }
+            })?;
+            match drawn {
+                super::draw::Drawn::Texels(update) => Some(TransientOp::Update {
+                    id: *target,
+                    update,
+                }),
+                // The renderer draws it; the registry is unchanged.
+                super::draw::Drawn::Queued => return Ok(()),
+            }
+        }
         _ => None,
     };
     let effects = world.resource::<ScriptEffects>().cloned();

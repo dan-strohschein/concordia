@@ -242,12 +242,23 @@ impl Uploads {
         data: &TextureData,
         label: &str,
     ) -> Result<Texture, RhiError> {
+        self.texture_with(device, data, label, TextureUsage::empty())
+    }
+
+    /// [`Self::texture`] with `extra` usage (a render target's, M21 21.57).
+    pub(crate) fn texture_with(
+        &mut self,
+        device: &dyn Device,
+        data: &TextureData,
+        label: &str,
+        extra: TextureUsage,
+    ) -> Result<Texture, RhiError> {
         let invalid = |why: String| RhiError::invalid("texture data", why);
         let width = NonZeroU32::new(data.width).ok_or_else(|| invalid("zero width".into()))?;
         let height = NonZeroU32::new(data.height).ok_or_else(|| invalid("zero height".into()))?;
         let mips =
             NonZeroU32::new(data.mips.len() as u32).ok_or_else(|| invalid("no mips".into()))?;
-        let usage = TextureUsage::SAMPLED | TextureUsage::COPY_DST | TextureUsage::BINDLESS;
+        let usage = TextureUsage::SAMPLED | TextureUsage::COPY_DST | TextureUsage::BINDLESS | extra;
         let format = format_of(data.format);
         let texture = device.create_texture(&TextureDesc {
             width,
