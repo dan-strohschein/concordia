@@ -98,6 +98,8 @@ M21 21.27: `RunCtx::line_trace`, `line_trace_multi`, `sweep`, `sweep_multi`, `tr
 
 M21 21.30: `create_tween`, `play_tween`, `control_tween`, `kill_tween`.
 
+M21 21.59 (ADR-0494): `FastNoiseLite::get_image_3d`, `get_seamless_image`, `get_seamless_image_3d` after Godot's class reference (`Noise.get_image_3d`, `get_seamless_image`); `RunCtx::set_volume_texture_parameter` after Epic's `SetTextureParameterValue` with a volume texture.
+
 ## Engineering rules
 These apply to every change, by humans and agents alike.
 1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.

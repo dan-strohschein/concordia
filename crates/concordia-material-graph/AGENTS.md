@@ -63,6 +63,7 @@ Formulas from public papers and textbooks only; node concepts are the common voc
 
 ## References (M21 21.40)
 - M21 21.40 (ADR-0455): the Ui domain (`ui.size`, `UiIn`) from Epic's public docs (the User Interface material domain) and Godot's `canvas_item` shader reference; `sample_layer` reads a packed texture array (layers stacked with wrapping gutters).
+- M21 21.59 (ADR-0494): `sample_volume`/`sample_volume_level` read a volume packed as square slices (two slices blended in depth, wrapping) after Epic's `PseudoVolumeTexture` material function.
 
 ## Status
 M18 18.27a: format, library, checker and CPU evaluator. 18.27b: the Slang emitter and `shader_lib.slang`, used by `concordia-render`'s forward shader and the CPU path tracer.
