@@ -60,6 +60,10 @@ pub struct IxUiElement {
     /// since 1.40).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<IxUiFocusMode>,
+    /// A `Ui`-domain material filling the box (Godot's `CanvasItem.material` with a
+    /// `canvas_item` shader; Unreal's widget material brush; since 1.46).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<IxId>,
 }
 
 /// How a widget takes keyboard focus (since 1.40): Godot's `focus_mode`, Unreal's

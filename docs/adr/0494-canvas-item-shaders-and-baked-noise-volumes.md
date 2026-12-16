@@ -16,9 +16,10 @@ The reference port's actors translator hit two gaps (PORTING.md 72, 73).
    - `TEXTURE` is renamed in the tokens to the UI module's `ui_texture` parameter and declared as a white colour texture. When it is declared, `COLOR` on entry is the tint times the texture (Godot's rule).
    - `discard` makes the pixel transparent. Lighting outputs (`NORMAL`, `NORMAL_MAP`, `LIGHT_VERTEX`, `SHADOW_VERTEX`) are dropped: UI materials are unlit.
    - `vertex()` and `light()` aren't run (NeedsAgent). Blend modes other than mix and disabled are approximated.
+   - On a widget, `CanvasItem.material` (`IxUiElement.material`, 1.46) fills the box as `Background::Material`, tinted by the box's colour. A `TextureRect`'s picture is the material's `ui_texture`, and the material draws it.
    - Array uniforms are one parameter per element (`sources_0` … `sources_23`), set from scripts through the existing material-parameter path.
 2. **A screen read in a canvas item stands in** with the scene stand-in and a NeedsAgent note. A UI material draws over the finished frame or into a render target and has no scene copy behind it. Unreal would use a post-process material or a scene capture. The engine has neither for UI.
-3. **The GPU runs the Slang; the CPU runs the stand-in.** A render-target draw on the GPU (21.57) runs the translated Slang. The CPU painter (21.49) and UI bakes evaluate the stand-in graph. It follows straight-line `fragment()` code exactly and falls back to constants for loops, branches, user-function calls and array or volume samples.
+3. **The GPU runs the Slang; the CPU runs the stand-in.** A render-target draw on the GPU (21.57) runs the translated Slang. The CPU painter (21.49) and UI bakes (every widget material, 21.40) evaluate the stand-in graph. It follows straight-line `fragment()` code exactly and falls back to constants for loops, branches, user-function calls and array or volume samples.
 4. **`sampler3D` is a pseudo volume texture.** A volume is packed as square slices stacked in one 2D texture, each between one-row gutters, one mip (`TextureArray::pack_volume`). The layout is the texture array's (`<name>_layout`).
    - Translated `sampler3D` uniforms declare that layout and sample with `sample_volume` / `sample_volume_level` in `shader_lib.slang`. These blend the two slices around w, wrapping in depth.
    - `ArrayLayout::volume` reads the layout back from the packed image's size. `RunCtx::set_volume_texture_parameter` binds a volume and its layout in one call, as Unreal's `SetTextureParameterValue` takes a volume texture.
@@ -33,7 +34,7 @@ The reference port's actors translator hit two gaps (PORTING.md 72, 73).
 - Open:
   - A canvas item's `vertex()` and `light()` aren't run.
   - Screen reads in UI materials have no scene behind them.
-  - The CPU stand-in doesn't follow loops, branches or calls.
+  - The CPU stand-in doesn't follow loops, branches or calls, and widget boxes are baked on the CPU. A widget filled by such a shader (the boss bar) shows its constant stand-in until UI material boxes are drawn on the GPU. Drawing the material into a render target and showing that works today.
   - Volumes are pseudo volume textures, not RHI 3D textures. They have one mip, and depth filtering is two bilinear taps.
   - Non-square volume slices are baked square.
   - A noise texture's `color_ramp` and `as_normal_map` aren't applied.

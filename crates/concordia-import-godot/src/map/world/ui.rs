@@ -81,9 +81,17 @@ impl NodeMapper for Control {
             modulate: modulate(node, "modulate"),
             self_modulate: modulate(node, "self_modulate"),
             focus: focus_mode(node, out),
+            material: canvas_material(node, out),
         };
         out.components.push(IxComponent::Ui(element));
     }
+}
+
+/// The material filling the box (M21 21.59): `CanvasItem.material` when set (a `canvas_item`
+/// shader translates to a `Ui`-domain material).
+pub(super) fn canvas_material(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxId> {
+    node.get("material")?;
+    crate::map::mappers::material(node, out, "material")
 }
 
 /// The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the
