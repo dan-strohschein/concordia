@@ -18,7 +18,7 @@ pub use gamepad::{
     gamepad_input, trigger_input,
 };
 pub use keys::{key_from_winit, mouse_button_from_winit};
-pub use scroll::{SCROLL_LINE_PX, scroll_from_winit};
+pub use scroll::{SCROLL_LINE_PX, magnify_from_winit, scroll_from_winit};
 pub use typing::{Modifiers, text_from_key};
 pub use watch::{ChangeKind, FileChanged, FileWatcher};
 pub use window::{

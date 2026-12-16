@@ -5871,9 +5871,11 @@
         ),
         (
             godot: "InputEventMagnifyGesture.factor",
-            status: Unmapped,
+            status: Mapped,
             member: Property,
-            rule: "The input layer has no touch or gesture events yet (M21 21.37 leaves pinch open); map a zoom action to a wheel or keys instead.",
+            engine: [Component("InputListener.events")],
+            rule: "`InputEvent::Magnify { factor }` (Unreal's `EKeys::Gesture_Pinch`): heard by input listeners as a device event; above 1 zooms in. The window sends trackpad pinches; no action binding reads it.",
+            notes: "M21 21.60 (ADR-0495). Touch screens' other gestures stay open.",
         ),
         (
             godot: "Engine.get_frames_drawn",
@@ -5998,10 +6000,19 @@
         ),
         (
             godot: "AudioStreamPlayer.bus",
-            status: Partial,
+            status: Mapped,
             member: Property,
-            engine: [Component("AudioEmitter")],
-            rule: "The cue's bus (cues name their bus at import).",
+            engine: [Component("AudioEmitter.bus"), Component("PlayCue.bus"), Rust("concordia_script_guest::audio::SoundVoice::bus")],
+            rule: "`AudioEmitter.bus` (or `PlayCue.bus` per play; `SoundVoice::from(volume_db).bus(name)` on the `play_sound_*` calls): the bus instead of the cue's (Unreal's Sound Class override); none keeps the cue's. An unknown bus is warned about once and the play is skipped.",
+            notes: "M21 21.60 (ADR-0495).",
+        ),
+        (
+            godot: "AudioStreamPlayer.pitch_scale",
+            status: Mapped,
+            member: Property,
+            engine: [Component("AudioEmitter.pitch"), Component("PlayCue.pitch"), Rust("concordia_script_guest::audio::SoundVoice::pitch")],
+            rule: "`AudioEmitter.pitch` (or `PlayCue.pitch` per play; `SoundVoice::from(volume_db).pitch(p)` on the `play_sound_*` calls), in [0.01, 16]: multiplies the cue's drawn pitch (Unreal's `PitchMultiplier`); duration and `AudioPlayback.position` follow it. Applied when a play starts: a change while sounding takes effect at the next play.",
+            notes: "M21 21.60 (ADR-0495).",
         ),
         (
             godot: "AudioStreamPlayer.get_playback_position",
@@ -6051,6 +6062,20 @@
             member: Property,
             engine: [Component("AudioEmitter.cue")],
             rule: "`AudioEmitter.cue`.",
+        ),
+        (
+            godot: "AudioStreamPlayer3D.pitch_scale",
+            status: Mapped,
+            member: Property,
+            engine: [Component("AudioEmitter.pitch"), Component("PlayCue.pitch")],
+            rule: "As `AudioStreamPlayer.pitch_scale`.",
+        ),
+        (
+            godot: "AudioStreamPlayer3D.bus",
+            status: Mapped,
+            member: Property,
+            engine: [Component("AudioEmitter.bus"), Component("PlayCue.bus")],
+            rule: "As `AudioStreamPlayer.bus`.",
         ),
         (
             godot: "AudioServer.set_bus_volume_db",

@@ -21,7 +21,7 @@ use crate::cursor::{CursorIcon, cursor_to_winit};
 use crate::error::PlatformError;
 use crate::gamepad::Gamepads;
 use crate::keys::{key_from_winit, mouse_button_from_winit};
-use crate::scroll::scroll_from_winit;
+use crate::scroll::{magnify_from_winit, scroll_from_winit};
 use crate::typing::{Modifiers, insert, text_from_key};
 
 /// How to open a window.
@@ -406,6 +406,7 @@ fn input(event: &winit::event::WindowEvent, scale: f64) -> Option<InputEvent> {
             })
         }
         W::MouseWheel { delta, .. } => Some(scroll_from_winit(*delta, scale)),
+        W::PinchGesture { delta, .. } => magnify_from_winit(*delta),
         _ => None,
     }
 }

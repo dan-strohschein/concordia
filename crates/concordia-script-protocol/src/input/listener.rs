@@ -64,6 +64,7 @@ impl InputMessage {
                 InputEvent::GamepadAxis { axis, value, .. } => format!("Gamepad {axis:?} {value}"),
                 InputEvent::MouseMotion { dx, dy } => format!("Mouse motion {dx}, {dy}"),
                 InputEvent::Scroll { dx, dy } => format!("Wheel {dx}, {dy}"),
+                InputEvent::Magnify { factor } => format!("Pinch {factor}"),
                 InputEvent::PointerMove { x, y } => format!("Pointer {x}, {y}"),
                 other => format!("{other:?}"),
             },

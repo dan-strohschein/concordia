@@ -118,6 +118,13 @@ impl From<f32> for SoundVoice {
     }
 }
 
+/// A bare float literal (`play_sound_2d(&s, -3.0)`) falls back to `f64`.
+impl From<f64> for SoundVoice {
+    fn from(volume_db: f64) -> Self {
+        Self::from(volume_db as f32)
+    }
+}
+
 impl SoundVoice {
     /// The same voice at pitch multiplier `pitch`.
     #[must_use]
@@ -499,6 +506,15 @@ mod tests {
                 .unwrap_err()
                 .contains("volume")
         );
+    }
+
+    #[test]
+    fn a_float_literal_is_a_volume() {
+        fn voice(v: impl Into<SoundVoice>) -> SoundVoice {
+            v.into()
+        }
+        assert_eq!(voice(-3.0), SoundVoice::from(-3.0f32));
+        assert_eq!(voice(0.0).pitch, 1.0);
     }
 
     #[test]

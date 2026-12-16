@@ -97,6 +97,14 @@ export type InputEvent =
       };
     }
   | {
+      Magnify: {
+        /**
+         * The scale change since the last pinch event (1: none).
+         */
+        factor: number;
+      };
+    }
+  | {
       Viewport: {
         /**
          * Height in logical pixels.
