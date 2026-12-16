@@ -242,6 +242,9 @@ fn finite_streams(mesh: &MeshData) -> Result<(), TransientError> {
             ("colors", mesh.colors.as_flattened(), 4),
             ("weights", mesh.weights.as_flattened(), 4),
             ("custom0", mesh.custom0.as_flattened(), 4),
+            ("custom1", mesh.custom1.as_flattened(), 4),
+            ("custom2", mesh.custom2.as_flattened(), 4),
+            ("custom3", mesh.custom3.as_flattened(), 4),
         ],
         0,
     )

@@ -2387,7 +2387,10 @@ impl Renderer {
                 weights: mesh.weights,
                 uv1s: mesh.uv1s,
                 colors: mesh.colors,
-                custom0: mesh.custom0,
+                custom0: mesh.custom[0],
+                custom1: mesh.custom[1],
+                custom2: mesh.custom[2],
+                custom3: mesh.custom[3],
                 prepass: 0,
             };
             if capturing {

@@ -41,8 +41,11 @@ public struct ShaderIn
     public float random;
     // The mesh's vertex colour, linear RGBA (white without one).
     public float4 color;
-    // The mesh's custom vertex data (Godot's `CUSTOM0`; zero without any; M21 21.50).
+    // The mesh's custom vertex data (Godot's `CUSTOM0`–`3`; zero without any; M21 21.50, 21.56).
     public float4 custom0;
+    public float4 custom1;
+    public float4 custom2;
+    public float4 custom3;
     // Matrices store a column per row (`mul(v, m)` is m · v): object to world and its normal
     // matrix, world to view and back, view to clip and back; the viewport in pixels.
     public float4x4 model;
@@ -403,6 +406,9 @@ public ShaderIn sg_default_in()
     i.time = 0.0; i.random = 0.0;
     i.color = float4(1.0);
     i.custom0 = float4(0.0);
+    i.custom1 = float4(0.0);
+    i.custom2 = float4(0.0);
+    i.custom3 = float4(0.0);
     float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     i.model = id; i.view_matrix = id; i.inv_view_matrix = id; i.projection = id; i.inv_projection = id;
     i.model_normal = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);

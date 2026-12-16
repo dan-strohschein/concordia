@@ -30,6 +30,9 @@ ShaderCx<CheckData> check_cx(float4 p)
     cx.i.random = frac(p.x);
     cx.i.color = p.wzyx;
     cx.i.custom0 = float4(0.0);
+    cx.i.custom1 = float4(0.0);
+    cx.i.custom2 = float4(0.0);
+    cx.i.custom3 = float4(0.0);
     cx.i.model = float4x4(p, p.yzwx, p.zwxy, p.wxyz);
     cx.i.model_normal = float3x3(p.xyz, p.yzw, p.zwx);
     cx.i.view_matrix = float4x4(p.wxyz, p, p.yzwx, p.zwxy);

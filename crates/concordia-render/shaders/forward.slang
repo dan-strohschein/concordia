@@ -131,10 +131,10 @@ struct ShadowPush { uint frame; uint instances; uint instance; uint indices; uin
 struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
 // `material` is the material's first row in the `materials` buffer; `uv1s` the second UV set
-// (the first again for a mesh without one); `colors` the vertex colours and `custom0` the custom
-// vertex data (NO_STREAM: none; M21 21.50); `prepass` 1 for a translucent material's depth
+// (the first again for a mesh without one); `colors` the vertex colours and `custom0`–`3` the custom
+// vertex data (NO_STREAM: none; M21 21.50, 21.56); `prepass` 1 for a translucent material's depth
 // pre-pass draw (its opaque-enough pixels write depth only; M21 21.50).
-struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; uint colors; uint custom0; uint prepass; };
+struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; uint colors; uint custom0; uint custom1; uint custom2; uint custom3; uint prepass; };
 
 struct VsOut {
     float4 position : SV_Position;
@@ -147,8 +147,11 @@ struct VsOut {
     nointerpolation uint has_uv1 : HAS_UV1;
     // The mesh's vertex colour (white without one; M21 21.13).
     float4 color : COLOR;
-    // The mesh's custom vertex data (zero without any; M21 21.50).
+    // The mesh's custom vertex data, streams 0–3 (zero without any; M21 21.50, 21.56).
     float4 custom0 : CUSTOM0;
+    float4 custom1 : CUSTOM1;
+    float4 custom2 : CUSTOM2;
+    float4 custom3 : CUSTOM3;
     // The object-space position (triplanar projection in object space).
     float3 object : OBJECT;
     float3 bary : BARY;
@@ -250,9 +253,10 @@ float4 read_color(uint colors, uint v) {
     return colors == NO_STREAM ? float4(1.0) : ((float4*)g_buffers.ptr[colors])[v];
 }
 
-// Vertex `v`'s custom data from stream `custom0` (Godot's `CUSTOM0`; zero without one, M21 21.50).
-float4 read_custom0(uint custom0, uint v) {
-    return custom0 == NO_STREAM ? float4(0.0) : ((float4*)g_buffers.ptr[custom0])[v];
+// Vertex `v`'s custom data from `stream` (Godot's `CUSTOM0`–`3`; zero without one, M21 21.50 and
+// 21.56).
+float4 read_custom(uint stream, uint v) {
+    return stream == NO_STREAM ? float4(0.0) : ((float4*)g_buffers.ptr[stream])[v];
 }
 
 // Vertex `v`'s colour as `inst` draws it: times the instance colour (an instanced mesh's, white
@@ -288,6 +292,9 @@ UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color
     at.object_normal = n;
     at.color = color;
     at.custom0 = float4(0.0);
+    at.custom1 = float4(0.0);
+    at.custom2 = float4(0.0);
+    at.custom3 = float4(0.0);
     return at;
 }
 
@@ -323,6 +330,9 @@ VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, floa
     o.has_uv1 = uv_streams.x != uv_streams.y ? 1 : 0;
     o.color = color;
     o.custom0 = float4(0.0);
+    o.custom1 = float4(0.0);
+    o.custom2 = float4(0.0);
+    o.custom3 = float4(0.0);
     o.object = p;
     o.instance = instance;
     o.bary = float3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
@@ -351,20 +361,32 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     float4 color = instance_color(inst, push.colors, v);
-    float4 custom0 = read_custom0(push.custom0, v);
+    float4 custom0 = read_custom(push.custom0, v);
+    float4 custom1 = read_custom(push.custom1, v);
+    float4 custom2 = read_custom(push.custom2, v);
+    float4 custom3 = read_custom(push.custom3, v);
 #ifdef SHAPE_WPO
     // Offset after skinning and instancing, last frame's at last frame's time (motion vectors).
     UvPoint now = vertex_point(inst, p, n, uv, color);
     now.custom0 = custom0;
+    now.custom1 = custom1;
+    now.custom2 = custom2;
+    now.custom3 = custom3;
     g_wpo = wpo_offset(frame, push.materials, push.material, now, inst, frame.temporal.w);
     UvPoint before = vertex_point(inst, prev_p, n, uv, color);
     before.custom0 = custom0;
+    before.custom1 = custom1;
+    before.custom2 = custom2;
+    before.custom3 = custom3;
     before.world = xform(inst.prev_model, float4(prev_p, 1.0)).xyz;
     g_prev_wpo = wpo_offset(frame, push.materials, push.material, before, inst, frame.clock.x);
 #endif
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
     VsOut o = surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), color, vid % 3, ids); // pulled per triangle corner
     o.custom0 = custom0;
+    o.custom1 = custom1;
+    o.custom2 = custom2;
+    o.custom3 = custom3;
     return o;
 }
 
@@ -415,6 +437,9 @@ UvPoint caster_point(float4 uv, float3 world, float3 object, float4 color) {
     UvPoint p;
     p.color = color;
     p.custom0 = float4(0.0);
+    p.custom1 = float4(0.0);
+    p.custom2 = float4(0.0);
+    p.custom3 = float4(0.0);
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
     p.world = world;
@@ -1444,6 +1469,9 @@ void begin_surface(VsOut i, uint instances) {
     g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
     g_at.color = i.color;
     g_at.custom0 = i.custom0;
+    g_at.custom1 = i.custom1;
+    g_at.custom2 = i.custom2;
+    g_at.custom3 = i.custom3;
     g_pixel = i.position.xy;
 }
 
@@ -1627,6 +1655,9 @@ ShaderCx<MaterialData> shader_cx_of(Frame* frame, uint materials, uint material,
     cx.i.random = random;
     cx.i.color = at.color;
     cx.i.custom0 = at.custom0;
+    cx.i.custom1 = at.custom1;
+    cx.i.custom2 = at.custom2;
+    cx.i.custom3 = at.custom3;
     cx.i.model = model;
     cx.i.model_normal = model_normal;
     cx.i.view_matrix = columns4(frame.view);

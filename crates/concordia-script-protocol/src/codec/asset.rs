@@ -142,6 +142,9 @@ impl Writer {
         self.floats(&m.colors);
         self.indices(&m.indices);
         self.floats(&m.custom0);
+        self.floats(&m.custom1);
+        self.floats(&m.custom2);
+        self.floats(&m.custom3);
         let joints: Vec<u32> = m
             .joints
             .as_flattened()
@@ -355,6 +358,9 @@ impl Reader<'_> {
             colors: self.floats()?,
             indices: self.indices()?,
             custom0: self.floats()?,
+            custom1: self.floats()?,
+            custom2: self.floats()?,
+            custom3: self.floats()?,
             joints: self.joints()?,
             weights: self.floats()?,
         })

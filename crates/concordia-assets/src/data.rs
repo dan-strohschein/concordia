@@ -137,9 +137,23 @@ pub struct MeshData {
     /// channels; M21 21.50), or empty. Run-time meshes only: import artifacts don't carry it.
     #[serde(skip)]
     pub custom0: Vec<[f32; 4]>,
+    /// Custom streams 1–3 (`ARRAY_CUSTOM1`–`3`, `CUSTOM1`–`3`; M21 21.56), as `custom0`.
+    #[serde(skip)]
+    pub custom1: Vec<[f32; 4]>,
+    /// The third custom stream.
+    #[serde(skip)]
+    pub custom2: Vec<[f32; 4]>,
+    /// The fourth custom stream.
+    #[serde(skip)]
+    pub custom3: Vec<[f32; 4]>,
 }
 
 impl MeshData {
+    /// The four custom streams, `custom0` first.
+    pub fn customs(&self) -> [&Vec<[f32; 4]>; 4] {
+        [&self.custom0, &self.custom1, &self.custom2, &self.custom3]
+    }
+
     /// Checks stream lengths and index range.
     pub fn validate(&self) -> Result<(), AssetError> {
         let n = self.positions.len();
@@ -162,6 +176,9 @@ impl MeshData {
             ("joints", self.joints.len()),
             ("weights", self.weights.len()),
             ("custom0", self.custom0.len()),
+            ("custom1", self.custom1.len()),
+            ("custom2", self.custom2.len()),
+            ("custom3", self.custom3.len()),
         ] {
             if len != 0 && len != n {
                 return bad(&format!("{name} has {len} entries for {n} positions"));

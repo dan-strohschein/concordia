@@ -183,6 +183,8 @@ fn asset_commands() -> Vec<AssetCommand> {
             id(TransientKind::Mesh),
             MeshArrays {
                 custom0: vec![[0.5, -1.0, 2.0, 0.25]; 3],
+                custom1: vec![[1.5, 0.0, -2.0, 8.0]; 3],
+                custom3: vec![[0.0, 0.0, 0.0, -1.0]; 3],
                 joints: vec![[0, 1, 300, 2]; 3],
                 weights: vec![[0.5, 0.25, 0.25, 0.0]; 3],
                 ..mesh

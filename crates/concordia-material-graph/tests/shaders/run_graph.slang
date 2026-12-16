@@ -45,6 +45,9 @@ void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
     cx.i.object_normal = rows[2].xyz;
     cx.i.color = rows[5];
     cx.i.custom0 = float4(0.0);
+    cx.i.custom1 = float4(0.0);
+    cx.i.custom2 = float4(0.0);
+    cx.i.custom3 = float4(0.0);
     cx.i.model = float4x4(rows[6], rows[7], rows[8], rows[9]);
     cx.i.view_matrix = float4x4(rows[10], rows[11], rows[12], rows[13]);
     cx.i.inv_view_matrix = float4x4(rows[14], rows[15], rows[16], rows[17]);
