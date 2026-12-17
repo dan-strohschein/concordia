@@ -15,7 +15,7 @@ use crate::project::{Edge, GodotProject};
 use crate::scaffold;
 use crate::scaffold::{Placeholder, Review};
 
-/// List translation units (port/units) with status, note (why a unit stops short of its next status), oracle suites and, given the Godot source folder, each unit's script dependencies and whether all of them are verified (ready to translate).
+/// List translation units (port/units) with status, note (why a unit stops short of its next status), oracle suites and, given the Godot source folder, each unit's script dependencies and whether all of them are verified or excluded (ready to translate).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateList;
 
@@ -44,9 +44,11 @@ pub struct UnitSummary {
     pub playtests: Vec<String>,
     /// Why it stops short of its next status, if marked so.
     pub note: Option<String>,
+    /// Why it is excluded from the port, if it is.
+    pub reason: Option<String>,
     /// Unit ids of the scripts it depends on (with source).
     pub dependencies: Vec<String>,
-    /// Every dependency is verified (with source).
+    /// Every dependency is verified or excluded (with source).
     pub ready: Option<bool>,
 }
 
@@ -86,7 +88,7 @@ impl Method for TranslateList {
             let ready = project.as_ref().map(|_| {
                 dependencies
                     .iter()
-                    .all(|d| status(d) == Some(UnitStatus::Verified))
+                    .all(|d| matches!(status(d), Some(UnitStatus::Verified | UnitStatus::Excluded)))
             });
             if p.ready == Some(true) && ready != Some(true) {
                 continue;
@@ -98,6 +100,7 @@ impl Method for TranslateList {
                 oracle_suites: u.oracle_suites.clone(),
                 playtests: u.playtests.clone(),
                 note: u.note.clone(),
+                reason: u.reason.clone(),
                 dependencies,
                 ready,
             });

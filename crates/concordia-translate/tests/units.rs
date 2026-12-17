@@ -373,3 +373,84 @@ fn unit_notes_are_checked_and_round_trip() {
     let text = unit.to_ron().unwrap();
     assert_eq!(TranslationUnit::read(&text).unwrap(), unit);
 }
+
+/// An excluded unit (M21 21.63) carries why it isn't ported; it round-trips through its file.
+#[test]
+fn an_excluded_unit_with_a_reason_round_trips() {
+    let rig = rig();
+    let mut unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    unit.status = UnitStatus::Excluded;
+    unit.reason = Some("a debug-only overlay".into());
+    let text = unit.to_ron().unwrap();
+    assert!(text.contains("a debug-only overlay"), "{text}");
+    assert_eq!(TranslationUnit::read(&text).unwrap(), unit);
+    let progress = TranslateUnits.progress(&text).unwrap();
+    assert_eq!(progress.status, UnitStatus::Excluded);
+    assert_eq!(progress.reason.as_deref(), Some("a debug-only overlay"));
+}
+
+/// A unit file excluded without a reason (or with a reason but not excluded) is refused at load.
+#[test]
+fn an_excluded_unit_without_a_reason_is_refused() {
+    let rig = rig();
+    let mut unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    unit.status = UnitStatus::Excluded;
+    for reason in [None, Some("  ".to_owned())] {
+        unit.reason = reason;
+        let err = TranslationUnit::read(&unit.to_ron().unwrap()).unwrap_err();
+        assert!(err.to_string().contains("needs a reason"), "{err}");
+    }
+    unit.status = UnitStatus::Translated;
+    unit.reason = Some("stray".into());
+    let err = TranslationUnit::read(&unit.to_ron().unwrap()).unwrap_err();
+    assert!(err.to_string().contains("only an excluded unit"), "{err}");
+    assert!(
+        TranslateUnits.progress(&unit.to_ron().unwrap()).is_none(),
+        "an unreadable unit gives no progress: the import falls back"
+    );
+    assert!(TranslateUnits.progress("not a unit").is_none());
+}
+
+/// `translate.mark` excludes with a reason, refuses without one, and un-excludes only with one.
+#[test]
+fn units_are_excluded_and_reinstated_with_a_reason() {
+    use UnitStatus::*;
+    assert!(matches!(
+        check_transition(Untranslated, Excluded, None),
+        Err(UnitError::ExcludedWithoutReason)
+    ));
+    check_transition(Verified, Excluded, Some("cut from the game")).unwrap();
+    assert!(check_transition(Excluded, Translated, None).is_err());
+    check_transition(Excluded, Untranslated, Some("back in scope")).unwrap();
+
+    let mut rig = rig();
+    let err = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Excluded", "actor": ACTOR}),
+    )
+    .unwrap_err();
+    assert!(err.message.contains("needs a reason"), "{err:?}");
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Excluded",
+               "reason": " cut from the game ", "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(out["status"], "Excluded");
+    assert_eq!(out["reason"], "cut from the game");
+    let listed = rig.ok("translate.list", json!({}));
+    assert_eq!(
+        listed["units"][0]["reason"], "cut from the game",
+        "{listed}"
+    );
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Untranslated",
+               "reason": "back in scope", "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(out["reason"], serde_json::Value::Null);
+    let unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    assert_eq!((unit.status, unit.reason), (Untranslated, None));
+    assert_eq!(unit.history.len(), 2);
+}

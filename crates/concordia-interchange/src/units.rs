@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::IxError;
 use crate::model::{IxScriptLanguage, IxScriptRef};
+use crate::report::Severity;
 
 /// The folder unit files go under, project-relative.
 pub const UNITS_DIR: &str = "port/units";
@@ -30,6 +31,12 @@ pub trait UnitWriter: Send + Sync + std::fmt::Debug {
     /// bound (M5 5.8); units without one, like stubs, have none.
     fn binding(&self, _text: &str) -> Result<Option<ScriptBinding>, IxError> {
         Ok(None)
+    }
+
+    /// The progress recorded in an existing unit file's `text`; `None` when unreadable or, by
+    /// default, for every file (the report then treats the script as untranslated).
+    fn progress(&self, _text: &str) -> Option<UnitProgress> {
+        None
     }
 
     /// The scripts that need units: `scripts` and every script they reach in the source folder
@@ -74,6 +81,38 @@ pub enum UnitStatus {
     Translated,
     /// Verified: oracles green with parity.
     Verified,
+    /// Deliberately not ported; the unit carries the reason (M21 21.63).
+    Excluded,
+}
+
+/// Where a unit's translation stands, as an import report reads it (M21 21.63).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitProgress {
+    /// The unit's status.
+    pub status: UnitStatus,
+    /// Why it is excluded, if it is.
+    pub reason: Option<String>,
+}
+
+impl UnitProgress {
+    /// The severity and message of a script's report entries at this progress; `None` while
+    /// translation is still agent work (untranslated or scaffolded).
+    pub fn outcome(&self) -> Option<(Severity, String)> {
+        match self.status {
+            UnitStatus::Untranslated | UnitStatus::Scaffolded => None,
+            UnitStatus::Translated | UnitStatus::Verified => Some((
+                Severity::Info,
+                format!("translated (unit status {:?})", self.status),
+            )),
+            UnitStatus::Excluded => Some((
+                Severity::Dropped,
+                format!(
+                    "excluded from the port: {}",
+                    self.reason.as_deref().unwrap_or("no reason given")
+                ),
+            )),
+        }
+    }
 }
 
 /// The stub unit file `StubUnits` writes: `port/units/<id>.unit.ron`.

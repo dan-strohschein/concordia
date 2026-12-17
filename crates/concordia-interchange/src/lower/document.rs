@@ -237,15 +237,18 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
         .filter(|(_, a)| a.builder.is_some())
         .map(|(unit, _)| unit.clone())
         .collect();
+    let progress = ctx.opts.progress.clone();
     let mut later = |category, object: &str, feature: &str, step: &str| {
         let at = source("", object, "");
-        ctx.report(entry(
-            Severity::NeedsAgent,
-            category,
-            at.clone(),
-            feature,
-            format!("{feature} {object} is carried by the interchange but lowered by {step}"),
-        ));
+        let carried = format!("{feature} {object} is carried by the interchange");
+        let (severity, message) = match progress.get(object).and_then(|p| p.outcome()) {
+            Some((severity, why)) if feature == "script" => (severity, format!("{carried}; {why}")),
+            _ => (
+                Severity::NeedsAgent,
+                format!("{carried} but lowered by {step}"),
+            ),
+        };
+        ctx.report(entry(severity, category, at.clone(), feature, message));
         ctx.cover(at, CoverageOutcome::Reported);
     };
     for c in &doc.anim_controllers {

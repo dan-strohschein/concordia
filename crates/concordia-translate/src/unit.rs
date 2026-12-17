@@ -3,7 +3,7 @@
 
 use concordia_interchange::{
     ImportReport, IxError, IxScriptLanguage, IxScriptRef, ReportCategory, ReportEntry,
-    ScriptBinding, Severity, SourceRef, UnitFile, UnitStatus, UnitWriter,
+    ScriptBinding, Severity, SourceRef, UnitFile, UnitProgress, UnitStatus, UnitWriter,
 };
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,9 @@ pub struct TranslationUnit {
     /// it unless the same change gives a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Why the unit is excluded from the port; required when, and only when, it is `Excluded`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// The longest unit note, in characters.
@@ -65,7 +68,31 @@ pub const NOTE_MAX_CHARS: usize = 2000;
 impl TranslationUnit {
     /// Reads a unit file (stubs written before `concordia-translate` read too).
     pub fn read(text: &str) -> Result<Self, TranslateError> {
-        concordia_scene::read_document(text).map_err(|e| TranslateError::document("unit", e))
+        let unit: Self = concordia_scene::read_document(text)
+            .map_err(|e| TranslateError::document("unit", e))?;
+        unit.check()
+            .map_err(|e| TranslateError::document(format!("unit {}", unit.id), e))?;
+        Ok(unit)
+    }
+
+    /// Whether the exclusion reason fits the status: an excluded unit has one, others none.
+    pub fn check(&self) -> Result<(), UnitError> {
+        let has_reason = self.reason.as_deref().is_some_and(|r| !r.trim().is_empty());
+        match (self.status == UnitStatus::Excluded, has_reason) {
+            (true, false) => Err(UnitError::ExcludedWithoutReason),
+            (false, true) => Err(UnitError::ReasonNotExcluded {
+                status: self.status,
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Its progress, as an import report reads it.
+    pub fn progress(&self) -> UnitProgress {
+        UnitProgress {
+            status: self.status,
+            reason: self.reason.clone(),
+        }
     }
 
     /// Canonical RON.
@@ -102,6 +129,15 @@ pub enum UnitError {
     /// A note on a verified unit: there is no next status to stop short of.
     #[error("a verified unit has no next status to stop short of; it can't carry a note")]
     NoteOnVerified,
+    /// An excluded unit without a reason.
+    #[error("an excluded unit needs a reason (why it is not ported)")]
+    ExcludedWithoutReason,
+    /// An exclusion reason on a unit that isn't excluded.
+    #[error("only an excluded unit carries a reason; this one is {status:?}")]
+    ReasonNotExcluded {
+        /// The status.
+        status: UnitStatus,
+    },
     /// A note too long to read.
     #[error("a unit note is at most {max} characters; this one has {chars}")]
     NoteTooLong {
@@ -137,6 +173,20 @@ pub fn check_transition(
     reason: Option<&str>,
 ) -> Result<(), UnitError> {
     let reason = reason.filter(|r| !r.trim().is_empty());
+    if from == to {
+        return Err(UnitError::Unchanged { status: to });
+    }
+    match (from, to) {
+        (_, UnitStatus::Excluded) if reason.is_none() => {
+            return Err(UnitError::ExcludedWithoutReason);
+        }
+        (_, UnitStatus::Excluded) => return Ok(()),
+        (UnitStatus::Excluded, _) if reason.is_none() => {
+            return Err(UnitError::Backward { from, to });
+        }
+        (UnitStatus::Excluded, _) => return Ok(()),
+        _ => {}
+    }
     match rank(to).cmp(&rank(from)) {
         std::cmp::Ordering::Equal => Err(UnitError::Unchanged { status: to }),
         std::cmp::Ordering::Greater if reason.is_some() => {
@@ -155,6 +205,8 @@ fn rank(s: UnitStatus) -> u8 {
         UnitStatus::Scaffolded => 1,
         UnitStatus::Translated => 2,
         UnitStatus::Verified => 3,
+        // Apart from the order: `check_transition` handles it first.
+        UnitStatus::Excluded => u8::MAX,
     }
 }
 
@@ -176,9 +228,14 @@ impl UnitWriter for TranslateUnits {
             history: Vec::new(),
             binding: None,
             note: None,
+            reason: None,
         };
         let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;
         Ok(UnitFile { path, text })
+    }
+
+    fn progress(&self, text: &str) -> Option<UnitProgress> {
+        TranslationUnit::read(text).ok().map(|u| u.progress())
     }
 
     fn binding(&self, text: &str) -> Result<Option<ScriptBinding>, IxError> {

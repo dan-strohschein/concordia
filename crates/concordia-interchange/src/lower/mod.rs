@@ -63,6 +63,9 @@ pub struct LowerOptions {
     pub importer: String,
     /// Translated scripts to attach, by unit id (M5 5.8).
     pub scripts: BTreeMap<String, ScriptAttachment>,
+    /// Each script's recorded translation progress, by unit id (M21 21.63); a script without
+    /// one is reported as translation work.
+    pub progress: BTreeMap<String, crate::units::UnitProgress>,
 }
 
 /// A translated script's binding and the builder of its component (`None`: not registered).
@@ -115,6 +118,7 @@ impl LowerOptions {
             source_root: source_root.into(),
             importer: importer.to_owned(),
             scripts: BTreeMap::new(),
+            progress: BTreeMap::new(),
         })
     }
 }

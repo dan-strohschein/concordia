@@ -3,7 +3,7 @@
 /**
  * A unit's translation status (ADR-0123: `untranslated → scaffolded → translated → verified`).
  */
-export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified";
+export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified" | "Excluded";
 
 /**
  * `translate.mark` params.
@@ -30,7 +30,7 @@ export interface MethodTranslateMarkParams {
    */
   playtests?: null | string[];
   /**
-   * Why, when reopening (moving back).
+   * Why, when reopening (moving back), excluding or un-excluding.
    */
   reason?: null | string;
   /**
