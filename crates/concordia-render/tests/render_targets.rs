@@ -9,6 +9,9 @@
 //! - **Bound:** an unlit cube whose material instance's base colour texture is a target drawn a
 //!   flat colour shows it in the same frame.
 //! - **Over the limit:** a 4097-wide target is refused before anything is queued.
+//! - **RGBA16F (M21 21.62; Unreal's `RTF_RGBA16f`):** the same ping-pong in half-float targets
+//!   matches the CPU painter within 2e-3 a channel, and both keep a decay an RGBA8 target rounds
+//!   away (the field holds values between 8-bit steps).
 //! - **Canvas items (M21 21.59):** a translated Godot `canvas_item` shader stamping an array of
 //!   sources in a loop over the previous field draws on the GPU; a straight-line one matches
 //!   the CPU painter (its stand-in); a `sampler3D` reads a packed volume across its slices.
@@ -218,12 +221,17 @@ fn op(created: Option<TransientId>, op: AssetOp) -> QueuedAsset {
 
 /// Render target `n` of `size` texels a side (transparent black) and the command making it.
 fn target(n: u32, size: u32) -> (TransientId, QueuedAsset) {
+    target_in(n, size, PixelFormat::Rgba8Srgb)
+}
+
+/// [`target`] in `format`.
+fn target_in(n: u32, size: u32, format: PixelFormat) -> (TransientId, QueuedAsset) {
     let id = TransientId::scripted(TransientKind::Texture, 9, n);
     let image = TextureImage {
         width: size,
         height: size,
-        format: PixelFormat::Rgba8Srgb,
-        bytes: vec![0; (size * size * 4) as usize],
+        format,
+        bytes: vec![0; (size * size) as usize * format.bytes_per_pixel()],
     };
     (id, op(Some(id), AssetOp::CreateTexture(image)))
 }
@@ -404,6 +412,66 @@ fn ping_pong_on_the_gpu_matches_the_cpu_painter_over_frames() {
             .max()
             .unwrap();
         assert!(worst <= 2, "{id}: worst channel difference {worst}/255");
+    }
+}
+
+/// A half-float texture's channels as `f32`.
+fn halves(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|h| half::f16::from_le_bytes(*h).to_f32())
+        .collect()
+}
+
+#[test]
+fn rgba16f_ping_pong_on_the_gpu_matches_the_cpu_painter() {
+    let Some(mut r) = renderer() else { return };
+    const SIZE: u32 = 64;
+    const FRAMES: usize = 4;
+    let setup = |world: &mut World| {
+        let (a, make_a) = target_in(0, SIZE, PixelFormat::Rgba16Float);
+        let (b, make_b) = target_in(1, SIZE, PixelFormat::Rgba16Float);
+        let (from_a, make_from_a) = feedback(a, 2);
+        let (from_b, make_from_b) = feedback(b, 3);
+        run(
+            world,
+            vec![make_a, make_b, make_from_a, make_from_b, draw(a, GRADIENT)],
+        );
+        (a, b, from_a, from_b)
+    };
+    let mut cpu = play_world(false);
+    let mut gpu = play_world(true);
+    let (a, b, from_a, from_b) = setup(&mut cpu);
+    assert_eq!(setup(&mut gpu), (a, b, from_a, from_b));
+    let mut scene = empty_scene();
+    for _ in 0..FRAMES {
+        for world in [&mut cpu, &mut gpu] {
+            run(world, vec![draw(b, from_a), draw(a, from_b)]);
+        }
+        frame(&mut r, &mut scene, &gpu);
+    }
+    for id in [a, b] {
+        let want = halves(&cpu_texels(&cpu, id));
+        let between = want
+            .iter()
+            .filter(|v| ((**v * 255.0) - (**v * 255.0).round()).abs() > 0.1)
+            .count();
+        assert!(
+            between > 100,
+            "{id}: {between} channels between 8-bit steps"
+        );
+        let got = r.read_render_target(&reference(id)).unwrap().unwrap();
+        assert_eq!(got.format, concordia_assets::TextureFormat::Rgba16Float);
+        let got = halves(&got.mips[0]);
+        assert_eq!(got.len(), want.len());
+        let worst = want
+            .iter()
+            .zip(&got)
+            .map(|(w, g)| (w - g).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst <= 2e-3, "{id}: worst channel difference {worst}");
     }
 }
 

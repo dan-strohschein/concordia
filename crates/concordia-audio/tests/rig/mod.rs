@@ -43,6 +43,9 @@ pub struct Bell {
     pub pitch: Option<f32>,
     #[serde(default)]
     pub bus: Option<String>,
+    /// Raises `SetCuePitch` for everything it started: (tick, pitch).
+    #[serde(default)]
+    pub retune: Option<(u64, f32)>,
 }
 
 /// Gameplay's test hush: raises `StopCue { cue: None }` on its entity on tick `at`.
@@ -117,16 +120,24 @@ impl EngineModule for Bells {
                         }
                     });
                     let mut rings = Vec::new();
+                    let mut retunes = Vec::new();
                     view.query::<&Bell>().unwrap().for_each(|id, bell| {
                         for _ in bell.at.iter().filter(|t| **t == ctx.tick.0) {
                             let mut voice = SoundVoice::default().pitch(bell.pitch.unwrap_or(1.0));
                             voice.bus = bell.bus.clone();
                             rings.push((id, voice.play(bell.cue.clone())));
                         }
+                        if let Some((at, pitch)) = bell.retune.filter(|r| r.0 == ctx.tick.0) {
+                            debug_assert_eq!(at, ctx.tick.0);
+                            retunes.push((id, pitch));
+                        }
                     });
                     let commands = view.commands().unwrap();
                     for (id, play) in rings {
                         commands.signal(id, play);
+                    }
+                    for (id, pitch) in retunes {
+                        commands.signal(id, concordia_audio::SetCuePitch::all(pitch).unwrap());
                     }
                     for id in hushes {
                         commands.signal(id, concordia_audio::StopCue { cue: None });

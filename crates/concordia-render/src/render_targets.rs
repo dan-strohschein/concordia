@@ -45,13 +45,13 @@ impl RenderTargets {
     }
 
     /// The extra usage texture `reference` is uploaded with: a render target's for the play
-    /// world's single-mip RGBA8 transient textures, none otherwise.
+    /// world's single-mip RGBA8 and RGBA16F (M21 21.62) transient textures, none otherwise.
     pub(crate) fn extra_usage(reference: &AssetRef, data: &TextureData) -> TextureUsage {
-        let rgba8 = matches!(
+        let rgba = matches!(
             data.format,
-            TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Linear
+            TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Linear | TextureFormat::Rgba16Float
         );
-        match reference.transient().is_some() && rgba8 && data.mips.len() == 1 {
+        match reference.transient().is_some() && rgba && data.mips.len() == 1 {
             true => TextureUsage::RENDER_TARGET | TextureUsage::COPY_SRC,
             false => TextureUsage::empty(),
         }

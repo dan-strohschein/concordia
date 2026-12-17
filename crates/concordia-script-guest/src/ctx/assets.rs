@@ -142,17 +142,33 @@ impl RunCtx<'_> {
     /// [`MAX_RENDER_TARGET_SIZE`](concordia_script_protocol::asset::MAX_RENDER_TARGET_SIZE)
     /// (4096) texels a side.
     pub fn create_render_target(&mut self, width: u32, height: u32) -> Result<TransientId, String> {
+        use concordia_script_protocol::asset::PixelFormat;
+        self.create_render_target_with(width, height, PixelFormat::Rgba8Srgb)
+    }
+
+    /// [`create_render_target`](Self::create_render_target) in `format` (M21 21.62; Unreal's
+    /// `ETextureRenderTargetFormat`): `Rgba8Srgb` (the default), `Rgba8Linear` or `Rgba16Float`
+    /// (`RTF_RGBA16f`: half-float texels, so a feedback field keeps its precision).
+    pub fn create_render_target_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        format: concordia_script_protocol::asset::PixelFormat,
+    ) -> Result<TransientId, String> {
         use concordia_script_protocol::asset::MAX_RENDER_TARGET_SIZE as MAX;
         if width == 0 || height == 0 || width > MAX || height > MAX {
             return Err(format!(
                 "a render target is 1..={MAX} texels a side, got {width}×{height}"
             ));
         }
-        let bytes = vec![0; width as usize * height as usize * 4];
+        if !format.is_render_target() {
+            return Err(format!("a render target is RGBA, not {format:?}"));
+        }
+        let bytes = vec![0; width as usize * height as usize * format.bytes_per_pixel()];
         self.create_texture(TextureImage {
             width,
             height,
-            format: concordia_script_protocol::asset::PixelFormat::Rgba8Srgb,
+            format,
             bytes,
         })
     }

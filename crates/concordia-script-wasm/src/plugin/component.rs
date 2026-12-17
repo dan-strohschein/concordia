@@ -239,6 +239,7 @@ impl ScriptModule for PluginComponent {
                 return RunReport {
                     result: Err(ScriptFault::Trap(e)),
                     logs: Vec::new(),
+                    fuel: None,
                 };
             }
         };
@@ -262,10 +263,11 @@ impl ScriptModule for PluginComponent {
                 _ => ScriptFault::Trap(trap_message(&e)),
             }),
         };
+        let fuel = crate::config::used(&store, self.config.fuel, rows);
         let state = store.into_data();
         let mut logs = state.logs;
         logs.extend(state.wasi.lines());
-        RunReport { result, logs }
+        RunReport { result, logs, fuel }
     }
 
     fn stats(&self) -> ModuleStats {

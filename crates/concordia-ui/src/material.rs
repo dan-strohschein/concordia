@@ -85,7 +85,13 @@ pub fn bake(
         width,
         height,
         srgb: true,
-        pixels: run(material, (input, [width, height]), &mut image, true)?.into(),
+        pixels: run(
+            material,
+            (input, [width, height]),
+            &mut image,
+            TextureFormat::Rgba8Srgb,
+        )?
+        .into(),
     })
 }
 
@@ -127,12 +133,13 @@ pub(crate) fn fill_of(material: &AssetRef, input: &BakeIn<'_>) -> UiMaterialFill
 }
 
 /// Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`:
-/// RGBA8 rows from the top, sRGB-encoded when `srgb` (alpha straight, never encoded).
+/// rows from the top in `format` (RGBA8 sRGB-encoded or linear, or RGBA16F linear, M21 21.62;
+/// alpha straight, never encoded).
 fn run(
     material: &Material,
     (input, [w, h]): (&BakeIn<'_>, [u32; 2]),
     image: &mut dyn FnMut(&AssetRef) -> Option<TextureData>,
-    srgb: bool,
+    format: TextureFormat,
 ) -> Result<Vec<u8>, String> {
     if material.domain != MaterialDomain::Ui {
         return Err(format!(
@@ -154,12 +161,8 @@ fn run(
         .map(|r| image(r).and_then(|t| SceneTexture::new(&t).ok()))
         .collect();
     let sample = texture_sampler(&textures);
-    let encode = |v: f32| match srgb {
-        true => srgb_encode(v),
-        false => v.clamp(0.0, 1.0),
-    };
     let [x0, y0, rw, rh] = input.rect;
-    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    let mut pixels = Vec::with_capacity(w as usize * h as usize * format.bytes_per_pixel());
     for y in 0..h {
         for x in 0..w {
             let uv = [(x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32];
@@ -171,12 +174,27 @@ fn run(
                 viewport: input.viewport,
                 time: input.time,
             };
-            let c = ui_color(&program, &at, &sample);
-            pixels.extend([c[0], c[1], c[2]].map(|v| (encode(v) * 255.0).round() as u8));
-            pixels.push((c[3].clamp(0.0, 1.0) * 255.0).round() as u8);
+            texel(&mut pixels, ui_color(&program, &at, &sample), format);
         }
     }
     Ok(pixels)
+}
+
+/// Appends straight-alpha linear colour `c` as one texel of `format`.
+fn texel(pixels: &mut Vec<u8>, c: [f32; 4], format: TextureFormat) {
+    let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    match format {
+        TextureFormat::Rgba16Float => {
+            for v in c {
+                pixels.extend(half::f16::from_f32(v).to_le_bytes());
+            }
+        }
+        TextureFormat::Rgba8Srgb => {
+            pixels.extend([c[0], c[1], c[2]].map(|v| unorm(srgb_encode(v))));
+            pixels.push(unorm(c[3]));
+        }
+        _ => pixels.extend(c.map(unorm)),
+    }
 }
 
 /// Draws `Ui` materials into render targets (M21 21.49; Unreal's
@@ -197,7 +215,6 @@ impl MaterialPainter for UiPainter {
     ) -> Result<TextureData, String> {
         concordia_assets::check_drawable(material, format)?;
         concordia_assets::check_draw_size(size)?;
-        let srgb = format == TextureFormat::Rgba8Srgb;
         let [w, h] = size.map(|v| v as f32);
         let input = BakeIn {
             texture: None,
@@ -211,7 +228,7 @@ impl MaterialPainter for UiPainter {
             width: size[0],
             height: size[1],
             format,
-            mips: vec![run(material, (&input, size), &mut image, srgb)?],
+            mips: vec![run(material, (&input, size), &mut image, format)?],
         })
     }
 }

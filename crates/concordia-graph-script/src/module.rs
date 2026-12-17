@@ -183,6 +183,7 @@ impl ScriptModule for GraphModule {
         RunReport {
             result,
             logs: Vec::new(),
+            fuel: None,
         }
     }
 

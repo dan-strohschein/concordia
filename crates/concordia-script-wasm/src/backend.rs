@@ -324,6 +324,7 @@ impl ScriptModule for WasmModule {
                 return RunReport {
                     result: Err(fault),
                     logs: Vec::new(),
+                    fuel: None,
                 };
             }
         };
@@ -342,10 +343,11 @@ impl ScriptModule for WasmModule {
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),
             Err(e) => Err(self.fault(&e)),
         };
+        let fuel = crate::config::used(&store, self.config.fuel, rows);
         let state = store.into_data();
         let mut logs = state.logs;
         logs.extend(state.wasi.lines());
-        RunReport { result, logs }
+        RunReport { result, logs, fuel }
     }
 
     fn stats(&self) -> ModuleStats {

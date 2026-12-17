@@ -26,6 +26,11 @@ export interface ScriptModuleInfo {
    */
   error?: null | string;
   /**
+   * The fuel its processors' runs used this play session, by processor (M21 21.62; Unreal's
+   * per-tick cost in `stat game`); empty when not loaded or unmetered.
+   */
+  fuel?: ProcessorFuel[];
+  /**
    * `wasm`, `native` or `graph`.
    */
   kind: string;
@@ -41,4 +46,30 @@ export interface ScriptModuleInfo {
    * Its `source` as the manifest gives it (project-relative).
    */
   source?: null | string;
+}
+/**
+ * The fuel one processor's runs used (M21 21.62; Unreal's per-tick cost in `stat game`): the
+ * WASM backend's metered instructions, so a run's cost is deterministic.
+ */
+export interface ProcessorFuel {
+  /**
+   * The latest run's fuel.
+   */
+  last: number;
+  /**
+   * The most one run used.
+   */
+  peak: number;
+  /**
+   * The processor.
+   */
+  processor: string;
+  /**
+   * Metered runs.
+   */
+  runs: number;
+  /**
+   * Every run's fuel, summed.
+   */
+  total: number;
 }

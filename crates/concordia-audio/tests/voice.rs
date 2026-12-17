@@ -12,6 +12,9 @@
 //! - A live pitch change (M21 21.61; Unreal's `SetPitchMultiplier`) on a playing loop at pitch 1:
 //!   the next tick still runs at 1 (1/60 s), the one after at 2 (2/60 s), so the position moves
 //!   3/60 s over the two ticks, and the voice's multiplier is 2.
+//! - The same on a `PlayCue` one-shot (M21 21.62, `SetCuePitch`): a looping cue played on tick
+//!   0 sounds from tick 1; retuned to 2 on tick 2, delivered on tick 3, it moves 3/60 s over
+//!   ticks 3 and 4, and its voice's multiplier is 2.
 
 #[path = "rig/mod.rs"]
 mod rig;
@@ -132,4 +135,29 @@ fn a_playing_emitter_follows_a_live_pitch_change() {
     let core = audio.lock();
     let pitches: Vec<f32> = core.playing().values().map(|v| v.pitch.1).collect();
     assert_eq!(pitches, [2.0], "the voice plays at the new multiplier");
+}
+
+#[test]
+fn a_playing_one_shot_follows_a_live_pitch_change() {
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    let e = rig.spawn(json!({
+        "AudioPlayback": {},
+        "test.Bell": {"cue": cue, "at": [0], "retune": [2, 2.0]},
+    }));
+    rig.steps(3);
+    let before = playback_of(&mut rig, &e)["position"].as_f64().unwrap();
+    rig.steps(2);
+    let after = playback_of(&mut rig, &e);
+    assert_eq!(after["pitch"].as_f64(), Some(2.0), "{after}");
+    let moved = after["position"].as_f64().unwrap() - before;
+    assert!((moved - 3.0 / 60.0).abs() < 1e-5, "moved {moved}: {after}");
+    let audio = rig.audio();
+    let core = audio.lock();
+    let pitches: Vec<f32> = core.playing().values().map(|v| v.pitch.1).collect();
+    assert_eq!(
+        pitches,
+        [2.0],
+        "the one-shot's voice plays at the new multiplier"
+    );
 }

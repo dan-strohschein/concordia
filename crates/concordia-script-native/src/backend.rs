@@ -505,6 +505,7 @@ impl ScriptModule for NativeModule {
             return RunReport {
                 result: Err(ScriptFault::Protocol(message)),
                 logs: Vec::new(),
+                fuel: None,
             };
         }
         match decode_reply(&bytes) {
@@ -515,10 +516,12 @@ impl ScriptModule for NativeModule {
                     GuestError::BadCall(m) => ScriptFault::Protocol(m),
                 }),
                 logs: reply.logs,
+                fuel: None,
             },
             Err(e) => RunReport {
                 result: Err(ScriptFault::Protocol(e.to_string())),
                 logs: Vec::new(),
+                fuel: None,
             },
         }
     }

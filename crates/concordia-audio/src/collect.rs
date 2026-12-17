@@ -12,7 +12,8 @@ use concordia_scene::builtin::{Parent, Transform, world_matrix_with};
 use concordia_terra::{Phase, Processor, ProcessorDecl, SystemCtx, View, processor};
 
 use crate::components::{
-    AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, SetBusMute, StopCue,
+    AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, SetBusMute, SetCuePitch,
+    StopCue,
 };
 use crate::core::{AudioCore, AudioShared, Output, Start};
 use crate::cue::DrawKey;
@@ -43,6 +44,7 @@ struct Gathered {
     anim_cues: BTreeMap<EntityId, AnimEventCues>,
     plays: Vec<(EntityId, PlayCue)>,
     stops: Vec<(EntityId, StopCue)>,
+    pitches: Vec<(EntityId, SetCuePitch)>,
     gains: Vec<(EntityId, SetBusGain)>,
     mutes: Vec<(EntityId, SetBusMute)>,
     effects: Vec<(EntityId, SetBusEffect)>,
@@ -93,6 +95,7 @@ impl Collector {
             .reads::<AnimEventCues>()
             .receives::<PlayCue>()
             .receives::<StopCue>()
+            .receives::<SetCuePitch>()
             .receives::<SetBusGain>()
             .receives::<SetBusMute>()
             .receives::<SetBusEffect>();
@@ -142,6 +145,10 @@ impl Collector {
             .unwrap_or_default();
         g.stops = view
             .signals::<StopCue>()
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        g.pitches = view
+            .signals::<SetCuePitch>()
             .map(<[_]>::to_vec)
             .unwrap_or_default();
         g.gains = view
@@ -324,6 +331,12 @@ impl Collector {
                 }
                 !hit
             });
+        }
+        for (id, set) in &g.pitches {
+            let started = self.started.get(id).into_iter().flatten();
+            for (_, voice) in started.filter(|(cue, _)| set.hits(cue)) {
+                core.set_pitch(*voice, set.pitch);
+            }
         }
         let mut plays: Vec<(EntityId, PlayCue)> =
             g.plays.iter().map(|(id, p)| (*id, p.clone())).collect();

@@ -34,7 +34,7 @@ pub use bus::{BusDef, BusGraph, BusIndex, BusLayout, MASTER, read_buses, write_b
 pub use collect::{COLLECT, Collector};
 pub use components::{
     AnimEventCues, AudioEmitter, AudioFinished, AudioListener, AudioPlayback, PlayCue, SetBusGain,
-    SetBusMute, SoundVoice, StopCue, register_types,
+    SetBusMute, SetCuePitch, SoundVoice, StopCue, register_types,
 };
 pub use core::{
     AudioCore, AudioDevice, AudioSettings, AudioShared, Backend, CAPTURE_SECONDS, OpenDevice,

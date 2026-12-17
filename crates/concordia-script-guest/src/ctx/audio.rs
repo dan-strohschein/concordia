@@ -11,8 +11,8 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_script_protocol::audio::{
-    AudioEmitter, AudioPlayback, BusEffectSet, SetBusEffect, SetBusGain, SetBusMute, SoundVoice,
-    StopCue, check_gain_db,
+    AudioEmitter, AudioPlayback, BusEffectSet, SetBusEffect, SetBusGain, SetBusMute, SetCuePitch,
+    SoundVoice, StopCue, check_gain_db,
 };
 use concordia_script_protocol::{AssetRef, Target};
 
@@ -98,6 +98,13 @@ impl RunCtx<'_> {
             &serde_json::json!({"playing": false}),
         )?;
         self.signal(target, &StopCue::default())
+    }
+
+    /// Retunes what `play_sound_on` started on `entity` while it plays to pitch multiplier
+    /// `pitch` (M21 21.62; Unreal's `UAudioComponent::SetPitchMultiplier`, Godot's `pitch_scale`
+    /// on a playing player). An emitter's own sound follows a patch of `AudioEmitter.pitch`.
+    pub fn set_sound_pitch(&mut self, entity: impl Into<Target>, pitch: f32) -> Result<(), String> {
+        self.signal(entity, &SetCuePitch::all(pitch)?)
     }
 
     /// Sets bus `bus`'s volume (Unreal's sound class volume through `SetSoundMixClassOverride`,

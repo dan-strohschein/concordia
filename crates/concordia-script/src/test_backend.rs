@@ -200,7 +200,11 @@ impl ScriptModule for TestModule {
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),
             Err(p) => Err(ScriptFault::Trap(panic_message(p.as_ref()))),
         };
-        RunReport { result, logs }
+        RunReport {
+            result,
+            logs,
+            fuel: None,
+        }
     }
 
     fn stats(&self) -> ModuleStats {
