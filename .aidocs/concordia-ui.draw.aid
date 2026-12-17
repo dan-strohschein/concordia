@@ -14,7 +14,7 @@
 @type [f32; 4]
 @value [0.35, 0.65, 1.0, 1.0]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 15
+@source_line 18
 
 ---
 
@@ -23,7 +23,7 @@
 @type [f32; 4]
 @value [0.08, 0.08, 0.1, 1.0]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 17
+@source_line 20
 
 ---
 
@@ -32,7 +32,7 @@
 @type [f32; 4]
 @value [0.1, 0.11, 0.14, 0.98]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 19
+@source_line 22
 
 ---
 
@@ -41,7 +41,7 @@
 @type [f32; 4]
 @value [0.06, 0.06, 0.08, 0.95]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 21
+@source_line 24
 
 ---
 
@@ -50,7 +50,7 @@
 @type f32
 @value 2.0
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 23
+@source_line 26
 
 ---
 
@@ -160,9 +160,9 @@
 @fn Drawer.controls
 @purpose A widget's own parts and its focus ring, drawn with its node
 @sig (mut self, el: UiElement, node: NodeLayout, parts: Parts?, base: Base, px: Px) -> None
-@calls [Drawer.switch, Drawer.checkbox, Drawer.slider, concordia-ui.Drawer.glyphs, Drawer.arrow, Drawer.text_box, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
+@calls [Drawer.switch, Drawer.checkbox, Drawer.slider, Drawer.icon, concordia-ui.Drawer.glyphs, Drawer.arrow, Drawer.text_box, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 31
+@source_line 34
 
 ---
 
@@ -171,7 +171,7 @@
 @sig (mut self, p: TextBoxParts, node: NodeLayout, c: [f32; 4], base: Base, px: Px) -> None
 @calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Drawer.glyphs, concordia-script-protocol/ui.Rect.new, Drawer.triangle]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 92
+@source_line 105
 
 ---
 
@@ -179,7 +179,7 @@
 @sig (mut self, knob: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
 @calls [concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 130
+@source_line 143
 
 ---
 
@@ -187,7 +187,7 @@
 @sig (mut self, track: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
 @calls [alpha, concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 141
+@source_line 154
 
 ---
 
@@ -195,16 +195,24 @@
 @sig (mut self, track: Rect, grabber: Rect, el: UiElement, c: [f32; 4], base: Base, px: Px) -> None
 @calls [concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-script-protocol/ui.Rect.new]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 155
+@source_line 168
+
+---
+
+@fn Drawer.icon
+@purpose A downward triangle: the box masked to a wedge about its bottom middle
+@sig (mut self, icon: AssetRef, r: Rect, base: Base, px: Px) -> None
+@calls [concordia-ui.Drawer.texture, concordia-ui.Drawer.push, concordia-ui.Px.rect]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 195
 
 ---
 
 @fn Drawer.arrow
-@purpose A downward triangle: the box masked to a wedge about its bottom middle
 @sig (mut self, r: Rect, c: [f32; 4], base: Base, px: Px) -> None
 @calls [Drawer.triangle]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 181
+@source_line 207
 
 ---
 
@@ -213,7 +221,7 @@
 @sig (mut self, r: Rect, up: bool, c: [f32; 4], base: Base, px: Px) -> None
 @calls [concordia-ui.Px.point, concordia-ui.Drawer.push, concordia-ui.Px.rect]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 187
+@source_line 213
 
 ---
 
@@ -222,7 +230,7 @@
 @sig (mut self, layout: UiLayout, elements: dict[EntityId, UiElement], root: EntityId, px: Px) -> None
 @calls [Drawer.selections, concordia-ui.Px.clip, concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 204
+@source_line 230
 
 ---
 
@@ -231,16 +239,16 @@
 @sig (mut self, layout: UiLayout, el: UiElement, list: UiList, px: Px) -> None
 @calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 246
+@source_line 272
 
 ---
 
 @fn Drawer.top
 @purpose Open lists, then tooltips, above every root
 @sig (mut self, layout: UiLayout, scale: f32) -> None
-@calls [concordia-ui.unbounded, concordia-ui.Drawer.push, alpha, concordia-ui.Drawer.glyphs]
+@calls [concordia-ui.unbounded, concordia-ui.Drawer.push, alpha, Drawer.icon, concordia-ui.Drawer.glyphs]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 274
+@source_line 300
 
 ---
 
@@ -269,4 +277,4 @@
 @fn alpha
 @sig (c: [f32; 4], a: f32) -> [f32; 4]
 @source_file crates/concordia-ui/src/draw/controls.rs
-@source_line 25
+@source_line 28

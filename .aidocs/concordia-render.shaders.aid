@@ -2085,17 +2085,24 @@
 
 @type DrawTargetPush
 @kind struct
-@purpose materials / material: the material buffer and the material's first row; time: simulated seconds; size: the target in texels; base: the root slab's base colour.
+@purpose materials / material: the material buffer and the material's first row; time: simulated seconds; size: the target in texels; box: the box the material sees (a widget's, M21 21.61; the target for render targets); base: the root slab's bas...
 @fields
   materials: uint
   material: uint
   time: float
   pad: uint
   size: float2
-  pad2: float2
+  box: float2
   base: float4
+  tint: float4
+  origin: float2
+  viewport: float2
+  scene: uint
+  pad3: uint
+  pad4: uint
+  pad5: uint
 @source_file crates/concordia-render/shaders/draw_target.slang
-@source_line 14
+@source_line 18
 
 ---
 
@@ -4822,17 +4829,17 @@
 @purpose `x` clamped to 0..1, 0 when not finite (the CPU's `ui_color` clamp).
 @sig (x: float) -> float
 @source_file crates/concordia-render/shaders/draw_target.slang
-@source_line 21
+@source_line 28
 
 ---
 
 @fn draw_target_fs
 @sig (i: SkyOut, uniform push: DrawTargetPush) -> float4
-@calls [shader_base, concordia-material-graph/shaders.sg_ui_in, concordia-material/shaders.drive_unit, target_unit]
+@calls [shader_base, concordia-material-graph/shaders.sg_ui_in, concordia-material/shaders.drive_unit, concordia-material/shaders.drive_positive, target_unit, in_table]
 @shader_stage fragment
 @semantics return: SV_Target0
 @source_file crates/concordia-render/shaders/draw_target.slang
-@source_line 24
+@source_line 31
 
 ---
 

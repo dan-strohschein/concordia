@@ -172,7 +172,7 @@
 @purpose A slab's drivable inputs and their widths (`occlusion` multiplies the occlusion texture's; `normal` is tangent-space...
 @type [(str, u8); 9]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 596
+@source_line 605
 
 ---
 
@@ -181,7 +181,7 @@
 @type [(str, u8); 2]
 @value [("emissive", 3), ("emissive_strength", 1)]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 609
+@source_line 618
 
 ---
 
@@ -190,7 +190,7 @@
 @type [(str, u8); 3]
 @value [("base_color", 4), ("emissive", 3), ("emissive_strength", 1)]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 612
+@source_line 621
 
 ---
 
@@ -199,7 +199,7 @@
 @type [(str, u8); 1]
 @value [("base_color", 4)]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 616
+@source_line 625
 
 ---
 
@@ -208,7 +208,7 @@
 @type str
 @value "surface"
 @source_file crates/concordia-assets/src/material.rs
-@source_line 619
+@source_line 628
 
 ---
 
@@ -217,7 +217,7 @@
 @type f32
 @value 0.1
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1171
+@source_line 1190
 
 ---
 
@@ -225,7 +225,7 @@
 @purpose The UV fields of a node's JSON (a slab's slots or a mix's)
 @type [str; 6]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1288
+@source_line 1307
 
 ---
 
@@ -328,6 +328,15 @@
 @value ["Prefab", "Scene", "Model"]
 @source_file crates/concordia-assets/src/script_data.rs
 @source_line 220
+
+---
+
+@const MAX_CHAIN
+@purpose The longest parent chain walked before it's taken as a loop
+@type usize
+@value 64
+@source_file crates/concordia-assets/src/script_materials.rs
+@source_line 87
 
 ---
 
@@ -3377,6 +3386,7 @@
   shader: ShaderGraph? — Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in
   slang: SlangMaterial? — A hand-written Slang file the GPU runs in place of the graph
   domain: MaterialDomain — What the material shades: a surface (the default) or a decal projected onto surfaces
+  parent: str? — The material it instances, by reference or source path (M21 21.61; Unreal's `UMaterialInstance::Parent`, a Godot...
 @methods default, validate, check_scene_reads, check_domain, check_lights, check_domain_code, is_decal, check_slang, check_cutoff, writes_depth, depth_prepass, shader_targets, displacement, shader_program, from_slab, slots_reading, reachable, node, check_acyclic, visit, decal_parameters, is_plain_decal, set_decal_parameter, decal_slab, decal_slab_mut, parameters, set_parameter, values, field_values, graph_parameters
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
@@ -3389,7 +3399,7 @@
 @calls [Slab.default]
 @trait_impl Default
 @source_file crates/concordia-assets/src/material.rs
-@source_line 513
+@source_line 521
 
 ---
 
@@ -3398,7 +3408,7 @@
 @sig (self) -> None ! MaterialError
 @calls [material::check_name, MaterialNode.children, Material.check_acyclic, Material.reachable, MaterialNode.check_ranges, Material.check_cutoff, in_range, Material.check_slang, Material.check_domain, Material.check_lights, Material.shader_program, Material.check_scene_reads]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 628
+@source_line 637
 
 ---
 
@@ -3407,7 +3417,7 @@
 @sig (self, program: ShaderProgram?) -> None ! MaterialError
 @calls [AlphaMode.is_translucent]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 675
+@source_line 684
 
 ---
 
@@ -3416,7 +3426,7 @@
 @sig (self) -> None ! MaterialError
 @calls [Material.node, Material.check_domain_code, MaterialDomain.shader_domain, concordia-material-graph.ShaderDomain.name]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 688
+@source_line 699
 
 ---
 
@@ -3425,16 +3435,16 @@
 @sig (self) -> None ! MaterialError
 @calls [LightModel.function_targets]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 729
+@source_line 743
 
 ---
 
 @fn Material.check_domain_code
 @purpose A sky or fog material's Slang reads only its domain's inputs (M21 21.17; its graph is checked when compiled)
 @sig (self) -> None ! MaterialError
-@calls [concordia-material-graph.domain_code_problem, MaterialDomain.shader_domain]
+@calls [MaterialDomain.shader_domain]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 787
+@source_line 801
 
 ---
 
@@ -3442,7 +3452,7 @@
 @purpose Whether it is a decal material (M21 21.18).
 @sig (self) -> bool
 @source_file crates/concordia-assets/src/material.rs
-@source_line 805
+@source_line 824
 
 ---
 
@@ -3451,7 +3461,7 @@
 @sig (self) -> None ! MaterialError
 @calls [SlangMaterial.values, bad_texture_value, SlangMaterial.declared_bound]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 811
+@source_line 830
 
 ---
 
@@ -3459,7 +3469,7 @@
 @purpose A mask's cutoff must be in 0..=1.
 @sig (self) -> None ! MaterialError
 @source_file crates/concordia-assets/src/material.rs
-@source_line 845
+@source_line 864
 
 ---
 
@@ -3468,7 +3478,7 @@
 @sig (self) -> bool
 @calls [AlphaMode.is_translucent]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 855
+@source_line 874
 
 ---
 
@@ -3477,7 +3487,7 @@
 @sig (self) -> bool
 @calls [AlphaMode.is_translucent]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 866
+@source_line 885
 
 ---
 
@@ -3485,7 +3495,7 @@
 @purpose The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's node fields and its World...
 @sig (self) -> dict[str, u8]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 873
+@source_line 892
 
 ---
 
@@ -3493,7 +3503,7 @@
 @purpose The World Position Offset bound when the shader graph drives the offset (M21 21.13): how far any vertex may move, so...
 @sig (self) -> f32?
 @source_file crates/concordia-assets/src/material.rs
-@source_line 914
+@source_line 933
 
 ---
 
@@ -3502,7 +3512,7 @@
 @sig (self) -> ShaderProgram? ! MaterialError
 @calls [concordia-material-graph.ShaderGraph.is_empty, SlangMaterial.values, bad_texture, concordia-material-graph.ShaderProgram.compile, Material.shader_targets, MaterialDomain.shader_domain]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 928
+@source_line 947
 
 ---
 
@@ -3511,7 +3521,7 @@
 @sig (slab: Slab) -> Material
 @calls [Material.default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 958
+@source_line 977
 
 ---
 
@@ -3520,7 +3530,7 @@
 @sig (self, set: UvSet) -> [str]
 @calls [Material.reachable]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 967
+@source_line 986
 
 ---
 
@@ -3528,7 +3538,7 @@
 @purpose Nodes reachable from the root, in name order (missing names are skipped)
 @sig (self) -> set[str]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 994
+@source_line 1013
 
 ---
 
@@ -3536,7 +3546,7 @@
 @purpose The node named `name`
 @sig (self, name: str) -> MaterialNode?
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1009
+@source_line 1028
 
 ---
 
@@ -3544,7 +3554,7 @@
 @sig (self) -> None ! MaterialError
 @calls [Material.visit]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1013
+@source_line 1032
 
 ---
 
@@ -3552,7 +3562,7 @@
 @purpose Depth-first search; `path` holds the nodes being visited, `done` the finished ones
 @sig (self, name: str, path: [str], done: set[str]) -> None ! MaterialError
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1023
+@source_line 1042
 
 ---
 
@@ -3654,10 +3664,11 @@
   | Sky — The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view direction, the sun and the time) is...
   | Fog — A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the albedo and emission the...
   | Ui — A UI widget's box (M21 21.40; Unreal's User Interface domain, Godot's `canvas_item` shaders): one unlit slab whose...
+  | PostProcess — A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process domain, blendable location...
 @methods shader_domain
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 58
+@source_line 61
 
 ---
 
@@ -3665,7 +3676,7 @@
 @purpose The domain its shader graph runs in (decals run none: surface rules apply)
 @sig (self) -> ShaderDomain
 @source_file crates/concordia-assets/src/material.rs
-@source_line 80
+@source_line 88
 
 ---
 
@@ -3680,7 +3691,7 @@
 @methods children, check_ranges
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 96
+@source_line 104
 
 ---
 
@@ -3688,7 +3699,7 @@
 @purpose The nodes this one combines (empty for a slab)
 @sig (self) -> [str]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1055
+@source_line 1074
 
 ---
 
@@ -3696,7 +3707,7 @@
 @sig (self, name: str) -> None ! MaterialError
 @calls [Slab.check_ranges, in_range, TextureUv.check_ranges]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1064
+@source_line 1083
 
 ---
 
@@ -3732,7 +3743,7 @@
 @methods default, check_ranges, textured_uv_slots, uv_slots
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 134
+@source_line 142
 
 ---
 
@@ -3741,7 +3752,7 @@
 @calls [TextureUv.default]
 @trait_impl Default
 @source_file crates/concordia-assets/src/material.rs
-@source_line 533
+@source_line 542
 
 ---
 
@@ -3749,7 +3760,7 @@
 @sig (self, name: str) -> None ! MaterialError
 @calls [all_in_range, in_range, Slab.uv_slots, TextureUv.check_ranges, Triplanar.check_ranges, LightModel.check_ranges]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1080
+@source_line 1099
 
 ---
 
@@ -3758,7 +3769,7 @@
 @sig (self) -> [(str, TextureUv)]
 @calls [Slab.uv_slots]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1139
+@source_line 1158
 
 ---
 
@@ -3766,7 +3777,7 @@
 @purpose Each texture slot's UV settings, by field name
 @sig (self) -> [(str, TextureUv); 5]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1159
+@source_line 1178
 
 ---
 
@@ -3778,7 +3789,7 @@
   | Uv1 — The second set (`uv1`; meshes without one use `uv0`)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 200
+@source_line 208
 
 ---
 
@@ -3793,7 +3804,7 @@
 @methods default, is_default, check_ranges
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 212
+@source_line 220
 
 ---
 
@@ -3801,7 +3812,7 @@
 @sig () -> TextureUv
 @trait_impl Default
 @source_file crates/concordia-assets/src/material.rs
-@source_line 260
+@source_line 268
 
 ---
 
@@ -3810,7 +3821,7 @@
 @sig (self) -> bool
 @calls [TextureUv.default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 283
+@source_line 291
 
 ---
 
@@ -3818,7 +3829,7 @@
 @sig (self, field: str) -> None ! MaterialError
 @calls [all_in_range, in_range]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 287
+@source_line 295
 
 ---
 
@@ -3830,7 +3841,7 @@
   | Object — The object's own positions and normals: textures move with it
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 225
+@source_line 233
 
 ---
 
@@ -3842,7 +3853,7 @@
   | Reoriented — Reoriented normal mapping (RNM)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 235
+@source_line 243
 
 ---
 
@@ -3857,7 +3868,7 @@
 @methods default, check_ranges
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 246
+@source_line 254
 
 ---
 
@@ -3865,7 +3876,7 @@
 @sig () -> Triplanar
 @trait_impl Default
 @source_file crates/concordia-assets/src/material.rs
-@source_line 271
+@source_line 279
 
 ---
 
@@ -3873,7 +3884,7 @@
 @sig (self, field: str) -> None ! MaterialError
 @calls [in_range]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 307
+@source_line 315
 
 ---
 
@@ -3885,7 +3896,7 @@
   weight: f32 — Weight of the second lobe
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 326
+@source_line 334
 
 ---
 
@@ -3897,7 +3908,7 @@
   roughness: f32 — Perceptual sheen roughness
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 338
+@source_line 346
 
 ---
 
@@ -3908,7 +3919,7 @@
   mean_free_path: [f32; 3] — Mean free path per channel, in metres (0..0.1).
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 350
+@source_line 358
 
 ---
 
@@ -3920,7 +3931,7 @@
   ior: f32 — Film index of refraction
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 358
+@source_line 366
 
 ---
 
@@ -3946,7 +3957,7 @@
 @methods field, node
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 369
+@source_line 377
 
 ---
 
@@ -3954,7 +3965,7 @@
 @purpose The value at fault, as `node.field[index]` (range errors)
 @sig (self) -> str?
 @source_file crates/concordia-assets/src/material.rs
-@source_line 477
+@source_line 485
 
 ---
 
@@ -3962,7 +3973,7 @@
 @purpose The node at fault (reference, reachability, name and range errors)
 @sig (self) -> str?
 @source_file crates/concordia-assets/src/material.rs
-@source_line 491
+@source_line 499
 
 ---
 
@@ -3974,7 +3985,7 @@
   | M1 — M1's flat metallic-roughness format, migrated to one slab named `surface`
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1206
+@source_line 1225
 
 ---
 
@@ -5479,7 +5490,7 @@
 @fields
   db: Arc[LazyDb]
   transient: Arc[RwLock[Shared]]
-@methods sharing, material, values
+@methods sharing, material, parent, values, info
 @implements [Debug, Clone, MaterialService]
 @source_file crates/concordia-assets/src/script_materials.rs
 @source_line 30
@@ -5502,12 +5513,30 @@
 
 ---
 
+@fn ScriptMaterials.parent
+@purpose The material `reference` instances: a live transient's parent, else the material's own `parent` (an imported...
+@sig (self, reference: AssetRef) -> str? ! str
+@calls [ScriptMaterials.material]
+@source_file crates/concordia-assets/src/script_materials.rs
+@source_line 72
+
+---
+
 @fn ScriptMaterials.values
 @sig (self, reference: AssetRef) -> MaterialValues ! str
 @calls [ScriptMaterials.material, Material.values]
 @trait_impl MaterialService
 @source_file crates/concordia-assets/src/script_materials.rs
-@source_line 72
+@source_line 90
+
+---
+
+@fn ScriptMaterials.info
+@sig (self, reference: AssetRef) -> MaterialInfo ! str
+@calls [ScriptMaterials.parent]
+@trait_impl MaterialService
+@source_file crates/concordia-assets/src/script_materials.rs
+@source_line 94
 
 ---
 
@@ -7493,7 +7522,7 @@
 @fn more_suffix
 @sig (more: usize) -> str
 @source_file crates/concordia-assets/src/material.rs
-@source_line 468
+@source_line 476
 
 ---
 
@@ -7501,7 +7530,7 @@
 @purpose The first text value in a shader graph that isn't an asset reference (text values are textures)
 @sig (values: dict[str, ParamValue]) -> (str, str)?
 @source_file crates/concordia-assets/src/material.rs
-@source_line 566
+@source_line 575
 
 ---
 
@@ -7509,21 +7538,21 @@
 @sig (graph: ShaderGraph) -> ShaderError?
 @calls [concordia-material-graph.ShaderError.at]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 575
+@source_line 584
 
 ---
 
 @fn material::check_name
 @sig (name: str) -> None ! MaterialError
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1173
+@source_line 1192
 
 ---
 
 @fn in_range
 @sig (field: str, value: f32, min: f32, max: f32) -> None ! MaterialError
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1185
+@source_line 1204
 
 ---
 
@@ -7531,7 +7560,7 @@
 @sig (field: str, values: [f32], min: f32, max: f32) -> None ! MaterialError
 @calls [in_range]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1197
+@source_line 1216
 
 ---
 
@@ -7540,7 +7569,7 @@
 @sig (text: str) -> Material ! MaterialError
 @calls [read_material_with_format]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1214
+@source_line 1233
 
 ---
 
@@ -7549,7 +7578,7 @@
 @sig (text: str) -> (Material, MaterialFormat) ! MaterialError
 @calls [read_layered, concordia-scene.read_document]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1219
+@source_line 1238
 
 ---
 
@@ -7558,7 +7587,7 @@
 @sig (text: str) -> Material ! MaterialError
 @calls [concordia-scene.read_document, concordia-scene.document_json, migrate_double_sided, concordia-reflect.Reflect.type_info, concordia-reflect.validate_json]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1232
+@source_line 1251
 
 ---
 
@@ -7567,7 +7596,7 @@
 @sig (json: Value) -> bool ! MaterialError
 @calls [FaceCull.from_double_sided]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1254
+@source_line 1273
 
 ---
 
@@ -7576,7 +7605,7 @@
 @sig (material: Material) -> str ! MaterialError
 @calls [Material.validate, concordia-scene.write_document_with]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1281
+@source_line 1300
 
 ---
 
@@ -7585,7 +7614,7 @@
 @sig (json: Value) -> None
 @calls [omit_slang_derived, omit_state_defaults, omit_node_defaults]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1299
+@source_line 1318
 
 ---
 
@@ -7593,7 +7622,7 @@
 @purpose Drops what a Slang material's import reads from its file (the module), and its empty overrides
 @sig (fields: Map[str, Value]) -> None
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1326
+@source_line 1345
 
 ---
 
@@ -7602,7 +7631,7 @@
 @sig (fields: Map[str, Value]) -> None
 @calls [Material.default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1342
+@source_line 1361
 
 ---
 
@@ -7611,7 +7640,7 @@
 @sig (fields: Map[str, Value]) -> None
 @calls [TextureUv.default]
 @source_file crates/concordia-assets/src/material.rs
-@source_line 1367
+@source_line 1386
 
 ---
 
@@ -8121,7 +8150,7 @@
 @sig (world: World) -> None
 @calls [concordia-terra.World.resource]
 @source_file crates/concordia-assets/src/script_materials.rs
-@source_line 78
+@source_line 112
 
 ---
 

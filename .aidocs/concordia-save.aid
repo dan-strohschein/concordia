@@ -32,7 +32,7 @@
 @type str
 @value "save:snapshot"
 @source_file crates/concordia-save/src/play.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -260,7 +260,7 @@
 @methods new, store, seed, load, write, apply
 @implements [Debug, Clone, SaveHandler]
 @source_file crates/concordia-save/src/play.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -268,7 +268,7 @@
 @purpose Saves into `store`
 @sig (store: SaveStore) -> PlaySaves
 @source_file crates/concordia-save/src/play.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -276,7 +276,7 @@
 @purpose The store
 @sig (self) -> SaveStore
 @source_file crates/concordia-save/src/play.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -285,7 +285,7 @@
 @sig (self, world: World, tick: u64) -> None
 @calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, recorded, PlaySaves.load, concordia-script.PlaySaveCache.new, apply_loaded]
 @source_file crates/concordia-save/src/play.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -294,24 +294,35 @@
 @sig (self, log: ExternalInputs, tick: u64) -> SaveCache
 @calls [SaveStore.snapshot, concordia-core.ExternalInputs.apply]
 @source_file crates/concordia-save/src/play.rs
-@source_line 67
+@source_line 68
 
 ---
 
 @fn PlaySaves.write
 @sig (self, op: SaveOp) -> None ! SaveError
-@calls [SaveStore.write, SaveStore.delete, SaveStore.write_settings]
+@calls [SaveStore.write, SaveStore.delete, SaveStore.write_settings, SaveStore.apply_report]
 @source_file crates/concordia-save/src/play.rs
-@source_line 81
+@source_line 82
 
 ---
 
 @fn PlaySaves.apply
 @sig (self, world: World, save: QueuedSave) -> None
-@calls [concordia-terra.World.resource, PlaySaves.write]
+@calls [concordia-terra.World.resource, request_capture, PlaySaves.write]
 @trait_impl SaveHandler
 @source_file crates/concordia-save/src/play.rs
-@source_line 117
+@source_line 119
+
+---
+
+@type PendingCaptures
+@kind newtype
+@purpose The play view captures scripts asked for, as report paths (a play-world resource the composition root drains after...
+@fields
+  0: [str]
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 107
 
 ---
 
@@ -320,10 +331,46 @@
 @purpose The save slots and settings of one user folder
 @fields
   folder: UserFolder
-@methods new, folder, slot_path, write, read, exists, delete, list, users, snapshot, settings_path, read_settings, write_settings
+@methods user_path, apply_report, write_report, files, new, folder, slot_path, write, read, exists, delete, list, users, snapshot, settings_path, read_settings, write_settings
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-save/src/store.rs
 @source_line 19
+
+---
+
+@fn SaveStore.user_path
+@purpose The absolute file a user-folder path names (the path is checked)
+@sig (self, path: str) -> PathBuf ! SaveError
+@calls [concordia-script-protocol.check_user_path, SaveStore.folder, UserFolder.root]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 17
+
+---
+
+@fn SaveStore.apply_report
+@purpose Carries out a report write; a capture writes nothing here (its PNG comes from the renderer through...
+@sig (self, op: ReportOp) -> None ! SaveError
+@calls [concordia-script-protocol.ReportOp.check, SaveStore.user_path, SaveError.io, SaveStore.write_report]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 26
+
+---
+
+@fn SaveStore.write_report
+@purpose Writes `bytes` to the report file `path`, atomically, making its folders
+@sig (self, path: str, bytes: bytes) -> None ! SaveError
+@calls [concordia-script-protocol.check_report_path, SaveStore.user_path, SaveError.io, concordia-core.write_atomically]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 49
+
+---
+
+@fn SaveStore.files
+@purpose The user folder's files and folders by relative path (at most [`MAX_LISTED`], to [`MAX_DEPTH`]); names a script...
+@sig (self) -> UserFiles ! SaveError
+@calls [SaveStore.folder, UserFolder.root, walk]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 61
 
 ---
 
@@ -409,7 +456,7 @@
 @fn SaveStore.snapshot
 @purpose Every user's slots and the settings, for a play world's cache
 @sig (self) -> (SaveCache, [SaveError])
-@calls [SaveStore.users, SaveStore.list, SaveStore.read, SaveStore.read_settings]
+@calls [SaveStore.users, SaveStore.list, SaveStore.read, SaveStore.read_settings, SaveStore.files]
 @source_file crates/concordia-save/src/store.rs
 @source_line 122
 
@@ -420,7 +467,7 @@
 @sig (self) -> PathBuf
 @calls [UserFolder.root]
 @source_file crates/concordia-save/src/store.rs
-@source_line 150
+@source_line 154
 
 ---
 
@@ -429,7 +476,7 @@
 @sig (self) -> UserSettings ! SaveError
 @calls [SaveStore.settings_path, read_if_exists, concordia-script-protocol.UserSettings.default, concordia-scene.read_document, concordia-script-protocol.UserSettings.check]
 @source_file crates/concordia-save/src/store.rs
-@source_line 156
+@source_line 160
 
 ---
 
@@ -438,7 +485,7 @@
 @sig (self, settings: UserSettings) -> None ! SaveError
 @calls [concordia-script-protocol.UserSettings.check, concordia-scene.write_document, SaveStore.settings_path, concordia-core.write_atomically, SaveError.io]
 @source_file crates/concordia-save/src/store.rs
-@source_line 172
+@source_line 176
 
 ---
 
@@ -474,7 +521,7 @@
 @sig (world: World, settings: UserSettings) -> None
 @calls [concordia-terra.World.resource, concordia-terra.World.insert_resource]
 @source_file crates/concordia-save/src/play.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -483,7 +530,25 @@
 @sig (log: ExternalInputs, tick: u64) -> SaveCache
 @calls [concordia-core.ExternalInputs.recorded]
 @source_file crates/concordia-save/src/play.rs
-@source_line 105
+@source_line 107
+
+---
+
+@fn walk
+@purpose Adds `dir`'s entries (at `prefix`, `depth` deep) to `files`, sorted
+@sig (dir: Path, prefix: str, depth: usize, files: UserFiles) -> None ! SaveError
+@calls [SaveError.io, concordia-script-protocol.save::check_name]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 75
+
+---
+
+@fn request_capture
+@purpose Queues a capture of the play view to `path`
+@sig (world: World, path: str) -> None
+@calls [concordia-terra.World.resource_mut, concordia-terra.World.insert_resource]
+@source_file crates/concordia-save/src/reports.rs
+@source_line 110
 
 ---
 
@@ -492,7 +557,7 @@
 @sig (path: Path) -> str? ! SaveError
 @calls [SaveError.io]
 @source_file crates/concordia-save/src/store.rs
-@source_line 185
+@source_line 189
 
 ---
 
@@ -501,4 +566,4 @@
 @sig (path: Path) -> str?
 @calls [concordia-script-protocol.check_slot]
 @source_file crates/concordia-save/src/store.rs
-@source_line 194
+@source_line 198

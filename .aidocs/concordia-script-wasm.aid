@@ -222,7 +222,7 @@
   assets: RunAssets
   saves: [Command] — The run's save commands, in call order (M21 21.26).
   world: Arc[dyn WorldQuery]
-@methods create_mesh, replace_mesh, patch_mesh, create_material, set_params, create_texture, create_effect, create_texture_array, patch_texture, release, draw_material, edit_instances, count_out, ctx, log, set_parent, despawn_tree, patch, add_impulse, add_force, reserve_id, spawn_prefab, ignore_when_moving, push_prefab, body, trace, overlap, bone_transform, paused, set_paused, texture, clock, set_time_dilation, data, list_assets, text, level, open_level, stream_level, nav_project, nav_path, date_time, asset_ref, mesh, mesh_streams, material_values, mesh_skin, push_save, write, delete, write_settings, apply_settings
+@methods create_mesh, replace_mesh, patch_mesh, create_material, set_params, create_texture, create_effect, create_texture_array, patch_texture, release, draw_material, edit_instances, count_out, ctx, log, set_parent, despawn_tree, patch, add_impulse, add_force, reserve_id, spawn_prefab, ignore_when_moving, push_prefab, body, trace, overlap, bone_transform, paused, set_paused, texture, clock, set_time_dilation, data, list_assets, text, level, open_level, stream_level, nav_project, nav_path, date_time, machine, asset_ref, mesh, mesh_streams, material_values, material_info, mesh_skin, push_save, write, delete, write_settings, report_dir, report_write, report_copy, report_capture, apply_settings
 @implements [Host, WasiView]
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 206
@@ -604,12 +604,21 @@
 
 ---
 
+@fn RunState.machine
+@sig (mut self) -> MachineFacts?
+@calls [RunState.count_out, concordia-script-protocol.WorldQuery.machine]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/queries.rs
+@source_line 185
+
+---
+
 @fn RunState.asset_ref
 @sig (mut self, reference: str) -> str ! str
 @calls [RunState.count_out, concordia-script-protocol.WorldQuery.asset_ref]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 185
+@source_line 195
 
 ---
 
@@ -618,7 +627,7 @@
 @calls [RunState.count_out, concordia-script-protocol.WorldQuery.mesh, parse_ref, wit_vec3, wit_pose]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 190
+@source_line 200
 
 ---
 
@@ -627,7 +636,7 @@
 @calls [RunState.count_out, concordia-script-protocol.WorldQuery.mesh_arrays, parse_ref, wit_mesh_arrays]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 223
+@source_line 233
 
 ---
 
@@ -636,7 +645,16 @@
 @calls [RunState.count_out, concordia-script-protocol.WorldQuery.material_values, parse_ref, wit_params]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 229
+@source_line 239
+
+---
+
+@fn RunState.material_info
+@sig (mut self, reference: str) -> MaterialLineage ! str
+@calls [RunState.count_out, concordia-script-protocol.WorldQuery.material_info, parse_ref]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/queries.rs
+@source_line 245
 
 ---
 
@@ -645,7 +663,7 @@
 @calls [RunState.count_out, concordia-script-protocol.WorldQuery.skin, parse_ref]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 235
+@source_line 254
 
 ---
 
@@ -654,7 +672,7 @@
 @sig (mut self, op: Result[SaveOp, str]) -> None ! str
 @calls [RunState.count_out, concordia-script-protocol.SaveOp.check]
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 12
+@source_line 13
 
 ---
 
@@ -663,7 +681,7 @@
 @calls [save::format, RunState.push_save]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -672,7 +690,7 @@
 @calls [RunState.push_save]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -681,7 +699,43 @@
 @calls [RunState.push_save]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 34
+@source_line 35
+
+---
+
+@fn RunState.report_dir
+@sig (mut self, path: str) -> None ! str
+@calls [RunState.push_save]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/save.rs
+@source_line 42
+
+---
+
+@fn RunState.report_write
+@sig (mut self, path: str, bytes: bytes) -> None ! str
+@calls [RunState.push_save]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/save.rs
+@source_line 46
+
+---
+
+@fn RunState.report_copy
+@sig (mut self, from: str, to: str) -> None ! str
+@calls [RunState.push_save]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/save.rs
+@source_line 50
+
+---
+
+@fn RunState.report_capture
+@sig (mut self, path: str) -> None ! str
+@calls [RunState.push_save]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/save.rs
+@source_line 54
 
 ---
 
@@ -690,7 +744,7 @@
 @calls [RunState.count_out]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 41
+@source_line 58
 
 ---
 
@@ -1108,7 +1162,7 @@
 @purpose An asset reference sent as text
 @sig (reference: str) -> AssetRef ! str
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 251
+@source_line 270
 
 ---
 
@@ -1116,14 +1170,14 @@
 @sig (s: QueryShape) -> QueryShape
 @calls [queries::vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 255
+@source_line 274
 
 ---
 
 @fn filter
 @sig (f: QueryFilter) -> QueryFilter ! str
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 264
+@source_line 283
 
 ---
 
@@ -1131,35 +1185,35 @@
 @sig (h: TraceHit) -> Hit
 @calls [wit_id, wit_vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 278
+@source_line 297
 
 ---
 
 @fn queries::vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 287
+@source_line 306
 
 ---
 
 @fn wit_vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 291
+@source_line 310
 
 ---
 
 @fn quat
 @sig (q: Quat) -> Quat
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 299
+@source_line 318
 
 ---
 
 @fn wit_id
 @sig (id: EntityId) -> WitId
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 303
+@source_line 322
 
 ---
 
@@ -1168,14 +1222,14 @@
 @sig (pose: BonePose) -> BonePose
 @calls [wit_vec3]
 @source_file crates/concordia-script-wasm/src/queries.rs
-@source_line 312
+@source_line 331
 
 ---
 
 @fn save::format
 @sig (f: SaveFormat) -> SaveFormat
 @source_file crates/concordia-script-wasm/src/save.rs
-@source_line 51
+@source_line 68
 
 ---
 

@@ -743,7 +743,7 @@
 @methods new, map, set_map, next_tick, states, typed, events, devices, check, push, play_back, play_back_text, play_back_events, play, sample, check_action, apply, active_now, compute, value
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 75
+@source_line 76
 
 ---
 
@@ -752,7 +752,7 @@
 @sig (map: InputMap) -> InputSampler
 @calls [idle]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -760,7 +760,7 @@
 @purpose The input map
 @sig (self) -> InputMap
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 120
+@source_line 121
 
 ---
 
@@ -769,7 +769,7 @@
 @sig (mut self, map: InputMap) -> None
 @calls [InputMap.action, idle]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 127
+@source_line 128
 
 ---
 
@@ -777,7 +777,7 @@
 @purpose The first tick that can still take input
 @sig (self) -> u64
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 143
+@source_line 144
 
 ---
 
@@ -785,7 +785,7 @@
 @purpose The states computed by the last [`sample`](Self::sample)
 @sig (self) -> ActionStates
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -793,7 +793,7 @@
 @purpose The text typed on the last sampled tick, in order
 @sig (self) -> [TextInput]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 153
+@source_line 154
 
 ---
 
@@ -801,7 +801,7 @@
 @purpose The device events of the last sampled tick, in order (pointer moves, mouse motion and pad axis moves merged with the...
 @sig (self) -> [InputEvent]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -809,16 +809,16 @@
 @purpose The devices' state after the last sampled tick
 @sig (self) -> Devices
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 164
+@source_line 165
 
 ---
 
 @fn InputSampler.check
 @purpose Checks that `event` could be queued for `tick`, without queuing it
 @sig (self, tick: u64, event: InputEvent) -> None ! InputError
-@calls [InputSampler.check_action, ray_value, normalized_ray, check_viewport, concordia-script-protocol/input.GamepadAxis.check, concordia-script-protocol/input.TextInput.check]
+@calls [InputSampler.check_action, ray_value, normalized_ray, check_viewport, check_magnify, concordia-script-protocol/input.GamepadAxis.check, concordia-script-protocol/input.TextInput.check]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 169
+@source_line 170
 
 ---
 
@@ -827,7 +827,7 @@
 @sig (mut self, tick: u64, event: InputEvent) -> None ! InputError
 @calls [InputSampler.check]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 194
+@source_line 196
 
 ---
 
@@ -836,7 +836,7 @@
 @sig (mut self, changes: dict[u64, dict[str, ActionState]], until: u64) -> None ! InputError
 @calls [InputSampler.check_action]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 203
+@source_line 205
 
 ---
 
@@ -844,7 +844,7 @@
 @purpose Recorded typed text by tick, played back with the action changes (call after [`play_back`](Self::play_back))
 @sig (mut self, text: dict[u64, [TextInput]]) -> None
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 222
+@source_line 224
 
 ---
 
@@ -853,7 +853,7 @@
 @sig (mut self, events: dict[u64, [InputEvent]]) -> None ! InputError
 @calls [is_device, InputSampler.check]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 231
+@source_line 233
 
 ---
 
@@ -862,7 +862,7 @@
 @sig (mut self, tick: u64) -> ActionStates?
 @calls [InputSampler.apply]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 250
+@source_line 252
 
 ---
 
@@ -871,7 +871,7 @@
 @sig (mut self, tick: u64) -> ActionStates
 @calls [InputSampler.play, InputSampler.active_now, is_device, push_coalesced, InputSampler.apply, InputSampler.compute]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 268
+@source_line 270
 
 ---
 
@@ -879,7 +879,7 @@
 @sig (self, action: str, value: ActionValue) -> None ! InputError
 @calls [InputMap.action, InputMap.action_names, concordia-script-protocol/input.ActionValue.kind]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 303
+@source_line 305
 
 ---
 
@@ -887,7 +887,7 @@
 @sig (mut self, event: InputEvent) -> None
 @calls [toggle, normalized_ray, Pads.set_button, Pads.set_axis, Pads.disconnect, ray_value]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 320
+@source_line 322
 
 ---
 
@@ -895,7 +895,7 @@
 @sig (self) -> dict[str, bool]
 @calls [InputSampler.value, concordia-script-protocol/input.ActionValue.is_active]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 355
+@source_line 358
 
 ---
 
@@ -903,7 +903,7 @@
 @sig (self, before: dict[str, bool], rose: set[str], fell: set[str]) -> ActionStates
 @calls [InputSampler.value, concordia-script-protocol/input.ActionValue.is_active]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 363
+@source_line 366
 
 ---
 
@@ -911,7 +911,7 @@
 @sig (self, name: str, def: ActionDef) -> ActionValue
 @calls [bound_value, merge]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 389
+@source_line 392
 
 ---
 
@@ -925,7 +925,7 @@
   until: u64
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 89
+@source_line 90
 
 ---
 
@@ -1350,7 +1350,7 @@
 ---
 
 @fn push_coalesced
-@purpose Appends `event` to a tick's device events, merging pointer moves (the last wins), mouse motion (summed) and one pad...
+@purpose Appends `event` to a tick's device events, merging pointer moves (the last wins), mouse motion (summed), pinches...
 @sig (events: [InputEvent], event: InputEvent) -> None
 @source_file crates/concordia-input/src/sampler.rs
 @source_line 49
@@ -1361,7 +1361,7 @@
 @purpose A ray value with its direction normalized; rejects non-finite or zero rays
 @sig (origin: Vec3, direction: Vec3) -> ActionValue ! InputError
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 399
+@source_line 402
 
 ---
 
@@ -1369,7 +1369,15 @@
 @purpose A viewport must be finite and positive
 @sig (width: f32, height: f32) -> None ! InputError
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 410
+@source_line 413
+
+---
+
+@fn check_magnify
+@purpose A pinch's factor must be finite and positive
+@sig (factor: f32) -> None ! InputError
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 423
 
 ---
 
@@ -1378,7 +1386,7 @@
 @sig (value: ActionValue) -> ActionValue ! InputError
 @calls [normalized_ray]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 420
+@source_line 433
 
 ---
 
@@ -1386,14 +1394,14 @@
 @sig (kind: ActionKind) -> ActionState
 @calls [concordia-script-protocol/input.ActionValue.zero]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 427
+@source_line 440
 
 ---
 
 @fn toggle
 @sig [T: Ord](set: set[T], item: T, on: bool) -> None
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 436
+@source_line 449
 
 ---
 
@@ -1401,7 +1409,7 @@
 @sig (d: Devices, def: ActionDef) -> ActionValue
 @calls [held, axis1d, axis2d, concordia-script-protocol/input.ActionValue.zero]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 443
+@source_line 456
 
 ---
 
@@ -1409,7 +1417,7 @@
 @sig (d: Devices, binding: Binding) -> bool
 @calls [Pads.held, axis1d, concordia-script-protocol/input.KeyCode.modifier]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 456
+@source_line 469
 
 ---
 
@@ -1417,7 +1425,7 @@
 @sig (d: Devices, binding: Binding) -> f32
 @calls [Pads.held, AxisSide.read, Pads.axis]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 472
+@source_line 485
 
 ---
 
@@ -1425,7 +1433,7 @@
 @sig (d: Devices, binding: Binding) -> Vec2
 @calls [apply_radial_dead_zone, Pads.stick]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 488
+@source_line 501
 
 ---
 
@@ -1433,7 +1441,7 @@
 @purpose A forced value wins for buttons when pressed and replaces axis values
 @sig (bound: ActionValue, forced: ActionValue) -> ActionValue
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 509
+@source_line 522
 
 ---
 

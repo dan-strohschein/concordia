@@ -53,7 +53,7 @@
 @type str
 @value "scripts.wall_clock"
 @source_file crates/concordia-scripting/src/wall_clock.rs
-@source_line 10
+@source_line 12
 
 ---
 
@@ -736,7 +736,7 @@
 @calls [concordia-script.spawn_subsystems, concordia-api.Engine.registry, concordia-api.ApiError.new, Handle.lock, concordia-api.Engine.compiled_templates, schedule, concordia-script.schedule_hosts]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 177
+@source_line 179
 
 ---
 
@@ -1026,6 +1026,17 @@
   0: Handle
 @source_file crates/concordia-scripting/src/state.rs
 @source_line 111
+
+---
+
+@type Codec
+@kind alias
+@purpose How a logged value is written and read back
+@generic_params T
+@fields
+  (alias): (fn(T) -> str, fn(str) -> Result[T, str])
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 69
 
 ---
 
@@ -1401,24 +1412,50 @@
 @sig (schedule: Schedule) -> None
 @calls [concordia-terra.Schedule.add_in, seeder]
 @source_file crates/concordia-scripting/src/wall_clock.rs
-@source_line 13
+@source_line 15
 
 ---
 
 @fn seeder
 @sig () -> FnSystem[fn(World, SystemCtx) -> None + Send]
-@calls [concordia-terra.system, seed]
+@calls [concordia-terra.system, seed, seed_machine]
 @source_file crates/concordia-scripting/src/wall_clock.rs
-@source_line 17
+@source_line 19
 
 ---
 
 @fn seed
 @purpose Seeds `world`'s [`WallClock`] on `tick` unless it has one: from the recording in a replay, otherwise from `now`, logged
 @sig (world: World, tick: u64, now: fn() -> i64) -> None
-@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, concordia-script-protocol.WallClock.payload]
+@calls [seed_logged]
 @source_file crates/concordia-scripting/src/wall_clock.rs
-@source_line 28
+@source_line 31
+
+---
+
+@fn seed_machine
+@purpose Seeds `world`'s [`MachineFacts`] on `tick` unless it has them (M21 21.58): from the recording in a replay, otherwise...
+@sig (world: World, tick: u64, probe: fn(str) -> MachineFacts) -> None
+@calls [concordia-terra.World.resource, seed_logged]
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 44
+
+---
+
+@fn probe_machine
+@purpose This machine's facts, with `gpu` as the renderer named it
+@sig (gpu: str) -> MachineFacts
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 58
+
+---
+
+@fn seed_logged
+@purpose Seeds a once-per-session resource `T` read from outside the simulation: in a replay from the record at (`tick`,...
+@sig [T: Resource + Clone + Default](world: World, (tick,source): (u64, str), (payload,from_payload): Codec[T], live: fn() -> T) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut]
+@source_file crates/concordia-scripting/src/wall_clock.rs
+@source_line 74
 
 ---
 
@@ -1426,4 +1463,4 @@
 @purpose Unix milliseconds now (0 if the clock is before 1970)
 @sig () -> i64
 @source_file crates/concordia-scripting/src/wall_clock.rs
-@source_line 62
+@source_line 108

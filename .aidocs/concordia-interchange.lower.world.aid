@@ -79,7 +79,7 @@
 @type f32
 @value 700.0
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 504
+@source_line 637
 
 ---
 
@@ -147,7 +147,7 @@
 @fn fixed
 @sig (v: f32) -> Span
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 104
+@source_line 106
 
 ---
 
@@ -156,7 +156,7 @@
 @sig (pitch: f32, at: SourceRef, ctx: Ctx) -> f32
 @calls [concordia-interchange/lower.Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 109
+@source_line 111
 
 ---
 
@@ -164,7 +164,7 @@
 @sig (s: Source, at: SourceRef, ctx: Ctx) -> Spatial
 @calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 114
+@source_line 116
 
 ---
 
@@ -173,7 +173,7 @@
 @sig (bus: IxAudioBus, ctx: Ctx) -> [BusEffectDef]
 @calls [bus_effect, concordia-script-protocol.BusEffect.check, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, concordia-interchange/lower.source]
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 139
+@source_line 141
 
 ---
 
@@ -181,7 +181,7 @@
 @purpose The engine effect of an interchange one
 @sig (e: IxAudioBusEffect) -> BusEffectDef
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 165
+@source_line 167
 
 ---
 
@@ -190,7 +190,7 @@
 @sig (buses: [IxAudioBus], ctx: Ctx) -> PlannedFile?
 @calls [effects, concordia-interchange/lower.source, concordia-audio.write_buses, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/audio.rs
-@source_line 186
+@source_line 188
 
 ---
 
@@ -496,23 +496,32 @@
 @fn element
 @purpose The components of one element
 @sig (e: IxUiElement, scope: UiScope, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [concordia-interchange/lower.named, node, widget, style, themed, focus_mode]
+@calls [concordia-interchange/lower.named, node, box_material, widget, picture, style, themed, focus_mode]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
 @source_line 136
+
+---
+
+@fn box_material
+@purpose The background a box's material gives (since 1.46): the lowered `Ui` material tinted by the box's own colour (a...
+@sig (m: IxId, tint: [f32; 4], refs: Refs, at: SourceRef, ctx: Ctx) -> Background?
+@calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 196
 
 ---
 
 @fn focus_mode
 @sig (m: IxUiFocusMode) -> FocusMode
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 163
+@source_line 220
 
 ---
 
 @fn edges
 @sig (v: [f64; 4]) -> Edges
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 171
+@source_line 228
 
 ---
 
@@ -520,7 +529,7 @@
 @sig (e: IxUiElement, scope: UiScope) -> UiNode
 @calls [layout, edges, pointer, concordia-script-protocol/ui.UiNode.default, anchored]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 181
+@source_line 238
 
 ---
 
@@ -528,14 +537,14 @@
 @sig (anchors: [f64; 4], offsets: [f64; 4], h: IxUiGrow, v: IxUiGrow) -> Anchored
 @calls [edges]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 224
+@source_line 281
 
 ---
 
 @fn layout
 @sig (l: IxUiLayout) -> (Layout, [f32; 2])
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 239
+@source_line 296
 
 ---
 
@@ -544,7 +553,7 @@
 @sig (r: IxUiRender) -> RenderTransform
 @calls [concordia-script-protocol/ui.RenderTransform.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 272
+@source_line 329
 
 ---
 
@@ -552,22 +561,39 @@
 @purpose A colour multiply, clamped to what `UiNode` takes
 @sig (c: [f64; 4]) -> [f32; 4]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 283
+@source_line 340
 
 ---
 
 @fn pointer
 @sig (p: IxUiPointer) -> PointerFilter
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 287
+@source_line 344
 
 ---
 
 @fn widget
 @sig (w: IxUiWidget, assets: Assets, at: SourceRef, ctx: Ctx) -> [Named]
-@calls [concordia-interchange/lower.named, text, picture, image_mode, nine_patch, bar_range, texture_progress, scroll_bar, concordia-script-protocol/ui.UiScroll.default]
+@calls [concordia-interchange/lower.named, text, picture, image_mode, nine_patch, bar_range, texture_progress, scroll_bar, concordia-script-protocol/ui.UiScroll.default, dropdown, spin_box, concordia-script-protocol/ui.UiSpinBox.format, concordia-script-protocol/ui.UiTextBox.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 295
+@source_line 352
+
+---
+
+@fn dropdown
+@purpose A dropdown: its options (at most as many icons; an icon that isn't an asset is reported and left out) and a...
+@sig (options: [str], selected: u32?, icons: [IxId?], assets: Assets, at: SourceRef, ctx: Ctx) -> UiDropdown
+@calls [picture, concordia-script-protocol/ui.UiDropdown.default]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 433
+
+---
+
+@fn spin_box
+@purpose A spin box from `[value, min, max, step]`: ordered, finite, the value inside, a positive step whose decimals are...
+@sig (v: [f64; 4], prefix: str, suffix: str) -> UiSpinBox
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 459
 
 ---
 
@@ -576,7 +602,7 @@
 @sig (value: f64, min: f64, max: f64) -> UiProgress
 @calls [concordia-script-protocol/ui.UiProgress.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 355
+@source_line 488
 
 ---
 
@@ -585,7 +611,7 @@
 @sig (p: IxUiTextureProgress, assets: Assets, at: SourceRef, ctx: Ctx) -> UiProgress
 @calls [picture, fill_mode, concordia-script-protocol/ui.RadialFill.default, rgba, bar_range]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 367
+@source_line 500
 
 ---
 
@@ -593,14 +619,14 @@
 @purpose Godot's and the engine's fill modes share their order
 @sig (f: IxUiFill) -> FillMode
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 409
+@source_line 542
 
 ---
 
 @fn scroll_bar
 @sig (b: IxUiScrollBar) -> ScrollBar
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 423
+@source_line 556
 
 ---
 
@@ -609,14 +635,14 @@
 @sig (image: IxId, assets: Assets, at: SourceRef, ctx: Ctx) -> AssetId?
 @calls [concordia-interchange/lower.Assets.plain, concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 432
+@source_line 565
 
 ---
 
 @fn nine_patch
 @sig (n: IxUiNinePatch, id: AssetId) -> UiNinePatch
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 454
+@source_line 587
 
 ---
 
@@ -624,7 +650,7 @@
 @sig (t: IxUiText, at: SourceRef, ctx: Ctx) -> UiText
 @calls [run, concordia-script-protocol/ui.UiText.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 474
+@source_line 607
 
 ---
 
@@ -633,7 +659,7 @@
 @sig (r: IxUiTextRun, at: SourceRef, ctx: Ctx) -> TextRun
 @calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 507
+@source_line 640
 
 ---
 
@@ -642,14 +668,14 @@
 @sig (e: IxUiTextEffect) -> TextEffect
 @calls [rgba]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 531
+@source_line 664
 
 ---
 
 @fn image_mode
 @sig (m: IxUiImageMode) -> ImageMode
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 575
+@source_line 708
 
 ---
 
@@ -658,4 +684,4 @@
 @sig (e: IxUiElement, scope: UiScope, themes: dict[str, ThemeRef], at: SourceRef, ctx: Ctx) -> UiThemed?
 @calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 588
+@source_line 721

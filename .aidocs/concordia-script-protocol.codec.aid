@@ -237,9 +237,18 @@
 
 @fn Writer.save
 @sig (mut self, op: SaveOp) -> None
-@calls [concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u32, save::format_tag, concordia-script-protocol.Writer.bytes, Writer.settings]
+@calls [concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u32, save::format_tag, concordia-script-protocol.Writer.bytes, Writer.settings, Writer.report]
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 9
+@source_line 10
+
+---
+
+@fn Writer.report
+@purpose A report write (M21 21.58): its tag, then its paths and bytes
+@sig (mut self, op: ReportOp) -> None
+@calls [concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.bytes]
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 36
 
 ---
 
@@ -248,15 +257,23 @@
 @sig (mut self, settings: UserSettings) -> None
 @calls [concordia-script-protocol.Writer.str]
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 32
+@source_line 61
 
 ---
 
 @fn Reader.save
 @sig (mut self) -> SaveOp ! ProtocolError
-@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.Reader.string, concordia-script-protocol.Reader.u32, Reader.save_format, concordia-script-protocol.Reader.bytes, Reader.settings, concordia-script-protocol.codec::invalid]
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.Reader.string, concordia-script-protocol.Reader.u32, Reader.save_format, concordia-script-protocol.Reader.bytes, Reader.settings, Reader.report, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 47
+@source_line 76
+
+---
+
+@fn Reader.report
+@sig (mut self) -> ReportOp ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.Reader.string, concordia-script-protocol.Reader.bytes, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 96
 
 ---
 
@@ -265,7 +282,7 @@
 @sig (mut self) -> UserSettings ! ProtocolError
 @calls [concordia-script-protocol.Reader.string, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 67
+@source_line 117
 
 ---
 
@@ -273,7 +290,7 @@
 @sig (mut self) -> SaveFormat ! ProtocolError
 @calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 72
+@source_line 122
 
 ---
 
@@ -287,4 +304,4 @@
 @fn save::format_tag
 @sig (format: SaveFormat) -> u8
 @source_file crates/concordia-script-protocol/src/codec/save.rs
-@source_line 37
+@source_line 66

@@ -318,7 +318,7 @@
 @methods shader_in
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 212
+@source_line 224
 
 ---
 
@@ -327,7 +327,7 @@
 @sig (self) -> ShaderIn
 @calls [row, ShaderIn.default]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 227
+@source_line 239
 
 ---
 
@@ -346,7 +346,7 @@
 @methods shader_in
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 244
+@source_line 256
 
 ---
 
@@ -355,7 +355,7 @@
 @sig (self) -> ShaderIn
 @calls [concordia-material-graph/ops.snorm, row, ShaderIn.default]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 265
+@source_line 277
 
 ---
 
@@ -372,7 +372,7 @@
 @methods shader_in
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 287
+@source_line 299
 
 ---
 
@@ -381,7 +381,7 @@
 @sig (self) -> ShaderIn
 @calls [ShaderIn.default]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 304
+@source_line 316
 
 ---
 
@@ -693,7 +693,7 @@
 @sig (self, domain: ShaderDomain) -> None ! [ShaderError]
 @calls [OpSpec.domain_problem, ShaderError.at, ShaderDomain.has_fallback, ShaderDomain.name]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 172
+@source_line 184
 
 ---
 
@@ -1499,18 +1499,27 @@
 
 ---
 
-@fn code_problem
+@fn scene_domain_code_problem
+@purpose [`domain_code_problem`] for a pass with the scene behind it (M21 21.61: a post-process material runs `domain`'s...
 @sig (code: str, domain: ShaderDomain) -> (usize, str)?
-@calls [ShaderDomain.lacks, find_token, pixel_need_in, ShaderDomain.pixel_lacks, PixelNeed.why, ShaderDomain.refusal]
+@calls [code_problem]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 161
+@source_line 163
+
+---
+
+@fn code_problem
+@sig (code: str, domain: ShaderDomain, scene: bool) -> (usize, str)?
+@calls [ShaderDomain.lacks, find_token, ShaderDomain.pixel_lacks, pixel_need_in, PixelNeed.why, ShaderDomain.refusal]
+@source_file crates/concordia-material-graph/src/domain.rs
+@source_line 167
 
 ---
 
 @fn row
 @sig (v: [f32; 3], w: f32) -> [f32; 4]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 317
+@source_line 329
 
 ---
 
@@ -1519,7 +1528,7 @@
 @sig (d: [f32; 3]) -> [f32; 2]
 @calls [concordia-material-graph/ops.snorm]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 323
+@source_line 335
 
 ---
 
@@ -1527,7 +1536,7 @@
 @purpose The unit direction at equirectangular UV `uv` (inverse of [`equirect_uv`])
 @sig ([u,v]: [f32; 2]) -> [f32; 3]
 @source_file crates/concordia-material-graph/src/domain.rs
-@source_line 333
+@source_line 345
 
 ---
 
