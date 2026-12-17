@@ -1686,6 +1686,7 @@
         }
       }
     },
+    "parent": null,
     "receive_shadows": true,
     "root": "surface",
     "shader": null,
