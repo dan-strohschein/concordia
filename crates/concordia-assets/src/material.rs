@@ -14,7 +14,7 @@ use crate::material_slang::SlangMaterial;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
     FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
-    WORLD_POSITION_OFFSET, domain_code_problem,
+    WORLD_POSITION_OFFSET, domain_code_problem, scene_domain_code_problem,
 };
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
@@ -51,6 +51,9 @@ pub struct Material {
     pub slang: Option<SlangMaterial>,
     /// What the material shades: a surface (the default) or a decal projected onto surfaces.
     pub domain: MaterialDomain,
+    /// The material it instances, by reference or source path (M21 21.61; Unreal's
+    /// `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one.
+    pub parent: Option<String>,
 }
 
 /// What a material shades (ADR-0441 7; Unreal's Material Domain).
@@ -73,6 +76,11 @@ pub enum MaterialDomain {
     /// shaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,
     /// tint and the time) are the pixel's straight-alpha colour.
     Ui,
+    /// A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process
+    /// domain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over
+    /// the screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour
+    /// is mixed over the scene by its alpha.
+    PostProcess,
 }
 
 impl MaterialDomain {
@@ -82,7 +90,7 @@ impl MaterialDomain {
             Self::Surface | Self::Decal => ShaderDomain::Surface,
             Self::Sky => ShaderDomain::Sky,
             Self::Fog => ShaderDomain::Fog,
-            Self::Ui => ShaderDomain::Ui,
+            Self::Ui | Self::PostProcess => ShaderDomain::Ui,
         }
     }
 }
@@ -525,6 +533,7 @@ impl Default for Material {
             shader: None,
             slang: None,
             domain: MaterialDomain::Surface,
+            parent: None,
         }
     }
 }
@@ -674,7 +683,9 @@ impl Material {
     /// Only translucent materials may read the scene behind them (M21 21.15).
     fn check_scene_reads(&self, program: Option<&ShaderProgram>) -> Result<(), MaterialError> {
         let reads = program.map(ShaderProgram::scene_reads).unwrap_or_default();
-        if !reads.any() || self.alpha_mode.is_translucent() {
+        // A post-process pass runs over the finished scene (M21 21.61), so it may read it.
+        let post = self.domain == MaterialDomain::PostProcess;
+        if !reads.any() || post || self.alpha_mode.is_translucent() {
             return Ok(());
         }
         Err(MaterialError::SceneRead {
@@ -701,7 +712,10 @@ impl Material {
         }
         match self.domain {
             MaterialDomain::Surface => return Ok(()),
-            MaterialDomain::Sky | MaterialDomain::Fog | MaterialDomain::Ui => {
+            MaterialDomain::Sky
+            | MaterialDomain::Fog
+            | MaterialDomain::Ui
+            | MaterialDomain::PostProcess => {
                 return match single {
                     true => self.check_domain_code(),
                     false => fail(&format!(
@@ -789,7 +803,12 @@ impl Material {
         let Some(module) = module else {
             return Ok(());
         };
-        match domain_code_problem(&module.code, self.domain.shader_domain()) {
+        let problem = match self.domain {
+            // A post-process pass has the scene behind it (M21 21.61).
+            MaterialDomain::PostProcess => scene_domain_code_problem,
+            _ => domain_code_problem,
+        };
+        match problem(&module.code, self.domain.shader_domain()) {
             Some((at, why)) => {
                 let line = module.code[..at].matches('\n').count() + 1;
                 Err(MaterialError::Slang(format!(
@@ -879,7 +898,7 @@ impl Material {
         };
         match self.domain {
             MaterialDomain::Sky => return root(&SKY_TARGETS),
-            MaterialDomain::Ui => return root(&UI_TARGETS),
+            MaterialDomain::Ui | MaterialDomain::PostProcess => return root(&UI_TARGETS),
             MaterialDomain::Fog => {
                 let mut out = root(&FOG_TARGETS);
                 out.insert(FOG_DENSITY.to_owned(), 1);

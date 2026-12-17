@@ -1,6 +1,7 @@
-// Render-target draws (M21 21.57, `src/render_targets.rs`): a Ui-domain material over every texel
-// of a render target, as `concordia-material`'s `ui_color` computes it on the CPU: its root slab's
-// base colour (undriven, in the push), driven by the graph run with `sg_ui_in`, clamped.
+// Render-target draws (M21 21.57, `src/render_targets.rs`) and widget boxes (M21 21.61): a
+// Ui-domain material over every texel of a render target, as `concordia-material`'s `ui_color`
+// computes it on the CPU: its root slab's base colour (undriven, in the push), driven by the
+// graph run with `sg_ui_in`, clamped.
 import bindless;
 import material;
 import forward;
@@ -10,11 +11,17 @@ import shader_graph;
 #endif
 
 // materials / material: the material buffer and the material's first row; time: simulated
-// seconds; size: the target in texels; base: the root slab's base colour.
+// seconds; size: the target in texels; box: the box the material sees (a widget's, M21 21.61;
+// the target for render targets); base: the root slab's base colour; tint: the tint it reads;
+// origin: the box's top-left in the viewport; viewport: the viewport in pixels; scene: the scene
+// colour's bindless index + 1 a post-process material reads and is mixed over (0: none).
 struct DrawTargetPush {
     uint materials; uint material; float time; uint pad;
-    float2 size; float2 pad2;
+    float2 size; float2 box;
     float4 base;
+    float4 tint;
+    float2 origin; float2 viewport;
+    uint scene; uint pad3; uint pad4; uint pad5;
 };
 
 // `x` clamped to 0..1, 0 when not finite (the CPU's `ui_color` clamp).
@@ -31,18 +38,27 @@ float4 draw_target_fs(SkyOut i, uniform DrawTargetPush push) : SV_Target0 {
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
     cx.d.params = 0;
-    cx.d.color_copy = 0;
+    cx.d.color_copy = push.scene;
     cx.d.opaque_depth = 0;
     float2 uv = i.position.xy / push.size;
-    cx.i = sg_ui_in(uv, push.size, float4(1.0), i.position.xy, push.size, push.time);
+    cx.i = sg_ui_in(uv, push.box, push.tint, push.origin + uv * push.box, push.viewport, push.time);
     float4 d[SHADER_DRIVE_SLOTS];
     shader_run(cx, d);
     [ForceUnroll]
     for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
         if (DRIVE_DST[u] != 0 || DRIVE_FIELD[u] != DRIVE_BASE) { continue; }
         float4 v = d[DRIVE_SRC[u]];
-        c = float4(drive_unit(v.x), drive_unit(v.y), drive_unit(v.z), drive_unit(v.w));
+        // A post-process material keeps the scene's HDR range: its colour isn't capped at 1.
+        c = push.scene == 0
+            ? float4(drive_unit(v.x), drive_unit(v.y), drive_unit(v.z), drive_unit(v.w))
+            : float4(drive_positive(v.x), drive_positive(v.y), drive_positive(v.z), drive_unit(v.w));
     }
 #endif
-    return float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
+    if (push.scene == 0) {
+        return float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
+    }
+    // A post-process material (M21 21.61): mixed over the scene by its alpha (Godot's blend_mix).
+    float3 scene = g_textures.tex[in_table(push.scene - 1)].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], i.position.xy / push.size, 0).rgb;
+    float3 rgb = float3(drive_positive(c.x), drive_positive(c.y), drive_positive(c.z));
+    return float4(lerp(scene, rgb, target_unit(c.w)), 1.0);
 }

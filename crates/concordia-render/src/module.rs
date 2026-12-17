@@ -527,6 +527,7 @@ fn capture_ui(
         scale,
         bounds: layers.iter().any(|l| l == concordia_api::UI_BOUNDS_LAYER),
         clip_from_world,
+        gpu_materials: true,
     };
     Ok(engine.ui_draw(world, &frame))
 }
@@ -1538,6 +1539,7 @@ pub(crate) fn queue_present(
         scale: t.scale,
         bounds: layers.iter().any(|l| l == concordia_api::UI_BOUNDS_LAYER),
         clip_from_world,
+        gpu_materials: true,
     };
     let ui = engine.ui_draw(t.world.unwrap_or_default(), &ui_frame);
     let overlays = engine.state::<RenderState>().map(|s| s.overlays.clone());

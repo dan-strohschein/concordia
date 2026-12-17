@@ -468,7 +468,7 @@ pub(crate) struct Pipelines {
     /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
     sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
     /// Render-target draws' pipelines (M21 21.57) by whether the target is sRGB, and graph.
-    draw_targets: BTreeMap<(bool, Option<ShaderShape>), Pipeline>,
+    draw_targets: BTreeMap<(Format, Option<ShaderShape>), Pipeline>,
     /// The particles' fragment stage per material graph (M21 21.47).
     sprite_fragments: BTreeMap<ShaderShape, crate::sparx::draw::ShadedFragment>,
     /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
@@ -842,14 +842,15 @@ impl Pipelines {
     }
 
     /// A render-target draw's pipeline (`draw_target.slang`, M21 21.57): a `Ui` material's graph
-    /// (`None`: its base colour alone) into one RGBA8 target, sRGB when `srgb`.
+    /// (`None`: its base colour alone) into one `format` target (RGBA8, or the HDR colour for a
+    /// post-process material, M21 21.61).
     pub(crate) fn draw_target(
         &mut self,
         device: &dyn Device,
-        srgb: bool,
+        format: Format,
         shader: Option<&ShaderShape>,
     ) -> Result<Pipeline, RenderError> {
-        let key = (srgb, shader.cloned());
+        let key = (format, shader.cloned());
         if let Some(p) = self.draw_targets.get(&key) {
             return Ok(*p);
         }
@@ -859,10 +860,6 @@ impl Pipelines {
             shader,
             BTreeMap::new(),
         )?;
-        let format = match srgb {
-            true => Format::Rgba8UnormSrgb,
-            false => Format::Rgba8Unorm,
-        };
         let pipeline = self.fullscreen_into(
             device,
             (SampleCount::X1, vec![format], None),

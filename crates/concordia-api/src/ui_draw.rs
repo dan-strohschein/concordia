@@ -20,6 +20,9 @@ pub struct UiFrame {
     /// The drawing camera's clip-from-world matrix, which places world-space UI (none: world
     /// roots aren't drawn).
     pub clip_from_world: Option<concordia_core::math::Mat4>,
+    /// The renderer draws material-filled boxes on the GPU (M21 21.61); false: they're baked on
+    /// the CPU.
+    pub gpu_materials: bool,
 }
 
 impl UiFrame {
@@ -31,6 +34,7 @@ impl UiFrame {
             scale: 1.0,
             bounds: false,
             clip_from_world: None,
+            gpu_materials: false,
         }
     }
 
@@ -52,12 +56,15 @@ pub struct UiDrawList {
     pub quads: Vec<UiQuad>,
     /// Textures the quads name by index.
     pub textures: Vec<UiTexture>,
+    /// Post-process materials widgets switch on (M21 21.61; a full-screen canvas item reading the
+    /// screen), drawn in order over the scene before tone mapping, under the UI.
+    pub post: Vec<UiMaterialFill>,
 }
 
 impl UiDrawList {
     /// Whether there is nothing to draw.
     pub fn is_empty(&self) -> bool {
-        self.quads.is_empty()
+        self.quads.is_empty() && self.post.is_empty()
     }
 
     /// Appends `other`, re-indexing its textures.
@@ -77,6 +84,7 @@ impl UiDrawList {
         }
         self.quads.append(&mut other.quads);
         self.textures.append(&mut other.textures);
+        self.post.append(&mut other.post);
     }
 }
 
@@ -251,6 +259,24 @@ pub struct UiTexture {
     pub height: u32,
     /// The format.
     pub format: UiTextureFormat,
-    /// Rows top to bottom.
+    /// Rows top to bottom (empty when the renderer draws `material` into it).
     pub pixels: Arc<[u8]>,
+    /// A `Ui` material the renderer draws into it each frame instead of uploading `pixels`
+    /// (M21 21.61; Unreal's Slate material brush).
+    pub material: Option<UiMaterialFill>,
+}
+
+/// A `Ui`-domain material drawn on the GPU over a widget's box (M21 21.61).
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiMaterialFill {
+    /// The material's reference (`asset:…`, `builtin:…`, `transient:…`).
+    pub material: String,
+    /// The tint it reads (linear RGBA).
+    pub tint: [f32; 4],
+    /// The box in target pixels, `[x, y, w, h]`.
+    pub rect: [f32; 4],
+    /// The target's size in pixels.
+    pub viewport: [f32; 2],
+    /// Simulated seconds.
+    pub time: f32,
 }

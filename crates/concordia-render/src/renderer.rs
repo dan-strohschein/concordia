@@ -411,6 +411,8 @@ struct FramePlan<'a> {
     cloth: Vec<Command>,
     /// Render-target draws, first of all (M21 21.57).
     target_draws: Vec<crate::render_targets::TargetDraw>,
+    /// Post-process materials over the scene before tone mapping, in order (M21 21.61).
+    post_draws: Vec<crate::render_targets::PostDraw>,
     /// Auto-exposure's metering mode and the frame's exposure, when the frame meters (M16 16.2).
     metering: Option<(crate::Metering, f32)>,
 }
@@ -1775,6 +1777,7 @@ impl Renderer {
         let target_draws = self.render_targets.take();
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
         crate::assets::add_draws(&mut resolved, &target_draws, assets, &|r| self.holds(r))?;
+        crate::assets::add_ui_materials(&mut resolved, &ui, assets, &|r| self.holds(r));
         let mut materials = self.load_assets(&resolved, &mut up)?;
         self.write_patches(&mut up)?;
         self.stats.asset_upload_bytes = up.staged_bytes();
@@ -2257,9 +2260,12 @@ impl Renderer {
         let inst_buf = frame.keep(up.buffer(device, &instances, "instances")?);
         let mat_buf = frame.keep(up.buffer(device, &material_bytes, "materials")?);
         let mesh_buf = frame.keep(up.buffer(device, &mesh_table, "meshlet meshes")?);
-        let ui = self.ui_prepare(device, &mut up, frame, &ui)?;
+        let post_fills = ui.post.clone();
+        let (ui, ui_fills) = self.ui_prepare(device, &mut up, frame, &ui)?;
         let (frame_i, inst_i, mat_i) = (index(frame_buf)?, index(inst_buf)?, index(mat_buf)?);
-        let target_draws = self.target_draws(device, &target_draws, (&material_rows, mat_i))?;
+        let mut target_draws = self.target_draws(device, &target_draws, (&material_rows, mat_i))?;
+        target_draws.extend(self.ui_fill_draws(device, &ui_fills, (&material_rows, mat_i))?);
+        let post_draws = self.post_draws(device, &post_fills, (&material_rows, mat_i))?;
         let route = crate::meshlet::route(device.caps(), view_mode);
         let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
@@ -2913,6 +2919,7 @@ impl Renderer {
         };
         let plan = FramePlan {
             target_draws,
+            post_draws,
             draws,
             cull,
             hzb,
@@ -3326,11 +3333,67 @@ impl Renderer {
         for d in draws {
             let texture = self.assets.textures.get(&d.target).map(|(t, _)| *t);
             let desc = self.render_targets.desc(&d.target).cloned();
-            let program = self.programs.program(&d.material);
-            let (Some(target), Some((desc, format)), Some(row), Some(program)) =
-                (texture, desc, rows.get(&d.material), program)
+            let (Some(target), Some((desc, format))) = (texture, desc) else {
+                tracing::warn!(target: "concordia::render", target = %d.target, material = %d.material, "render-target draw skipped: its target is not loaded");
+                continue;
+            };
+            let size = [desc.width.get(), desc.height.get()];
+            let format = crate::gpu::format_of(format);
+            let at = crate::render_targets::DrawAt::whole(size, d.time);
+            if let Some(draw) = self.material_draw(
+                device,
+                (target, format),
+                &d.material,
+                &at,
+                (rows, materials),
+            )? {
+                out.push(draw);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The UI boxes `Ui` materials draw into this frame (M21 21.61), as render-target draws over
+    /// each box's texture; one whose material isn't loaded is skipped (the box stays clear).
+    fn ui_fill_draws(
+        &mut self,
+        device: &dyn Device,
+        fills: &[crate::ui_pass::UiFill],
+        (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
+    ) -> Result<Vec<crate::render_targets::TargetDraw>, RenderError> {
+        let mut out = Vec::with_capacity(fills.len());
+        for f in fills {
+            let Ok(material) = f.fill.material.parse::<AssetRef>() else {
+                continue;
+            };
+            let at = crate::render_targets::DrawAt::of_box(f.size, &f.fill);
+            let srgb = concordia_rhi::Format::Rgba8UnormSrgb;
+            if let Some(draw) =
+                self.material_draw(device, (f.texture, srgb), &material, &at, (rows, materials))?
+            {
+                out.push(draw);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The post-process materials the UI switched on (M21 21.61), ready to draw over the HDR
+    /// colour; one whose material isn't loaded is skipped with a warning.
+    fn post_draws(
+        &mut self,
+        device: &dyn Device,
+        fills: &[concordia_api::UiMaterialFill],
+        (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
+    ) -> Result<Vec<crate::render_targets::PostDraw>, RenderError> {
+        let mut out = Vec::with_capacity(fills.len());
+        for fill in fills {
+            let Ok(material) = fill.material.parse::<AssetRef>() else {
+                continue;
+            };
+            let (Some(row), Some(program)) =
+                (rows.get(&material), self.programs.program(&material))
             else {
-                tracing::warn!(target: "concordia::render", target = %d.target, material = %d.material, "render-target draw skipped: its target or material is not loaded");
+                tracing::warn!(target: "concordia::render", %material, "post-process material skipped: it is not loaded");
                 continue;
             };
             let base = program
@@ -3339,19 +3402,52 @@ impl Renderer {
                 .map_or([0.0; 4], |(_, s)| s.base_color);
             let shader = self
                 .programs
-                .shape(&d.material)
+                .shape(&material)
                 .and_then(|s| s.shader())
                 .cloned();
-            let srgb = format == concordia_assets::TextureFormat::Rgba8Srgb;
-            let pipeline = self.pipelines.draw_target(device, srgb, shader.as_ref())?;
-            let size = [desc.width.get(), desc.height.get()];
-            out.push(crate::render_targets::TargetDraw {
-                target,
-                pipeline,
-                push: crate::render_targets::push((materials, *row), d.time, size, base),
+            let hdr = crate::pipelines::HDR;
+            out.push(crate::render_targets::PostDraw {
+                pipeline: self.pipelines.draw_target(device, hdr, shader.as_ref())?,
+                rows: (materials, *row),
+                base,
+                fill: fill.clone(),
             });
         }
         Ok(out)
+    }
+
+    /// One `Ui` material draw into `target` (of `format`) at `at`; `None` (warned) when the
+    /// material isn't loaded.
+    fn material_draw(
+        &mut self,
+        device: &dyn Device,
+        (target, format): (Texture, concordia_rhi::Format),
+        material: &AssetRef,
+        at: &crate::render_targets::DrawAt,
+        (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
+    ) -> Result<Option<crate::render_targets::TargetDraw>, RenderError> {
+        let (Some(row), Some(program)) = (rows.get(material), self.programs.program(material))
+        else {
+            tracing::warn!(target: "concordia::render", %material, "material draw skipped: its material is not loaded");
+            return Ok(None);
+        };
+        let base = program
+            .slabs()
+            .first()
+            .map_or([0.0; 4], |(_, s)| s.base_color);
+        let shader = self
+            .programs
+            .shape(material)
+            .and_then(|s| s.shader())
+            .cloned();
+        let pipeline = self
+            .pipelines
+            .draw_target(device, format, shader.as_ref())?;
+        Ok(Some(crate::render_targets::TargetDraw {
+            target,
+            pipeline,
+            push: crate::render_targets::push((materials, *row), at, base),
+        }))
     }
 
     /// The sky material's full-screen draw (`sky_material_fs`): its pipeline and push.
@@ -4223,6 +4319,7 @@ impl Renderer {
     ) -> Result<(Option<Image>, Overflow), RenderError> {
         let FramePlan {
             target_draws,
+            post_draws,
             draws,
             cull,
             hzb,
@@ -4475,6 +4572,12 @@ impl Renderer {
             ),
             _ => hdr,
         };
+        // Post-process materials (M21 21.61; Unreal's Before Tonemapping blendables), in order.
+        let post_input = post_draws.into_iter().fold(post_input, |color, d| {
+            let size = graph.texture_desc(color);
+            let size = [size.width.get(), size.height.get()];
+            crate::render_targets::add_post_pass(&mut graph, self.device.clone(), color, d.at(size))
+        });
         let bloom = match bloom {
             Some((settings, shown)) => self
                 .add_bloom(&mut graph, frame, post_input, size, settings)?
@@ -4852,18 +4955,19 @@ impl Renderer {
         ))
     }
 
-    /// Uploads the UI's textures (cached by key and generation) and this frame's quads and stops.
+    /// Uploads the UI's textures (cached by key and generation) and this frame's quads and stops;
+    /// the textures `Ui` materials draw into this frame (M21 21.61).
     fn ui_prepare(
         &mut self,
         device: &dyn Device,
         up: &mut Uploads,
         frame: &mut FrameResources,
         list: &concordia_api::UiDrawList,
-    ) -> Result<Option<UiPrepared>, RenderError> {
+    ) -> Result<(Option<UiPrepared>, Vec<crate::ui_pass::UiFill>), RenderError> {
         if list.is_empty() {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         }
-        let textures = self
+        let (textures, fills) = self
             .ui_textures
             .prepare(device, up, list, &mut frame.textures)?;
         let (quads, mut stops) = crate::ui_pass::encode_ui(list, &textures);
@@ -4887,11 +4991,12 @@ impl Renderer {
             };
         let quads_i = upload(self, frame, &quads, "ui quads")?;
         let stops_i = upload(self, frame, &stops, "ui stops")?;
-        Ok(Some(UiPrepared {
+        let prepared = UiPrepared {
             quads: quads_i,
             stops: stops_i,
             count: list.quads.len() as u32,
-        }))
+        };
+        Ok((Some(prepared), fills))
     }
 
     /// Uploads overlay triangles for this frame and returns how to draw them.

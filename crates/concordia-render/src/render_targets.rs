@@ -94,29 +94,143 @@ pub(crate) struct TargetDraw {
     pub(crate) push: Vec<u8>,
 }
 
+/// Where a material draw lands (M21 21.61): the target's texels, the box the material sees
+/// (its size, its top-left in the viewport and the viewport's size), the tint and the time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DrawAt {
+    pub(crate) size: [u32; 2],
+    pub(crate) rect: [f32; 4],
+    pub(crate) viewport: [f32; 2],
+    pub(crate) tint: [f32; 4],
+    pub(crate) time: f32,
+}
+
+impl DrawAt {
+    /// A whole render target (M21 21.57): the box and viewport are the target, untinted.
+    pub(crate) fn whole(size: [u32; 2], time: f32) -> Self {
+        let [w, h] = size.map(|v| v as f32);
+        Self {
+            size,
+            rect: [0.0, 0.0, w, h],
+            viewport: [w, h],
+            tint: [1.0; 4],
+            time,
+        }
+    }
+
+    /// A widget's box (M21 21.61) drawn into its `size`-texel texture.
+    pub(crate) fn of_box(size: [u32; 2], fill: &concordia_api::UiMaterialFill) -> Self {
+        Self {
+            size,
+            rect: fill.rect,
+            viewport: fill.viewport,
+            tint: fill.tint,
+            time: fill.time,
+        }
+    }
+}
+
 /// `draw_target.slang`'s push constants: the material buffer and the material's first row, the
-/// time, the target's size and the root slab's undriven base colour.
-pub(crate) fn push(
-    (materials, row): (u32, u32),
-    time: f32,
-    size: [u32; 2],
-    base: [f32; 4],
-) -> Vec<u8> {
+/// time, the target's size, the root slab's undriven base colour, the tint, the box's size and
+/// top-left, and the viewport.
+pub(crate) fn push((materials, row): (u32, u32), at: &DrawAt, base: [f32; 4]) -> Vec<u8> {
+    let f = |v: f32| v.to_bits();
     let words = [
         materials,
         row,
-        time.to_bits(),
+        f(at.time),
         0,
-        (size[0] as f32).to_bits(),
-        (size[1] as f32).to_bits(),
+        f(at.size[0] as f32),
+        f(at.size[1] as f32),
+        f(at.rect[2]),
+        f(at.rect[3]),
+        f(base[0]),
+        f(base[1]),
+        f(base[2]),
+        f(base[3]),
+        f(at.tint[0]),
+        f(at.tint[1]),
+        f(at.tint[2]),
+        f(at.tint[3]),
+        f(at.rect[0]),
+        f(at.rect[1]),
+        f(at.viewport[0]),
+        f(at.viewport[1]),
         0,
         0,
-        base[0].to_bits(),
-        base[1].to_bits(),
-        base[2].to_bits(),
-        base[3].to_bits(),
+        0,
+        0,
     ];
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+/// A post-process material draw (M21 21.61), its size known once the graph is.
+#[derive(Debug, Clone)]
+pub(crate) struct PostDraw {
+    pub(crate) pipeline: Pipeline,
+    pub(crate) rows: (u32, u32),
+    pub(crate) base: [f32; 4],
+    pub(crate) fill: concordia_api::UiMaterialFill,
+}
+
+impl PostDraw {
+    /// Its pipeline and push constants over a `size`-texel screen (the scene word unset).
+    pub(crate) fn at(&self, size: [u32; 2]) -> (Pipeline, Vec<u8>) {
+        let at = DrawAt {
+            tint: self.fill.tint,
+            ..DrawAt::whole(size, self.fill.time)
+        };
+        (self.pipeline, push(self.rows, &at, self.base))
+    }
+}
+
+/// The byte offset of the push's `scene` word: the scene colour's bindless index + 1 a
+/// post-process draw reads (M21 21.61; 0: none), known only when the pass records.
+pub(crate) const PUSH_SCENE: usize = 80;
+
+/// Adds a post-process material pass over `color` (M21 21.61): `draw` (its target unset) run
+/// into a new texture like `color`, reading `color` as the scene; returns the new texture.
+pub(crate) fn add_post_pass(
+    graph: &mut crate::graph::RenderGraph,
+    device: std::sync::Arc<dyn concordia_rhi::Device>,
+    color: crate::graph::GraphTexture,
+    (pipeline, push): (Pipeline, Vec<u8>),
+) -> crate::graph::GraphTexture {
+    let mut desc = graph.texture_desc(color).clone();
+    desc.usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
+    desc.label = "post material".into();
+    let out = graph.create_texture(desc);
+    graph.add_pass_recorded(
+        "post.material",
+        |p| {
+            p.uses(color, crate::graph::Use::SampledRead);
+            p.uses(out, crate::graph::Use::ColorWrite);
+        },
+        Some(Box::new(move |ctx: &mut crate::graph::PassContext<'_>| {
+            let scene = device.texture_index(ctx.texture(color))?.0 + 1;
+            let mut push = push.clone();
+            push[PUSH_SCENE..PUSH_SCENE + 4].copy_from_slice(&scene.to_le_bytes());
+            ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
+                colors: vec![ColorAttachment {
+                    texture: ctx.texture(out),
+                    resolve: None,
+                    load: LoadOp::DontCare,
+                    store: StoreOp::Store,
+                }],
+                depth: None,
+                extent: None,
+            }));
+            ctx.commands.push(Command::SetPipeline(pipeline));
+            ctx.commands.push(Command::PushConstants(push));
+            ctx.commands.push(Command::Draw {
+                vertices: 0..3,
+                instances: 0..1,
+            });
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
+    out
 }
 
 /// Records `draws` in order into `list` (after the uploads, before the frame graph): each

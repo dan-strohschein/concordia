@@ -28,7 +28,7 @@ export type DepthWrite = "Auto" | "On" | "Off" | "Prepass";
 /**
  * What the material shades: a surface (the default) or a decal projected onto surfaces.
  */
-export type MaterialDomain = "Surface" | "Decal" | "Sky" | "Fog" | "Ui";
+export type MaterialDomain = "Surface" | "Decal" | "Sky" | "Fog" | "Ui" | "PostProcess";
 /**
  * One node of a material: a slab or an operator over other nodes (by name).
  */
@@ -325,6 +325,11 @@ export interface Material {
   nodes?: {
     [k: string]: MaterialNode;
   };
+  /**
+   * The material it instances, by reference or source path (M21 21.61; Unreal's
+   * `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one.
+   */
+  parent?: null | string;
   /**
    * Shadows darken it (M21 21.48; Unreal's primitive "Receives Shadows"-style setting per
    * material; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.

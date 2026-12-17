@@ -589,7 +589,8 @@ impl<'e> Lower<'e> {
             ));
         };
         if let Some(scene) = self.scene_sampler(sampler, at) {
-            if self.env.ui {
+            // A canvas item reads the screen's colour as a post-process material (M21 21.61).
+            if self.env.ui && scene != SceneTex::Color {
                 return Ok(Some(self.ui_scene_read(scene, kind, at)));
             }
             let rest = args[1..]

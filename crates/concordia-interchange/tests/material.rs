@@ -227,6 +227,7 @@ proptest! {
                 instance_parameters: Vec::new(),
             }),
             source_shader: "ShaderMaterial:toon.gdshader".into(),
+            parent: None,
             from_model: None,
             slang: None,
             instance_parameters: Vec::new(),
@@ -309,6 +310,7 @@ fn fallback_material_uses_its_nearest_inputs() {
             instance_parameters: Vec::new(),
         }),
         source_shader: "ShaderMaterial".into(),
+        parent: None,
         from_model: None,
         slang: None,
         instance_parameters: Vec::new(),
@@ -517,6 +519,7 @@ fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial
             )]
             .into(),
             ui: false,
+            post_process: false,
         }),
         ..material(material_id, Some(pbr()))
     }

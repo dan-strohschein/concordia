@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 use concordia_core::transient::TransientId;
-use concordia_script_protocol::asset::values::MaterialValues;
+use concordia_script_protocol::asset::values::{MaterialInfo, MaterialValues};
 use concordia_script_protocol::query::MaterialService;
 use concordia_terra::World;
 
@@ -66,11 +66,45 @@ impl ScriptMaterials {
                 .with(|db| Ok(db.load_material(reference).map_err(|e| e.to_string())))?,
         }
     }
+
+    /// The material `reference` instances: a live transient's parent, else the material's own
+    /// `parent` (an imported instance's shader or parent material).
+    fn parent(&self, reference: &AssetRef) -> Result<Option<String>, String> {
+        if let AssetRef::Transient(id) = reference {
+            let shared = self
+                .transient
+                .read()
+                .map_err(|_| "material reads poisoned")?;
+            if let Some(m) = shared.materials.get(id) {
+                return Ok(Some(m.0.parent.to_string()));
+            }
+        }
+        Ok(self.material(reference)?.parent)
+    }
 }
+
+/// The longest parent chain walked before it's taken as a loop.
+const MAX_CHAIN: usize = 64;
 
 impl MaterialService for ScriptMaterials {
     fn values(&self, reference: &AssetRef) -> Result<MaterialValues, String> {
         Ok(self.material(reference)?.values())
+    }
+
+    fn info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
+        let parent = self.parent(reference)?;
+        let mut base = parent.clone().unwrap_or_else(|| reference.to_string());
+        for _ in 0..MAX_CHAIN {
+            // A source path (`res://…`) or an unreadable parent ends the chain.
+            let Ok(at) = base.parse::<AssetRef>() else {
+                break;
+            };
+            match self.parent(&at) {
+                Ok(Some(next)) if next != base => base = next,
+                _ => break,
+            }
+        }
+        Ok(MaterialInfo { parent, base })
     }
 }
 

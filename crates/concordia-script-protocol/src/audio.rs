@@ -401,7 +401,7 @@ pub struct AudioPlayback {
     pub auto_destroy: bool,
     /// What plays (none: nothing).
     pub cue: Option<AssetRef>,
-    /// The tick it started.
+    /// The tick it started (or its pitch last changed, M21 21.61; `played` counts before it).
     pub started_tick: u64,
     /// Seconds into the sound (Godot's `get_playback_position`).
     pub position: f32,
@@ -409,8 +409,13 @@ pub struct AudioPlayback {
     pub finished: bool,
     /// The playing sound's own length in seconds (0 when unknown: it ends at once).
     pub length: f32,
-    /// The playing sound's drawn playback-rate ratio.
+    /// The playing sound's playback-rate ratio (its drawn pitch times the multiplier).
     pub pitch: f32,
+    /// The emitter's pitch multiplier `pitch` includes (M21 21.61; 0 reads as 1).
+    pub multiplier: f32,
+    /// Seconds of the sound played before `started_tick`'s rate began (M21 21.61: a live pitch
+    /// change restarts the count from there).
+    pub played: f32,
     /// The playing cue loops (`position` wraps; it never finishes).
     pub looping: bool,
     /// The entity's emitter's cue while it was last seen playing (how a start is noticed).

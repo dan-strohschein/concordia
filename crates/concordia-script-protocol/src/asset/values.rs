@@ -69,6 +69,24 @@ impl MaterialValues {
     }
 }
 
+/// What a material instances (M21 21.61): Unreal's `UMaterialInstance::Parent` and
+/// `UMaterialInterface::GetBaseMaterial`; Godot's `ShaderMaterial.shader.resource_path`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct MaterialInfo {
+    /// The material or shader it instances: a reference (`asset:…`, `builtin:…`, `transient:…`)
+    /// or an imported source path (`res://….gdshader`); `None` for a base material.
+    pub parent: Option<String>,
+    /// The end of the parent chain (`GetBaseMaterial`): the last parent, else the material.
+    pub base: String,
+}
+
+impl MaterialInfo {
+    /// Whether it instances another material or a shader (Godot's `is ShaderMaterial`).
+    pub fn is_instance(&self) -> bool {
+        self.parent.is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

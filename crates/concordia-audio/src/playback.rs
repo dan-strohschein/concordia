@@ -141,6 +141,9 @@ fn advance(
         if was.is_some() && was != playback.emitting && playback.cue == was {
             clear(&mut playback);
         }
+        if emitter.playing && was.as_ref() == Some(&emitter.cue) {
+            retune(&mut playback, emitter.pitch, tick, step);
+        }
         if emitter.playing && was.as_ref() != Some(&emitter.cue) {
             start(
                 &mut playback,
@@ -191,13 +194,39 @@ fn start(
     playback.finished = false;
     playback.length = shape.map_or(0.0, |s| s.length as f32);
     playback.pitch = voice_pitch(shape.map_or(1.0, |s| s.pitch as f32), multiplier);
+    playback.multiplier = multiplier;
+    playback.played = 0.0;
     playback.looping = shape.is_some_and(|s| s.looping);
+}
+
+/// Follows a live pitch change on the playing emitter (M21 21.61): what played so far is kept
+/// and the count restarts at `tick` at the new rate.
+fn retune(playback: &mut AudioPlayback, multiplier: f32, tick: u64, step: f64) {
+    let old = match playback.multiplier > 0.0 {
+        true => playback.multiplier,
+        false => 1.0,
+    };
+    if !playback.is_playing() || old == multiplier {
+        return;
+    }
+    let drawn = playback.pitch / voice_pitch(1.0, old);
+    playback.played = played(playback, tick, step) as f32;
+    playback.started_tick = tick;
+    playback.pitch = voice_pitch(drawn, multiplier);
+    playback.multiplier = multiplier;
+}
+
+/// Seconds of the sound played by `tick`.
+fn played(playback: &AudioPlayback, tick: u64, step: f64) -> f64 {
+    f64::from(playback.played)
+        + tick.saturating_sub(playback.started_tick) as f64 * step * f64::from(playback.pitch)
 }
 
 /// Stops tracking.
 fn clear(playback: &mut AudioPlayback) {
     playback.cue = None;
     playback.position = 0.0;
+    playback.played = 0.0;
     playback.finished = false;
 }
 
@@ -207,8 +236,7 @@ fn position(playback: &mut AudioPlayback, tick: u64, step: f64) -> Option<AssetR
         return None;
     }
     let length = f64::from(playback.length);
-    let played =
-        tick.saturating_sub(playback.started_tick) as f64 * step * f64::from(playback.pitch);
+    let played = played(playback, tick, step);
     if playback.looping && length > 0.0 {
         playback.position = (played % length) as f32;
         return None;

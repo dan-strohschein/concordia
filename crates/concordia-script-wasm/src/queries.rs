@@ -242,6 +242,15 @@ impl w::Host for crate::backend::RunState {
         Ok(crate::assets::wit_params(values.params))
     }
 
+    fn material_info(&mut self, reference: String) -> Result<w::MaterialLineage, String> {
+        self.count_out();
+        let info = self.world.material_info(&parse_ref(&reference)?)?;
+        Ok(w::MaterialLineage {
+            parent: info.parent,
+            base: info.base,
+        })
+    }
+
     fn mesh_skin(&mut self, reference: String) -> Result<Vec<w::SkinBind>, String> {
         self.count_out();
         let skin = self.world.skin(&parse_ref(&reference)?)?;

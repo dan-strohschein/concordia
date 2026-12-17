@@ -1,13 +1,16 @@
 //! UI materials (M21 21.40, ADR-0455): a box filled by a `Ui`-domain material (Unreal's widget
-//! material brush, Godot's `CanvasItem.material`). The material runs once per pixel of the box on
-//! the CPU (`concordia_material::ui_color`, the graph's oracle) into a texture the UI pass draws,
-//! so every backend shows the same pixels; a hand-written Slang material runs its stand-in graph.
-//! Bakes are kept under a key of everything they read, so a still widget is evaluated once.
+//! material brush, Godot's `CanvasItem.material`). With a renderer the GPU draws the material
+//! into the box's texture each frame, Slang and all (M21 21.61, ADR-0496); otherwise it runs once
+//! per pixel of the box on the CPU (`concordia_material::ui_color`, the graph's oracle; a
+//! hand-written Slang material runs its stand-in graph). Bakes are kept under a key of everything
+//! they read, so a still widget is evaluated once.
 
 use std::sync::Arc;
 
+use concordia_api::{UiMaterialFill, UiTexture, UiTextureFormat};
 use concordia_assets::{
-    AssetRef, AssetSource, Material, MaterialDomain, MaterialPainter, TextureData, TextureFormat,
+    AssetRef, AssetSource, MAX_DRAW_SIZE, Material, MaterialDomain, MaterialPainter, TextureData,
+    TextureFormat,
 };
 use concordia_material::{MaterialProgram, SceneTexture, texture_sampler, ui_color};
 use concordia_material_graph::UiIn;
@@ -84,6 +87,43 @@ pub fn bake(
         srgb: true,
         pixels: run(material, (input, [width, height]), &mut image, true)?.into(),
     })
+}
+
+/// Whether the renderer can draw `material` over `input`'s box itself (M21 21.61): a `Ui`
+/// material with no widget picture swapped in as its `ui_texture` (only the bake swaps it).
+pub(crate) fn gpu_drawable(material: &Material, input: &BakeIn<'_>) -> bool {
+    material.domain == MaterialDomain::Ui && input.texture.is_none()
+}
+
+/// The texture the renderer draws `material` into over `input`'s box (M21 21.61; Unreal's Slate
+/// material brush): the box's pixels up to [`MAX_DRAW_SIZE`] a side, re-made when that
+/// size changes (its generation).
+pub(crate) fn gpu_fill(material: &AssetRef, input: &BakeIn<'_>, key: u64) -> UiTexture {
+    let [width, height] = [input.rect[2], input.rect[3]].map(|v| {
+        let v = if v.is_finite() { v.ceil() } else { 1.0 };
+        (v.max(1.0) as u32).min(MAX_DRAW_SIZE)
+    });
+    UiTexture {
+        key,
+        generation: u64::from(width) << 32 | u64::from(height),
+        width,
+        height,
+        format: UiTextureFormat::Rgba8Srgb,
+        pixels: Arc::from(Vec::new()),
+        material: Some(fill_of(material, input)),
+    }
+}
+
+/// What the renderer draws `material` with over `input`'s box, or over the screen for a
+/// post-process material (M21 21.61).
+pub(crate) fn fill_of(material: &AssetRef, input: &BakeIn<'_>) -> UiMaterialFill {
+    UiMaterialFill {
+        material: material.to_string(),
+        tint: input.tint,
+        rect: input.rect,
+        viewport: input.viewport,
+        time: input.time,
+    }
 }
 
 /// Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`:

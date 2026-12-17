@@ -54,6 +54,7 @@ pub fn draw_list(
         assets,
         time: scene.time,
         viewport: [frame.width as f32, frame.height as f32],
+        gpu_materials: frame.gpu_materials,
     };
     for root in &layout.roots {
         let px = Px {
@@ -226,6 +227,8 @@ struct Drawer<'a> {
     time: f32,
     /// The target's size in pixels, for UI materials.
     viewport: [f32; 2],
+    /// Material-filled boxes are drawn by the renderer (M21 21.61), not baked.
+    gpu_materials: bool,
 }
 
 impl Drawer<'_> {
@@ -287,8 +290,8 @@ impl Drawer<'_> {
         }
     }
 
-    /// A UI material's bake over `rect` (pixels) as a texture paint (M21 21.40); nothing when the
-    /// material is missing or can't be drawn.
+    /// A UI material over `rect` (pixels) as a texture paint: drawn by the renderer when it can
+    /// (M21 21.61), else baked (M21 21.40); nothing when the material is missing or can't be drawn.
     fn material_paint(
         &mut self,
         material: &AssetRef,
@@ -306,21 +309,39 @@ impl Drawer<'_> {
             viewport: self.viewport,
             time: self.time,
         };
-        let Some((key, image)) = crate::material::baked(&m, &input, self.assets) else {
+        // A post-process material switches on a full-screen pass under the UI (M21 21.61).
+        if m.domain == concordia_assets::MaterialDomain::PostProcess {
+            if self.gpu_materials {
+                self.list
+                    .post
+                    .push(crate::material::fill_of(material, &input));
+            }
             return UiPaint::None;
-        };
-        let index = self.list.textures.len() as u32;
+        }
         let identity = blake3::hash(format!("{material}|{rect:?}").as_bytes());
         let mut id = [0u8; 8];
         id.copy_from_slice(&identity.as_bytes()[..8]);
-        self.list.textures.push(UiTexture {
-            key: u64::from_le_bytes(id) & !ATLAS_KEY,
-            generation: key,
-            width: image.width,
-            height: image.height,
-            format: UiTextureFormat::Rgba8Srgb,
-            pixels: image.pixels.clone(),
-        });
+        let key = u64::from_le_bytes(id) & !ATLAS_KEY;
+        let ui_texture = match self.gpu_materials && crate::material::gpu_drawable(&m, &input) {
+            true => crate::material::gpu_fill(material, &input, key),
+            false => {
+                let Some((generation, image)) = crate::material::baked(&m, &input, self.assets)
+                else {
+                    return UiPaint::None;
+                };
+                UiTexture {
+                    key,
+                    generation,
+                    width: image.width,
+                    height: image.height,
+                    format: UiTextureFormat::Rgba8Srgb,
+                    pixels: image.pixels.clone(),
+                    material: None,
+                }
+            }
+        };
+        let index = self.list.textures.len() as u32;
+        self.list.textures.push(ui_texture);
         UiPaint::Texture {
             texture: index,
             uv: [0.0, 0.0, 1.0, 1.0],
@@ -350,6 +371,7 @@ impl Drawer<'_> {
                     UiTextureFormat::Rgba8Linear
                 },
                 pixels: data.pixels.clone(),
+                material: None,
             });
             (index, data)
         });
@@ -603,6 +625,7 @@ impl Drawer<'_> {
             height: 0,
             format: UiTextureFormat::R8,
             pixels: Arc::from(Vec::new()),
+            material: None,
         });
         self.pages.insert(page, index);
         index

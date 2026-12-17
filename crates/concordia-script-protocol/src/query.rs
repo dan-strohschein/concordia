@@ -23,7 +23,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
-use crate::asset::values::MaterialValues;
+use crate::asset::values::{MaterialInfo, MaterialValues};
 use crate::asset::{MeshArrays, TextureImage};
 use crate::data::DataDoc;
 use crate::date::{DateTime, WallClock};
@@ -191,6 +191,12 @@ pub trait MeshService: Send + Sync {
 pub trait MaterialService: Send + Sync {
     /// Material `reference`'s parameters with their current values.
     fn values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
+    /// What material `reference` instances (M21 21.61).
+    fn info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
+        Err(format!(
+            "{reference}: material info reads aren't available here"
+        ))
+    }
 }
 
 /// A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`,
@@ -304,6 +310,12 @@ pub trait WorldQuery: Send + Sync {
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
     /// A material's parameter values (M21 21.49).
     fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
+    /// What a material instances: its parent and base (M21 21.61).
+    fn material_info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
+        Err(format!(
+            "{reference}: material info reads aren't available here"
+        ))
+    }
     /// A skin's binds (M21 21.50).
     fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
         Err(format!("{reference}: skin reads aren't available here"))
@@ -423,6 +435,10 @@ impl WorldQuery for NoWorld {
         Err(NO_WORLD.into())
     }
 
+    fn material_info(&self, _: &AssetRef) -> Result<MaterialInfo, String> {
+        Err(NO_WORLD.into())
+    }
+
     fn skin(&self, _: &AssetRef) -> Result<SkinInfo, String> {
         Err(NO_WORLD.into())
     }
@@ -525,6 +541,13 @@ impl WorldQuery for HostWorld {
     fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String> {
         match &self.services.materials {
             Some(materials) => materials.values(reference),
+            None => Err("material reads need the assets module ([assets])".into()),
+        }
+    }
+
+    fn material_info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
+        match &self.services.materials {
+            Some(materials) => materials.info(reference),
             None => Err("material reads need the assets module ([assets])".into()),
         }
     }

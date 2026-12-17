@@ -2325,8 +2325,8 @@
             godot: "ShaderMaterial.shader",
             status: Mapped,
             member: Property,
-            engine: [Wit("assets.create-material")],
-            rule: "The shader picks the instance's parent material: `shader = preload(\"res://x.gdshader\")` (or `set_shader`) becomes `ctx.create_material(&ctx.asset_ref(\"res://x.gdshader\")?.to_string(), params)` (M21 21.45: the shader's own translated material); set it when the instance is made.",
+            engine: [Wit("assets.create-material"), Wit("queries.material-info"), Rust("concordia_script_guest::RunCtx::material_info")],
+            rule: "The shader picks the instance's parent material: `shader = preload(\"res://x.gdshader\")` (or `set_shader`) becomes `ctx.create_material(&ctx.asset_ref(\"res://x.gdshader\")?.to_string(), params)` (M21 21.45: the shader's own translated material); set it when the instance is made. Read (M21 21.61; Unreal's `UMaterialInstance::Parent`): `ctx.material_info(&reference)?.parent` is the shader's `res://` path for an imported `ShaderMaterial` (`shader.resource_path`), the parent reference for a script-made instance; `material is ShaderMaterial` is `.is_instance()`; `.base` is `GetBaseMaterial`.",
         ),
         (
             godot: "ShaderMaterial.set_shader_parameter",

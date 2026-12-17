@@ -29,6 +29,8 @@ struct Track {
     cue: AssetRef,
     voice: Option<VoiceId>,
     was_playing: bool,
+    /// The pitch multiplier its voice plays at (M21 21.61: followed live).
+    pitch: f32,
 }
 
 /// One tick's view of the world, gathered before the core is locked.
@@ -261,6 +263,7 @@ impl Collector {
                 cue: emitter.cue.clone(),
                 voice: None,
                 was_playing: false,
+                pitch: emitter.pitch,
             });
             if track.cue != emitter.cue {
                 if let Some(voice) = track.voice.take() {
@@ -278,8 +281,15 @@ impl Collector {
                 continue;
             }
             if !starts {
+                if let Some(voice) = track.voice
+                    && track.pitch != emitter.pitch
+                {
+                    core.set_pitch(voice, emitter.pitch);
+                    track.pitch = emitter.pitch;
+                }
                 continue;
             }
+            track.pitch = emitter.pitch;
             let start = Start {
                 cue: &emitter.cue,
                 entity: Some(*id),

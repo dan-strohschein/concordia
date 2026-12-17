@@ -65,6 +65,7 @@ pub(crate) fn lower_materials(
             attach_slang(m, slang, file, &mut material, assets, ctx);
             declared = declared_by(&material);
         }
+        material.parent = m.parent.clone();
         if decals.contains(m.id.as_str()) {
             super::decal::as_decal(m.id.as_str(), &mut material, ctx);
             declared.clear();
@@ -271,6 +272,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
         shader: None,
         slang: None,
+        parent: None,
     }
 }
 
@@ -512,10 +514,13 @@ fn custom_lit_by(material: &mut Material) {
     }
 }
 
-/// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader).
+/// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader), the
+/// PostProcess domain when it reads the screen behind it (since 1.47).
 fn ui_shader(m: &IxMaterial) -> Option<concordia_assets::MaterialDomain> {
-    m.slang
-        .as_ref()
-        .is_some_and(|s| s.ui)
-        .then_some(concordia_assets::MaterialDomain::Ui)
+    use concordia_assets::MaterialDomain;
+    let s = m.slang.as_ref().filter(|s| s.ui)?;
+    Some(match s.post_process {
+        true => MaterialDomain::PostProcess,
+        false => MaterialDomain::Ui,
+    })
 }

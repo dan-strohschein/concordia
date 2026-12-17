@@ -60,8 +60,8 @@ pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;
 pub use ui_draw::{
-    UI_BOUNDS_LAYER, UI_IDENTITY, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiTexture,
-    UiTextureFormat,
+    UI_BOUNDS_LAYER, UI_IDENTITY, UiDrawList, UiFrame, UiMask, UiMaterialFill, UiPaint, UiQuad,
+    UiStop, UiTexture, UiTextureFormat,
 };
 
 /// Engine API protocol version reported by `session.open`.
