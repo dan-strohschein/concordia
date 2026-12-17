@@ -25,7 +25,7 @@ graphs, workflows, invariants, and failure modes.
 - **Language:** Rust
 - **Also:** Slang (12 modules; `@lang slang` .aid files, entry points carry `@shader_stage`)
 - **Packages:** 205 (see manifest.aid for full list)
-- **Graph:** 43504 nodes, 32835 call edges
+- **Graph:** 43535 nodes, 32865 call edges
 
 ## AID Field Quick Reference
 

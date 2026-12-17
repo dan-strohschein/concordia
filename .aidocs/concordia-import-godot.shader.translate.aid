@@ -669,7 +669,7 @@
 @sig (mut self, sampler: Expr, at: At) -> SceneTex?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, SceneTex.builtin, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 681
+@source_line 693
 
 ---
 
@@ -678,7 +678,7 @@
 @sig (mut self, scene: SceneTex, kind: str, rest: [Code], at: At) -> Code
 @calls [Lower.pixel_only, Code.new, Lower.note, Note.new, Ty.vec, lod_above_zero, SceneTex.read]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 708
+@source_line 720
 
 ---
 
@@ -687,7 +687,7 @@
 @sig (mut self, scene: SceneTex, kind: str, at: At) -> Code
 @calls [SceneTex.stand_in, Lower.note, Note.new, Code.new, Ty.vec]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 750
+@source_line 762
 
 ---
 
@@ -696,7 +696,7 @@
 @sig (self, sampler: Expr) -> str?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 769
+@source_line 781
 
 ---
 
@@ -705,7 +705,7 @@
 @sig (mut self, kind: str, s: Code, layout: str, rest: [Code], clamp: bool, at: At) -> Code
 @calls [Code.new, Ty.vec, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 782
+@source_line 794
 
 ---
 
@@ -714,7 +714,7 @@
 @sig (mut self, kind: str, s: Code, layout: str, rest: [Code], clamp: bool, at: At) -> Code
 @calls [Code.new, Ty.vec, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 833
+@source_line 845
 
 ---
 
@@ -722,7 +722,7 @@
 @sig (mut self, kind: str, sampler: Expr, at: At) -> Code?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, Lower.note, Note.new, Code.new, Ty.vec]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 877
+@source_line 889
 
 ---
 
@@ -731,7 +731,7 @@
 @sig (mut self, name: str, at: At) -> None
 @calls [Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 1002
+@source_line 1017
 
 ---
 
@@ -740,7 +740,7 @@
 @sig (mut self, target: Expr) -> None
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 1017
+@source_line 1032
 
 ---
 
@@ -1630,7 +1630,7 @@
 @sig (name: str) -> Builtin?
 @calls [report, field]
 @source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
-@source_line 330
+@source_line 325
 
 ---
 
@@ -1638,7 +1638,7 @@
 @purpose The initial value of a vertex-state field (`world`: `world_vertex_coords`)
 @sig (name: str, world: bool) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
-@source_line 388
+@source_line 383
 
 ---
 
@@ -1646,7 +1646,7 @@
 @purpose The default value of a fragment-state field (Godot's) in `stage`
 @sig (stage: Stage, name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
-@source_line 410
+@source_line 405
 
 ---
 
@@ -1839,7 +1839,7 @@
 @purpose Whether sampling function `kind` names its level itself (an explicit level or gradients), so needs no pixel-stage...
 @sig (kind: str) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 902
+@source_line 914
 
 ---
 
@@ -1847,7 +1847,7 @@
 @purpose Whether a scene colour read `kind` with arguments `rest` asks for a coarser level than the full image (a...
 @sig (kind: str, rest: [Code]) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 908
+@source_line 923
 
 ---
 
@@ -1856,7 +1856,7 @@
 @sig (l: Lit) -> Code
 @calls [Code.new, float]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 919
+@source_line 934
 
 ---
 
@@ -1864,7 +1864,7 @@
 @purpose A float literal that always reads as a float
 @sig (f: f64) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 929
+@source_line 944
 
 ---
 
@@ -1873,7 +1873,7 @@
 @sig (columns: [str], read: Read, ty: Ty) -> Code
 @calls [Ty.scalar, Ty.width, Ty.vec, Ty.slang, Code.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 938
+@source_line 953
 
 ---
 
@@ -1881,7 +1881,7 @@
 @purpose The reader function of array uniform `name`
 @sig (name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 965
+@source_line 980
 
 ---
 
@@ -1889,7 +1889,7 @@
 @purpose A matrix resized from `m` to `n` (Godot keeps the upper-left; new diagonal entries are 1)
 @sig (text: str, m: u8, n: u8) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 970
+@source_line 985
 
 ---
 
@@ -1897,7 +1897,7 @@
 @purpose The constant holding per-instance parameter `name`'s block row (written once the stand-in fixes the rows)
 @sig (name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 994
+@source_line 1009
 
 ---
 

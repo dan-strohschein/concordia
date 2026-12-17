@@ -14,7 +14,7 @@
 @type str
 @value ".concordia/import-staging"
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -63,6 +63,50 @@
 
 ---
 
+@type Staging
+@kind newtype
+@purpose One run's staging folder (project-relative): a run never reads another's half-written file
+@fields
+  0: PathBuf
+@methods new, path, write, remove
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 30
+
+---
+
+@fn Staging.new
+@purpose A folder no other run in any process uses
+@sig () -> Staging
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 34
+
+---
+
+@fn Staging.path
+@purpose The staged copy of project-relative `path`
+@sig (self, path: Path) -> PathBuf
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 41
+
+---
+
+@fn Staging.write
+@purpose Writes `bytes` to `abs` whole (a temporary file renamed over it); unchanged bytes are kept
+@sig (abs: Path, bytes: bytes) -> None ! ApiError
+@calls [io_error, apply::invalid]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 46
+
+---
+
+@fn Staging.remove
+@purpose Removes this run's folder, and the staging root once no run is using it
+@sig (self, root: Path) -> None
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 61
+
+---
+
 @type AppliedImport
 @kind struct
 @purpose What applying wrote
@@ -70,7 +114,7 @@
   files_written: u32 — Files written or changed (sidecars included)
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 30
+@source_line 69
 
 ---
 
@@ -81,7 +125,7 @@
   | Project(ApiError) — The project itself can't be written: the import stops
   | File(ApiError) — This file can't be read or staged: it is left out and reported
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 87
+@source_line 127
 
 ---
 
@@ -1158,9 +1202,9 @@
 @fn plan_ops
 @purpose The edit ops that write `plan` into the engine's project (copied bytes go to the blob store, sidecars come from the...
 @sig (engine: Engine, plan: ImportPlan) -> [EditOp] ! ApiError
-@calls [require_asset_db, concordia-api.Engine.project, concordia-command.ProjectDocuments.new, apply::report_path, file_ops, blocked, leave_out, report_op]
+@calls [require_asset_db, concordia-api.Engine.project, concordia-command.ProjectDocuments.new, Staging.new, apply::report_path, file_ops, blocked, leave_out, report_op, Staging.remove]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 38
+@source_line 77
 
 ---
 
@@ -1169,16 +1213,16 @@
 @sig (engine: Engine, ctx: CallCtx, plan: ImportPlan) -> AppliedImport ! ApiError
 @calls [plan_ops, concordia-api.Engine.commit_edits, import_assets, leave_out, concordia-command.ProjectDocuments.new, concordia-api.Engine.project, report_op]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 63
+@source_line 103
 
 ---
 
 @fn file_ops
 @purpose The ops writing one planned file (and its sidecar, from a staged import)
-@sig (engine: Engine, root: Path, docs: ProjectDocuments, plan: ImportPlan, file: PlannedFile) -> [EditOp] ! Failure
+@sig (engine: Engine, root: Path, staging: Staging, docs: ProjectDocuments, plan: ImportPlan, file: PlannedFile) -> [EditOp] ! Failure
 @calls [toml_content, content, staged_sidecar, text_op, file_op]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 95
+@source_line 135
 
 ---
 
@@ -1187,7 +1231,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 119
+@source_line 160
 
 ---
 
@@ -1196,7 +1240,7 @@
 @sig (plan: ImportPlan, failed: [(str, ReportEntry)]) -> None ! ApiError
 @calls [concordia-interchange/lower.PlanSummary.forget_missing, concordia-interchange/lower.ImportPlan.add_report_entries, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 129
+@source_line 170
 
 ---
 
@@ -1205,7 +1249,7 @@
 @sig (file: PlannedFile, error: ApiError) -> ReportEntry
 @calls [ReportEntry.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 141
+@source_line 182
 
 ---
 
@@ -1213,7 +1257,7 @@
 @purpose `<dest>/import-report.ron`.
 @sig (plan: ImportPlan) -> str
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 156
+@source_line 197
 
 ---
 
@@ -1222,7 +1266,7 @@
 @sig (docs: ProjectDocuments, plan: ImportPlan) -> EditOp? ! ApiError
 @calls [apply::report_path, file_op, content]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 161
+@source_line 202
 
 ---
 
@@ -1231,7 +1275,7 @@
 @sig (file: PlannedFile) -> bytes ! ApiError
 @calls [apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 170
+@source_line 211
 
 ---
 
@@ -1240,25 +1284,25 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, keys: [TomlKey]) -> bytes ! ApiError
 @calls [concordia-command.ProjectDocuments.read, concordia-interchange/lower.set_keys]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 191
+@source_line 232
 
 ---
 
 @fn staged_sidecar
 @purpose The sidecar text for `file`, from importing a staged copy (its planned companions beside it)
-@sig (engine: Engine, root: Path, plan: ImportPlan, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
-@calls [concordia-api.Engine.state_mut, apply::invalid, overlay, io_error, stage_companions, concordia-assets.Sidecar.path_for]
+@sig (engine: Engine, root: Path, staging: Staging, plan: ImportPlan, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
+@calls [concordia-api.Engine.state_mut, apply::invalid, Staging.path, overlay, Staging.write, stage_companions, concordia-assets.Sidecar.path_for, io_error]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 203
+@source_line 244
 
 ---
 
 @fn stage_companions
 @purpose Stages the planned companions `file`'s importer names in its `bytes` beside its staged copy (one that isn't planned...
-@sig (db: AssetDb, root: Path, plan: ImportPlan, file: PlannedFile, bytes: bytes) -> None ! ApiError
-@calls [concordia-assets.companion_path, content, concordia-assets.AssetDb.companions_with, apply::invalid, io_error]
+@sig (db: AssetDb, staged_root: Path, plan: ImportPlan, file: PlannedFile, bytes: bytes) -> None ! ApiError
+@calls [concordia-assets.companion_path, content, concordia-assets.AssetDb.companions_with, apply::invalid, Staging.write]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 236
+@source_line 276
 
 ---
 
@@ -1266,7 +1310,7 @@
 @purpose `planned` over the importer's `defaults`: each planned key replaces its default; a planned value that isn't an...
 @sig (defaults: Value, planned: Value) -> None
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 264
+@source_line 301
 
 ---
 
@@ -1275,7 +1319,7 @@
 @sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 276
+@source_line 313
 
 ---
 
@@ -1284,7 +1328,7 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read, text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 288
+@source_line 325
 
 ---
 
@@ -1293,7 +1337,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> [(str, ReportEntry)]
 @calls [concordia-api.Engine.state_mut, apply::invalid, blocked]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 330
+@source_line 367
 
 ---
 
@@ -1301,7 +1345,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 345
+@source_line 382
 
 ---
 
@@ -1309,7 +1353,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 349
+@source_line 386
 
 ---
 

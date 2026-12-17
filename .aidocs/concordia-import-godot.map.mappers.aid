@@ -1178,11 +1178,11 @@
 ---
 
 @fn materials
-@purpose The material ids: `material_override`, else the surface overrides in surface order
+@purpose The material ids: `material_override`, else the surface overrides by surface (the default on a surface before the...
 @sig (node: NodeView, out: MappedNode) -> [IxId]
-@calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
+@calls [concordia-import-godot/map.NodeView.get, material, surface_overrides]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 314
+@source_line 315
 
 ---
 
@@ -1191,7 +1191,7 @@
 @sig (node: NodeView, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 336
+@source_line 330
 
 ---
 
@@ -1200,7 +1200,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [material_ref, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 346
+@source_line 340
 
 ---
 
@@ -1209,7 +1209,7 @@
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 363
+@source_line 357
 
 ---
 
