@@ -5174,6 +5174,17 @@
           "description": "Display name (also the file name).",
           "type": "string"
         },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The source path of the shader or material it instances (since 1.47, M21 21.61; Unreal's\n`UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`)."
+        },
         "slang": {
           "anyOf": [
             {
@@ -8393,6 +8404,11 @@
           "default": {},
           "description": "This material's values for the shader's parameters (textures are in `textures`).",
           "type": "object"
+        },
+        "post_process": {
+          "default": false,
+          "description": "With `ui`, the shader reads the screen behind it (a full-screen `canvas_item` overlay):\nthe material lowers in the PostProcess domain, drawn over the scene before tone mapping\n(since 1.47, M21 21.61; Unreal's post-process material reading `PostProcessInput0`).",
+          "type": "boolean"
         },
         "shader": {
           "$ref": "#/$defs/IxId",
@@ -14219,7 +14235,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.46",
+        "schema_version": "1.47",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14314,6 +14330,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.46",
+  "x-concordia-schema-version": "1.47",
   "x-concordia-type": "IxDocument"
 }

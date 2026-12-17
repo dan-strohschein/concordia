@@ -53,7 +53,6 @@ pub struct Material {
     pub domain: MaterialDomain,
     /// The material it instances, by reference or source path (M21 21.61; Unreal's
     /// `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
 }
 
@@ -684,7 +683,9 @@ impl Material {
     /// Only translucent materials may read the scene behind them (M21 21.15).
     fn check_scene_reads(&self, program: Option<&ShaderProgram>) -> Result<(), MaterialError> {
         let reads = program.map(ShaderProgram::scene_reads).unwrap_or_default();
-        if !reads.any() || self.alpha_mode.is_translucent() {
+        // A post-process pass runs over the finished scene (M21 21.61), so it may read it.
+        let post = self.domain == MaterialDomain::PostProcess;
+        if !reads.any() || post || self.alpha_mode.is_translucent() {
             return Ok(());
         }
         Err(MaterialError::SceneRead {

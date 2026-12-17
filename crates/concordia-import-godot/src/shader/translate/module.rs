@@ -106,7 +106,7 @@ pub fn build(
         .iter()
         .any(|(m, _)| m == "world_vertex_coords");
     let wpo = offset(shader, &lowered, world, notes);
-    let alpha = alpha_use(&lowered);
+    let alpha = alpha_use(kind, &lowered);
     let drives = drives(kind, &lowered, wpo, alpha);
     if drives.is_empty() {
         return Ok(Outcome::Plain);
@@ -553,12 +553,13 @@ fn reach<T>(
 }
 
 /// How the material uses alpha: Godot draws a surface reading the screen or depth texture in its
-/// transparent pass, so a scene reader blends (only translucent materials may read the scene).
-fn alpha_use(lowered: &Lowered) -> AlphaUse {
+/// transparent pass, so a scene reader blends (only translucent materials may read the scene); a
+/// canvas item reading it is a post-process pass over the scene (M21 21.61), so it doesn't.
+fn alpha_use(kind: ShaderKind, lowered: &Lowered) -> AlphaUse {
     let Some((_, used)) = &lowered.fragment else {
         return AlphaUse::Opaque;
     };
-    if lowered.all.scene {
+    if lowered.all.scene && kind != ShaderKind::CanvasItem {
         return AlphaUse::Blend;
     }
     let scissor = used.written.contains("ALPHA_SCISSOR_THRESHOLD")
