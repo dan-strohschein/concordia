@@ -14,10 +14,10 @@ use concordia_interchange::{
 
 use super::animated_params;
 use super::format_settings::GodotSettings;
-use super::import_params::{ModelSettings, model_settings};
+use super::import_params::{ModelSettings, model_settings, report_unmatched_materials};
 use super::inventory::inventory;
 use super::material::Materials;
-use super::model_scene::model_scene;
+use super::model_scene::{model_scene, unmatched_materials};
 use super::physics_layers::layer_pairs;
 use super::project_mapper::{ProjectMapper, ProjectView};
 use super::registry::{MapperRegistry, NodeMapper};
@@ -268,7 +268,15 @@ impl GodotFormat {
             let settings = model_settings(root, &path, report);
             bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
-            match ResourceDocument::parse(&model_scene(stem, &outline, &settings.loop_modes)) {
+            let unmatched = unmatched_materials(&outline, &settings.external_materials);
+            report_unmatched_materials(&path, &unmatched, report);
+            let scene = model_scene(
+                stem,
+                &outline,
+                &settings.loop_modes,
+                &settings.external_materials,
+            );
+            match ResourceDocument::parse(&scene) {
                 Ok(doc) => {
                     library.scenes.insert(path.clone(), doc);
                     models.insert(path, settings);

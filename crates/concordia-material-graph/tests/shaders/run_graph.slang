@@ -13,6 +13,9 @@ struct TestData : IShaderData
     // One level, as the tests' CPU sampler has (M21 21.52).
     float4 sample_level(uint k, float2 uv, float lod) { return sample(k, uv); }
     float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample(k, uv); }
+    uint2 texture_size(uint k, uint lod) { return uint2(1); }
+    float4 load(uint k, int2 texel, uint lod) { return sample(k, float2(0.0)); }
+    bool front_facing() { return true; }
     // Row k of every point's per-instance block, as the tests' CPU points hold it.
     float4 instance(uint k) { return float4(float(k) * 0.125 + 0.0625, 0.25, 0.5, 0.75); }
     // The scene behind every point, as the tests' CPU `TestScene` reads it.

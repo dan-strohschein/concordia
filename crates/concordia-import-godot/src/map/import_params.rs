@@ -1,7 +1,8 @@
 //! A model's `.import` `[params]` as model settings: `nodes/root_scale` is baked under the
 //! model's root, `meshes/generate_lods` becomes the asset's LOD setting, Static Lightmaps
 //! (`meshes/light_baking = 2`) becomes `uv1: generate`, each animation's loop mode loops its
-//! clip (M21 21.25), and other changes from Godot's defaults are reported.
+//! clip (M21 21.25), each external material (`use_external`) replaces its glTF material on the
+//! surfaces drawing it (M21 21.64), and other changes from Godot's defaults are reported.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -63,6 +64,9 @@ pub(crate) struct ModelSettings {
     pub generate_uv1: bool,
     /// Each animation's written `settings/loop_mode` other than none, by clip name (M21 21.25).
     pub loop_modes: BTreeMap<String, i64>,
+    /// Each glTF material an external `.tres` replaces (`use_external/path`), by its name in the
+    /// model (M21 21.64; Unreal's material slot remapping on import).
+    pub external_materials: BTreeMap<String, ResPath>,
 }
 
 impl Default for ModelSettings {
@@ -72,6 +76,7 @@ impl Default for ModelSettings {
             generate_lods: None,
             generate_uv1: false,
             loop_modes: BTreeMap::new(),
+            external_materials: BTreeMap::new(),
         }
     }
 }
@@ -88,17 +93,7 @@ pub(crate) fn model_settings(
         return ModelSettings::default();
     };
     let mut report = |severity, property: &str, message: String| {
-        entries.push(entry(
-            severity,
-            ReportCategory::Asset,
-            SourceRef {
-                file: format!("godot:{import}"),
-                object: import.clone(),
-                property_path: property.to_owned(),
-            },
-            "import_params",
-            message,
-        ));
+        entries.push(import_entry(&import, severity, property, message));
     };
     let file = match ImportFile::parse(&text) {
         Ok(f) => f,
@@ -127,7 +122,7 @@ pub(crate) fn model_settings(
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
             (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
             ("_subresources", GodotVariant::Dictionary(d)) => {
-                subresources(d, &mut out.loop_modes, &mut report)
+                subresources(d, &mut out, &mut report)
             }
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
@@ -151,12 +146,45 @@ pub(crate) fn model_settings(
     out
 }
 
+/// An entry about `property` of `import` (a model's `.import` file).
+fn import_entry(import: &str, severity: Severity, property: &str, message: String) -> ReportEntry {
+    entry(
+        severity,
+        ReportCategory::Asset,
+        SourceRef {
+            file: format!("godot:{import}"),
+            object: import.to_owned(),
+            property_path: property.to_owned(),
+        },
+        "import_params",
+        message,
+    )
+}
+
+/// Reports each of `model`'s external materials whose glTF material (`unmatched`) no surface draws.
+pub(crate) fn report_unmatched_materials(
+    model: &ResPath,
+    unmatched: &[&str],
+    entries: &mut Vec<ReportEntry>,
+) {
+    let import = format!("{model}.import");
+    entries.extend(unmatched.iter().map(|name| {
+        import_entry(
+            &import,
+            Severity::Dropped,
+            &format!("_subresources/materials/{name}"),
+            format!("the model has no material {name:?}; its external material replaces nothing"),
+        )
+    }));
+}
+
 /// `_subresources` (the import dock's per-item overrides): each animation's loop mode goes to
-/// `loops`, its other overrides are reported by name, slices with theirs (the engine imports the
-/// file's clips whole); other kinds are one entry to review.
+/// `loop_modes`, its other overrides are reported by name, slices with theirs (the engine imports
+/// the file's clips whole); external materials go to `external_materials`; other kinds (and
+/// materials set otherwise) are one entry to review.
 fn subresources(
     kinds: &[(GodotVariant, GodotVariant)],
-    loops: &mut BTreeMap<String, i64>,
+    out: &mut ModelSettings,
     report: &mut impl FnMut(Severity, &str, String),
 ) {
     let mut others = false;
@@ -166,9 +194,20 @@ fn subresources(
                 for (name, settings) in anims {
                     let name = name.as_str().unwrap_or_default();
                     if let Some(mode) = loop_mode(settings) {
-                        loops.insert(name.to_owned(), mode);
+                        out.loop_modes.insert(name.to_owned(), mode);
                     }
                     animation_overrides(name, settings, report);
+                }
+            }
+            (Some("materials"), Some(materials)) if !materials.is_empty() => {
+                for (name, settings) in materials {
+                    let name = name.as_str().unwrap_or_default();
+                    match external_material(name, settings, report) {
+                        Some(path) => {
+                            out.external_materials.insert(name.to_owned(), path);
+                        }
+                        None => others = true,
+                    }
                 }
             }
             _ => others = true,
@@ -182,6 +221,33 @@ fn subresources(
              imported model"
                 .into(),
         );
+    }
+}
+
+/// The `.tres` that replaces glTF material `name` (`use_external/enabled` with a
+/// `use_external/path`); `None` when it isn't external, a bad path reported.
+fn external_material(
+    name: &str,
+    settings: &GodotVariant,
+    report: &mut impl FnMut(Severity, &str, String),
+) -> Option<ResPath> {
+    let enabled = settings.get("use_external/enabled")?.as_bool()?;
+    let path = settings.get("use_external/path")?.as_str()?;
+    if !enabled {
+        return None;
+    }
+    match ResPath::new(path) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            report(
+                Severity::Dropped,
+                &format!("_subresources/materials/{name}"),
+                format!(
+                    "use_external/path {path:?} is not a res:// path ({e}); the model's own material stays"
+                ),
+            );
+            None
+        }
     }
 }
 

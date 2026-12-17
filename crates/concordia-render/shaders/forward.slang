@@ -1380,6 +1380,24 @@ float4 sample_grad_or(uint tex, float2 uv, float2 dx, float2 dy, float4 fallback
     return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy);
 }
 
+// Whether the fragment being shaded is a front face (M21 21.64): the fragment entries set it from
+// `SV_IsFrontFace`; passes without faces keep the front.
+static bool g_front = true;
+
+// Texture `tex`'s size at mip level `lod` (M21 21.64); 1 × 1 without one.
+uint2 size_of_tex(uint tex, uint lod) {
+    if (tex == NO_TEXTURE) { return uint2(1); }
+    uint w, h, levels;
+    g_textures.tex[NonUniformResourceIndex(in_table(tex))].GetDimensions(lod, w, h, levels);
+    return uint2(w, h);
+}
+
+// Texture `tex`'s texel `texel` at mip level `lod`, unfiltered (M21 21.64).
+float4 load_or(uint tex, int2 texel, uint lod, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].Load(int3(texel, int(lod)));
+}
+
 // The bindless textures, as `material.slang` reads a slot (`read_slot`).
 struct BindlessTexels : ITexels {
     float4 texel(uint tex, float2 uv) { return sample_or(tex, uv, float4(1.0)); }
@@ -1591,6 +1609,9 @@ struct MaterialData : IShaderData {
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
     float4 sample_level(uint k, float2 uv, float lod) { return sample_level_or(row(textures + k / 4)[k % 4], uv, lod, float4(1.0)); }
     float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample_grad_or(row(textures + k / 4)[k % 4], uv, dx, dy, float4(1.0)); }
+    uint2 texture_size(uint k, uint lod) { return size_of_tex(row(textures + k / 4)[k % 4], lod); }
+    float4 load(uint k, int2 texel, uint lod) { return load_or(row(textures + k / 4)[k % 4], texel, lod, float4(1.0)); }
+    bool front_facing() { return g_front; }
     float4 instance(uint k) {
         if (particle != 0) { return k == 0 ? custom : float4(0.0); }
         return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]);
@@ -2570,6 +2591,7 @@ float4 gi_debug_view(Frame* frame, float2 px) {
 // route's push constants start like `DrawPush` (frame, instances, item, materials, material).
 [shader("fragment")]
 float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
+    g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
@@ -2611,6 +2633,7 @@ struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1;
 
 [shader("fragment")]
 PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+    g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
@@ -2637,6 +2660,7 @@ struct CaptureOut { float4 albedo : SV_Target0; float4 normal : SV_Target1; floa
 
 [shader("fragment")]
 CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+    g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     g_mip_bias = frame.temporal.z;
     begin_surface(i, push.instances);
@@ -2671,6 +2695,7 @@ CaptureOut card_clear_fs() {
 
 [shader("fragment")]
 ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+    g_front = front;
     ForwardOut o;
     o.color = shade_pixel(i, front, push);
     // HDR alpha is the reactive mask (M4 4.6): blended draws add their coverage, opaque ones none.

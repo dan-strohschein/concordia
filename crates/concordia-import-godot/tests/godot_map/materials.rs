@@ -718,3 +718,71 @@ fn a_shader_material_s_parent_is_its_shader() {
     let painted = material(&doc, "godot:res://materials/painted.tres");
     assert_eq!(painted.parent, None);
 }
+
+/// M21 21.64 (gap 94): a `.glb.import`'s external material (`use_external`) replaces its glTF
+/// material on every surface drawing it; a name the model doesn't have is reported.
+#[test]
+fn external_materials_replace_their_gltf_material_on_the_surfaces() {
+    let p = Project::new();
+    let mesh = concordia_assets::shapes::cube([1.0, 1.0, 1.0]);
+    let hide = concordia_gen::glb::GlbTexture {
+        name: "Hide".into(),
+        width: 1,
+        height: 1,
+        rgba: vec![200, 100, 50, 255],
+    };
+    let model = concordia_gen::glb::GlbModel {
+        base_color: Some(&hide),
+        ..concordia_gen::glb::GlbModel::mesh(&mesh)
+    };
+    p.bytes(
+        "models/brute.glb",
+        &concordia_gen::glb::write_glb_model(&model).unwrap(),
+    );
+    p.write(
+        "models/brute.glb.import",
+        "[remap]\n\nimporter=\"scene\"\n\n[params]\n\n_subresources={\n\"materials\": {\n\
+         \"Hide\": {\n\"use_external/enabled\": true,\n\"use_external/path\": \"res://materials/hide.tres\"\n},\n\
+         \"Missing\": {\n\"use_external/enabled\": true,\n\"use_external/path\": \"res://materials/hide.tres\"\n}\n}\n}\n",
+    );
+    p.write(
+        "materials/hide.tres",
+        "[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\nalbedo_color = Color(0, 1, 0, 1)\n",
+    );
+    p.write(
+        "scenes/level.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://models/brute.glb\" id=\"1_brute\"]\n\n\
+         [node name=\"Level\" type=\"Node3D\"]\n\n[node name=\"Brute\" parent=\".\" instance=ExtResource(\"1_brute\")]\n",
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let drawn: Vec<&IxId> = level
+        .nodes
+        .iter()
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::MeshRenderer { materials, .. } => Some(materials),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(
+        drawn.iter().map(|m| m.as_str()).collect::<Vec<_>>(),
+        ["godot:res://materials/hide.tres"],
+        "{:#?}",
+        level.nodes
+    );
+    let _ = material(&doc, "godot:res://materials/hide.tres");
+    let about = entries(&doc.report.entries, "res://models/brute.glb.import");
+    let missing = about
+        .iter()
+        .find(|e| e.source_ref.property_path == "_subresources/materials/Missing")
+        .unwrap_or_else(|| panic!("{about:#?}"));
+    assert_eq!(missing.severity, Severity::Dropped);
+    assert!(
+        about
+            .iter()
+            .all(|e| e.source_ref.property_path != "_subresources"),
+        "external materials are mapped, not left to review: {about:#?}"
+    );
+}

@@ -15,6 +15,15 @@ public interface IShaderData
     // Texture `k` at `uv` with explicit UV gradients (M21 21.52; MipValueMode Derivative, Godot's
     // `textureGrad`).
     float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy);
+    // Texture `k`'s size in texels at mip level `lod` (M21 21.64; HLSL `GetDimensions`, Godot's
+    // `textureSize`); 1 × 1 without a texture.
+    uint2 texture_size(uint k, uint lod);
+    // Texture `k`'s texel `texel` at mip level `lod`, unfiltered (M21 21.64; HLSL `Load`, Godot's
+    // `texelFetch`).
+    float4 load(uint k, int2 texel, uint lod);
+    // Whether the drawn face is the front one (M21 21.64; `SV_IsFrontFace`, Unreal's
+    // TwoSidedSign, Godot's `FRONT_FACING`); true where the pass has no faces.
+    bool front_facing();
     // Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its
     // per-instance parameters (`ShaderProgram::instance_block`); zero without one.
     float4 instance(uint k);
