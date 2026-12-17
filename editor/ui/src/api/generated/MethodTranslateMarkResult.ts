@@ -3,7 +3,7 @@
 /**
  * Its status now.
  */
-export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified";
+export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified" | "Excluded";
 
 /**
  * `translate.mark` result.
@@ -33,6 +33,10 @@ export interface MethodTranslateMarkResult {
    * Its playtests now.
    */
   playtests: string[];
+  /**
+   * Why it is excluded, if it is.
+   */
+  reason?: null | string;
   status: UnitStatus;
 }
 /**

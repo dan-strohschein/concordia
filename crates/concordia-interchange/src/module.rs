@@ -287,19 +287,29 @@ fn invalid(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(ApiErrorKind::InvalidParams, e.to_string())
 }
 
-/// The bound scripts: each existing unit's binding, with its component's builder from the
-/// registry (`None` when no loaded module registers it).
-fn attachments(
+/// Units read from the existing unit files.
+type ReadUnits = (
+    BTreeMap<String, ScriptAttachment>,
+    BTreeMap<String, crate::units::UnitProgress>,
+);
+
+/// The existing units: each bound script's binding, with its component's builder from the
+/// registry (`None` when no loaded module registers it), and each readable unit's progress.
+fn read_units(
     engine: &Engine,
     scripts: &[crate::model::IxScriptRef],
     units: &dyn UnitWriter,
-) -> Result<BTreeMap<String, ScriptAttachment>, ApiError> {
+) -> Result<ReadUnits, ApiError> {
     let mut out = BTreeMap::new();
+    let mut progress = BTreeMap::new();
     for script in scripts {
         let path = units.unit(script).map_err(invalid)?.path;
         let Some(text) = engine.read_text(&path, "")? else {
             continue;
         };
+        if let Some(p) = units.progress(&text) {
+            progress.insert(script.unit_id.clone(), p);
+        }
         if let Some(binding) = units.binding(&text).map_err(invalid)? {
             let builder = |name: &str| {
                 engine
@@ -319,7 +329,7 @@ fn attachments(
             out.insert(script.unit_id.clone(), attachment);
         }
     }
-    Ok(out)
+    Ok((out, progress))
 }
 
 /// Where the user allowed a local cache scan.
@@ -394,7 +404,7 @@ fn plan_with_licenses(
         .slice(&source, std::mem::take(&mut doc.scripts), &mut doc.report)
         .map_err(invalid)?;
     let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
-    opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;
+    (opts.scripts, opts.progress) = read_units(engine, &doc.scripts, formats.units.as_ref())?;
     let mut plan = lower(&doc, &opts).map_err(invalid)?;
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;

@@ -3,7 +3,7 @@
 /**
  * Status.
  */
-export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified";
+export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verified" | "Excluded";
 
 /**
  * `translate.list` result.
@@ -39,9 +39,13 @@ export interface UnitSummary {
    */
   playtests: string[];
   /**
-   * Every dependency is verified (with source).
+   * Every dependency is verified or excluded (with source).
    */
   ready?: null | boolean;
+  /**
+   * Why it is excluded from the port, if it is.
+   */
+  reason?: null | string;
   /**
    * Singleton name, if any.
    */

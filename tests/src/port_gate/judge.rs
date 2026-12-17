@@ -43,7 +43,7 @@ pub fn import(dest: &str, before: &Snapshot, after: &Snapshot, blocked: u32) -> 
     problems
 }
 
-/// Every script of the slice closure has a verified unit.
+/// Every script of the slice closure has a verified unit, or one excluded from the port.
 pub fn units(closure: &[String], list: &TranslateListResult) -> Vec<String> {
     if closure.is_empty() {
         return vec!["the slice closure has no scripts: check the slice manifest's entries".into()];
@@ -52,7 +52,7 @@ pub fn units(closure: &[String], list: &TranslateListResult) -> Vec<String> {
         .iter()
         .filter_map(|id| match list.units.iter().find(|u| &u.id == id) {
             None => Some(format!("{id}: no translation unit (port/units)")),
-            Some(u) if u.status != UnitStatus::Verified => {
+            Some(u) if !matches!(u.status, UnitStatus::Verified | UnitStatus::Excluded) => {
                 Some(format!("{id}: {:?}, not Verified", u.status))
             }
             Some(_) => None,
@@ -225,6 +225,7 @@ mod tests {
             oracle_suites: vec!["Suite".into()],
             playtests: vec![],
             note: None,
+            reason: (status == UnitStatus::Excluded).then(|| "not ported".into()),
             dependencies: vec![],
             ready: None,
         }
@@ -237,9 +238,10 @@ mod tests {
                 unit("a.gd", UnitStatus::Verified),
                 unit("b.gd", UnitStatus::Translated),
                 unit("outside.gd", UnitStatus::Untranslated),
+                unit("d.gd", UnitStatus::Excluded),
             ],
         };
-        let closure = ["a.gd", "b.gd", "c.gd"].map(String::from);
+        let closure = ["a.gd", "b.gd", "c.gd", "d.gd"].map(String::from);
         let problems = units(&closure, &list);
         assert_eq!(
             problems,

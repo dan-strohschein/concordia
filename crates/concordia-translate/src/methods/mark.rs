@@ -11,7 +11,7 @@ use super::files::{invalid, read_unit, unit_path};
 use super::verify::parity_problems;
 use crate::unit::{TranslationUnit, UnitEvent, check_note, check_transition};
 
-/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason), its note (why it stops short of the next status; a status change clears it unless a new one is given; "" clears it), its linked oracle suites or its linked playtests. Verified needs every linked suite green with at least the Godot baseline's assertions and every linked playtest passing (assert.eval). Logged with the actor; undoable.
+/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason; excluded, a unit deliberately not ported, needs the reason and so does leaving it), its note (why it stops short of the next status; a status change clears it unless a new one is given; "" clears it), its linked oracle suites or its linked playtests. Verified needs every linked suite green with at least the Godot baseline's assertions and every linked playtest passing (assert.eval). Logged with the actor; undoable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateMark;
 
@@ -23,7 +23,7 @@ pub struct TranslateMarkParams {
     pub unit: String,
     /// The new status.
     pub status: Option<UnitStatus>,
-    /// Why, when reopening (moving back).
+    /// Why, when reopening (moving back), excluding or un-excluding.
     pub reason: Option<String>,
     /// The oracle suites that verify the unit (replaces the list).
     pub oracle_suites: Option<Vec<String>>,
@@ -54,6 +54,8 @@ pub struct TranslateMarkResult {
     pub history: u32,
     /// Its note now.
     pub note: Option<String>,
+    /// Why it is excluded, if it is.
+    pub reason: Option<String>,
 }
 
 impl Method for TranslateMark {
@@ -107,6 +109,7 @@ impl Method for TranslateMark {
             playtests: unit.playtests.clone(),
             history: u32::try_from(unit.history.len()).unwrap_or(u32::MAX),
             note: unit.note.clone(),
+            reason: unit.reason.clone(),
         })
     }
 }
@@ -192,6 +195,11 @@ fn transition(
             .at("/status"));
         }
     }
+    unit.reason = reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|_| to == UnitStatus::Excluded)
+        .map(str::to_owned);
     unit.history.push(UnitEvent {
         from: unit.status,
         to,

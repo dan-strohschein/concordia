@@ -486,6 +486,63 @@ fn a_registered_unit_writer_replaces_the_stub() {
     assert!(!tree.contains_key(UNIT));
 }
 
+/// A writer whose unit text records an exclusion as `excluded: <reason>` (M21 21.63).
+#[derive(Debug)]
+struct ProgressUnits;
+
+impl UnitWriter for ProgressUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        CustomUnits.unit(script)
+    }
+
+    fn progress(&self, text: &str) -> Option<UnitProgress> {
+        let reason = text.strip_prefix("excluded: ")?;
+        Some(UnitProgress {
+            status: UnitStatus::Excluded,
+            reason: Some(reason.trim().to_owned()),
+        })
+    }
+}
+
+/// The door script's report severities from an `import.scan`.
+fn script_severities(rig: &mut Rig) -> Vec<serde_json::Value> {
+    let scan = rig.ok("import.scan", rig.params());
+    scan["report"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["category"] == "Script")
+        .map(|e| e["severity"].clone())
+        .collect()
+}
+
+/// The import reads each unit's progress from the project's unit files: a missing or unreadable
+/// one leaves the script translation work; an excluded one drops it.
+#[test]
+fn the_import_reads_unit_progress_and_falls_back_without_it() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(ProgressUnits)));
+    add_script(&rig);
+    let missing = script_severities(&mut rig);
+    assert!(
+        !missing.is_empty() && missing.iter().all(|s| s == "NeedsAgent"),
+        "{missing:?}"
+    );
+    let unit = rig.project.path().join("port/custom/scripts/door.gd.txt");
+    std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    std::fs::write(&unit, "garbled").unwrap();
+    let unreadable = script_severities(&mut rig);
+    assert!(
+        unreadable.iter().all(|s| s == "NeedsAgent"),
+        "{unreadable:?}"
+    );
+    std::fs::write(&unit, "excluded: replaced by an engine feature").unwrap();
+    let excluded = script_severities(&mut rig);
+    assert!(
+        !excluded.is_empty() && excluded.iter().all(|s| s == "Dropped"),
+        "{excluded:?}"
+    );
+}
+
 /// A writer whose slice adds a script the document doesn't attach (M21 21.24).
 #[derive(Debug)]
 struct SlicingUnits;

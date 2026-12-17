@@ -124,7 +124,7 @@ pub(crate) fn lower(
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
     let Some(attachment) = ctx.opts.scripts.get(&s.unit_id).cloned() else {
-        return not_mapped(to_translate(s, at));
+        return not_mapped(to_translate(s, at, ctx));
     };
     if attachment.builder.is_none() {
         let what = format!("script {}", s.source_path);
@@ -139,7 +139,7 @@ pub(crate) fn lower(
             out.extend(beside(&attachment, at, ctx));
             Lowered::Mapped(out)
         }
-        None => not_mapped(to_translate(s, at)),
+        None => not_mapped(to_translate(s, at, ctx)),
     }
 }
 
@@ -204,17 +204,23 @@ fn defaults(info: &TypeInfo) -> Map<String, Value> {
     }
 }
 
-/// The report entry of a script that isn't attached yet.
-fn to_translate(s: &IxScriptRef, at: &SourceRef) -> ReportEntry {
+/// The report entry of a script that isn't attached yet: translation work, unless its unit
+/// records it translated or excluded (M21 21.63).
+fn to_translate(s: &IxScriptRef, at: &SourceRef, ctx: &Ctx<'_>) -> ReportEntry {
+    let script = format!("script {} ({:?})", s.source_path, s.language);
+    let (severity, message) = match ctx.opts.progress.get(&s.unit_id).and_then(|p| p.outcome()) {
+        Some((severity, why)) => (severity, format!("{script}: {why}")),
+        None => (
+            Severity::NeedsAgent,
+            format!("{script} is a translation unit; translate it"),
+        ),
+    };
     entry(
-        Severity::NeedsAgent,
+        severity,
         ReportCategory::Script,
         at.clone(),
         "Script",
-        format!(
-            "script {} ({:?}) is a translation unit; translate it",
-            s.source_path, s.language
-        ),
+        message,
     )
     .with_hint(
         "translate_inspect",

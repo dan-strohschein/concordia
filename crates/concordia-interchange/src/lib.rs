@@ -43,5 +43,7 @@ pub use report::{
     entry_key,
 };
 pub use schema::interchange_schema;
-pub use units::{ScriptBinding, StubUnits, UnitFile, UnitStatus, UnitStub, UnitWriter, unit_path};
+pub use units::{
+    ScriptBinding, StubUnits, UnitFile, UnitProgress, UnitStatus, UnitStub, UnitWriter, unit_path,
+};
 pub use version::{CURRENT_VERSION, SchemaVersion};

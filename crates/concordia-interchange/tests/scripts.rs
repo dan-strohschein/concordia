@@ -486,3 +486,68 @@ fn node_references_are_single_key_objects_with_an_id() {
         None
     );
 }
+
+/// The severities and messages of the door script's two entries (the node's and the unit's),
+/// lowered with `progress` recorded for its unit (M21 21.63).
+fn door_entries(progress: Option<UnitProgress>) -> Vec<(Severity, String)> {
+    let mut o = opts(DEST, Path::new("/src"));
+    if let Some(p) = progress {
+        o.progress.insert("scripts/door.gd".into(), p);
+    }
+    let plan = lower(&level(), &o).unwrap();
+    let out: Vec<_> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| {
+            (e.source_ref.object == "door" && e.feature == "Script")
+                || (e.source_ref.object == "scripts/door.gd" && e.feature == "script")
+        })
+        .map(|e| (e.severity, e.message.clone()))
+        .collect();
+    assert_eq!(out.len(), 2, "{out:?}");
+    out
+}
+
+fn at(status: UnitStatus, reason: Option<&str>) -> Option<UnitProgress> {
+    Some(UnitProgress {
+        status,
+        reason: reason.map(str::to_owned),
+    })
+}
+
+#[test]
+fn translated_and_verified_units_are_reported_as_info() {
+    for status in [UnitStatus::Translated, UnitStatus::Verified] {
+        for (severity, message) in door_entries(at(status, None)) {
+            assert_eq!(severity, Severity::Info, "{status:?}: {message}");
+            assert!(
+                message.contains(&format!("translated (unit status {status:?})")),
+                "{message}"
+            );
+        }
+    }
+}
+
+#[test]
+fn excluded_units_are_reported_as_dropped_with_the_reason() {
+    for (severity, message) in door_entries(at(UnitStatus::Excluded, Some("editor-only tool"))) {
+        assert_eq!(severity, Severity::Dropped, "{message}");
+        assert!(message.contains("editor-only tool"), "{message}");
+    }
+}
+
+#[test]
+fn untranslated_and_scaffolded_units_stay_translation_work() {
+    for progress in [
+        at(UnitStatus::Untranslated, None),
+        at(UnitStatus::Scaffolded, None),
+        None,
+    ] {
+        let entries = door_entries(progress.clone());
+        assert!(
+            entries.iter().all(|(s, _)| *s == Severity::NeedsAgent),
+            "{progress:?}: {entries:?}"
+        );
+    }
+}
