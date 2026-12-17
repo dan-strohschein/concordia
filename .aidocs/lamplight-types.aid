@@ -655,6 +655,7 @@
   selected: u32? — The chosen option
   open: bool — Open
   max_visible: u32 — Rows shown before scrolling
+  icons: [AssetRef?] — Each option's icon
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
 @source_line 31
@@ -669,7 +670,7 @@
   | Vertical — Bottom to top
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -685,7 +686,7 @@
   page: f32 — The page step
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 55
+@source_line 57
 
 ---
 
@@ -698,9 +699,11 @@
   max: f32 — The maximum
   step: f32 — The step
   decimals: u32 — Decimals shown
-@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+  prefix: str — Shown before the value
+  suffix: str — Shown after the value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 73
+@source_line 75
 
 ---
 
@@ -719,7 +722,7 @@
   wrap: Wrap — Wrapping
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 89
+@source_line 95
 
 ---
 
@@ -733,7 +736,7 @@
   bottom: f32 — Bottom
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 113
+@source_line 119
 
 ---
 
@@ -746,7 +749,7 @@
   | Percent(f32) — Percent of the parent
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 127
+@source_line 133
 
 ---
 
@@ -760,7 +763,7 @@
   | ColumnReverse — Bottom to top
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 139
+@source_line 145
 
 ---
 
@@ -774,7 +777,7 @@
   | Center — Centre
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 153
+@source_line 159
 
 ---
 
@@ -790,7 +793,7 @@
   | SpaceEvenly — Space evenly
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 167
+@source_line 173
 
 ---
 
@@ -804,7 +807,7 @@
   | Auto — From content
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 185
+@source_line 191
 
 ---
 
@@ -819,7 +822,7 @@
   align_content: Justify — Lines across it
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 199
+@source_line 205
 
 ---
 
@@ -833,7 +836,7 @@
   align_items: Align — Items along columns
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 215
+@source_line 221
 
 ---
 
@@ -846,7 +849,7 @@
   | Stack — Stacked
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 229
+@source_line 235
 
 ---
 
@@ -859,7 +862,7 @@
   | Both — Both ways
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 241
+@source_line 247
 
 ---
 
@@ -873,7 +876,7 @@
   grow_v: Grow — Vertical growth
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 253
+@source_line 259
 
 ---
 
@@ -885,7 +888,7 @@
   | Anchored(Anchored) — Anchored to the parent
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 267
+@source_line 273
 
 ---
 
@@ -898,7 +901,7 @@
   | Ignore — Lets it through
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 277
+@source_line 283
 
 ---
 
@@ -926,7 +929,7 @@
   pointer: PointerFilter — Pointer handling
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 289
+@source_line 295
 
 ---
 
@@ -938,7 +941,7 @@
   color: [f32; 4] — Linear RGBA
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 331
+@source_line 337
 
 ---
 
@@ -952,7 +955,7 @@
   | Material(material: str, texture: str?, tint: [f32; 4]) — A UI-domain material (an asset reference)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 341
+@source_line 347
 
 ---
 
@@ -971,7 +974,7 @@
   | ClockwiseAndCounter — Clockwise and counter
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 374
+@source_line 380
 
 ---
 
@@ -984,7 +987,7 @@
   center: [f32; 2] — Centre
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 398
+@source_line 404
 
 ---
 
@@ -1005,4 +1008,4 @@
   tint: [f32; 4] — Tint
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
-@source_line 410
+@source_line 416

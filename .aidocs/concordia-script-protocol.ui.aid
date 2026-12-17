@@ -264,6 +264,15 @@
 
 ---
 
+@const MAX_AFFIX
+@purpose The longest spin-box prefix or suffix, in characters
+@type usize
+@value 32
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 135
+
+---
+
 @const MAX_RENDER_SCALE
 @purpose The largest scale magnitude a render transform takes
 @type f32
@@ -705,7 +714,8 @@
   selected: u32? — The chosen one
   open: bool — Whether the list is showing
   max_visible: u32 — Most rows the list shows at once
-@methods default, check
+  icons: [AssetRef?] — Each option's icon, drawn left of its text (M21 21.58; Godot's `set_item_icon`, Unreal's `OnGenerateWidget` item...
+@methods default, icon, has_icons, check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
 @source_line 223
@@ -716,16 +726,32 @@
 @sig () -> UiDropdown
 @trait_impl Default
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 236
+@source_line 239
+
+---
+
+@fn UiDropdown.icon
+@purpose Option `index`'s icon, if it has one
+@sig (self, index: u32) -> AssetRef?
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 252
+
+---
+
+@fn UiDropdown.has_icons
+@purpose Whether any option has an icon (the widget then leaves room for one)
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 257
 
 ---
 
 @fn UiDropdown.check
-@purpose Checks the options, the selection and the list's height
+@purpose Checks the options, the selection, the icons and the list's height
 @sig (self) -> None ! UiError
 @calls [labels, UiError.field]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 248
+@source_line 262
 
 ---
 
@@ -738,7 +764,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 272
+@source_line 297
 
 ---
 
@@ -747,7 +773,7 @@
 @sig (self) -> None ! UiError
 @calls [labels]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 281
+@source_line 306
 
 ---
 
@@ -760,7 +786,7 @@
 @methods default, new, check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 290
+@source_line 315
 
 ---
 
@@ -769,7 +795,7 @@
 @calls [UiTooltip.new]
 @trait_impl Default
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 299
+@source_line 324
 
 ---
 
@@ -777,7 +803,7 @@
 @purpose A tooltip with the default delay (30 ticks)
 @sig (text: impl Into[str]) -> UiTooltip
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 306
+@source_line 331
 
 ---
 
@@ -786,7 +812,7 @@
 @sig (self) -> None ! UiError
 @calls [UiError.field]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 314
+@source_line 339
 
 ---
 
@@ -799,7 +825,7 @@
   | Never — Never; the axis doesn't scroll and the content fits it
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 327
+@source_line 352
 
 ---
 
@@ -815,7 +841,7 @@
 @methods default, check, scrolls
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 341
+@source_line 366
 
 ---
 
@@ -823,7 +849,7 @@
 @sig () -> UiScroll
 @trait_impl Default
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 357
+@source_line 382
 
 ---
 
@@ -832,7 +858,7 @@
 @sig (self) -> None ! UiError
 @calls [finite, UiError.field, in_range]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 370
+@source_line 395
 
 ---
 
@@ -840,7 +866,7 @@
 @purpose Whether `axis` (0: x, 1: y) scrolls
 @sig (self, axis: usize) -> bool
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 379
+@source_line 404
 
 ---
 
@@ -859,7 +885,7 @@
 @methods check
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 393
+@source_line 418
 
 ---
 
@@ -867,7 +893,7 @@
 @purpose Always valid (a missing neighbour falls back to the default order)
 @sig (self) -> None ! UiError
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 426
+@source_line 451
 
 ---
 
@@ -880,7 +906,7 @@
   | None — Never (Unreal's `SetIsFocusable(false)`; Godot's `FOCUS_NONE`)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 414
+@source_line 439
 
 ---
 
@@ -896,7 +922,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 435
+@source_line 460
 
 ---
 
@@ -904,7 +930,7 @@
 @purpose Always valid (a missing cue is the audio module's warning)
 @sig (self) -> None ! UiError
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 450
+@source_line 475
 
 ---
 
@@ -913,7 +939,7 @@
 @purpose A button fired (signal, next tick)
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 458
+@source_line 483
 
 ---
 
@@ -924,7 +950,7 @@
   on: bool — Its new state
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 463
+@source_line 488
 
 ---
 
@@ -935,7 +961,7 @@
   value: f32 — The new value
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 471
+@source_line 496
 
 ---
 
@@ -946,7 +972,7 @@
   index: u32 — Its index
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 479
+@source_line 504
 
 ---
 
@@ -957,7 +983,7 @@
   focused: bool — Whether it now has focus
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 487
+@source_line 512
 
 ---
 
@@ -1897,10 +1923,12 @@
   max: f32 — The high end
   step: f32 — What the arrows and keys add
   decimals: u32 — Digits after the point
-@methods default, check, fit, format
-@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+  prefix: str — Shown before the value (M21 21.58; Godot's `prefix`); display only
+  suffix: str — Shown after the value, e.g. `%` (M21 21.58; Godot's `suffix`, Unreal's unit display); display only
+@methods default, check, fit, format, parse
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 138
+@source_line 141
 
 ---
 
@@ -1908,7 +1936,7 @@
 @sig () -> UiSpinBox
 @trait_impl Default
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 153
+@source_line 161
 
 ---
 
@@ -1917,7 +1945,7 @@
 @sig (self) -> None ! UiError
 @calls [finite, UiError.field]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 166
+@source_line 176
 
 ---
 
@@ -1925,15 +1953,23 @@
 @purpose `v` clamped to min..max and rounded to the decimals
 @sig (self, v: f32) -> f32
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 184
+@source_line 203
 
 ---
 
 @fn UiSpinBox.format
-@purpose The value as text
+@purpose The value as text, between the prefix and the suffix
 @sig (self, v: f32) -> str
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 190
+@source_line 209
+
+---
+
+@fn UiSpinBox.parse
+@purpose The value typed in `text`, with or without the prefix and suffix; `None` unless a finite number
+@sig (self, text: str) -> f32?
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 218
 
 ---
 
@@ -1946,7 +1982,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 199
+@source_line 230
 
 ---
 
@@ -1955,7 +1991,7 @@
 @sig (self) -> None ! UiError
 @calls [UiError.field]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 208
+@source_line 239
 
 ---
 
@@ -1966,7 +2002,7 @@
   text: str — The new text
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 225
+@source_line 256
 
 ---
 
@@ -1977,7 +2013,7 @@
   text: str — The text submitted
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 233
+@source_line 264
 
 ---
 
@@ -1989,7 +2025,7 @@
   generation: u64 — Bumped on every write
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 241
+@source_line 272
 
 ---
 
@@ -2001,7 +2037,7 @@
   submitted: bool — Enter in a single-line box
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 250
+@source_line 281
 
 ---
 
@@ -2451,7 +2487,7 @@
 @sig (component: str, field: str, labels: [str], most: usize) -> None ! UiError
 @calls [UiError.field]
 @source_file crates/concordia-script-protocol/src/ui/controls.rs
-@source_line 493
+@source_line 518
 
 ---
 
@@ -2535,7 +2571,7 @@
 @sig (b: UiTextBox, input: TextInput, clip: UiClipboard) -> EditResult
 @calls [insert, step, delete, copy, replace]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 258
+@source_line 289
 
 ---
 
@@ -2544,7 +2580,7 @@
 @sig (b: UiTextBox, s: str) -> bool
 @calls [UiTextBox.selection, replace]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 291
+@source_line 322
 
 ---
 
@@ -2553,7 +2589,7 @@
 @sig (b: UiTextBox, s: str) -> bool
 @calls [UiTextBox.selection]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 312
+@source_line 343
 
 ---
 
@@ -2562,7 +2598,7 @@
 @sig (b: UiTextBox, key: EditKey) -> bool
 @calls [UiTextBox.selection, prev, next, replace]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 325
+@source_line 356
 
 ---
 
@@ -2571,7 +2607,7 @@
 @sig (b: UiTextBox, clip: UiClipboard) -> bool
 @calls [UiTextBox.selection]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 341
+@source_line 372
 
 ---
 
@@ -2580,7 +2616,7 @@
 @sig (b: UiTextBox, key: EditKey, select: bool) -> None
 @calls [UiTextBox.selection, prev, next, line_start, line_end, vertical]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 352
+@source_line 383
 
 ---
 
@@ -2588,7 +2624,7 @@
 @purpose The character boundary before `at`
 @sig (text: str, at: usize) -> usize
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 374
+@source_line 405
 
 ---
 
@@ -2596,21 +2632,21 @@
 @purpose The character boundary after `at`
 @sig (text: str, at: usize) -> usize
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 379
+@source_line 410
 
 ---
 
 @fn line_start
 @sig (text: str, at: usize) -> usize
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 383
+@source_line 414
 
 ---
 
 @fn line_end
 @sig (text: str, at: usize) -> usize
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 387
+@source_line 418
 
 ---
 
@@ -2619,7 +2655,7 @@
 @sig (text: str, at: usize, down: bool) -> usize
 @calls [line_start, line_end]
 @source_file crates/concordia-script-protocol/src/ui/textbox.rs
-@source_line 392
+@source_line 423
 
 ---
 

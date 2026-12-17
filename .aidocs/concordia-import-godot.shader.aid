@@ -8,6 +8,15 @@
 
 ---
 
+@const CANVAS_TEXTURE
+@purpose The parameter a canvas item's `TEXTURE` reads (the UI module's `ui_texture`)
+@type str
+@value concordia_ui::UI_TEXTURE
+@source_file crates/concordia-import-godot/src/shader/canvas.rs
+@source_line 11
+
+---
+
 @const PUNCT
 @purpose Operators, longest first so the lexer takes the longest match
 @type [str; 46]
@@ -1056,6 +1065,32 @@
 
 ---
 
+@fn is_canvas
+@purpose Whether the tokens declare `shader_type canvas_item`
+@sig (tokens: [Token]) -> bool
+@source_file crates/concordia-import-godot/src/shader/canvas.rs
+@source_line 14
+
+---
+
+@fn rename_texture
+@purpose Renames every `TEXTURE` to [`CANVAS_TEXTURE`]; whether there was one
+@sig (tokens: [Token]) -> bool
+@calls [Token.ident]
+@source_file crates/concordia-import-godot/src/shader/canvas.rs
+@source_line 21
+
+---
+
+@fn declare_texture
+@purpose Declares [`CANVAS_TEXTURE`] (a colour texture, white until set, like a `ColorRect`'s) unless the shader declares it...
+@sig (shader: Shader) -> None
+@calls [Type.named]
+@source_file crates/concordia-import-godot/src/shader/canvas.rs
+@source_line 32
+
+---
+
 @fn strip_comments
 @purpose `code` with `//` and `/* */` comments replaced by spaces (line breaks kept)
 @sig (code: str) -> str
@@ -1098,9 +1133,9 @@
 @fn read
 @purpose Reads a shader: preprocessed and parsed (`load` reads includes by `res://` path)
 @sig (code: str, file: str, load: dyn fn(str) -> str?) -> (Source, Shader) ! (Source, ShaderProblem)
-@calls [parse]
+@calls [is_canvas, rename_texture, parse, declare_texture]
 @source_file crates/concordia-import-godot/src/shader/mod.rs
-@source_line 18
+@source_line 20
 
 ---
 
@@ -1109,7 +1144,7 @@
 @sig (code: str) -> [str]
 @calls [strip_comments, lex_line]
 @source_file crates/concordia-import-godot/src/shader/mod.rs
-@source_line 38
+@source_line 46
 
 ---
 

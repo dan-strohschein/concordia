@@ -58,7 +58,7 @@
 @type [f32; 6]
 @value [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 111
+@source_line 119
 
 ---
 
@@ -1569,7 +1569,7 @@
 @fn EncodedImage.from_rgba8
 @purpose A PNG of `width × height` RGBA8 pixels (rows from the top)
 @sig (width: u32, height: u32, rgba: bytes) -> EncodedImage ! str
-@calls [EncodedImage.png]
+@calls [png_rgba8, EncodedImage.png]
 @source_file crates/concordia-api/src/image.rs
 @source_line 19
 
@@ -1579,7 +1579,7 @@
 @purpose A PNG from its encoded bytes
 @sig (bytes: bytes) -> EncodedImage
 @source_file crates/concordia-api/src/image.rs
-@source_line 39
+@source_line 24
 
 ---
 
@@ -2043,6 +2043,7 @@
   scale: f32 — Pixels per logical pixel (the window's scale factor; 1 for captures)
   bounds: bool — Outline every node (the `ui_bounds` debug layer)
   clip_from_world: Mat4? — The drawing camera's clip-from-world matrix, which places world-space UI (none: world roots aren't drawn)
+  gpu_materials: bool — The renderer draws material-filled boxes on the GPU (M21 21.61); false: they're baked on the CPU
 @methods new, logical
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
@@ -2054,7 +2055,7 @@
 @purpose A frame of `width` × `height` pixels at scale 1
 @sig (width: u32, height: u32) -> UiFrame
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 27
+@source_line 30
 
 ---
 
@@ -2062,7 +2063,7 @@
 @purpose The viewport in logical pixels
 @sig (self) -> [f32; 2]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 38
+@source_line 42
 
 ---
 
@@ -2072,10 +2073,11 @@
 @fields
   quads: [UiQuad] — Quads, back to front
   textures: [UiTexture] — Textures the quads name by index
+  post: [UiMaterialFill] — Post-process materials widgets switch on (M21 21.61; a full-screen canvas item reading the screen), drawn in order...
 @methods is_empty, append
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 50
+@source_line 54
 
 ---
 
@@ -2083,7 +2085,7 @@
 @purpose Whether there is nothing to draw
 @sig (self) -> bool
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 59
+@source_line 66
 
 ---
 
@@ -2091,7 +2093,7 @@
 @purpose Appends `other`, re-indexing its textures
 @sig (mut self, other: UiDrawList) -> None
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 64
+@source_line 71
 
 ---
 
@@ -2112,7 +2114,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 85
+@source_line 93
 
 ---
 
@@ -2120,7 +2122,7 @@
 @purpose A quad of `paint` over `rect`, unclipped, square, borderless and opaque
 @sig (rect: [f32; 4], paint: UiPaint) -> UiQuad
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 115
+@source_line 123
 
 ---
 
@@ -2138,7 +2140,7 @@
 @methods triangle
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 133
+@source_line 141
 
 ---
 
@@ -2146,7 +2148,7 @@
 @purpose A triangle of `points` with per-corner `colors`, untextured
 @sig (points: [[f32; 2]; 3], colors: [[f32; 4]; 3]) -> UiPaint
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 191
+@source_line 199
 
 ---
 
@@ -2158,7 +2160,7 @@
   color: [f32; 4] — Linear RGBA
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 203
+@source_line 211
 
 ---
 
@@ -2170,7 +2172,7 @@
   | Angular(center: [f32; 2], start: f32, cw: f32, ccw: f32) — The pixels whose angle about `center` lies within `cw` radians clockwise or `ccw` radians counterclockwise of...
 @implements [Debug, Clone, Copy, PartialEq, Default]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 212
+@source_line 220
 
 ---
 
@@ -2183,7 +2185,7 @@
   | R8 — One coverage byte per pixel (glyph atlases)
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 232
+@source_line 240
 
 ---
 
@@ -2196,10 +2198,26 @@
   width: u32 — Width in pixels
   height: u32 — Height in pixels
   format: UiTextureFormat — The format
-  pixels: Arc[bytes] — Rows top to bottom
+  pixels: Arc[bytes] — Rows top to bottom (empty when the renderer draws `material` into it)
+  material: UiMaterialFill? — A `Ui` material the renderer draws into it each frame instead of uploading `pixels` (M21 21.61; Unreal's Slate...
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-api/src/ui_draw.rs
-@source_line 243
+@source_line 251
+
+---
+
+@type UiMaterialFill
+@kind struct
+@purpose A `Ui`-domain material drawn on the GPU over a widget's box (M21 21.61).
+@fields
+  material: str — The material's reference (`asset:…`, `builtin:…`, `transient:…`)
+  tint: [f32; 4] — The tint it reads (linear RGBA)
+  rect: [f32; 4] — The box in target pixels, `[x, y, w, h]`
+  viewport: [f32; 2] — The target's size in pixels
+  time: f32 — Simulated seconds
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 271
 
 ---
 
@@ -2293,7 +2311,7 @@
   fn stop_play(self, _engine: Engine, _world: World) -> None
   fn carry_level(self, _engine: Engine, _change: LevelChange) -> None ! ApiError
   fn start_play_in(self, _engine: Engine, world: World) -> PlaySetup ! ApiError
-@implementors [AiModule, AnimModule, CoreModule, AppliedSettingsModule, AssetsModule, AudioModule, ClothModule, DestructionModule, PluginsModule, FractureModule, GenModule, InputModule, ImportModule, NavModule, NetModule, PathTraceModule, PhysicsModule, RenderModule, ReplayModule, RigModule, SavesModule, ScriptsModule, VfxModule, StudioModule, CrowdModule, TranslateModule, UiModule]
+@implementors [AiModule, AnimModule, CoreModule, ReportsModule, AppliedSettingsModule, AssetsModule, AudioModule, ClothModule, DestructionModule, PluginsModule, FractureModule, GenModule, InputModule, ImportModule, NavModule, NetModule, PathTraceModule, PhysicsModule, RenderModule, ReplayModule, RigModule, SavesModule, ScriptsModule, VfxModule, StudioModule, CrowdModule, TranslateModule, UiModule]
 @source_file crates/concordia-api/src/module.rs
 @source_line 16
 
@@ -2626,12 +2644,20 @@
 
 ---
 
+@fn png_rgba8
+@purpose The PNG bytes of `width × height` RGBA8 pixels (rows from the top; default compression)
+@sig (width: u32, height: u32, rgba: bytes) -> bytes ! str
+@source_file crates/concordia-api/src/image.rs
+@source_line 33
+
+---
+
 @fn image_fields
 @purpose Names of a result type's top-level fields that hold an [`EncodedImage`]
 @sig (result: TypeInfo) -> [str]
 @calls [concordia-reflect.TypeRef.info]
 @source_file crates/concordia-api/src/image.rs
-@source_line 48
+@source_line 53
 
 ---
 

@@ -7,6 +7,7 @@
 @depends [concordia-assets, concordia-shaders]
 @env
   CARGO_PKG_VERSION: str — read by version
+  PROCESSOR_IDENTIFIER: str — read by cpu_brand
 @aid_version 0.2
 
 ---
@@ -32,7 +33,7 @@
 @type str
 @value "concordia"
 @source_file crates/concordia-core/src/lib.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -1220,7 +1221,7 @@
 @purpose The crate version
 @sig () -> str
 @source_file crates/concordia-core/src/lib.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -1230,6 +1231,56 @@
 @calls [LogRing.new, LogRing.layer]
 @source_file crates/concordia-core/src/log.rs
 @source_line 70
+
+---
+
+@fn os_name
+@purpose The OS's name: `macOS`, `Linux`, `Windows`, else Rust's name for it
+@sig () -> str
+@source_file crates/concordia-core/src/machine.rs
+@source_line 6
+
+---
+
+@fn os_version
+@purpose The OS's version: `sw_vers` on macOS, `/etc/os-release` (else the kernel release) on Linux, `ver` on Windows
+@sig () -> str
+@calls [tool, parse_os_release]
+@source_file crates/concordia-core/src/machine.rs
+@source_line 18
+
+---
+
+@fn cpu_brand
+@purpose The CPU's brand string: `/proc/cpuinfo` on Linux, `sysctl` on macOS, `PROCESSOR_IDENTIFIER` on Windows
+@sig () -> str
+@calls [parse_cpuinfo, tool]
+@source_file crates/concordia-core/src/machine.rs
+@source_line 36
+
+---
+
+@fn parse_os_release
+@purpose `PRETTY_NAME` (else `NAME` and `VERSION_ID`) of an `os-release` file, unquoted
+@sig (text: str) -> str?
+@source_file crates/concordia-core/src/machine.rs
+@source_line 52
+
+---
+
+@fn parse_cpuinfo
+@purpose The first `model name` (else `Hardware`, on some ARM kernels) of `/proc/cpuinfo`
+@sig (text: str) -> str?
+@source_file crates/concordia-core/src/machine.rs
+@source_line 69
+
+---
+
+@fn tool
+@purpose A tool's standard output, if it ran and succeeded
+@sig (program: str, args: [str]) -> str?
+@source_file crates/concordia-core/src/machine.rs
+@source_line 80
 
 ---
 

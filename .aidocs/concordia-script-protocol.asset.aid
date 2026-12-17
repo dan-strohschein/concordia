@@ -35,7 +35,7 @@
   rows: u32 — Rows per layer (the layers' height)
   gutter: u32 — Gutter rows above and below each layer
   mips: u32 — Mip levels (mip 0 included)
-@methods of, stride, height, params
+@methods of, volume, stride, height, params
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
 @source_line 20
@@ -51,11 +51,19 @@
 
 ---
 
+@fn ArrayLayout.volume
+@purpose The layout of a volume [`TextureArray::pack_volume`] packed, from the packed image's size (M21 21.59; Unreal's...
+@sig (width: u32, height: u32) -> ArrayLayout ! str
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 61
+
+---
+
 @fn ArrayLayout.stride
 @purpose Rows from one layer's start to the next
 @sig (self) -> u32
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 59
+@source_line 81
 
 ---
 
@@ -64,7 +72,7 @@
 @sig (self) -> u32 ! str
 @calls [ArrayLayout.stride]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 64
+@source_line 86
 
 ---
 
@@ -73,7 +81,7 @@
 @sig (self, name: str, reference: str) -> [Param]
 @calls [concordia-script-protocol.Param.texture, concordia-script-protocol.Param.vector, layout_name]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 81
+@source_line 103
 
 ---
 
@@ -83,19 +91,36 @@
 @fields
   image: TextureImage — The packed image (`layers × (rows + 2 × gutter)` rows)
   layout: ArrayLayout — How it is packed
-@methods pack, params
+@methods pack, pack_volume, packed, params
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 92
+@source_line 114
 
 ---
 
 @fn TextureArray.pack
 @purpose Packs `layers`, which must share one size and format (1 to [`MAX_LAYERS`])
 @sig (layers: [TextureImage]) -> TextureArray ! str
-@calls [ArrayLayout.of, concordia-script-protocol.PixelFormat.bytes_per_pixel, wrap, ArrayLayout.height]
+@calls [TextureArray.packed, ArrayLayout.of]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 101
+@source_line 123
+
+---
+
+@fn TextureArray.pack_volume
+@purpose Packs `slices` as a volume (M21 21.59): square, one size and format, each between one-row gutters and with no mips,...
+@sig (slices: [TextureImage]) -> TextureArray ! str
+@calls [ArrayLayout.of, ArrayLayout.height, TextureArray.packed]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 130
+
+---
+
+@fn TextureArray.packed
+@sig (layers: [TextureImage], layout: ArrayLayout) -> TextureArray ! str
+@calls [concordia-script-protocol.PixelFormat.bytes_per_pixel, wrap, ArrayLayout.height]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 146
 
 ---
 
@@ -104,7 +129,7 @@
 @sig (self, name: str, reference: str) -> [Param]
 @calls [ArrayLayout.params]
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 126
+@source_line 170
 
 ---
 
@@ -171,11 +196,32 @@
 
 ---
 
+@type MaterialInfo
+@kind struct
+@purpose What a material instances (M21 21.61): Unreal's `UMaterialInstance::Parent` and...
+@fields
+  parent: str? — The material or shader it instances: a reference (`asset:…`, `builtin:…`, `transient:…`) or an imported source path...
+  base: str — The end of the parent chain (`GetBaseMaterial`): the last parent, else the material
+@methods is_instance
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 75
+
+---
+
+@fn MaterialInfo.is_instance
+@purpose Whether it instances another material or a shader (Godot's `is ShaderMaterial`)
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 85
+
+---
+
 @fn wrap
 @purpose The layer row the `g`-th of `gutter` rows above it repeats: its last rows, wrapped
 @sig (g: usize, gutter: usize, height: usize) -> usize
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 132
+@source_line 176
 
 ---
 
@@ -183,7 +229,7 @@
 @purpose Mip levels for layers `width` × `rows` of `format`: halving while both stay whole and the gutters (2^(mips − 1) rows...
 @sig (width: u32, rows: u32, format: PixelFormat) -> u32
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 139
+@source_line 183
 
 ---
 
@@ -191,7 +237,7 @@
 @purpose The name of an array parameter's layout parameter
 @sig (name: str) -> str
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 157
+@source_line 201
 
 ---
 
@@ -199,4 +245,4 @@
 @purpose Checks layer `i` matches the first layer's size and format and holds `len` bytes
 @sig (i: usize, layer: TextureImage, first: TextureImage, len: usize) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset/array.rs
-@source_line 162
+@source_line 206

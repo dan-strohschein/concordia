@@ -887,7 +887,7 @@
   | R64Uint — 64-bit unsigned red (visibility buffer; needs `RhiCaps` 64-bit atomics)
   | Depth32Float — 32-bit float depth
 @methods bytes_per_pixel, is_depth, is_srgb
-@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rhi/src/format.rs
 @source_line 5
 

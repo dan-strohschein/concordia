@@ -1815,11 +1815,11 @@
 ---
 
 @fn material_textures
-@purpose Textures a material references (every slab's, every mix texture and its shader graph's)
+@purpose Textures a material references (every slab's, every mix texture, its shader graph's and its Slang parameters')
 @sig (material: Material) -> [AssetRef]
-@calls [concordia-assets.LightModel.ramp]
+@calls [concordia-assets.LightModel.ramp, concordia-assets.SlangMaterial.values]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 480
+@source_line 481
 
 ---
 

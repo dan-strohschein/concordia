@@ -705,6 +705,7 @@
   ui_themes: [IxUiTheme] — UI themes (since 1.3).
   data: [IxDataDoc] — Typed data documents (since 1.3).
   effects: [IxEffect] — Particle systems saved as their own resources, played by path (since 1.36).
+  baked_textures: [IxBakedTexture] — Textures baked from source resources' settings (since 1.46: noise textures)
   report: ImportReport — What the format importer itself could not express (merged into the import report)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
@@ -722,7 +723,7 @@
   | Other(name: str) — Anything else (hand-written documents, other tools)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 99
+@source_line 102
 
 ---
 
@@ -737,7 +738,7 @@
   generate_uv1: bool? — Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 127
+@source_line 130
 
 ---
 
@@ -753,7 +754,7 @@
   | Text — A text file the game reads itself (a custom format such as quests or dialogue), copied as is with no sidecar and...
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 145
+@source_line 148
 
 ---
 
@@ -765,7 +766,7 @@
   sub_path: str — The engine sub-asset path, e.g. "mesh/Body" (empty: the asset itself)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 164
+@source_line 167
 
 ---
 
@@ -1305,6 +1306,22 @@
 
 ---
 
+@type IxBakedTexture
+@kind struct
+@purpose A texture the importer generated from a source resource's settings (since 1.46: Godot's `NoiseTexture2D` and...
+@fields
+  id: IxId — The source resource's id (a whole file: the asset registry's source)
+  name: str — The file name stem
+  width: u32 — Width in texels
+  height: u32 — Height in texels (a volume's packed height)
+  levels: str — Grey levels, one byte a texel, rows from the top, as standard base64
+  slices: u32? — A volume packed as square slices with one-row gutters (`TextureArray::pack_volume`): how many slices
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 19
+
+---
+
 @type IxTexture
 @kind struct
 @purpose An image used as a texture
@@ -1313,7 +1330,7 @@
   asset: IxId — The image asset
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 16
+@source_line 39
 
 ---
 
@@ -1326,12 +1343,13 @@
   model: IxPbr? — The PBR inputs (none: use `fallback`)
   fallback: IxFallback? — What to use when the source can't be expressed (custom shaders)
   source_shader: str — The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
+  parent: str? — The source path of the shader or material it instances (since 1.47, M21 21.61; Unreal's `UMaterialInstance::Parent`,...
   from_model: IxMeshRef? — A material a model asset carries (its importer's `material/<name>` sub-asset), used instead of `model` and...
   slang: IxSlang? — Slang code translated from the source's shader, run on `model`'s slab (its drives name it `base`) with its stand-in...
   instance_parameters: [IxInstanceParameter] — Per-instance parameters the material declares for its PBR inputs, e.g. a colour an animation keys per node (since...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 26
+@source_line 49
 
 ---
 
@@ -1346,9 +1364,11 @@
   stand_in: StandIn — How the stand-in compares with the Slang
   parameters: dict[str, SlangValue] — This material's values for the shader's parameters (textures are in `textures`)
   textures: dict[str, IxParamTexture] — This material's textures for the shader's texture parameters
+  ui: bool — The shader draws a UI widget's box or a render target (a Godot `canvas_item` shader; Unreal's User Interface...
+  post_process: bool — With `ui`, the shader reads the screen behind it (a full-screen `canvas_item` overlay): the material lowers in the...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 57
+@source_line 84
 
 ---
 
@@ -1360,7 +1380,7 @@
   usage: IxTextureUsage — How the shader reads it
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 79
+@source_line 115
 
 ---
 
@@ -1373,7 +1393,7 @@
   | Normal — A normal map (linear, renormalized mips)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 88
+@source_line 124
 
 ---
 
@@ -1407,7 +1427,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 100
+@source_line 136
 
 ---
 
@@ -1415,7 +1435,7 @@
 @sig () -> IxPbr
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 199
+@source_line 235
 
 ---
 
@@ -1428,7 +1448,7 @@
   sharpness: f32 — Blend sharpness between the axes (higher is sharper)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 173
+@source_line 209
 
 ---
 
@@ -1440,7 +1460,7 @@
   roughness: f32 — Coat roughness 0..1.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 231
+@source_line 267
 
 ---
 
@@ -1456,7 +1476,7 @@
   | Modulate — Multiplies what is behind by the colour faded by alpha (since 1.18).
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 240
+@source_line 276
 
 ---
 
@@ -1470,7 +1490,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 262
+@source_line 298
 
 ---
 
@@ -1484,7 +1504,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 279
+@source_line 315
 
 ---
 
@@ -1492,7 +1512,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 298
+@source_line 334
 
 ---
 
@@ -1505,7 +1525,7 @@
   instance_parameters: [IxInstanceParameter] — The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 306
+@source_line 342
 
 ---
 
@@ -1518,7 +1538,7 @@
   drives: IxPbrInput? — The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 320
+@source_line 356
 
 ---
 
@@ -1532,7 +1552,7 @@
   | Roughness — Perceptual roughness (a `Float` parameter)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 332
+@source_line 368
 
 ---
 
@@ -2503,6 +2523,7 @@
   modulate: [f64; 4]? — Multiplies the colour of the box and its subtree, linear RGBA (since 1.38).
   self_modulate: [f64; 4]? — Multiplies the box's own colour only, linear RGBA (since 1.38).
   focus: IxUiFocusMode? — How an interactive widget takes keyboard focus (none: the engine's default, every way; since 1.40).
+  material: IxId? — A `Ui`-domain material filling the box (Godot's `CanvasItem.material` with a `canvas_item` shader; Unreal's widget...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
 @source_line 14
@@ -2518,7 +2539,7 @@
   | None — Never
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 68
+@source_line 72
 
 ---
 
@@ -2531,7 +2552,7 @@
   pivot_offset: [f64; 2] — The pivot, in pixels from the box's top left
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 81
+@source_line 85
 
 ---
 
@@ -2543,7 +2564,7 @@
   | InFlow(min_size: [f64; 2], expand_h: bool, expand_v: bool) — Laid out by the parent's layout
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 96
+@source_line 100
 
 ---
 
@@ -2556,7 +2577,7 @@
   | Both — Both ways
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 124
+@source_line 128
 
 ---
 
@@ -2572,7 +2593,7 @@
   | Center — Children centred at their own size
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 136
+@source_line 140
 
 ---
 
@@ -2585,7 +2606,7 @@
   | Ignore — Never takes it
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 165
+@source_line 169
 
 ---
 
@@ -2603,9 +2624,11 @@
   | ImageButton(image: IxId?, mode: IxUiImageMode) — A clickable picture (since 1.29).
   | Scroll(horizontal: IxUiScrollBar, vertical: IxUiScrollBar, offset: [f64; 2]) — Clips its children and scrolls them (since 1.29).
   | Tabs(selected: u32, titles: [str]) — Pages under a row of titles; only the selected child shows (since 1.29).
+  | Dropdown(options: [str], selected: u32?, icons: [IxId?]) — A button showing the chosen option; opens a list (since 1.45; Godot's `OptionButton`, Unreal's `UComboBoxString`)
+  | SpinBox(value: f64, min: f64, max: f64, step: f64, prefix: str, suffix: str) — A number typed or stepped (since 1.45; Godot's `SpinBox`, Unreal's `SSpinBox`)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 177
+@source_line 181
 
 ---
 
@@ -2618,7 +2641,7 @@
   | Never — Never; the axis doesn't scroll
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 241
+@source_line 275
 
 ---
 
@@ -2637,7 +2660,7 @@
   | ClockwiseAndCounter — Both ways around the centre
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 253
+@source_line 287
 
 ---
 
@@ -2657,7 +2680,7 @@
   radial_sweep_deg: f64 — Radial fills sweep this far, in degrees (0..=360).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 279
+@source_line 313
 
 ---
 
@@ -2674,7 +2697,7 @@
   tint: [f64; 4] — Colour multiplier
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 316
+@source_line 350
 
 ---
 
@@ -2689,7 +2712,7 @@
   runs: [IxUiTextRun] — Styled runs that replace `text` when there are any (since 1.21).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 345
+@source_line 379
 
 ---
 
@@ -2708,7 +2731,7 @@
   effects: [IxUiTextEffect] — Animated glyph effects, in order (since 1.34).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 365
+@source_line 399
 
 ---
 
@@ -2724,7 +2747,7 @@
   | Fade(start: u32, length: u32) — Alpha falling to zero along the run
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 389
+@source_line 423
 
 ---
 
@@ -2738,7 +2761,7 @@
   | Justify — Both edges
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 444
+@source_line 478
 
 ---
 
@@ -2751,7 +2774,7 @@
   | Bottom — Bottom
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 458
+@source_line 492
 
 ---
 
@@ -2768,7 +2791,7 @@
   | KeepAspectCovered — Cover the box, centred
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 470
+@source_line 504
 
 ---
 
@@ -2787,7 +2810,7 @@
   text_shadow: IxTextShadow? — A shadow behind the text (since 1.33).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 491
+@source_line 525
 
 ---
 
@@ -2799,7 +2822,7 @@
   color: [f64; 4] — Linear RGBA
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 518
+@source_line 552
 
 ---
 
@@ -2812,7 +2835,7 @@
   outline: f64 — The shadow's outline reach in pixels
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 528
+@source_line 562
 
 ---
 
@@ -2825,7 +2848,7 @@
   classes: dict[str, IxUiThemeClass] — Class name → looks
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 541
+@source_line 575
 
 ---
 
@@ -2840,7 +2863,7 @@
   focused: IxUiStyle — Focused
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 554
+@source_line 588
 
 ---
 
@@ -3030,28 +3053,28 @@
 @fn material::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 182
+@source_line 218
 
 ---
 
 @fn material::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 186
+@source_line 222
 
 ---
 
 @fn material::is_yes
 @sig (value: bool) -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 190
+@source_line 226
 
 ---
 
 @fn is_auto
 @sig (value: DepthWrite) -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 194
+@source_line 230
 
 ---
 
@@ -3122,18 +3145,18 @@
 @fn ui::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 90
+@source_line 94
 
 ---
 
 @fn full_turn
 @sig () -> f64
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 309
+@source_line 343
 
 ---
 
 @fn ui::white
 @sig () -> [f64; 4]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 338
+@source_line 372

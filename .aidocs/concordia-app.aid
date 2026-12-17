@@ -990,7 +990,7 @@
 @fn Project.modules_for
 @purpose [`Project::modules`] for `playback`
 @sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
-@calls [concordia-net-engine.NetModule.new, manifest_error, concordia-input.InputModule.new, Project.play_input_map, concordia-input.InputModule.with_lens, concordia-physics.PhysicsModule.new, PhysicsSection.settings, concordia-nav.NavModule.with_plans_per_tick, concordia-nav.NavModule.with_rebuild_tiles_per_tick, concordia-terra-crowd.CrowdModule.new, Project.rig_module, concordia-anim.importers, concordia-anim.ClipImporter.with_baker, asset_importers, concordia-assets.AssetsModule.new, Project.gate_off_module_importers, Project.slang_materials, concordia-assets.AssetsModule.with_watch, watch_project, Project.main_camera_ev100, import_formats, concordia-interchange.ImportModule.new, concordia-translate.TranslateModule.new, concordia-anim.AnimModule.new, concordia-anim.AnimModule.with_clip_rig, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_vfx_telemetry, concordia-ui.WorldText.new, Project.closure_budget, concordia-pathtrace.PathTraceModule.new, concordia-pathtrace.PathTraceModule.with_text_layout, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-save.SaveStore.new, Project.user_folder, concordia-save.SavesModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config, Project.plugins_module]
+@calls [concordia-net-engine.NetModule.new, manifest_error, concordia-input.InputModule.new, Project.play_input_map, concordia-input.InputModule.with_lens, concordia-physics.PhysicsModule.new, PhysicsSection.settings, concordia-nav.NavModule.with_plans_per_tick, concordia-nav.NavModule.with_rebuild_tiles_per_tick, concordia-terra-crowd.CrowdModule.new, Project.rig_module, concordia-anim.importers, concordia-anim.ClipImporter.with_baker, asset_importers, concordia-assets.AssetsModule.new, Project.gate_off_module_importers, Project.slang_materials, concordia-assets.AssetsModule.with_watch, watch_project, Project.main_camera_ev100, import_formats, concordia-interchange.ImportModule.new, concordia-translate.TranslateModule.new, concordia-anim.AnimModule.new, concordia-anim.AnimModule.with_clip_rig, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_vfx_telemetry, concordia-ui.WorldText.new, Project.closure_budget, concordia-pathtrace.PathTraceModule.new, concordia-pathtrace.PathTraceModule.with_text_layout, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-save.SaveStore.new, Project.user_folder, ReportsModule.new, concordia-save.SavesModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config, Project.plugins_module]
 @source_file crates/concordia-app/src/project.rs
 @source_line 434
 
@@ -1001,7 +1001,7 @@
 @sig (self) -> PluginsModule ! AppError
 @calls [concordia-evolve/native.NativeHost.new, link_first_party, concordia-script-wasm/plugin.WasmPluginHost.new, concordia-evolve/engine.PluginsModule.new, concordia-evolve/engine.PluginsModule.with_host, concordia-evolve/engine.PluginsModule.with_first_party]
 @source_file crates/concordia-app/src/project.rs
-@source_line 691
+@source_line 693
 
 ---
 
@@ -1010,7 +1010,7 @@
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
 @source_file crates/concordia-app/src/project.rs
-@source_line 705
+@source_line 707
 
 ---
 
@@ -1019,7 +1019,7 @@
 @sig (self, playback: Playback) -> AudioModule ! AppError
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 750
+@source_line 752
 
 ---
 
@@ -1028,7 +1028,7 @@
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 @calls [concordia-scripting.ScriptsConfig.for_project, ScriptsSection.fuel, ScriptsSection.memory_cap]
 @source_file crates/concordia-app/src/project.rs
-@source_line 757
+@source_line 759
 
 ---
 
@@ -1082,6 +1082,61 @@
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-app/src/project.rs
 @source_line 124
+
+---
+
+@type ReportsModule
+@kind struct
+@purpose Renders script captures into a [`SaveStore`]'s reports and names the GPU to play worlds
+@fields
+  store: SaveStore
+@methods new, write_captures, name, start_play_in, after_sim
+@implements [Debug, Clone, EngineModule]
+@source_file crates/concordia-app/src/reports.rs
+@source_line 15
+
+---
+
+@fn ReportsModule.new
+@purpose Writes captures into `store`
+@sig (store: SaveStore) -> ReportsModule
+@source_file crates/concordia-app/src/reports.rs
+@source_line 21
+
+---
+
+@fn ReportsModule.write_captures
+@purpose Renders and writes the play world's queued captures
+@sig (self, engine: Engine) -> None
+@calls [concordia-api.Engine.play_world_mut, concordia-terra.World.remove_resource, concordia-render.capture_view_png, concordia-save.SaveStore.write_report]
+@source_file crates/concordia-app/src/reports.rs
+@source_line 26
+
+---
+
+@fn ReportsModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-app/src/reports.rs
+@source_line 52
+
+---
+
+@fn ReportsModule.start_play_in
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-render.gpu_name, concordia-terra.World.insert_resource]
+@trait_impl EngineModule
+@source_file crates/concordia-app/src/reports.rs
+@source_line 56
+
+---
+
+@fn ReportsModule.after_sim
+@sig (self, engine: Engine) -> None
+@calls [ReportsModule.write_captures]
+@trait_impl EngineModule
+@source_file crates/concordia-app/src/reports.rs
+@source_line 63
 
 ---
 
@@ -1408,7 +1463,7 @@
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 780
+@source_line 782
 
 ---
 
@@ -1417,7 +1472,7 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [ScriptsSection.fuel, ScriptsSection.memory_cap, inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 794
+@source_line 796
 
 ---
 
@@ -1425,7 +1480,7 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 806
+@source_line 808
 
 ---
 
@@ -1433,7 +1488,7 @@
 @purpose `[rig]` poses characters: it needs `[assets]` (rig files, skins) and `[anim]` (poses)
 @sig (manifest: Manifest) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 811
+@source_line 813
 
 ---
 
@@ -1441,14 +1496,14 @@
 @purpose `[destruction] debris_burst` and `break_burst` play Sparx effects: they need `[vfx]` and a positive lifetime; a...
 @sig (manifest: Manifest) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 821
+@source_line 823
 
 ---
 
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 853
+@source_line 855
 
 ---
 
@@ -1456,7 +1511,7 @@
 @purpose A project-relative path must not be absolute or climb out with `..`.
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 861
+@source_line 863
 
 ---
 
@@ -1465,7 +1520,7 @@
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 877
+@source_line 879
 
 ---
 

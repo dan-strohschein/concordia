@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data resources, mapped onto...
-@depends [concordia-anim, concordia-audio, concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange, concordia-interchange/model, concordia-sparx/interface]
+@depends [concordia-anim, concordia-audio, concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange, concordia-interchange/model, concordia-script-guest, concordia-script-protocol/asset, concordia-sparx/interface]
 @aid_version 0.2
 
 ---
@@ -88,7 +88,7 @@
 
 ---
 
-@const MAX_DEPTH
+@const data::MAX_DEPTH
 @purpose How deep nested resources may go (Godot files can't cycle, but a bad one could)
 @type usize
 @value 32
@@ -151,6 +151,24 @@
 @type [(str, f64); 6]
 @source_file crates/concordia-import-godot/src/map/world/nav.rs
 @source_line 199
+
+---
+
+@const MAX_SIDE
+@purpose The largest side baked (a volume's slices stack, so its packed height is side × (side + 2))
+@type i64
+@value 2048
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 26
+
+---
+
+@const noise_texture::MAX_DEPTH
+@purpose The deepest volume baked
+@type i64
+@value 256
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 28
 
 ---
 
@@ -309,7 +327,7 @@
 @purpose Image and font formats Godot imports that the engine doesn't
 @type [str]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 24
+@source_line 28
 
 ---
 
@@ -417,7 +435,7 @@
 @type [str; 3]
 @value ["panel", "normal", "background"]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 336
+@source_line 344
 
 ---
 
@@ -426,7 +444,7 @@
 @type [str; 4]
 @value ["margin_left", "margin_top", "margin_right", "margin_bottom"]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 760
+@source_line 768
 
 ---
 
@@ -469,6 +487,15 @@
 @value 4
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
 @source_line 25
+
+---
+
+@const MAX_ITEMS
+@purpose The most `OptionButton` items read
+@type i64
+@value 256
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 332
 
 ---
 
@@ -794,6 +821,53 @@
 
 ---
 
+@type NoiseTextures
+@kind struct
+@purpose Bakes every noise texture `.tres` in the project
+@methods name, map
+@implements [ProjectMapper]
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 31
+
+---
+
+@fn NoiseTextures.name
+@sig (self) -> str
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 34
+
+---
+
+@fn NoiseTextures.map
+@sig (self, project: ProjectView, doc: IxDocument) -> None
+@calls [Res.of_file, bake]
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 38
+
+---
+
+@type Notes
+@kind struct
+@purpose The report entries of one resource
+@fields
+  path: ResPath
+  entries: [ReportEntry]
+@methods add
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 61
+
+---
+
+@fn Notes.add
+@sig (mut self, severity: Severity, key: str, message: str) -> None
+@calls [concordia-interchange.ReportEntry.new, concordia-import-godot/map.file_id]
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 67
+
+---
+
 @type Params
 @kind enum
 @purpose Where an emitter's process parameters live
@@ -917,7 +991,7 @@
 @methods name, map
 @implements [ProjectMapper]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 29
+@source_line 33
 
 ---
 
@@ -925,7 +999,7 @@
 @sig (self) -> str
 @trait_impl ProjectMapper
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 67
+@source_line 71
 
 ---
 
@@ -934,7 +1008,7 @@
 @calls [concordia-import-godot.project_files, concordia-import-godot.ResPath.from_fs, wanted, concordia-import-godot.ResPath.relative, importable_kind, concordia-import-godot/map.file_asset, concordia-interchange.ImportReport.push, imported, is_shader, has_material, is_unsupported, unsupported]
 @trait_impl ProjectMapper
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 71
+@source_line 75
 
 ---
 
@@ -949,7 +1023,7 @@
 @methods referrer, why
 @implements [Debug, Clone]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 33
+@source_line 37
 
 ---
 
@@ -958,14 +1032,14 @@
 @sig (self) -> str
 @calls [concordia-import-godot/map.file_id]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 46
+@source_line 50
 
 ---
 
 @fn Reason.why
 @sig (self) -> str
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 54
+@source_line 58
 
 ---
 
@@ -1302,7 +1376,7 @@
 
 @fn Control.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.MapContext.is_a, overrides, in_flow, anchored, concordia-import-godot/map/mappers.boolean, pointer, concordia-import-godot/map/mappers.int, ui::theme, render, modulate, focus_mode]
+@calls [concordia-import-godot/map.MapContext.is_a, overrides, in_flow, anchored, concordia-import-godot/map/mappers.boolean, pointer, concordia-import-godot/map/mappers.int, ui::theme, render, modulate, focus_mode, canvas_material]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
 @source_line 56
@@ -1321,7 +1395,7 @@
 @methods theme, label_settings, read, read_settings, apply
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 250
+@source_line 258
 
 ---
 
@@ -1329,7 +1403,7 @@
 @purpose The theme's defaults (`outline_size` 0, black outline, transparent shadow at 1, 1)
 @sig () -> TextFx
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 260
+@source_line 268
 
 ---
 
@@ -1338,7 +1412,7 @@
 @sig () -> TextFx
 @calls [TextFx.theme]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 271
+@source_line 279
 
 ---
 
@@ -1347,7 +1421,7 @@
 @sig (mut self, item: str, value: GodotVariant) -> bool
 @calls [concordia-import-godot/map.number, linear]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 279
+@source_line 287
 
 ---
 
@@ -1356,7 +1430,7 @@
 @sig (mut self, key: str, value: GodotVariant) -> bool
 @calls [concordia-import-godot/map.number, linear]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 298
+@source_line 306
 
 ---
 
@@ -1364,7 +1438,7 @@
 @purpose Sets the style's outline and shadow when they draw
 @sig (self, style: IxUiStyle) -> None
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 318
+@source_line 326
 
 ---
 
@@ -1374,7 +1448,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 365
+@source_line 373
 
 ---
 
@@ -1382,7 +1456,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 368
+@source_line 376
 
 ---
 
@@ -1391,7 +1465,7 @@
 @calls [text, label_settings, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 372
+@source_line 380
 
 ---
 
@@ -1401,7 +1475,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 380
+@source_line 388
 
 ---
 
@@ -1409,7 +1483,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 383
+@source_line 391
 
 ---
 
@@ -1418,7 +1492,7 @@
 @calls [text, concordia-import-godot/map/mappers.int, concordia-import-godot/map/mappers.boolean, rich, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 387
+@source_line 395
 
 ---
 
@@ -1428,7 +1502,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 532
+@source_line 540
 
 ---
 
@@ -1436,7 +1510,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 535
+@source_line 543
 
 ---
 
@@ -1445,7 +1519,7 @@
 @calls [text, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 539
+@source_line 547
 
 ---
 
@@ -1455,7 +1529,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 578
+@source_line 586
 
 ---
 
@@ -1463,7 +1537,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 581
+@source_line 589
 
 ---
 
@@ -1472,7 +1546,7 @@
 @calls [image, image_mode, expand_mode, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 585
+@source_line 593
 
 ---
 
@@ -1482,7 +1556,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 627
+@source_line 635
 
 ---
 
@@ -1490,7 +1564,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 630
+@source_line 638
 
 ---
 
@@ -1499,7 +1573,7 @@
 @calls [concordia-import-godot/map.NodeView.get, element, linear]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 634
+@source_line 642
 
 ---
 
@@ -1509,7 +1583,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 647
+@source_line 655
 
 ---
 
@@ -1517,7 +1591,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 650
+@source_line 658
 
 ---
 
@@ -1526,7 +1600,7 @@
 @calls [ui::range, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map.MappedNode.note, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 654
+@source_line 662
 
 ---
 
@@ -1536,7 +1610,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 685
+@source_line 693
 
 ---
 
@@ -1544,7 +1618,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 688
+@source_line 696
 
 ---
 
@@ -1553,7 +1627,7 @@
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, element]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 692
+@source_line 700
 
 ---
 
@@ -1692,9 +1766,9 @@
 
 ---
 
-@type Sprite2dInUi
+@type OptionButton
 @kind struct
-@purpose Maps a `Sprite2D` whose parent is a `Control`: a picture box at its position and size (an anchored element)
+@purpose Maps `OptionButton` (M21 21.58; Unreal's `UComboBoxString`): its items' texts and icons (`popup/item_<n>/text`,...
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
@@ -1702,7 +1776,7 @@
 
 ---
 
-@fn Sprite2dInUi.name
+@fn OptionButton.name
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
@@ -1710,12 +1784,66 @@
 
 ---
 
-@fn Sprite2dInUi.map
+@fn OptionButton.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.sprite::texture, concordia-import-godot/map/mappers.frame, unmapped_sprite_state, sprite_box, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map/mappers.int]
+@calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.NodeView.get, image, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
 @source_line 301
+
+---
+
+@type SpinBox
+@kind struct
+@purpose Maps `SpinBox` (M21 21.58; Unreal's `SSpinBox` with a unit display): its range, step, value and display prefix and...
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 336
+
+---
+
+@fn SpinBox.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 339
+
+---
+
+@fn SpinBox.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [ui::range, concordia-import-godot/map/mappers.float, concordia-import-godot/map.NodeView.get, show]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 343
+
+---
+
+@type Sprite2dInUi
+@kind struct
+@purpose Maps a `Sprite2D` whose parent is a `Control`: a picture box at its position and size (an anchored element)
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 369
+
+---
+
+@fn Sprite2dInUi.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 372
+
+---
+
+@fn Sprite2dInUi.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.sprite::texture, concordia-import-godot/map/mappers.frame, unmapped_sprite_state, sprite_box, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map/mappers.int, canvas_material]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
+@source_line 376
 
 ---
 
@@ -2039,7 +2167,7 @@
 @purpose The node mappers 5.6 registers
 @sig () -> [Arc[dyn NodeMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -2047,7 +2175,7 @@
 @purpose The project mappers 5.6 registers
 @sig () -> [Arc[dyn ProjectMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 60
+@source_line 63
 
 ---
 
@@ -2066,6 +2194,33 @@
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/world/nav.rs
 @source_line 190
+
+---
+
+@fn bake
+@purpose The resource baked (`None`: reported)
+@sig (res: Res, volume: bool, notes: Notes) -> IxBakedTexture?
+@calls [Res.sub, Notes.add, unread_notes, concordia-script-guest.FastNoiseLite.new, settings, Res.int, Res.boolean, Res.float, concordia-import-godot/map.file_id, stem, concordia-script-guest.FastNoiseLite.get_seamless_image, concordia-script-guest.FastNoiseLite.get_image, concordia-script-guest.FastNoiseLite.get_seamless_image_3d, concordia-script-guest.FastNoiseLite.get_image_3d, concordia-script-protocol/asset.TextureArray.pack_volume]
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 83
+
+---
+
+@fn unread_notes
+@purpose Properties the bake doesn't follow
+@sig (res: Res, notes: Notes) -> None
+@calls [Res.get, Notes.add, Res.boolean]
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 181
+
+---
+
+@fn settings
+@purpose The `FastNoiseLite` resource's settings, Godot's defaults where absent
+@sig (n: Res) -> NoiseSettings
+@calls [concordia-script-guest.NoiseSettings.default, Res.float, Res.int, Res.vec3, Res.boolean]
+@source_file crates/concordia-import-godot/src/map/world/noise_texture.rs
+@source_line 211
 
 ---
 
@@ -2338,7 +2493,7 @@
 @sig (project: ProjectView, doc: IxDocument, files: [ResPath]) -> dict[ResPath, Reason]
 @calls [concordia-import-godot.ResPath.relative, file_values, project_literals, names]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 101
+@source_line 105
 
 ---
 
@@ -2347,7 +2502,16 @@
 @sig (root: Path, files: [ResPath]) -> [ResPath]
 @calls [concordia-import-godot.ResPath.relative, project_literals, is_shader]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 146
+@source_line 150
+
+---
+
+@fn script_meshes
+@purpose Meshes saved as resources (`.tres`, binary `.res`) that a script names in a `"res://…"` literal (M21 21.58:...
+@sig (ctx: MapContext, files: [ResPath], extras: SceneExtras) -> None
+@calls [concordia-import-godot.ResPath.relative, project_literals, Res.of_file, Res.id, concordia-import-godot/map/mappers.data_mesh, concordia-import-godot/map.entry, imported]
+@source_file crates/concordia-import-godot/src/map/world/referenced.rs
+@source_line 167
 
 ---
 
@@ -2356,7 +2520,7 @@
 @sig (doc: IxDocument, path: ResPath) -> bool
 @calls [concordia-import-godot/map.file_id]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 160
+@source_line 213
 
 ---
 
@@ -2365,7 +2529,7 @@
 @sig (rel: str) -> bool
 @calls [extension]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 166
+@source_line 219
 
 ---
 
@@ -2373,7 +2537,7 @@
 @purpose The project-relative files `values` link to, nested values included
 @sig (values: impl Iterator[Item=IxDataValue], out: [str]) -> None
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 171
+@source_line 224
 
 ---
 
@@ -2382,7 +2546,7 @@
 @sig (path: ResPath, models: set[ResPath]) -> IxAssetKind?
 @calls [extension, concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 185
+@source_line 238
 
 ---
 
@@ -2390,14 +2554,14 @@
 @sig (rel: str) -> bool
 @calls [extension]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 202
+@source_line 255
 
 ---
 
 @fn extension
 @sig (rel: str) -> str?
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 206
+@source_line 259
 
 ---
 
@@ -2405,7 +2569,7 @@
 @sig (path: ResPath, reason: Reason) -> SourceRef
 @calls [Reason.referrer, concordia-import-godot/map.file_id]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 212
+@source_line 265
 
 ---
 
@@ -2413,7 +2577,7 @@
 @sig (path: ResPath, reason: Reason) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new, at, Reason.why]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 220
+@source_line 273
 
 ---
 
@@ -2421,7 +2585,7 @@
 @sig (path: ResPath, reason: Reason) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new, at, Reason.why]
 @source_file crates/concordia-import-godot/src/map/world/referenced.rs
-@source_line 233
+@source_line 286
 
 ---
 
@@ -2754,12 +2918,21 @@
 
 ---
 
+@fn canvas_material
+@purpose The material filling the box (M21 21.59): `CanvasItem.material` when set (a `canvas_item` shader translates to a...
+@sig (node: NodeView, out: MappedNode) -> IxId?
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.material]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 92
+
+---
+
 @fn focus_mode
 @purpose The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the engine's default,...
 @sig (node: NodeView, out: MappedNode) -> IxUiFocusMode?
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 91
+@source_line 99
 
 ---
 
@@ -2768,7 +2941,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPlacement
 @calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, vec2]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 101
+@source_line 109
 
 ---
 
@@ -2777,7 +2950,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPlacement
 @calls [concordia-import-godot/map/mappers.float, vec2, concordia-import-godot/map.MappedNode.note, grow]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 123
+@source_line 131
 
 ---
 
@@ -2785,7 +2958,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxUiGrow
 @calls [concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 145
+@source_line 153
 
 ---
 
@@ -2793,7 +2966,7 @@
 @sig (node: NodeView, key: str) -> [f64; 2]
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 153
+@source_line 161
 
 ---
 
@@ -2802,7 +2975,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPointer
 @calls [concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 162
+@source_line 170
 
 ---
 
@@ -2811,7 +2984,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxId?
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 189
+@source_line 197
 
 ---
 
@@ -2820,7 +2993,7 @@
 @sig (node: NodeView, out: MappedNode) -> (IxUiStyle?, IxUiNinePatch?)
 @calls [TextFx.theme, concordia-import-godot/map.MapContext.is_a, TextFx.read, linear, concordia-import-godot/map.number, merge_box, concordia-import-godot/map.MappedNode.reject, TextFx.apply]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 206
+@source_line 214
 
 ---
 
@@ -2828,7 +3001,7 @@
 @sig (node: NodeView, key: str, style: IxUiStyle, nine_patch: IxUiNinePatch?, out: MappedNode) -> None
 @calls [Res.of_node, concordia-import-godot/map.MappedNode.reject, stylebox, concordia-import-godot/map.MappedNode.note, overlay]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 338
+@source_line 346
 
 ---
 
@@ -2837,7 +3010,7 @@
 @sig (text: IxUiText, out: MappedNode) -> None
 @calls [parse, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 399
+@source_line 407
 
 ---
 
@@ -2846,7 +3019,7 @@
 @sig (node: NodeView, out: MappedNode) -> None
 @calls [concordia-import-godot/map.NodeView.get, Res.of_node, concordia-import-godot/map.MappedNode.reject, Res.get, linear, TextFx.label_settings, TextFx.read_settings, concordia-import-godot/map.MappedNode.note, element, TextFx.apply]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 444
+@source_line 452
 
 ---
 
@@ -2855,7 +3028,7 @@
 @sig (node: NodeView, out: MappedNode) -> None
 @calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 484
+@source_line 492
 
 ---
 
@@ -2864,7 +3037,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiRender?
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/mappers.float, vec2]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 503
+@source_line 511
 
 ---
 
@@ -2873,7 +3046,7 @@
 @sig (node: NodeView, key: str) -> [f64; 4]?
 @calls [concordia-import-godot/map.NodeView.get, linear]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 524
+@source_line 532
 
 ---
 
@@ -2882,7 +3055,7 @@
 @sig (node: NodeView, out: MappedNode, default: IxUiTextAlign) -> IxUiText
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 546
+@source_line 554
 
 ---
 
@@ -2891,7 +3064,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_asset, concordia-import-godot/map.file_id, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 595
+@source_line 603
 
 ---
 
@@ -2900,7 +3073,7 @@
 @sig (node: NodeView, out: MappedNode, default: i64) -> IxUiImageMode
 @calls [concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 614
+@source_line 622
 
 ---
 
@@ -2909,7 +3082,7 @@
 @sig (node: NodeView, out: MappedNode) -> (f64, f64, f64)
 @calls [concordia-import-godot/map/mappers.float]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 677
+@source_line 685
 
 ---
 
@@ -2972,7 +3145,7 @@
 @sig (node: NodeView, out: MappedNode, size: [f64; 2]) -> IxUiPlacement
 @calls [vec2, concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.boolean]
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
-@source_line 352
+@source_line 428
 
 ---
 
@@ -2981,4 +3154,4 @@
 @sig (node: NodeView, out: MappedNode) -> None
 @calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map/mappers.boolean, ui_widgets::color, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/ui_widgets.rs
-@source_line 374
+@source_line 450

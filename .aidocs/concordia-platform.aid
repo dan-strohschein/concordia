@@ -17,6 +17,15 @@
 
 ---
 
+@const MIN_MAGNIFY
+@purpose The smallest pinch factor sent (a pinch can't scale to zero)
+@type f32
+@value 1e-3
+@source_file crates/concordia-platform/src/scroll.rs
+@source_line 33
+
+---
+
 @const STOP_POLL
 @purpose How often [`RunOptions::stop`] is checked
 @type Duration
@@ -625,6 +634,14 @@
 
 ---
 
+@fn magnify_from_winit
+@purpose The engine's `Magnify` event for a winit pinch delta (M21 21.60): winit's delta is the magnification change...
+@sig (delta: f64) -> InputEvent?
+@source_file crates/concordia-platform/src/scroll.rs
+@source_line 26
+
+---
+
 @fn text_from_key
 @purpose The typed input a key press makes, if any
 @sig (key: KeyCode, text: str?, mods: Modifiers) -> TextInput?
@@ -700,6 +717,6 @@
 
 @fn input
 @sig (event: WindowEvent, scale: f64) -> InputEvent?
-@calls [key_from_winit, mouse_button_from_winit, scroll_from_winit]
+@calls [key_from_winit, mouse_button_from_winit, scroll_from_winit, magnify_from_winit]
 @source_file crates/concordia-platform/src/window.rs
 @source_line 387

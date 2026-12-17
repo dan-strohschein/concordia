@@ -451,7 +451,7 @@
 @sig (self) -> [FaultReport]
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 431
+@source_line 432
 
 ---
 
@@ -460,7 +460,7 @@
 @sig (self) -> [LogLine]
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 436
+@source_line 437
 
 ---
 
@@ -469,7 +469,7 @@
 @sig (self) -> None
 @calls [ScriptHost.desc, lock, emit_line]
 @source_file crates/concordia-script/src/host.rs
-@source_line 444
+@source_line 445
 
 ---
 
@@ -478,7 +478,7 @@
 @sig (self) -> None
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 476
+@source_line 477
 
 ---
 
@@ -487,7 +487,7 @@
 @sig (self, processor: str) -> bool
 @calls [Shared.is_disabled]
 @source_file crates/concordia-script/src/host.rs
-@source_line 481
+@source_line 482
 
 ---
 
@@ -496,7 +496,7 @@
 @sig (self) -> ModuleStats
 @calls [Shared.module, ScriptModule.stats]
 @source_file crates/concordia-script/src/host.rs
-@source_line 486
+@source_line 487
 
 ---
 
@@ -505,7 +505,7 @@
 @sig (self, module: Arc[dyn ScriptModule], registry: TypeRegistry, world: World) -> ReloadReport ! ScriptError
 @calls [ScriptModule.describe, ScriptHost.desc, check_reload, migrate_types, write, component_types, lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 495
+@source_line 496
 
 ---
 
@@ -715,7 +715,7 @@
 @sig (self, view: View) -> Collected ! str
 @calls [ScriptProcessor.only_sides, concordia-terra.View.batch, concordia-terra.View.signal_batch, save_column, Side.fetch]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 226
+@source_line 230
 
 ---
 
@@ -723,7 +723,7 @@
 @purpose True when it declared side columns and no query of its own: its batch has no rows
 @sig (self) -> bool
 @source_file crates/concordia-script/src/processor.rs
-@source_line 290
+@source_line 294
 
 ---
 
@@ -732,7 +732,7 @@
 @sig (self, output: RunOutput, rows: usize, singles: dict[str, EntityId], tick: TickContext, prefabs: PrefabLibrary) -> Staged ! str
 @calls [ScriptProcessor.stage_single, concordia-reflect/wire.WireColumn.info, ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ProcessorDecl.phase, ScriptProcessor.stage_commands]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 299
+@source_line 303
 
 ---
 
@@ -741,7 +741,7 @@
 @sig (self, side: Side, column: Column, singles: dict[str, EntityId]) -> (EntityId, WireColumn) ! str
 @calls [ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 352
+@source_line 356
 
 ---
 
@@ -749,7 +749,7 @@
 @sig (self, commands: [Command], tick: TickContext, prefabs: PrefabLibrary) -> CommandBuffer ! str
 @calls [concordia-terra.CommandBuffer.new, reservations, spawn, ScriptProcessor.decode, concordia-terra.CommandBuffer.insert_reflect, processor::resolve, ScriptProcessor.type_of, concordia-terra.CommandBuffer.remove_named, concordia-terra.CommandBuffer.despawn, concordia-terra.CommandBuffer.edit_entity, despawn_owned, concordia-terra.CommandBuffer.signal_reflect, ScriptProcessor.stage_asset, concordia-terra.CommandBuffer.world, enqueue, ScriptProcessor.stage_save, apply, concordia-terra.TimeScale.clamped, concordia-script-protocol.UserSettings.check, apply_settings, concordia-script-protocol.check_scene, concordia-script-protocol.check_options, concordia-terra.request_travel, concordia-script-protocol.check_stream_scene, concordia-terra.request_stream, concordia-script-protocol.BodyOp.check, queue_body, concordia-terra.CommandBuffer.edit_pair, concordia-terra.CommandBuffer.remove, concordia-script-protocol.check_patch, patch, PrefabFill.new]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 373
+@source_line 377
 
 ---
 
@@ -758,7 +758,7 @@
 @sig (self, asset: AssetCommand, made: u32, tick: TickContext) -> QueuedAsset ! str
 @calls [concordia-script-protocol.AssetOp.check, concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 524
+@source_line 528
 
 ---
 
@@ -767,14 +767,14 @@
 @sig (self, op: SaveOp, tick: TickContext) -> QueuedSave ! str
 @calls [concordia-script-protocol.SaveOp.check]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 548
+@source_line 552
 
 ---
 
 @fn ScriptProcessor.type_of
 @sig (self, name: str) -> (TypeInfo, ReflectComponent) ! str
 @source_file crates/concordia-script/src/processor.rs
-@source_line 557
+@source_line 561
 
 ---
 
@@ -783,7 +783,7 @@
 @sig (self, value: Value) -> (ReflectComponent, dyn DynReflect) ! str
 @calls [ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ReflectComponent.from_wire]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 565
+@source_line 569
 
 ---
 
@@ -792,7 +792,7 @@
 @sig (self, view: View, ids: [EntityId], staged: Staged) -> None ! str
 @calls [concordia-terra.View.write_batch, concordia-terra.View.resource_mut, concordia-terra.CommandBuffer.is_empty, concordia-terra.View.commands]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 573
+@source_line 577
 
 ---
 
@@ -1528,7 +1528,7 @@
 @sig (old: ModuleDesc, new: ModuleDesc) -> None ! ScriptError
 @calls [declared_types]
 @source_file crates/concordia-script/src/host.rs
-@source_line 517
+@source_line 518
 
 ---
 
@@ -1569,7 +1569,7 @@
 @sig (clock: SimClock) -> GameClock
 @calls [concordia-terra.SimClock.step_seconds, concordia-terra.TimeScale.get]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 597
+@source_line 601
 
 ---
 
@@ -1578,7 +1578,7 @@
 @sig (level: Level) -> LevelInfo
 @calls [concordia-terra.Level.streamed_scenes]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 608
+@source_line 612
 
 ---
 
@@ -1587,7 +1587,7 @@
 @sig (world: World, settings: UserSettings) -> None
 @calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 623
+@source_line 627
 
 ---
 
@@ -1596,7 +1596,7 @@
 @sig (view: View) -> bytes ! str
 @calls [concordia-terra.View.resource, encode]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 635
+@source_line 639
 
 ---
 
@@ -1605,7 +1605,7 @@
 @sig (commands: [Command], seed: u64) -> dict[usize, EntityId] ! str
 @calls [concordia-script-protocol.spawn_id]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 644
+@source_line 648
 
 ---
 
@@ -1614,7 +1614,7 @@
 @sig (buffer: CommandBuffer, reserved: dict[usize, EntityId], n: usize) -> Pending
 @calls [concordia-terra.CommandBuffer.spawn_with, concordia-terra.CommandBuffer.spawn]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 673
+@source_line 677
 
 ---
 
@@ -1622,7 +1622,7 @@
 @purpose A protocol target as a command-buffer target; pending targets name earlier spawns
 @sig (target: Target, spawned: [Pending]) -> Target ! str
 @source_file crates/concordia-script/src/processor.rs
-@source_line 681
+@source_line 685
 
 ---
 

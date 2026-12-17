@@ -33,7 +33,7 @@
   saves: SaveCache? — The batch's saves with this run's writes applied (decoded on first use)
   world: dyn WorldQuery — What the run may ask the world (M21 21.27).
   tweens: u32 — Tweens created so far (names the next one, M21 21.30).
-@methods play_clip, play_clips, play_named, named_clip, stop_clip, seek_clip, set_clip_speed, set_anim_float, set_anim_int, set_anim_bool, fire_anim_triggers, travel_state, start_state, montage_play, montage_stop, montage, attach_to_bone, detach_from_bone, graph_patch, set_recording, create_mesh, create_effect, replace_mesh, patch_mesh, create_material, set_params, set_texture_parameter, set_parameter, create_texture_array, set_texture_array_parameter, create_texture, create_render_target, draw_material_to_render_target, patch_texture, release, add_instances, set_instances, remove_instances, clear_instances, set_visible_instances, edit_instances, create, change, push_asset, play_sound_2d, play_sound_at_location, spawn_sound_attached, play_sound_on, stop_sound, set_bus_volume_db, set_bus_mute, set_bus_effect, set_static_collision, teleport, teleport_and_stop, teleport_with, add_impulse, add_impulse_at, add_angular_impulse, add_force, add_force_at, add_torque, ignore_when_moving, body, set_parent, clear_parent, despawn_tree, patch, set_field_of_view, clock, game_time_seconds, unpaused_time_seconds, real_time_seconds, real_dt, ticks_msec, ticks_usec, time_dilation, set_time_dilation, log_at, error, warning, apply_user_settings, apply_user_settings_unsaved, edit_input_map, level, open_level, reload_level, load_stream_level, unload_stream_level, travel, stream, set_material_overlay, clear_material_overlay, set_material_scalar, set_material_color, flash_material_scalar, meta_of, get_meta, has_meta, set_meta, remove_meta, project_point_to_navigation, project_point_to_navigation_within, find_path, rebuild_navigation, date_time, spawn_prefab, spawn_prefab_with, spawn_prefab_actor, line_trace, line_trace_multi, sweep, sweep_multi, trace, overlap, bone_transform, is_paused, read_texture, texture_image, load_data, load_data_as, list_assets, load_text, asset_ref, mesh_info, mesh_arrays, material_values, entity_material_values, mesh_skin, skin_pose, set_paused, save_game_to_slot, save_json_to_slot, load_game_from_slot, load_json_from_slot, does_save_game_exist, list_save_games, delete_game_in_slot, load_user_settings, save_user_settings, saves, push_save, subsystem, subsystem_id, set_subsystem, lookup, find_component, subsystem_row, create_tween, play_tween, control_tween, kill_tween, spawn_effect, spawn_effect_attached, set_effect_parameter, set_effect_active, restart_effect, burst_effect, create_widget, cached_geometry, set_focus, clear_focus, focused_widget, has_focus, focus_neighbor, remove_widget, spawn_widget, fmt, new, with_world, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, spawn_actor, spawn_template_actor, reserve, next_pending, insert, remove, despawn, signal, log, finish
+@methods play_clip, play_clips, play_named, named_clip, stop_clip, seek_clip, set_clip_speed, set_anim_float, set_anim_int, set_anim_bool, fire_anim_triggers, travel_state, start_state, montage_play, montage_stop, montage, attach_to_bone, detach_from_bone, graph_patch, set_recording, create_mesh, create_effect, replace_mesh, patch_mesh, create_material, set_params, set_texture_parameter, set_parameter, create_texture_array, set_volume_texture_parameter, set_texture_array_parameter, create_texture, create_render_target, draw_material_to_render_target, patch_texture, release, add_instances, set_instances, remove_instances, clear_instances, set_visible_instances, edit_instances, create, change, push_asset, play_sound_2d, play_sound_at_location, spawn_sound_attached, play_sound_on, stop_sound, set_bus_volume_db, set_bus_mute, set_bus_effect, set_static_collision, teleport, teleport_and_stop, teleport_with, add_impulse, add_impulse_at, add_angular_impulse, add_force, add_force_at, add_torque, ignore_when_moving, body, set_parent, clear_parent, despawn_tree, patch, set_field_of_view, clock, game_time_seconds, unpaused_time_seconds, real_time_seconds, real_dt, ticks_msec, ticks_usec, time_dilation, set_time_dilation, log_at, error, warning, apply_user_settings, apply_user_settings_unsaved, edit_input_map, level, open_level, reload_level, load_stream_level, unload_stream_level, travel, stream, set_material_overlay, clear_material_overlay, set_material_scalar, set_material_color, flash_material_scalar, meta_of, get_meta, has_meta, set_meta, remove_meta, project_point_to_navigation, project_point_to_navigation_within, find_path, rebuild_navigation, date_time, machine_facts, spawn_prefab, spawn_prefab_with, spawn_prefab_actor, line_trace, line_trace_multi, sweep, sweep_multi, trace, overlap, bone_transform, is_paused, read_texture, texture_image, load_data, load_data_as, list_assets, load_text, asset_ref, mesh_info, mesh_arrays, material_values, material_info, entity_material_values, mesh_skin, skin_pose, set_paused, save_game_to_slot, save_json_to_slot, load_game_from_slot, load_json_from_slot, does_save_game_exist, list_save_games, delete_game_in_slot, load_user_settings, save_user_settings, user_folder, list_user_dir, user_file_exists, make_report_dir, write_report_text, write_report_bytes, copy_user_file, capture_screenshot, saves, push_save, subsystem, subsystem_id, set_subsystem, lookup, find_component, subsystem_row, create_tween, play_tween, control_tween, kill_tween, spawn_effect, spawn_effect_attached, set_effect_parameter, set_effect_active, restart_effect, burst_effect, create_widget, cached_geometry, set_focus, clear_focus, focused_widget, has_focus, focus_neighbor, remove_widget, spawn_widget, fmt, new, with_world, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, spawn_actor, spawn_template_actor, reserve, next_pending, insert, remove, despawn, signal, log, finish
 @implements [Debug]
 @source_file crates/concordia-script-guest/src/ctx.rs
 @source_line 16
@@ -983,7 +983,7 @@
   settings: NoiseSettings
   noise: FastNoiseLite
   warp: FastNoiseLite
-@methods fmt, clone, default, from, new, settings, set_settings, get_noise_1d, get_noise_2d, get_noise_3d, get_image
+@methods fmt, clone, default, from, new, settings, set_settings, get_noise_1d, get_noise_2d, get_noise_3d, get_image, get_image_3d, get_seamless_image_3d, get_seamless_image, images_3d
 @implements [Debug, Clone, Default, From[NoiseSettings]]
 @source_file crates/concordia-script-guest/src/noise.rs
 @source_line 190
@@ -1082,6 +1082,41 @@
 @calls [byte_len, FastNoiseLite.get_noise_3d, FastNoiseLite.get_noise_2d, levels, Image.from_data]
 @source_file crates/concordia-script-guest/src/noise.rs
 @source_line 273
+
+---
+
+@fn FastNoiseLite.get_image_3d
+@purpose The noise over a width × height × depth grid as one L8 image per depth slice (Godot's `Noise.get_image_3d`; M21...
+@sig (self, size: [u32; 3], invert: bool, normalize: bool) -> [Image] ! ImageError
+@calls [FastNoiseLite.images_3d]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 301
+
+---
+
+@fn FastNoiseLite.get_seamless_image_3d
+@purpose [`get_image_3d`](Self::get_image_3d) tiling in every axis (Godot's `Noise.get_seamless_image` for volumes): near...
+@sig (self, size: [u32; 3], invert: bool, skirt: f32, normalize: bool) -> [Image] ! ImageError
+@calls [FastNoiseLite.images_3d]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 314
+
+---
+
+@fn FastNoiseLite.get_seamless_image
+@purpose [`get_image`](Self::get_image) tiling in both axes (Godot's `Noise.get_seamless_image`), cross-faded as...
+@sig (self, [width,height]: [u32; 2], invert: bool, in_3d_space: bool, skirt: f32, normalize: bool) -> Image ! ImageError
+@calls [byte_len, FastNoiseLite.get_noise_3d, FastNoiseLite.get_noise_2d, grid, inverted, levels, Image.from_data]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 326
+
+---
+
+@fn FastNoiseLite.images_3d
+@sig (self, [w,h,d]: [u32; 3], skirt: f32?, invert: bool, normalize: bool) -> [Image] ! ImageError
+@calls [byte_len, grid, FastNoiseLite.get_noise_3d, inverted, levels, Image.from_data]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 344
 
 ---
 
@@ -1432,7 +1467,7 @@
 @type WasmWorld
 @kind struct
 @purpose The host's world, asked through imports
-@methods trace, overlap, bone, paused, texture, clock, data, assets, text, level, nav_project, nav_path, date_time, asset_ref, mesh, mesh_arrays, material_values, skin
+@methods trace, overlap, bone, paused, texture, clock, data, assets, text, level, nav_project, nav_path, date_time, machine, asset_ref, mesh, mesh_arrays, material_values, material_info, skin
 @implements [WorldQuery]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
 @source_line 26
@@ -1549,12 +1584,20 @@
 
 ---
 
+@fn WasmWorld.machine
+@sig (self) -> MachineFacts?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 127
+
+---
+
 @fn WasmWorld.asset_ref
 @sig (self, reference: str) -> AssetRef ! str
 @calls [parse_ref]
 @trait_impl WorldQuery
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 127
+@source_line 136
 
 ---
 
@@ -1563,7 +1606,7 @@
 @calls [parse_ref, from_vec3, from_pose]
 @trait_impl WorldQuery
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 131
+@source_line 140
 
 ---
 
@@ -1572,7 +1615,7 @@
 @calls [mesh_arrays]
 @trait_impl WorldQuery
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 173
+@source_line 182
 
 ---
 
@@ -1581,7 +1624,15 @@
 @calls [concordia-script-protocol/asset.MaterialValues.new, from_list]
 @trait_impl WorldQuery
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 177
+@source_line 186
+
+---
+
+@fn WasmWorld.material_info
+@sig (self, reference: AssetRef) -> MaterialInfo ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 191
 
 ---
 
@@ -1589,7 +1640,7 @@
 @sig (self, reference: AssetRef) -> SkinInfo ! str
 @trait_impl WorldQuery
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 182
+@source_line 199
 
 ---
 
@@ -1600,7 +1651,7 @@
   fn run(processor: str, ctx: RunCtx) -> None ! str
 @implementors [Systems, GroveModule, ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, ContentProbe, Effects, EngineProbe, InputGuest, NavGuest, Play, Procgen, Puppet, Reach, Runtime, Saver, Spawner]
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 116
+@source_line 117
 
 ---
 
@@ -1608,7 +1659,7 @@
 @purpose Declares the module's types, traits and processors
 @sig () -> ModuleDesc
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 118
+@source_line 119
 
 ---
 
@@ -1616,7 +1667,7 @@
 @purpose Runs processor `processor` once for this tick
 @sig (processor: str, ctx: RunCtx) -> None ! str
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 122
+@source_line 123
 
 ---
 
@@ -1967,11 +2018,35 @@
 
 ---
 
+@fn grid
+@purpose `sample` over a w × h × d grid (x fastest), cross-faded toward tiling when `skirt` is given
+@sig (size: [u32; 3], skirt: f32?, sample: dyn fn([f32; 3]) -> f32) -> [f32]
+@calls [tiled]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 363
+
+---
+
+@fn tiled
+@purpose The noise at `p` cross-faded, from axis `axis` on, with the noise one size back near the far edge (axes of size 1...
+@sig (p: [f32; 3], size: [u32; 3], skirt: f32, sample: dyn fn([f32; 3]) -> f32, axis: usize) -> f32
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 382
+
+---
+
+@fn inverted
+@sig (levels: bytes, invert: bool) -> bytes
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 406
+
+---
+
 @fn levels
 @purpose Godot's `Noise::_get_image` byte levels (truncated, as its `static_cast<uint8_t>`)
 @sig (values: [f32], normalize: bool) -> bytes
 @source_file crates/concordia-script-guest/src/noise.rs
-@source_line 298
+@source_line 414
 
 ---
 
@@ -1979,7 +2054,7 @@
 @purpose The generator `settings` describe (Godot's `_noise`)
 @sig (s: NoiseSettings) -> FastNoiseLite
 @source_file crates/concordia-script-guest/src/noise.rs
-@source_line 318
+@source_line 434
 
 ---
 
@@ -1987,7 +2062,7 @@
 @purpose The domain warp `settings` describe (Godot's `_domain_warp_noise`)
 @sig (s: NoiseSettings) -> FastNoiseLite
 @source_file crates/concordia-script-guest/src/noise.rs
-@source_line 361
+@source_line 477
 
 ---
 
@@ -2209,7 +2284,7 @@
 @sig (p: BonePose) -> BonePose
 @calls [from_vec3]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 200
+@source_line 217
 
 ---
 
@@ -2217,7 +2292,7 @@
 @purpose An asset reference the host sent as text
 @sig (text: str) -> AssetRef ! str
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 209
+@source_line 226
 
 ---
 
@@ -2226,7 +2301,7 @@
 @sig (child: Target, parent: Target?) -> None ! str
 @calls [wasm_queries::target]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 214
+@source_line 231
 
 ---
 
@@ -2235,7 +2310,7 @@
 @sig (entity: Target) -> None ! str
 @calls [wasm_queries::target]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 219
+@source_line 236
 
 ---
 
@@ -2244,7 +2319,7 @@
 @sig (entity: Target, component: str, patch: str) -> None ! str
 @calls [wasm_queries::target]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 224
+@source_line 241
 
 ---
 
@@ -2253,7 +2328,7 @@
 @sig (spawn: u32, id: EntityId) -> None ! str
 @calls [wit_id]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 229
+@source_line 246
 
 ---
 
@@ -2262,7 +2337,7 @@
 @sig (spawn: PrefabSpawn) -> None ! str
 @calls [vec3, quat, wasm_queries::target]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 234
+@source_line 251
 
 ---
 
@@ -2271,7 +2346,7 @@
 @sig (op: BodyOp) -> None ! str
 @calls [wit_id, vec3]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 261
+@source_line 278
 
 ---
 
@@ -2279,7 +2354,7 @@
 @sig (t: Target) -> WitTarget
 @calls [wit_id]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 281
+@source_line 298
 
 ---
 
@@ -2287,7 +2362,7 @@
 @purpose Sends a travel
 @sig (scene: str, options: str) -> None
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 289
+@source_line 306
 
 ---
 
@@ -2295,7 +2370,7 @@
 @purpose Sends a streaming change
 @sig (scene: str, load: bool) -> None
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 294
+@source_line 311
 
 ---
 
@@ -2303,7 +2378,7 @@
 @purpose Sends a pause change
 @sig (paused: bool) -> None
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 299
+@source_line 316
 
 ---
 
@@ -2311,7 +2386,7 @@
 @purpose Sends a time-dilation change
 @sig (dilation: f32) -> None
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 304
+@source_line 321
 
 ---
 
@@ -2319,14 +2394,14 @@
 @sig (s: QueryShape) -> QueryShape
 @calls [vec3]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 308
+@source_line 325
 
 ---
 
 @fn filter
 @sig (f: QueryFilter) -> QueryFilter
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 317
+@source_line 334
 
 ---
 
@@ -2334,35 +2409,35 @@
 @sig (h: Hit) -> TraceHit ! str
 @calls [wasm_queries::entity, from_vec3]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 327
+@source_line 344
 
 ---
 
 @fn vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 336
+@source_line 353
 
 ---
 
 @fn from_vec3
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 344
+@source_line 361
 
 ---
 
 @fn quat
 @sig (q: Quat) -> Quat
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 348
+@source_line 365
 
 ---
 
 @fn wit_id
 @sig (id: EntityId) -> WitId
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 357
+@source_line 374
 
 ---
 
@@ -2370,16 +2445,24 @@
 @sig (id: WitId) -> EntityId ! str
 @calls [concordia-script-protocol.ids_from_bytes]
 @source_file crates/concordia-script-guest/src/wasm_queries.rs
-@source_line 365
+@source_line 382
 
 ---
 
 @fn wasm_save::send
 @purpose Sends `op`
 @sig (op: SaveOp) -> None ! str
-@calls [save_data, settings_json]
+@calls [save_data, settings_json, send_report]
 @source_file crates/concordia-script-guest/src/wasm_save.rs
-@source_line 9
+@source_line 10
+
+---
+
+@fn send_report
+@purpose Sends a report write (M21 21.58).
+@sig (op: ReportOp) -> None ! str
+@source_file crates/concordia-script-guest/src/wasm_save.rs
+@source_line 20
 
 ---
 
@@ -2388,18 +2471,18 @@
 @sig (settings: UserSettings) -> None ! str
 @calls [settings_json]
 @source_file crates/concordia-script-guest/src/wasm_save.rs
-@source_line 18
+@source_line 30
 
 ---
 
 @fn settings_json
 @sig (settings: UserSettings) -> str ! str
 @source_file crates/concordia-script-guest/src/wasm_save.rs
-@source_line 22
+@source_line 34
 
 ---
 
 @fn save_data
 @sig (d: SaveData) -> SaveData
 @source_file crates/concordia-script-guest/src/wasm_save.rs
-@source_line 26
+@source_line 38
