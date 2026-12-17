@@ -425,3 +425,74 @@ fn a_translated_billboard_faces_the_camera() {
         "the billboard faces the camera: {covered:?}"
     );
 }
+
+/// M21 21.64: `textureSize` and `texelFetch` map to the texture's `GetDimensions` and `Load`, and
+/// `FRONT_FACING` to the fragment's `SV_IsFrontFace`; none is a stand-in, and all compile.
+#[test]
+fn texel_reads_sizes_and_facing_map_and_compile_with_slangc() {
+    let code = "shader_type spatial;\nrender_mode cull_disabled;\nuniform sampler2D tex;\n\
+        void fragment() {\nivec2 size = textureSize(tex, 0);\n\
+        vec3 texel = texelFetch(tex, ivec2(UV * vec2(size)), 0).rgb;\n\
+        ALBEDO = FRONT_FACING ? texel : vec3(float(size.x));\n}\n";
+    let t = translate(
+        code,
+        "res://inline.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
+    let stand_ins: Vec<_> = t
+        .notes
+        .iter()
+        .filter(|n| ["textureSize", "texelFetch", "FRONT_FACING"].contains(&n.feature.as_str()))
+        .collect();
+    assert!(stand_ins.is_empty(), "{stand_ins:#?}");
+    let Outcome::Slang(shader) = t.outcome else {
+        panic!("{:?}", t.outcome)
+    };
+    for want in [
+        "gd_cx.d.texture_size(",
+        "gd_cx.d.load(",
+        "gd_cx.d.front_facing()",
+    ] {
+        assert!(shader.code.contains(want), "{want}:\n{}", shader.code);
+    }
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    let m = material("texel_reads", &shader, false);
+    let program = m.shader_program().unwrap().unwrap();
+    if let Err(problems) = compiler.compile(&emit_slang(&program), false) {
+        let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        panic!("fails slangc:\n{}\n{}", shown.join("\n"), shader.code);
+    }
+}
+
+/// M21 21.64: a two-sided plane draws `FRONT_FACING`'s red from above and its blue from below.
+#[test]
+fn front_facing_reads_the_drawn_face() {
+    let Some(mut r) = renderer() else { return };
+    let shader = translated_code(
+        "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n\
+         void fragment() {\nALBEDO = FRONT_FACING ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);\n}\n",
+    );
+    let two_sided = Material {
+        cull: concordia_assets::FaceCull::Disabled,
+        ..material("facing", &shader, true)
+    };
+    let image = render(&mut r, plane_scene(two_sided.clone(), 0.0));
+    screenshot(STEP, "front_facing", &image);
+    let c = centre(&image);
+    assert!(
+        i32::from(c[0]) > i32::from(c[2]) + 100,
+        "the front draws red: {c:?}"
+    );
+    let mut below = common::Scene::new();
+    let m = below.material("facing", two_sided);
+    common::slang::put(&mut below, m, Vec3::ZERO, 1.5, false);
+    common::slang::look(&mut below, Vec3::new(0.0, -4.0, 0.01));
+    let image = render(&mut r, below);
+    screenshot(STEP, "back_facing", &image);
+    let c = centre(&image);
+    assert!(
+        i32::from(c[2]) > i32::from(c[0]) + 100,
+        "the back draws blue: {c:?}"
+    );
+}

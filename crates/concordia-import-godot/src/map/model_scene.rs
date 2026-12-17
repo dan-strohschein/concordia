@@ -3,7 +3,8 @@
 //! `MeshInstance3D`s, skin joints gathered into one `Skeleton3D` (skinned meshes under it),
 //! and an `AnimationPlayer` when the file has clips. The skeleton lists its bones and the player
 //! its clips the way Godot saves them (`bones/<i>/*`, a library of `Animation`s), each clip
-//! marked with its sub-path ([`MODEL_CLIP`]) so 5.5's mappers can name it.
+//! marked with its sub-path ([`MODEL_CLIP`]) so 5.5's mappers can name it. A surface whose glTF
+//! material the import replaces with an external `.tres` overrides it there (M21 21.64).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -12,6 +13,7 @@ use concordia_import_model::{ModelNode, ModelOutline};
 use glam::{DMat3, DQuat, DVec3};
 
 use super::mappers::SURFACES;
+use crate::res_path::ResPath;
 use crate::text::{Format, GodotVariant, emit_variant};
 
 /// The skeleton node's name, as Godot's importer writes it.
@@ -23,14 +25,17 @@ pub(crate) const MODEL_CLIP: &str = "model_clip";
 /// The model scene's animation library resource id.
 const LIBRARY: &str = "AnimationLibrary";
 
-/// The tscn text of `outline`'s scene; its root is named `root_name`, and its clips carry the
-/// import's loop modes by clip name (`loops`).
+/// The tscn text of `outline`'s scene; its root is named `root_name`, its clips carry the
+/// import's loop modes by clip name (`loops`), and surfaces drawing a glTF material named in
+/// `externals` draw that `.tres` instead.
 pub(crate) fn model_scene(
     root_name: &str,
     outline: &ModelOutline,
     loops: &BTreeMap<String, i64>,
+    externals: &BTreeMap<String, ResPath>,
 ) -> String {
     let mut text = String::from("[gd_scene format=3]\n\n");
+    let externals = write_externals(&mut text, externals);
     write_meshes(&mut text, outline);
     write_library(&mut text, outline, loops);
     let _ = writeln!(
@@ -41,7 +46,7 @@ pub(crate) fn model_scene(
     for entry in layout(outline) {
         match entry {
             Entry::Node { index, path } => {
-                write_node(&mut text, &path, &outline.tree.nodes[index]);
+                write_node(&mut text, &path, &outline.tree.nodes[index], &externals);
             }
             Entry::Skeleton { path } => {
                 write_header(&mut text, &path, "Skeleton3D");
@@ -155,7 +160,54 @@ fn mesh_id(part: &str) -> String {
         .to_owned()
 }
 
-fn write_node(text: &mut String, path: &str, node: &ModelNode) {
+/// The external materials as `ext_resource`s; their ids by the material sub-path they replace.
+fn write_externals(
+    text: &mut String,
+    externals: &BTreeMap<String, ResPath>,
+) -> BTreeMap<String, String> {
+    let mut ids = BTreeMap::new();
+    for (k, (name, path)) in externals.iter().enumerate() {
+        let id = format!("external_{k}");
+        let _ = writeln!(
+            text,
+            "[ext_resource type=\"Material\" path={:?} id={id:?}]\n",
+            path.to_string()
+        );
+        ids.insert(material_sub(name), id);
+    }
+    ids
+}
+
+/// The sub-path the model importer gives glTF material `name` (`material/<name>`).
+fn material_sub(name: &str) -> String {
+    format!("material/{}", name.replace('/', "_"))
+}
+
+/// The names in `externals` that no part of `outline` draws.
+pub(crate) fn unmatched_materials<'e>(
+    outline: &ModelOutline,
+    externals: &'e BTreeMap<String, ResPath>,
+) -> Vec<&'e str> {
+    let drawn: BTreeSet<&str> = outline
+        .tree
+        .nodes
+        .iter()
+        .flat_map(|n| &n.parts)
+        .filter_map(|p| p.material.as_deref())
+        .collect();
+    externals
+        .keys()
+        .filter(|name| !drawn.contains(material_sub(name).as_str()))
+        .map(String::as_str)
+        .collect()
+}
+
+fn write_node(
+    text: &mut String,
+    path: &str,
+    node: &ModelNode,
+    externals: &BTreeMap<String, String>,
+) {
     let kind = if node.parts.is_empty() {
         "Node3D"
     } else {
@@ -167,6 +219,11 @@ fn write_node(text: &mut String, path: &str, node: &ModelNode) {
         let _ = writeln!(text, "mesh = SubResource({:?})", mesh_id(&part.mesh));
         if let Some(skin) = &part.skin {
             let _ = writeln!(text, "skin = SubResource({skin:?})");
+        }
+    }
+    for (k, part) in node.parts.iter().enumerate() {
+        if let Some(id) = part.material.as_ref().and_then(|m| externals.get(m)) {
+            let _ = writeln!(text, "surface_material_override/{k} = ExtResource({id:?})");
         }
     }
     text.push('\n');

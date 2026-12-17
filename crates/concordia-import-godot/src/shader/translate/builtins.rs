@@ -304,13 +304,8 @@ fn fragment(name: &str) -> Option<Builtin> {
         "UV" => value("vec2", "gd_v.UV"),
         "UV2" => value("vec2", "gd_v.UV2"),
         "COLOR" => value("vec4", "gd_v.COLOR"),
-        "FRONT_FACING" => Builtin {
-            on_use: report(
-                NoteKind::Approximated,
-                "every face is taken as front-facing",
-            ),
-            ..value("bool", "true")
-        },
+        // `SV_IsFrontFace`, Unreal's TwoSidedSign (M21 21.64).
+        "FRONT_FACING" => value("bool", "gd_cx.d.front_facing()"),
         "FRAGCOORD" => value("vec4", "gd_fragcoord(gd_cx.i)"),
         "SCREEN_UV" => value("vec2", "sg_screen_uv(gd_cx.i)"),
         "POINT_COORD" => Builtin {

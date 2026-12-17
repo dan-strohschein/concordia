@@ -310,7 +310,8 @@ fn surface_overrides<'n>(node: &NodeView<'n>) -> Vec<(usize, &'n str)> {
     surfaces
 }
 
-/// The material ids: `material_override`, else the surface overrides in surface order.
+/// The material ids: `material_override`, else the surface overrides by surface (the default
+/// on a surface before the last override that has none, M21 21.64).
 fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
     if node.get("material_override").is_some() {
         return material(node, out, "material_override")
@@ -318,16 +319,9 @@ fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
             .collect();
     }
     let mut ids = Vec::new();
-    for (expected, (i, key)) in surface_overrides(node).into_iter().enumerate() {
-        if i != expected {
-            out.reject(
-                ReportCategory::Material,
-                key,
-                format!("surface {i} is overridden but surface {expected} is not; materials map in order"),
-            );
-            continue;
-        }
-        ids.extend(material(node, out, key));
+    for (i, key) in surface_overrides(node) {
+        ids.resize_with(i, default_material);
+        ids.push(material(node, out, key).unwrap_or_else(default_material));
     }
     ids
 }

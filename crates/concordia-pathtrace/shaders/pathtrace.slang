@@ -303,6 +303,19 @@ struct GraphData : IShaderData {
     // The traced textures have one level (M21 21.52): explicit levels and gradients read it.
     float4 sample_level(uint k, float2 uv, float lod) { return sample(k, uv); }
     float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample(k, uv); }
+    uint tex_of(uint k) { return c.mrows[rows + textures + k / 4][k % 4]; }
+    uint2 texture_size(uint k, uint lod) {
+        uint tex = tex_of(k);
+        if (tex == NO_TEXTURE || tex >= c.texture_count) return uint2(1);
+        return c.ttab[tex].yz;
+    }
+    float4 load(uint k, int2 texel, uint lod) {
+        uint tex = tex_of(k);
+        if (tex == NO_TEXTURE || tex >= c.texture_count) return float4(1.0);
+        return texel_at(c, c.ttab[tex], texel.x, texel.y);
+    }
+    // Traced hits are taken from the front.
+    bool front_facing() { return true; }
     float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(c.mrows[params - 1 + k]); }
     // Scenes whose materials read the scene behind them trace on the CPU (`render`, M21 21.15):
     // here nothing is behind (black, the far plane).

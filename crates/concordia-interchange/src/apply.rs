@@ -3,7 +3,8 @@
 //!
 //! Sidecars must be final before the commit (the asset database rewriting one afterwards
 //! would break undo), so each asset is first imported from a staging copy under
-//! `.concordia/import-staging/`: that fills the derived data cache and yields the sidecar text
+//! `.concordia/import-staging/<run>/` (one folder per run, so concurrent imports into one
+//! project never share a staged file; each file lands whole by a rename): that fills the derived data cache and yields the sidecar text
 //! (sub-assets included) the transaction writes. Importing the committed file is then a cache
 //! hit that rewrites the same text.
 //!
@@ -25,6 +26,44 @@ use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 /// Where staging copies go, under the project root.
 const STAGING: &str = ".concordia/import-staging";
 
+/// One run's staging folder (project-relative): a run never reads another's half-written file.
+struct Staging(PathBuf);
+
+impl Staging {
+    /// A folder no other run in any process uses.
+    fn new() -> Self {
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self(Path::new(STAGING).join(format!("{}-{run}", std::process::id())))
+    }
+
+    /// The staged copy of project-relative `path`.
+    fn path(&self, path: &Path) -> PathBuf {
+        self.0.join(path)
+    }
+
+    /// Writes `bytes` to `abs` whole (a temporary file renamed over it); unchanged bytes are kept.
+    fn write(abs: &Path, bytes: &[u8]) -> Result<(), ApiError> {
+        if std::fs::read(abs).is_ok_and(|b| b == bytes) {
+            return Ok(());
+        }
+        let io = |e: std::io::Error| io_error(abs, e);
+        std::fs::create_dir_all(abs.parent().ok_or_else(|| invalid("no folder".into()))?)
+            .map_err(io)?;
+        let mut tmp = abs.as_os_str().to_owned();
+        tmp.push(".staging-tmp");
+        let tmp = PathBuf::from(tmp);
+        std::fs::write(&tmp, bytes).map_err(io)?;
+        std::fs::rename(&tmp, abs).map_err(io)
+    }
+
+    /// Removes this run's folder, and the staging root once no run is using it.
+    fn remove(&self, root: &Path) {
+        let _ = std::fs::remove_dir_all(root.join(&self.0));
+        let _ = std::fs::remove_dir(root.join(STAGING));
+    }
+}
+
 /// What applying wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppliedImport {
@@ -39,12 +78,13 @@ pub fn plan_ops(engine: &mut Engine, plan: &mut ImportPlan) -> Result<Vec<EditOp
     require_asset_db(engine, plan)?;
     let root = engine.project().to_path_buf();
     let docs = ProjectDocuments::new(&root);
+    let staging = Staging::new();
     let result = (|| {
         let mut ops = Vec::new();
         let mut failed = Vec::new();
         let report = report_path(plan);
         for file in plan.files.iter().filter(|f| f.path != report) {
-            match file_ops(engine, &root, &docs, plan, file) {
+            match file_ops(engine, &root, &staging, &docs, plan, file) {
                 Ok(file_ops) => ops.extend(file_ops),
                 Err(Failure::Project(e)) => return Err(e),
                 Err(Failure::File(e)) => failed.push((file.path.clone(), blocked(file, &e))),
@@ -54,7 +94,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &mut ImportPlan) -> Result<Vec<EditOp
         ops.extend(report_op(&docs, plan)?);
         Ok(ops)
     })();
-    let _ = std::fs::remove_dir_all(root.join(STAGING));
+    staging.remove(&root);
     result
 }
 
@@ -95,6 +135,7 @@ enum Failure {
 fn file_ops(
     engine: &mut Engine,
     root: &Path,
+    staging: &Staging,
     docs: &ProjectDocuments,
     plan: &ImportPlan,
     file: &PlannedFile,
@@ -106,8 +147,8 @@ fn file_ops(
     .map_err(Failure::File)?;
     let mut ops = Vec::new();
     if let Some(asset) = &file.asset {
-        let sidecar =
-            staged_sidecar(engine, root, plan, file, asset, &bytes).map_err(Failure::File)?;
+        let sidecar = staged_sidecar(engine, root, staging, plan, file, asset, &bytes)
+            .map_err(Failure::File)?;
         let path = format!("{}{}", file.path, Sidecar::SUFFIX);
         ops.extend(text_op(docs, &path, sidecar).map_err(Failure::Project)?);
     }
@@ -203,6 +244,7 @@ fn toml_content(
 fn staged_sidecar(
     engine: &mut Engine,
     root: &Path,
+    staging: &Staging,
     plan: &ImportPlan,
     file: &PlannedFile,
     asset: &PlannedAsset,
@@ -211,7 +253,7 @@ fn staged_sidecar(
     let db = engine
         .state_mut::<AssetDb>()
         .ok_or_else(|| invalid("import.run needs the asset database".into()))?;
-    let staged = PathBuf::from(STAGING).join(&file.path);
+    let staged = staging.path(Path::new(&file.path));
     let mut sidecar = db
         .sidecar_for(&staged, asset.id)
         .map_err(|e| invalid(format!("{}: {e}", file.path)))?;
@@ -219,10 +261,8 @@ fn staged_sidecar(
         overlay(&mut sidecar.settings, settings);
     }
     let abs = root.join(&staged);
-    let io = |e: std::io::Error| io_error(&abs, e);
-    std::fs::create_dir_all(abs.parent().unwrap_or(root)).map_err(io)?;
-    std::fs::write(&abs, bytes).map_err(io)?;
-    stage_companions(db, root, plan, file, bytes)?;
+    Staging::write(&abs, bytes)?;
+    stage_companions(db, &root.join(&staging.0), plan, file, bytes)?;
     sidecar
         .write(&Sidecar::path_for(&abs))
         .map_err(|e| invalid(e.to_string()))?;
@@ -235,7 +275,7 @@ fn staged_sidecar(
 /// (one that isn't planned is left for the import to report).
 fn stage_companions(
     db: &AssetDb,
-    root: &Path,
+    staged_root: &Path,
     plan: &ImportPlan,
     file: &PlannedFile,
     bytes: &[u8],
@@ -251,10 +291,7 @@ fn stage_companions(
         let Some(companion) = planned(&name) else {
             continue;
         };
-        let abs = root.join(STAGING).join(&target);
-        let io = |e: std::io::Error| io_error(&abs, e);
-        std::fs::create_dir_all(abs.parent().unwrap_or(root)).map_err(io)?;
-        std::fs::write(&abs, content(companion)?).map_err(io)?;
+        Staging::write(&staged_root.join(&target), &content(companion)?)?;
     }
     Ok(())
 }

@@ -658,6 +658,18 @@ impl<'e> Lower<'e> {
                 uv(&projected(c)),
                 &format!(", float({})", lod.text),
             ))),
+            // HLSL `GetDimensions` and `Load`, as Unreal's custom nodes call them (M21 21.64).
+            ("textureSize", [lod, ..]) => Ok(Some(Code::new(
+                format!("int2(gd_cx.d.texture_size({}, uint({})))", s.text, lod.text),
+                Ty::Vector(Scalar::Int, 2),
+            ))),
+            ("texelFetch", [texel, lod, ..]) => Ok(Some(Code::new(
+                format!(
+                    "gd_cx.d.load({}, int2({}), uint({}))",
+                    s.text, texel.text, lod.text
+                ),
+                Ty::vec(4),
+            ))),
             _ => {
                 self.pixel_only(at, "samples a texture");
                 self.note(Note::new(
@@ -900,7 +912,10 @@ impl<'e> Lower<'e> {
 /// Whether sampling function `kind` names its level itself (an explicit level or gradients), so
 /// needs no pixel-stage derivatives (M21 21.52).
 fn explicit_level(kind: &str) -> bool {
-    matches!(kind, "textureLod" | "textureGrad" | "textureProjLod")
+    matches!(
+        kind,
+        "textureLod" | "textureGrad" | "textureProjLod" | "textureSize" | "texelFetch"
+    )
 }
 
 /// Whether a scene colour read `kind` with arguments `rest` asks for a coarser level than the

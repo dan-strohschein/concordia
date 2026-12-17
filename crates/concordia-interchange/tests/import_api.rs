@@ -1040,3 +1040,84 @@ fn a_failure_after_commit_is_reported() {
         .collect();
     assert_eq!(labels, [json!("import.run"), json!("import.report")]);
 }
+
+/// A valid Slang material for the shared-shader test: one tint driving the base colour.
+const GLOW: &str = "/* concordia:material\n(\n    parameters: {\"tint\": (default: Color((1.0, 1.0, 1.0, 1.0)))},\n    drives: [\"base.base_color\"],\n)\n*/\n\nvoid material_pixel<D : IShaderData>(ShaderCx<D> cx, MaterialParams p, inout MaterialDrives o)\n{\n    o.base_base_color = p.tint;\n}\n";
+
+/// A source whose `count` materials all use one translated shader (one shared `.slang` file).
+fn shared_shader_source(dir: &Path, count: usize) {
+    use concordia_material_graph::{ParamValue, ShaderGraph, StandIn};
+    let mut d = doc();
+    for i in 0..count {
+        let graph: ShaderGraph = serde_json::from_value(json!({
+            "nodes": {"tint": {"op": "param.color"}},
+            "drives": {"base.base_color": {"Link": ["tint", "out"]}},
+        }))
+        .unwrap();
+        d.materials.push(IxMaterial {
+            slang: Some(IxSlang {
+                shader: id("shader:glow"),
+                name: "glow".into(),
+                code: GLOW.into(),
+                graph,
+                stand_in: StandIn::Matches { tolerance: 0.02 },
+                parameters: [("tint".to_owned(), ParamValue::Color([0.1, 0.2, 0.3, 1.0]))].into(),
+                textures: BTreeMap::new(),
+                ui: false,
+                post_process: false,
+            }),
+            ..material(&format!("mat:glow{i}"), Some(pbr()))
+        });
+    }
+    std::fs::write(dir.join("interchange.json"), to_json(&d).unwrap()).unwrap();
+}
+
+/// M21 21.64: engines importing into one project at once each stage into their own folder, so
+/// many materials sharing one `.slang` file never read another run's half-written copy.
+#[test]
+fn concurrent_imports_of_materials_sharing_one_shader_all_succeed() {
+    let project = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    shared_shader_source(source.path(), 12);
+    let runs: Vec<Value> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..4)
+            .map(|run| {
+                let (project, source) = (project.path(), source.path());
+                s.spawn(move || {
+                    let mut config = EngineConfig::new(project);
+                    config.modules = vec![
+                        Arc::new(AssetsModule::new(project)),
+                        Arc::new(ImportModule::new()),
+                    ];
+                    let mut engine = Engine::new(config).unwrap();
+                    let session = engine.open_session();
+                    let scene = json!({"path": format!("scenes/run{run}.scene.ron"), "name": "Main", "actor": ACTOR});
+                    engine.call(session, "scene.new", scene).unwrap();
+                    let params = json!({
+                        "format": "interchange",
+                        "source": source.to_string_lossy(),
+                        "dest": format!("imported/run{run}"),
+                        "actor": ACTOR,
+                    });
+                    engine.call(session, "import.run", params).unwrap()
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for run in &runs {
+        assert_eq!(run["entries"]["blocked"], 0, "{run}");
+    }
+    for run in 0..4 {
+        for i in 0..12 {
+            let path = project.path().join(format!(
+                "imported/run{run}/materials/mat-glow{i}.material.ron"
+            ));
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    assert!(
+        !project.path().join(".concordia/import-staging").exists(),
+        "every run's staging is removed"
+    );
+}
