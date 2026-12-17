@@ -72,6 +72,36 @@ fn fuel_exhaustion_traps_deterministically() {
     );
 }
 
+/// `conf.burn`'s fuel after `ticks` runs of `iterations` loops each.
+fn burn_fuel(iterations: u64, ticks: u32) -> concordia_script::ProcessorFuel {
+    let mut rig = rig(fuel(BUDGET));
+    rig.spawn(&[("conf.Burn", json!({"iterations": iterations}))]);
+    rig.step(ticks);
+    let all = rig.host.fuel();
+    all.into_iter()
+        .find(|f| f.processor == "conf.burn")
+        .expect("conf.burn is metered")
+}
+
+#[test]
+fn each_run_reports_the_fuel_it_used_and_a_heavier_run_uses_more() {
+    let light = burn_fuel(1_000, 3);
+    assert_eq!(light.runs, 3, "{light:?}");
+    assert!(light.last > 0, "a run uses fuel: {light:?}");
+    assert_eq!(
+        light.total,
+        light.last * 3,
+        "the same run costs the same: {light:?}"
+    );
+    assert_eq!(light.peak, light.last, "{light:?}");
+    let heavy = burn_fuel(100_000, 1);
+    assert!(
+        heavy.last > light.last * 10,
+        "a hundred times the loops costs more: {heavy:?} vs {light:?}"
+    );
+    assert_eq!(burn_fuel(1_000, 3), light, "fuel is deterministic");
+}
+
 fn nan_outputs(config: WasmConfig, inputs: &[u32]) -> Vec<u32> {
     let mut rig = rig(config);
     let ids: Vec<_> = inputs

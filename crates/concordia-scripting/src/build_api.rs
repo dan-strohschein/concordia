@@ -53,6 +53,10 @@ pub struct ScriptModuleInfo {
     pub loaded: bool,
     /// Why it isn't, when it failed to load.
     pub error: Option<String>,
+    /// The fuel its processors' runs used this play session, by processor (M21 21.62; Unreal's
+    /// per-tick cost in `stat game`); empty when not loaded or unmetered.
+    #[serde(default)]
+    pub fuel: Vec<concordia_script::ProcessorFuel>,
 }
 
 /// `script.modules` params (none).
@@ -205,6 +209,12 @@ impl Method for ScriptModules {
                     .and_then(|s| crate_folder(s, root))
                     .map(|c| relative(&c, root)),
                 loaded: scripts.loaded.iter().any(|l| is(&l.source, e)),
+                fuel: scripts
+                    .loaded
+                    .iter()
+                    .find(|l| is(&l.source, e))
+                    .map(|l| l.host.fuel())
+                    .unwrap_or_default(),
                 error: scripts
                     .failed
                     .iter()

@@ -10,6 +10,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - `sim_nanos` (what the guest's clocks read), `WASMTIME_VERSION`
 - Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; `WasmPluginHost::new(cache)`, the engine's `PluginHost` for `wasm` modules (M6 6.5b: grants from `evolve.lock`, methods through `concordia_evolve::register_plugin_methods`, importers and gen providers as `PluginCalls`, systems via `LoadedPlugin::script_host`); world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
 - M21 21.35: `queries.level`, `open-level`, `stream-level`; `Fuel::default` (10M per run, 50k per row), `Fuel::new` (both at least 1) and `WasmConfig::with_fuel`, so a project's `[scripts]` budget reaches the backend.
+- M21 21.62 (ADR-0497): `config::used` reports each run's fuel (budget less what the store has left) in `RunReport.fuel` for scripts and plugin components; test `tests/wasm.rs` `each_run_reports_the_fuel_it_used_and_a_heavier_run_uses_more`. wasmtime's `Store::get_fuel` docs; Epic's public `stat game` docs.
 - M21 21.36: `queries.list-assets` and `queries.text`, answered by the run's `WorldQuery`.
 
 ## Invariants

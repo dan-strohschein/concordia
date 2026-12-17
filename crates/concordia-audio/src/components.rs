@@ -7,7 +7,7 @@ use concordia_terra::register_component;
 
 pub use concordia_script_protocol::audio::{
     AnimEventCues, AudioEmitter, AudioFinished, AudioListener, AudioPlayback, PlayCue, SetBusGain,
-    SetBusMute, SoundVoice, StopCue,
+    SetBusMute, SetCuePitch, SoundVoice, StopCue,
 };
 
 /// Registers the audio components and signals, plus `Cue` and `BusLayout` (for `schema.get`).
@@ -17,6 +17,7 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<AnimEventCues>(registry)?;
     register_component::<PlayCue>(registry)?;
     register_component::<StopCue>(registry)?;
+    register_component::<SetCuePitch>(registry)?;
     register_component::<SetBusGain>(registry)?;
     register_component::<SetBusMute>(registry)?;
     register_component::<crate::effect::SetBusEffect>(registry)?;

@@ -243,6 +243,35 @@ pub struct StopCue {
     pub cue: Option<AssetRef>,
 }
 
+/// A signal: retune what `PlayCue` started on the target entity while it plays (that cue only,
+/// or everything) to pitch multiplier `pitch`, in [0.01, 16] (M21 21.62; Unreal's
+/// `UAudioComponent::SetPitchMultiplier` on a fire-and-forget sound, Godot's `pitch_scale` on a
+/// playing player). An emitter's own sound follows `AudioEmitter.pitch` instead.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(rpc(multicast), category = "Audio")]
+#[serde(deny_unknown_fields)]
+pub struct SetCuePitch {
+    /// Only this cue (none: all of them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue: Option<AssetRef>,
+    /// The pitch multiplier on each voice's drawn pitch.
+    #[reflect(range(min = 0.01, max = 16.0))]
+    pub pitch: f32,
+}
+
+impl SetCuePitch {
+    /// Retunes everything the entity's `PlayCue`s started, checking `pitch`.
+    pub fn all(pitch: f32) -> Result<Self, String> {
+        check_voice(pitch, None)?;
+        Ok(Self { cue: None, pitch })
+    }
+
+    /// Whether it retunes `cue`.
+    pub fn hits(&self, cue: &AssetRef) -> bool {
+        self.cue.as_ref().is_none_or(|c| c == cue)
+    }
+}
+
 /// A signal: set bus `bus`'s gain to `gain_db` (in [−80, 24]) from gameplay, as `audio.buses`
 /// does; applied the tick it is delivered and kept until the engine closes. An unknown bus or a
 /// gain out of range is warned about once and ignored. Unreal's sound class volume

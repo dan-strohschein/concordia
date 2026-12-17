@@ -69,7 +69,8 @@ impl GpuDraws {
     }
 }
 
-/// Whether `material` can draw into a render target of `format`: `Ui`-domain, into RGBA8.
+/// Whether `material` can draw into a render target of `format`: `Ui`-domain, into RGBA8 or
+/// RGBA16F (M21 21.62).
 pub fn check_drawable(material: &Material, format: TextureFormat) -> Result<(), String> {
     if material.domain != MaterialDomain::Ui {
         return Err(format!(
@@ -78,9 +79,11 @@ pub fn check_drawable(material: &Material, format: TextureFormat) -> Result<(), 
         ));
     }
     match format {
-        TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Linear => Ok(()),
+        TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Linear | TextureFormat::Rgba16Float => {
+            Ok(())
+        }
         other => Err(format!(
-            "a material draws into RGBA8 render targets, not {other:?}"
+            "a material draws into RGBA8 and RGBA16F render targets, not {other:?}"
         )),
     }
 }

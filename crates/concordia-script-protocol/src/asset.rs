@@ -143,6 +143,12 @@ impl PixelFormat {
             Self::R8 => 1,
         }
     }
+
+    /// Whether a render target may have this format (M21 21.62; Unreal's `RTF_RGBA8_SRGB`,
+    /// `RTF_RGBA8` and `RTF_RGBA16f`): the RGBA ones.
+    pub fn is_render_target(self) -> bool {
+        self != Self::R8
+    }
 }
 
 /// A single-mip texture: rows from the top, tightly packed.

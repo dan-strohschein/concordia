@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
-use concordia_reflect::{TypeInfo, TypeRegistry};
+use concordia_reflect::{Reflect, TypeInfo, TypeRegistry};
 use concordia_script_protocol::{Access, LogLevel};
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
@@ -21,6 +21,32 @@ pub type Templates = BTreeMap<String, Arc<CompiledTemplate>>;
 pub struct HostConfig {
     /// The session's seed; processor seeds derive from it (see [`crate::processor_seed`]).
     pub session_seed: u64,
+}
+
+/// The fuel one processor's runs used (M21 21.62; Unreal's per-tick cost in `stat game`): the
+/// WASM backend's metered instructions, so a run's cost is deterministic.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, Reflect)]
+pub struct ProcessorFuel {
+    /// The processor.
+    pub processor: String,
+    /// Metered runs.
+    pub runs: u64,
+    /// The latest run's fuel.
+    pub last: u64,
+    /// The most one run used.
+    pub peak: u64,
+    /// Every run's fuel, summed.
+    pub total: u64,
+}
+
+impl ProcessorFuel {
+    /// Adds one run that used `fuel`.
+    fn add(&mut self, fuel: u64) {
+        self.runs += 1;
+        self.last = fuel;
+        self.peak = self.peak.max(fuel);
+        self.total = self.total.saturating_add(fuel);
+    }
 }
 
 /// A run that faulted: nothing it produced was applied, and its processor is disabled.
@@ -66,6 +92,8 @@ pub(crate) struct Shared {
     pub(crate) templates: RwLock<Arc<Templates>>,
     /// How many log lines and faults [`ScriptHost::emit_logs`] has sent.
     pub(crate) emitted: Mutex<(usize, usize)>,
+    /// Fuel used, by processor (M21 21.62).
+    pub(crate) fuel: Mutex<BTreeMap<String, ProcessorFuel>>,
 }
 
 fn read<T: Clone>(lock: &RwLock<T>) -> T {
@@ -113,6 +141,21 @@ impl Shared {
             tick,
             fault,
         });
+    }
+
+    /// Records the fuel a run of `processor` used, when its backend meters it.
+    pub(crate) fn meter(&self, processor: &str, fuel: Option<u64>) {
+        let Some(fuel) = fuel else {
+            return;
+        };
+        let mut all = lock(&self.fuel);
+        let entry = all
+            .entry(processor.to_owned())
+            .or_insert_with(|| ProcessorFuel {
+                processor: processor.to_owned(),
+                ..ProcessorFuel::default()
+            });
+        entry.add(fuel);
     }
 
     /// Records a run's log lines.
@@ -305,6 +348,7 @@ impl ScriptHost {
             types: RwLock::new(Arc::new(component_types(registry))),
             templates: RwLock::default(),
             emitted: Mutex::default(),
+            fuel: Mutex::default(),
         };
         Ok(Self {
             shared: Arc::new(shared),
@@ -426,6 +470,11 @@ impl ScriptHost {
             types: Arc::clone(types),
             templates: Arc::clone(templates),
         })
+    }
+
+    /// The fuel each processor's runs used so far, by processor name (M21 21.62).
+    pub fn fuel(&self) -> Vec<ProcessorFuel> {
+        lock(&self.shared.fuel).values().cloned().collect()
     }
 
     /// Faults so far, in order.

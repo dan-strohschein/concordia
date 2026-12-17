@@ -37,7 +37,8 @@ pub mod conformance;
 
 pub use error::{ScriptError, ScriptFault};
 pub use host::{
-    FaultReport, HostConfig, LogLine, ReloadReport, ScriptHost, Templates, TypeMigration,
+    FaultReport, HostConfig, LogLine, ProcessorFuel, ReloadReport, ScriptHost, Templates,
+    TypeMigration,
 };
 pub use play::schedule_hosts;
 pub use processor::ScriptProcessor;
@@ -69,6 +70,8 @@ pub struct RunReport {
     pub result: Result<RunOutput, ScriptFault>,
     /// Log lines, in order.
     pub logs: Vec<String>,
+    /// Fuel the run used (M21 21.62); `None` for a backend that doesn't meter.
+    pub fuel: Option<u64>,
 }
 
 /// Boundary crossings so far: calls into the module and calls out of it.

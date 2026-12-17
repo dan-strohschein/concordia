@@ -13,7 +13,9 @@ use concordia_core::id::EntityId;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 
 use crate::collect::fold;
-use crate::components::{AudioEmitter, AudioFinished, AudioPlayback, PlayCue, StopCue};
+use crate::components::{
+    AudioEmitter, AudioFinished, AudioPlayback, PlayCue, SetCuePitch, StopCue,
+};
 use crate::core::{AudioShared, voice_pitch};
 use crate::cue::DrawKey;
 use crate::library::AudioLibrary;
@@ -27,6 +29,7 @@ struct Inputs {
     emitter: Option<AudioEmitter>,
     plays: Vec<PlayCue>,
     stops: Vec<StopCue>,
+    pitches: Vec<SetCuePitch>,
 }
 
 /// What a tracked sound is: its length in its own seconds, its pitch and whether it loops.
@@ -53,6 +56,7 @@ pub(crate) fn add_playback(schedule: &mut Schedule, shared: AudioShared, rate: N
             .writes::<AudioPlayback>()
             .receives::<PlayCue>()
             .receives::<StopCue>()
+            .receives::<SetCuePitch>()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
                 run(view, &shared, ctx.tick.0, step);
             }),
@@ -121,6 +125,11 @@ fn gather(view: &mut View<'_>) -> BTreeMap<EntityId, (AudioPlayback, Inputs)> {
             inputs.stops.push(stop.clone());
         }
     }
+    for (id, set) in view.signals::<SetCuePitch>().unwrap_or_default() {
+        if let Some((_, inputs)) = tracked.get_mut(id) {
+            inputs.pitches.push(set.clone());
+        }
+    }
     tracked
 }
 
@@ -141,7 +150,7 @@ fn advance(
         if was.is_some() && was != playback.emitting && playback.cue == was {
             clear(&mut playback);
         }
-        if emitter.playing && was.as_ref() == Some(&emitter.cue) {
+        if emitter.playing && was.as_ref() == Some(&emitter.cue) && playback.cue == was {
             retune(&mut playback, emitter.pitch, tick, step);
         }
         if emitter.playing && was.as_ref() != Some(&emitter.cue) {
@@ -158,6 +167,11 @@ fn advance(
     for stop in &inputs.stops {
         if stop.cue.is_none() || stop.cue == playback.cue {
             clear(&mut playback);
+        }
+    }
+    for set in &inputs.pitches {
+        if playback.cue.as_ref().is_some_and(|c| set.hits(c)) {
+            retune(&mut playback, set.pitch, tick, step);
         }
     }
     for play in &inputs.plays {

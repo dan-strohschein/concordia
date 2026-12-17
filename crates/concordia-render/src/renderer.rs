@@ -1221,7 +1221,8 @@ impl Renderer {
         }))
     }
 
-    /// Runs `graph` with a readback of `out` (4 bytes a texel) added, waiting for the GPU.
+    /// Runs `graph` with a readback of `out` (its format's bytes a texel) added, waiting for the
+    /// GPU.
     fn run_readback(
         &mut self,
         graph: &mut RenderGraph,
@@ -1243,7 +1244,8 @@ impl Renderer {
             signal: &[],
         })?;
         device.wait_idle()?;
-        let bytes = u64::from(size.0.get()) * u64::from(size.1.get()) * 4;
+        let bpp = graph.texture_desc(out).format.bytes_per_pixel();
+        let bytes = u64::from(size.0.get()) * u64::from(size.1.get()) * u64::from(bpp);
         Ok(device.read_buffer(buffer, 0, bytes)?)
     }
 

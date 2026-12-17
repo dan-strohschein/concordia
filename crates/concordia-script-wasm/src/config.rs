@@ -39,6 +39,14 @@ impl Fuel {
     }
 }
 
+/// The fuel a run over `rows` rows used: its budget less what `store` has left (M21 21.62);
+/// `None` when unmetered.
+pub(crate) fn used<T>(store: &wasmtime::Store<T>, fuel: Option<Fuel>, rows: usize) -> Option<u64> {
+    let budget = fuel?.budget(rows);
+    let left = store.get_fuel().ok()?;
+    Some(budget.saturating_sub(left))
+}
+
 /// Settings for a [`WasmBackend`](crate::WasmBackend).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WasmConfig {

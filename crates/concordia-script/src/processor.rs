@@ -214,6 +214,7 @@ impl ScriptProcessor {
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
+        self.shared.meter(name, report.fuel);
         let output = report.result?;
         let prefabs = view
             .resource::<PrefabLibrary>()
