@@ -225,6 +225,30 @@
 
 ---
 
+@type ProcessorFuel
+@kind struct
+@purpose The fuel one processor's runs used (M21 21.62; Unreal's per-tick cost in `stat game`): the WASM backend's metered...
+@fields
+  processor: str — The processor
+  runs: u64 — Metered runs
+  last: u64 — The latest run's fuel
+  peak: u64 — The most one run used
+  total: u64 — Every run's fuel, summed
+@methods add
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script/src/host.rs
+@source_line 29
+
+---
+
+@fn ProcessorFuel.add
+@purpose Adds one run that used `fuel`
+@sig (mut self, fuel: u64) -> None
+@source_file crates/concordia-script/src/host.rs
+@source_line 44
+
+---
+
 @type FaultReport
 @kind struct
 @purpose A run that faulted: nothing it produced was applied, and its processor is disabled
@@ -235,7 +259,7 @@
   fault: ScriptFault — What went wrong
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script/src/host.rs
-@source_line 28
+@source_line 54
 
 ---
 
@@ -250,7 +274,7 @@
   message: str — The text
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-script/src/host.rs
-@source_line 41
+@source_line 67
 
 ---
 
@@ -268,9 +292,10 @@
   types: RwLock[Arc[Types]] — Registered components and signals, as processors resolve them (refreshed on reload)
   templates: RwLock[Arc[Templates]] — Compiled templates for `spawn-template`
   emitted: Mutex[(usize, usize)] — How many log lines and faults [`ScriptHost::emit_logs`] has sent
-@methods module, types, templates, is_disabled, fault, log
+  fuel: Mutex[dict[str, ProcessorFuel]] — Fuel used, by processor (M21 21.62).
+@methods module, types, templates, is_disabled, fault, meter, log
 @source_file crates/concordia-script/src/host.rs
-@source_line 55
+@source_line 81
 
 ---
 
@@ -279,7 +304,7 @@
 @sig (self) -> Arc[dyn ScriptModule]
 @calls [read]
 @source_file crates/concordia-script/src/host.rs
-@source_line 89
+@source_line 117
 
 ---
 
@@ -288,7 +313,7 @@
 @sig (self) -> Arc[Types]
 @calls [read]
 @source_file crates/concordia-script/src/host.rs
-@source_line 94
+@source_line 122
 
 ---
 
@@ -297,7 +322,7 @@
 @sig (self) -> Arc[Templates]
 @calls [read]
 @source_file crates/concordia-script/src/host.rs
-@source_line 99
+@source_line 127
 
 ---
 
@@ -305,7 +330,7 @@
 @sig (self, processor: str) -> bool
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 103
+@source_line 131
 
 ---
 
@@ -314,7 +339,16 @@
 @sig (self, processor: str, tick: u64, fault: ScriptFault) -> None
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 108
+@source_line 136
+
+---
+
+@fn Shared.meter
+@purpose Records the fuel a run of `processor` used, when its backend meters it
+@sig (self, processor: str, fuel: u64?) -> None
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+@source_line 147
 
 ---
 
@@ -323,7 +357,7 @@
 @sig (self, processor: str, tick: u64, lines: [str]) -> None
 @calls [lock, concordia-script-protocol.decode]
 @source_file crates/concordia-script/src/host.rs
-@source_line 119
+@source_line 162
 
 ---
 
@@ -338,7 +372,7 @@
 @methods of
 @implements [Default]
 @source_file crates/concordia-script/src/host.rs
-@source_line 199
+@source_line 242
 
 ---
 
@@ -346,7 +380,7 @@
 @sig (list: [str]) -> Declared
 @calls [concordia-script-protocol.Access.parse]
 @source_file crates/concordia-script/src/host.rs
-@source_line 207
+@source_line 250
 
 ---
 
@@ -357,7 +391,7 @@
   migrated: [TypeMigration] — One entry per changed type, in declaration order
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-script/src/host.rs
-@source_line 256
+@source_line 299
 
 ---
 
@@ -371,7 +405,7 @@
   removed: [str] — Fields the new version dropped, as JSON Pointer paths (their values are gone)
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-script/src/host.rs
-@source_line 263
+@source_line 306
 
 ---
 
@@ -380,10 +414,10 @@
 @purpose One loaded module
 @fields
   shared: Arc[Shared]
-@methods fmt, load, actor, desc, processors, set_templates, processor, faults, logs, emit_logs, enable_all, is_disabled, stats, reload
+@methods fmt, load, actor, desc, processors, set_templates, processor, fuel, faults, logs, emit_logs, enable_all, is_disabled, stats, reload
 @implements [Clone, Debug]
 @source_file crates/concordia-script/src/host.rs
-@source_line 276
+@source_line 319
 
 ---
 
@@ -391,7 +425,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-script/src/host.rs
-@source_line 281
+@source_line 324
 
 ---
 
@@ -400,7 +434,7 @@
 @sig (module: Arc[dyn ScriptModule], registry: TypeRegistry, config: HostConfig) -> ScriptHost ! ScriptError
 @calls [ScriptModule.describe, register_module, component_types]
 @source_file crates/concordia-script/src/host.rs
-@source_line 290
+@source_line 333
 
 ---
 
@@ -408,7 +442,7 @@
 @purpose The `script:<module>` actor its faults and logs are attributed to
 @sig (self) -> str
 @source_file crates/concordia-script/src/host.rs
-@source_line 315
+@source_line 359
 
 ---
 
@@ -416,7 +450,7 @@
 @purpose The module's description
 @sig (self) -> ModuleDesc
 @source_file crates/concordia-script/src/host.rs
-@source_line 320
+@source_line 364
 
 ---
 
@@ -425,7 +459,7 @@
 @sig (self, registry: TypeRegistry, templates: Templates) -> [ScriptProcessor] ! ScriptError
 @calls [component_types, write, ScriptHost.desc, ScriptHost.processor]
 @source_file crates/concordia-script/src/host.rs
-@source_line 329
+@source_line 373
 
 ---
 
@@ -434,7 +468,7 @@
 @sig (self, templates: Templates) -> None
 @calls [write]
 @source_file crates/concordia-script/src/host.rs
-@source_line 347
+@source_line 391
 
 ---
 
@@ -442,7 +476,16 @@
 @sig (self, registry: TypeRegistry, p: ProcessorDesc, types: Arc[Types], templates: Arc[Templates]) -> ScriptProcessor ! ScriptError
 @calls [Declared.of, side_columns, names, host::resolve, phase, concordia-terra.NamedQuery.fetch, concordia-terra.NamedQuery.with, concordia-terra.NamedQuery.without]
 @source_file crates/concordia-script/src/host.rs
-@source_line 351
+@source_line 395
+
+---
+
+@fn ScriptHost.fuel
+@purpose The fuel each processor's runs used so far, by processor name (M21 21.62).
+@sig (self) -> [ProcessorFuel]
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+@source_line 476
 
 ---
 
@@ -451,7 +494,7 @@
 @sig (self) -> [FaultReport]
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 432
+@source_line 481
 
 ---
 
@@ -460,7 +503,7 @@
 @sig (self) -> [LogLine]
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 437
+@source_line 486
 
 ---
 
@@ -469,7 +512,7 @@
 @sig (self) -> None
 @calls [ScriptHost.desc, lock, emit_line]
 @source_file crates/concordia-script/src/host.rs
-@source_line 445
+@source_line 494
 
 ---
 
@@ -478,7 +521,7 @@
 @sig (self) -> None
 @calls [lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 477
+@source_line 526
 
 ---
 
@@ -487,7 +530,7 @@
 @sig (self, processor: str) -> bool
 @calls [Shared.is_disabled]
 @source_file crates/concordia-script/src/host.rs
-@source_line 482
+@source_line 531
 
 ---
 
@@ -496,7 +539,7 @@
 @sig (self) -> ModuleStats
 @calls [Shared.module, ScriptModule.stats]
 @source_file crates/concordia-script/src/host.rs
-@source_line 487
+@source_line 536
 
 ---
 
@@ -505,7 +548,7 @@
 @sig (self, module: Arc[dyn ScriptModule], registry: TypeRegistry, world: World) -> ReloadReport ! ScriptError
 @calls [ScriptModule.describe, ScriptHost.desc, check_reload, migrate_types, write, component_types, lock]
 @source_file crates/concordia-script/src/host.rs
-@source_line 496
+@source_line 545
 
 ---
 
@@ -518,7 +561,7 @@
   | Linked(str) — A module linked into the engine, by module name
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 56
+@source_line 57
 
 ---
 
@@ -528,9 +571,10 @@
 @fields
   result: Result[RunOutput, ScriptFault] — The output, or why the run failed
   logs: [str] — Log lines, in order
+  fuel: u64? — Fuel the run used (M21 21.62); `None` for a backend that doesn't meter
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -543,7 +587,7 @@
 @methods crossings
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -551,7 +595,7 @@
 @purpose Every crossing, both directions
 @sig (self) -> u64
 @source_file crates/concordia-script/src/lib.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -704,7 +748,7 @@
 @fn ScriptProcessor.run_once
 @purpose Collects the batch, calls the module, then stages and applies its output
 @sig (self, view: View, ctx: SystemCtx, name: str) -> None ! ScriptFault
-@calls [ScriptProcessor.collect, concordia-terra.View.resource, concordia-core.processor_seed, Shared.module, ScriptModule.run_in, Shared.log, ScriptProcessor.stage, ScriptProcessor.apply]
+@calls [ScriptProcessor.collect, concordia-terra.View.resource, concordia-core.processor_seed, Shared.module, ScriptModule.run_in, Shared.log, Shared.meter, ScriptProcessor.stage, ScriptProcessor.apply]
 @source_file crates/concordia-script/src/processor.rs
 @source_line 181
 
@@ -715,7 +759,7 @@
 @sig (self, view: View) -> Collected ! str
 @calls [ScriptProcessor.only_sides, concordia-terra.View.batch, concordia-terra.View.signal_batch, save_column, Side.fetch]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 230
+@source_line 231
 
 ---
 
@@ -723,7 +767,7 @@
 @purpose True when it declared side columns and no query of its own: its batch has no rows
 @sig (self) -> bool
 @source_file crates/concordia-script/src/processor.rs
-@source_line 294
+@source_line 295
 
 ---
 
@@ -732,7 +776,7 @@
 @sig (self, output: RunOutput, rows: usize, singles: dict[str, EntityId], tick: TickContext, prefabs: PrefabLibrary) -> Staged ! str
 @calls [ScriptProcessor.stage_single, concordia-reflect/wire.WireColumn.info, ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ProcessorDecl.phase, ScriptProcessor.stage_commands]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 303
+@source_line 304
 
 ---
 
@@ -741,7 +785,7 @@
 @sig (self, side: Side, column: Column, singles: dict[str, EntityId]) -> (EntityId, WireColumn) ! str
 @calls [ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 356
+@source_line 357
 
 ---
 
@@ -749,7 +793,7 @@
 @sig (self, commands: [Command], tick: TickContext, prefabs: PrefabLibrary) -> CommandBuffer ! str
 @calls [concordia-terra.CommandBuffer.new, reservations, spawn, ScriptProcessor.decode, concordia-terra.CommandBuffer.insert_reflect, processor::resolve, ScriptProcessor.type_of, concordia-terra.CommandBuffer.remove_named, concordia-terra.CommandBuffer.despawn, concordia-terra.CommandBuffer.edit_entity, despawn_owned, concordia-terra.CommandBuffer.signal_reflect, ScriptProcessor.stage_asset, concordia-terra.CommandBuffer.world, enqueue, ScriptProcessor.stage_save, apply, concordia-terra.TimeScale.clamped, concordia-script-protocol.UserSettings.check, apply_settings, concordia-script-protocol.check_scene, concordia-script-protocol.check_options, concordia-terra.request_travel, concordia-script-protocol.check_stream_scene, concordia-terra.request_stream, concordia-script-protocol.BodyOp.check, queue_body, concordia-terra.CommandBuffer.edit_pair, concordia-terra.CommandBuffer.remove, concordia-script-protocol.check_patch, patch, PrefabFill.new]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 377
+@source_line 378
 
 ---
 
@@ -758,7 +802,7 @@
 @sig (self, asset: AssetCommand, made: u32, tick: TickContext) -> QueuedAsset ! str
 @calls [concordia-script-protocol.AssetOp.check, concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 528
+@source_line 529
 
 ---
 
@@ -767,14 +811,14 @@
 @sig (self, op: SaveOp, tick: TickContext) -> QueuedSave ! str
 @calls [concordia-script-protocol.SaveOp.check]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 552
+@source_line 553
 
 ---
 
 @fn ScriptProcessor.type_of
 @sig (self, name: str) -> (TypeInfo, ReflectComponent) ! str
 @source_file crates/concordia-script/src/processor.rs
-@source_line 561
+@source_line 562
 
 ---
 
@@ -783,7 +827,7 @@
 @sig (self, value: Value) -> (ReflectComponent, dyn DynReflect) ! str
 @calls [ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ReflectComponent.from_wire]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 569
+@source_line 570
 
 ---
 
@@ -792,7 +836,7 @@
 @sig (self, view: View, ids: [EntityId], staged: Staged) -> None ! str
 @calls [concordia-terra.View.write_batch, concordia-terra.View.resource_mut, concordia-terra.CommandBuffer.is_empty, concordia-terra.View.commands]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 577
+@source_line 578
 
 ---
 
@@ -1111,7 +1155,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script/src/test_backend.rs
-@source_line 206
+@source_line 210
 
 ---
 
@@ -1126,7 +1170,7 @@
   fn run_in(self, processor: str, ctx: TickContext, batch: Batch, world: Arc[dyn WorldQuery]) -> RunReport
 @implementors [GraphModule, TestModule, NativeModule, WasmModule, PluginComponent]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 91
+@source_line 94
 
 ---
 
@@ -1134,7 +1178,7 @@
 @purpose Declares the module's types, traits and processors
 @sig (self) -> ModuleDesc ! ScriptFault
 @source_file crates/concordia-script/src/lib.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -1142,7 +1186,7 @@
 @purpose Runs processor `processor` once on `batch`
 @sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
 @source_file crates/concordia-script/src/lib.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -1151,7 +1195,7 @@
 @sig (self, processor: str, ctx: TickContext, batch: Batch, world: Arc[dyn WorldQuery]) -> RunReport
 @calls [ScriptModule.run]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 98
+@source_line 101
 
 ---
 
@@ -1159,7 +1203,7 @@
 @purpose Boundary crossings so far
 @sig (self) -> ModuleStats
 @source_file crates/concordia-script/src/lib.rs
-@source_line 109
+@source_line 112
 
 ---
 
@@ -1171,7 +1215,7 @@
   fn load(self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
 @implementors [TestBackend, NativeBackend, WasmBackend]
 @source_file crates/concordia-script/src/lib.rs
-@source_line 113
+@source_line 116
 
 ---
 
@@ -1179,7 +1223,7 @@
 @purpose The backend's name, for logs and errors
 @sig (self) -> str
 @source_file crates/concordia-script/src/lib.rs
-@source_line 115
+@source_line 118
 
 ---
 
@@ -1187,7 +1231,7 @@
 @purpose Loads a module; sources this backend can't load are [`ScriptError::Unsupported`]
 @sig (self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
 @source_file crates/concordia-script/src/lib.rs
-@source_line 117
+@source_line 120
 
 ---
 
@@ -1456,21 +1500,21 @@
 @fn read
 @sig [T: Clone](lock: RwLock[T]) -> T
 @source_file crates/concordia-script/src/host.rs
-@source_line 71
+@source_line 99
 
 ---
 
 @fn write
 @sig [T](lock: RwLock[T], value: T) -> None
 @source_file crates/concordia-script/src/host.rs
-@source_line 77
+@source_line 105
 
 ---
 
 @fn lock
 @sig [T](m: Mutex[T]) -> MutexGuard[T]
 @source_file crates/concordia-script/src/host.rs
-@source_line 83
+@source_line 111
 
 ---
 
@@ -1478,7 +1522,7 @@
 @purpose Sends a script log line to `tracing` at its level (errors at ERROR, so the oracle harness and `log.tail` see them as...
 @sig (l: LogLine) -> None
 @source_file crates/concordia-script/src/host.rs
-@source_line 139
+@source_line 182
 
 ---
 
@@ -1486,7 +1530,7 @@
 @purpose Terra's phase for a protocol phase
 @sig (p: WirePhase) -> Phase
 @source_file crates/concordia-script/src/host.rs
-@source_line 155
+@source_line 198
 
 ---
 
@@ -1495,7 +1539,7 @@
 @sig (registry: TypeRegistry) -> Types
 @calls [concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistration.info]
 @source_file crates/concordia-script/src/host.rs
-@source_line 166
+@source_line 209
 
 ---
 
@@ -1503,7 +1547,7 @@
 @purpose The registered (static-lifetime) names of `names`
 @sig (types: Types, p: ProcessorDesc, names: [str]) -> [TypeInfo] ! ScriptError
 @source_file crates/concordia-script/src/host.rs
-@source_line 178
+@source_line 221
 
 ---
 
@@ -1512,14 +1556,14 @@
 @sig (registry: TypeRegistry, types: Types, p: ProcessorDesc, reads: Declared, writes: Declared) -> [Side] ! ScriptError
 @calls [host::resolve, subsystem_scope, Side.subsystem, Side.lookup]
 @source_file crates/concordia-script/src/host.rs
-@source_line 222
+@source_line 265
 
 ---
 
 @fn names
 @sig (infos: [TypeInfo]) -> [str]
 @source_file crates/concordia-script/src/host.rs
-@source_line 250
+@source_line 293
 
 ---
 
@@ -1528,7 +1572,7 @@
 @sig (old: ModuleDesc, new: ModuleDesc) -> None ! ScriptError
 @calls [declared_types]
 @source_file crates/concordia-script/src/host.rs
-@source_line 518
+@source_line 567
 
 ---
 
@@ -1569,7 +1613,7 @@
 @sig (clock: SimClock) -> GameClock
 @calls [concordia-terra.SimClock.step_seconds, concordia-terra.TimeScale.get]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 601
+@source_line 602
 
 ---
 
@@ -1578,7 +1622,7 @@
 @sig (level: Level) -> LevelInfo
 @calls [concordia-terra.Level.streamed_scenes]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 612
+@source_line 613
 
 ---
 
@@ -1587,7 +1631,7 @@
 @sig (world: World, settings: UserSettings) -> None
 @calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 627
+@source_line 628
 
 ---
 
@@ -1596,7 +1640,7 @@
 @sig (view: View) -> bytes ! str
 @calls [concordia-terra.View.resource, encode]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 639
+@source_line 640
 
 ---
 
@@ -1605,7 +1649,7 @@
 @sig (commands: [Command], seed: u64) -> dict[usize, EntityId] ! str
 @calls [concordia-script-protocol.spawn_id]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 648
+@source_line 649
 
 ---
 
@@ -1614,7 +1658,7 @@
 @sig (buffer: CommandBuffer, reserved: dict[usize, EntityId], n: usize) -> Pending
 @calls [concordia-terra.CommandBuffer.spawn_with, concordia-terra.CommandBuffer.spawn]
 @source_file crates/concordia-script/src/processor.rs
-@source_line 677
+@source_line 678
 
 ---
 
@@ -1622,7 +1666,7 @@
 @purpose A protocol target as a command-buffer target; pending targets name earlier spawns
 @sig (target: Target, spawned: [Pending]) -> Target ! str
 @source_file crates/concordia-script/src/processor.rs
-@source_line 685
+@source_line 686
 
 ---
 

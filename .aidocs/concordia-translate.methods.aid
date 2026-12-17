@@ -51,7 +51,7 @@
 @calls [all_units, scan, invalid, concordia-api.ApiError.at, script_dependencies]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 66
+@source_line 68
 
 ---
 
@@ -77,8 +77,9 @@
   oracle_suites: [str] — Linked oracle suites
   playtests: [str] — Linked playtests
   note: str? — Why it stops short of its next status, if marked so
+  reason: str? — Why it is excluded from the port, if it is
   dependencies: [str] — Unit ids of the scripts it depends on (with source)
-  ready: bool? — Every dependency is verified (with source)
+  ready: bool? — Every dependency is verified or excluded (with source)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
 @source_line 34
@@ -92,7 +93,7 @@
   units: [UnitSummary] — The units, by id
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 55
+@source_line 57
 
 ---
 
@@ -102,7 +103,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 131
+@source_line 134
 
 ---
 
@@ -111,7 +112,7 @@
 @calls [is_blueprint, load, concordia-translate.BlueprintModel.of, scan, res_path, concordia-translate.GodotProject.scripts, invalid, concordia-api.ApiError.at, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.edges_from, concordia-translate.DependencyGraph.edges_to]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 163
+@source_line 166
 
 ---
 
@@ -123,7 +124,7 @@
   script: str — The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works), or a Blueprint dump,...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 136
+@source_line 139
 
 ---
 
@@ -137,7 +138,7 @@
   dependents: [Edge] — What depends on it
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 146
+@source_line 149
 
 ---
 
@@ -147,7 +148,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 196
+@source_line 199
 
 ---
 
@@ -156,7 +157,7 @@
 @calls [maps, k2_entry, k2_map, lookup, concordia-translate/maps.IdiomMap.get, invalid, concordia-api.ApiError.at]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 229
+@source_line 232
 
 ---
 
@@ -170,7 +171,7 @@
   status: ApiStatus? — Only entries with this status
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 201
+@source_line 204
 
 ---
 
@@ -183,7 +184,7 @@
   k2: [K2Entry] — Blueprint node entries (the asked one, or all when listing)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 214
+@source_line 217
 
 ---
 
@@ -193,7 +194,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 297
+@source_line 300
 
 ---
 
@@ -202,7 +203,7 @@
 @calls [is_blueprint, invalid, concordia-api.ApiError.at, skeleton_files, load, folder, maps, concordia-translate/gdscript.structure, inspect::stem, res_path, concordia-translate.suite]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 348
+@source_line 351
 
 ---
 
@@ -214,7 +215,7 @@
   name: str — The suite's name in the runner's output (`[Name] label: ...`).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 302
+@source_line 305
 
 ---
 
@@ -227,7 +228,7 @@
   suites: [ScaffoldSuite] — Suites to scaffold
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 312
+@source_line 315
 
 ---
 
@@ -239,7 +240,7 @@
   text: str — Its text
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 324
+@source_line 327
 
 ---
 
@@ -252,13 +253,13 @@
   review: [Review] — Transliterated Blueprint nodes to review (approximate map entries)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 333
+@source_line 336
 
 ---
 
 @type TranslateMark
 @kind struct
-@purpose Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason),...
+@purpose Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason;...
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/mark.rs
@@ -271,7 +272,7 @@
 @calls [concordia-api.CallCtx.actor, invalid, concordia-api.ApiError.at, read_unit, checked_suites, checked_binding, checked_playtests, transition, concordia-translate.check_note, concordia-translate.TranslationUnit.to_ron, concordia-api.Engine.write_text, unit_path]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 65
+@source_line 67
 
 ---
 
@@ -281,7 +282,7 @@
 @fields
   unit: str — The unit id (e.g. "scripts/door.gd").
   status: UnitStatus? — The new status
-  reason: str? — Why, when reopening (moving back)
+  reason: str? — Why, when reopening (moving back), excluding or un-excluding
   oracle_suites: [str]? — The oracle suites that verify the unit (replaces the list)
   binding: ScriptBinding? — The component the translation became and its entity fields by node path (replaces the binding); import.run attaches...
   playtests: [str]? — The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list)
@@ -304,6 +305,7 @@
   playtests: [str] — Its playtests now
   history: u32 — Status changes recorded
   note: str? — Its note now
+  reason: str? — Why it is excluded, if it is
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/mark.rs
 @source_line 42
@@ -621,7 +623,7 @@
 @sig (project: GodotProject, source: str) -> [str]
 @calls [res_path, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.closure_scripts]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 110
+@source_line 113
 
 ---
 
@@ -629,7 +631,7 @@
 @sig (engine: Engine, source: str) -> GodotProject ! ApiError
 @calls [folder, concordia-translate.GodotProject.scan, maps]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 124
+@source_line 127
 
 ---
 
@@ -638,7 +640,7 @@
 @sig (api: ApiMap, key: str) -> ApiEntry ! ApiError
 @calls [invalid, concordia-api.ApiError.at, concordia-translate/maps.ApiMap.resolve_member, concordia-translate/maps.ApiMap.by_member]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 278
+@source_line 281
 
 ---
 
@@ -646,7 +648,7 @@
 @purpose `scripts/door.gd` → `door`
 @sig (path: str) -> str
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 395
+@source_line 398
 
 ---
 
@@ -655,7 +657,7 @@
 @sig (suites: [str]) -> [str] ! ApiError
 @calls [invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 115
+@source_line 118
 
 ---
 
@@ -664,7 +666,7 @@
 @sig (binding: ScriptBinding) -> ScriptBinding ! ApiError
 @calls [check_binding, invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 129
+@source_line 132
 
 ---
 
@@ -672,7 +674,7 @@
 @purpose Why `binding` can't be used, if it can't
 @sig (binding: ScriptBinding) -> None ! str
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 135
+@source_line 138
 
 ---
 
@@ -681,7 +683,7 @@
 @sig (playtests: [str]) -> [str] ! ApiError
 @calls [concordia-command.check_document_path, invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 161
+@source_line 164
 
 ---
 
@@ -690,7 +692,7 @@
 @sig (engine: Engine, ctx: CallCtx, unit: TranslationUnit, to: UnitStatus, reason: str?, actor: str) -> None ! ApiError
 @calls [concordia-translate.check_transition, invalid, concordia-api.ApiError.at, parity_problems]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 175
+@source_line 178
 
 ---
 

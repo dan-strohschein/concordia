@@ -54,7 +54,7 @@
 @methods layers, params
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 260
+@source_line 276
 
 ---
 
@@ -62,7 +62,7 @@
 @purpose How many layers it has
 @sig (self) -> u32
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 269
+@source_line 285
 
 ---
 
@@ -71,7 +71,7 @@
 @sig (self, name: str) -> [Param]
 @calls [concordia-script-protocol/asset.ArrayLayout.params]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 274
+@source_line 290
 
 ---
 
@@ -530,9 +530,18 @@
 @fn RunCtx.create_render_target
 @purpose Makes a render target (M21 21.49; Unreal's `UTextureRenderTarget2D`, made with `CreateRenderTarget2D`): a `width` ×...
 @sig (mut self, width: u32, height: u32) -> TransientId ! str
-@calls [RunCtx.create_texture]
+@calls [RunCtx.create_render_target_with]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
 @source_line 144
+
+---
+
+@fn RunCtx.create_render_target_with
+@purpose [`create_render_target`](Self::create_render_target) in `format` (M21 21.62; Unreal's `ETextureRenderTargetFormat`):...
+@sig (mut self, width: u32, height: u32, format: PixelFormat) -> TransientId ! str
+@calls [concordia-script-protocol.PixelFormat.is_render_target, RunCtx.create_texture]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 152
 
 ---
 
@@ -541,7 +550,7 @@
 @sig (mut self, target: TransientId, material: str) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 166
+@source_line 182
 
 ---
 
@@ -550,7 +559,7 @@
 @sig (mut self, id: TransientId, patch: TexturePatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 178
+@source_line 194
 
 ---
 
@@ -559,7 +568,7 @@
 @sig (mut self, id: TransientId) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 183
+@source_line 199
 
 ---
 
@@ -568,7 +577,7 @@
 @sig (mut self, entity: EntityId, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 188
+@source_line 204
 
 ---
 
@@ -577,7 +586,7 @@
 @sig (mut self, entity: EntityId, first: u32, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 198
+@source_line 214
 
 ---
 
@@ -586,7 +595,7 @@
 @sig (mut self, entity: EntityId, first: u32, count: u32) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 208
+@source_line 224
 
 ---
 
@@ -595,7 +604,7 @@
 @sig (mut self, entity: EntityId) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 218
+@source_line 234
 
 ---
 
@@ -604,7 +613,7 @@
 @sig (mut self, entity: EntityId, n: u32?) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 223
+@source_line 239
 
 ---
 
@@ -612,7 +621,7 @@
 @sig (mut self, entity: EntityId, edit: InstanceEdit) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 231
+@source_line 247
 
 ---
 
@@ -620,7 +629,7 @@
 @sig (mut self, op: AssetOp) -> TransientId ! str
 @calls [concordia-script-protocol.AssetOp.creates, concordia-script-protocol.AssetOp.check, concordia-core.TransientId.scripted, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 235
+@source_line 251
 
 ---
 
@@ -628,14 +637,14 @@
 @sig (mut self, op: AssetOp) -> None ! str
 @calls [concordia-script-protocol.AssetOp.check, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 244
+@source_line 260
 
 ---
 
 @fn RunCtx.push_asset
 @sig (mut self, op: AssetOp) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 250
+@source_line 266
 
 ---
 
@@ -684,12 +693,21 @@
 
 ---
 
+@fn RunCtx.set_sound_pitch
+@purpose Retunes what `play_sound_on` started on `entity` while it plays to pitch multiplier `pitch` (M21 21.62; Unreal's...
+@sig (mut self, entity: impl Into[Target], pitch: f32) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal, concordia-script-protocol.SetCuePitch.all]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 106
+
+---
+
 @fn RunCtx.set_bus_volume_db
 @purpose Sets bus `bus`'s volume (Unreal's sound class volume through `SetSoundMixClassOverride`, Godot's...
 @sig (mut self, context: impl Into[Target], bus: str, gain_db: f32) -> None ! str
 @calls [concordia-script-protocol.check_gain_db, concordia-script-guest.RunCtx.signal]
 @source_file crates/concordia-script-guest/src/ctx/audio.rs
-@source_line 106
+@source_line 113
 
 ---
 
@@ -698,7 +716,7 @@
 @sig (mut self, context: impl Into[Target], bus: str, mute: bool) -> None ! str
 @calls [concordia-script-guest.RunCtx.signal]
 @source_file crates/concordia-script-guest/src/ctx/audio.rs
-@source_line 121
+@source_line 128
 
 ---
 
@@ -707,7 +725,7 @@
 @sig (mut self, context: impl Into[Target], bus: str, set: BusEffectSet) -> None ! str
 @calls [concordia-script-protocol.BusEffectSet.check, concordia-script-guest.RunCtx.signal]
 @source_file crates/concordia-script-guest/src/ctx/audio.rs
-@source_line 138
+@source_line 145
 
 ---
 
@@ -1837,7 +1855,7 @@
 @purpose An emitter playing `sound` with `voice`, checked
 @sig (sound: AssetRef, voice: impl Into[SoundVoice]) -> AudioEmitter ! str
 @source_file crates/concordia-script-guest/src/ctx/audio.rs
-@source_line 154
+@source_line 161
 
 ---
 
