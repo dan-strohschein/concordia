@@ -810,6 +810,7 @@
   source_root: PathBuf — The folder asset paths are relative to
   importer: str — The format importer's name, for the report
   scripts: dict[str, ScriptAttachment] — Translated scripts to attach, by unit id (M5 5.8).
+  progress: dict[str, UnitProgress] — Each script's recorded translation progress, by unit id (M21 21.63); a script without one is reported as translation...
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
@@ -822,7 +823,7 @@
 @sig (dest: str, source_root: impl Into[PathBuf], importer: str) -> LowerOptions ! IxError
 @calls [concordia-command.check_document_path, concordia-interchange.ImportNamespace.for_destination]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 94
+@source_line 97
 
 ---
 
@@ -836,7 +837,7 @@
 @methods eq
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 70
+@source_line 73
 
 ---
 
@@ -845,7 +846,7 @@
 @calls [concordia-reflect.JsonBuilder.info]
 @trait_impl PartialEq
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 80
+@source_line 83
 
 ---
 
@@ -863,7 +864,7 @@
 @methods add_companions, add_units, add_report_entries, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 124
+@source_line 128
 
 ---
 
@@ -872,7 +873,7 @@
 @sig (mut self, scripts: [IxScriptRef], writer: dyn UnitWriter) -> None ! IxError
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 255
+@source_line 259
 
 ---
 
@@ -881,7 +882,7 @@
 @sig (mut self, entries: impl IntoIterator[Item=ReportEntry]) -> None ! IxError
 @calls [concordia-interchange.ImportReport.finish, concordia-interchange.ImportReport.to_ron]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 285
+@source_line 289
 
 ---
 
@@ -890,7 +891,7 @@
 @sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
 @calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 314
+@source_line 318
 
 ---
 
@@ -904,7 +905,7 @@
   origin: str? — What it was made from (an interchange id or a source file), naming it in reports
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 143
+@source_line 147
 
 ---
 
@@ -919,7 +920,7 @@
   | TomlKeys([TomlKey]) — Keys set in the project's TOML file as it stands when applied, keeping its comments and other keys...
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 156
+@source_line 160
 
 ---
 
@@ -932,7 +933,7 @@
   value: Value — Its value
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 172
+@source_line 176
 
 ---
 
@@ -944,7 +945,7 @@
   settings: Value? — Importer settings over the importer's defaults (none: the defaults)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 183
+@source_line 187
 
 ---
 
@@ -956,7 +957,7 @@
   outcome: CoverageOutcome — Mapped, or reported
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 192
+@source_line 196
 
 ---
 
@@ -968,7 +969,7 @@
   | Reported — Has a report entry (and provenance, if dropped)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 201
+@source_line 205
 
 ---
 
@@ -985,7 +986,7 @@
 @methods count_entities, forget_missing
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 211
+@source_line 215
 
 ---
 
@@ -993,7 +994,7 @@
 @purpose Counts the entities of the scene and prefab files still planned
 @sig (mut self, files: [PlannedFile], counts: EntityCounts) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 231
+@source_line 235
 
 ---
 
@@ -1001,7 +1002,7 @@
 @purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities:...
 @sig (mut self, files: [PlannedFile]) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 237
+@source_line 241
 
 ---
 
@@ -1011,7 +1012,7 @@
 @fields
   (alias): dict[str, u32]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 227
+@source_line 231
 
 ---
 
@@ -1038,7 +1039,7 @@
   | List(RefForm) — A list of either
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 302
+@source_line 308
 
 ---
 
@@ -1613,7 +1614,7 @@
 @fn unlowered
 @purpose Document parts interchange v1 carries but does not lower yet: each is reported
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [skeletons, source, Ctx.report, ctx::entry, Ctx.cover, concordia-interchange.IxId.as_str, physics_settings]
+@calls [skeletons, source, concordia-interchange.UnitProgress.outcome, Ctx.report, ctx::entry, Ctx.cover, concordia-interchange.IxId.as_str, physics_settings]
 @source_file crates/concordia-interchange/src/lower/document.rs
 @source_line 230
 
@@ -1624,14 +1625,14 @@
 @sig (doc: IxDocument, ctx: Ctx) -> None
 @calls [Ctx.report, ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 283
+@source_line 286
 
 ---
 
 @fn text_file
 @sig (path: str, text: str, origin: str?) -> PlannedFile
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 306
+@source_line 309
 
 ---
 
@@ -1640,7 +1641,7 @@
 @sig (files: [PlannedFile], ctx: Ctx) -> [PlannedFile]
 @calls [Ctx.report, collision]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 317
+@source_line 320
 
 ---
 
@@ -1649,7 +1650,7 @@
 @sig (files: [PlannedFile]) -> ReportEntry
 @calls [ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 338
+@source_line 341
 
 ---
 
@@ -1657,7 +1658,7 @@
 @purpose A short description of the source, for the report and provenance
 @sig (source: IxSource) -> str
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 357
+@source_line 360
 
 ---
 
@@ -1666,7 +1667,7 @@
 @sig (doc: IxDocument, ctx: Ctx, files: [PlannedFile], registered: [(IxAsset, str)], (mutsummary,entity_counts): (PlanSummary, EntityCounts)) -> ImportPlan ! IxError
 @calls [unique_outputs, PlanSummary.forget_missing, PlanSummary.count_entities, registry_file, source_label, concordia-interchange.ImportReport.finish, text_file, concordia-interchange.ImportReport.to_ron, concordia-interchange.ImportProvenance.to_ron]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 370
+@source_line 373
 
 ---
 
@@ -2482,7 +2483,7 @@
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 338
+@source_line 342
 
 ---
 
@@ -2631,11 +2632,11 @@
 ---
 
 @fn to_translate
-@purpose The report entry of a script that isn't attached yet
-@sig (s: IxScriptRef, at: SourceRef) -> ReportEntry
-@calls [ctx::entry, concordia-interchange.ReportEntry.with_hint]
+@purpose The report entry of a script that isn't attached yet: translation work, unless its unit records it translated or...
+@sig (s: IxScriptRef, at: SourceRef, ctx: Ctx) -> ReportEntry
+@calls [concordia-interchange.UnitProgress.outcome, ctx::entry, concordia-interchange.ReportEntry.with_hint]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 208
+@source_line 209
 
 ---
 
@@ -2644,7 +2645,7 @@
 @sig (attachment: ScriptAttachment, values: dict[str, Value], node: FlatNode?, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> (str, dyn DynReflect)?
 @calls [concordia-reflect.JsonBuilder.info, field_infos, defaults, Ctx.report, ctx::entry, field_value, ref_form, resolve, concordia-reflect.JsonBuilder.from_json]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 227
+@source_line 233
 
 ---
 
@@ -2653,7 +2654,7 @@
 @sig (info: TypeInfo) -> dict[str, TypeInfo]
 @calls [concordia-reflect.TypeRef.info]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 293
+@source_line 299
 
 ---
 
@@ -2662,7 +2663,7 @@
 @sig (ty: TypeInfo) -> RefForm?
 @calls [concordia-script-protocol.AssetRef.type_info, concordia-reflect.TypeRef.info]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 312
+@source_line 318
 
 ---
 
@@ -2671,7 +2672,7 @@
 @sig (value: Value, form: RefForm?, scope: ScriptScope, ctx: Ctx) -> Value ! str
 @calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str, concordia-interchange/model.IxScriptRef.asset_ref, resource_value]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 327
+@source_line 333
 
 ---
 
@@ -2680,7 +2681,7 @@
 @sig (r: IxAssetValue, form: RefForm?, scope: ScriptScope, ctx: Ctx) -> Value ! str
 @calls [lowered_asset]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 360
+@source_line 366
 
 ---
 
@@ -2689,7 +2690,7 @@
 @sig (r: IxAssetValue, scope: ScriptScope, ctx: Ctx) -> AssetRef?
 @calls [concordia-interchange.IxId.as_str, Assets.plain]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 386
+@source_line 392
 
 ---
 
@@ -2698,7 +2699,7 @@
 @sig (values: dict[str, Value], scope: ScriptScope, at: SourceRef, ctx: Ctx) -> Lowered
 @calls [meta_value, Ctx.report, ctx::entry, named]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 396
+@source_line 402
 
 ---
 
@@ -2707,7 +2708,7 @@
 @sig (value: Value, scope: ScriptScope, ctx: Ctx) -> Value ! str
 @calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str, concordia-interchange/model.IxScriptRef.asset_ref, lowered_asset, concordia-script-protocol.resource_value]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 422
+@source_line 428
 
 ---
 
@@ -2715,7 +2716,7 @@
 @purpose The entity `path` names: an autoload (`/root/<name>`), or a path of node names from `from` (`.` itself, `..` its parent)
 @sig (path: str, from: FlatNode?, scope: ScriptScope) -> EntityId?
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 450
+@source_line 456
 
 ---
 

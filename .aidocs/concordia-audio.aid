@@ -23,7 +23,7 @@
 @type str
 @value "audio.collect"
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 24
+@source_line 25
 
 ---
 
@@ -206,7 +206,7 @@
 @type str
 @value "audio.playback"
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 22
+@source_line 24
 
 ---
 
@@ -382,7 +382,7 @@
   pitch: f32 — The pitch multiplier its voice plays at (M21 21.61: followed live)
 @implements [Debug, Clone]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -397,6 +397,7 @@
   anim_cues: dict[EntityId, AnimEventCues]
   plays: [(EntityId, PlayCue)]
   stops: [(EntityId, StopCue)]
+  pitches: [(EntityId, SetCuePitch)]
   gains: [(EntityId, SetBusGain)]
   mutes: [(EntityId, SetBusMute)]
   effects: [(EntityId, SetBusEffect)]
@@ -404,7 +405,7 @@
 @methods matrix, position
 @implements [Default]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -412,7 +413,7 @@
 @sig (self, id: EntityId) -> Mat4?
 @calls [concordia-scene.world_matrix_with]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 53
+@source_line 55
 
 ---
 
@@ -420,7 +421,7 @@
 @sig (self, id: EntityId) -> Vec3?
 @calls [Gathered.matrix]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 59
+@source_line 61
 
 ---
 
@@ -439,7 +440,7 @@
 @methods fmt, new, gather, listen, gains, start, emitters, signals, follow, decl, run
 @implements [Debug, Processor]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 65
+@source_line 67
 
 ---
 
@@ -447,7 +448,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 77
+@source_line 79
 
 ---
 
@@ -455,7 +456,7 @@
 @purpose The processor at `tick_rate`; with `anim_events`, it also receives `AnimEvent` (when `[anim]` is on)
 @sig (shared: AudioShared, anim_events: bool, tick_rate: NonZeroU32) -> Collector
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 87
+@source_line 89
 
 ---
 
@@ -463,7 +464,7 @@
 @sig (self, view: View) -> Gathered
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.signals]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 114
+@source_line 117
 
 ---
 
@@ -472,7 +473,7 @@
 @sig (mut self, g: Gathered, core: AudioCore) -> None
 @calls [Gathered.matrix, Listener.new]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 169
+@source_line 176
 
 ---
 
@@ -481,7 +482,7 @@
 @sig (mut self, g: Gathered, core: AudioCore) -> None
 @calls [AudioCore.buses, BusGraph.index, AudioCore.set_bus, AudioCore.set_bus_effect]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 188
+@source_line 195
 
 ---
 
@@ -490,7 +491,7 @@
 @sig (mut self, core: AudioCore, start: Start) -> VoiceId?
 @calls [AudioCore.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 230
+@source_line 237
 
 ---
 
@@ -498,15 +499,15 @@
 @sig (mut self, g: Gathered, core: AudioCore, tick: u64, n: dict[EntityId, u32]) -> None
 @calls [AudioCore.stop, AudioCore.set_pitch, Gathered.position, key, Collector.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 242
+@source_line 249
 
 ---
 
 @fn Collector.signals
 @sig (mut self, g: Gathered, core: AudioCore, tick: u64, n: dict[EntityId, u32]) -> None
-@calls [AudioCore.stop, concordia-script-protocol.PlayCue.new, Gathered.position, key, Collector.start]
+@calls [AudioCore.stop, concordia-script-protocol.SetCuePitch.hits, AudioCore.set_pitch, concordia-script-protocol.PlayCue.new, Gathered.position, key, Collector.start]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 309
+@source_line 316
 
 ---
 
@@ -515,7 +516,7 @@
 @sig (g: Gathered, core: AudioCore) -> None
 @calls [Gathered.position, AudioCore.move_voice]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 352
+@source_line 365
 
 ---
 
@@ -523,7 +524,7 @@
 @sig (self) -> ProcessorDecl
 @trait_impl Processor
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 387
+@source_line 400
 
 ---
 
@@ -532,7 +533,7 @@
 @calls [Collector.gather, AudioShared.lock, AudioCore.prune, Collector.listen, Collector.gains, Collector.emitters, Collector.signals, Collector.follow, OfflineBackend.render_tick]
 @trait_impl Processor
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 391
+@source_line 404
 
 ---
 
@@ -2565,9 +2566,10 @@
   emitter: AudioEmitter?
   plays: [PlayCue]
   stops: [StopCue]
+  pitches: [SetCuePitch]
 @implements [Default]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 26
+@source_line 28
 
 ---
 
@@ -2580,7 +2582,7 @@
   looping: bool
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 34
+@source_line 37
 
 ---
 
@@ -2592,7 +2594,7 @@
   playback: AudioPlayback
   finished: AssetRef?
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 41
+@source_line 44
 
 ---
 
@@ -3094,7 +3096,7 @@
 @sig (id: EntityId, tick: u64, n: dict[EntityId, u32]) -> DrawKey
 @calls [fold]
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 369
+@source_line 382
 
 ---
 
@@ -3102,7 +3104,7 @@
 @purpose An entity's id folded to 64 bits (the draw key's entity)
 @sig (id: EntityId) -> u64
 @source_file crates/concordia-audio/src/collect.rs
-@source_line 381
+@source_line 394
 
 ---
 
@@ -3446,7 +3448,7 @@
 @sig (schedule: Schedule, shared: AudioShared, rate: NonZeroU32) -> None
 @calls [concordia-terra.Schedule.add_processor, run]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 48
+@source_line 51
 
 ---
 
@@ -3455,7 +3457,7 @@
 @sig (view: View, shared: AudioShared, tick: u64, step: f64) -> None
 @calls [gather, AudioShared.lock, advance, AudioCore.library, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, concordia-terra.View.commands, concordia-terra.CommandBuffer.signal, concordia-terra.CommandBuffer.despawn]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 63
+@source_line 67
 
 ---
 
@@ -3464,16 +3466,16 @@
 @sig (view: View) -> dict[EntityId, (AudioPlayback, Inputs)]
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.signals]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 97
+@source_line 101
 
 ---
 
 @fn advance
 @purpose One entity's tick, in `audio.collect`'s order: the emitter (stop or start), stops, then plays; then the position,...
 @sig (id: EntityId, playback: AudioPlayback, inputs: Inputs, library: AudioLibrary, tick: u64, step: f64) -> Step
-@calls [clear, retune, playback::start, position]
+@calls [clear, retune, playback::start, concordia-script-protocol.SetCuePitch.hits, position]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 129
+@source_line 138
 
 ---
 
@@ -3482,7 +3484,7 @@
 @sig (playback: AudioPlayback, id: EntityId, (cue,multiplier): (AssetRef, f32), library: AudioLibrary, (tick,n): (u64, u32)) -> None
 @calls [shape, voice_pitch]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 183
+@source_line 197
 
 ---
 
@@ -3491,7 +3493,7 @@
 @sig (playback: AudioPlayback, multiplier: f32, tick: u64, step: f64) -> None
 @calls [concordia-script-protocol.AudioPlayback.is_playing, voice_pitch, played]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 204
+@source_line 218
 
 ---
 
@@ -3499,7 +3501,7 @@
 @purpose Seconds of the sound played by `tick`
 @sig (playback: AudioPlayback, tick: u64, step: f64) -> f64
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 220
+@source_line 234
 
 ---
 
@@ -3507,7 +3509,7 @@
 @purpose Stops tracking
 @sig (playback: AudioPlayback) -> None
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 226
+@source_line 240
 
 ---
 
@@ -3516,7 +3518,7 @@
 @sig (playback: AudioPlayback, tick: u64, step: f64) -> AssetRef?
 @calls [concordia-script-protocol.AudioPlayback.is_playing, played]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 234
+@source_line 248
 
 ---
 
@@ -3525,7 +3527,7 @@
 @sig (library: AudioLibrary, cue: AssetRef, id: EntityId, tick: u64, n: u32) -> Shape?
 @calls [AudioLibrary.cue, Cue.draw, fold, AudioLibrary.sound, LoadedSound.frames_and_rate]
 @source_file crates/concordia-audio/src/playback.rs
-@source_line 254
+@source_line 268
 
 ---
 

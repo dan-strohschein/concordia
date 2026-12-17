@@ -810,7 +810,7 @@
 
 @fn WasmModule.run_in
 @sig (self, processor: str, ctx: TickContext, batch: Batch, world: Arc[dyn WorldQuery]) -> RunReport
-@calls [WasmModule.store, tick, batch, run_output, WasmModule.fault]
+@calls [WasmModule.store, tick, batch, run_output, WasmModule.fault, used]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 312
@@ -821,7 +821,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 351
+@source_line 353
 
 ---
 
@@ -875,7 +875,7 @@
 @methods default, with_fuel, unguarded
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-script-wasm/src/config.rs
-@source_line 44
+@source_line 52
 
 ---
 
@@ -884,7 +884,7 @@
 @calls [Fuel.default]
 @trait_impl Default
 @source_file crates/concordia-script-wasm/src/config.rs
-@source_line 58
+@source_line 66
 
 ---
 
@@ -893,7 +893,7 @@
 @sig (fuel: Fuel) -> WasmConfig
 @calls [WasmConfig.default]
 @source_file crates/concordia-script-wasm/src/config.rs
-@source_line 71
+@source_line 79
 
 ---
 
@@ -902,7 +902,7 @@
 @sig () -> WasmConfig
 @calls [WasmConfig.default]
 @source_file crates/concordia-script-wasm/src/config.rs
-@source_line 79
+@source_line 87
 
 ---
 
@@ -1070,6 +1070,15 @@
 @sig (config: WasmConfig) -> Config
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 65
+
+---
+
+@fn used
+@purpose The fuel a run over `rows` rows used: its budget less what `store` has left (M21 21.62); `None` when unmetered
+@sig [T](store: Store[T], fuel: Fuel?, rows: usize) -> u64?
+@calls [Fuel.budget]
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 44
 
 ---
 

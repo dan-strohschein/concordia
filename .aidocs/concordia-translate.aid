@@ -67,7 +67,7 @@
 @type usize
 @value 2000
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 63
+@source_line 66
 
 ---
 
@@ -814,7 +814,8 @@
   history: [UnitEvent] — Status changes, oldest first
   binding: ScriptBinding? — The component the translation became and its entity fields; an import attaches it to every node carrying the script...
   note: str? — Why the unit stops short of its next status (an engine gap, say); a status change clears it unless the same change...
-@methods read, to_ron
+  reason: str? — Why the unit is excluded from the port; required when, and only when, it is `Excluded`
+@methods read, check, progress, to_ron
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/unit.rs
 @source_line 31
@@ -824,9 +825,25 @@
 @fn TranslationUnit.read
 @purpose Reads a unit file (stubs written before `concordia-translate` read too)
 @sig (text: str) -> TranslationUnit ! TranslateError
-@calls [concordia-scene.read_document, TranslateError.document]
+@calls [concordia-scene.read_document, TranslateError.document, TranslationUnit.check]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 67
+@source_line 70
+
+---
+
+@fn TranslationUnit.check
+@purpose Whether the exclusion reason fits the status: an excluded unit has one, others none
+@sig (self) -> None ! UnitError
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 79
+
+---
+
+@fn TranslationUnit.progress
+@purpose Its progress, as an import report reads it
+@sig (self) -> UnitProgress
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 91
 
 ---
 
@@ -835,7 +852,7 @@
 @sig (self) -> str ! TranslateError
 @calls [concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 72
+@source_line 99
 
 ---
 
@@ -847,20 +864,22 @@
   | Backward(from: UnitStatus, to: UnitStatus) — Backward without a reason
   | ReopenForward(from: UnitStatus, to: UnitStatus) — A reason was given for a forward move
   | NoteOnVerified — A note on a verified unit: there is no next status to stop short of
+  | ExcludedWithoutReason — An excluded unit without a reason
+  | ReasonNotExcluded(status: UnitStatus) — An exclusion reason on a unit that isn't excluded
   | NoteTooLong(chars: usize, max: usize) — A note too long to read
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 79
+@source_line 106
 
 ---
 
 @type TranslateUnits
 @kind struct
 @purpose Writes [`TranslationUnit`]s for an import (`ImportModule::with_units`)
-@methods unit, binding, slice
+@methods unit, progress, binding, slice
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 163
+@source_line 215
 
 ---
 
@@ -869,7 +888,16 @@
 @calls [concordia-interchange.unit_path, TranslationUnit.to_ron]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 166
+@source_line 218
+
+---
+
+@fn TranslateUnits.progress
+@sig (self, text: str) -> UnitProgress?
+@calls [TranslationUnit.read, TranslationUnit.progress]
+@trait_impl UnitWriter
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 237
 
 ---
 
@@ -878,7 +906,7 @@
 @calls [TranslationUnit.read, concordia-translate/methods.check_binding]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 184
+@source_line 241
 
 ---
 
@@ -888,7 +916,7 @@
 @calls [concordia-translate/maps.Maps.builtin, GodotProject.scan_tolerant, concordia-interchange.ImportReport.push, unreadable_entry, slice_of]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 201
+@source_line 258
 
 ---
 
@@ -1160,7 +1188,7 @@
 @purpose Whether a unit at `status` can carry `note` (blank means none)
 @sig (status: UnitStatus, note: str) -> None ! UnitError
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 116
+@source_line 152
 
 ---
 
@@ -1169,7 +1197,7 @@
 @sig (from: UnitStatus, to: UnitStatus, reason: str?) -> None ! UnitError
 @calls [rank]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 134
+@source_line 170
 
 ---
 
@@ -1177,7 +1205,7 @@
 @purpose A status's place in `untranslated → scaffolded → translated → verified`
 @sig (s: UnitStatus) -> u8
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 152
+@source_line 202
 
 ---
 
@@ -1186,7 +1214,7 @@
 @sig (file: Unreadable) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 225
+@source_line 282
 
 ---
 
@@ -1195,4 +1223,4 @@
 @sig (project: GodotProject, scripts: [IxScriptRef]) -> [IxScriptRef]
 @calls [GodotProject.scripts, GodotProject.graph, DependencyGraph.closure_scripts]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 244
+@source_line 301

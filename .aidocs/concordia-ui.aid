@@ -1895,7 +1895,7 @@
 @methods paint
 @implements [Debug, Clone, Copy, Default, MaterialPainter]
 @source_file crates/concordia-ui/src/material.rs
-@source_line 187
+@source_line 205
 
 ---
 
@@ -1904,7 +1904,7 @@
 @calls [concordia-assets/transient.check_drawable, concordia-assets/transient.check_draw_size, concordia-assets.AssetSource.texture, run]
 @trait_impl MaterialPainter
 @source_file crates/concordia-ui/src/material.rs
-@source_line 190
+@source_line 208
 
 ---
 
@@ -3431,7 +3431,7 @@
 @purpose Whether the renderer can draw `material` over `input`'s box itself (M21 21.61): a `Ui` material with no widget...
 @sig (material: Material, input: BakeIn) -> bool
 @source_file crates/concordia-ui/src/material.rs
-@source_line 94
+@source_line 100
 
 ---
 
@@ -3440,7 +3440,7 @@
 @sig (material: AssetRef, input: BakeIn, key: u64) -> UiTexture
 @calls [fill_of]
 @source_file crates/concordia-ui/src/material.rs
-@source_line 101
+@source_line 107
 
 ---
 
@@ -3448,16 +3448,25 @@
 @purpose What the renderer draws `material` with over `input`'s box, or over the screen for a post-process material (M21 21.61).
 @sig (material: AssetRef, input: BakeIn) -> UiMaterialFill
 @source_file crates/concordia-ui/src/material.rs
-@source_line 119
+@source_line 125
 
 ---
 
 @fn run
-@purpose Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`: RGBA8 rows from the top,...
-@sig (material: Material, (input,[w,h]): (BakeIn, [u32; 2]), image: dyn fn(AssetRef) -> TextureData?, srgb: bool) -> bytes ! str
-@calls [concordia-assets.Material.parameters, concordia-assets.Material.set_parameter, concordia-material.MaterialProgram.compile, concordia-material.SceneTexture.new, concordia-material.texture_sampler, concordia-render-types.srgb_encode, concordia-material.ui_color]
+@purpose Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`: rows from the top in...
+@sig (material: Material, (input,[w,h]): (BakeIn, [u32; 2]), image: dyn fn(AssetRef) -> TextureData?, format: TextureFormat) -> bytes ! str
+@calls [concordia-assets.Material.parameters, concordia-assets.Material.set_parameter, concordia-material.MaterialProgram.compile, concordia-material.SceneTexture.new, concordia-material.texture_sampler, concordia-assets.TextureFormat.bytes_per_pixel, texel, concordia-material.ui_color]
 @source_file crates/concordia-ui/src/material.rs
-@source_line 131
+@source_line 138
+
+---
+
+@fn texel
+@purpose Appends straight-alpha linear colour `c` as one texel of `format`
+@sig (pixels: bytes, c: [f32; 4], format: TextureFormat) -> None
+@calls [concordia-render-types.srgb_encode]
+@source_file crates/concordia-ui/src/material.rs
+@source_line 184
 
 ---
 
@@ -3466,14 +3475,14 @@
 @sig (material: Material, input: BakeIn, assets: dyn UiAssets) -> (u64, Arc[ImageData])?
 @calls [bake_key, UiAssets.baked, bake, UiAssets.keep_baked]
 @source_file crates/concordia-ui/src/material.rs
-@source_line 220
+@source_line 237
 
 ---
 
 @fn texture_data
 @sig (image: ImageData) -> TextureData
 @source_file crates/concordia-ui/src/material.rs
-@source_line 242
+@source_line 259
 
 ---
 

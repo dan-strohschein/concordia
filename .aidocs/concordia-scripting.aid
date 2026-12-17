@@ -127,7 +127,7 @@
 @calls [concordia-api.CallCtx.actor, concordia-api.Engine.state, build_api::failed, module_name, module_for, crate_folder, relative, start, concordia-api.Engine.publish_event]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 139
+@source_line 143
 
 ---
 
@@ -169,7 +169,7 @@
 @calls [concordia-api.Engine.state, build_api::failed, relative, kind_name, crate_folder, module_name]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 182
+@source_line 186
 
 ---
 
@@ -183,6 +183,7 @@
   crate_dir: str? — The crate Build & Reload builds: the folder with the `Cargo.toml` at or above `source`
   loaded: bool — It is loaded now
   error: str? — Why it isn't, when it failed to load
+  fuel: [ProcessorFuel] — The fuel its processors' runs used this play session, by processor (M21 21.62; Unreal's per-tick cost in `stat...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-scripting/src/build_api.rs
 @source_line 43
@@ -194,7 +195,7 @@
 @purpose `script.modules` params (none)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 61
+@source_line 65
 
 ---
 
@@ -206,7 +207,7 @@
   building: str? — A build is running
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 65
+@source_line 69
 
 ---
 
@@ -1139,21 +1140,21 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 72
+@source_line 76
 
 ---
 
 @fn relative
 @sig (path: Path, root: Path) -> str
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 76
+@source_line 80
 
 ---
 
 @fn kind_name
 @sig (kind: ScriptKind) -> str
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 83
+@source_line 87
 
 ---
 
@@ -1161,7 +1162,7 @@
 @purpose The crate folder of a module's `source`: it, or the nearest folder above it inside the project with a `Cargo.toml`...
 @sig (source: Path, root: Path) -> PathBuf?
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 93
+@source_line 97
 
 ---
 
@@ -1170,7 +1171,7 @@
 @sig (modules: [ScriptEntry], root: Path, path: str) -> ScriptEntry ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, crate_folder, ScriptEntry.file, build_api::failed]
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 102
+@source_line 106
 
 ---
 
@@ -1179,7 +1180,7 @@
 @sig (engine: Engine) -> None
 @calls [concordia-api.Engine.state, reload_entry, report, concordia-api.Engine.publish_event]
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 222
+@source_line 232
 
 ---
 
@@ -1187,7 +1188,7 @@
 @purpose The Output panel's account of a build (the engine log)
 @sig (outcome: BuildOutcome) -> None
 @source_file crates/concordia-scripting/src/build_api.rs
-@source_line 248
+@source_line 258
 
 ---
 

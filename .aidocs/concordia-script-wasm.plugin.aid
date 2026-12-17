@@ -173,7 +173,7 @@
 
 @fn PluginComponent.run
 @sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
-@calls [PluginComponent.store, concordia-script-wasm.tick, concordia-script-wasm.batch, concordia-script-wasm.run_output, trap_message]
+@calls [PluginComponent.store, concordia-script-wasm.tick, concordia-script-wasm.batch, concordia-script-wasm.run_output, trap_message, concordia-script-wasm.used]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/plugin/component.rs
 @source_line 233
@@ -184,7 +184,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/plugin/component.rs
-@source_line 271
+@source_line 273
 
 ---
 

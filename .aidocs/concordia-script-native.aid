@@ -316,7 +316,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 526
+@source_line 529
 
 ---
 

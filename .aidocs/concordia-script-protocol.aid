@@ -50,7 +50,7 @@
 @type usize
 @value 18
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 306
+@source_line 312
 
 ---
 
@@ -59,7 +59,7 @@
 @type usize
 @value 256 * 1024
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 448
+@source_line 454
 
 ---
 
@@ -86,7 +86,7 @@
 @type usize
 @value 8
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 275
+@source_line 304
 
 ---
 
@@ -714,7 +714,7 @@
 @sig (self) -> None ! str
 @calls [MeshArrays.stream_lens, indices_below, finite_streams, MeshArrays.streams]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 471
+@source_line 477
 
 ---
 
@@ -723,7 +723,7 @@
 @sig (self) -> MeshArrays
 @calls [MeshArrays.vertex_bits]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 500
+@source_line 506
 
 ---
 
@@ -732,7 +732,7 @@
 @sig (self, v: usize) -> [u32]
 @calls [MeshArrays.customs]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 541
+@source_line 547
 
 ---
 
@@ -740,21 +740,21 @@
 @purpose The four custom streams, `custom0` first
 @sig (self) -> [[[f32; 4]]; 4]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 565
+@source_line 571
 
 ---
 
 @fn MeshArrays.stream_lens
 @sig (self) -> [(str, usize); 11]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 569
+@source_line 575
 
 ---
 
 @fn MeshArrays.streams
 @sig (self) -> [(str, [f32], usize); 10]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 585
+@source_line 591
 
 ---
 
@@ -783,7 +783,7 @@
 @sig (self) -> None ! str
 @calls [finite_streams]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 603
+@source_line 609
 
 ---
 
@@ -819,7 +819,7 @@
 @purpose `name` set to `value`
 @sig (name: impl Into[str], value: ParamValue) -> Param
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 664
+@source_line 670
 
 ---
 
@@ -828,7 +828,7 @@
 @sig (name: impl Into[str], value: f32) -> Param
 @calls [Param.new]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 672
+@source_line 678
 
 ---
 
@@ -837,7 +837,7 @@
 @sig (name: impl Into[str], value: [f32]) -> Param
 @calls [Param.new]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 677
+@source_line 683
 
 ---
 
@@ -846,7 +846,7 @@
 @sig (name: impl Into[str], reference: impl Into[str]) -> Param
 @calls [Param.new]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 682
+@source_line 688
 
 ---
 
@@ -855,7 +855,7 @@
 @sig (name: impl Into[str], json: impl Into[str]) -> Param
 @calls [Param.new]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 687
+@source_line 693
 
 ---
 
@@ -863,7 +863,7 @@
 @purpose Checks the name is given and the value is well formed (1–4 finite numbers, a reference, non-empty JSON)
 @sig (self) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 693
+@source_line 699
 
 ---
 
@@ -875,7 +875,7 @@
   | Rgba8Linear — 8-bit RGBA, linear
   | Rgba16Float — 16-bit float RGBA (HDR)
   | R8 — One 8-bit linear channel
-@methods bytes_per_pixel
+@methods bytes_per_pixel, is_render_target
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
 @source_line 126
@@ -890,6 +890,14 @@
 
 ---
 
+@fn PixelFormat.is_render_target
+@purpose Whether a render target may have this format (M21 21.62; Unreal's `RTF_RGBA8_SRGB`, `RTF_RGBA8` and `RTF_RGBA16f`):...
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/asset.rs
+@source_line 149
+
+---
+
 @type TextureImage
 @kind struct
 @purpose A single-mip texture: rows from the top, tightly packed
@@ -901,7 +909,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 150
+@source_line 156
 
 ---
 
@@ -910,7 +918,7 @@
 @sig (self) -> None ! str
 @calls [PixelFormat.bytes_per_pixel]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 714
+@source_line 720
 
 ---
 
@@ -926,7 +934,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 163
+@source_line 169
 
 ---
 
@@ -934,7 +942,7 @@
 @purpose Checks the rectangle is non-empty and the bytes are a whole number of texels per pixel
 @sig (self) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 738
+@source_line 744
 
 ---
 
@@ -957,7 +965,7 @@
 @methods creates, check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 178
+@source_line 184
 
 ---
 
@@ -965,7 +973,7 @@
 @purpose The kind of asset this op creates, if it creates one
 @sig (self) -> TransientKind?
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 400
+@source_line 406
 
 ---
 
@@ -974,7 +982,7 @@
 @sig (self) -> None ! str
 @calls [MeshArrays.check, kind, MeshPatch.check, check_params, TextureImage.check, concordia-script-protocol/asset.ArrayLayout.of, check_effect_text, TexturePatch.check, InstanceEdit.check]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 412
+@source_line 418
 
 ---
 
@@ -990,7 +998,7 @@
 @methods default, to_floats, from_floats, from_flat, flatten, is_finite
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 231
+@source_line 237
 
 ---
 
@@ -998,7 +1006,7 @@
 @sig () -> InstanceData
 @trait_impl Default
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 245
+@source_line 251
 
 ---
 
@@ -1006,7 +1014,7 @@
 @purpose Its flattened floats
 @sig (self) -> [f32; INSTANCE_FLOATS]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 310
+@source_line 316
 
 ---
 
@@ -1014,7 +1022,7 @@
 @purpose The instance flattened floats hold
 @sig (f: [f32; INSTANCE_FLOATS]) -> InstanceData
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 321
+@source_line 327
 
 ---
 
@@ -1022,7 +1030,7 @@
 @purpose Instances from flattened floats (a whole number of [`INSTANCE_FLOATS`])
 @sig (values: [f32]) -> [InstanceData] ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 333
+@source_line 339
 
 ---
 
@@ -1030,7 +1038,7 @@
 @purpose Instances flattened
 @sig (items: [InstanceData]) -> [f32]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 345
+@source_line 351
 
 ---
 
@@ -1038,7 +1046,7 @@
 @purpose Whether every number is finite and the rotation isn't zero
 @sig (self) -> bool
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 350
+@source_line 356
 
 ---
 
@@ -1054,7 +1062,7 @@
 @methods check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 259
+@source_line 265
 
 ---
 
@@ -1062,7 +1070,7 @@
 @purpose Checks every number is finite, rotations aren't zero and something changes
 @sig (self) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 284
+@source_line 290
 
 ---
 
@@ -1074,7 +1082,7 @@
   record: bool — Recorded in the session's command log (the default)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 366
+@source_line 372
 
 ---
 
@@ -1088,7 +1096,7 @@
   command: AssetCommand — The command
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 375
+@source_line 381
 
 ---
 
@@ -1100,7 +1108,7 @@
 @methods take
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 389
+@source_line 395
 
 ---
 
@@ -1108,7 +1116,7 @@
 @purpose Takes every queued command, oldest first
 @sig (mut self) -> [QueuedAsset]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 393
+@source_line 399
 
 ---
 
@@ -1275,6 +1283,36 @@
 
 ---
 
+@type SetCuePitch
+@kind struct
+@purpose A signal: retune what `PlayCue` started on the target entity while it plays (that cue only, or everything) to pitch...
+@fields
+  cue: AssetRef? — Only this cue (none: all of them)
+  pitch: f32 — The pitch multiplier on each voice's drawn pitch
+@methods all, hits
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 253
+
+---
+
+@fn SetCuePitch.all
+@purpose Retunes everything the entity's `PlayCue`s started, checking `pitch`
+@sig (pitch: f32) -> SetCuePitch ! str
+@calls [check_voice]
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 264
+
+---
+
+@fn SetCuePitch.hits
+@purpose Whether it retunes `cue`
+@sig (self, cue: AssetRef) -> bool
+@source_file crates/concordia-script-protocol/src/audio.rs
+@source_line 270
+
+---
+
 @type SetBusGain
 @kind struct
 @purpose A signal: set bus `bus`'s gain to `gain_db` (in [−80, 24]) from gameplay, as `audio.buses` does; applied the tick it...
@@ -1283,7 +1321,7 @@
   gain_db: f32 — The gain in decibels
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 254
+@source_line 283
 
 ---
 
@@ -1295,7 +1333,7 @@
   mute: bool — Muted
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 267
+@source_line 296
 
 ---
 
@@ -1309,7 +1347,7 @@
 @methods check, same_kind
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 281
+@source_line 310
 
 ---
 
@@ -1317,7 +1355,7 @@
 @purpose Refuses parameters outside their ranges
 @sig (self) -> None ! str
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 305
+@source_line 334
 
 ---
 
@@ -1325,7 +1363,7 @@
 @purpose Whether `other` is the same kind of effect (its state carries over a parameter change)
 @sig (self, other: BusEffect) -> bool
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 321
+@source_line 350
 
 ---
 
@@ -1337,7 +1375,7 @@
   bypass: bool — Passes the sound through unchanged, keeping the effect's state
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 330
+@source_line 359
 
 ---
 
@@ -1352,7 +1390,7 @@
 @methods check
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 342
+@source_line 371
 
 ---
 
@@ -1361,7 +1399,7 @@
 @sig (self) -> None ! str
 @calls [BusEffect.check]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 355
+@source_line 384
 
 ---
 
@@ -1373,7 +1411,7 @@
   set: BusEffectSet — The change
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 381
+@source_line 410
 
 ---
 
@@ -1395,7 +1433,7 @@
 @methods auto_destroy, is_playing
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 399
+@source_line 428
 
 ---
 
@@ -1403,7 +1441,7 @@
 @purpose Tracks the entity's sound, despawning it when the sound finishes
 @sig () -> AudioPlayback
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 427
+@source_line 456
 
 ---
 
@@ -1411,7 +1449,7 @@
 @purpose Whether a sound is playing now (Unreal's `IsPlaying`, Godot's `playing`)
 @sig (self) -> bool
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 435
+@source_line 464
 
 ---
 
@@ -1422,7 +1460,7 @@
   cue: AssetRef — The cue (or sound) that finished
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 445
+@source_line 474
 
 ---
 
@@ -5214,7 +5252,7 @@
 @purpose Refuses an empty or over-long effect description (its content is the host's to check)
 @sig (text: str) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 451
+@source_line 457
 
 ---
 
@@ -5222,7 +5260,7 @@
 @sig (id: TransientId, expected: TransientKind) -> None ! str
 @calls [concordia-core.TransientId.kind]
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 461
+@source_line 467
 
 ---
 
@@ -5230,7 +5268,7 @@
 @purpose Refuses an index at or past `n` vertices
 @sig (indices: [u32], n: usize) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 636
+@source_line 642
 
 ---
 
@@ -5238,14 +5276,14 @@
 @purpose Refuses NaN and infinity in `(name, values, width)` streams (`offset`: their first vertex)
 @sig (streams: [(str, [f32], usize)], offset: usize) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 646
+@source_line 652
 
 ---
 
 @fn check_params
 @sig (params: [Param]) -> None ! str
 @source_file crates/concordia-script-protocol/src/asset.rs
-@source_line 658
+@source_line 664
 
 ---
 
@@ -5282,7 +5320,7 @@
 @purpose Checks a bus gain request (finite, in [−80, 24] dB)
 @sig (gain_db: f32) -> None ! str
 @source_file crates/concordia-script-protocol/src/audio.rs
-@source_line 451
+@source_line 480
 
 ---
 

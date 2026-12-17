@@ -177,7 +177,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-graph-script/src/module.rs
-@source_line 189
+@source_line 190
 
 ---
 
@@ -235,14 +235,14 @@
 @sig (p: Program, runner: Runner, ctx: TickContext, batch: Batch, record: fn(Image) -> None) -> RunOutput ! ScriptFault
 @calls [concordia-graph.Program.columns, concordia-script-protocol.Batch.column, concordia-graph.Image.tick, concordia-script-protocol.Batch.signal, concordia-graph.Image.signals, execute]
 @source_file crates/concordia-graph-script/src/module.rs
-@source_line 198
+@source_line 199
 
 ---
 
 @fn protocol
 @sig (e: RuntimeError) -> ScriptFault
 @source_file crates/concordia-graph-script/src/module.rs
-@source_line 279
+@source_line 280
 
 ---
 
@@ -251,7 +251,7 @@
 @sig (p: Program, runner: Runner, image: Image, rows: usize) -> None ! ScriptFault
 @calls [concordia-graph.Program.interpret_with, protocol, run_wasm]
 @source_file crates/concordia-graph-script/src/module.rs
-@source_line 284
+@source_line 285
 
 ---
 
@@ -260,4 +260,4 @@
 @sig (engine: Engine, module: Module, fuel: Fuel?, image: Image, rows: usize) -> None ! ScriptFault
 @calls [concordia-script-wasm.Fuel.budget]
 @source_file crates/concordia-graph-script/src/module.rs
-@source_line 306
+@source_line 307
