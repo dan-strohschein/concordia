@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, MixMode, Parameter, StateTransition,
-    SwitchMode, TransitionInput,
+    SwitchMode, TransitionInput, one_shot_active,
 };
 use concordia_interchange::{ANIMATION_REF_KIND, IxId, ReportCategory, Severity};
 
@@ -368,6 +368,10 @@ impl<'a, 'v> Builder<'a, 'v> {
             n
         };
         let request = trigger(self, "request");
+        // Godot's read-only `parameters/<name>/active`, written by the engine each evaluation.
+        self.graph
+            .parameters
+            .insert(one_shot_active(name), Parameter::Bool(false));
         let abort = Some(trigger(self, "abort"));
         let fade_out_request = Some(trigger(self, "fade_out"));
         if let Some(pending) = self

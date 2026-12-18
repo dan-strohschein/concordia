@@ -12,7 +12,7 @@
 use concordia_core::id::EntityId;
 use concordia_script_protocol::Target;
 use concordia_script_protocol::anim::{
-    AnimMontage, AnimPlayer, BoneAttachment, ClipLibrary, QueuedClip, check_blend,
+    AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, ClipLibrary, QueuedClip, check_blend,
 };
 use concordia_script_protocol::reference::AssetRef;
 use serde_json::json;
@@ -127,6 +127,15 @@ impl RunCtx<'_> {
         value: bool,
     ) -> Result<(), String> {
         self.graph_patch(entity, json!({ "bools": { name: value } }))
+    }
+
+    /// Bool graph variable `name` of `entity`'s graph player as of the run (Godot's
+    /// `AnimationTree.get("parameters/<name>")`); a one-shot's live state is `<node>-active`
+    /// (`Montage_IsActive`). `None` without a player or the variable; declare
+    /// `looks_up::<AnimGraphPlayer>()`.
+    pub fn anim_bool(&self, entity: EntityId, name: &str) -> Result<Option<bool>, String> {
+        let player = self.find_component::<AnimGraphPlayer>(entity)?;
+        Ok(player.and_then(|p| p.bools.get(name).copied()))
     }
 
     /// Fires `triggers` for the graph's next evaluation (one call per entity and run: a later

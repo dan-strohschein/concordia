@@ -61,7 +61,8 @@ mod weld;
 pub use anim_graph::{
     ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphDiagnostic, AnimGraphError, AnimNode,
     CurvePoint, FadeCurve, MixMode, Parameter, StateTransition, SwitchMode, TransitionInput,
-    read_animgraph, read_animgraph_shape, state_key, write_animgraph, write_animgraph_shape,
+    one_shot_active, read_animgraph, read_animgraph_shape, state_key, write_animgraph,
+    write_animgraph_shape,
 };
 pub use anim_graph_edit::{AnimGraphEdit, GraphEditError, apply_graph_edits};
 pub use anim_graph_importer::AnimGraphImporter;

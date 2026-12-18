@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::anim_graph_expr::CheckedExpr;
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, MixMode, Parameter, StateTransition,
-    SwitchMode, TransitionInput,
+    SwitchMode, TransitionInput, one_shot_active,
 };
 
 use concordia_core::id::EntityId;
@@ -31,6 +31,8 @@ pub struct BoundGraph {
     pub(crate) root: usize,
     pub(crate) parameters: BTreeMap<String, Parameter>,
     unmatched: Vec<String>,
+    /// Per node: the bool a one-shot's live state is written to (empty for other nodes).
+    one_shot_active: Vec<String>,
 }
 
 /// A bound node; inputs are node indices, masks are per joint.
@@ -236,8 +238,17 @@ impl BoundGraph {
             })?;
             nodes.push(bound);
         }
+        let one_shot_active = names
+            .iter()
+            .zip(&nodes)
+            .map(|(name, node)| match node {
+                Node::OneShot { .. } => one_shot_active(name),
+                _ => String::new(),
+            })
+            .collect();
         Ok(Self {
             root: index(&graph.root),
+            one_shot_active,
             names,
             nodes,
             parameters: graph.parameters.clone(),
@@ -335,7 +346,26 @@ impl BoundGraph {
         player.travel.clear();
         player.start.clear();
         self.write_states(state, player);
+        self.write_one_shots(state, player);
         (events, weights)
+    }
+
+    /// Records each one-shot's live state as its bool `<node>-active` (Godot's read-only
+    /// `parameters/<node>/active`, Unreal's `Montage_IsActive`). Allocates only on first write.
+    fn write_one_shots(&self, state: &AnimGraphState, player: &mut AnimGraphPlayer) {
+        for (n, node) in self.nodes.iter().enumerate() {
+            if !matches!(node, Node::OneShot { .. }) {
+                continue;
+            }
+            let active = state.nodes.get(n).is_some_and(|s| s.active);
+            let name = &self.one_shot_active[n];
+            match player.bools.get_mut(name) {
+                Some(held) => *held = active,
+                None => {
+                    player.bools.insert(name.clone(), active);
+                }
+            }
+        }
     }
 
     /// Records each state machine's current state in the player (Godot's `get_current_node`).

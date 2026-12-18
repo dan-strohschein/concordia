@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-import-godot/tests/godot_map/anim.rs
-assertion_line: 148
 expression: text
 ---
 AnimGraph(
@@ -94,6 +93,7 @@ AnimGraph(
         "locomotion-conditions-moving": Bool(false),
         "locomotion-conditions-stopped": Bool(true),
         "wave-abort": Trigger,
+        "wave-active": Bool(false),
         "wave-fade_out": Trigger,
         "wave-request": Trigger,
     },

@@ -139,6 +139,13 @@ pub struct AnimGraphPlayer {
     pub states: BTreeMap<String, String>,
 }
 
+/// The bool parameter the engine writes with one-shot `node`'s live state: true while its shot
+/// plays, fade-out included (Godot's read-only `parameters/<node>/active`; Unreal's
+/// `Montage_IsActive`).
+pub fn one_shot_active(node: &str) -> String {
+    format!("{node}-active")
+}
+
 impl AnimGraphPlayer {
     /// Plays `graph` with its default parameters.
     pub fn new(graph: AssetRef) -> Self {
@@ -152,6 +159,15 @@ impl AnimGraphPlayer {
             start: BTreeMap::new(),
             states: BTreeMap::new(),
         }
+    }
+
+    /// Whether one-shot `node`'s shot played at the last evaluation, fade-out included (Godot's
+    /// `parameters/<node>/active`; Unreal's `Montage_IsActive`).
+    pub fn one_shot_playing(&self, node: &str) -> bool {
+        self.bools
+            .get(&one_shot_active(node))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// The state machine `machine`'s current state after the last evaluation.

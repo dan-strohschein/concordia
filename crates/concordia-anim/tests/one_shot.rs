@@ -669,3 +669,28 @@ fn a_reset_restarts_the_one_shots_base() {
     // Restarted at 0 and advanced one tick, not resumed at 0.375.
     run.fire("go_back").tick().expect_x(10.125);
 }
+
+/// The one-shot's live state is the bool `<node>-active` (Godot's `parameters/<node>/active`,
+/// Unreal's `Montage_IsActive`): true from the fire through its fade-out, false after (M21 21.67).
+#[test]
+fn active_is_readable_through_play_and_fade_out() {
+    let mut run = Run::new(&Shot::new("shot").fades(0.25, 0.5).graph());
+    run.tick();
+    assert!(!run.player.one_shot_playing("root"), "not fired yet");
+    assert_eq!(run.player.bools.get("root-active"), Some(&false));
+    run.fire("fire").ticks(3);
+    assert!(run.player.one_shot_playing("root"), "playing");
+    run.fire("fade").tick().expect_x(0.75);
+    assert!(run.player.one_shot_playing("root"), "fading out");
+    run.expect_xs(&[0.5, 0.25]);
+    assert!(run.player.one_shot_playing("root"), "still fading");
+    run.expect_xs(&[0.0]);
+    assert!(!run.player.one_shot_playing("root"), "faded out");
+
+    // A shot played to its end: active over its 2 s, false the tick it ends.
+    let mut run = Run::new(&Shot::new("shot").graph());
+    run.fire("fire").ticks(15);
+    assert!(run.player.one_shot_playing("root"));
+    run.ticks(1);
+    assert!(!run.player.one_shot_playing("root"), "ended");
+}
