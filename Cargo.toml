@@ -165,8 +165,8 @@ wasmparser = "0.263"
 wit-bindgen = "0.63"
 wasip2 = "2.0.1"
 # No default `cache` feature: it pulls in MPL-2.0 code, and precompiled components live in the DDC.
-wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "pooling-allocator", "parallel-compilation"] }
-wasmtime-wasi = "=51.0.1"
+wasmtime = { version = "=51.0.2", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "pooling-allocator", "parallel-compilation"] }
+wasmtime-wasi = "=51.0.2"
 toml = "1.2"
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 # GDScript front end (M5 5.7, ADR-0123): both MIT, from crates.io.
