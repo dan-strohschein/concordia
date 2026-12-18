@@ -1,0 +1,80 @@
+[gd_resource type="VisualShader" format=3]
+
+[sub_resource type="VisualShaderNodeInput" id="Input_uv"]
+input_name = "uv"
+
+[sub_resource type="VisualShaderNodeVectorDecompose" id="Decompose_uv"]
+op_type = 0
+
+[sub_resource type="VisualShaderNodeFloatFunc" id="FloatFunc_sin"]
+function = 0
+
+[sub_resource type="VisualShaderNodeFloatFunc" id="FloatFunc_oneminus"]
+function = 31
+
+[sub_resource type="VisualShaderNodeVectorCompose" id="Compose_rgb"]
+
+[sub_resource type="VisualShaderNodeVectorFunc" id="VectorFunc_saturate"]
+function = 1
+
+[sub_resource type="VisualShaderNodeMix" id="Mix_scalar"]
+op_type = 4
+
+[sub_resource type="VisualShaderNodeStep" id="Step_edge"]
+default_input_values = [0, 0.5, 1, 0.0]
+
+[sub_resource type="VisualShaderNodeSmoothStep" id="SmoothStep_edge"]
+
+[sub_resource type="VisualShaderNodeClamp" id="Clamp_rough"]
+default_input_values = [0, 0.0, 1, 0.1, 2, 0.9]
+
+[sub_resource type="VisualShaderNodeFresnel" id="Fresnel_rim"]
+default_input_values = [2, false, 3, 3.0]
+
+[sub_resource type="VisualShaderNodeDotProduct" id="Dot_up"]
+default_input_values = [0, Vector3(0, 0, 0), 1, Vector3(0, 1, 0)]
+
+[sub_resource type="VisualShaderNodeVectorLen" id="Len_uv"]
+op_type = 0
+
+[sub_resource type="VisualShaderNodeCompare" id="Compare_gt"]
+function = 2
+
+[sub_resource type="VisualShaderNodeIf" id="If_band"]
+default_input_values = [0, 0.0, 1, 0.5, 2, 1e-05, 3, Vector3(1, 1, 1), 4, Vector3(1, 0, 0), 5, Vector3(0, 0, 1)]
+
+[sub_resource type="VisualShaderNodeRemap" id="Remap_len"]
+default_input_values = [1, 0.0, 2, 1.4, 3, 0.2, 4, 1.0]
+
+[sub_resource type="VisualShaderNodeExpression" id="Expression_wave"]
+input_ports = "0,0,x;1,3,uv;"
+output_ports = "0,4,col;1,0,a;"
+expression = "col = vec3(uv, x);
+a = clamp(x * 2.0, 0.0, 1.0);"
+
+[sub_resource type="VisualShaderNodeColorOp" id="ColorOp_screen"]
+
+[sub_resource type="VisualShaderNodeSwitch" id="Switch_cmp"]
+op_type = 4
+
+[resource]
+nodes/fragment/2/node = SubResource("Input_uv")
+nodes/fragment/3/node = SubResource("Decompose_uv")
+nodes/fragment/4/node = SubResource("FloatFunc_sin")
+nodes/fragment/5/node = SubResource("FloatFunc_oneminus")
+nodes/fragment/6/node = SubResource("Compose_rgb")
+nodes/fragment/7/node = SubResource("VectorFunc_saturate")
+nodes/fragment/8/node = SubResource("Mix_scalar")
+nodes/fragment/9/node = SubResource("Step_edge")
+nodes/fragment/10/node = SubResource("SmoothStep_edge")
+nodes/fragment/11/node = SubResource("Clamp_rough")
+nodes/fragment/12/node = SubResource("Fresnel_rim")
+nodes/fragment/13/node = SubResource("Dot_up")
+nodes/fragment/14/node = SubResource("Len_uv")
+nodes/fragment/15/node = SubResource("Compare_gt")
+nodes/fragment/16/node = SubResource("If_band")
+nodes/fragment/17/node = SubResource("Remap_len")
+nodes/fragment/18/node = SubResource("Expression_wave")
+nodes/fragment/19/node = SubResource("ColorOp_screen")
+nodes/fragment/20/node = SubResource("Switch_cmp")
+nodes/fragment/connections = PackedInt32Array(2, 0, 3, 0, 3, 0, 4, 0, 3, 1, 5, 0, 4, 0, 6, 0, 5, 0, 6, 1, 6, 0, 7, 0, 7, 0, 8, 0, 16, 0, 8, 1, 9, 0, 8, 2, 3, 0, 9, 1, 3, 1, 10, 2, 10, 0, 11, 0, 11, 0, 0, 3, 12, 0, 0, 2, 2, 0, 14, 0, 14, 0, 17, 0, 17, 0, 15, 0, 15, 0, 20, 0, 8, 0, 19, 0, 18, 0, 19, 1, 19, 0, 20, 1, 20, 0, 0, 0, 13, 0, 18, 0, 2, 0, 18, 1, 18, 1, 0, 1, 3, 0, 16, 0)

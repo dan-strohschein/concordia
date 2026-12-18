@@ -14,3 +14,4 @@ mod perf;
 mod port;
 mod refusals;
 mod robust;
+mod visual;

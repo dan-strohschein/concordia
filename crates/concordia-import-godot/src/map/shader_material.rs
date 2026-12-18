@@ -17,6 +17,7 @@ use crate::res_path::ResPath;
 use crate::shader::translate::{
     self, AlphaUse, Nearest, NoteKind, Outcome, TexUsage, Translation, UniformKind, material_values,
 };
+use crate::shader::visual::{self, GraphNote};
 use crate::text::GodotVariant;
 
 /// A shader to translate: its id, display file and code.
@@ -27,6 +28,10 @@ pub(crate) struct ShaderSource {
     pub file: String,
     /// The code.
     pub code: String,
+    /// A VisualShader's node textures: sampler uniform → image file (M21 21.65).
+    pub textures: Vec<(String, ResPath)>,
+    /// A VisualShader's nodes that stood in, and textures it couldn't import (M21 21.65).
+    pub graph_notes: Vec<GraphNote>,
 }
 
 impl ShaderSource {
@@ -41,6 +46,7 @@ impl ShaderSource {
         let code = match ctx.load(shader) {
             Some(view) => match view.get("code") {
                 Some(GodotVariant::String(code)) => code.clone(),
+                _ if view.type_name == "VisualShader" => return Self::visual(id, file, &view, ctx),
                 _ => return None,
             },
             None => match shader {
@@ -50,7 +56,47 @@ impl ShaderSource {
                 Resolved::Internal { .. } => return None,
             },
         };
-        Some(Self { id, file, code })
+        Some(Self::code(id, file, code))
+    }
+
+    /// A shader of `code` alone.
+    pub(crate) fn code(id: String, file: String, code: String) -> Self {
+        Self {
+            id,
+            file,
+            code,
+            textures: Vec::new(),
+            graph_notes: Vec::new(),
+        }
+    }
+
+    /// A VisualShader's graph generated as code (M21 21.65), its node textures resolved.
+    fn visual(
+        id: String,
+        file: String,
+        view: &ResourceView<'_>,
+        ctx: &MapContext<'_>,
+    ) -> Option<Self> {
+        let generated = visual::generate(view.doc, view.properties).ok()?;
+        let mut source = Self::code(id, file, generated.code);
+        source.graph_notes = generated.notes;
+        for (uniform, r) in generated.textures {
+            match super::view::resolve(view.doc, view.file, &r, ctx) {
+                Some(Resolved::External { path, .. }) => source.textures.push((uniform, path)),
+                other => source.graph_notes.push(GraphNote {
+                    at: uniform.clone(),
+                    class: "VisualShaderNodeTexture".to_owned(),
+                    message: match other {
+                        Some(Resolved::Internal { resource, .. }) => format!(
+                            "its texture is an embedded {} (not an image file); {uniform} reads its default",
+                            resource.type_name
+                        ),
+                        _ => format!("its texture doesn't resolve; {uniform} reads its default"),
+                    },
+                }),
+            }
+        }
+        Some(source)
     }
 
     /// The file stem (the `.slang` file's name).
@@ -69,9 +115,11 @@ impl ShaderSource {
 pub(crate) fn unread_reason(shader: Option<&Resolved<'_>>, ctx: &MapContext<'_>) -> String {
     match shader.and_then(|r| ctx.load(r)).map(|v| v.type_name) {
         Some("VisualShader") => {
-            " (a VisualShader node graph: not translated; rewrite it as a .gdshader or a material \
-             graph)"
-                .to_owned()
+            let why = shader
+                .and_then(|r| ctx.load(r))
+                .and_then(|v| visual::generate(v.doc, v.properties).err())
+                .map_or_else(|| "its graph can't be read".to_owned(), |e| e.to_string());
+            format!(" (a VisualShader node graph that isn't generated: {why})")
         }
         Some(_) => " (the Shader has no code)".to_owned(),
         None if shader.is_some() => " (the shader file can't be read)".to_owned(),
@@ -122,6 +170,7 @@ pub(crate) fn report(source: &ShaderSource, t: &Translation) -> Vec<ReportEntry>
             }
         })
         .collect();
+    out.extend(source.graph_notes.iter().map(|n| graph_entry(source, n)));
     if let Outcome::Untranslated(u) = &t.outcome {
         out.push(
             entry(
@@ -181,6 +230,20 @@ pub(crate) fn slang_of(
 ) -> IxSlang {
     let mut parameters = BTreeMap::new();
     let mut textures = BTreeMap::new();
+    // A VisualShader node's own texture (M21 21.65); a material's value replaces it below.
+    for (uniform, path) in &source.textures {
+        if let Some(UniformKind::Texture { param, usage, .. }) =
+            shader.params.uniforms.get(uniform).map(|i| &i.kind)
+        {
+            let resolved = Resolved::External {
+                path: path.clone(),
+                type_name: "Texture2D",
+            };
+            if let Some(id) = texture(&resolved) {
+                textures.insert(param.clone(), param_texture(id, *usage));
+            }
+        }
+    }
     for p in view.properties {
         let Some(uniform) = p.key.strip_prefix("shader_parameter/") else {
             continue;
@@ -266,4 +329,25 @@ fn components(v: &GodotVariant) -> Vec<f64> {
         V::PackedVector4Array(a) | V::PackedColorArray(a) => a.iter().flatten().copied().collect(),
         _ => Vec::new(),
     }
+}
+
+/// The report entry of a VisualShader node that stood in (M21 21.65).
+fn graph_entry(source: &ShaderSource, n: &GraphNote) -> ReportEntry {
+    let at = SourceRef {
+        file: source.file.clone(),
+        object: source.id.clone(),
+        property_path: n.at.clone(),
+    };
+    entry(
+        Severity::NeedsAgent,
+        ReportCategory::Material,
+        at,
+        "visual_shader_node",
+        format!("{}: {}", n.class, n.message),
+    )
+    .with_fallback("zeros in its place")
+    .with_hint(
+        "material_get",
+        serde_json::json!({ "shader": source.id, "node": n.at }),
+    )
 }

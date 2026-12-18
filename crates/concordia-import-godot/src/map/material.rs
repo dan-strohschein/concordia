@@ -233,11 +233,11 @@ impl Materials {
             type_name: "ShaderMaterial",
             properties: &main.properties,
         };
-        let source = ShaderSource {
-            id: format!("{}::{name}", file_id(script)),
-            file: script.to_string(),
-            code: code.to_owned(),
-        };
+        let source = ShaderSource::code(
+            format!("{}::{name}", file_id(script)),
+            script.to_string(),
+            code.to_owned(),
+        );
         let label = format!("{script}#{name}");
         let material = self.shader_of(&view, ctx, id.clone(), &label, None, Some(source));
         self.materials.insert(id.to_string(), material);

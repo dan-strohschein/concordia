@@ -108,6 +108,37 @@ fn every_translated_fixture_compiles_with_slangc() {
     }
 }
 
+/// M21 21.65: every VisualShader fixture graph, generated and translated, compiles with `slangc`.
+#[test]
+fn every_visual_shader_fixture_compiles_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    let dir = Path::new(FIXTURES).join("../visual");
+    for name in ["basic", "math", "stages", "unknown"] {
+        let text = std::fs::read_to_string(dir.join(format!("{name}.tres"))).unwrap();
+        let doc = concordia_import_godot::document::ResourceDocument::parse(&text).unwrap();
+        let main = doc.resource.as_ref().unwrap();
+        let code = concordia_import_godot::shader::visual::generate(&doc, &main.properties)
+            .unwrap()
+            .code;
+        let shader =
+            match translate(&code, "res://visual.tres", &|_| None, &Nearest::default()).outcome {
+                Outcome::Slang(s) => *s,
+                other => panic!("{name}: {other:?}\n{code}"),
+            };
+        let m = material(name, &shader, false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                shader.code
+            );
+        }
+    }
+}
+
 #[test]
 fn translated_shaders_draw_what_their_code_says() {
     let Some(mut r) = renderer() else { return };
