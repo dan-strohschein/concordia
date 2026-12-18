@@ -48,6 +48,8 @@ pub fn state_key(machine: &str, state: &str) -> String {
     format!("{machine}/{state}")
 }
 
+pub use concordia_script_protocol::anim::one_shot_active;
+
 /// A graph parameter: its type and default value.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum Parameter {

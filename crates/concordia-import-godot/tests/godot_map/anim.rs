@@ -190,6 +190,19 @@ fn one_shot_request_enum_maps_to_triggers() {
     );
 }
 
+/// Godot's read-only `parameters/<one-shot>/active` names a declared bool the engine writes with
+/// the shot's live state (M21 21.67, gap 97).
+#[test]
+fn one_shot_active_is_a_declared_bool() {
+    use concordia_import_godot::map::anim::parameter_name;
+    let p = project(&one_shot(""), "", "");
+    let doc = p.read();
+    let g = graph(&doc);
+    let name = parameter_name("parameters/shot/active");
+    assert_eq!(name, concordia_assets::one_shot_active("shot"));
+    assert_eq!(g.parameters[&name], Parameter::Bool(false));
+}
+
 /// A cross-fade curve shapes Godot's outgoing weight; the engine's shapes the incoming one, so
 /// it is written as 1 − c(1 − p): points reversed and flipped, tangents swapped.
 #[test]
