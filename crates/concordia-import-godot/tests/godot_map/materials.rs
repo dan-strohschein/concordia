@@ -786,3 +786,93 @@ fn external_materials_replace_their_gltf_material_on_the_surfaces() {
         "external materials are mapped, not left to review: {about:#?}"
     );
 }
+
+const TRAIL: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/trail.tres" id="1_trail"]
+[ext_resource type="Texture2D" path="res://textures/glow.png" id="2_glow"]
+
+[resource]
+shader = ExtResource("1_trail")
+shader_parameter/Trail_Texture = ExtResource("2_glow")
+shader_parameter/Trail_Color = Color(0, 1, 0, 1)
+"#;
+
+const TRAIL_GRAPH: &str = r#"[gd_resource type="VisualShader" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/bumps.png" id="1_bumps"]
+
+[sub_resource type="VisualShaderNodeColorParameter" id="Color"]
+expanded_output_ports = [0]
+parameter_name = "Trail_Color"
+
+[sub_resource type="VisualShaderNodeTexture2DParameter" id="TexParam"]
+parameter_name = "Trail_Texture"
+
+[sub_resource type="VisualShaderNodeTexture" id="Sample"]
+expanded_output_ports = [0]
+source = 5
+
+[sub_resource type="VisualShaderNodeFloatOp" id="Mul"]
+operator = 2
+
+[sub_resource type="VisualShaderNodeTexture" id="Own"]
+texture = ExtResource("1_bumps")
+
+[sub_resource type="VisualShaderNodeParticleAccelerator" id="Odd"]
+
+[resource]
+flags/unshaded = true
+nodes/fragment/2/node = SubResource("Color")
+nodes/fragment/3/node = SubResource("TexParam")
+nodes/fragment/4/node = SubResource("Sample")
+nodes/fragment/5/node = SubResource("Mul")
+nodes/fragment/6/node = SubResource("Own")
+nodes/fragment/7/node = SubResource("Odd")
+nodes/fragment/connections = PackedInt32Array(2, 0, 0, 0, 3, 0, 4, 2, 4, 1, 5, 1, 2, 4, 5, 0, 5, 0, 0, 1, 6, 0, 0, 5, 7, 0, 0, 3)
+"#;
+
+/// M21 21.65: a `ShaderMaterial` drawing with a VisualShader graph becomes a Slang material: the
+/// graph's parameters take the material's values and textures, a node's own texture is imported,
+/// and an unknown node is a NeedsAgent entry naming its class while the rest translates.
+#[test]
+fn a_visual_shader_material_becomes_a_slang_material() {
+    let p = project();
+    p.write("materials/trail.tres", TRAIL);
+    p.write("shaders/trail.tres", TRAIL_GRAPH);
+    let doc = p.read();
+    let m = material(&doc, "godot:res://materials/trail.tres");
+    assert!(m.fallback.is_none(), "{:#?}", m.fallback);
+    let pbr = m.model.as_ref().expect("the slab the Slang drives");
+    assert!(pbr.unlit);
+    let slang = m.slang.as_ref().expect("translated");
+    assert_eq!(
+        slang.parameters["Trail_Color"],
+        concordia_material_graph::ParamValue::Color([0.0, 1.0, 0.0, 1.0])
+    );
+    assert_eq!(
+        texture_path(&doc, &Some(slang.textures["Trail_Texture"].texture.clone())),
+        "textures/glow.png"
+    );
+    assert_eq!(
+        texture_path(&doc, &Some(slang.textures["tex_frg_6"].texture.clone())),
+        "textures/bumps.png"
+    );
+    let odd: Vec<&ReportEntry> = doc
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "visual_shader_node")
+        .collect();
+    assert_eq!(odd.len(), 1, "{odd:#?}");
+    assert_eq!(odd[0].severity, Severity::NeedsAgent);
+    assert_eq!(odd[0].source_ref.object, "godot:res://shaders/trail.tres");
+    assert_eq!(odd[0].source_ref.property_path, "nodes/fragment/7");
+    assert!(
+        odd[0]
+            .message
+            .contains("VisualShaderNodeParticleAccelerator"),
+        "{}",
+        odd[0].message
+    );
+}

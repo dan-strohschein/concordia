@@ -8,6 +8,7 @@ mod lexer;
 mod parser;
 mod preprocess;
 pub mod translate;
+pub mod visual;
 
 pub use canvas::CANVAS_TEXTURE;
 pub use error::{At, ShaderProblem};

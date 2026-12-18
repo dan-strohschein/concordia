@@ -1,0 +1,21 @@
+[gd_resource type="VisualShader" format=3]
+
+[sub_resource type="Curve" id="Curve_ramp"]
+
+[sub_resource type="CurveTexture" id="CurveTexture_ramp"]
+curve = SubResource("Curve_ramp")
+
+[sub_resource type="VisualShaderNodeCurveTexture" id="CurveNode_ramp"]
+texture = SubResource("CurveTexture_ramp")
+
+[sub_resource type="VisualShaderNodeVectorOp" id="VectorOp_add"]
+default_input_values = [0, Vector3(0, 0, 0), 1, Vector3(0.25, 0.5, 1)]
+
+[sub_resource type="VisualShaderNodeColorConstant" id="Color_white"]
+constant = Color(1, 1, 1, 0.5)
+
+[resource]
+nodes/fragment/2/node = SubResource("CurveNode_ramp")
+nodes/fragment/3/node = SubResource("VectorOp_add")
+nodes/fragment/4/node = SubResource("Color_white")
+nodes/fragment/connections = PackedInt32Array(2, 0, 3, 0, 3, 0, 0, 0, 4, 0, 0, 5)

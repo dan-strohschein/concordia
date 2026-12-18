@@ -1,0 +1,70 @@
+[gd_resource type="VisualShader" format=3]
+
+[sub_resource type="VisualShaderNodeColorParameter" id="Color_tint"]
+expanded_output_ports = [0]
+parameter_name = "Tint"
+default_value_enabled = true
+default_value = Color(1, 0.5, 0.25, 0.75)
+
+[sub_resource type="VisualShaderNodeTexture2DParameter" id="TexParam_mask"]
+parameter_name = "Mask"
+texture_type = 1
+texture_repeat = 1
+
+[sub_resource type="VisualShaderNodeTexture" id="Texture_port"]
+expanded_output_ports = [0]
+source = 5
+
+[sub_resource type="VisualShaderNodeFloatOp" id="FloatOp_mul"]
+operator = 2
+
+[sub_resource type="VisualShaderNodeInput" id="Input_time"]
+input_name = "time"
+
+[sub_resource type="VisualShaderNodeVec2Parameter" id="Vec2_speed"]
+parameter_name = "Speed"
+default_value_enabled = true
+default_value = Vector2(0.5, 0)
+
+[sub_resource type="VisualShaderNodeUVFunc" id="UVFunc_pan"]
+
+[sub_resource type="VisualShaderNodeFloatParameter" id="Float_glow"]
+parameter_name = "Glow"
+hint = 1
+max = 4.0
+default_value_enabled = true
+default_value = 2.0
+
+[sub_resource type="VisualShaderNodeVectorOp" id="VectorOp_scale"]
+operator = 2
+
+[sub_resource type="VisualShaderNodeFloatConstant" id="Float_half"]
+constant = 0.5
+
+[sub_resource type="VisualShaderNodeVec3Constant" id="Vec3_up"]
+constant = Vector3(0, 1, 0)
+
+[sub_resource type="VisualShaderNodeBooleanParameter" id="Bool_flip"]
+parameter_name = "Flip"
+
+[sub_resource type="VisualShaderNodeSwitch" id="Switch_flip"]
+default_input_values = [0, false, 1, 1.0, 2, 0.25]
+
+[resource]
+modes/cull = 2
+flags/unshaded = true
+nodes/fragment/2/node = SubResource("Color_tint")
+nodes/fragment/2/position = Vector2(0, 0)
+nodes/fragment/3/node = SubResource("TexParam_mask")
+nodes/fragment/4/node = SubResource("Texture_port")
+nodes/fragment/5/node = SubResource("FloatOp_mul")
+nodes/fragment/6/node = SubResource("Input_time")
+nodes/fragment/7/node = SubResource("Vec2_speed")
+nodes/fragment/8/node = SubResource("UVFunc_pan")
+nodes/fragment/9/node = SubResource("Float_glow")
+nodes/fragment/10/node = SubResource("VectorOp_scale")
+nodes/fragment/11/node = SubResource("Float_half")
+nodes/fragment/12/node = SubResource("Vec3_up")
+nodes/fragment/13/node = SubResource("Bool_flip")
+nodes/fragment/14/node = SubResource("Switch_flip")
+nodes/fragment/connections = PackedInt32Array(7, 0, 8, 1, 6, 0, 8, 2, 8, 0, 4, 0, 3, 0, 4, 2, 4, 1, 5, 0, 2, 4, 5, 1, 2, 0, 10, 0, 9, 0, 10, 1, 10, 0, 0, 0, 5, 0, 0, 1, 11, 0, 0, 3, 12, 0, 0, 8, 13, 0, 14, 0, 14, 0, 0, 2)
