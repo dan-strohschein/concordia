@@ -185,7 +185,8 @@ anim_player = NodePath("../Hero/AnimationPlayer")
 "#;
 
 /// An `AnimationTree` naming the model's player drives the model's skeleton: the mesh gets an
-/// `AnimGraphPlayer` on the written graph, and an autoplaying player under it is reported.
+/// `AnimGraphPlayer` on the written graph and the player's clips as a `ClipLibrary` (21.69), and
+/// an autoplaying player under it is reported.
 #[test]
 fn animation_tree_drives_the_models_skeleton() {
     let p = Project::new();
@@ -203,10 +204,15 @@ fn animation_tree_drives_the_models_skeleton() {
         a.skeleton.as_ref().map(IxId::as_str),
         Some(format!("{MAIN}#Hero/Skeleton3D").as_str())
     );
+    assert!(a.clips.contains_key("wave"), "{a:?}");
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
     let mesh = entity(&plan, "main", "mesh");
     assert!(mesh["AnimGraphPlayer"]["graph"].is_string(), "{mesh}");
+    assert!(
+        mesh["ClipLibrary"]["clips"]["wave"].is_string(),
+        "scripts read the tree's clips on the graph's entity: {mesh}"
+    );
     assert!(mesh.get("AnimPlayer").is_none(), "{mesh}");
     let shadowed = entries(&plan.report.entries, "Hero/AnimationPlayer");
     assert!(
