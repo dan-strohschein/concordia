@@ -108,6 +108,7 @@ impl EngineModule for AnimModule {
         // Tweens first, so a tweened graph parameter is seen by `anim.sample` the same tick.
         crate::tween::add_tweens(&mut setup.schedule, registry);
         add_processors(&mut setup.schedule, library.clone());
+        crate::clip_lengths::add_clip_lengths(&mut setup.schedule, library.clone());
         crate::bones::add_bones(&mut setup.schedule, world, library.clone());
 
         crate::property::add_property_writer(&mut setup.schedule, registry, library);

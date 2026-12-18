@@ -852,8 +852,8 @@
         (
             godot: "AnimationPlayer.get_animation",
             status: Mapped,
-            engine: [Component("ClipLibrary"), Rust("concordia_script_guest::RunCtx::named_clip")],
-            rule: "`ctx.named_clip(entity, name)?`: the clip's reference.",
+            engine: [Component("ClipLibrary"), Rust("concordia_script_guest::RunCtx::named_clip"), Rust("concordia_script_guest::RunCtx::clip_length")],
+            rule: "`ctx.named_clip(entity, name)?`: the clip's reference; `get_animation(name).length` is `ctx.clip_length(entity, name)?` (seconds, `None` when unknown; Unreal's `GetPlayLength`).",
         ),
         (
             godot: "AudioStreamPlayer3D.play",
@@ -5472,7 +5472,7 @@
             godot: "Object.get_meta",
             status: Mapped,
             engine: [Component("NodeMeta"), Rust("concordia_script_guest::RunCtx::get_meta")],
-            rule: "The entity's own `NodeMeta` row (`reads::<NodeMeta>()`; `NodeMeta::get`), or another's through `ctx.get_meta(id, name)` (`looks_up::<NodeMeta>()`). Imported `metadata/<name>` values are there; a resource reads as an `AssetRef` through `NodeMeta::asset(name)`, an `Array[Material]` through `NodeMeta::assets(name)`. `get_meta(name, default)`: `.unwrap_or(default)`.",
+            rule: "The entity's own `NodeMeta` row (`reads::<NodeMeta>()`; `NodeMeta::get`), or another's through `ctx.get_meta(id, name)` (`looks_up::<NodeMeta>()`). Imported `metadata/<name>` values are there; a resource reads as an `AssetRef` through `NodeMeta::asset(name)`, an `Array[Material]` through `NodeMeta::assets(name)`. A `Dictionary` with string keys reads as a JSON object. `get_meta(name, default)`: `.unwrap_or(default)`.",
             notes: "M21 21.50 (ADR-0485).",
         ),
         (

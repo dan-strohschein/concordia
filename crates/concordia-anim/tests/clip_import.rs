@@ -12,7 +12,8 @@ use common::Project;
 use concordia_anim::curve::{Interp, Tangent};
 use concordia_anim::{
     AnimLibrary, AnimPlayer, BoneTrack, CLIP_VERSION, Clip, ClipBaker, ClipDiagnostic,
-    ClipImporter, Key, Pose, add_processors, insert_rest_poses, write_clip,
+    ClipImporter, ClipLibrary, Key, Pose, add_clip_lengths, add_processors, insert_rest_poses,
+    write_clip,
 };
 use concordia_assets::{
     Artifact, AssetKind, AssetRef, Channel, ChannelPath, ClipData, Importer, Interpolation, Skinned,
@@ -126,6 +127,38 @@ fn bone_track_clip_imports_and_plays_through_anim_player() {
     assert!((time - 0.25).abs() < 1e-4, "the player wrapped: {time}");
     let t = world.get::<Pose>(id).unwrap().bones[joint].translation;
     assert!((t.x - 1.0).abs() < 1e-3, "{t}");
+}
+
+/// M21 21.68 (gap 99): `anim.clip_lengths` gives a `ClipLibrary` the length of each clip play
+/// loaded, by name, so a script reads it; a name it lacks has none.
+#[test]
+fn clip_library_reads_its_clips_lengths_in_play() {
+    let mut project = Project::new();
+    project.db.register(Arc::new(ClipImporter::default()));
+    let character = project.fbx("skinned.fbx");
+    let skin = Project::sub(&character, "skin/0");
+    let bone = project.skin(&character).joint_names[1].clone();
+    let path = write(&project, "walk.clip.ron", &bone_clip(&bone));
+    let clip_ref = Project::sub(&project.db.import(&path).unwrap(), "clip/walk");
+    let mut world = World::new();
+    let mut ids = DeterministicIdGen::new(3);
+    let id: EntityId = world.spawn(&mut ids).unwrap();
+    world.insert(id, Skinned { skin }).unwrap();
+    let library = ClipLibrary {
+        clips: [("walk".to_owned(), clip_ref)].into(),
+        ..ClipLibrary::default()
+    };
+    world.insert(id, library).unwrap();
+    let (library, problems) = AnimLibrary::load(&mut project.db, &registry(), &mut world).unwrap();
+    assert!(problems.problems.is_empty(), "{:?}", problems.problems);
+    let mut schedule = Schedule::new();
+    add_clip_lengths(&mut schedule, Arc::new(library));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let jobs = JobSystem::new(NonZeroUsize::new(2).unwrap()).unwrap();
+    sim.step(&mut world, &jobs, 1);
+    let lib = world.get::<ClipLibrary>(id).unwrap();
+    assert_eq!(lib.length("walk"), Some(1.0));
+    assert_eq!(lib.length("run"), None);
 }
 
 fn rig_clip() -> Clip {

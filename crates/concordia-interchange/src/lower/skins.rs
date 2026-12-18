@@ -211,7 +211,12 @@ fn library_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
         .iter()
         .filter_map(|(name, id)| Some((name.clone(), anim.clips.get(id.as_str())?.asset.clone())))
         .collect();
-    (!clips.is_empty()).then(|| named(ClipLibrary { clips }))
+    (!clips.is_empty()).then(|| {
+        named(ClipLibrary {
+            clips,
+            ..ClipLibrary::default()
+        })
+    })
 }
 
 /// Whether what `a` plays keys node properties.

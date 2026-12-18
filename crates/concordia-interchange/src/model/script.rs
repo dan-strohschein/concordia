@@ -36,6 +36,10 @@ pub const NODE_REF: &str = "node";
 /// path and an asset reference field with the asset the id became.
 pub const ASSET_REF: &str = "asset";
 
+/// The key of a dictionary value (since 1.49, M21 21.68): `{"map": {"<key>": <value>, ...}}`,
+/// string keys and values in this same form (Godot's `Dictionary`; an Unreal `TMap` variable).
+pub const MAP_VALUE: &str = "map";
+
 /// The source path beside [`ASSET_REF`] (`res://weapons/sword.tscn`).
 pub const ASSET_PATH: &str = "path";
 
@@ -64,6 +68,19 @@ impl IxScriptRef {
     /// A resource reference value for `field_values` (since 1.34).
     pub fn asset_value(id: &IxId, path: &str) -> serde_json::Value {
         serde_json::json!({ ASSET_REF: id.0, ASSET_PATH: path })
+    }
+
+    /// A dictionary value for `field_values` (see [`MAP_VALUE`]).
+    pub fn map_value(entries: serde_json::Map<String, serde_json::Value>) -> serde_json::Value {
+        serde_json::json!({ MAP_VALUE: entries })
+    }
+
+    /// The entries of a `field_values` value, if it is a dictionary value.
+    pub fn map_entries(
+        value: &serde_json::Value,
+    ) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        let object = value.as_object().filter(|o| o.len() == 1)?;
+        object.get(MAP_VALUE)?.as_object()
     }
 
     /// The resource a `field_values` value references, if it is a resource reference.

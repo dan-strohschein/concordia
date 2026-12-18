@@ -185,12 +185,21 @@ impl AnimGraphPlayer {
 pub struct ClipLibrary {
     /// Clips by name (`"attack"`, or a library's `"combat/attack"`).
     pub clips: BTreeMap<String, AssetRef>,
+    /// Clip lengths in seconds by name, filled in play from the loaded clips (M21 21.68).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lengths: BTreeMap<String, f32>,
 }
 
 impl ClipLibrary {
     /// The clip named `name`.
     pub fn get(&self, name: &str) -> Option<&AssetRef> {
         self.clips.get(name)
+    }
+
+    /// The length in seconds of the clip named `name`, once play loaded it (Godot's
+    /// `get_animation(name).length`; Unreal's `UAnimSequenceBase::GetPlayLength`).
+    pub fn length(&self, name: &str) -> Option<f32> {
+        self.lengths.get(name).copied()
     }
 
     /// The name of `clip` (Godot's `current_animation` from the playing clip).
@@ -510,8 +519,13 @@ mod tests {
     fn clip_library_names_clips() {
         let lib = ClipLibrary {
             clips: [("attack".to_owned(), clip())].into(),
+            lengths: [("attack".to_owned(), 0.5)].into(),
         };
         assert_eq!(lib.get("attack"), Some(&clip()));
+        assert_eq!(
+            (lib.length("attack"), lib.length("nope")),
+            (Some(0.5), None)
+        );
         assert_eq!(lib.name_of(&clip()), Some("attack"));
     }
 }

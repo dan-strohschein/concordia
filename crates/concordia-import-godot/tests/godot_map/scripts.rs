@@ -306,3 +306,51 @@ fn node_metadata_becomes_node_meta() {
     );
     assert!(!text.contains("_edit_lock_"), "{text}");
 }
+
+const META_DICT: &str = r#"[gd_scene format=3]
+
+[node name="Brute" type="Node3D"]
+metadata/attack_strikes = {
+"clip": 0.4,
+"swing": 0.55
+}
+metadata/nested = {"a": [1, 2], &"b": {"c": true}}
+metadata/numbers = [1, 2.5]
+"#;
+
+/// M21 21.68 (gap 98): a node's `Dictionary` metadata becomes a dictionary value (string keys,
+/// values in the same form, nested ones too) and lowers to a `NodeMeta` object; a plain array
+/// becomes an array.
+#[test]
+fn dictionary_metadata_becomes_a_node_meta_object() {
+    let p = Project::new();
+    p.write("scenes/brute.tscn", META_DICT);
+    let doc = p.read();
+    let brute = node(scene(&doc, "scenes/brute.tscn"), ".");
+    let IxComponent::Meta(values) = component(brute, "Meta") else {
+        unreachable!()
+    };
+    assert_eq!(
+        values["attack_strikes"],
+        json!({"map": {"clip": 0.4, "swing": 0.55}})
+    );
+    assert_eq!(
+        values["nested"],
+        json!({"map": {"a": [1, 2], "b": {"map": {"c": true}}}})
+    );
+    assert_eq!(values["numbers"], json!([1, 2.5]));
+    let plan = p.lower(&doc);
+    let path = format!("{DEST}/scenes/brute.scene.ron");
+    use concordia_interchange::lower::PlannedContent;
+    let text = match &plan.files.iter().find(|f| f.path == path).unwrap().content {
+        PlannedContent::Text(t) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let squashed: String = text.split_whitespace().collect();
+    assert!(
+        squashed.contains(r#""attack_strikes":{"clip":0.4,"swing":0.55,}"#),
+        "{text}"
+    );
+    assert!(squashed.contains(r#""b":{"c":true,}"#), "{text}");
+    assert!(!squashed.contains(r#""map""#), "{text}");
+}
