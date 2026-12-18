@@ -632,7 +632,7 @@
   dest: str
 @methods new, file
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 411
+@source_line 451
 
 ---
 
@@ -640,7 +640,7 @@
 @sig (doc: IxDocument, ctx: Ctx) -> SlangFiles
 @calls [unique_slugs]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 418
+@source_line 458
 
 ---
 
@@ -649,7 +649,7 @@
 @sig (mut self, slang: IxSlang, files: [PlannedFile]) -> str
 @calls [concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 438
+@source_line 478
 
 ---
 
@@ -2291,12 +2291,21 @@
 
 ---
 
+@fn unlit_overflow
+@purpose An unlit material's base colour above 1 (M21 21.66; an unshaded HDR albedo) moved into its emission, read through...
+@sig (id: str, pbr: IxPbr, ctx: Ctx) -> IxPbr?
+@calls [Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 200
+
+---
+
 @fn substrate
 @purpose The Substrate form of `pbr`
 @sig (id: str, pbr: IxPbr, assets: Assets, ctx: Ctx) -> Material
-@calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
+@calls [unlit_overflow, source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 197
+@source_line 235
 
 ---
 
@@ -2305,7 +2314,7 @@
 @sig (id: str, t: IxTriplanar, ctx: Ctx) -> Triplanar
 @calls [source, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 281
+@source_line 321
 
 ---
 
@@ -2314,7 +2323,7 @@
 @sig (nodes: dict[str, MaterialNode], factor: f32, roughness: f32) -> str
 @calls [concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 320
+@source_line 360
 
 ---
 
@@ -2322,7 +2331,7 @@
 @sig (id: str, pbr: IxPbr, slab: Slab, assets: Assets, ctx: Ctx) -> None
 @calls [source, Assets.texture, slot_uv, split]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 345
+@source_line 385
 
 ---
 
@@ -2330,7 +2339,7 @@
 @purpose A lowered slot as the slab's texture and UV fields (the default UVs when it is empty)
 @sig (slot: (AssetRef, TextureUv)?) -> (AssetRef?, TextureUv)
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 381
+@source_line 421
 
 ---
 
@@ -2338,7 +2347,7 @@
 @sig (id: str, mode: IxAlphaMode, ctx: Ctx) -> AlphaMode
 @calls [Ctx.clamp, source]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 390
+@source_line 430
 
 ---
 
@@ -2347,7 +2356,7 @@
 @sig (m: IxMaterial, slang: IxSlang, file: str, material: Material, assets: Assets, ctx: Ctx) -> None
 @calls [source, concordia-interchange.IxId.as_str, Assets.texture, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, custom_lit_by]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 458
+@source_line 498
 
 ---
 
@@ -2356,7 +2365,7 @@
 @sig (material: Material) -> None
 @calls [concordia-assets.LightModel.by_function]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 507
+@source_line 547
 
 ---
 
@@ -2364,7 +2373,7 @@
 @purpose The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader), the PostProcess domain when...
 @sig (m: IxMaterial) -> MaterialDomain?
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 519
+@source_line 559
 
 ---
 

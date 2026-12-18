@@ -72,12 +72,30 @@
 
 ---
 
+@const SAMPLES_TEXTURE
+@purpose What a texture sample is, as `Used::pixel_only` names it
+@type str
+@value "samples a texture"
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 69
+
+---
+
+@const LIGHT_PASS
+@purpose The flag `material_light` sets while `light()` runs (M21 21.66).
+@type str
+@value "gd_light_pass"
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 72
+
+---
+
 @const SLAB
 @purpose The slab the drives write (interchange lowers a material's PBR inputs to it)
 @type str
 @value concordia_interchange::BASE_SLAB
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -86,7 +104,7 @@
 @type str
 @value "// The per-instance parameters' block rows, as the stand-in declares them.\n"
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 47
+@source_line 49
 
 ---
 
@@ -95,7 +113,7 @@
 @type str
 @value "// (end of block rows)\n\n"
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -103,7 +121,7 @@
 @purpose The fragment outputs that drive the slab, in header order
 @type [DriveOf; 7]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 53
+@source_line 55
 
 ---
 
@@ -112,7 +130,7 @@
 @type f32
 @value 4.0
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 439
+@source_line 440
 
 ---
 
@@ -431,6 +449,7 @@
   functions: dict[str, [Sig]] — User functions by name (overloads in order)
   varyings: dict[str, (str, Ty)] — Varyings: Slang name and type
   ui: bool — A canvas item's (M21 21.59): a UI material has no scene behind it to read
+  light: bool — The shader has a `light()` (M21 21.66): its functions' texture samples read the full-size level while it runs...
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
 @source_line 48
@@ -453,10 +472,10 @@
   discard: bool — Uses `discard`
   pixel_only: (At, str)? — The first texture sample or derivative (pixel-stage only code), and what it is
   scene: bool — Reads the scene colour or depth (M21 21.15; Godot then draws the surface transparent)
-  varying: (At, str)? — The first varying read or written (`light()` can't see them; M21 21.16).
+  light_blocked: (At, str)? — The first use `light()` can't make per light: a derivative or a scene read (M21 21.66).
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 67
+@source_line 76
 
 ---
 
@@ -470,9 +489,9 @@
   used: Used — What it uses
   notes: [Note] — What it reports
   ret: Ty — The function's return type
-@methods new, push_scope, pop_scope, declare, local, note, varying, pixel_only, expr, ident, builtin, uniform, binary, assign, unary, lvalue, index, field, member, call, constructor, matrix, texture_call, scene_sampler, scene_sample, ui_scene_read, array_layout, layer_sample, volume_sample, unsampled, light_read, light_overwrite, block, stmt, body, for_loop, decl, initializer, ret, discard
+@methods new, push_scope, pop_scope, declare, local, note, pixel_only, expr, ident, builtin, uniform, binary, assign, unary, lvalue, index, field, member, call, constructor, matrix, texture_call, scene_sampler, scene_sample, ui_scene_read, array_layout, layer_sample, volume_sample, unsampled, light_read, light_overwrite, block, stmt, body, for_loop, decl, initializer, ret, discard
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 97
+@source_line 106
 
 ---
 
@@ -480,7 +499,7 @@
 @purpose A lowering for code in `stage` returning `ret`
 @sig (env: Env, stage: Stage, ret: Ty) -> Lower
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 111
+@source_line 120
 
 ---
 
@@ -488,7 +507,7 @@
 @purpose Opens a block scope
 @sig (mut self) -> None
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 123
+@source_line 132
 
 ---
 
@@ -496,7 +515,7 @@
 @purpose Closes a block scope
 @sig (mut self) -> None
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 128
+@source_line 137
 
 ---
 
@@ -505,35 +524,28 @@
 @sig (mut self, name: str, ty: Ty) -> str
 @calls [slang_name]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 133
+@source_line 142
 
 ---
 
 @fn Lower.local
 @sig (self, name: str) -> (str, Ty)?
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 141
+@source_line 150
 
 ---
 
 @fn Lower.note
 @sig (mut self, note: Note) -> None
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 145
-
----
-
-@fn Lower.varying
-@sig (mut self, at: At, name: str) -> None
-@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 153
+@source_line 154
 
 ---
 
 @fn Lower.pixel_only
 @sig (mut self, at: At, what: str) -> None
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 159
+@source_line 162
 
 ---
 
@@ -542,15 +554,15 @@
 @sig (mut self, e: Expr) -> Code ! Unsupported
 @calls [literal, Lower.ident, Lower.binary, Lower.assign, Lower.unary, Lower.lvalue, Code.new, Lower.call, Lower.index, Lower.field, Unsupported.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 166
+@source_line 172
 
 ---
 
 @fn Lower.ident
 @sig (mut self, name: str, at: At) -> Code ! Unsupported
-@calls [Lower.local, Code.new, Lower.varying, Lower.uniform, lookup, Lower.builtin, Unsupported.new]
+@calls [Lower.local, Code.new, Lower.uniform, lookup, Lower.builtin, Unsupported.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 195
+@source_line 201
 
 ---
 
@@ -559,7 +571,7 @@
 @sig (mut self, name: str, b: Builtin, at: At, write: bool) -> Code
 @calls [Lower.note, Report.note, Lower.light_read, helpers_of, Code.new, Builtin.ty]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 220
+@source_line 225
 
 ---
 
@@ -568,7 +580,7 @@
 @sig (mut self, info: UniformInfo, index: Code?, at: At) -> Code ! Unsupported
 @calls [read_element, Code.new, Ty.element, array_reader, Unsupported.new, instance_row]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 262
+@source_line 267
 
 ---
 
@@ -576,7 +588,7 @@
 @sig (mut self, op: str, a: Expr, b: Expr) -> Code ! Unsupported
 @calls [Lower.expr, Code.new, arithmetic]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 319
+@source_line 324
 
 ---
 
@@ -584,7 +596,7 @@
 @sig (mut self, op: str, a: Expr, b: Expr) -> Code ! Unsupported
 @calls [Lower.light_overwrite, Lower.lvalue, Lower.expr, Code.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 344
+@source_line 349
 
 ---
 
@@ -592,16 +604,16 @@
 @sig (mut self, op: str, x: Expr) -> Code ! Unsupported
 @calls [Lower.lvalue, Lower.expr, Code.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 359
+@source_line 364
 
 ---
 
 @fn Lower.lvalue
 @purpose An assignable expression, recording which built-in it writes
 @sig (mut self, e: Expr) -> Code ! Unsupported
-@calls [Lower.local, Lower.varying, Code.new, lookup, Lower.builtin, Unsupported.new, Lower.expr, Lower.member, Ty.element]
+@calls [Lower.local, Code.new, lookup, Lower.builtin, Unsupported.new, Lower.expr, Lower.member, Ty.element]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 368
+@source_line 373
 
 ---
 
@@ -609,7 +621,7 @@
 @sig (mut self, base: Expr, index: Expr) -> Code ! Unsupported
 @calls [Lower.expr, concordia-import-godot/shader.Expr.ident, Lower.local, Lower.uniform, Code.new, Ty.element]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 408
+@source_line 412
 
 ---
 
@@ -617,7 +629,7 @@
 @sig (mut self, base: Expr, field: str, at: At) -> Code ! Unsupported
 @calls [Lower.expr, Code.new, Unsupported.new, Lower.member]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 421
+@source_line 425
 
 ---
 
@@ -626,7 +638,7 @@
 @sig (mut self, base: Code, field: str, at: At) -> Code ! Unsupported
 @calls [swizzle, Code.new, swizzle_xyzw, Unsupported.new, Ty.slang]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 438
+@source_line 442
 
 ---
 
@@ -634,7 +646,7 @@
 @sig (mut self, name: str, args: [Expr], at: At) -> Code ! Unsupported
 @calls [Lower.texture_call, Lower.expr, Code.new, Lower.constructor, is_derivative, Lower.pixel_only, call, helpers_of, Unsupported.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 467
+@source_line 471
 
 ---
 
@@ -643,7 +655,7 @@
 @sig (mut self, name: str, args: [Code], at: At) -> Code? ! Unsupported
 @calls [Ty.named, Code.new, slang_name, Lower.matrix, Ty.slang]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 512
+@source_line 516
 
 ---
 
@@ -651,7 +663,7 @@
 @sig (mut self, n: u8, args: [Code], at: At) -> Code ! Unsupported
 @calls [resize, Unsupported.new, Code.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 537
+@source_line 541
 
 ---
 
@@ -660,7 +672,7 @@
 @sig (mut self, name: str, args: [Expr], at: At) -> Code? ! Unsupported
 @calls [Unsupported.new, Lower.scene_sampler, Lower.ui_scene_read, Lower.expr, Lower.scene_sample, Lower.unsampled, concordia-import-godot/shader.Expr.ident, explicit_level, Lower.pixel_only, Lower.array_layout, Lower.volume_sample, Lower.layer_sample, Code.new, Ty.vec, Ty.width, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 572
+@source_line 576
 
 ---
 
@@ -669,7 +681,7 @@
 @sig (mut self, sampler: Expr, at: At) -> SceneTex?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, SceneTex.builtin, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 693
+@source_line 720
 
 ---
 
@@ -678,7 +690,7 @@
 @sig (mut self, scene: SceneTex, kind: str, rest: [Code], at: At) -> Code
 @calls [Lower.pixel_only, Code.new, Lower.note, Note.new, Ty.vec, lod_above_zero, SceneTex.read]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 720
+@source_line 747
 
 ---
 
@@ -687,7 +699,7 @@
 @sig (mut self, scene: SceneTex, kind: str, at: At) -> Code
 @calls [SceneTex.stand_in, Lower.note, Note.new, Code.new, Ty.vec]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 762
+@source_line 789
 
 ---
 
@@ -696,7 +708,7 @@
 @sig (self, sampler: Expr) -> str?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 781
+@source_line 808
 
 ---
 
@@ -705,7 +717,7 @@
 @sig (mut self, kind: str, s: Code, layout: str, rest: [Code], clamp: bool, at: At) -> Code
 @calls [Code.new, Ty.vec, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 794
+@source_line 821
 
 ---
 
@@ -714,7 +726,7 @@
 @sig (mut self, kind: str, s: Code, layout: str, rest: [Code], clamp: bool, at: At) -> Code
 @calls [Code.new, Ty.vec, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 845
+@source_line 872
 
 ---
 
@@ -722,7 +734,7 @@
 @sig (mut self, kind: str, sampler: Expr, at: At) -> Code?
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, Lower.note, Note.new, Code.new, Ty.vec]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 889
+@source_line 916
 
 ---
 
@@ -731,7 +743,7 @@
 @sig (mut self, name: str, at: At) -> None
 @calls [Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 1017
+@source_line 1044
 
 ---
 
@@ -740,7 +752,7 @@
 @sig (mut self, target: Expr) -> None
 @calls [concordia-import-godot/shader.Expr.ident, Lower.local, Lower.note, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 1032
+@source_line 1059
 
 ---
 
@@ -899,7 +911,7 @@
   output: str — The Godot output it reads
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 39
+@source_line 41
 
 ---
 
@@ -914,7 +926,7 @@
   functions: dict[str, Used]
   all: Used
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -1307,7 +1319,7 @@
 
 @fn Builder.ident
 @sig (mut self, name: str) -> Val?
-@calls [ConstEnv.eval, constant, Value.flatten, Builder.uniform, vertex_writes, stand_in_op, Builder.node, link, output_default]
+@calls [ConstEnv.eval, constant, Value.flatten, Builder.uniform, stand_in::vertex_writes, stand_in_op, Builder.node, link, output_default]
 @source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
 @source_line 253
 
@@ -1638,7 +1650,7 @@
 @purpose The initial value of a vertex-state field (`world`: `world_vertex_coords`)
 @sig (name: str, world: bool) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
-@source_line 383
+@source_line 377
 
 ---
 
@@ -1646,7 +1658,7 @@
 @purpose The default value of a fragment-state field (Godot's) in `stage`
 @sig (stage: Stage, name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
-@source_line 405
+@source_line 399
 
 ---
 
@@ -1839,7 +1851,7 @@
 @purpose Whether sampling function `kind` names its level itself (an explicit level or gradients), so needs no pixel-stage...
 @sig (kind: str) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 914
+@source_line 941
 
 ---
 
@@ -1847,7 +1859,7 @@
 @purpose Whether a scene colour read `kind` with arguments `rest` asks for a coarser level than the full image (a...
 @sig (kind: str, rest: [Code]) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 923
+@source_line 950
 
 ---
 
@@ -1856,7 +1868,7 @@
 @sig (l: Lit) -> Code
 @calls [Code.new, float]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 934
+@source_line 961
 
 ---
 
@@ -1864,7 +1876,7 @@
 @purpose A float literal that always reads as a float
 @sig (f: f64) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 944
+@source_line 971
 
 ---
 
@@ -1873,7 +1885,7 @@
 @sig (columns: [str], read: Read, ty: Ty) -> Code
 @calls [Ty.scalar, Ty.width, Ty.vec, Ty.slang, Code.new]
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 953
+@source_line 980
 
 ---
 
@@ -1881,7 +1893,7 @@
 @purpose The reader function of array uniform `name`
 @sig (name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 980
+@source_line 1007
 
 ---
 
@@ -1889,7 +1901,7 @@
 @purpose A matrix resized from `m` to `n` (Godot keeps the upper-left; new diagonal entries are 1)
 @sig (text: str, m: u8, n: u8) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 985
+@source_line 1012
 
 ---
 
@@ -1897,7 +1909,7 @@
 @purpose The constant holding per-instance parameter `name`'s block row (written once the stand-in fixes the rows)
 @sig (name: str) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/lower.rs
-@source_line 1009
+@source_line 1036
 
 ---
 
@@ -1922,9 +1934,9 @@
 @fn module::build
 @purpose Builds the module (before verification)
 @sig (shader: Shader, kind: ShaderKind, nearest: Nearest, notes: [Note]) -> Outcome ! Unsupported
-@calls [environment, lower_all, offset, alpha_use, drives, billboard, module_text, stand_in::build, unread_instance_notes, domain_of]
+@calls [environment, ShaderKind.surface, concordia-import-godot/shader.Shader.function, lower_all, offset, alpha_use, drives, billboard, module_text, stand_in::build, unread_instance_notes, domain_of]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 95
+@source_line 97
 
 ---
 
@@ -1933,7 +1945,7 @@
 @sig (kind: ShaderKind, all: Used, notes: [Note]) -> MaterialDomain
 @calls [ShaderKind.domain, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 148
+@source_line 151
 
 ---
 
@@ -1942,7 +1954,7 @@
 @sig (shader: Shader, env: Env, used: Used, notes: [Note]) -> None
 @calls [Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 165
+@source_line 168
 
 ---
 
@@ -1951,14 +1963,14 @@
 @sig (shader: Shader, notes: [Note]) -> Env ! Unsupported
 @calls [ConstEnv.new, Params.build, decl_type, slang_name, ConstEnv.length, Ty.of, is_stage]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 189
+@source_line 192
 
 ---
 
 @fn is_stage
 @sig (name: str) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 236
+@source_line 239
 
 ---
 
@@ -1966,7 +1978,7 @@
 @sig (d: VarDecl, values: ConstEnv) -> Ty ! Unsupported
 @calls [ConstEnv.length, Unsupported.new, Ty.of]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 243
+@source_line 246
 
 ---
 
@@ -1975,7 +1987,7 @@
 @sig (shader: Shader, kind: ShaderKind, env: Env, notes: [Note]) -> Lowered ! Unsupported
 @calls [Lower.new, Lower.decl, merge, struct_text, is_stage, function, concordia-import-godot/shader.Shader.function, ShaderKind.surface, ShaderKind.entry, ShaderKind.stage, light_stage]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 265
+@source_line 268
 
 ---
 
@@ -1984,14 +1996,14 @@
 @sig (shader: Shader, env: Env, functions: dict[str, Used], notes: [Note]) -> (str, Used)?
 @calls [concordia-import-godot/shader.Shader.function, function, reach, Note.new]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 321
+@source_line 324
 
 ---
 
 @fn merge
 @sig (all: Used, used: Used) -> None
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 358
+@source_line 355
 
 ---
 
@@ -1999,7 +2011,7 @@
 @sig (s: StructDef, env: Env, out: str) -> None
 @calls [slang_name]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 367
+@source_line 364
 
 ---
 
@@ -2008,7 +2020,7 @@
 @sig (f: Function, env: Env, stage: Stage, notes: [Note]) -> (str, Used) ! Unsupported
 @calls [Ty.of, Lower.new, Lower.declare, Ty.slang, Ty.array_suffix, slang_name, Lower.block]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 377
+@source_line 374
 
 ---
 
@@ -2016,7 +2028,7 @@
 @purpose Whether `vertex()` replaces `MODELVIEW_MATRIX` (a billboard, M21 21.52) and the offset places the mesh through it...
 @sig (lowered: Lowered, world: bool) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 443
+@source_line 444
 
 ---
 
@@ -2025,7 +2037,7 @@
 @sig (shader: Shader, lowered: Lowered, world: bool, notes: [Note]) -> bool
 @calls [concordia-import-godot/shader.Shader.function, Note.new, billboard, pixel_only]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 453
+@source_line 454
 
 ---
 
@@ -2034,7 +2046,7 @@
 @sig (used: Used, functions: dict[str, Used]) -> (At, str)?
 @calls [reach]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 525
+@source_line 526
 
 ---
 
@@ -2042,7 +2054,7 @@
 @purpose The first `found` in `used` or any function it calls
 @sig [T](used: Used, functions: dict[str, Used], found: fn(Used) -> T?) -> T?
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 533
+@source_line 534
 
 ---
 
@@ -2050,16 +2062,33 @@
 @purpose How the material uses alpha: Godot draws a surface reading the screen or depth texture in its transparent pass, so a...
 @sig (kind: ShaderKind, lowered: Lowered) -> AlphaUse
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 558
+@source_line 559
 
 ---
 
 @fn drives
 @purpose The drives, each with the Slang expression writing it
 @sig (kind: ShaderKind, lowered: Lowered, wpo: bool, alpha: AlphaUse) -> [(str, str)]
-@calls [ShaderKind.drives, target, drive_value]
+@calls [writes_normal, ShaderKind.drives, target, drive_value]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 575
+@source_line 576
+
+---
+
+@fn writes_normal
+@purpose Whether a surface's normal is written (M21 21.66): by fragment(), or by vertex() (a vertex offset's matching normal,...
+@sig (kind: ShaderKind, lowered: Lowered) -> bool
+@calls [ShaderKind.surface]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 621
+
+---
+
+@fn module::vertex_writes
+@purpose Whether `vertex()` writes `name`
+@sig (lowered: Lowered, name: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 630
 
 ---
 
@@ -2067,15 +2096,15 @@
 @purpose Whether `target` is a light drive (run per light, by `material_light`)
 @sig (target: str) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 612
+@source_line 638
 
 ---
 
 @fn drive_value
 @purpose The Slang value of a drive read from the fragment state `gd_f`
-@sig (output: str, used: Used, alpha: AlphaUse) -> str
+@sig (output: str, used: Used, alpha: AlphaUse, normal: bool) -> str
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 617
+@source_line 643
 
 ---
 
@@ -2084,15 +2113,16 @@
 @sig (shader: Shader, kind: ShaderKind, env: Env, lowered: Lowered, header: SlangHeader, drives: [(str, str)], world: bool, alpha: AlphaUse) -> str ! Unsupported
 @calls [concordia-scene.write_document, Unsupported.new, fragment_fields, vertex_fields, helpers, array_text, state_structs, state_init, canvas_texture, entries]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 648
+@source_line 682
 
 ---
 
 @fn fragment_fields
 @purpose The fragment-state fields: those the code touches plus those the drives read
 @sig (lowered: Lowered, alpha: AlphaUse) -> set[str]
+@calls [module::vertex_writes]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 722
+@source_line 760
 
 ---
 
@@ -2100,16 +2130,16 @@
 @purpose The vertex-state fields: those either stage touches plus `VERTEX` for the offset
 @sig (lowered: Lowered, drives: [(str, str)]) -> set[str]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 737
+@source_line 780
 
 ---
 
 @fn helpers
 @purpose The helpers the code calls, the state initializers' and the drives'
 @sig (used: Used, (vertex,fragment): (set[str], set[str]), kind: ShaderKind, world: bool, out: str) -> None
-@calls [helpers_of, vertex_init, fragment_init, ShaderKind.stage, helper_source]
+@calls [ShaderKind.surface, helpers_of, vertex_init, fragment_init, ShaderKind.stage, helper_source]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 749
+@source_line 792
 
 ---
 
@@ -2118,7 +2148,7 @@
 @sig (name: str, params: Params, out: str) -> None
 @calls [Ty.element, Ty.slang, array_reader, Lower.new, Lower.expr, Ty.zero]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 782
+@source_line 828
 
 ---
 
@@ -2127,7 +2157,7 @@
 @sig (env: Env, kind: ShaderKind, vertex: set[str], fragment: set[str], out: str) -> None
 @calls [Ty.slang, Ty.array_suffix, lookup, Ty.vec, Builtin.ty, ShaderKind.stage]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 835
+@source_line 881
 
 ---
 
@@ -2136,16 +2166,16 @@
 @sig ((vertex,fragment): (set[str], set[str]), kind: ShaderKind, world: bool, out: str) -> None
 @calls [vertex_init, fragment_init, ShaderKind.stage]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 860
+@source_line 906
 
 ---
 
 @fn entries
 @purpose `material_pixel` and `material_vertex`
 @sig (shader: Shader, lowered: Lowered, (drives,texture): ([(str, str)], str?), world: bool, out: str) -> None
-@calls [is_light, pixel_needs_vertex, concordia-material-graph/slang.drive_field, billboard]
+@calls [is_light, pixel_needs_vertex, module::vertex_writes, concordia-material-graph/slang.drive_field, billboard]
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 887
+@source_line 933
 
 ---
 
@@ -2153,7 +2183,7 @@
 @purpose The texture parameter a canvas item's `TEXTURE` became (M21 21.59), if it reads one
 @sig (kind: ShaderKind, env: Env) -> str?
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 966
+@source_line 1034
 
 ---
 
@@ -2161,7 +2191,7 @@
 @purpose Whether the pixel stage must run `vertex()`: it writes varyings or vertex state the fragment reads
 @sig (shader: Shader, lowered: Lowered) -> bool
 @source_file crates/concordia-import-godot/src/shader/translate/module.rs
-@source_line 982
+@source_line 1050
 
 ---
 
@@ -2333,7 +2363,7 @@
 
 ---
 
-@fn vertex_writes
+@fn stand_in::vertex_writes
 @purpose Whether `vertex()` assigns `name` (the fragment then reads the vertex's value, not the input)
 @sig (shader: Shader, name: str) -> bool
 @calls [concordia-import-godot/shader.Shader.function, assigned_in]

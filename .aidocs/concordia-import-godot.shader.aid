@@ -1135,7 +1135,7 @@
 @sig (code: str, file: str, load: dyn fn(str) -> str?) -> (Source, Shader) ! (Source, ShaderProblem)
 @calls [is_canvas, rename_texture, parse, declare_texture]
 @source_file crates/concordia-import-godot/src/shader/mod.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -1144,7 +1144,7 @@
 @sig (code: str) -> [str]
 @calls [strip_comments, lex_line]
 @source_file crates/concordia-import-godot/src/shader/mod.rs
-@source_line 46
+@source_line 47
 
 ---
 

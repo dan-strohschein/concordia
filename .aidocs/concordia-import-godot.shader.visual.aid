@@ -1,0 +1,815 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/shader/visual
+@lang rust
+@version 0.0.0
+@purpose Godot `VisualShader` node graphs (M21 21.65, ADR-0500): read from a resource's `nodes/<stage>/*` properties and...
+@depends [concordia-import-godot, concordia-import-godot/text]
+@aid_version 0.2
+
+---
+
+@const FLOAT_FUNCS
+@purpose `FloatFunc.Function`, in enum order
+@type [str; 32]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 435
+
+---
+
+@const VECTOR_FUNCS
+@purpose `VectorFunc.Function`, in enum order
+@type [str; 33]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 471
+
+---
+
+@type Shared
+@kind struct
+@purpose What every stage adds to: global declarations, node textures and notes
+@fields
+  globals: [str] — Uniforms and global code, each once, in first-use order
+  textures: [(str, ResourceRef)] — Node textures: sampler uniform → resource
+  notes: [GraphNote] — What stood in
+@methods global
+@implements [Debug, Default]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 15
+
+---
+
+@fn Shared.global
+@purpose Declares `line` once
+@sig (mut self, line: str) -> None
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 26
+
+---
+
+@type Port
+@kind struct
+@purpose An output port's value
+@fields
+  ty: Ty
+  expr: str
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 35
+
+---
+
+@type Arrival
+@kind enum
+@purpose What reaches a node's input
+@variants
+  | Value(Port) — A connected value
+  | StoodIn — A connection from a node that stood in: its expected type's zero
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 42
+
+---
+
+@type Walk
+@kind struct
+@fields
+  graph: Graph
+  stage: Stage
+  lines: [str]
+  done: dict[i64, [Port?]?] — Each lowered node's ports by Godot port index (expanded sub-ports included; `None`: stood in)
+  visiting: set[i64]
+  shared: Shared
+@methods output, arrival, lower, ports_of, expand, class, note
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 72
+
+---
+
+@fn Walk.output
+@purpose The output node's write of connection `e`
+@sig (mut self, e: [i64; 4], mode: Mode) -> None
+@calls [Stage.outputs, Walk.note, Walk.arrival, convert, Ty.glsl]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 84
+
+---
+
+@fn Walk.arrival
+@purpose What port `port` of node `from` gives (`None`: nothing, and it was noted)
+@sig (mut self, from: i64, port: i64) -> Arrival?
+@calls [Walk.lower, Walk.class, Walk.note]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 115
+
+---
+
+@fn Walk.lower
+@purpose Lowers node `id` (and what it reads) once; whether it has ports
+@sig (mut self, id: i64) -> bool
+@calls [Walk.class, Walk.note, Walk.ports_of]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 140
+
+---
+
+@fn Walk.ports_of
+@purpose Node `id`'s ports, lowered from its inputs
+@sig (mut self, id: i64) -> [Port?]?
+@calls [Walk.note, Walk.arrival, lower, Walk.expand]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 157
+
+---
+
+@fn Walk.expand
+@purpose `outputs` as locals (plain names stay inline), with each expanded port's components after it
+@sig (mut self, id: i64, props: [Property], outputs: [(Ty, str)]) -> [Port?]
+@calls [is_plain, Ty.glsl, Ty.width]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 202
+
+---
+
+@fn Walk.class
+@sig (self, id: i64) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 240
+
+---
+
+@fn Walk.note
+@sig (mut self, id: i64, class: str, message: str) -> None
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 247
+
+---
+
+@type VisualCode
+@kind struct
+@purpose A graph generated as code
+@fields
+  code: str — The shading-language code
+  textures: [(str, ResourceRef)] — Each texture node's own texture: its sampler uniform and the resource it names
+  notes: [GraphNote] — What stood in: unknown or unsupported nodes and ports
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 19
+
+---
+
+@type GraphNote
+@kind struct
+@purpose A node or port generation stood in for
+@fields
+  at: str — The node's key prefix (`nodes/fragment/5`)
+  class: str — The node class (`VisualShaderNodeOutput` for an output port)
+  message: str — What happened
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 30
+
+---
+
+@type VisualError
+@kind newtype
+@purpose Why a graph can't be generated at all
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 42
+
+---
+
+@type Graph
+@kind struct
+@purpose One stage's nodes and connections
+@fields
+  stage: str — The stage key (`fragment`)
+  nodes: dict[i64, (str, [Property])?] — Node id → its class and properties (`None`: not a sub-resource of this file)
+  edges: [[i64; 4]] — `(from, from_port, to, to_port)`
+@methods read
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 82
+
+---
+
+@fn Graph.read
+@purpose The `stage` graph of the shader with `properties`
+@sig (doc: ResourceDocument, properties: [Property], stage: Stage) -> Graph
+@calls [Stage.key, concordia-import-godot.ResourceDocument.sub_resource]
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 93
+
+---
+
+@type NodeCx
+@kind struct
+@purpose What lowering one node sees and adds to
+@fields
+  id: i64
+  stage: Stage
+  props: [Property]
+  arrivals: dict[i64, Arrival] — Input port → what reaches it
+  lines: [str] — Statements before its outputs are read
+  shared: Shared
+@methods arg, stored_default, raw, connected, int, flag, text, unique
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 13
+
+---
+
+@fn NodeCx.arg
+@purpose Input `port` as `ty`: its connection, else its stored default, else `default`
+@sig (self, port: i64, ty: Ty, default: str) -> str
+@calls [convert, Ty.zero, NodeCx.stored_default, literal_as]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 29
+
+---
+
+@fn NodeCx.stored_default
+@purpose The value `default_input_values` keeps for `port`
+@sig (self, port: i64) -> GodotVariant?
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 41
+
+---
+
+@fn NodeCx.raw
+@purpose The connected value at `port`, as it arrives
+@sig (self, port: i64) -> Port?
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 52
+
+---
+
+@fn NodeCx.connected
+@sig (self, port: i64) -> bool
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 59
+
+---
+
+@fn NodeCx.int
+@sig (self, key: str, default: i64) -> i64
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 63
+
+---
+
+@fn NodeCx.flag
+@sig (self, key: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 70
+
+---
+
+@fn NodeCx.text
+@sig (self, key: str) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 77
+
+---
+
+@fn NodeCx.unique
+@purpose A name unique to this node (`tex_frg_4`)
+@sig (self, base: str) -> str
+@calls [Stage.prefix]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 85
+
+---
+
+@type Outputs
+@kind alias
+@purpose A node's outputs: each port's type and expression
+@fields
+  (alias): Result[[(Ty, str)], str]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 25
+
+---
+
+@type Mode
+@kind enum
+@purpose What the shader shades (`VisualShader.Mode`; particles, sky and fog graphs aren't generated)
+@variants
+  | Spatial
+  | CanvasItem
+@methods of, shader_type
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 11
+
+---
+
+@fn Mode.of
+@purpose The mode of the shader with `properties`
+@sig (properties: [Property]) -> Mode ! VisualError
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 18
+
+---
+
+@fn Mode.shader_type
+@purpose Its `shader_type`
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 41
+
+---
+
+@type Stage
+@kind enum
+@purpose A stage function
+@variants
+  | Vertex
+  | Fragment
+  | Light
+@methods key, prefix, outputs
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 51
+
+---
+
+@fn Stage.key
+@purpose Its key in `nodes/<key>/` and its function's name
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 62
+
+---
+
+@fn Stage.prefix
+@purpose The prefix of the uniforms its nodes declare (`tex_frg_4`)
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 71
+
+---
+
+@fn Stage.outputs
+@purpose The output node's input ports: what each writes, and its type
+@sig (self, mode: Mode) -> [(str, Ty)]
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 80
+
+---
+
+@type Ty
+@kind enum
+@purpose A port's type
+@variants
+  | Float
+  | Int
+  | UInt
+  | Bool
+  | Vec2
+  | Vec3
+  | Vec4
+  | Mat4
+  | Sampler
+@methods glsl, vec, width, port, zero
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 7
+
+---
+
+@fn Ty.glsl
+@purpose The shading-language spelling
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 21
+
+---
+
+@fn Ty.vec
+@purpose The float vector of `n` components (a float when 1)
+@sig (n: usize) -> Ty
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 36
+
+---
+
+@fn Ty.width
+@purpose The component count of a float or float vector
+@sig (self) -> usize?
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 46
+
+---
+
+@fn Ty.port
+@purpose Godot's `VisualShaderNode.PortType` (`None`: not a value port)
+@sig (n: i64) -> Ty?
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 57
+
+---
+
+@fn Ty.zero
+@purpose Its zero (a sampler has none)
+@sig (self) -> str
+@calls [Ty.vec, Ty.width, Ty.glsl]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 73
+
+---
+
+@fn stage
+@purpose The body of `stage`'s function (empty: nothing reaches its output)
+@sig (graph: Graph, stage: Stage, mode: Mode, shared: Shared) -> [str]
+@calls [Walk.output]
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 50
+
+---
+
+@fn is_plain
+@purpose Whether `expr` is a plain name or literal, read inline rather than through a local
+@sig (expr: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/visual/emit.rs
+@source_line 261
+
+---
+
+@fn generate
+@purpose The code of the `VisualShader` with `properties`, its nodes read from `doc`
+@sig (doc: ResourceDocument, properties: [Property]) -> VisualCode ! VisualError
+@calls [Mode.of, Graph.read, stage, Mode.shader_type, render_modes, Stage.key]
+@source_file crates/concordia-import-godot/src/shader/visual/mod.rs
+@source_line 45
+
+---
+
+@fn lower
+@purpose Node class `class` lowered
+@sig (class: str, cx: NodeCx) -> Outputs
+@calls [nodes::input, constant, parameter, texture_parameter, texture, float_op, int_op, vector_op, float_func, vector_func, color_op, uv_func, clamp, interpolate, NodeCx.arg, vector, compare, if_node, switch, remap, fresnel, billboard, proximity_fade, linear_scene_depth, expression, NodeCx.text, Shared.global, NodeCx.raw]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 91
+
+---
+
+@fn nodes::input
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.text, stage::input]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 153
+
+---
+
+@fn constant
+@sig (name: str, cx: NodeCx) -> Outputs
+@calls [literal_as]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 160
+
+---
+
+@fn parameter
+@sig (name: str, cx: NodeCx) -> Outputs
+@calls [range_hint, param_name, NodeCx.flag, literal_as, qualifier, Shared.global]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 184
+
+---
+
+@fn range_hint
+@purpose `hint_range` of a float or int parameter (`hint` 1: range, 2: range with step)
+@sig (cx: NodeCx) -> str
+@calls [NodeCx.int, float]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 211
+
+---
+
+@fn param_name
+@sig (cx: NodeCx) -> str ! str
+@calls [NodeCx.text]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 234
+
+---
+
+@fn qualifier
+@purpose `instance ` or `global ` (`qualifier` 2 and 1), or nothing
+@sig (cx: NodeCx) -> str
+@calls [NodeCx.int]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 246
+
+---
+
+@fn texture_parameter
+@sig (cx: NodeCx) -> Outputs
+@calls [param_name, NodeCx.int, Shared.global, qualifier]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 254
+
+---
+
+@fn texture
+@purpose `Texture`: a sample of its own texture, the screen, the depth buffer or a sampler port
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, NodeCx.unique, Shared.global, NodeCx.raw, NodeCx.arg, NodeCx.connected]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 301
+
+---
+
+@fn binary
+@purpose A binary operator's code over `a` and `b`, by Godot's operator enum (shared by float and vector ops)
+@sig (op: i64, a: str, b: str) -> str ! str
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 354
+
+---
+
+@fn float_op
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg, NodeCx.int, binary]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 368
+
+---
+
+@fn int_op
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg, NodeCx.int]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 378
+
+---
+
+@fn vector_ty
+@purpose The vector type of `op_type` (`VECTOR_2D`, `VECTOR_3D`, `VECTOR_4D`; 3D by default)
+@sig (cx: NodeCx) -> Ty
+@calls [NodeCx.int]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 399
+
+---
+
+@fn vector_op
+@sig (cx: NodeCx) -> Outputs
+@calls [vector_ty, Ty.zero, NodeCx.arg, NodeCx.int, binary]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 407
+
+---
+
+@fn unary
+@purpose A unary function's code over `x`, by name (`saturate`, `negate`, `reciprocal`, `oneminus` are spelled out)
+@sig (f: str, x: str) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 424
+
+---
+
+@fn func
+@purpose The function `f` names in `table`
+@sig (table: [str], f: i64) -> str ! str
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 508
+
+---
+
+@fn float_func
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, func, unary, NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 515
+
+---
+
+@fn vector_func
+@sig (cx: NodeCx) -> Outputs
+@calls [vector_ty, NodeCx.int, func, unary, NodeCx.arg, Ty.zero]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 521
+
+---
+
+@fn color_op
+@purpose `ColorOp`: the blends with one-line formulas (screen, difference, darken, lighten)
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg, NodeCx.int]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 529
+
+---
+
+@fn uv_func
+@purpose `UVFunc`: panning (`offset * scale + uv`) or scaling about a pivot (`(uv - pivot) * scale + pivot`)
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg, NodeCx.int]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 545
+
+---
+
+@fn clamp
+@purpose `Clamp.OpType`: float, int, uint, vec2, vec3, vec4
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, convert, NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 558
+
+---
+
+@fn interpolate
+@purpose `Step`, `SmoothStep` and `Mix`: scalar, or vectors with vector or scalar edges/weight (`OpType` scalar, vec2,...
+@sig (name: str, cx: NodeCx) -> Outputs
+@calls [NodeCx.int, convert, Ty.zero, NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 578
+
+---
+
+@fn vector
+@purpose `VectorLen`, `VectorDistance`, `VectorCompose` and `VectorDecompose`
+@sig (name: str, cx: NodeCx) -> Outputs
+@calls [vector_ty, Ty.width, NodeCx.arg, Ty.zero, Ty.glsl, is_plain]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 613
+
+---
+
+@fn compare
+@purpose `Compare`: `ComparisonType` (float, int, uint, vec2, vec3, vec4, bool), `Function` and, for vectors, `Condition`...
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 648
+
+---
+
+@fn if_node
+@purpose `If`: `a == b` (within the tolerance), `a > b` or `a < b` picks one of three vectors
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 692
+
+---
+
+@fn switch
+@purpose `Switch`: `OpType` float, int, uint, vec2, vec3, vec4, bool, transform
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, convert, NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 705
+
+---
+
+@fn remap
+@purpose `Remap`: `value` from `[input_min, input_max]` to `[output_min, output_max]` (scalars)
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 726
+
+---
+
+@fn fresnel
+@purpose `Fresnel`: `pow(1 - saturate(dot(normal, view)), power)`, or without the `1 -` when inverted
+@sig (cx: NodeCx) -> str
+@calls [NodeCx.arg]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 736
+
+---
+
+@fn billboard
+@purpose `Billboard`: the model-view matrix that faces the camera (`BillboardType` disabled, enabled, fixed Y, particles),...
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.int, NodeCx.flag]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 749
+
+---
+
+@fn scene_position
+@purpose The view-space position of the scene behind the pixel (declaring the depth uniform), as lines ending in a `vec4`...
+@sig (cx: NodeCx) -> str
+@calls [NodeCx.unique, Shared.global]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 776
+
+---
+
+@fn proximity_fade
+@purpose `ProximityFade`: 0 where the surface meets the scene behind it, rising to 1 over `distance`
+@sig (cx: NodeCx) -> Outputs
+@calls [NodeCx.arg, scene_position]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 791
+
+---
+
+@fn linear_scene_depth
+@purpose `LinearSceneDepth`: the scene's distance in front of the camera
+@sig (cx: NodeCx) -> Outputs
+@calls [scene_position]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 801
+
+---
+
+@fn ports
+@purpose The ports `input_ports` or `output_ports` declares (`index,type,name;`)
+@sig (spec: str) -> [(Ty, str)] ! str
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 807
+
+---
+
+@fn expression
+@purpose `Expression`: its code in a block, with its inputs as locals and its outputs read back
+@sig (cx: NodeCx) -> Outputs
+@calls [ports, NodeCx.text, Ty.glsl, NodeCx.arg, Ty.zero]
+@source_file crates/concordia-import-godot/src/shader/visual/nodes.rs
+@source_line 823
+
+---
+
+@fn stage::input
+@purpose The built-in an `Input` node's `input_name` reads, and its type (`None`: unknown)
+@sig (name: str) -> (str, Ty)?
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 150
+
+---
+
+@fn render_modes
+@purpose The render modes of the shader with `properties` (`modes/*` indices, `flags/*` switches)
+@sig (properties: [Property], mode: Mode, notes: [GraphNote]) -> [str]
+@calls [concordia-import-godot/text.GodotVariant.as_int, mode_names, concordia-import-godot/text.GodotVariant.as_bool]
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 191
+
+---
+
+@fn mode_names
+@purpose The render modes of `modes/<group>`, by index
+@sig (group: str, mode: Mode) -> [str]
+@source_file crates/concordia-import-godot/src/shader/visual/stage.rs
+@source_line 219
+
+---
+
+@fn convert
+@purpose `expr` of type `from` as `to`, as Godot converts across a connection (`None`: it can't)
+@sig (expr: str, from: Ty, to: Ty) -> str?
+@calls [Ty.zero, Ty.glsl, resize, Ty.width]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 88
+
+---
+
+@fn resize
+@purpose A float vector of `from` components as one of `to` (truncated, or padded with zeros)
+@sig (expr: str, from: usize, to: usize) -> str
+@calls [Ty.vec, Ty.glsl]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 105
+
+---
+
+@fn float
+@purpose A float literal the shading language reads (non-finite values become zero)
+@sig (f: f64) -> str
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 118
+
+---
+
+@fn floats
+@purpose A list of float literals
+@sig (v: [f64]) -> str
+@calls [float]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 130
+
+---
+
+@fn literal
+@purpose A Godot value as a literal and its type (`None`: not a port value)
+@sig (v: GodotVariant) -> (Ty, str)?
+@calls [float, floats]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 135
+
+---
+
+@fn literal_as
+@purpose A literal of `v` typed `to` (converted when Godot stored another type)
+@sig (v: GodotVariant, to: Ty) -> str?
+@calls [literal, convert]
+@source_file crates/concordia-import-godot/src/shader/visual/types.rs
+@source_line 163
