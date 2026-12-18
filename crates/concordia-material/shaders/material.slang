@@ -327,7 +327,7 @@ static const uint TRIPLANAR_RNM = 4;
 
 // Where a surface point is (`UvPoint`): both UV sets, its position and normal in world and object
 // space, and the mesh's vertex colour (white without one).
-struct UvPoint { float2 uv0; float2 uv1; float3 world; float3 world_normal; float3 object; float3 object_normal; float4 color; float4 custom0; float4 custom1; float4 custom2; float4 custom3; };
+struct UvPoint { float2 uv0; float2 uv1; float3 world; float3 world_normal; float3 object; float3 object_normal; float4 tangent; float4 color; float4 custom0; float4 custom1; float4 custom2; float4 custom3; };
 
 // A point with one UV set and no object of its own (particles): the set twice, world as object,
 // white as its vertex colour.
@@ -344,6 +344,7 @@ UvPoint flat_point(float2 uv, float3 world, float3 n) {
     p.world_normal = n;
     p.object = world;
     p.object_normal = n;
+    p.tangent = float4(0.0);
     return p;
 }
 

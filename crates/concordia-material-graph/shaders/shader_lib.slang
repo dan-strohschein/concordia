@@ -44,6 +44,9 @@ public struct ShaderIn
     public float3 object;
     public float3 normal;
     public float3 object_normal;
+    // The world-space vertex tangent frame the surface's normal input is read in: tangent xyz,
+    // bitangent sign w (M21 21.66; zero where the pass has none).
+    public float4 tangent;
     public float3 view;
     public float3 camera;
     public float time;
@@ -443,6 +446,7 @@ public ShaderIn sg_default_in()
     i.uv0 = float2(0.0); i.uv1 = float2(0.0);
     i.world = float3(0.0); i.object = float3(0.0);
     i.normal = float3(0.0); i.object_normal = float3(0.0);
+    i.tangent = float4(0.0);
     i.view = float3(0.0); i.camera = float3(0.0);
     i.time = 0.0; i.random = 0.0;
     i.color = float4(1.0);

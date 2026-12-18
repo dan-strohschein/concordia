@@ -10,6 +10,7 @@ mod corpus;
 mod domains;
 mod levels;
 mod light;
+mod normals;
 mod perf;
 mod port;
 mod refusals;

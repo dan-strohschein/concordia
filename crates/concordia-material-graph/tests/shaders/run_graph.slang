@@ -46,6 +46,7 @@ void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
     cx.i.camera = rows[4].xyz;
     cx.i.object = rows[1].xyz;
     cx.i.object_normal = rows[2].xyz;
+    cx.i.tangent = float4(0.0);
     cx.i.color = rows[5];
     cx.i.custom0 = float4(0.0);
     cx.i.custom1 = float4(0.0);

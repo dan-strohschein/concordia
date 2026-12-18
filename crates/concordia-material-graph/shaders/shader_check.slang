@@ -27,6 +27,7 @@ ShaderCx<CheckData> check_cx(float4 p)
     cx.i.object = p.zyx;
     cx.i.normal = normalize(p.xyz + 1.0);
     cx.i.object_normal = normalize(p.zyx + 1.0);
+    cx.i.tangent = float4(normalize(p.yxz + 1.0), 1.0);
     cx.i.view = normalize(p.yzx + 1.0);
     cx.i.camera = p.xyz * 2.0;
     cx.i.time = p.w;

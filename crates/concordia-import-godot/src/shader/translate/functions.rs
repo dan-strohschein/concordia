@@ -215,6 +215,18 @@ const HELPERS: &[(&str, &str)] = &[
         "float4x4 gd_diag4(float s) { return float4x4(s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s); }\n",
     ),
     (
+        "gd_frame_normal",
+        "// A written view-space normal as the surface's tangent-space normal input, in the vertex\n\
+         // frame the input is read in (M21 21.66; Unreal's Normal with Tangent Space Normal off),\n\
+         // perturbed by tangent-space map m as Godot applies NORMAL_MAP over a written NORMAL.\n\
+         float3 gd_frame_normal(ShaderIn i, float3 nv, float3 m) { float3 nw = normalize(mul(float4(nv, 0.0), i.inv_view_matrix).xyz); float3 g = normalize(i.normal); float3 t = i.tangent.xyz - g * dot(g, i.tangent.xyz); t = dot(t, t) > 1e-12 ? normalize(t) : gd_tangent(g); float3 b = cross(g, t) * (i.tangent.w < 0.0 ? -1.0 : 1.0); float3 n = float3(dot(nw, t), dot(nw, b), dot(nw, g)); return normalize(float3(m.xy, 0.0) + n * m.z); }\n",
+    ),
+    (
+        "gd_light_pass",
+        "// Set while light() runs (M21 21.66): functions then sample textures at their full-size level.\n\
+         static bool gd_light_pass = false;\n",
+    ),
+    (
         "gd_tangent",
         "// A unit vector perpendicular to n (the tangent frame isn't in the context).\n\
          float3 gd_tangent(float3 n) { float3 a = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0); return normalize(cross(a, n)); }\n",

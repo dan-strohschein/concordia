@@ -193,8 +193,48 @@ fn shader(m: &IxMaterial) -> String {
     }
 }
 
+/// An unlit material's base colour above 1 (M21 21.66; an unshaded HDR albedo) moved into its
+/// emission, read through the base texture, so the drawn colour (base plus emission) is the whole
+/// of it (Unreal: an Unlit material's Emissive Color takes HDR). `None` when nothing is above 1,
+/// the material is lit (the base colour is a reflectance), or it already emits.
+fn unlit_overflow(id: &str, pbr: &IxPbr, ctx: &mut Ctx<'_>) -> Option<IxPbr> {
+    let rgb = &pbr.base_color[..3];
+    let emits = pbr.emissive_texture.is_some()
+        || (pbr.emissive_strength != 0.0 && pbr.emissive.iter().any(|e| *e != 0.0));
+    if !pbr.unlit || emits || !rgb.iter().any(|c| c.is_finite() && *c > 1.0) {
+        return None;
+    }
+    let mut out = pbr.clone();
+    for i in 0..3 {
+        let c = pbr.base_color[i];
+        out.base_color[i] = c.min(1.0);
+        out.emissive[i] = if c.is_finite() {
+            (c - 1.0).max(0.0)
+        } else {
+            0.0
+        };
+    }
+    out.emissive_strength = 1.0;
+    out.emissive_texture = pbr.base_color_texture.clone();
+    ctx.report(entry(
+        Severity::Info,
+        ReportCategory::Material,
+        source("", id, "base_color"),
+        "unlit_overflow",
+        format!(
+            "unlit base_color {:?} is above 1: the excess {:?} is emitted (an unlit surface \
+             draws base plus emission)",
+            &pbr.base_color[..3],
+            out.emissive
+        ),
+    ));
+    Some(out)
+}
+
 /// The Substrate form of `pbr`.
 fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Material {
+    let lifted = unlit_overflow(id, pbr, ctx);
+    let pbr = lifted.as_ref().unwrap_or(pbr);
     let at = source("", id, "");
     let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
         ctx.clamp(

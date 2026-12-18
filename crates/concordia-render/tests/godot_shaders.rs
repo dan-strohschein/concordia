@@ -527,3 +527,92 @@ fn front_facing_reads_the_drawn_face() {
         "the back draws blue: {c:?}"
     );
 }
+
+/// M21 21.66: written normals (fragment and vertex, with a normal map), light() reading varyings
+/// and sampling textures (directly and through a function) compile with `slangc`.
+const FIDELITY: [&str; 4] = [
+    "shader_type spatial;\nuniform sampler2D bumps : hint_normal;\n\
+     void fragment() {\nALBEDO = vec3(0.8);\nNORMAL = normalize(NORMAL + vec3(0.3, 0.0, 0.0));\n\
+     NORMAL_MAP = texture(bumps, UV).rgb;\n}\n",
+    "shader_type spatial;\n\
+     void vertex() {\nVERTEX.y += sin(VERTEX.x) * 0.1;\nNORMAL = normalize(vec3(-cos(VERTEX.x) * 0.1, 1.0, 0.0));\n}\n\
+     void fragment() {\nALBEDO = vec3(0.8);\n}\n",
+    "shader_type spatial;\nvarying float glow;\nvarying vec3 gain;\n\
+     void vertex() {\nglow = UV.x;\n}\n\
+     void fragment() {\nALBEDO = vec3(0.8);\ngain = ALBEDO * 0.5;\n}\n\
+     void light() {\nDIFFUSE_LIGHT += gain * glow * ATTENUATION * LIGHT_COLOR;\n}\n",
+    "shader_type spatial;\nuniform sampler2D ramp;\n\
+     float tone(float d) {\nreturn texture(ramp, vec2(d, 0.5)).r;\n}\n\
+     void fragment() {\nALBEDO = vec3(tone(UV.x));\n}\n\
+     void light() {\nfloat d = max(dot(NORMAL, LIGHT), 0.0);\n\
+     DIFFUSE_LIGHT += (texture(ramp, vec2(d, 0.5)).rgb + tone(d)) * ATTENUATION * LIGHT_COLOR;\n}\n",
+];
+
+#[test]
+fn written_normals_and_light_inputs_compile_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    for (k, code) in FIDELITY.into_iter().enumerate() {
+        let name = format!("fidelity{k}");
+        let shader = translated_code(code);
+        let m = material(&name, &shader, false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                shader.code
+            );
+        }
+    }
+}
+
+/// M21 21.66: a written NORMAL is lit as the engine reads it in the vertex tangent frame: the
+/// mesh's own normal written back draws as if unwritten, a flipped one (in fragment() or in
+/// vertex()) turns the surface from the light; light() reads a varying vertex() wrote.
+#[test]
+fn written_normals_and_light_varyings_draw() {
+    let Some(mut r) = renderer() else { return };
+    let mut draw = |name: &str, code: &str| {
+        let mut scene = plane_scene(material(name, &translated_code(code), false), 0.0);
+        scene.sun(Vec3::new(0.2, -1.0, 0.1), 10_000.0);
+        let image = render(&mut r, scene);
+        screenshot("21.66", name, &image);
+        image
+    };
+    let frag = |body: &str| {
+        format!("shader_type spatial;\nvoid fragment() {{\nALBEDO = vec3(0.8);\n{body}\n}}\n")
+    };
+    let plain = draw("plain", &frag(""));
+    let same = draw("same", &frag("NORMAL = NORMAL;"));
+    let off = common::slang::off_by(&plain, &same, 0.02);
+    assert!(
+        off < 50,
+        "the mesh's normal written back draws alike ({off} px)"
+    );
+    let lum = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    let lit = lum(centre(&plain));
+    let flipped = lum(centre(&draw("flipped", &frag("NORMAL = -NORMAL;"))));
+    assert!(
+        flipped + 60 < lit,
+        "flipped in fragment(): {flipped} vs {lit}"
+    );
+    let vertex = "shader_type spatial;\nvoid vertex() {\nNORMAL = -NORMAL;\n}\n\
+        void fragment() {\nALBEDO = vec3(0.8);\n}\n";
+    let turned = lum(centre(&draw("vertex_flipped", vertex)));
+    assert!(turned + 60 < lit, "flipped in vertex(): {turned} vs {lit}");
+    let glow = |g: &str| {
+        format!(
+            "shader_type spatial;\nvarying float glow;\nvoid vertex() {{\nglow = {g};\n}}\n\
+             void fragment() {{\nALBEDO = vec3(0.8);\n}}\n\
+             void light() {{\nDIFFUSE_LIGHT += glow * ATTENUATION * LIGHT_COLOR;\n}}\n"
+        )
+    };
+    let dark = lum(centre(&draw("glow0", &glow("0.0"))));
+    let bright = lum(centre(&draw("glow1", &glow("1.0"))));
+    assert!(
+        bright > dark + 60,
+        "light() reads the varying: {dark} → {bright}"
+    );
+}

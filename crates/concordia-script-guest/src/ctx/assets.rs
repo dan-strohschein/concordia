@@ -135,6 +135,31 @@ impl RunCtx<'_> {
         self.create(AssetOp::CreateTexture(image))
     }
 
+    /// Separate imported roughness and metallic maps, each read through its channel, packed as
+    /// one texture for [`crate::material::metallic_roughness_texture`] (M21 21.66; Unreal's
+    /// separate Roughness and Metallic texture parameters, Godot's `roughness_texture` and
+    /// `metallic_texture`): see [`crate::material::pack_metallic_roughness`]. Reads the textures
+    /// once: make it at setup, not every frame.
+    pub fn create_metallic_roughness_texture(
+        &mut self,
+        roughness: Option<(&str, crate::material::TextureChannel)>,
+        metallic: Option<(&str, crate::material::TextureChannel)>,
+    ) -> Result<TransientId, String> {
+        let read = |map: Option<(&str, crate::material::TextureChannel)>| {
+            map.map(|(r, c)| self.texture_image(r).map(|image| (image, c)))
+                .transpose()
+        };
+        let (roughness, metallic) = (read(roughness)?, read(metallic)?);
+        let packed = crate::material::pack_metallic_roughness(
+            roughness.as_ref().map(|(i, c)| (i, *c)),
+            metallic.as_ref().map(|(i, c)| (i, *c)),
+        )?;
+        let texture = packed
+            .to_texture(crate::image::ColorSpace::Linear)
+            .map_err(|e| e.to_string())?;
+        self.create_texture(texture)
+    }
+
     /// Makes a render target (M21 21.49; Unreal's `UTextureRenderTarget2D`, made with
     /// `CreateRenderTarget2D`): a `width` × `height` sRGB RGBA8 texture, transparent black, for
     /// [`draw_material_to_render_target`](Self::draw_material_to_render_target) to fill and any

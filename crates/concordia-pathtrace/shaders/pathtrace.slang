@@ -261,6 +261,7 @@ UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     p.custom3 = float4(0.0);
     p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
     p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
+    p.tangent = float4(0.0);
     float4 h = float4(p.object, 1.0);
     uint row = inst * SHADING_ROWS;
     p.world = float3(dot(c.shading[row + 4], h), dot(c.shading[row + 5], h), dot(c.shading[row + 6], h));
@@ -350,6 +351,7 @@ ShaderCx<GraphData> graph_cx(Ctx c, uint mat, uint inst, Point p, float3 view) {
     cx.i.object = p.uv.object;
     cx.i.normal = unit_or_zero(p.uv.world_normal);
     cx.i.object_normal = unit_or_zero(p.uv.object_normal);
+    cx.i.tangent = p.uv.tangent;
     cx.i.view = unit_or_zero(view);
     cx.i.camera = float3(c.cam0.w, c.cam1.w, c.cam2.w);
     cx.i.time = c.time;

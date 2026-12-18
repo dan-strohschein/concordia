@@ -179,6 +179,6 @@ mod tests {
         assert_eq!(apply("fog_disabled", &mut pbr), Applied::Mapped);
         assert_eq!(apply("shadows_disabled", &mut pbr), Applied::Mapped);
         assert!(!pbr.fog && !pbr.receive_shadows);
-        assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Other);
+        assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Mapped);
     }
 }

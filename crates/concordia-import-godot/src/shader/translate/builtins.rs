@@ -333,14 +333,8 @@ fn fragment_output(name: &str) -> Option<Builtin> {
         | "NORMAL_MAP_DEPTH"
         | "ALPHA_SCISSOR_THRESHOLD" => ("float", None),
         "NORMAL_MAP" => ("vec3", None),
-        "NORMAL" => (
-            "vec3",
-            report(
-                NoteKind::NeedsAgent,
-                "a written normal isn't turned into the surface's tangent space; write NORMAL_MAP \
-                 instead (the mesh's normal is used)",
-            ),
-        ),
+        // A written normal drives the surface in its tangent frame (M21 21.66).
+        "NORMAL" => ("vec3", None),
         "TANGENT" | "BINORMAL" => ("vec3", NO_SLAB_INPUT),
         "ALPHA_HASH_SCALE" => (
             "float",
