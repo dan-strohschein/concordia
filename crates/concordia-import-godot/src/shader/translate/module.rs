@@ -4,8 +4,10 @@
 //!
 //! `light()` (M21 21.16) becomes `material_light`, run once per light with the light as a
 //! `ShaderLight`: its `DIFFUSE_LIGHT` and `SPECULAR_LIGHT` drive the custom-lit slab's light
-//! function. A `light()` that can't run per light (it samples textures, reads varyings, or doesn't
-//! translate) is left out with a NeedsAgent note, and the surface keeps the standard lighting.
+//! function. It reads the varyings the pixel entry left (M21 21.66) and samples textures at their
+//! full-size level. A `light()` that can't run per light (it takes derivatives, reads the scene, or
+//! doesn't translate) is left out with a NeedsAgent note, and the surface keeps the standard
+//! lighting. A written `NORMAL` drives the surface normal in its vertex tangent frame (21.66).
 //!
 //! `vertex()` runs in both stages: per vertex for the World Position Offset (Godot's model-space
 //! `VERTEX` change, turned and scaled into the world by the node's transform), and per pixel for the varyings and the UVs and colour it writes (exact where they
@@ -21,7 +23,7 @@ use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
 use super::domains::{self, ShaderKind};
 use super::functions;
-use super::lower::{Env, Lower, Sig, Used, array_reader};
+use super::lower::{Env, LIGHT_PASS, Lower, Sig, Used, array_reader};
 use super::names::slang_name;
 use super::notes::{Note, NoteKind, Unsupported};
 use super::params::{Params, UniformKind};
@@ -100,6 +102,7 @@ pub fn build(
 ) -> Result<Outcome, Unsupported> {
     let mut env = environment(shader, notes)?;
     env.ui = kind == ShaderKind::CanvasItem;
+    env.light = kind.surface() && shader.function("light").is_some();
     let lowered = lower_all(shader, kind, &env, notes)?;
     let world = shader
         .render_modes
@@ -328,19 +331,13 @@ fn light_stage(
     let mut own = Vec::new();
     let why = match function(f, env, Stage::Light, &mut own) {
         Err(u) => format!("{} (`{}`)", u.message, u.feature),
-        Ok((body, used)) => {
-            let varying = reach(&used, functions, |u| u.varying.clone());
-            match (reach(&used, functions, |u| u.pixel_only), varying) {
-                (Some((_, what)), _) => format!("it {what}, which can't run per light"),
-                (None, Some((_, name))) => {
-                    format!("it reads varying `{name}`, which the light function isn't passed")
-                }
-                (None, None) => {
-                    notes.append(&mut own);
-                    return Some((body, used));
-                }
+        Ok((body, used)) => match reach(&used, functions, |u| u.light_blocked) {
+            Some((_, what)) => format!("it {what}, which can't run per light"),
+            None => {
+                notes.append(&mut own);
+                return Some((body, used));
             }
-        }
+        },
     };
     notes.push(Note::new(
         f.at,
@@ -395,7 +392,11 @@ fn function(
             "inout GdVarying gd_vy".into(),
             "inout GdFragment gd_f".into(),
         ]),
-        Stage::Light => params.extend(["ShaderLight gd_li".into(), "inout GdLight gd_l".into()]),
+        Stage::Light => params.extend([
+            "ShaderLight gd_li".into(),
+            "GdVarying gd_vy_in".into(),
+            "inout GdLight gd_l".into(),
+        ]),
         Stage::Function => {
             // Godot lets functions read and write varyings; they get the caller's.
             params.push("inout GdVarying gd_vy".into());
@@ -419,8 +420,8 @@ fn function(
     };
     let mut body = String::new();
     if stage == Stage::Light {
-        // The shader's functions take the varyings; `light()` has none to give them.
-        body.push_str("    GdVarying gd_vy = {};\n");
+        // The varyings vertex() and fragment() left at the pixel (M21 21.66), read-only here.
+        body.push_str("    GdVarying gd_vy = gd_vy_in;\n");
     }
     l.block(&f.body, 1, &mut body)?;
     let mut out = String::new();
@@ -514,7 +515,7 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
                 NoteKind::Approximated,
                 "VERTEX",
                 "vertex() moves vertices: the change is bounded by the material's \
-                 max_world_position_offset and normals aren't turned with it",
+                 max_world_position_offset",
             ));
             true
         }
@@ -579,12 +580,19 @@ fn drives(
     alpha: AlphaUse,
 ) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    if let Some((_, used)) = &lowered.fragment {
+    let normal = writes_normal(kind, lowered);
+    if lowered.fragment.is_some() || normal {
+        let none = Used::default();
+        let used = lowered.fragment.as_ref().map_or(&none, |(_, u)| u);
         for d in kind.drives() {
             let written = used.written.contains(d.output)
-                || (d.output == "ALBEDO" && alpha != AlphaUse::Opaque);
+                || (d.output == "ALBEDO" && alpha != AlphaUse::Opaque)
+                || (d.output == "NORMAL_MAP" && normal);
             if written {
-                out.push((domains::target(d.field), drive_value(d.output, used, alpha)));
+                out.push((
+                    domains::target(d.field),
+                    drive_value(d.output, used, alpha, normal),
+                ));
             }
         }
     }
@@ -608,13 +616,31 @@ fn drives(
     out
 }
 
+/// Whether a surface's normal is written (M21 21.66): by fragment(), or by vertex() (a vertex
+/// offset's matching normal, Unreal's Normal output beside World Position Offset).
+fn writes_normal(kind: ShaderKind, lowered: &Lowered) -> bool {
+    kind.surface()
+        && [&lowered.vertex, &lowered.fragment].iter().any(|s| {
+            s.as_ref()
+                .is_some_and(|(_, u)| u.written.contains("NORMAL"))
+        })
+}
+
+/// Whether `vertex()` writes `name`.
+fn vertex_writes(lowered: &Lowered, name: &str) -> bool {
+    lowered
+        .vertex
+        .as_ref()
+        .is_some_and(|(_, u)| u.written.contains(name))
+}
+
 /// Whether `target` is a light drive (run per light, by `material_light`).
 fn is_light(target: &str) -> bool {
     LIGHT_OUTPUTS.iter().any(|(_, t)| *t == target)
 }
 
 /// The Slang value of a drive read from the fragment state `gd_f`.
-fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
+fn drive_value(output: &str, used: &Used, alpha: AlphaUse, normal: bool) -> String {
     match output {
         "ALBEDO" => {
             let a = match (alpha, used.written.contains("ALPHA_SCISSOR_THRESHOLD")) {
@@ -633,6 +659,14 @@ fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
                 false => a,
             };
             format!("float4(gd_f.ALBEDO, {a})")
+        }
+        // A written NORMAL in the input's tangent frame, the map over it (M21 21.66).
+        "NORMAL_MAP" if normal => {
+            let map = match used.written.contains("NORMAL_MAP") {
+                true => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)",
+                false => "float3(0.0, 0.0, 1.0)",
+            };
+            format!("gd_frame_normal(cx.i, gd_f.NORMAL, {map})")
         }
         "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
         // A canvas item's discarded pixel is transparent (M21 21.59).
@@ -690,6 +724,10 @@ fn module_text(
         array_text(name, &env.params, &mut out);
     }
     state_structs(env, kind, &vertex_fields, &fragment_fields, &mut out);
+    if lowered.light.is_some() {
+        // The varyings light() reads, left by the pixel stage before the lights (M21 21.66).
+        out.push_str("static GdVarying gd_light_vy;\n\n");
+    }
     state_init((&vertex_fields, &fragment_fields), kind, world, &mut out);
     out.push_str(&lowered.vertex.as_ref().map_or_else(
         || {
@@ -720,10 +758,15 @@ fn module_text(
 
 /// The fragment-state fields: those the code touches plus those the drives read.
 fn fragment_fields(lowered: &Lowered, alpha: AlphaUse) -> BTreeSet<String> {
+    let mut fields = BTreeSet::new();
+    if vertex_writes(lowered, "NORMAL") {
+        // vertex()'s NORMAL is fragment()'s (M21 21.66).
+        fields.insert("NORMAL".to_owned());
+    }
     let Some((_, used)) = &lowered.fragment else {
-        return BTreeSet::new();
+        return fields;
     };
-    let mut fields = used.fragment.clone();
+    fields.extend(used.fragment.iter().cloned());
     if used.written.contains("NORMAL_MAP") {
         fields.insert("NORMAL_MAP_DEPTH".into());
     }
@@ -754,6 +797,9 @@ fn helpers(
     out: &mut String,
 ) {
     let mut names: BTreeSet<&'static str> = used.helpers.clone();
+    if kind.surface() && fragment.contains("NORMAL") {
+        names.extend(["gd_frame_normal", "gd_tangent"]);
+    }
     for f in vertex {
         names.extend(functions::helpers_of(builtins::vertex_init(f, world)));
     }
@@ -905,6 +951,17 @@ fn entries(
             out.push_str("    gd_vertex(cx, p, gd_v, gd_vy);\n");
         }
         out.push_str("    GdFragment gd_f = gd_fragment_in(cx);\n");
+        if vertex_writes(lowered, "NORMAL") {
+            // vertex()'s NORMAL, as fragment() sees it: in view space (M21 21.66).
+            let world = match world {
+                true => "gd_v.NORMAL",
+                false => "mul(gd_v.NORMAL, cx.i.model_normal)",
+            };
+            let _ = writeln!(
+                out,
+                "    gd_f.NORMAL = normalize(mul(float4({world}, 0.0), cx.i.view_matrix).xyz);"
+            );
+        }
         if let Some(param) = texture
             && lowered
                 .fragment
@@ -917,6 +974,9 @@ fn entries(
         if lowered.fragment.is_some() {
             out.push_str("    gd_fragment(cx, p, gd_v, gd_vy, gd_f);\n");
         }
+        if lowered.light.is_some() {
+            out.push_str("    gd_light_vy = gd_vy;\n");
+        }
         for (target, value) in pixel {
             let _ = writeln!(
                 out,
@@ -928,9 +988,17 @@ fn entries(
     }
     let light: Vec<_> = drives.iter().filter(|(d, _)| is_light(d)).collect();
     if !light.is_empty() {
-        let _ = writeln!(
+        let pass = lowered.all.helpers.contains(LIGHT_PASS);
+        let (on, off) = match pass {
+            true => (
+                format!("    {LIGHT_PASS} = true;\n"),
+                format!("    {LIGHT_PASS} = false;\n"),
+            ),
+            false => (String::new(), String::new()),
+        };
+        let _ = write!(
             out,
-            "{}\n{{\n    GdLight gd_l = {{}};\n    gd_light(cx, p, li, gd_l);",
+            "{}\n{{\n    GdLight gd_l = {{}};\n{on}    gd_light(cx, p, li, gd_light_vy, gd_l);\n{off}",
             concordia_material_graph::slang::LIGHT_SIGNATURE
         );
         for (target, value) in light {
@@ -980,7 +1048,13 @@ fn canvas_texture(kind: ShaderKind, env: &Env) -> Option<String> {
 /// Whether the pixel stage must run `vertex()`: it writes varyings or vertex state the fragment
 /// reads.
 fn pixel_needs_vertex(shader: &Shader, lowered: &Lowered) -> bool {
-    let (Some((_, v)), Some((_, f))) = (&lowered.vertex, &lowered.fragment) else {
+    let Some((_, v)) = &lowered.vertex else {
+        return false;
+    };
+    if v.written.contains("NORMAL") || (lowered.light.is_some() && !shader.varyings.is_empty()) {
+        return true;
+    }
+    let Some((_, f)) = &lowered.fragment else {
         return false;
     };
     !shader.varyings.is_empty() || v.written.iter().any(|w| f.vertex.contains(w))

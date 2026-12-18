@@ -187,6 +187,31 @@ fn script_node_paths_become_node_references() {
     assert_eq!(IxScriptRef::node_ref(&json!("Door")), None);
 }
 
+/// M21 21.66: an exported `Color` is its four components as Godot holds them, an HDR colour's
+/// above 1 kept (a translated `Color` is `[f32; 4]`), so it lowers instead of having no engine
+/// value.
+#[test]
+fn exported_colours_are_their_components() {
+    let p = Project::new();
+    p.write("scripts/door.gd", "extends Node3D\n");
+    p.write(
+        "scenes/tints.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/door.gd\" id=\"1_door\"]\n\n\
+         [node name=\"Doors\" type=\"Node3D\"]\n\n\
+         [node name=\"Door\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"1_door\")\n\
+         tint = Color(1.2, 1.7, 2.2, 1)\nplain = Color(0.5, 0.25, 0, 0.5)\n",
+    );
+    let doc = p.read();
+    let door = node(scene(&doc, "scenes/tints.tscn"), "Door");
+    let IxComponent::Script(s) = component(door, "Script") else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(&s.field_values).unwrap(),
+        json!({"tint": [1.2, 1.7, 2.2, 1.0], "plain": [0.5, 0.25, 0.0, 0.5]})
+    );
+}
+
 const ROOT_SCRIPT: &str = r#"[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/door.gd" id="1_door"]

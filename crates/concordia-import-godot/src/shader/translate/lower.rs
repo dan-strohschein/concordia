@@ -60,7 +60,16 @@ pub struct Env {
     pub varyings: BTreeMap<String, (String, Ty)>,
     /// A canvas item's (M21 21.59): a UI material has no scene behind it to read.
     pub ui: bool,
+    /// The shader has a `light()` (M21 21.66): its functions' texture samples read the full-size
+    /// level while it runs (`gd_light_pass`), as the light stage has no derivatives.
+    pub light: bool,
 }
+
+/// What a texture sample is, as `Used::pixel_only` names it.
+const SAMPLES_TEXTURE: &str = "samples a texture";
+
+/// The flag `material_light` sets while `light()` runs (M21 21.66).
+pub const LIGHT_PASS: &str = "gd_light_pass";
 
 /// What lowering a function found that the module needs.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -89,8 +98,8 @@ pub struct Used {
     pub pixel_only: Option<(At, &'static str)>,
     /// Reads the scene colour or depth (M21 21.15; Godot then draws the surface transparent).
     pub scene: bool,
-    /// The first varying read or written (`light()` can't see them; M21 21.16).
-    pub varying: Option<(At, String)>,
+    /// The first use `light()` can't make per light: a derivative or a scene read (M21 21.66).
+    pub light_blocked: Option<(At, &'static str)>,
 }
 
 /// Lowers one function's code.
@@ -150,15 +159,12 @@ impl<'e> Lower<'e> {
         }
     }
 
-    fn varying(&mut self, at: At, name: &str) {
-        if self.used.varying.is_none() {
-            self.used.varying = Some((at, name.to_owned()));
-        }
-    }
-
     fn pixel_only(&mut self, at: At, what: &'static str) {
         if self.used.pixel_only.is_none() {
             self.used.pixel_only = Some((at, what));
+        }
+        if what != SAMPLES_TEXTURE && self.used.light_blocked.is_none() {
+            self.used.light_blocked = Some((at, what));
         }
     }
 
@@ -197,7 +203,6 @@ impl<'e> Lower<'e> {
             return Ok(Code::new(slang.clone(), ty.clone()));
         }
         if let Some((slang, ty)) = self.env.varyings.get(name) {
-            self.varying(at, name);
             return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
         }
         if let Some((slang, ty)) = self.env.consts.get(name) {
@@ -369,7 +374,6 @@ impl<'e> Lower<'e> {
         match &e.kind {
             ExprKind::Ident(name) if self.local(name).is_none() => {
                 if let Some((slang, ty)) = self.env.varyings.get(name) {
-                    self.varying(e.at, name);
                     return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
                 }
                 match builtins::lookup(self.stage, name) {
@@ -611,8 +615,8 @@ impl<'e> Lower<'e> {
             .iter()
             .map(|a| self.expr(a))
             .collect::<Result<Vec<_>, _>>()?;
-        if !explicit_level(kind) {
-            self.pixel_only(at, "samples a texture");
+        if !explicit_level(kind) && self.stage != Stage::Light {
+            self.pixel_only(at, SAMPLES_TEXTURE);
         }
         if let Some(layout) = self.array_layout(sampler) {
             if s.ty == Ty::Sampler(SamplerKind::Volume3D) {
@@ -639,8 +643,31 @@ impl<'e> Lower<'e> {
             };
             Code::new(format!("({}.xy / {}.{w})", c.text, c.text), Ty::vec(2))
         };
+        // An implicit-level sample; `light()` has no derivatives, so it reads the full-size level
+        // (M21 21.66; as the engine's own ramp textures are read per light).
+        let implicit = |l: &mut Self, uv: String| match l.stage {
+            Stage::Light => {
+                l.note(Note::new(
+                    at,
+                    NoteKind::Approximated,
+                    kind,
+                    "light() reads the texture's full-size level (no derivatives per light)",
+                ));
+                read("sample_level", uv, ", 0.0")
+            }
+            Stage::Function if l.env.light => {
+                l.used.helpers.insert(LIGHT_PASS);
+                let level = read("sample_level", uv.clone(), ", 0.0");
+                let sample = read("sample", uv, "");
+                Code::new(
+                    format!("({LIGHT_PASS} ? {} : {})", level.text, sample.text),
+                    Ty::vec(4),
+                )
+            }
+            _ => read("sample", uv, ""),
+        };
         match (kind, rest.as_slice()) {
-            ("texture", [c, ..]) => Ok(Some(read("sample", uv(c), ""))),
+            ("texture", [c, ..]) => Ok(Some(implicit(self, uv(c)))),
             // Unreal's Texture Sample MipValueMode MipLevel and Derivative (M21 21.52).
             ("textureLod", [c, lod, ..]) => Ok(Some(read(
                 "sample_level",
@@ -652,7 +679,7 @@ impl<'e> Lower<'e> {
                 uv(c),
                 &format!(", {}, {}", dx.text, dy.text),
             ))),
-            ("textureProj", [c, ..]) => Ok(Some(read("sample", uv(&projected(c)), ""))),
+            ("textureProj", [c, ..]) => Ok(Some(implicit(self, uv(&projected(c))))),
             ("textureProjLod", [c, lod, ..]) => Ok(Some(read(
                 "sample_level",
                 uv(&projected(c)),
@@ -671,7 +698,7 @@ impl<'e> Lower<'e> {
                 Ty::vec(4),
             ))),
             _ => {
-                self.pixel_only(at, "samples a texture");
+                self.pixel_only(at, SAMPLES_TEXTURE);
                 self.note(Note::new(
                     at,
                     NoteKind::NeedsAgent,

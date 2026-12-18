@@ -889,6 +889,56 @@ fn triplanar_materials_lower_to_the_slab_projection() {
     assert!(reported("mat:past", "clamped"));
 }
 
+/// M21 21.66: an unlit material's base colour above 1 (an unshaded HDR albedo) draws whole: the
+/// excess is emitted through the base texture; a lit one, or one that already emits, keeps the
+/// clamp and says so.
+#[test]
+fn an_unlit_base_colour_above_one_emits_its_excess() {
+    let mut d = doc();
+    let mut model = pbr();
+    model.base_color = [1.5, 0.5, 3.0, 0.8];
+    model.unlit = true;
+    d.materials.push(material("mat:glow", Some(model.clone())));
+    let mut emitting = model.clone();
+    emitting.emissive = [0.0, 1.0, 0.0];
+    emitting.emissive_strength = 2.0;
+    d.materials.push(material("mat:emits", Some(emitting)));
+    model.unlit = false;
+    d.materials.push(material("mat:lit", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let slab = |name: &str| {
+        let path = format!("{DEST}/materials/{name}.material.ron");
+        let m = concordia_assets::read_material(text(&plan, &path))
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        let concordia_assets::MaterialNode::Slab(s) = &m.nodes["base"] else {
+            panic!("a slab")
+        };
+        s.clone()
+    };
+    let glow = slab("mat-glow");
+    assert_eq!(glow.base_color, [1.0, 0.5, 1.0, 0.8]);
+    assert_eq!(glow.emissive, [0.5, 0.0, 2.0]);
+    assert_eq!(glow.emissive_strength, 1.0);
+    assert_eq!(glow.emissive_texture, glow.base_color_texture);
+    let reported = |object: &str, feature: &str| {
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == object && e.feature == feature)
+    };
+    assert!(reported("mat:glow", "unlit_overflow") && !reported("mat:glow", "clamped"));
+    for name in ["mat:emits", "mat:lit"] {
+        let s = slab(&name.replace(':', "-"));
+        assert_eq!(s.base_color, [1.0, 0.5, 1.0, 0.8], "{name}");
+        assert!(
+            reported(name, "clamped") && !reported(name, "unlit_overflow"),
+            "{name}"
+        );
+    }
+    assert_eq!(slab("mat-lit").emissive, [0.0; 3]);
+}
+
 /// A 3 × 3 raw grid terrain (since 1.3) in a document of its own: heights 0..2 along +X.
 fn grid_terrain(dir: &Path) -> IxDocument {
     let heights: Vec<u8> = (0..9u16)

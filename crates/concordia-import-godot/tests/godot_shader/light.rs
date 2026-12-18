@@ -90,7 +90,7 @@ fn wrap_lighting_reads_its_uniform() {
          \tDIFFUSE_LIGHT += w * ATTENUATION * LIGHT_COLOR / PI;",
     ));
     assert!(s.header.parameters.contains_key("wrap"), "a parameter");
-    assert!(light_function(&s).contains("gd_light(cx, p, li, gd_l);"));
+    assert!(light_function(&s).contains("gd_light(cx, p, li, gd_light_vy, gd_l);"));
     assert!(s.code.contains("gd_p.wrap"), "{}", s.code);
     assert!(drives(&s).contains(&LIGHT_DIFFUSE));
     assert!(
@@ -99,38 +99,114 @@ fn wrap_lighting_reads_its_uniform() {
     );
 }
 
+/// M21 21.66: a texture read in light() (or in a function it calls) reads the full-size level,
+/// as the light stage has no derivatives; the light function is kept.
 #[test]
-fn a_light_sampling_a_texture_stays_with_an_agent() {
+fn a_light_sampling_a_texture_reads_the_full_size_level() {
     let (s, notes) = slang(&lit(
         "uniform sampler2D ramp;",
         "\tfloat d = max(dot(NORMAL, LIGHT), 0.0);\n\
          \tDIFFUSE_LIGHT += texture(ramp, vec2(d, 0.5)).rgb * ATTENUATION * LIGHT_COLOR;",
     ));
+    assert!(
+        notes_of(&notes, NoteKind::NeedsAgent, "light").is_empty(),
+        "{notes:#?}"
+    );
+    assert!(drives(&s).contains(&LIGHT_DIFFUSE), "{:?}", drives(&s));
+    assert!(s.code.contains("gd_cx.d.sample_level("), "{}", s.code);
+    let level = notes_of(&notes, NoteKind::Approximated, "texture");
+    assert!(
+        level.len() == 1 && level[0].message.contains("full-size level"),
+        "{notes:#?}"
+    );
+    // Through a function: sampled as usual in fragment(), at the level while light() runs.
+    let code = "shader_type spatial;\nuniform sampler2D ramp;\n\
+        float tone(float d) {\n\treturn texture(ramp, vec2(d, 0.5)).r;\n}\n\
+        void fragment() {\n\tALBEDO = vec3(tone(UV.x));\n}\n\
+        void light() {\n\tDIFFUSE_LIGHT += tone(dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR;\n}\n";
+    let (s, notes) = slang(code);
+    assert!(
+        notes_of(&notes, NoteKind::NeedsAgent, "light").is_empty(),
+        "{notes:#?}"
+    );
+    assert!(
+        s.code.contains("static bool gd_light_pass = false;"),
+        "{}",
+        s.code
+    );
+    assert!(
+        s.code.contains("(gd_light_pass ? gd_cx.d.sample_level(")
+            && s.code.contains(": gd_cx.d.sample("),
+        "{}",
+        s.code
+    );
+    let f = light_function(&s);
+    let on = f
+        .find("gd_light_pass = true;")
+        .expect("set while light() runs");
+    let call = f.find("gd_light(cx, p, li").unwrap();
+    let off = f.find("gd_light_pass = false;").expect("cleared after");
+    assert!(on < call && call < off, "{f}");
+}
+
+/// A derivative in light() still can't run per light.
+#[test]
+fn a_light_taking_a_derivative_stays_with_an_agent() {
+    let (s, notes) = slang(&lit(
+        "",
+        "\tDIFFUSE_LIGHT += fwidth(dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR;",
+    ));
     let light = notes_of(&notes, NoteKind::NeedsAgent, "light");
     assert_eq!(light.len(), 1, "{notes:#?}");
     assert_eq!(light[0].at.line, 7, "at light()");
     assert!(
-        light[0].message.contains("samples a texture")
-            && light[0].message.contains("standard lighting"),
+        light[0].message.contains("derivative") && light[0].message.contains("standard lighting"),
         "{}",
         light[0].message
     );
-    // The surface is still translated, lit by the engine.
     assert!(!drives(&s).contains(&LIGHT_DIFFUSE), "{:?}", drives(&s));
     assert!(!s.code.contains("material_light"), "{}", s.code);
 }
 
+/// M21 21.66: light() reads the varyings vertex() and fragment() left at the pixel; discard
+/// still stays with an agent.
 #[test]
-fn varyings_and_discard_stay_with_an_agent() {
-    let varying = "varying float glow;\nvoid vertex() {\n\tglow = UV.x;\n}";
-    let (_, notes) = slang(&lit(
-        varying,
-        "\tDIFFUSE_LIGHT += glow * ATTENUATION * LIGHT_COLOR;",
-    ));
-    let light = notes_of(&notes, NoteKind::NeedsAgent, "light");
+fn light_reads_varyings_and_discard_stays_with_an_agent() {
+    let code = "shader_type spatial;\nvarying float glow;\nvarying vec3 gain;\n\
+        void vertex() {\n\tglow = UV.x;\n}\n\
+        void fragment() {\n\tALBEDO = vec3(0.8);\n\tgain = ALBEDO * 0.5;\n}\n\
+        void light() {\n\tDIFFUSE_LIGHT += gain * glow * ATTENUATION * LIGHT_COLOR;\n}\n";
+    let (s, notes) = slang(code);
     assert!(
-        light.len() == 1 && light[0].message.contains("varying `glow`"),
+        notes_of(&notes, NoteKind::NeedsAgent, "light").is_empty(),
         "{notes:#?}"
+    );
+    assert!(drives(&s).contains(&LIGHT_DIFFUSE), "{:?}", drives(&s));
+    assert!(
+        s.code.contains("static GdVarying gd_light_vy;"),
+        "{}",
+        s.code
+    );
+    let pixel = &s.code[s.code.find("void material_pixel<").unwrap()..];
+    let (vertex, fragment, kept) = (
+        pixel
+            .find("gd_vertex(cx, p, gd_v, gd_vy);")
+            .expect("vertex() runs"),
+        pixel
+            .find("gd_fragment(cx, p, gd_v, gd_vy, gd_f);")
+            .unwrap(),
+        pixel.find("gd_light_vy = gd_vy;").expect("varyings kept"),
+    );
+    assert!(vertex < fragment && fragment < kept, "{pixel}");
+    assert!(
+        light_function(&s).contains("gd_light(cx, p, li, gd_light_vy, gd_l);"),
+        "{}",
+        s.code
+    );
+    assert!(
+        s.code.contains("gd_vy.glow") && s.code.contains("gd_vy.gain"),
+        "{}",
+        s.code
     );
     let (_, notes) = slang(&lit("", "\tif (ATTENUATION < 0.1) { discard; }"));
     let light = notes_of(&notes, NoteKind::NeedsAgent, "light");

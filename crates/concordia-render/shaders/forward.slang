@@ -290,6 +290,7 @@ UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color
     at.world_normal = xform(inst.normal, float4(n, 0.0)).xyz;
     at.object = p;
     at.object_normal = n;
+    at.tangent = float4(0.0);
     at.color = color;
     at.custom0 = float4(0.0);
     at.custom1 = float4(0.0);
@@ -446,6 +447,7 @@ UvPoint caster_point(float4 uv, float3 world, float3 object, float4 color) {
     p.world_normal = cross(ddx(world), ddy(world));
     p.object = object;
     p.object_normal = cross(ddx(object), ddy(object));
+    p.tangent = float4(0.0);
     return p;
 }
 
@@ -1485,6 +1487,7 @@ void begin_surface(VsOut i, uint instances) {
     g_at.world_normal = n;
     g_at.object = i.object;
     g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
+    g_at.tangent = i.tangent;
     g_at.color = i.color;
     g_at.custom0 = i.custom0;
     g_at.custom1 = i.custom1;
@@ -1670,6 +1673,7 @@ ShaderCx<MaterialData> shader_cx_of(Frame* frame, uint materials, uint material,
     cx.i.object = at.object;
     cx.i.normal = normalize(at.world_normal);
     cx.i.object_normal = normalize(at.object_normal);
+    cx.i.tangent = at.tangent;
     cx.i.camera = frame.eye.xyz;
     cx.i.view = normalize(frame.eye.xyz - at.world);
     cx.i.time = frame.temporal.w;

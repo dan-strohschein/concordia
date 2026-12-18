@@ -4,6 +4,8 @@
 
 use concordia_script_protocol::asset::Param;
 
+use crate::image::{Image, ImageFormat};
+
 /// The default material, the parent of a StandardMaterial3D-like instance.
 pub const DEFAULT_MATERIAL: &str = "builtin:material/default";
 
@@ -56,9 +58,85 @@ pub fn normal_scale(value: f32) -> Param {
 }
 
 /// The metallic (B) and roughness (G) texture (Godot's `metallic_texture` and
-/// `roughness_texture` packed as glTF packs them).
+/// `roughness_texture` packed as glTF packs them; separate maps: [`pack_metallic_roughness`],
+/// or `RunCtx::create_metallic_roughness_texture` for imported ones).
 pub fn metallic_roughness_texture(reference: &str) -> Param {
     Param::texture("surface.metallic_roughness_texture", reference)
+}
+
+/// A channel a separate map is read from (Godot's `TextureChannel`; the channel an Unreal
+/// material samples a Roughness or Metallic texture parameter through).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextureChannel {
+    /// Red (Godot's default).
+    #[default]
+    Red,
+    /// Green.
+    Green,
+    /// Blue.
+    Blue,
+    /// Alpha.
+    Alpha,
+    /// The mean of red, green and blue.
+    Gray,
+}
+
+impl TextureChannel {
+    /// The channel's value in `rgba`.
+    pub fn read(self, rgba: [f32; 4]) -> f32 {
+        match self {
+            Self::Red => rgba[0],
+            Self::Green => rgba[1],
+            Self::Blue => rgba[2],
+            Self::Alpha => rgba[3],
+            Self::Gray => (rgba[0] + rgba[1] + rgba[2]) / 3.0,
+        }
+    }
+}
+
+/// Separate roughness and metallic maps (Godot's `roughness_texture` and `metallic_texture` with
+/// their channels; Unreal's separate Roughness and Metallic texture parameters; M21 21.66) packed
+/// as the slab's metallic (B) roughness (G) image for [`metallic_roughness_texture`]. It has the
+/// first given map's size; the other is read at the same place (nearest texel). An absent map's
+/// channel is 1, so its scalar factor stands alone. Errors when both are absent.
+pub fn pack_metallic_roughness(
+    roughness: Option<(&Image, TextureChannel)>,
+    metallic: Option<(&Image, TextureChannel)>,
+) -> Result<Image, String> {
+    let Some((first, _)) = roughness.or(metallic) else {
+        return Err("give a roughness map, a metallic map or both".to_owned());
+    };
+    let (width, height) = (first.width(), first.height());
+    let mut out = Image::new(width, height, ImageFormat::Rgba8).map_err(|e| e.to_string())?;
+    for y in 0..height {
+        for x in 0..width {
+            let rough = channel_at(roughness, (x, y), (width, height))?;
+            let metal = channel_at(metallic, (x, y), (width, height))?;
+            out.set_pixel(i64::from(x), i64::from(y), [1.0, rough, metal, 1.0])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(out)
+}
+
+/// `map`'s channel at texel `at` of an image of `size` (nearest), or 1 without a map.
+fn channel_at(
+    map: Option<(&Image, TextureChannel)>,
+    (x, y): (u32, u32),
+    (width, height): (u32, u32),
+) -> Result<f32, String> {
+    let Some((image, channel)) = map else {
+        return Ok(1.0);
+    };
+    let scale =
+        |v: u32, from: u32, to: u32| (u64::from(v) * u64::from(to) / u64::from(from)) as i64;
+    let rgba = image
+        .pixel(
+            scale(x, width, image.width()),
+            scale(y, height, image.height()),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(channel.read(rgba))
 }
 
 /// The ambient occlusion texture (R; `ao_texture`).

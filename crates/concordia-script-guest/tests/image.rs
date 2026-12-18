@@ -187,3 +187,102 @@ fn half_at(bytes: &[u8], i: usize) -> f32 {
     let mantissa = 1.0 + f32::from(bits & 0x3ff) / 1024.0;
     mantissa * 2f32.powi(exp)
 }
+
+/// M21 21.66 (port gap 96): separate roughness and metallic maps, each through its channel,
+/// pack as the slab's metallic (B) roughness (G) image; an absent map reads 1, a smaller one is
+/// read at the same place, and imported textures pack into a transient texture.
+#[test]
+fn separate_roughness_and_metallic_maps_pack_as_one_texture() {
+    use concordia_script_guest::material::{TextureChannel, pack_metallic_roughness};
+    let mut rough = Image::new(2, 2, ImageFormat::Rgba8).unwrap();
+    rough.set_pixel(0, 0, [0.2, 0.9, 0.0, 1.0]).unwrap();
+    rough.set_pixel(1, 1, [0.6, 0.0, 0.0, 1.0]).unwrap();
+    let mut metal = Image::new(1, 1, ImageFormat::Rgba8).unwrap();
+    metal.set_pixel(0, 0, [0.0, 0.0, 0.0, 0.4]).unwrap();
+    let packed = pack_metallic_roughness(
+        Some((&rough, TextureChannel::Red)),
+        Some((&metal, TextureChannel::Alpha)),
+    )
+    .unwrap();
+    assert_eq!((packed.width(), packed.height()), (2, 2));
+    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
+    let p = packed.pixel(0, 0).unwrap();
+    assert!(near(p, [1.0, 0.2, 0.4, 1.0]), "{p:?}");
+    let p = packed.pixel(1, 1).unwrap();
+    assert!(near(p, [1.0, 0.6, 0.4, 1.0]), "{p:?}");
+    // Roughness alone (gray: the mean): metallic reads 1, its scalar standing alone.
+    let alone = pack_metallic_roughness(Some((&rough, TextureChannel::Gray)), None).unwrap();
+    let p = alone.pixel(0, 0).unwrap();
+    assert!(near(p, [1.0, 1.1 / 3.0, 1.0, 1.0]), "{p:?}");
+    let p = pack_metallic_roughness(None, Some((&metal, TextureChannel::Alpha)))
+        .unwrap()
+        .pixel(0, 0)
+        .unwrap();
+    assert!(near(p, [1.0, 1.0, 0.4, 1.0]), "{p:?}");
+    assert!(pack_metallic_roughness(None, None).is_err());
+}
+
+/// Imported textures read through the world, packed and created as a transient texture.
+#[test]
+fn imported_maps_pack_into_a_transient_texture() {
+    use std::sync::Arc;
+
+    use concordia_script_guest::RunCtx;
+    use concordia_script_guest::material::TextureChannel;
+    use concordia_script_guest::protocol::asset::AssetOp;
+    use concordia_script_guest::protocol::query::{QueryServices, TextureService};
+    use concordia_script_guest::protocol::{Batch, Command, HostWorld, TickContext};
+
+    struct Maps;
+    impl TextureService for Maps {
+        fn texture(&self, reference: &str) -> Result<TextureImage, String> {
+            let texel = match reference {
+                "asset:rough" => [51, 0, 0, 255],
+                "asset:metal" => [0, 204, 0, 255],
+                other => return Err(format!("no texture {other}")),
+            };
+            Ok(TextureImage {
+                width: 1,
+                height: 1,
+                format: PixelFormat::Rgba8Linear,
+                bytes: texel.to_vec(),
+            })
+        }
+    }
+    let world = HostWorld {
+        services: QueryServices {
+            textures: Some(Arc::new(Maps)),
+            ..QueryServices::default()
+        },
+        ..HostWorld::default()
+    };
+    let batch = Batch::default();
+    let mut sink = |_: &str| {};
+    let mut ctx = RunCtx::new(TickContext::default(), &batch, &mut sink).with_world(&world);
+    let id = ctx
+        .create_metallic_roughness_texture(
+            Some(("asset:rough", TextureChannel::Red)),
+            Some(("asset:metal", TextureChannel::Green)),
+        )
+        .unwrap();
+    assert!(id.to_string().starts_with("transient:texture/"), "{id}");
+    assert!(
+        ctx.create_metallic_roughness_texture(Some(("asset:none", TextureChannel::Red)), None)
+            .is_err()
+    );
+    let made: Vec<TextureImage> = ctx
+        .finish()
+        .commands
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Asset(a) => match a.op {
+                AssetOp::CreateTexture(image) => Some(image),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].format, PixelFormat::Rgba8Linear);
+    assert_eq!(made[0].bytes, vec![255, 51, 204, 255]);
+}
