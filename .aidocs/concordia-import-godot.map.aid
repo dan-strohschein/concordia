@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Godot projects mapped onto interchange v1 (M5 5.4a): the node table and its mappers, instanced scenes and models...
-@depends [concordia-assets, concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/map/world/nova, concordia-import-godot/shader, concordia-import-godot/shader/translate, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-interchange/model, concordia-material-graph/slang, concordia-scene]
+@depends [concordia-assets, concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/map/world/nova, concordia-import-godot/shader, concordia-import-godot/shader/translate, concordia-import-godot/shader/visual, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-interchange/model, concordia-material-graph/slang, concordia-scene]
 @aid_version 0.2
 
 ---
@@ -926,7 +926,7 @@
 @fn Materials.shader_code
 @purpose The material a script makes from shader code it holds in a constant (M21 21.55: `Shader.new()` with `code = NAME`),...
 @sig (mut self, script: ResPath, name: str, code: str, ctx: MapContext) -> None
-@calls [script_shader_id, concordia-interchange.IxId.as_str, concordia-import-godot.ResourceDocument.parse, file_id, Materials.shader_of, entry]
+@calls [script_shader_id, concordia-interchange.IxId.as_str, concordia-import-godot.ResourceDocument.parse, ShaderSource.code, file_id, Materials.shader_of, entry]
 @source_file crates/concordia-import-godot/src/map/material.rs
 @source_line 209
 
@@ -1282,7 +1282,7 @@
   scripted: bool — Whether a table entry maps the node's script, so it is not a translation unit
 @methods for_node, reads
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 322
+@source_line 324
 
 ---
 
@@ -1290,7 +1290,7 @@
 @sig (view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> Plan
 @calls [script_entry, NodeTable.get, NodeTable.chain, NodeView.get, entry, MapperRegistry.get]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 332
+@source_line 334
 
 ---
 
@@ -1298,7 +1298,7 @@
 @sig (self, key: str) -> bool
 @calls [names_property]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 402
+@source_line 404
 
 ---
 
@@ -1325,18 +1325,37 @@
   id: str — `godot:res://file` or `godot:res://file::sub_id`
   file: str — The `res://` file (the shader, or the scene holding it)
   code: str — The code
-@methods of, stem
+  textures: [(str, ResPath)] — A VisualShader's node textures: sampler uniform → image file (M21 21.65).
+  graph_notes: [GraphNote] — A VisualShader's nodes that stood in, and textures it couldn't import (M21 21.65).
+@methods of, code, visual, stem
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 23
+@source_line 24
 
 ---
 
 @fn ShaderSource.of
 @purpose The shader a material's `shader` property names, with its code
 @sig (shader: Resolved, ctx: MapContext) -> ShaderSource?
-@calls [MapContext.load, ResourceView.get, concordia-import-godot.ResPath.to_fs]
+@calls [MapContext.load, ResourceView.get, ShaderSource.visual, concordia-import-godot.ResPath.to_fs, ShaderSource.code]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 34
+@source_line 39
+
+---
+
+@fn ShaderSource.code
+@purpose A shader of `code` alone
+@sig (id: str, file: str, code: str) -> ShaderSource
+@source_file crates/concordia-import-godot/src/map/shader_material.rs
+@source_line 63
+
+---
+
+@fn ShaderSource.visual
+@purpose A VisualShader's graph generated as code (M21 21.65), its node textures resolved
+@sig (id: str, file: str, view: ResourceView, ctx: MapContext) -> ShaderSource?
+@calls [concordia-import-godot/shader/visual.generate, ShaderSource.code, resolve]
+@source_file crates/concordia-import-godot/src/map/shader_material.rs
+@source_line 74
 
 ---
 
@@ -1344,7 +1363,7 @@
 @purpose The file stem (the `.slang` file's name)
 @sig (self) -> str
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 57
+@source_line 103
 
 ---
 
@@ -2750,7 +2769,7 @@
 @sig (view: NodeView, key: str, value: GodotVariant, extras: SceneExtras) -> Value
 @calls [resolve_node_path, raw_json, concordia-interchange/model.IxScriptRef.node_value, concordia-interchange.IxId.new, resource_value]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 126
+@source_line 127
 
 ---
 
@@ -2759,7 +2778,7 @@
 @sig (view: NodeView, key: str, r: ResourceRef, extras: SceneExtras) -> Value?
 @calls [NodeView.resolve_ref, concordia-import-godot/map/world.importable_kind, file_asset, file_id, concordia-interchange.IxId.new, concordia-interchange/model.IxScriptRef.asset_value]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 159
+@source_line 161
 
 ---
 
@@ -2767,7 +2786,7 @@
 @purpose The flattened path `path` names from `node` (`.` is the root); `None` for absolute, property and empty paths and for...
 @sig (node: str, path: str) -> str?
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 182
+@source_line 184
 
 ---
 
@@ -2776,7 +2795,7 @@
 @sig (n: FlatNode, view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> (IxNode, [IxComponent])
 @calls [Plan.for_node, NodeMapper.map, entry, concordia-interchange.IxId.new, Plan.reads, script_value, script, raw_json, parent_path, layer]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 206
+@source_line 208
 
 ---
 
@@ -2785,7 +2804,7 @@
 @sig (view: NodeView) -> str?
 @calls [NodeView.resource, concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 408
+@source_line 410
 
 ---
 
@@ -2794,7 +2813,7 @@
 @sig (view: NodeView, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> IxScriptRef?
 @calls [NodeView.get, NodeView.resource, entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 417
+@source_line 419
 
 ---
 
@@ -2803,7 +2822,7 @@
 @sig (bits: CollisionBits, at: dyn fn(str) -> SourceRef, extras: SceneExtras) -> u32?
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 464
+@source_line 466
 
 ---
 
@@ -2812,7 +2831,7 @@
 @sig (flat: FlatScene, nodes: [IxNode]) -> None
 @calls [within, parent_path, file_id]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 503
+@source_line 505
 
 ---
 
@@ -2820,7 +2839,7 @@
 @purpose Whether `path` is `root` or below it
 @sig (path: str, root: str) -> bool
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 544
+@source_line 546
 
 ---
 
@@ -2829,7 +2848,7 @@
 @sig (id: IxId, flat: FlatScene, extras: SceneExtras) -> None
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 549
+@source_line 551
 
 ---
 
@@ -2838,7 +2857,7 @@
 @sig (path: ResPath) -> str
 @calls [concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 573
+@source_line 575
 
 ---
 
@@ -2846,7 +2865,7 @@
 @sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 584
+@source_line 586
 
 ---
 
@@ -2967,9 +2986,9 @@
 @fn unread_reason
 @purpose Why a shader has no code to translate (a visual shader's node graph, or an unreadable file), for the stand-in's reason
 @sig (shader: Resolved?, ctx: MapContext) -> str
-@calls [MapContext.load]
+@calls [MapContext.load, concordia-import-godot/shader/visual.generate]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 69
+@source_line 115
 
 ---
 
@@ -2978,23 +2997,23 @@
 @sig (source: ShaderSource, ctx: MapContext, nearest: Nearest) -> Translation
 @calls [concordia-import-godot.ResPath.new, concordia-import-godot.ResPath.to_fs, concordia-import-godot/shader/translate.translate]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 83
+@source_line 131
 
 ---
 
 @fn report
 @purpose The report entries of a translation's notes (and of its failure), at the shader's lines
 @sig (source: ShaderSource, t: Translation) -> [ReportEntry]
-@calls [entry, severity, concordia-interchange.ReportEntry.with_hint, concordia-interchange.ReportEntry.with_fallback]
+@calls [entry, severity, concordia-interchange.ReportEntry.with_hint, graph_entry, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 97
+@source_line 145
 
 ---
 
 @fn severity
 @sig (kind: NoteKind) -> Severity
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 144
+@source_line 193
 
 ---
 
@@ -3003,7 +3022,7 @@
 @sig (alpha: AlphaUse) -> IxPbr
 @calls [concordia-interchange/model.IxPbr.default]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 154
+@source_line 203
 
 ---
 
@@ -3011,23 +3030,23 @@
 @purpose A cut-out (`discard`, alpha scissor) stays a mask whatever blend the render modes chose
 @sig (alpha: AlphaUse, pbr: IxPbr) -> None
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 168
+@source_line 217
 
 ---
 
 @fn slang_of
 @purpose The material's Slang: the shader's code and stand-in, with this material's values
 @sig (source: ShaderSource, shader: SlangShader, view: ResourceView, ctx: MapContext, texture: dyn fn(Resolved) -> IxId?) -> IxSlang
-@calls [resolve, param_texture, shader_material::components, concordia-import-godot/shader/translate.material_values, concordia-interchange.IxId.new, ShaderSource.stem, concordia-material-graph/slang.ParamValue.is_finite]
+@calls [param_texture, resolve, shader_material::components, concordia-import-godot/shader/translate.material_values, concordia-interchange.IxId.new, ShaderSource.stem, concordia-material-graph/slang.ParamValue.is_finite]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 175
+@source_line 224
 
 ---
 
 @fn param_texture
 @sig (texture: IxId, usage: TexUsage) -> IxParamTexture
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 226
+@source_line 289
 
 ---
 
@@ -3035,7 +3054,16 @@
 @purpose A saved value's numbers, flat (arrays element by element)
 @sig (v: GodotVariant) -> [f64]
 @source_file crates/concordia-import-godot/src/map/shader_material.rs
-@source_line 243
+@source_line 306
+
+---
+
+@fn graph_entry
+@purpose The report entry of a VisualShader node that stood in (M21 21.65).
+@sig (source: ShaderSource, n: GraphNote) -> ReportEntry
+@calls [entry, concordia-interchange.ReportEntry.with_fallback, concordia-interchange.ReportEntry.with_hint]
+@source_file crates/concordia-import-godot/src/map/shader_material.rs
+@source_line 335
 
 ---
 
