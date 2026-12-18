@@ -26,11 +26,7 @@ impl NodeMapper for AnimationPlayer {
         let found = player_clips(node, out);
         let animator = starting(node, &found, out).or_else(|| library_only(node, &found));
         if let Some(mut animator) = animator {
-            animator.clips = found
-                .clips
-                .iter()
-                .map(|(name, clip)| (name.clone(), clip.id.clone()))
-                .collect();
+            animator.clips = found.ids();
             out.components.push(IxComponent::Animator(animator));
         }
         out.assets.extend(found.assets);

@@ -73,11 +73,10 @@ impl NodeMapper for AnimationTree {
                 .filter_map(|a| found.clips.values().find(|c| &c.id == a).cloned()),
         );
         let skeleton = driven(node, player.as_ref(), &found, out);
-        out.components
-            .push(IxComponent::Animator(IxAnimatorRef::new(
-                Some(id.clone()),
-                skeleton,
-            )));
+        let mut animator = IxAnimatorRef::new(Some(id.clone()), skeleton);
+        // The player's clips by name, so scripts can read them on the graph's entity (21.69).
+        animator.clips = found.ids();
+        out.components.push(IxComponent::Animator(animator));
         out.anim_graphs.push(IxAnimGraph {
             id,
             name: graph_name(node),

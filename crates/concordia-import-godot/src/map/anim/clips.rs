@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimation, IxAsset, IxAssetKind, IxMeshRef, ReportCategory, Severity,
+    IxAnimation, IxAsset, IxAssetKind, IxId, IxMeshRef, ReportCategory, Severity,
 };
 
 use super::property::TrackRoot;
@@ -31,6 +31,16 @@ pub(crate) struct PlayerClips {
     pub track_nodes: BTreeSet<String>,
     /// Animations the libraries hold that the import couldn't read or map (reported there).
     pub dropped: BTreeSet<String>,
+}
+
+impl PlayerClips {
+    /// The clips by name, as the animator's script-facing clip ids (M21 21.39).
+    pub fn ids(&self) -> BTreeMap<String, IxId> {
+        self.clips
+            .iter()
+            .map(|(name, clip)| (name.clone(), clip.id.clone()))
+            .collect()
+    }
 }
 
 /// Whether `clip` keys node properties (so it plays without a skeleton).
