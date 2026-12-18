@@ -3160,7 +3160,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since\n1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource\nreferences, arrays of them, or plain values.",
+          "description": "Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since\n1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource\nreferences, dictionaries (since 1.49), arrays of them, or plain values.",
           "properties": {
             "Meta": {
               "additionalProperties": {
@@ -14235,7 +14235,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.48",
+        "schema_version": "1.49",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14330,6 +14330,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.48",
+  "x-concordia-schema-version": "1.49",
   "x-concordia-type": "IxDocument"
 }

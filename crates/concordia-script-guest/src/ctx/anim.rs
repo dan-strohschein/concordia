@@ -71,13 +71,25 @@ impl RunCtx<'_> {
 
     /// The clip `entity`'s [`ClipLibrary`] names `name` (declare `looks_up::<ClipLibrary>()`).
     pub fn named_clip(&self, entity: EntityId, name: &str) -> Result<AssetRef, String> {
-        let library = self
-            .find_component::<ClipLibrary>(entity)?
-            .ok_or_else(|| format!("entity {entity} has no ClipLibrary"))?;
+        let library = self.clip_library(entity)?;
         library
             .get(name)
             .cloned()
             .ok_or_else(|| format!("entity {entity}'s clip library has no clip {name:?}"))
+    }
+
+    /// The length in seconds of the clip `entity`'s [`ClipLibrary`] names `name` (Godot's
+    /// `get_animation(name).length`; Unreal's `GetPlayLength`), or `None` for a clip it doesn't
+    /// name or play hasn't loaded (declare `looks_up::<ClipLibrary>()`).
+    pub fn clip_length(&self, entity: EntityId, name: &str) -> Result<Option<f32>, String> {
+        let library = self.clip_library(entity)?;
+        Ok(library.length(name))
+    }
+
+    /// `entity`'s [`ClipLibrary`]; an error when it has none.
+    fn clip_library(&self, entity: EntityId) -> Result<ClipLibrary, String> {
+        self.find_component::<ClipLibrary>(entity)?
+            .ok_or_else(|| format!("entity {entity} has no ClipLibrary"))
     }
 
     /// Stops `entity`'s clip player, holding its pose (Godot's `stop(keep_state)`).

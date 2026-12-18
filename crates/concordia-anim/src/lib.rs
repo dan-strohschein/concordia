@@ -8,6 +8,7 @@ mod attach;
 mod bones;
 mod clip;
 mod clip_import;
+mod clip_lengths;
 mod clip_text;
 pub mod curve;
 mod edits;
@@ -45,6 +46,7 @@ pub use attach::{ATTACH, BoneAttachment, BoneOffset};
 pub use bones::{BONES, BonePoses, add_bones};
 pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
+pub use clip_lengths::{CLIP_LENGTHS, add_clip_lengths};
 pub use clip_text::{
     Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
     ClipDiagnosticKind, ClipEdit, ControlField, EditError, FIRST_TRACK, Firing, Key, KeyGroup,

@@ -14,6 +14,14 @@
       },
       "description": "Clips by name (`\"attack\"`, or a library's `\"combat/attack\"`).",
       "type": "object"
+    },
+    "lengths": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "default": {},
+      "description": "Clip lengths in seconds by name, filled in play from the loaded clips (M21 21.68).",
+      "type": "object"
     }
   },
   "required": [

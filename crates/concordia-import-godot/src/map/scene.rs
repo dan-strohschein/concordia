@@ -156,6 +156,42 @@ fn script_value(
     }
 }
 
+/// A metadata value: a `Dictionary` with string keys becomes a dictionary value and an array of
+/// plain values an array (M21 21.68), each item a metadata value; anything else as
+/// [`script_value`].
+fn meta_value(
+    view: &NodeView<'_>,
+    key: &str,
+    value: &GodotVariant,
+    extras: &mut SceneExtras,
+) -> serde_json::Value {
+    match value {
+        GodotVariant::Dictionary(entries) | GodotVariant::TypedDictionary { entries, .. } => {
+            let map: Option<serde_json::Map<_, _>> = entries
+                .iter()
+                .map(|(k, v)| match k {
+                    GodotVariant::String(k) | GodotVariant::StringName(k) => {
+                        Some((k.clone(), meta_value(view, key, v, extras)))
+                    }
+                    _ => None,
+                })
+                .collect();
+            map.map_or_else(|| raw_json(value), IxScriptRef::map_value)
+        }
+        GodotVariant::Array(items) | GodotVariant::TypedArray { items, .. }
+            if !items.iter().any(|i| matches!(i, GodotVariant::Resource(_))) =>
+        {
+            serde_json::Value::Array(
+                items
+                    .iter()
+                    .map(|i| meta_value(view, key, i, extras))
+                    .collect(),
+            )
+        }
+        _ => script_value(view, key, value, extras),
+    }
+}
+
 /// An exported resource (M21 21.42: a `PackedScene`, a material, a texture, a sub-resource) as
 /// a resource reference; a file the engine imports is imported.
 fn resource_value(
@@ -271,7 +307,7 @@ fn map_node(
                 .map(|(k, v)| {
                     (
                         k[METADATA.len()..].to_owned(),
-                        script_value(view, k, v, extras),
+                        meta_value(view, k, v, extras),
                     )
                 })
                 .collect(),

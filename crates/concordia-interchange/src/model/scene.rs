@@ -225,7 +225,7 @@ pub enum IxComponent {
     BoneAttachment(IxBoneAttachment),
     /// Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since
     /// 1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource
-    /// references, arrays of them, or plain values.
+    /// references, dictionaries (since 1.49), arrays of them, or plain values.
     Meta(std::collections::BTreeMap<String, serde_json::Value>),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {

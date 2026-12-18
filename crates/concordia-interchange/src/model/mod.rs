@@ -71,7 +71,7 @@ pub use scene::{
 };
 pub use script::{
     ASSET_PATH, ASSET_REF, IxAssetValue, IxBehaviorTrace, IxScriptLanguage, IxScriptRef,
-    IxTraceFrame, IxTraceSample, NODE_REF,
+    IxTraceFrame, IxTraceSample, MAP_VALUE, NODE_REF,
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{

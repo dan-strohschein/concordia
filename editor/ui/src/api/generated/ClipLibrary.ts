@@ -15,4 +15,10 @@ export interface ClipLibrary {
      */
     [k: string]: string;
   };
+  /**
+   * Clip lengths in seconds by name, filled in play from the loaded clips (M21 21.68).
+   */
+  lengths?: {
+    [k: string]: number;
+  };
 }

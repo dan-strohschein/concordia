@@ -398,7 +398,8 @@ fn lowered_asset(r: &IxAssetValue, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Op
 
 /// A node's metadata (M21 21.50) as its `NodeMeta`: node references become entity ids,
 /// resource references `{asset, path}` (`asset` left out for what became no asset), arrays item
-/// by item; a value no engine form holds is reported and left out.
+/// by item, dictionaries (M21 21.68) as objects entry by entry; a value no engine form holds is
+/// reported and left out.
 pub(crate) fn meta(
     values: &BTreeMap<String, Value>,
     scope: &ScriptScope<'_>,
@@ -439,6 +440,13 @@ fn meta_value(value: &Value, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Result<V
             asset.as_ref(),
             &r.path,
         ));
+    }
+    if let Some(entries) = IxScriptRef::map_entries(value) {
+        return entries
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), meta_value(v, scope, ctx)?)))
+            .collect::<Result<serde_json::Map<_, _>, String>>()
+            .map(Value::Object);
     }
     match value {
         Value::Array(items) => items
