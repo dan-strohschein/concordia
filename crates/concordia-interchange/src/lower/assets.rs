@@ -29,6 +29,8 @@ pub(crate) struct Assets<'d> {
     generated: std::collections::BTreeSet<String>,
     /// Source assets lowering read into generated files (raw terrain maps): not copied.
     consumed: std::collections::BTreeSet<String>,
+    /// The baked textures' ids (their PNGs are written by `baked::baked_files`).
+    baked: std::collections::BTreeSet<&'d str>,
 }
 
 impl<'d> Assets<'d> {
@@ -59,6 +61,7 @@ impl<'d> Assets<'d> {
         Self {
             assets,
             textures,
+            baked: doc.baked_textures.iter().map(|t| t.id.as_str()).collect(),
             variants: BTreeMap::new(),
             generated: Default::default(),
             consumed: Default::default(),
@@ -96,6 +99,9 @@ impl<'d> Assets<'d> {
         slot: &IxTextureRef,
         usage: TextureUsage,
     ) -> Option<AssetRef> {
+        if let Some(id) = self.baked_of(ctx, slot) {
+            return Some(AssetRef::Asset { id, sub: None });
+        }
         let Some(image) = self.image_of(slot) else {
             ctx.report(entry(
                 Severity::Dropped,
@@ -115,6 +121,15 @@ impl<'d> Assets<'d> {
         };
         let id = self.variant(ctx, image, settings)?;
         Some(AssetRef::Asset { id, sub: None })
+    }
+
+    /// The baked texture a slot reads (since 1.50): its own PNG, decoded as it was baked.
+    fn baked_of(&self, ctx: &Ctx<'_>, slot: &IxTextureRef) -> Option<AssetId> {
+        let texture = self.textures.get(slot.texture.as_str())?;
+        self.baked
+            .contains(texture.asset.as_str())
+            .then(|| ctx.id("asset", texture.asset.as_str()).ok())
+            .flatten()
     }
 
     fn image_of(&self, slot: &IxTextureRef) -> Option<&'d IxAsset> {

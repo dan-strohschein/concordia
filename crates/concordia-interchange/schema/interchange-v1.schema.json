@@ -1812,6 +1812,17 @@
           "description": "The file name stem.",
           "type": "string"
         },
+        "rgba": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureUsage"
+            }
+          ],
+          "description": "Colour texels (since 1.50, Godot's `GradientTexture1D`/`2D`): `levels` holds RGBA, four\nbytes a texel, decoded for this usage. `None`: grey levels."
+        },
         "slices": {
           "anyOf": [
             {
@@ -14235,7 +14246,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.49",
+        "schema_version": "1.50",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14330,6 +14341,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.49",
+  "x-concordia-schema-version": "1.50",
   "x-concordia-type": "IxDocument"
 }

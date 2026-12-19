@@ -647,6 +647,17 @@ fn ramp(p: &Params<'_, '_>, out: &mut MappedNode) -> Vec<IxGradientStop> {
 
 /// A `Gradient`'s stops, colours made linear.
 pub(super) fn gradient(g: &Res<'_>) -> Vec<IxGradientStop> {
+    stops(g)
+        .into_iter()
+        .map(|(offset, color)| IxGradientStop {
+            offset: offset.clamp(0.0, 1.0),
+            color: linear(color),
+        })
+        .collect()
+}
+
+/// A `Gradient`'s stops as written: offset and sRGB colour, in source order.
+pub(super) fn stops(g: &Res<'_>) -> Vec<(f64, [f64; 4])> {
     let offsets: Vec<f64> = match g.get("offsets") {
         Some(GodotVariant::PackedFloat32Array(o)) => o.iter().map(|v| f64::from(*v)).collect(),
         Some(GodotVariant::PackedFloat64Array(o)) => o.clone(),
@@ -656,14 +667,7 @@ pub(super) fn gradient(g: &Res<'_>) -> Vec<IxGradientStop> {
         Some(GodotVariant::PackedColorArray(c)) => c.clone(),
         _ => vec![[0.0, 0.0, 0.0, 1.0], [1.0; 4]],
     };
-    offsets
-        .into_iter()
-        .zip(colors)
-        .map(|(offset, color)| IxGradientStop {
-            offset: offset.clamp(0.0, 1.0),
-            color: linear(color),
-        })
-        .collect()
+    offsets.into_iter().zip(colors).collect()
 }
 
 /// The quad size particles draw at, and the draw mesh's material.

@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
-    IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr, IxTexture,
-    IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
+    IxPbr, IxTexture, IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry,
+    Severity, SourceRef,
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
@@ -33,6 +34,8 @@ pub(crate) struct Materials {
     pub textures: BTreeMap<String, IxTexture>,
     /// The textures' images.
     pub assets: Vec<IxAsset>,
+    /// Textures baked from gradient resources, by id (M21 21.70).
+    pub baked: BTreeMap<String, IxBakedTexture>,
     /// Report entries.
     pub entries: Vec<ReportEntry>,
     /// Shaders translated so far, by id (each translated and reported once).
@@ -127,9 +130,7 @@ impl Materials {
                     m.shader_render_modes(&modes, &mut pbr);
                 }
                 shader_material::settle_alpha(s.alpha, &mut pbr);
-                let out = &mut *m.out;
-                let slang =
-                    shader_material::slang_of(source, &s, view, ctx, &mut |r| out.texture(r).ok());
+                let slang = shader_material::slang_of(source, &s, view, ctx, m.out);
                 material(Some(pbr), None, Some(slang))
             }
             (Some(Outcome::Plain), _) => {
@@ -393,7 +394,7 @@ impl Materials {
     }
 
     /// The texture `r` names, as an image asset and texture; `None` (reported) otherwise.
-    fn texture(&mut self, r: &Resolved<'_>) -> Result<IxId, String> {
+    pub(crate) fn texture(&mut self, r: &Resolved<'_>) -> Result<IxId, String> {
         let path = match r {
             Resolved::External { path, .. } => path,
             Resolved::Internal { resource, .. } => {
@@ -423,6 +424,21 @@ impl Materials {
             );
         }
         Ok(id)
+    }
+}
+
+impl Materials {
+    /// The texture of baked texture `t` (the first bake of a resource is kept).
+    pub(crate) fn baked(&mut self, t: IxBakedTexture) -> IxId {
+        let id = IxId::new(format!("{}#texture", t.id));
+        self.textures
+            .entry(id.to_string())
+            .or_insert_with(|| IxTexture {
+                id: id.clone(),
+                asset: t.id.clone(),
+            });
+        self.baked.entry(t.id.to_string()).or_insert(t);
+        id
     }
 }
 

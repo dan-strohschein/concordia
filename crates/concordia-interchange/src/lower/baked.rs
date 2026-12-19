@@ -1,6 +1,7 @@
 //! Baked textures (since 1.46, M21 21.59): each `IxBakedTexture` → `<dest>/textures/<name>.png`,
 //! a linear grey PNG asset registered under its source (a volume without mips, so its slices
-//! never bleed into each other).
+//! never bleed into each other). A colour one (since 1.50) is written as its RGBA, decoded for its
+//! usage.
 
 use base64::Engine as _;
 use concordia_core::id::AssetId;
@@ -9,7 +10,7 @@ use concordia_import_model::TextureUsage;
 use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
 use super::{PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::IxBakedTexture;
+use crate::model::{IxBakedTexture, IxTextureUsage};
 use crate::report::{ReportCategory, Severity};
 
 /// Every baked texture's file (one that doesn't encode is reported and left out).
@@ -37,23 +38,29 @@ fn file(t: &IxBakedTexture, name: &str, ctx: &Ctx<'_>) -> Result<PlannedFile, St
     let levels = base64::engine::general_purpose::STANDARD
         .decode(&t.levels)
         .map_err(|e| format!("its levels aren't base64: {e}"))?;
+    let per_texel = if t.rgba.is_some() { 4 } else { 1 };
     let texels = u64::from(t.width) * u64::from(t.height);
-    if texels == 0 || levels.len() as u64 != texels {
+    if texels == 0 || levels.len() as u64 != texels * per_texel {
         return Err(format!(
-            "{} levels for {} × {} texels",
+            "{} bytes for {} × {} texels",
             levels.len(),
             t.width,
             t.height
         ));
     }
-    let rgba: Vec<u8> = levels.iter().flat_map(|&l| [l, l, l, 255]).collect();
+    let rgba: Vec<u8> = match t.rgba {
+        Some(_) => levels,
+        None => levels.iter().flat_map(|&l| [l, l, l, 255]).collect(),
+    };
     let bytes = concordia_gen::texture::png(t.width, t.height, &rgba).map_err(|e| e.to_string())?;
     let id = ctx
         .id::<AssetId>("asset", t.id.as_str())
         .map_err(|e| e.to_string())?;
     let settings = concordia_assets::ImageSettings {
         generate_mips: t.slices.is_none(),
-        ..TextureUsage::Data.settings()
+        ..t.rgba
+            .map_or(TextureUsage::Data, IxTextureUsage::decode)
+            .settings()
     };
     let settings = serde_json::to_value(settings).map_err(|e| e.to_string())?;
     Ok(PlannedFile {

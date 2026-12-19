@@ -22,6 +22,7 @@ concordia-import-model.workspace = true
 concordia-interchange.workspace = true
 concordia-material-graph.workspace = true
 concordia-reflect.workspace = true
+concordia-render-types.workspace = true
 concordia-rig.workspace = true
 concordia-scene.workspace = true
 concordia-script-guest.workspace = true

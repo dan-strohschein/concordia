@@ -117,6 +117,7 @@ fn bake(res: &Res<'_>, volume: bool, notes: &mut Notes<'_>) -> Option<IxBakedTex
                 height: i.height(),
                 levels: encode(i.data()),
                 slices: None,
+                rgba: None,
             }),
             Err(e) => {
                 notes.add(
@@ -165,6 +166,7 @@ fn bake(res: &Res<'_>, volume: bool, notes: &mut Notes<'_>) -> Option<IxBakedTex
             height: p.image.height,
             levels: encode(&p.image.bytes),
             slices: Some(p.layout.layers),
+            rgba: None,
         }),
         Err(e) => {
             notes.add(

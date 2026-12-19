@@ -6,19 +6,30 @@ use std::collections::BTreeMap;
 
 use concordia_assets::ChannelMap;
 use concordia_interchange::{
-    IxAlphaMode, IxId, IxParamTexture, IxPbr, IxSlang, IxTextureRef, IxTextureUsage, IxUvTransform,
-    ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAlphaMode, IxBakedTexture, IxId, IxParamTexture, IxPbr, IxSlang, IxTextureRef,
+    IxTextureUsage, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 use concordia_material_graph::ParamValue;
 
+use super::material::Materials;
 use super::scene::entry;
 use super::view::{MapContext, Resolved, ResourceView};
+use super::world::gradient_texture;
+use super::world::res::Res;
 use crate::res_path::ResPath;
 use crate::shader::translate::{
     self, AlphaUse, Nearest, NoteKind, Outcome, TexUsage, Translation, UniformKind, material_values,
 };
 use crate::shader::visual::{self, GraphNote};
 use crate::text::GodotVariant;
+
+/// A VisualShader node's own texture.
+pub(crate) enum NodeTexture {
+    /// An image file.
+    File(ResPath),
+    /// A gradient texture, baked (M21 21.70; its usage is set where the uniform's hint is known).
+    Baked(IxBakedTexture),
+}
 
 /// A shader to translate: its id, display file and code.
 pub(crate) struct ShaderSource {
@@ -28,8 +39,8 @@ pub(crate) struct ShaderSource {
     pub file: String,
     /// The code.
     pub code: String,
-    /// A VisualShader's node textures: sampler uniform → image file (M21 21.65).
-    pub textures: Vec<(String, ResPath)>,
+    /// A VisualShader's node textures by sampler uniform (M21 21.65).
+    pub textures: Vec<(String, NodeTexture)>,
     /// A VisualShader's nodes that stood in, and textures it couldn't import (M21 21.65).
     pub graph_notes: Vec<GraphNote>,
 }
@@ -81,8 +92,18 @@ impl ShaderSource {
         let mut source = Self::code(id, file, generated.code);
         source.graph_notes = generated.notes;
         for (uniform, r) in generated.textures {
-            match super::view::resolve(view.doc, view.file, &r, ctx) {
-                Some(Resolved::External { path, .. }) => source.textures.push((uniform, path)),
+            let resolved = super::view::resolve(view.doc, view.file, &r, ctx);
+            if let Some(t) = resolved
+                .as_ref()
+                .and_then(|r| baked_gradient(r, ctx, TexUsage::Data))
+            {
+                source.textures.push((uniform, NodeTexture::Baked(t)));
+                continue;
+            }
+            match resolved {
+                Some(Resolved::External { path, .. }) => {
+                    source.textures.push((uniform, NodeTexture::File(path)));
+                }
                 other => source.graph_notes.push(GraphNote {
                     at: uniform.clone(),
                     class: "VisualShaderNodeTexture".to_owned(),
@@ -220,26 +241,46 @@ pub(crate) fn settle_alpha(alpha: AlphaUse, pbr: &mut IxPbr) {
     }
 }
 
+/// The gradient texture `r` names, baked for `usage` (`None`: not a gradient texture; M21 21.70).
+fn baked_gradient(
+    r: &Resolved<'_>,
+    ctx: &MapContext<'_>,
+    usage: TexUsage,
+) -> Option<IxBakedTexture> {
+    let res = Res::from_resolved(r, ctx)?;
+    gradient_texture::is_gradient_texture(res.type_name)
+        .then(|| gradient_texture::bake(&res, ix_usage(usage)))
+        .flatten()
+}
+
 /// The material's Slang: the shader's code and stand-in, with this material's values.
 pub(crate) fn slang_of(
     source: &ShaderSource,
     shader: &translate::SlangShader,
     view: &ResourceView<'_>,
     ctx: &MapContext<'_>,
-    texture: &mut dyn FnMut(&Resolved<'_>) -> Option<IxId>,
+    out: &mut Materials,
 ) -> IxSlang {
     let mut parameters = BTreeMap::new();
     let mut textures = BTreeMap::new();
     // A VisualShader node's own texture (M21 21.65); a material's value replaces it below.
-    for (uniform, path) in &source.textures {
+    for (uniform, node) in &source.textures {
         if let Some(UniformKind::Texture { param, usage, .. }) =
             shader.params.uniforms.get(uniform).map(|i| &i.kind)
         {
-            let resolved = Resolved::External {
-                path: path.clone(),
-                type_name: "Texture2D",
+            let id = match node {
+                NodeTexture::File(path) => out
+                    .texture(&Resolved::External {
+                        path: path.clone(),
+                        type_name: "Texture2D",
+                    })
+                    .ok(),
+                NodeTexture::Baked(t) => Some(out.baked(IxBakedTexture {
+                    rgba: Some(ix_usage(*usage)),
+                    ..t.clone()
+                })),
             };
-            if let Some(id) = texture(&resolved) {
+            if let Some(id) = id {
                 textures.insert(param.clone(), param_texture(id, *usage));
             }
         }
@@ -254,7 +295,14 @@ pub(crate) fn slang_of(
         match (&info.kind, &p.value) {
             (UniformKind::Texture { param, usage, .. }, GodotVariant::Resource(r)) => {
                 let resolved = super::view::resolve(view.doc, view.file, r, ctx);
-                if let Some(id) = resolved.as_ref().and_then(&mut *texture) {
+                let id = match resolved
+                    .as_ref()
+                    .and_then(|r| baked_gradient(r, ctx, *usage))
+                {
+                    Some(t) => Some(out.baked(t)),
+                    None => resolved.as_ref().and_then(|r| out.texture(r).ok()),
+                };
+                if let Some(id) = id {
                     textures.insert(param.clone(), param_texture(id, *usage));
                 }
             }
@@ -294,11 +342,16 @@ fn param_texture(texture: IxId, usage: TexUsage) -> IxParamTexture {
             transform: IxUvTransform::IDENTITY,
             channels: ChannelMap::IDENTITY,
         },
-        usage: match usage {
-            TexUsage::Color => IxTextureUsage::Color,
-            TexUsage::Data => IxTextureUsage::Data,
-            TexUsage::Normal => IxTextureUsage::Normal,
-        },
+        usage: ix_usage(usage),
+    }
+}
+
+/// The interchange usage of a uniform's texture hint.
+fn ix_usage(usage: TexUsage) -> IxTextureUsage {
+    match usage {
+        TexUsage::Color => IxTextureUsage::Color,
+        TexUsage::Data => IxTextureUsage::Data,
+        TexUsage::Normal => IxTextureUsage::Normal,
     }
 }
 
