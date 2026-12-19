@@ -518,15 +518,79 @@ fn component(
         }
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
         IxComponent::Meta(_) => unreachable!("metadata is lowered by script::meta"),
-        IxComponent::Unknown { source_type, .. } => not_mapped(entry(
-            Severity::Dropped,
-            ReportCategory::Component,
-            at.clone(),
-            &format!("Unknown:{source_type}"),
-            format!("{source_type} has no engine equivalent in interchange v1; kept in provenance"),
-        )),
+        IxComponent::Unknown { source_type, raw } => {
+            not_mapped(unknown_entry(source_type, raw, at, ctx))
+        }
         IxComponent::Collider(_) => unreachable!("colliders are lowered by component_list"),
     }
+}
+
+/// The entry for a component nothing maps. A type's leftover properties (`<Type>:properties`)
+/// name their keys, leaving out those another entry on the node already reports; when that is
+/// all of them the entry is Info.
+fn unknown_entry(
+    source_type: &str,
+    raw: &serde_json::Value,
+    at: &SourceRef,
+    ctx: &Ctx<'_>,
+) -> ReportEntry {
+    let feature = format!("Unknown:{source_type}");
+    let whole = |severity, message| {
+        entry(
+            severity,
+            ReportCategory::Component,
+            at.clone(),
+            &feature,
+            message,
+        )
+    };
+    // Unreal's importer nests the leftovers under `properties`, beside the component's name.
+    let raw = raw
+        .get("properties")
+        .filter(|p| p.is_object())
+        .unwrap_or(raw);
+    let (Some(type_name), Some(raw)) = (source_type.strip_suffix(":properties"), raw.as_object())
+    else {
+        return whole(
+            Severity::Dropped,
+            format!("{source_type} has no engine equivalent in interchange v1; kept in provenance"),
+        );
+    };
+    let (covered, left): (Vec<&str>, Vec<&str>) = raw
+        .keys()
+        .map(String::as_str)
+        .partition(|key| reported_elsewhere(key, at, ctx));
+    match left.is_empty() {
+        true => whole(
+            Severity::Info,
+            format!(
+                "{type_name}'s leftover properties ({}) each have their own report entry; kept \
+                 in provenance",
+                covered.join(", ")
+            ),
+        ),
+        false => whole(
+            Severity::Dropped,
+            format!(
+                "{type_name}'s properties ({}) have no engine equivalent in interchange v1; \
+                 kept in provenance",
+                left.join(", ")
+            ),
+        ),
+    }
+}
+
+/// Whether an entry already in the report is about property `key` of the node at `at`.
+fn reported_elsewhere(key: &str, at: &SourceRef, ctx: &Ctx<'_>) -> bool {
+    ctx.report.entries.iter().any(|e| {
+        let p = e.source_ref.property_path.as_str();
+        e.source_ref.file == at.file
+            && e.source_ref.object == at.object
+            && (p == key
+                || p.strip_prefix(key)
+                    .is_some_and(|rest| rest.starts_with('/'))
+                || p.strip_suffix(key).is_some_and(|rest| rest.ends_with('/')))
+    })
 }
 
 fn category_of(c: &IxComponent) -> ReportCategory {

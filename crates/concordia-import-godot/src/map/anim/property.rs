@@ -18,6 +18,7 @@ use concordia_interchange::{
 use glam::DQuat;
 
 use super::material_track::{material_target, param_numbers};
+use crate::instance::SourceId;
 use crate::map::animated_params::AnimatedParam;
 use crate::map::mappers::GODOT_ENERGY;
 use crate::map::value::{number, srgb_to_linear};
@@ -71,6 +72,19 @@ impl<'p, 'v> TrackRoot<'p, 'v> {
         })?;
         self.player.at(&full).ok_or(Miss::Absent)
     }
+
+    /// Whether the player and its clips come unchanged from a scene this one instances, whose own
+    /// import reports them (no `libraries` or `root_node` value is written here).
+    pub fn reported_by_instanced_scene(&self) -> bool {
+        let keyed = |key: &str| key == "root_node" || key.starts_with("libraries");
+        let mut written = self.player.properties.iter().filter(|p| keyed(&p.key));
+        let first = written.next();
+        first.is_some()
+            && first
+                .into_iter()
+                .chain(written)
+                .all(|p| p.source != SourceId(0))
+    }
 }
 
 /// Why a track's node isn't found.
@@ -110,6 +124,8 @@ pub(crate) struct Mapped {
     pub track: IxPropertyTrack,
     /// Approximations, each one report entry.
     pub notes: Vec<String>,
+    /// The track names a node the scene lacks (kept: it resolves by name when the clip plays).
+    pub absent: bool,
     /// The per-instance material parameter it keys, to declare.
     pub param: Option<AnimatedParam>,
 }
@@ -125,13 +141,7 @@ pub(crate) fn property_track(
     let mut notes = Vec::new();
     let node = match root.node(node_path) {
         Ok(node) => Some(node),
-        Err(Miss::Absent) => {
-            notes.push(format!(
-                "{node_path:?} names no node under the player's root_node; the track is kept and \
-                 resolves by name when the clip plays, as Godot's does (a node a script adds)"
-            ));
-            None
-        }
+        Err(Miss::Absent) => None,
         Err(Miss::Unusable(why)) => return Err(dropped(why)),
     };
     let target = target(t.kind, node.as_ref(), property, sub).map_err(dropped)?;
@@ -166,6 +176,7 @@ pub(crate) fn property_track(
             keys: keys.into_ix(tangents, target.conv == Conv::Bool),
         },
         notes,
+        absent: node.is_none(),
         param: target.param,
     })
 }

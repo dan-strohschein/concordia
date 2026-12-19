@@ -120,18 +120,37 @@ pub(crate) fn is_translated(mode: &str) -> bool {
     matches!(mode, "world_vertex_coords" | "skip_vertex_transform")
 }
 
-/// How a render mode nothing maps is reported: lighting models are approximated by the slab's
-/// standard lighting; the rest are dropped.
-pub(crate) fn other_severity(mode: &str) -> Severity {
+/// How a render mode nothing maps is reported: Godot's default specular model (Schlick-GGX, the
+/// slab's own GGX) and `particle_trails` (a trail mesh's skinning; trails are drawn by Sparx's
+/// ribbon renderer, and a particle system's own `trail_enabled` is reported on it) change
+/// nothing; other lighting models are approximated by the slab's standard lighting; the rest
+/// are dropped.
+pub(crate) fn unkept(mode: &str) -> (Severity, String) {
     let lighting = [
         "diffuse_",
         "specular_",
         "vertex_lighting",
         "ambient_light_disabled",
     ];
-    match lighting.iter().any(|p| mode.starts_with(p)) {
-        true => Severity::Approximated,
-        false => Severity::Dropped,
+    match mode {
+        "specular_schlick_ggx" => (
+            Severity::Info,
+            "render_mode specular_schlick_ggx is Godot's default specular model, the slab's own \
+             GGX"
+            .to_owned(),
+        ),
+        "particle_trails" => (
+            Severity::Info,
+            "render_mode particle_trails only bends a mesh along a particle trail; the engine \
+             draws trails with Sparx's ribbon renderer, and a particle system's trail_enabled \
+             is reported on it"
+                .to_owned(),
+        ),
+        _ if lighting.iter().any(|p| mode.starts_with(p)) => (
+            Severity::Approximated,
+            format!("render_mode {mode} isn't kept"),
+        ),
+        _ => (Severity::Dropped, format!("render_mode {mode} isn't kept")),
     }
 }
 
@@ -190,5 +209,19 @@ mod tests {
         assert_eq!(apply("shadows_disabled", &mut pbr), Applied::Mapped);
         assert!(!pbr.fog && !pbr.receive_shadows);
         assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Mapped);
+    }
+
+    /// M21 21.74: Godot's default specular model and the trail-skinning flag change nothing.
+    #[test]
+    fn unkept_modes_are_judged_by_what_they_change() {
+        assert_eq!(unkept("specular_schlick_ggx").0, Severity::Info);
+        let (severity, why) = unkept("particle_trails");
+        assert_eq!(severity, Severity::Info);
+        assert!(why.contains("ribbon renderer"), "{why}");
+        assert_eq!(unkept("specular_toon").0, Severity::Approximated);
+        assert_eq!(unkept("ambient_light_disabled").0, Severity::Approximated);
+        let (severity, why) = unkept("alpha_to_coverage");
+        assert_eq!(severity, Severity::Dropped);
+        assert_eq!(why, "render_mode alpha_to_coverage isn't kept");
     }
 }

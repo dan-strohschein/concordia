@@ -181,6 +181,7 @@ fn tracks(
     let mut bones = Vec::new();
     let mut properties = Vec::new();
     let mut params = Vec::new();
+    let mut absent: Vec<String> = Vec::new();
     for i in 0.. {
         let key = |k: &str| format!("tracks/{i}/{k}");
         let Some(kind) = anim.get(&key("type")).and_then(GodotVariant::as_str) else {
@@ -250,6 +251,9 @@ fn tracks(
         };
         match property_track(&track, timing, root) {
             Ok(mapped) => {
+                if mapped.absent && !absent.contains(&mapped.track.node) {
+                    absent.push(mapped.track.node.clone());
+                }
                 for note in mapped.notes {
                     report(
                         Severity::Approximated,
@@ -266,7 +270,38 @@ fn tracks(
         }
     }
     out.animated_params.append(&mut params);
+    if !absent.is_empty() && !root.reported_by_instanced_scene() {
+        out.note(
+            Severity::Info,
+            ReportCategory::Animation,
+            "libraries",
+            "track",
+            absent_message(name, &absent),
+        );
+    }
     (bones, properties)
+}
+
+/// How many absent node names an entry lists.
+const LISTED: usize = 3;
+
+/// One entry for clip `name`'s tracks on nodes the player's root_node doesn't have.
+fn absent_message(name: &str, absent: &[String]) -> String {
+    let mut listed: Vec<String> = absent
+        .iter()
+        .take(LISTED)
+        .map(|n| format!("{n:?}"))
+        .collect();
+    if absent.len() > LISTED {
+        listed.push(format!("{} more", absent.len() - LISTED));
+    }
+    format!(
+        "{name}: tracks on {} node(s) the player's root_node doesn't have ({}) are kept and \
+         resolve by name when the clip plays, as Godot's do (nodes a script adds, or a clip \
+         this player never plays)",
+        absent.len(),
+        listed.join(", ")
+    )
 }
 
 /// Why a track of `kind` is not a property track (method calls, audio, nested animations,
