@@ -554,6 +554,7 @@ fn add_parts(
     doc.assets.dedup_by(|a, b| a.id == b.id);
     doc.materials = materials.materials.into_values().collect();
     doc.textures = materials.textures.into_values().collect();
+    doc.baked_textures.extend(materials.baked.into_values());
     for e in parts.entries.into_iter().chain(materials.entries) {
         doc.report.push(e);
     }

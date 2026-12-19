@@ -18,9 +18,7 @@ use super::ctx::{Ctx, entry, source};
 use super::instance_params::{Declared, declared_by, instance_graph};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{
-    IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxSlang, IxTextureUsage, IxTriplanar,
-};
+use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxSlang, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
 /// The slab a material's PBR inputs lower to (translated Slang drives it by this name).
@@ -506,12 +504,7 @@ fn attach_slang(
     let mut parameters = slang.parameters.clone();
     for (name, t) in &slang.textures {
         let at = source("", m.id.as_str(), &format!("slang.textures.{name}"));
-        let usage = match t.usage {
-            IxTextureUsage::Color => TextureUsage::Color,
-            IxTextureUsage::Data => TextureUsage::Data,
-            IxTextureUsage::Normal => TextureUsage::Normal,
-        };
-        if let Some(r) = assets.texture(ctx, &at, &t.texture, usage) {
+        if let Some(r) = assets.texture(ctx, &at, &t.texture, t.usage.decode()) {
             parameters.insert(name.clone(), ParamValue::Texture(r.to_string()));
         }
     }

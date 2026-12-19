@@ -876,3 +876,133 @@ fn a_visual_shader_material_becomes_a_slang_material() {
         odd[0].message
     );
 }
+
+const RAMP_GRAPH: &str = r#"[gd_resource type="VisualShader" format=3]
+
+[sub_resource type="Gradient" id="Gradient_rb"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_rb"]
+gradient = SubResource("Gradient_rb")
+width = 4
+height = 2
+
+[sub_resource type="VisualShaderNodeTexture" id="Ramp"]
+texture = SubResource("GradientTexture2D_rb")
+texture_type = 1
+
+[resource]
+nodes/fragment/2/node = SubResource("Ramp")
+nodes/fragment/connections = PackedInt32Array(2, 0, 0, 0)
+"#;
+
+const RAMP: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/ramp.tres" id="1_ramp"]
+
+[resource]
+shader = ExtResource("1_ramp")
+"#;
+
+const RING: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/ring.gdshader" id="1_ring"]
+
+[sub_resource type="Gradient" id="Gradient_wb"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.5)
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_ring"]
+gradient = SubResource("Gradient_wb")
+width = 4
+height = 4
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[resource]
+shader = ExtResource("1_ring")
+shader_parameter/ramp = SubResource("GradientTexture2D_ring")
+"#;
+
+/// The decoded RGBA of the baked texture behind `texture`, with its usage.
+fn baked_rgba(doc: &IxDocument, texture: &IxId) -> (u32, u32, Vec<[u8; 4]>, IxTextureUsage) {
+    use base64::Engine as _;
+    let t = doc.textures.iter().find(|t| &t.id == texture).unwrap();
+    let b = doc
+        .baked_textures
+        .iter()
+        .find(|b| b.id == t.asset)
+        .unwrap_or_else(|| panic!("no baked texture {}", t.asset));
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&b.levels)
+        .unwrap();
+    let px = bytes.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+    (b.width, b.height, px, b.rgba.expect("colour texels"))
+}
+
+/// M21 21.70: a VisualShader node's embedded `GradientTexture2D`, and a material's gradient
+/// texture parameter, are baked at import into colour textures sampled at texel centres along the
+/// fill (linear; radial with constant interpolation), decoded for the uniform's hint, and lowered
+/// to PNG assets the Slang material binds.
+#[test]
+fn gradient_textures_are_baked_into_colour_textures() {
+    let p = project();
+    p.write("materials/ramp.tres", RAMP);
+    p.write("shaders/ramp.tres", RAMP_GRAPH);
+    p.write("materials/ring.tres", RING);
+    p.write(
+        "shaders/ring.gdshader",
+        "shader_type spatial;\nuniform sampler2D ramp;\nvoid fragment() { ALBEDO = texture(ramp, UV).rgb; }\n",
+    );
+    let doc = p.read();
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.message.contains("GradientTexture2D")),
+        "{:#?}",
+        doc.report.entries
+    );
+    let ramp = material(&doc, "godot:res://materials/ramp.tres");
+    let slang = ramp.slang.as_ref().expect("translated");
+    let (w, h, px, usage) = baked_rgba(&doc, &slang.textures["tex_frg_2"].texture.texture);
+    assert_eq!((w, h, usage), (4, 2, IxTextureUsage::Color));
+    let reds: Vec<u8> = px[..4].iter().map(|p| p[0]).collect();
+    let blues: Vec<u8> = px[4..].iter().map(|p| p[2]).collect();
+    assert_eq!(reds, [223, 159, 96, 32]);
+    assert_eq!(blues, [32, 96, 159, 223]);
+    let ring = material(&doc, "godot:res://materials/ring.tres");
+    let slang = ring.slang.as_ref().expect("translated");
+    let (w, h, px, usage) = baked_rgba(&doc, &slang.textures["ramp"].texture.texture);
+    assert_eq!((w, h, usage), (4, 4, IxTextureUsage::Data));
+    assert_eq!(px[0], [0, 0, 0, 255], "a corner is past the ring's end");
+    assert_eq!(
+        px[5],
+        [255, 255, 255, 255],
+        "constant: the first stop holds to 0.5"
+    );
+    let plan = p.lower(&doc);
+    let png = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("/textures/ramp-GradientTexture2D_rb.png"))
+        .unwrap_or_else(|| {
+            panic!(
+                "{:?}",
+                plan.files.iter().map(|f| &f.path).collect::<Vec<_>>()
+            )
+        });
+    let asset = png.asset.as_ref().expect("an asset").id.to_string();
+    let material_file = plan
+        .files
+        .iter()
+        .find(|f| f.path.contains("ramp") && f.path.ends_with(".material.ron"))
+        .expect("the ramp material");
+    let concordia_interchange::lower::PlannedContent::Text(text) = &material_file.content else {
+        panic!("a text material");
+    };
+    assert!(text.contains(&asset), "{asset} not bound in {text}");
+}

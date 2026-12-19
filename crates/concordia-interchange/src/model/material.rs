@@ -31,6 +31,10 @@ pub struct IxBakedTexture {
     /// how many slices. Volumes get no mips (they would bleed across slices).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slices: Option<u32>,
+    /// Colour texels (since 1.50, Godot's `GradientTexture1D`/`2D`): `levels` holds RGBA, four
+    /// bytes a texel, decoded for this usage. `None`: grey levels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rgba: Option<IxTextureUsage>,
 }
 
 /// An image used as a texture.
@@ -128,6 +132,18 @@ pub enum IxTextureUsage {
     Data,
     /// A normal map (linear, renormalized mips).
     Normal,
+}
+
+impl IxTextureUsage {
+    /// The import model's usage, which decides the decode settings.
+    pub fn decode(self) -> concordia_import_model::TextureUsage {
+        use concordia_import_model::TextureUsage;
+        match self {
+            Self::Color => TextureUsage::Color,
+            Self::Data => TextureUsage::Data,
+            Self::Normal => TextureUsage::Normal,
+        }
+    }
 }
 
 /// Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).

@@ -6,6 +6,7 @@ mod bbcode;
 mod curve;
 mod data;
 mod environment;
+pub(crate) mod gradient_texture;
 mod nav;
 mod noise_texture;
 mod nova;
