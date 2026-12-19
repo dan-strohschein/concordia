@@ -18,7 +18,7 @@ pub(super) fn attributes(p: &IxParticles) -> BTreeMap<String, AttrType> {
     if p.color_alt.is_some() {
         out.insert("base_color".to_owned(), AttrType::Float4);
     }
-    if p.scale_axes.is_some() {
+    if scale_axes(p).is_some() {
         out.insert("base_size".to_owned(), AttrType::Float2);
     }
     if p.flipbook.is_some() {
@@ -91,7 +91,7 @@ pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32, space: SimSpace) -> Ve
             &[("low", rgba(p.color)), ("high", rgba(alt))],
         ));
     }
-    if let Some(axes) = p.scale_axes {
+    if let Some(axes) = scale_axes(p) {
         stack.push(init_size(p, axes));
     }
     if let Some(f) = p.flipbook.as_ref().filter(|f| f.frames == IxFrames::Random) {
@@ -148,6 +148,7 @@ fn position(emission: &IxEmission) -> ModuleUse {
             radius,
             inner_radius,
             height,
+            arc,
         } => module(
             "spawn_ring",
             &[
@@ -156,9 +157,20 @@ fn position(emission: &IxEmission) -> ModuleUse {
                 ("radius", length(*radius)),
                 ("inner_radius", length(*inner_radius)),
                 ("height", length(*height)),
+                (
+                    "arc",
+                    Value::Float2(arc.unwrap_or([0.0, 1.0]).map(|c| c.clamp(0.0, 1.0) as f32)),
+                ),
             ],
         ),
     }
+}
+
+/// The per-axis scale factors: the particles' own, else 1 when only the scale curve is per axis
+/// (M21 21.75).
+fn scale_axes(p: &IxParticles) -> Option<[[f64; 3]; 2]> {
+    p.scale_axes
+        .or_else(|| (!p.scale_curve_axes.is_empty()).then_some([[1.0; 3]; 2]))
 }
 
 /// `init_size` between the quad size at the lowest and highest scale, times the per-axis
@@ -417,7 +429,7 @@ fn color(p: &IxParticles) -> Option<ModuleUse> {
 /// The size over life: a drawn base size scaled by the per-axis (or uniform) curve, else the
 /// quad size at the mean scale times the curve.
 fn size(p: &IxParticles) -> Option<ModuleUse> {
-    if p.scale_axes.is_none() {
+    if scale_axes(p).is_none() {
         return Some(over_life("size_over_life", size_keys(p)));
     }
     let factor = |x: f64, y: f64| Value::Float2([x, y].map(|f| f.clamp(0.0, 1000.0) as f32));

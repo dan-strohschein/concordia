@@ -77,6 +77,8 @@ script = ExtResource("7_shape")
 shape = 4
 radius = 1.0
 ring_thickness = 0.2
+arc_start = 0.25
+arc_end = 0.75
 
 [sub_resource type="Resource" id="Resource_sparks_vel"]
 script = ExtResource("8_vel")
@@ -484,7 +486,8 @@ fn nova_looping_burst_forces_and_mesh_renderer_map() {
             axis: [0.0, 1.0, 0.0],
             radius: 0.5,
             inner_radius: 0.0,
-            height: 1.0
+            height: 1.0,
+            arc: None,
         }
     );
     assert_eq!(
@@ -568,6 +571,18 @@ fn nova_effect_lowers_and_simulates() {
     for m in ["init_color", "init_size", "init_frame", "init_rotation"] {
         has_module(&sparks.spawn_stack, m);
     }
+    // M21 21.75: the ring spawns along its arc.
+    let ring = sparks
+        .spawn_stack
+        .iter()
+        .find(|m| m.module.ends_with("/spawn_ring"))
+        .unwrap();
+    assert_eq!(
+        ring.args["arc"],
+        concordia_sparx::format::ParamValue::Lit(concordia_sparx::format::Value::Float2([
+            0.25, 0.75
+        ]))
+    );
     for m in ["scale_color", "rotate", "drag", "gravity"] {
         has_module(&sparks.update_stack, m);
     }
@@ -622,7 +637,14 @@ fn nova_effect_lowers_and_simulates() {
     for m in ["point_attractor", "collide_plane"] {
         has_module(&debris.update_stack, m);
     }
-    assert!(matches!(debris.renderers[0], RendererDesc::Mesh { .. }));
+    // M21 21.75: an opaque mesh renderer draws opaque (`AlphaClip`).
+    assert!(matches!(
+        debris.renderers[0],
+        RendererDesc::Mesh {
+            blend: concordia_sparx::format::Blend::AlphaClip,
+            ..
+        }
+    ));
     assert_reported(
         &plan.report.entries,
         "Burst",
@@ -947,10 +969,12 @@ fn a_nova_system_resource_is_an_effect_addressed_by_its_path() {
         panic!()
     };
     assert_eq!((*orient, *scale), (Orient::Velocity, [1.0, 2.0, 3.0]));
+    // M21 21.75: the mesh renderer's default additive blend draws additive meshes.
     assert!(matches!(
         effect.emitters["Card"].renderers[0],
         RendererDesc::Mesh {
             orient: Orient::Camera,
+            blend: concordia_sparx::format::Blend::Additive,
             ..
         }
     ));

@@ -94,6 +94,7 @@ export type RendererDesc =
     }
   | {
       Mesh: {
+        blend?: Blend2;
         lighting: Lighting2;
         /**
          * The material (`asset:<id>`; none: the mesh's own).
@@ -119,6 +120,11 @@ export type RendererDesc =
          * @maxItems 3
          */
         scale?: [number, number, number];
+        /**
+         * Metres over which a blended mesh fades out in front of opaque surfaces (none: no
+         * fade; M21 21.75).
+         */
+        soft_fade?: null | number;
         sort: SortMode1;
         /**
          * The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default
@@ -202,6 +208,12 @@ export type RibbonUv =
       Tile: number;
     };
 /**
+ * How it blends: `AlphaClip` draws it opaque, writing depth; the others draw it among
+ * the blended draws, as Niagara's Mesh Renderer does a translucent material (default
+ * `AlphaClip`; M21 21.75).
+ */
+export type Blend2 = "Additive" | "PremultipliedAlpha" | "AlphaClip";
+/**
  * Lit by the scene's lights or unlit (no default: every emitter chooses).
  */
 export type Lighting2 = "Unlit" | "Lit";
@@ -210,7 +222,8 @@ export type Lighting2 = "Unlit" | "Lit";
  */
 export type Orient = "None" | "Velocity" | "Rotation" | "Camera";
 /**
- * How particles are ordered within the emitter.
+ * How particles are ordered within the emitter (`ViewDepth` sorts `PremultipliedAlpha`
+ * meshes back to front).
  */
 export type SortMode1 = "None" | "ViewDepth";
 /**

@@ -35,7 +35,8 @@ static const uint SPRITE_FACING = 3u;
 static const uint SPRITE_LIT = 4u;
 static const uint SPRITE_ADDITIVE = 8u;
 static const uint SPRITE_CLIP = 16u;
-// A mesh particle: opaque (writes depth, no reactive mask).
+// An opaque (`AlphaClip`) mesh particle: writes depth, no reactive mask; blended meshes draw as
+// sprites blend (M21 21.75).
 static const uint SPRITE_OPAQUE = 32u;
 // Mesh orientation (`mesh.w`): none, +Y along the velocity, spun by `rotation` about the spin
 // axis, facing the camera (+Z back toward it) and spun about the spin axis.

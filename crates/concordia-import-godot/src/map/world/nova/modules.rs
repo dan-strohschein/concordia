@@ -278,11 +278,12 @@ fn shape(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
             radius,
             inner_radius: if surface { radius } else { 0.0 },
             height: m.f("height", 1.0).max(0.0),
+            arc: None,
         },
-        4 => ring(m, out, offset, axis, radius),
+        4 => ring(m, offset, axis, radius),
         5 => {
             let tube = m.f("handle_radius", 0.05).max(0.0);
-            arc(m, out);
+            let arc = arc(m);
             m.note(
                 out,
                 Severity::Approximated,
@@ -295,6 +296,7 @@ fn shape(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
                 radius: radius + tube,
                 inner_radius: (radius - tube).max(0.0),
                 height: 2.0 * tube,
+                arc,
             }
         }
         _ => {
@@ -311,14 +313,8 @@ fn shape(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 }
 
 /// A flat ring: a band `ring_thickness` wide, or the outer `disc_coverage` of a disc.
-fn ring(
-    m: &mut Part<'_>,
-    out: &mut MappedNode,
-    offset: [f64; 3],
-    axis: [f64; 3],
-    radius: f64,
-) -> IxEmission {
-    arc(m, out);
+fn ring(m: &mut Part<'_>, offset: [f64; 3], axis: [f64; 3], radius: f64) -> IxEmission {
+    let arc = arc(m);
     let disc = m.f("disc_coverage", 0.0).clamp(0.0, 1.0);
     let (outer, inner) = match disc > 0.0 {
         true => (radius, radius * (1.0 - disc).sqrt()),
@@ -333,20 +329,15 @@ fn ring(
         radius: outer,
         inner_radius: inner,
         height: 0.0,
+        arc,
     }
 }
 
-/// Reports a partial arc: Sparx rings go all the way round.
-fn arc(m: &mut Part<'_>, out: &mut MappedNode) {
-    let (start, end) = (m.f("arc_start", 0.0), m.f("arc_end", 1.0));
-    let full = start <= 0.0 && end >= 1.0;
-    approximated_if(
-        m,
-        out,
-        !full,
-        "arc_start",
-        "Sparx rings spawn all the way round, not along an arc",
-    );
+/// The part of a turn a ring covers (none: all of it; Niagara's ring coverage; M21 21.75).
+fn arc(m: &mut Part<'_>) -> Option<[f64; 2]> {
+    let start = m.f("arc_start", 0.0).clamp(0.0, 1.0);
+    let end = m.f("arc_end", 1.0).clamp(0.0, 1.0);
+    (start > 0.0 || end < 1.0).then_some([start, end])
 }
 
 /// Reports `message` about `key` as Approximated when `when` holds.

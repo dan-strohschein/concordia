@@ -271,6 +271,32 @@ fn spawn_point_box_and_sphere_place_positions() {
     assert_close3(f3(&p, "position"), want, "spawn_sphere");
 }
 
+/// M21 21.75: a ring spawns along its `arc` of a turn: a quarter turn and three quarters lie
+/// opposite each other, and a tenth of a turn stays within that tenth.
+#[test]
+fn spawn_ring_spawns_along_its_arc() {
+    let c = ctx(0.0);
+    let at = |arc: [f32; 2]| {
+        let mut p = particle(&[]);
+        let a = [
+            ("axis", Value::Float3([0.0, 1.0, 0.0])),
+            ("radius", Value::F32(1.0)),
+            ("inner_radius", Value::F32(1.0)),
+            ("arc", Value::Float2(arc)),
+        ];
+        run("spawn_ring", &mut p, &a, &c);
+        f3(&p, "position")
+    };
+    let (a, b) = (at([0.25, 0.25]), at([0.75, 0.75]));
+    for i in 0..3 {
+        assert!(close(a[i], -b[i]), "opposite: {a:?} {b:?}");
+    }
+    let (start, within) = (at([0.0, 0.0]), at([0.0, 0.1]));
+    let cos = start[0] * within[0] + start[1] * within[1] + start[2] * within[2];
+    let turn = cos.clamp(-1.0, 1.0).acos() / std::f32::consts::TAU;
+    assert!(turn <= 0.1 + 1e-5, "{turn} of a turn from the arc's start");
+}
+
 #[test]
 fn spawn_ring_places_positions_in_the_annulus_around_its_axis() {
     let c = ctx(0.0);

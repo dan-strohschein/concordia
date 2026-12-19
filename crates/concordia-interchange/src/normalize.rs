@@ -467,6 +467,7 @@ fn particles(b: &Basis, p: &mut IxParticles) {
             radius,
             inner_radius,
             height,
+            ..
         } => {
             *offset = b.point(*offset);
             *axis = direction(b, *axis);

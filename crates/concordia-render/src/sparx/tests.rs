@@ -422,6 +422,32 @@ fn gpu_matches_cpu_reference_for_ring_emission() {
     assert!(err.relative <= 1e-4, "{err:?}");
 }
 
+/// M21 21.75: a ring spawning along part of a turn matches its CPU mirror.
+#[test]
+fn gpu_matches_cpu_reference_for_ring_arc() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module(
+                "spawn_ring",
+                "\"axis\": Lit(Float3((0.3, 1.0, -0.2))), \"radius\": Lit(F32(2.0)), \"inner_radius\": Lit(F32(0.5)), \"arc\": Lit(Float2((0.6, 0.9)))",
+            ),
+            module("init_lifetime", "\"shortest\": Lit(F32(1.0)), \"longest\": Lit(F32(2.0))"),
+        ]
+        .join(", "),
+        &[module("gravity", ""), module("kill_by_age", "")].join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 120, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "ring arc, 120 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
 #[test]
 fn gpu_matches_cpu_reference_for_rotation() {
     let effect = emitter(

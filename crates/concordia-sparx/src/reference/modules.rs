@@ -580,7 +580,8 @@ fn spawn_ring(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<()
     let radius = p.f32("radius")?;
     let inner = p.f32("inner_radius")?.min(radius);
     let reach = lerp(inner * inner, radius * radius, ctx.random(0)).sqrt();
-    let phi = TWO_PI * ctx.random(1);
+    let [start, end] = p.float2("arc")?;
+    let phi = TWO_PI * lerp(start, end, ctx.random(1));
     let along = (ctx.random(2) - 0.5) * p.f32("height")?;
     let around = add(scale(t1, phi.cos()), scale(t2, phi.sin()));
     let offset = add(scale(around, reach), scale(n, along));
