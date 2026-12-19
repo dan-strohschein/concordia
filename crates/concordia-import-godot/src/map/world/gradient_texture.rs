@@ -11,6 +11,7 @@ use super::particles::stops;
 use super::res::Res;
 use super::theme::stem;
 use crate::map::value::srgb_to_linear;
+use crate::map::view::{MapContext, Resolved};
 
 /// The largest side baked.
 const MAX_SIDE: i64 = 2048;
@@ -18,6 +19,19 @@ const MAX_SIDE: i64 = 2048;
 /// Whether `type_name` is a gradient texture this module bakes.
 pub(crate) fn is_gradient_texture(type_name: &str) -> bool {
     matches!(type_name, "GradientTexture1D" | "GradientTexture2D")
+}
+
+/// The gradient texture `r` names, baked for `usage` (`None`: not a gradient texture); shader
+/// and standard materials' slots alike (M21 21.73).
+pub(crate) fn bake_resolved(
+    r: &Resolved<'_>,
+    ctx: &MapContext<'_>,
+    usage: IxTextureUsage,
+) -> Option<IxBakedTexture> {
+    let res = Res::from_resolved(r, ctx)?;
+    is_gradient_texture(res.type_name)
+        .then(|| bake(&res, usage))
+        .flatten()
 }
 
 /// The gradient texture `res` baked as RGBA decoded for `usage` (`None`: not a gradient texture).

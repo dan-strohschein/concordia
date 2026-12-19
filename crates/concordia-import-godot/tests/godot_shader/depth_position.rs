@@ -160,3 +160,19 @@ fn a_full_screen_quad_is_placed_at_the_near_plane() {
     assert_eq!(info.len(), 1, "{notes:#?}");
     assert!(info[0].message.contains("full-screen quad"), "{info:?}");
 }
+
+/// M21 21.73 (review item 5): a `vertex()` that moves `VERTEX` toward a point a script sets gets
+/// a 10 m World Position Offset bound, not the material's 1 m default.
+#[test]
+fn a_moved_vertex_has_room_to_reach_its_target() {
+    const POUR: &str = "shader_type spatial;\n\
+uniform vec3 sink;\n\
+uniform float amount = 0.0;\n\
+void vertex() {\n\
+    VERTEX = mix(VERTEX, sink, amount);\n\
+}\n";
+    let (s, notes) = slang(POUR);
+    assert_eq!(s.header.max_world_position_offset, Some(10.0));
+    let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
+    assert!(moved[0].message.contains("10 m"), "{notes:#?}");
+}

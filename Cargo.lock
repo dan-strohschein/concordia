@@ -1235,6 +1235,7 @@ dependencies = [
  "concordia-graph",
  "concordia-import-gltf",
  "concordia-import-model",
+ "concordia-import-obj",
  "concordia-input",
  "concordia-interchange",
  "concordia-material-graph",

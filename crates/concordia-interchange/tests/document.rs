@@ -334,8 +334,9 @@ fn interchange_version_is_1_46() {
     // 1.46 (M21 21.59) Ui-domain Slang materials, widget materials and baked noise textures.
     // 1.47 (M21 21.61) a material's parent (the shader or material it instances); 1.48 (M21
     // 21.63) the `Excluded` unit status; 1.49 (M21 21.68) the `{"map": {...}}` dictionary value.
-    // 1.50 (M21 21.70) colour baked textures (`IxBakedTexture.rgba`).
-    assert_eq!(CURRENT_VERSION, "1.50");
-    assert_eq!(version::CURRENT_MINOR, 50);
-    assert_eq!(doc().schema_version, "1.50");
+    // 1.50 (M21 21.70) colour baked textures (`IxBakedTexture.rgba`); 1.51 (M21 21.73) a PBR
+    // material's dielectric specular (`IxPbr.specular`).
+    assert_eq!(CURRENT_VERSION, "1.51");
+    assert_eq!(version::CURRENT_MINOR, 51);
+    assert_eq!(doc().schema_version, "1.51");
 }

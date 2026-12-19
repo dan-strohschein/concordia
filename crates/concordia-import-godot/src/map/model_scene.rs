@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use concordia_import_model::{ModelNode, ModelOutline};
 use glam::{DMat3, DQuat, DVec3};
 
-use super::mappers::SURFACES;
+use super::mappers::{SURFACE_MATERIALS, SURFACES};
 use crate::res_path::ResPath;
 use crate::text::{Format, GodotVariant, emit_variant};
 
@@ -22,6 +22,9 @@ pub(crate) const SKELETON: &str = "Skeleton3D";
 pub(crate) const PLAYER: &str = "AnimationPlayer";
 /// The key a model scene's `Animation` resources hold their clip's sub-path in.
 pub(crate) const MODEL_CLIP: &str = "model_clip";
+/// The type of a model scene's material sub-resources: a material the model file carries,
+/// drawn as its importer's `material/<name>` sub-asset (Godot's imported surface material).
+pub(crate) const MODEL_MATERIAL: &str = "ModelMaterial";
 /// The model scene's animation library resource id.
 const LIBRARY: &str = "AnimationLibrary";
 
@@ -123,22 +126,33 @@ fn write_bones(text: &mut String, outline: &ModelOutline) {
     text.push('\n');
 }
 
-/// One `ArrayMesh` sub-resource per mesh, listing its parts' sub-paths.
+/// One material sub-resource per material the parts draw, and one `ArrayMesh` sub-resource per
+/// mesh, listing its parts' sub-paths and their materials' sub-resource ids (`""`: none).
 fn write_meshes(text: &mut String, outline: &ModelOutline) {
-    let mut meshes: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for part in outline.tree.nodes.iter().flat_map(|n| &n.parts) {
-        meshes
-            .entry(mesh_id(&part.mesh))
-            .or_default()
-            .push(part.mesh.clone());
-    }
-    for (id, parts) in meshes {
-        let mut unique = parts;
-        unique.dedup();
+    let parts = || outline.tree.nodes.iter().flat_map(|n| &n.parts);
+    let drawn: BTreeSet<&str> = parts().filter_map(|p| p.material.as_deref()).collect();
+    for sub in drawn {
+        let name = sub.strip_prefix("material/").unwrap_or(sub);
         let _ = writeln!(
             text,
-            "[sub_resource type=\"ArrayMesh\" id={id:?}]\n{SURFACES} = {}\n",
-            emit_variant(&GodotVariant::PackedStringArray(unique), Format::V4)
+            "[sub_resource type=\"{MODEL_MATERIAL}\" id={sub:?}]\nresource_name = {}\n",
+            emit_variant(&GodotVariant::String(name.to_owned()), Format::V4)
+        );
+    }
+    let mut meshes: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for part in parts() {
+        let surfaces = meshes.entry(mesh_id(&part.mesh)).or_default();
+        if !surfaces.iter().any(|(m, _)| *m == part.mesh) {
+            surfaces.push((part.mesh.clone(), part.material.clone().unwrap_or_default()));
+        }
+    }
+    for (id, surfaces) in meshes {
+        let (paths, materials): (Vec<String>, Vec<String>) = surfaces.into_iter().unzip();
+        let _ = writeln!(
+            text,
+            "[sub_resource type=\"ArrayMesh\" id={id:?}]\n{SURFACES} = {}\n{SURFACE_MATERIALS} = {}\n",
+            emit_variant(&GodotVariant::PackedStringArray(paths), Format::V4),
+            emit_variant(&GodotVariant::PackedStringArray(materials), Format::V4)
         );
     }
     let skins: BTreeSet<&str> = outline

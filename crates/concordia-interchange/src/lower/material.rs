@@ -248,6 +248,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             clamp(&format!("base_color[{i}]"), pbr.base_color[i], 0.0, 1.0)
         }),
         metallic: clamp("metallic", pbr.metallic, 0.0, 1.0),
+        specular: clamp("specular", pbr.specular, 0.0, 1.0),
         roughness: clamp("roughness", pbr.roughness, 0.0, 1.0),
         normal_scale: clamp("normal_scale", pbr.normal_scale, 0.0, 10.0),
         occlusion_strength: clamp("occlusion_strength", pbr.occlusion_strength, 0.0, 1.0),

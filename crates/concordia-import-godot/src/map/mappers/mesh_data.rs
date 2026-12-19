@@ -69,6 +69,18 @@ pub(crate) fn data_mesh(res: &Res<'_>, out: &mut MappedNode) -> Option<DataMesh>
     })
 }
 
+/// The material an `ArrayMesh`'s first surface names (Godot draws particles with surface 0).
+pub(crate) fn first_surface_material<'a>(res: &Res<'a>) -> Option<Res<'a>> {
+    if res.type_name != "ArrayMesh" {
+        return None;
+    }
+    let first = decode_surfaces(res.get("_surfaces")?)
+        .into_iter()
+        .next()?
+        .ok()?;
+    res.follow_value(first.material?)
+}
+
 /// The id of the material `value` (written in `res`'s file) names.
 fn material_id(res: &Res<'_>, value: &GodotVariant) -> Option<IxId> {
     res.follow_value(value).map(|m| m.id())

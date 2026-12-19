@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxId, IxParticleForce, IxParticleSystem, IxParticles,
+    IxComponent, IxEmission, IxGradientStop, IxParticleForce, IxParticleSystem, IxParticles,
     IxTurbulence, ReportCategory, Severity,
 };
 
@@ -14,7 +14,7 @@ use super::curve;
 use super::res::Res;
 use super::style::linear;
 use super::sub_emitter;
-use crate::map::mappers::{self, boolean, float, int};
+use crate::map::mappers::{self, boolean, first_surface_material, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::number;
 use crate::map::view::{MappedNode, NodeView};
@@ -282,9 +282,12 @@ fn emitter(
     }
     let lifetime = float(node, out, C, "lifetime", 1.0).max(1e-3);
     let (size, drawn) = draw_pass(node, gpu, out);
-    let material = match node.get("material_override") {
-        Some(_) => mappers::material(node, out, "material_override").or(drawn),
-        None => drawn,
+    let (material, shown) = match node.get("material_override") {
+        Some(_) => (
+            mappers::material(node, out, "material_override").or(drawn.as_ref().map(Res::id)),
+            Res::of_node(node, "material_override"),
+        ),
+        None => (drawn.as_ref().map(Res::id), drawn),
     };
     IxParticles {
         amount: int(node, out, C, "amount", 8).clamp(1, 1 << 20) as u32,
@@ -328,7 +331,18 @@ fn emitter(
         time_scale: Some(float(node, out, C, "speed_scale", 1.0))
             .filter(|s| s.is_finite() && *s > 0.0 && (s - 1.0).abs() > 1e-9),
         forces: collision(p, out).into_iter().collect(),
+        soft_fade: shown.as_ref().map_or(0.0, proximity_fade),
         ..IxParticles::default()
+    }
+}
+
+/// A `StandardMaterial3D`'s proximity fade distance (0: off; M21 21.73), which Sparx's soft fade
+/// matches: particles fade out as they near the scene's depth.
+fn proximity_fade(material: &Res<'_>) -> f64 {
+    let standard = matches!(material.type_name, "StandardMaterial3D" | "ORMMaterial3D");
+    match standard && material.boolean("proximity_fade_enabled", false) {
+        true => material.float("proximity_fade_distance", 1.0).max(0.0),
+        false => 0.0,
     }
 }
 
@@ -670,8 +684,13 @@ pub(super) fn stops(g: &Res<'_>) -> Vec<(f64, [f64; 4])> {
     offsets.into_iter().zip(colors).collect()
 }
 
-/// The quad size particles draw at, and the draw mesh's material.
-fn draw_pass(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> ([f64; 2], Option<IxId>) {
+/// The quad size particles draw at, and the draw mesh's material (an `ArrayMesh`'s: its first
+/// surface's, M21 21.73).
+fn draw_pass<'a>(
+    node: &NodeView<'a>,
+    gpu: bool,
+    out: &mut MappedNode,
+) -> ([f64; 2], Option<Res<'a>>) {
     let key = if gpu { "draw_pass_1" } else { "mesh" };
     let Some(mesh) = Res::of_node(node, key) else {
         return ([1.0; 2], None);
@@ -693,7 +712,7 @@ fn draw_pass(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> ([f64; 2],
         );
     }
     let material = match mesh.get("material") {
-        None => None,
+        None => first_surface_material(&mesh),
         Some(_) => {
             let m = mesh.sub("material");
             if m.is_none() {
@@ -705,7 +724,7 @@ fn draw_pass(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> ([f64; 2],
                     "the draw pass's material does not resolve; sprites use the default material",
                 );
             }
-            m.map(|m| m.id())
+            m
         }
     };
     (size, material)

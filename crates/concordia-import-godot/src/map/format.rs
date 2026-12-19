@@ -163,7 +163,7 @@ impl GodotFormat {
         // Mesh resources scripts preload or name (M21 21.58).
         super::world::referenced::script_meshes(&ctx, &res_files, &mut extras);
         report.append(&mut extras.entries);
-        let mut materials = materials(&ix_scenes, &ctx);
+        let mut materials = materials(&ix_scenes, &extras.effects, &ctx);
         // Shaders scripts preload for materials they build (M21 21.45).
         for shader in super::world::referenced::script_shaders(source, &res_files) {
             materials.shader_file(&shader, &ctx);
@@ -455,8 +455,12 @@ fn bake_root_scale(outline: &mut concordia_import_model::ModelOutline, scale: f6
     }
 }
 
-/// Every material the scenes use, and every material resource file.
-fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
+/// Every material the scenes and effect resources use, and every material resource file.
+fn materials(
+    scenes: &[IxScene],
+    effects: &[concordia_interchange::IxEffect],
+    ctx: &MapContext<'_>,
+) -> Materials {
     let mut out = Materials::default();
     let used = scenes
         .iter()
@@ -484,6 +488,8 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
             IxComponent::ParticleSystem(s) => s.emitters.as_slice(),
             _ => &[],
         })
+        // Systems saved as resources, reached only by path (M21 21.73: `preload`ed effects).
+        .chain(effects.iter().flat_map(|e| &e.system.emitters))
         .flat_map(|p| p.material.as_slice());
     for id in used.chain(emitters) {
         out.add(id.as_str(), ctx);

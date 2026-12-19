@@ -15,7 +15,6 @@ use super::material::Materials;
 use super::scene::entry;
 use super::view::{MapContext, Resolved, ResourceView};
 use super::world::gradient_texture;
-use super::world::res::Res;
 use crate::res_path::ResPath;
 use crate::shader::translate::{
     self, AlphaUse, Nearest, NoteKind, Outcome, TexUsage, Translation, UniformKind, material_values,
@@ -247,10 +246,7 @@ fn baked_gradient(
     ctx: &MapContext<'_>,
     usage: TexUsage,
 ) -> Option<IxBakedTexture> {
-    let res = Res::from_resolved(r, ctx)?;
-    gradient_texture::is_gradient_texture(res.type_name)
-        .then(|| gradient_texture::bake(&res, ix_usage(usage)))
-        .flatten()
+    gradient_texture::bake_resolved(r, ctx, ix_usage(usage))
 }
 
 /// The material's Slang: the shader's code and stand-in, with this material's values.

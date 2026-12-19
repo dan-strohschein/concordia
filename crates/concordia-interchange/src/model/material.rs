@@ -157,6 +157,9 @@ pub struct IxPbr {
     pub base_color_texture: Option<IxTextureRef>,
     /// Metalness 0..1.
     pub metallic: f32,
+    /// Dielectric specular 0..1 (F0 = 0.08 × specular; 0.5 is F0 0.04; since 1.51, M21 21.73).
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub specular: f32,
     /// Perceptual roughness 0..1.
     pub roughness: f32,
     /// Metallic (B) and roughness (G) texture.
@@ -235,6 +238,14 @@ fn one() -> f32 {
     1.0
 }
 
+fn half() -> f32 {
+    0.5
+}
+
+fn is_half(value: &f32) -> bool {
+    *value == 0.5
+}
+
 fn yes() -> bool {
     true
 }
@@ -253,6 +264,7 @@ impl Default for IxPbr {
             base_color: [1.0; 4],
             base_color_texture: None,
             metallic: 1.0,
+            specular: 0.5,
             roughness: 1.0,
             metallic_roughness_texture: None,
             normal_texture: None,

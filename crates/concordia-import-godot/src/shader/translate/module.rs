@@ -445,11 +445,19 @@ pub const BILLBOARD_WPO_BOUND: f32 = 4.0;
 /// it could).
 pub const CLIP_WPO_BOUND: f32 = concordia_assets::Material::MAX_WORLD_POSITION_OFFSET;
 
-/// The header's World Position Offset bound: a clip-space position's, a billboard's, or none (the
-/// material's default).
+/// The World Position Offset bound of a material whose `vertex()` moves `VERTEX` (M21 21.73;
+/// Unreal's Max World Position Offset Displacement): room for an offset toward a point a script
+/// sets, e.g. a body poured into a sink, which the material's 1 m default cut short.
+pub const VERTEX_WPO_BOUND: f32 = 10.0;
+
+/// The header's World Position Offset bound: a clip-space position's, a moved vertex's, a
+/// billboard's, or none (the material's default).
 fn offset_bound(lowered: &Lowered, world: bool) -> Option<f32> {
     if vertex_writes(lowered, "POSITION") {
         return Some(CLIP_WPO_BOUND);
+    }
+    if vertex_writes(lowered, "VERTEX") {
+        return Some(VERTEX_WPO_BOUND);
     }
     billboard(lowered, world).then_some(BILLBOARD_WPO_BOUND)
 }
@@ -571,8 +579,10 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
                 at,
                 NoteKind::Approximated,
                 "VERTEX",
-                "vertex() moves vertices: the change is bounded by the material's \
-                 max_world_position_offset",
+                format!(
+                    "vertex() moves vertices through a World Position Offset bounded by \
+                     {VERTEX_WPO_BOUND} m, so the mesh is culled as if it could move that far"
+                ),
             ));
             true
         }

@@ -17,8 +17,10 @@ mod timer;
 
 pub(crate) use decal::DecalTextures;
 pub(crate) use light::GODOT_ENERGY;
-pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
-pub(crate) use mesh_data::{PRIMITIVES, data_mesh};
+pub(crate) use mesh::{
+    SURFACE_MATERIALS, SURFACES, cast_shadows, material, material_ref, node_instance_uniforms,
+};
+pub(crate) use mesh_data::{PRIMITIVES, data_mesh, first_surface_material};
 pub(crate) use sprite::{frame as sprite_frame, texture as sprite_texture};
 
 use std::sync::Arc;
