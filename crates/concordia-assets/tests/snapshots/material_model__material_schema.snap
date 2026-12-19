@@ -517,6 +517,10 @@ expression: schema
         {
           "const": "Ui",
           "description": "A UI widget's box (M21 21.40; Unreal's User Interface domain, Godot's `canvas_item`\nshaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,\ntint and the time) are the pixel's straight-alpha colour."
+        },
+        {
+          "const": "PostProcess",
+          "description": "A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process\ndomain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over\nthe screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour\nis mixed over the scene by its alpha."
         }
       ],
       "title": "MaterialDomain",
@@ -1686,6 +1690,7 @@ expression: schema
         }
       }
     },
+    "parent": null,
     "receive_shadows": true,
     "root": "surface",
     "shader": null,
@@ -1730,6 +1735,17 @@ expression: schema
       },
       "description": "Slabs and the operators combining them, by name.",
       "type": "object"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The material it instances, by reference or source path (M21 21.61; Unreal's\n`UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one."
     },
     "receive_shadows": {
       "description": "Shadows darken it (M21 21.48; Unreal's primitive \"Receives Shadows\"-style setting per\nmaterial; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.",

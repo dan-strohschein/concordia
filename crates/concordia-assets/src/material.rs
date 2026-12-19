@@ -1374,6 +1374,7 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
             serde_json::to_value(defaults.max_world_position_offset),
         ),
         ("domain", serde_json::to_value(defaults.domain)),
+        ("parent", serde_json::to_value(defaults.parent)),
     ];
     for (name, default) in state {
         if default.is_ok_and(|d| fields.get(name) == Some(&d)) {

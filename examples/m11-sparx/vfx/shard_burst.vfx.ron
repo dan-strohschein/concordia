@@ -16,7 +16,10 @@ Effect(
                     material: Some("asset:01a22f9f-5513-755b-9887-8717056fe1fe"),
                     mesh: "asset:01a22f9f-550c-72a0-83cd-0031806fce39#mesh/mesh/0",
                     orient: Rotation,
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
                     sort: None,
+                    spin_axis: (0.0, 1.0, 0.0),
                 ),
             ],
             sim_space: World,
@@ -48,6 +51,7 @@ Effect(
                     module: "builtin:vfx-module/init_rotation",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {},
@@ -85,4 +89,5 @@ Effect(
     },
     params: {},
     version: 1,
+    warmup: None,
 )

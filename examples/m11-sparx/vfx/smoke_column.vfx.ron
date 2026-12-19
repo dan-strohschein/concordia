@@ -19,9 +19,12 @@ Effect(
                     flipbook: None,
                     lighting: Lit,
                     material: "asset:01a22f9f-5513-755b-9887-8716715844ef",
+                    param_attr: "dynamic_param",
+                    pivot: (0.5, 0.5),
                     size_attr: "size",
                     soft_fade: Some(0.3),
                     sort: ViewDepth,
+                    sort_order: 0,
                 ),
             ],
             sim_space: World,
@@ -54,6 +57,7 @@ Effect(
                     module: "builtin:vfx-module/init_velocity_cone",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {
@@ -98,4 +102,5 @@ Effect(
     },
     params: {},
     version: 1,
+    warmup: None,
 )

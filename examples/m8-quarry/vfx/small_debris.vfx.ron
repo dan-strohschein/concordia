@@ -19,9 +19,12 @@ Effect(
                     flipbook: None,
                     lighting: Lit,
                     material: "asset:01a231d7-e619-7637-9937-4ea002f4dff4",
+                    param_attr: "dynamic_param",
+                    pivot: (0.5, 0.5),
                     size_attr: "size",
                     soft_fade: None,
                     sort: ViewDepth,
+                    sort_order: 0,
                 ),
             ],
             sim_space: World,
@@ -66,6 +69,7 @@ Effect(
                     module: "builtin:vfx-module/inherit_motion",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {},
@@ -112,4 +116,5 @@ Effect(
         "linear": Float3((0.0, 0.0, 0.0)),
     },
     version: 1,
+    warmup: None,
 )

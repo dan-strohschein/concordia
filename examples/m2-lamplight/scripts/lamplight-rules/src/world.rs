@@ -248,6 +248,7 @@ pub(crate) fn lamps(ctx: &mut RunCtx<'_>) -> Result<(), String> {
                 let cue = PlayCue {
                     cue: lamps[i].lit_cue.clone(),
                     volume_db: 0.0,
+                    ..PlayCue::default()
                 };
                 ctx.signal(ids[i], &cue)?;
             }
@@ -303,6 +304,7 @@ fn number(
             &PlayCue {
                 cue: cue.to_owned(),
                 volume_db: 0.0,
+                ..PlayCue::default()
             },
         )?;
     }
@@ -405,6 +407,7 @@ pub(crate) fn wagons(ctx: &mut RunCtx<'_>) -> Result<(), String> {
                     let cue = PlayCue {
                         cue: wagons[i].refill_cue.clone(),
                         volume_db: 0.0,
+                        ..PlayCue::default()
                     };
                     ctx.signal(ids[i], &cue)?;
                 }
@@ -486,6 +489,7 @@ pub(crate) fn night(ctx: &mut RunCtx<'_>) -> Result<(), String> {
                         &PlayCue {
                             cue,
                             volume_db: 0.0,
+                            ..PlayCue::default()
                         },
                     )?;
                 }

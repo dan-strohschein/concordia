@@ -17,7 +17,7 @@ fn perf_folder(dir: &Path, host: &HostInfo) -> std::path::PathBuf {
     let project = examples.join("m1-physics-stack").canonicalize().unwrap();
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::create_dir_all(dir.join("budgets")).unwrap();
-    let os_major: u32 = host.os_version.split('.').next().unwrap().parse().unwrap();
+    let os_major = concordia_perf::machine::os_major(&host.os_version).unwrap();
     std::fs::write(
         dir.join("reference.ron"),
         format!(

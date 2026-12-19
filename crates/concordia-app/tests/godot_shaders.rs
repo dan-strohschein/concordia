@@ -218,8 +218,7 @@ fn imported_shaders_become_slang_materials_with_precise_hints() {
     // The instance uniform is a per-instance parameter (M21 21.10).
     let tint = stage.file("materials/instance_tint.material.ron").unwrap();
     assert!(tint.contains("instance.color"), "{tint}");
-    // Scene reads map since 21.15 and a toon `light()` since 21.16, so neither reports a step;
-    // the canvas shader keeps a stand-in.
+    // Scene reads map since 21.15 and a toon `light()` since 21.16, so neither reports a step.
     let light = entries_with(&stage.report, "feature: \"light\"");
     assert!(
         !light.iter().any(|e| e.contains("NeedsAgent")),
@@ -229,19 +228,13 @@ fn imported_shaders_become_slang_materials_with_precise_hints() {
     assert!(toon.contains("material_light"), "{toon}");
     let screen = entries_with(&stage.report, "feature: \"hint_screen_texture\"");
     assert!(screen.is_empty(), "{screen:#?}");
-    let canvas = entries_with(&stage.report, "canvas.gdshader");
-    assert!(
-        canvas
-            .iter()
-            .any(|e| e.contains("shader_translation") && e.contains("line")),
-        "{canvas:#?}"
-    );
+    // A canvas_item shader is a UI material since 21.59, so no shader is a stand-in.
+    let canvas = stage
+        .file("materials/canvas.material.ron")
+        .expect("canvas.material.ron");
+    assert!(canvas.contains("domain: Ui"), "{canvas}");
     let custom = entries_with(&stage.report, "feature: \"custom_shader\"");
-    assert_eq!(
-        custom.len(),
-        1,
-        "only the canvas shader is a stand-in: {custom:#?}"
-    );
+    assert!(custom.is_empty(), "no shader is a stand-in: {custom:#?}");
     // The sway is approximated (model-space offset applied in world space), not left out.
     let sway = entries_with(&stage.report, "wind_sway.gdshader");
     assert!(sway.iter().any(|e| e.contains("Approximated")), "{sway:#?}");

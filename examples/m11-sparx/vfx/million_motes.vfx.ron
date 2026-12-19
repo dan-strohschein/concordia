@@ -19,9 +19,12 @@ Effect(
                     flipbook: None,
                     lighting: Unlit,
                     material: "asset:01a22f9f-5513-755b-9887-87149784ff5e",
+                    param_attr: "dynamic_param",
+                    pivot: (0.5, 0.5),
                     size_attr: "size",
                     soft_fade: None,
                     sort: None,
+                    sort_order: 0,
                 ),
             ],
             sim_space: World,
@@ -29,6 +32,8 @@ Effect(
                 Burst(
                     at: 0.0,
                     count: 1000000,
+                    every: None,
+                    most: None,
                 ),
                 Rate(
                     per_second: Lit(F32(130000.0)),
@@ -50,6 +55,7 @@ Effect(
                     module: "builtin:vfx-module/init_lifetime",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {
@@ -88,4 +94,5 @@ Effect(
     },
     params: {},
     version: 1,
+    warmup: None,
 )
