@@ -197,6 +197,7 @@ fn images_share_textures_and_sample_their_region() {
         tint: [1.0; 4],
         flip_h: false,
         flip_v: false,
+        states: ImageStates::default(),
     };
     t.world.insert(a, pic(None)).unwrap();
     t.world.insert(b, pic(Some([10, 8, 20, 16]))).unwrap();

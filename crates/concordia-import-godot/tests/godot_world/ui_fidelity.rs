@@ -1,0 +1,308 @@
+//! M21 21.77: UI fidelity, end to end. Fonts (theme overrides, `LabelSettings`, themes), a
+//! control's rotation, style-box content margins, shrink alignment in a slot, a texture button's
+//! state pictures, per-state tab looks and a subtract-blended `CanvasItemMaterial` map onto the
+//! engine's `UiStyle.font`, `UiNode.render`, `UiNode.padding`, `UiNode.align_*`,
+//! `UiImage.states`, `UiTabs.styles` and a black `self_modulate`.
+
+use concordia_assets::AssetRef;
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+use concordia_ui::{Align, UiImage, UiNode, UiStyle, UiTabs};
+
+use crate::engine::*;
+use crate::support::*;
+
+const THEME: &str = r#"[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://fonts/display.ttf" id="1_f"]
+
+[resource]
+default_font = ExtResource("1_f")
+Label/font_sizes/font_size = 18
+Button/fonts/font = ExtResource("1_f")
+"#;
+
+const SCENE: &str = r#"[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://fonts/display.ttf" id="1_f"]
+[ext_resource type="Texture2D" path="res://ui/rest.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://ui/hover.png" id="3_h"]
+[ext_resource type="Texture2D" path="res://ui/tab_on.png" id="4_t"]
+[ext_resource type="Theme" path="res://ui/hud_theme.tres" id="5_th"]
+
+[sub_resource type="LabelSettings" id="LS_a"]
+font = ExtResource("1_f")
+font_size = 20
+line_spacing = 2.0
+
+[sub_resource type="StyleBoxFlat" id="SB_panel"]
+bg_color = Color(0.1, 0.1, 0.1, 1)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="SB_tab"]
+texture = ExtResource("4_t")
+texture_margin_left = 10.0
+
+[sub_resource type="StyleBoxFlat" id="SB_off"]
+bg_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="CanvasItemMaterial" id="CIM_sub"]
+blend_mode = 2
+light_mode = 1
+
+[node name="Hud" type="Control"]
+theme = ExtResource("5_th")
+
+[node name="Title" type="Label" parent="."]
+theme_override_fonts/font = ExtResource("1_f")
+text = "Skills"
+
+[node name="Xp" type="Label" parent="."]
+label_settings = SubResource("LS_a")
+text = "10"
+
+[node name="Info" type="RichTextLabel" parent="."]
+theme_override_fonts/normal_font = ExtResource("1_f")
+theme_override_fonts/bold_font = ExtResource("1_f")
+text = "hi"
+
+[node name="Badge" type="TextureRect" parent="."]
+offset_left = 59.0
+offset_top = 102.0
+offset_right = 99.0
+offset_bottom = 146.0
+rotation = 1.5707964
+pivot_offset = Vector2(20, 22)
+texture = ExtResource("2_r")
+
+[node name="Level" type="Label" parent="Badge"]
+rotation = 3.1415927
+text = "01"
+
+[node name="Tooltip" type="PanelContainer" parent="."]
+theme_override_styles/panel = SubResource("SB_panel")
+
+[node name="Slot" type="PanelContainer" parent="."]
+material = SubResource("CIM_sub")
+custom_minimum_size = Vector2(60, 60)
+
+[node name="Margin" type="MarginContainer" parent="Slot"]
+custom_minimum_size = Vector2(54, 54)
+size_flags_horizontal = 4
+size_flags_vertical = 8
+
+[node name="Close" type="TextureButton" parent="."]
+texture_normal = ExtResource("2_r")
+texture_hover = ExtResource("3_h")
+
+[node name="Tabs" type="TabContainer" parent="."]
+theme_override_colors/font_selected_color = Color(1, 0, 0, 1)
+theme_override_colors/font_unselected_color = Color(0, 1, 0, 1)
+theme_override_colors/font_hovered_color = Color(0, 0, 1, 1)
+theme_override_fonts/font = ExtResource("1_f")
+theme_override_styles/tab_selected = SubResource("SB_tab")
+theme_override_styles/tab_unselected = SubResource("SB_off")
+
+[node name="One" type="Control" parent="Tabs"]
+"#;
+
+const FONT: &str = "godot:res://fonts/display.ttf";
+
+fn project() -> Project {
+    let p = Project::new();
+    p.bytes("fonts/display.ttf", b"\0\x01\0\0 fixture font bytes");
+    for png in ["rest", "hover", "tab_on"] {
+        p.bytes(&format!("ui/{png}.png"), b"\x89PNG fixture bytes");
+    }
+    p.write("ui/hud_theme.tres", THEME);
+    p.write("ui/hud.tscn", SCENE);
+    p
+}
+
+fn ui<'s>(level: &'s IxScene, path: &str) -> &'s IxUiElement {
+    match component(node(level, path), "Ui") {
+        IxComponent::Ui(u) => u,
+        _ => unreachable!(),
+    }
+}
+
+fn entries<'d>(doc: &'d IxDocument, object: &str) -> Vec<&'d ReportEntry> {
+    doc.report
+        .entries
+        .iter()
+        .filter(|e| e.source_ref.object == object)
+        .collect()
+}
+
+fn font_of(level: &IxScene, path: &str) -> Option<String> {
+    ui(level, path)
+        .style
+        .as_ref()
+        .and_then(|s| s.font.as_ref())
+        .map(|f| f.as_str().to_owned())
+}
+
+#[test]
+fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
+    let p = project();
+    let doc = p.read();
+    let level = scene(&doc, "ui/hud.tscn");
+    let font = Some(FONT.to_owned());
+
+    // Fonts: theme overrides, a rich label's normal font and label settings; bold is reported.
+    assert_eq!(font_of(level, "Title"), font);
+    assert_eq!(font_of(level, "Info"), font);
+    assert_eq!(font_of(level, "Xp"), font);
+    assert_eq!(
+        ui(level, "Xp").style.as_ref().unwrap().font_size,
+        Some(20.0)
+    );
+    assert!(
+        doc.assets
+            .iter()
+            .any(|a| a.id.as_str() == FONT && a.kind == IxAssetKind::Font)
+    );
+    let info = entries(&doc, "Info");
+    assert!(
+        info.iter()
+            .any(|e| e.feature == "theme_override_fonts/bold_font"),
+        "{info:#?}"
+    );
+    assert!(
+        !info.iter().any(|e| e.feature.ends_with("normal_font")),
+        "{info:#?}"
+    );
+    let xp = entries(&doc, "Xp");
+    assert!(
+        xp.iter()
+            .any(|e| e.feature == "label_settings/line_spacing"),
+        "{xp:#?}"
+    );
+    assert!(
+        !xp.iter().any(|e| e.feature == "label_settings/font"),
+        "{xp:#?}"
+    );
+    let theme = &doc.ui_themes[0];
+    assert_eq!(
+        theme.classes["Button"].base.font.as_ref().unwrap().as_str(),
+        FONT
+    );
+    assert_eq!(
+        theme.classes["Label"].base.font.as_ref().unwrap().as_str(),
+        FONT
+    );
+
+    // Rotation: radians to clockwise degrees about the pivot; nothing left over.
+    let badge = ui(level, "Badge").render.unwrap();
+    assert!((badge.angle - 90.0).abs() < 1e-4, "{badge:?}");
+    assert_eq!(badge.pivot_offset, [20.0, 22.0]);
+    assert!((ui(level, "Badge/Level").render.unwrap().angle - 180.0).abs() < 1e-4);
+    for path in ["Badge", "Badge/Level"] {
+        let leftover = node(level, path)
+            .components
+            .iter()
+            .any(|c| matches!(c, IxComponent::Unknown { .. }));
+        assert!(!leftover, "{path}: {:#?}", node(level, path).components);
+    }
+
+    // Content margins pad the panel; shrink flags place the child in its slot.
+    assert_eq!(ui(level, "Tooltip").padding, [12.0, 8.0, 12.0, 8.0]);
+    let IxUiPlacement::InFlow {
+        align_h, align_v, ..
+    } = ui(level, "Slot/Margin").placement
+    else {
+        panic!("{:?}", ui(level, "Slot/Margin").placement);
+    };
+    assert_eq!((align_h, align_v), (IxUiAlign::Center, IxUiAlign::End));
+    assert!(
+        entries(&doc, "Slot/Margin").is_empty(),
+        "{:#?}",
+        entries(&doc, "Slot/Margin")
+    );
+    assert!(
+        entries(&doc, "Tooltip").is_empty(),
+        "{:#?}",
+        entries(&doc, "Tooltip")
+    );
+
+    // The texture button's hover picture.
+    let IxUiWidget::ImageButton { states, .. } = &ui(level, "Close").widget else {
+        panic!("{:?}", ui(level, "Close").widget);
+    };
+    assert_eq!(
+        states.hovered.as_ref().unwrap().as_str(),
+        "godot:res://ui/hover.png"
+    );
+    assert!(
+        entries(&doc, "Close").is_empty(),
+        "{:#?}",
+        entries(&doc, "Close")
+    );
+
+    // Per-state tab looks; the fixed tab padding is reported.
+    let IxUiWidget::Tabs { styles, .. } = &ui(level, "Tabs").widget else {
+        panic!("{:?}", ui(level, "Tabs").widget);
+    };
+    assert!(styles.selected.image.is_some());
+    assert_eq!(styles.selected.style.color, Some([1.0, 0.0, 0.0, 1.0]));
+    assert_eq!(styles.unselected.style.color, Some([0.0, 1.0, 0.0, 1.0]));
+    assert_eq!(styles.hovered.style.color, Some([0.0, 0.0, 1.0, 1.0]));
+    assert!(styles.unselected.style.background.is_some());
+    assert_eq!(font_of(level, "Tabs"), font);
+    let tabs = entries(&doc, "Tabs");
+    assert_eq!(
+        tabs.iter().map(|e| e.feature.as_str()).collect::<Vec<_>>(),
+        ["tab_padding"],
+        "{tabs:#?}"
+    );
+
+    // Subtract blend: a black self-modulate, no material, reported Approximated.
+    let slot = ui(level, "Slot");
+    assert_eq!(slot.self_modulate, Some([0.0, 0.0, 0.0, 1.0]));
+    assert_eq!(slot.material, None);
+    let blend: Vec<_> = entries(&doc, "Slot")
+        .into_iter()
+        .filter(|e| e.feature == "ui_material")
+        .collect();
+    assert_eq!(blend.len(), 1, "{blend:#?}");
+    assert_eq!(blend[0].severity, Severity::Approximated);
+    assert_eq!(blend[0].source_ref.property_path, "material");
+
+    // Lowered: every piece reaches the engine's components.
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "hud");
+    let style = get::<UiStyle>(entity(&s, "Title"), "UiStyle");
+    assert!(
+        matches!(style.font, Some(AssetRef::Asset { .. })),
+        "{style:?}"
+    );
+    let badge = get::<UiNode>(entity(&s, "Badge"), "UiNode");
+    assert!((badge.render.angle - 90.0).abs() < 1e-4);
+    assert_eq!(badge.render.pivot_offset, [20.0, 22.0]);
+    let margin = get::<UiNode>(entity(&s, "Margin"), "UiNode");
+    assert_eq!(
+        (margin.align_h, margin.align_v),
+        (Align::Center, Align::End)
+    );
+    let tooltip = get::<UiNode>(entity(&s, "Tooltip"), "UiNode");
+    assert_eq!(
+        [
+            tooltip.padding.left,
+            tooltip.padding.top,
+            tooltip.padding.right,
+            tooltip.padding.bottom
+        ],
+        [12.0, 8.0, 12.0, 8.0]
+    );
+    let close = get::<UiImage>(entity(&s, "Close"), "UiImage");
+    assert!(close.states.hovered.is_some() && close.states.pressed.is_none());
+    let tabs = get::<UiTabs>(entity(&s, "Tabs"), "UiTabs");
+    assert!(tabs.styles.selected.image.is_some());
+    assert_eq!(tabs.styles.hovered.style.color, Some([0.0, 0.0, 1.0, 1.0]));
+    let slot = get::<UiNode>(entity(&s, "Slot"), "UiNode");
+    assert_eq!(slot.self_modulate, [0.0, 0.0, 0.0, 1.0]);
+}

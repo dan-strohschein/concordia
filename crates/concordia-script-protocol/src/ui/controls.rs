@@ -9,7 +9,8 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
-use crate::ui::widgets::Orientation;
+use crate::ui::style::UiStyle;
+use crate::ui::widgets::{Orientation, UiNinePatch};
 
 /// Most dropdown options.
 pub const MAX_OPTIONS: usize = 256;
@@ -299,12 +300,75 @@ pub struct UiTabs {
     pub selected: u32,
     /// One title per page.
     pub titles: Vec<String>,
+    /// Each tab title's look by state (M21 21.77; CommonUI's tab button style, Godot's
+    /// `tab_selected`/`tab_unselected`/`tab_hovered` boxes and font colours).
+    #[serde(skip_serializing_if = "TabStyles::is_default")]
+    pub styles: TabStyles,
 }
 
 impl UiTabs {
-    /// Checks the titles.
+    /// Checks the titles and the tab looks.
     pub fn check(&self) -> Result<(), UiError> {
-        labels("UiTabs", "titles", &self.titles, MAX_TITLES)
+        labels("UiTabs", "titles", &self.titles, MAX_TITLES)?;
+        self.styles.check()
+    }
+}
+
+/// A tab title's look in each state (unset: the engine's default tab look; fonts and sizes are
+/// the widget's).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(default)]
+#[serde(default, deny_unknown_fields)]
+pub struct TabStyles {
+    /// The shown page's tab.
+    pub selected: TabLook,
+    /// The other tabs.
+    pub unselected: TabLook,
+    /// A tab under the pointer that isn't selected (unset fields: the unselected look's).
+    pub hovered: TabLook,
+}
+
+/// One tab state's look: a brush (fill, border, corners, or a nine-part picture over them) and
+/// the title's colour (`style.color`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(default)]
+#[serde(default, deny_unknown_fields)]
+pub struct TabLook {
+    /// Fill, border, corners and text colour.
+    pub style: UiStyle,
+    /// A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`).
+    pub image: Option<UiNinePatch>,
+}
+
+impl TabLook {
+    /// Fills every unset field from `other`.
+    pub fn or(&self, other: &TabLook) -> TabLook {
+        TabLook {
+            style: self.style.or(&other.style),
+            image: self.image.clone().or_else(|| other.image.clone()),
+        }
+    }
+
+    fn check(&self) -> Result<(), UiError> {
+        self.style.check()?;
+        match &self.image {
+            Some(i) => i.check(),
+            None => Ok(()),
+        }
+    }
+}
+
+impl TabStyles {
+    /// Whether every state takes the engine's default look.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Checks each state's look.
+    pub fn check(&self) -> Result<(), UiError> {
+        self.selected.check()?;
+        self.unselected.check()?;
+        self.hovered.check()
     }
 }
 

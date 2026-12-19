@@ -5,12 +5,12 @@
 //! are from its class reference (4.x).
 
 use concordia_interchange::{
-    IxComponent, IxUiElement, IxUiFill, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
-    IxUiScrollBar, IxUiTextureProgress, IxUiWidget, Severity,
+    IxComponent, IxUiElement, IxUiFill, IxUiImageStates, IxUiLayout, IxUiNinePatch, IxUiPlacement,
+    IxUiPointer, IxUiScrollBar, IxUiTabStyles, IxUiTextureProgress, IxUiWidget, Severity,
 };
 
 use super::style::linear;
-use super::ui::{C, canvas_material, element, image, image_mode, range, show, vec2};
+use super::ui::{C, canvas_material, element, image, image_mode, merge_box, range, show, vec2};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{MappedNode, NodeView};
@@ -116,22 +116,22 @@ impl NodeMapper for TextureButton {
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let image = image(node, out, "texture_normal");
         let mode = image_mode(node, out, BUTTON_STRETCH);
-        for key in [
-            "texture_pressed",
-            "texture_hover",
-            "texture_disabled",
-            "texture_focused",
-        ] {
-            if node.get(key).is_some() {
-                let message = "the engine's button draws its resting picture in every state";
-                out.note(
-                    Severity::Approximated,
-                    C,
-                    key,
-                    "button_state_texture",
-                    message,
-                );
-            }
+        // Each state's picture (M21 21.77; Unreal's `FButtonStyle` brushes).
+        let states = IxUiImageStates {
+            hovered: super::ui::image(node, out, "texture_hover"),
+            pressed: super::ui::image(node, out, "texture_pressed"),
+            disabled: super::ui::image(node, out, "texture_disabled"),
+            focused: super::ui::image(node, out, "texture_focused"),
+        };
+        if states.focused.is_some() {
+            let message = "the focused picture replaces the state's picture (Godot draws it over)";
+            out.note(
+                Severity::Approximated,
+                C,
+                "texture_focused",
+                "button_state_texture",
+                message,
+            );
         }
         if node.get("texture_click_mask").is_some() {
             let message = "the whole box takes clicks; the click mask is not applied";
@@ -143,7 +143,14 @@ impl NodeMapper for TextureButton {
                 message,
             );
         }
-        show(out, IxUiWidget::ImageButton { image, mode });
+        show(
+            out,
+            IxUiWidget::ImageButton {
+                image,
+                mode,
+                states,
+            },
+        );
     }
 }
 
@@ -260,11 +267,75 @@ impl NodeMapper for TabContainer {
                 message,
             );
         }
+        let styles = tab_styles(node, out);
         if let Some(e) = element(out) {
             e.layout = IxUiLayout::Stack;
         }
-        show(out, IxUiWidget::Tabs { selected, titles });
+        show(
+            out,
+            IxUiWidget::Tabs {
+                selected,
+                titles,
+                styles,
+            },
+        );
     }
+}
+
+/// Whether theme override `item` styles a `TabContainer`'s tab titles.
+pub(super) fn is_tab_item(item: &str) -> bool {
+    item.starts_with("styles/tab_")
+        || matches!(
+            item,
+            "colors/font_selected_color"
+                | "colors/font_unselected_color"
+                | "colors/font_hovered_color"
+                | "colors/font_disabled_color"
+        )
+}
+
+/// The tab titles' looks (M21 21.77; CommonUI's tab button style): the `tab_selected`,
+/// `tab_unselected` and `tab_hovered` boxes and font colours; the disabled and focus looks and
+/// the boxes' content margins (the engine's tab padding is fixed) are reported.
+fn tab_styles(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiTabStyles {
+    let mut styles = IxUiTabStyles::default();
+    let mut padded = false;
+    for p in node.properties {
+        let Some(item) = p.key.strip_prefix("theme_override_") else {
+            continue;
+        };
+        if !is_tab_item(item) {
+            continue;
+        }
+        let look = match item {
+            "styles/tab_selected" | "colors/font_selected_color" => &mut styles.selected,
+            "styles/tab_unselected" | "colors/font_unselected_color" => &mut styles.unselected,
+            "styles/tab_hovered" | "colors/font_hovered_color" => &mut styles.hovered,
+            _ => {
+                let why = "the engine's tabs have selected, unselected and hovered looks";
+                out.reject(C, &p.key, why);
+                continue;
+            }
+        };
+        match &p.value {
+            GodotVariant::Color(c) => look.style.color = Some(linear(*c)),
+            _ => {
+                let content = merge_box(node, &p.key, &mut look.style, &mut look.image, out);
+                padded |= content.iter().any(Option::is_some) || look.image.is_some();
+            }
+        }
+    }
+    if padded {
+        out.note(
+            Severity::Approximated,
+            C,
+            "theme_override_styles",
+            "tab_padding",
+            "the engine pads tab titles by a fixed amount; the tab boxes' content and texture \
+             margins don't size them",
+        );
+    }
+    styles
 }
 
 /// The names of `node`'s `Control` children, in order (Godot titles tabs by them).

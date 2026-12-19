@@ -5,7 +5,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
-use crate::ui::style::{Background, MAX_FONT_SIZE};
+use crate::ui::style::{Background, MAX_FONT_SIZE, WidgetState};
 use crate::ui::text_effect::{TextEffect, check_effects};
 
 /// The most text one `UiText` holds, in bytes.
@@ -215,6 +215,10 @@ pub struct UiImage {
     /// Mirrored top to bottom.
     #[serde(default)]
     pub flip_v: bool,
+    /// The pictures an interactive widget draws in its other states (M21 21.77; Unreal's
+    /// `FButtonStyle` brushes, Godot's `TextureButton` textures).
+    #[serde(default, skip_serializing_if = "ImageStates::is_empty")]
+    pub states: ImageStates,
 }
 
 impl UiImage {
@@ -222,6 +226,41 @@ impl UiImage {
     pub fn check(&self) -> Result<(), UiError> {
         check_region("UiImage", self.region)?;
         finite("UiImage", "tint", &self.tint)
+    }
+
+    /// The picture drawn in `state` (unset states draw `image`).
+    pub fn for_state(&self, state: WidgetState) -> &AssetRef {
+        let s = &self.states;
+        let pick = match state {
+            WidgetState::Hover => s.hovered.as_ref(),
+            WidgetState::Pressed => s.pressed.as_ref().or(s.hovered.as_ref()),
+            WidgetState::Disabled => s.disabled.as_ref(),
+            WidgetState::Focused => s.focused.as_ref(),
+            WidgetState::Normal => None,
+        };
+        pick.unwrap_or(&self.image)
+    }
+}
+
+/// A picture per widget state (none: the resting picture).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(default)]
+#[serde(default, deny_unknown_fields)]
+pub struct ImageStates {
+    /// Under the pointer.
+    pub hovered: Option<AssetRef>,
+    /// Held down (unset: the hovered picture).
+    pub pressed: Option<AssetRef>,
+    /// Disabled.
+    pub disabled: Option<AssetRef>,
+    /// Focused.
+    pub focused: Option<AssetRef>,
+}
+
+impl ImageStates {
+    /// Whether no state has its own picture.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 }
 

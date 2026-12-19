@@ -1021,6 +1021,22 @@
         },
         {
           "const": "SuperRight"
+        },
+        {
+          "const": "BracketLeft",
+          "description": "`[` (M21 21.77)."
+        },
+        {
+          "const": "BracketRight",
+          "description": "`]`."
+        },
+        {
+          "const": "Backslash",
+          "description": "`\\`."
+        },
+        {
+          "const": "NumpadEnter",
+          "description": "The keypad's Enter."
         }
       ],
       "title": "KeyCode",

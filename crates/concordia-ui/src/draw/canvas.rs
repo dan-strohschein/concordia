@@ -329,7 +329,7 @@ impl Drawer<'_> {
                 };
                 self.glyph_pass(block, &place, map.scale(), base, &layer);
             }
-            false => self.placed_glyphs(block, &place, map.scale(), base),
+            false => self.placed_glyphs(block, &place, map.scale(), base, None),
         }
     }
 }

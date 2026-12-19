@@ -153,18 +153,20 @@ fn ui_nodes_map_onto_existing_widgets() {
     assert!(bar.under.is_some() && bar.progress.is_some() && bar.over.is_some());
     assert_eq!((bar.radial_start_deg, bar.radial_sweep_deg), (90.0, 180.0));
     assert_reported(entries, "HP", "progress_tint", Severity::Approximated);
-    assert!(matches!(
-        ui(level, "Close").widget,
-        IxUiWidget::ImageButton {
-            image: Some(_),
-            mode: IxUiImageMode::Keep
-        }
-    ));
-    assert_reported(
-        entries,
-        "Close",
-        "button_state_texture",
-        Severity::Approximated,
+    let IxUiWidget::ImageButton {
+        image: Some(_),
+        mode: IxUiImageMode::Keep,
+        states,
+    } = &ui(level, "Close").widget
+    else {
+        panic!("{:?}", ui(level, "Close").widget)
+    };
+    // M21 21.77: the hover picture maps (Unreal's `FButtonStyle` brushes), so it isn't reported.
+    assert!(states.hovered.is_some());
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.source_ref.object == "Close" && e.feature == "button_state_texture")
     );
     let IxUiWidget::NinePatch(frame) = &ui(level, "Frame").widget else {
         panic!("a NinePatchRect is a nine-part picture")
@@ -184,7 +186,8 @@ fn ui_nodes_map_onto_existing_widgets() {
         ui(level, "Tabs").widget,
         IxUiWidget::Tabs {
             selected: 1,
-            titles: vec!["Gear".into(), "Bag".into()]
+            titles: vec!["Gear".into(), "Bag".into()],
+            styles: IxUiTabStyles::default(),
         }
     );
     let icon = ui(level, "Icon");

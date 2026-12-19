@@ -323,6 +323,7 @@ pub fn hud_fixture(fill: f32) -> (Tree, MemoryAssets) {
                 tint: [1.0; 4],
                 flip_h: false,
                 flip_v: false,
+                states: ImageStates::default(),
             },
         )
         .unwrap();

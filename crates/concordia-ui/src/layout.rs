@@ -1072,6 +1072,27 @@ fn align(a: Align, flex: bool) -> AlignItems {
     }
 }
 
+/// A node's own alignment in its slot (M21 21.77; Unreal's slot alignment): both axes in a stack
+/// or grid cell, the cross axis in a flex line (the main axis is the line's); `Stretch` leaves
+/// the parent's placement.
+fn self_align(s: &mut Style, node: &UiNode, parent: Option<&Layout>) {
+    let own = |a: Align, flex: bool| (a != Align::Stretch).then(|| align(a, flex));
+    match parent {
+        Some(Layout::Stack | Layout::Grid(_)) => {
+            s.justify_self = own(node.align_h, false);
+            s.align_self = own(node.align_v, false);
+        }
+        Some(Layout::Flex(f)) => {
+            let cross = match f.direction {
+                Direction::Row | Direction::RowReverse => node.align_v,
+                Direction::Column | Direction::ColumnReverse => node.align_h,
+            };
+            s.align_self = own(cross, true);
+        }
+        None => {}
+    }
+}
+
 /// A node's taffy style; `fixed` sizes an island's root, `parent` places stack children.
 fn taffy_style(node: &UiNode, parent: Option<&Layout>, fixed: Option<[f32; 2]>) -> Style {
     let e = |v: f32| LengthPercentageAuto::length(v);
@@ -1147,6 +1168,7 @@ fn taffy_style(node: &UiNode, parent: Option<&Layout>, fixed: Option<[f32; 2]>) 
             s.grid_template_rows = vec![GridTemplateComponent::Single(fr(1.0))];
         }
     }
+    self_align(&mut s, node, parent);
     if matches!(parent, Some(Layout::Stack)) {
         s.grid_row = Line {
             start: line(1),

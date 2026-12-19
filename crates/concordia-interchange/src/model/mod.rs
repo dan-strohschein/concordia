@@ -75,9 +75,10 @@ pub use script::{
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
-    IxTextOutline, IxTextShadow, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode,
-    IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle,
-    IxUiText, IxUiTextAlign, IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress,
-    IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxTextOutline, IxTextShadow, IxUiAlign, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow,
+    IxUiImageMode, IxUiImageStates, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
+    IxUiRender, IxUiScrollBar, IxUiStyle, IxUiTabLook, IxUiTabStyles, IxUiText, IxUiTextAlign,
+    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
+    IxUiWidget,
 };
 pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

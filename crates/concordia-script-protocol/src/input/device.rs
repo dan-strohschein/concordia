@@ -85,6 +85,14 @@ pub enum KeyCode {
     AltRight,
     SuperLeft,
     SuperRight,
+    /// `[` (M21 21.77).
+    BracketLeft,
+    /// `]`.
+    BracketRight,
+    /// `\`.
+    Backslash,
+    /// The keypad's Enter.
+    NumpadEnter,
 }
 
 impl KeyCode {

@@ -78,4 +78,8 @@ export type KeyCode =
   | "AltLeft"
   | "AltRight"
   | "SuperLeft"
-  | "SuperRight";
+  | "SuperRight"
+  | "BracketLeft"
+  | "BracketRight"
+  | "Backslash"
+  | "NumpadEnter";

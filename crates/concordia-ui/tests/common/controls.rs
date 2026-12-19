@@ -255,6 +255,7 @@ pub fn tabs(t: &mut Tree, root: EntityId, [x, y]: [f32; 2]) {
         UiTabs {
             selected: 1,
             titles: vec!["Video".into(), "Audio".into(), "Controls".into()],
+            styles: TabStyles::default(),
         },
     );
     put(t, id, style(PANEL));

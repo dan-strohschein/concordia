@@ -3,14 +3,15 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiFocusMode,
-    IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender,
-    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
+    IxAsset, IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiAlign, IxUiElement,
+    IxUiFocusMode, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
+    IxUiRender, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory,
+    Severity,
 };
 
 use super::bbcode;
 use super::res::Res;
-use super::style::{linear, overlay, stylebox};
+use super::style::{font_file, linear, overlay, stylebox};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
@@ -60,7 +61,12 @@ impl NodeMapper for Control {
         let is_root = !node
             .parent_type
             .is_some_and(|t| node.ctx.is_a(t, "Control"));
-        let (style, nine_patch) = overrides(node, out);
+        let Overrides {
+            style,
+            nine_patch,
+            padding,
+        } = overrides(node, out);
+        let blend = canvas_blend(node, out);
         let element = IxUiElement {
             root: is_root,
             placement: match in_container {
@@ -68,7 +74,7 @@ impl NodeMapper for Control {
                 false => anchored(node, out),
             },
             layout: IxUiLayout::Free,
-            padding: [0.0; 4],
+            padding,
             visible: boolean(node, out, C, "visible", true),
             clip: boolean(node, out, C, "clip_contents", false),
             pointer: pointer(node, out),
@@ -79,7 +85,7 @@ impl NodeMapper for Control {
             class: node.type_name.to_owned(),
             render: render(node, out),
             modulate: modulate(node, "modulate"),
-            self_modulate: modulate(node, "self_modulate"),
+            self_modulate: tinted(modulate(node, "self_modulate"), blend),
             focus: focus_mode(node, out),
             material: canvas_material(node, out),
         };
@@ -88,10 +94,64 @@ impl NodeMapper for Control {
 }
 
 /// The material filling the box (M21 21.59): `CanvasItem.material` when set (a `canvas_item`
-/// shader translates to a `Ui`-domain material).
+/// shader translates to a `Ui`-domain material). A `CanvasItemMaterial` is read by
+/// [`canvas_blend`] instead.
 pub(super) fn canvas_material(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxId> {
     node.get("material")?;
+    if canvas_item_material(node).is_some() {
+        return None;
+    }
     crate::map::mappers::material(node, out, "material")
+}
+
+fn canvas_item_material<'a>(node: &NodeView<'a>) -> Option<Res<'a>> {
+    Res::of_node(node, "material").filter(|r| r.type_name == "CanvasItemMaterial")
+}
+
+/// `CanvasItemMaterial.blend_mode`'s subtract.
+const BLEND_SUB: i64 = 2;
+
+/// A `CanvasItemMaterial`'s blend as a colour multiply on the box's own colour (M21 21.77).
+/// Subtract (`dst - c*a`) has no engine or Unreal UI blend: the box draws black at its own
+/// opacity instead, darkening what is under it to `dst * (1 - a)` (reported Approximated).
+fn canvas_blend(node: &NodeView<'_>, out: &mut MappedNode) -> Option<[f64; 4]> {
+    let r = canvas_item_material(node)?;
+    let (severity, tint, message) = match r.int("blend_mode", 0) {
+        0 => (
+            Severity::Info,
+            None,
+            "a mix-blended canvas item material draws as the box does",
+        ),
+        BLEND_SUB => (
+            Severity::Approximated,
+            Some([0.0, 0.0, 0.0, 1.0]),
+            "the engine's UI has no subtract blend (neither has Unreal's): the box draws black \
+             at its own opacity, darkening what is under it to dst × (1 − a) where Godot \
+             subtracts its colour (dst − c·a)",
+        ),
+        _ => (
+            Severity::Approximated,
+            None,
+            "add, multiply and premultiplied blends draw as a mix blend in the engine's UI",
+        ),
+    };
+    out.note(severity, C, "material", "ui_material", message);
+    for p in r.properties {
+        if !matches!(p.key.as_str(), "blend_mode" | "light_mode") {
+            let at = format!("material/{}", p.key);
+            let why = "a canvas item material's blend maps; this setting has no engine UI style";
+            out.note(Severity::Dropped, C, "material", &at, why);
+        }
+    }
+    tint
+}
+
+/// A colour multiply and a blend's tint together.
+fn tinted(own: Option<[f64; 4]>, blend: Option<[f64; 4]>) -> Option<[f64; 4]> {
+    match (own, blend) {
+        (Some(a), Some(b)) => Some([0, 1, 2, 3].map(|i| a[i] * b[i])),
+        (a, b) => a.or(b),
+    }
 }
 
 /// The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the
@@ -105,25 +165,53 @@ fn focus_mode(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiFocusMode
     })
 }
 
-/// A child of a container: laid out by it, with its minimum size and expand flags.
+/// A child of a container: laid out by it, with its minimum size, expand flags and its place in
+/// its slot (M21 21.77: the shrink flags, Unreal's slot alignment).
 fn in_flow(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiPlacement {
-    let flags = |key: &str, out: &mut MappedNode| {
-        let f = int(node, out, C, key, 1);
-        if f & !3 != 0 {
+    let is = |base: &str| node.parent_type.is_some_and(|t| node.ctx.is_a(t, base));
+    let (row, column) = (is("HBoxContainer"), is("VBoxContainer"));
+    let flags = |key: &str, main: bool, out: &mut MappedNode| {
+        let f = int(node, out, C, key, SIZE_FILL);
+        let align = slot_align(f);
+        if main && !align.is_fill() {
             out.note(
                 Severity::Approximated,
                 C,
                 key,
                 key,
-                "shrink alignment flags have no engine equivalent; the child fills its slot",
+                "a box's place along its row or column has no engine flex setting; the child \
+                 starts its slot (its place across the line maps)",
             );
         }
-        f & 2 != 0
+        (f & SIZE_EXPAND != 0, align)
     };
+    let (expand_h, align_h) = flags("size_flags_horizontal", row, out);
+    let (expand_v, align_v) = flags("size_flags_vertical", column, out);
     IxUiPlacement::InFlow {
         min_size: vec2(node, "custom_minimum_size"),
-        expand_h: flags("size_flags_horizontal", out),
-        expand_v: flags("size_flags_vertical", out),
+        expand_h,
+        expand_v,
+        align_h,
+        align_v,
+    }
+}
+
+/// Godot's `SIZE_FILL`, `SIZE_EXPAND`, `SIZE_SHRINK_CENTER` and `SIZE_SHRINK_END` bits.
+const SIZE_FILL: i64 = 1;
+const SIZE_EXPAND: i64 = 2;
+const SIZE_SHRINK_CENTER: i64 = 4;
+const SIZE_SHRINK_END: i64 = 8;
+
+/// A size-flags value's place in the slot: fill, else centre, end or (no bit) begin.
+fn slot_align(flags: i64) -> IxUiAlign {
+    if flags & SIZE_FILL != 0 {
+        IxUiAlign::Fill
+    } else if flags & SIZE_SHRINK_CENTER != 0 {
+        IxUiAlign::Center
+    } else if flags & SIZE_SHRINK_END != 0 {
+        IxUiAlign::End
+    } else {
+        IxUiAlign::Start
     }
 }
 
@@ -209,21 +297,30 @@ fn theme(node: &NodeView<'_>, out: &mut MappedNode) -> Option<concordia_intercha
     }
 }
 
-/// Inline `theme_override_*` values as the element's own look, and the picture a texture box
-/// draws.
-fn overrides(
-    node: &NodeView<'_>,
-    out: &mut MappedNode,
-) -> (Option<IxUiStyle>, Option<IxUiNinePatch>) {
+/// What a control's inline `theme_override_*` values give its box.
+struct Overrides {
+    /// Its own look.
+    style: Option<IxUiStyle>,
+    /// The picture a texture box draws.
+    nine_patch: Option<IxUiNinePatch>,
+    /// The resting style box's content margins (M21 21.77).
+    padding: [f64; 4],
+}
+
+/// Inline `theme_override_*` values as the element's own look, the picture a texture box draws
+/// and its content margins (a `TabContainer`'s tab items are its mapper's).
+fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Overrides {
     let mut style = IxUiStyle::default();
     let mut nine_patch = None;
+    let mut padding = [0.0; 4];
     let mut fx = TextFx::theme();
     let container = node.ctx.is_a(node.type_name, "Container");
+    let tabs = node.ctx.is_a(node.type_name, "TabContainer");
     for p in node.properties {
         let Some(item) = p.key.strip_prefix("theme_override_") else {
             continue;
         };
-        if fx.read(item, &p.value) {
+        if fx.read(item, &p.value) || (tabs && super::ui_widgets::is_tab_item(item)) {
             continue;
         }
         match item.split_once('/') {
@@ -235,20 +332,61 @@ fn overrides(
             Some(("font_sizes", "font_size")) => {
                 style.font_size = crate::map::value::number(&p.value)
             }
+            Some(("fonts", "font" | "normal_font")) => {
+                style.font = font(node, out, &p.key).or(style.font.take());
+            }
             Some(("styles", name)) if BOX_STYLES.contains(&name) => {
-                merge_box(node, &p.key, &mut style, &mut nine_patch, out);
+                let content = merge_box(node, &p.key, &mut style, &mut nine_patch, out);
+                for (side, m) in padding.iter_mut().zip(content) {
+                    *side = m.unwrap_or(*side);
+                }
             }
             Some(("constants", _)) if container => {}
             _ => out.reject(
                 C,
                 &p.key,
-                "this theme override has no inline engine style (a font colour, font size, text \
-                 outline and shadow, and the box's normal look map)",
+                "this theme override has no inline engine style (a font, font colour, font size, \
+                 text outline and shadow, and the box's normal look map)",
             ),
         }
     }
     fx.apply(&mut style);
-    ((style != IxUiStyle::default()).then_some(style), nine_patch)
+    Overrides {
+        style: (style != IxUiStyle::default()).then_some(style),
+        nine_patch,
+        padding,
+    }
+}
+
+/// The font file the resource property `key` names, its asset added (M21 21.77); another font
+/// resource is reported.
+pub(super) fn font(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
+    let found = match node.resource(key)? {
+        Resolved::External { path, .. } => font_file(&path),
+        Resolved::Internal { .. } => Err(EMBEDDED_FONT.to_owned()),
+    };
+    font_found(found, key, out)
+}
+
+/// Why an embedded font resource doesn't map.
+const EMBEDDED_FONT: &str = "an embedded font resource (FontVariation, SystemFont) has no engine font; the theme's font draws";
+
+/// A found font's id with its asset added, else the reason reported against `key`.
+fn font_found(
+    found: Result<(IxId, IxAsset), String>,
+    key: &str,
+    out: &mut MappedNode,
+) -> Option<IxId> {
+    match found {
+        Ok((id, asset)) => {
+            out.assets.push(asset);
+            Some(id)
+        }
+        Err(why) => {
+            out.reject(C, key, why);
+            None
+        }
+    }
 }
 
 /// Godot's text outline and shadow (M21 21.40), from theme overrides or `LabelSettings`: an
@@ -343,16 +481,18 @@ impl TextFx {
 /// Style boxes that are a control's resting look.
 const BOX_STYLES: [&str; 3] = ["panel", "normal", "background"];
 
-fn merge_box(
+/// The style box `key` names over `style` (and `nine_patch` for a texture box), its unmapped
+/// settings reported; its content margins.
+pub(super) fn merge_box(
     node: &NodeView<'_>,
     key: &str,
     style: &mut IxUiStyle,
     nine_patch: &mut Option<IxUiNinePatch>,
     out: &mut MappedNode,
-) {
+) -> [Option<f64>; 4] {
     let Some(r) = Res::of_node(node, key) else {
         out.reject(C, key, "the style box does not resolve");
-        return;
+        return [None; 4];
     };
     let b = stylebox(&r);
     for (k, why) in b.unmapped {
@@ -367,6 +507,7 @@ fn merge_box(
         out.assets.push(image);
         *nine_patch = Some(patch);
     }
+    b.content
 }
 
 /// Maps `Label`: its text.
@@ -447,8 +588,8 @@ fn rich(text: &mut IxUiText, out: &mut MappedNode) {
     text.runs = parsed.runs;
 }
 
-/// A `LabelSettings` resource's font size, colour, outline and shadow as the element's text
-/// style; its font and spacing are reported.
+/// A `LabelSettings` resource's font, font size, colour, outline and shadow as the element's
+/// text style; its spacing is reported.
 fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     if node.get("label_settings").is_none() {
         return;
@@ -463,7 +604,15 @@ fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
         _ => None,
     };
     let mut fx = TextFx::label_settings();
+    let mut font = None;
     for p in r.properties {
+        if p.key == "font" {
+            let found = r
+                .external_path(&p.value)
+                .map_or_else(|| Err(EMBEDDED_FONT.to_owned()), |path| font_file(&path));
+            font = font_found(found, "label_settings/font", out);
+            continue;
+        }
         if matches!(p.key.as_str(), "font_size" | "font_color")
             || fx.read_settings(&p.key, &p.value)
         {
@@ -475,14 +624,15 @@ fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
             C,
             "label_settings",
             &at,
-            "label settings' font size, colour, outline and shadow map; fonts and line spacing \
-             have no engine text style",
+            "label settings' font, font size, colour, outline and shadow map; line spacing has \
+             no engine text style",
         );
     }
     if let Some(e) = element(out) {
         let style = e.style.get_or_insert_with(IxUiStyle::default);
         style.font_size = size.or(style.font_size);
         style.color = color.or(style.color);
+        style.font = font.or(style.font.take());
         fx.apply(style);
     }
 }
@@ -758,13 +908,16 @@ impl NodeMapper for Container {
                 );
             }
         }
-        let padding = match is("MarginContainer") {
+        let margins = match is("MarginContainer") {
             true => MARGINS.map(|m| constant(m, 0.0)),
             false => [0.0; 4],
         };
         if let Some(e) = element(out) {
             e.layout = layout;
-            e.padding = padding;
+            // A margin container's margins add to its panel's content margins.
+            for (side, m) in e.padding.iter_mut().zip(margins) {
+                *side += m;
+            }
         }
     }
 }

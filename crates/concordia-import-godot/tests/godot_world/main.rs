@@ -19,4 +19,5 @@ mod registry;
 #[path = "../godot_map/support.rs"]
 mod support;
 mod ui;
+mod ui_fidelity;
 mod vorbis;

@@ -243,7 +243,8 @@ impl Drawer<'_> {
             self.nine_patch(nine, node.rect, &base, px);
         }
         if let Some(image) = &el.image {
-            self.image(image, node.rect, &base, px);
+            let picture = image.for_state(crate::layout::widget_state(el));
+            self.image(image, picture, node.rect, &base, px);
         }
         if let Some(progress) = &el.progress {
             self.progress(progress, node, &base, px);
@@ -392,8 +393,9 @@ impl Drawer<'_> {
         }
     }
 
-    fn image(&mut self, image: &UiImage, rect: Rect, base: &Base, px: &Px) {
-        let Some((texture, data)) = self.texture(&image.image) else {
+    /// `image` drawn with `picture` (its own, or its widget state's).
+    fn image(&mut self, image: &UiImage, picture: &AssetRef, rect: Rect, base: &Base, px: &Px) {
+        let Some((texture, data)) = self.texture(picture) else {
             return;
         };
         let Some((size, uv)) = region(&data, image.region) else {
@@ -525,18 +527,33 @@ impl Drawer<'_> {
     /// A text block's glyphs with their top left at `origin` (UI space).
     fn glyphs(&mut self, block: &TextBlock, origin: [f32; 2], base: &Base, px: &Px) {
         let place = |p: [f32; 2]| px.point([origin[0] + p[0], origin[1] + p[1]]);
-        self.placed_glyphs(block, &place, px.map.scale[1] * px.scale, base);
+        self.placed_glyphs(block, &place, px.map.scale[1] * px.scale, base, None);
+    }
+
+    /// A text block's glyphs filled with one `color` (its shadow and outline as styled).
+    fn tinted_glyphs(
+        &mut self,
+        block: &TextBlock,
+        origin: [f32; 2],
+        color: [f32; 4],
+        base: &Base,
+        px: &Px,
+    ) {
+        let place = |p: [f32; 2]| px.point([origin[0] + p[0], origin[1] + p[1]]);
+        self.placed_glyphs(block, &place, px.map.scale[1] * px.scale, base, Some(color));
     }
 
     /// A text block's glyphs, each placed in pixels by `place` (from block coordinates) and
     /// rasterized at `size_scale` pixels per block unit: its shadow, then its outline, then the
-    /// glyphs themselves (M21 21.40), so each layer lies under the next.
+    /// glyphs themselves (M21 21.40), so each layer lies under the next; `fill` colours every
+    /// glyph (none: each run's colour).
     fn placed_glyphs(
         &mut self,
         block: &TextBlock,
         place: &dyn Fn([f32; 2]) -> [f32; 2],
         size_scale: f32,
         base: &Base,
+        fill: Option<[f32; 4]>,
     ) {
         let pass = |offset: [f32; 2], outline: f32, color: Option<[f32; 4]>| GlyphPass {
             offset: [offset[0] * size_scale, offset[1] * size_scale],
@@ -551,7 +568,7 @@ impl Drawer<'_> {
             let outline = pass([0.0; 2], outline.width, Some(outline.color));
             self.glyph_pass(block, place, size_scale, base, &outline);
         }
-        self.glyph_pass(block, place, size_scale, base, &pass([0.0; 2], 0.0, None));
+        self.glyph_pass(block, place, size_scale, base, &pass([0.0; 2], 0.0, fill));
     }
 
     /// One layer of a text block's glyphs: shifted, dilated and coloured as `layer` says.

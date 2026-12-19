@@ -29,6 +29,7 @@ export interface UiImage {
    * A sub-rect `[x, y, w, h]` in texture pixels (none: all of it).
    */
   region?: null | [number, number, number, number];
+  states?: ImageStates;
   /**
    * Linear RGBA multiplier.
    *
@@ -36,4 +37,26 @@ export interface UiImage {
    * @maxItems 4
    */
   tint?: [number, number, number, number];
+}
+/**
+ * The pictures an interactive widget draws in its other states (M21 21.77; Unreal's
+ * `FButtonStyle` brushes, Godot's `TextureButton` textures).
+ */
+export interface ImageStates {
+  /**
+   * Disabled.
+   */
+  disabled?: null | string;
+  /**
+   * Focused.
+   */
+  focused?: null | string;
+  /**
+   * Under the pointer.
+   */
+  hovered?: null | string;
+  /**
+   * Held down (unset: the hovered picture).
+   */
+  pressed?: null | string;
 }

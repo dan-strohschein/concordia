@@ -9552,6 +9552,29 @@
       "type": "object",
       "x-concordia-type": "IxTurbulence"
     },
+    "IxUiAlign": {
+      "description": "A box's place in its slot along one axis (since 1.53; Unreal's slot alignment, Godot's\nshrink size flags).",
+      "oneOf": [
+        {
+          "const": "Fill",
+          "description": "Fills the slot."
+        },
+        {
+          "const": "Start",
+          "description": "At its least size at the start."
+        },
+        {
+          "const": "Center",
+          "description": "At its least size, centred."
+        },
+        {
+          "const": "End",
+          "description": "At its least size at the end."
+        }
+      ],
+      "title": "IxUiAlign",
+      "x-concordia-type": "IxUiAlign"
+    },
     "IxUiElement": {
       "additionalProperties": false,
       "description": "One UI node: its box, how it lays out its children and what it shows.",
@@ -9828,6 +9851,65 @@
       "title": "IxUiImageMode",
       "x-concordia-type": "IxUiImageMode"
     },
+    "IxUiImageStates": {
+      "additionalProperties": false,
+      "default": {
+        "disabled": null,
+        "focused": null,
+        "hovered": null,
+        "pressed": null
+      },
+      "description": "A picture per widget state (since 1.53; none: the resting picture).",
+      "properties": {
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Disabled."
+        },
+        "focused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Focused."
+        },
+        "hovered": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Under the pointer."
+        },
+        "pressed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Held down."
+        }
+      },
+      "title": "IxUiImageStates",
+      "type": "object",
+      "x-concordia-type": "IxUiImageStates"
+    },
     "IxUiLayout": {
       "description": "How a node lays out its in-flow children.",
       "oneOf": [
@@ -10058,6 +10140,16 @@
             "InFlow": {
               "additionalProperties": false,
               "properties": {
+                "align_h": {
+                  "$ref": "#/$defs/IxUiAlign",
+                  "default": "Fill",
+                  "description": "Where the box sits across its slot's width when it doesn't fill it (since 1.53)."
+                },
+                "align_v": {
+                  "$ref": "#/$defs/IxUiAlign",
+                  "default": "Fill",
+                  "description": "Where the box sits across its slot's height (since 1.53)."
+                },
                 "expand_h": {
                   "default": false,
                   "description": "Takes spare width.",
@@ -10281,6 +10373,17 @@
           ],
           "description": "Text colour."
         },
+        "font": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The text's font, a font asset (since 1.53)."
+        },
         "font_size": {
           "anyOf": [
             {
@@ -10334,6 +10437,93 @@
       "title": "IxUiStyle",
       "type": "object",
       "x-concordia-type": "IxUiStyle"
+    },
+    "IxUiTabLook": {
+      "additionalProperties": false,
+      "default": {
+        "style": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        }
+      },
+      "description": "One tab state's look (since 1.53): fill, border, corners and text colour, and a nine-part\npicture over them.",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxUiNinePatch"
+            }
+          ],
+          "description": "A picture behind the title."
+        },
+        "style": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Fill, border, corners and text colour."
+        }
+      },
+      "title": "IxUiTabLook",
+      "type": "object",
+      "x-concordia-type": "IxUiTabLook"
+    },
+    "IxUiTabStyles": {
+      "additionalProperties": false,
+      "default": {
+        "hovered": {
+          "style": {
+            "background": null,
+            "border_color": null,
+            "border_width": null,
+            "color": null,
+            "font_size": null,
+            "radius": null
+          }
+        },
+        "selected": {
+          "style": {
+            "background": null,
+            "border_color": null,
+            "border_width": null,
+            "color": null,
+            "font_size": null,
+            "radius": null
+          }
+        },
+        "unselected": {
+          "style": {
+            "background": null,
+            "border_color": null,
+            "border_width": null,
+            "color": null,
+            "font_size": null,
+            "radius": null
+          }
+        }
+      },
+      "description": "A tab title's look in each state (since 1.53).",
+      "properties": {
+        "hovered": {
+          "$ref": "#/$defs/IxUiTabLook",
+          "description": "A tab under the pointer that isn't selected."
+        },
+        "selected": {
+          "$ref": "#/$defs/IxUiTabLook",
+          "description": "The shown page's tab."
+        },
+        "unselected": {
+          "$ref": "#/$defs/IxUiTabLook",
+          "description": "The other tabs."
+        }
+      },
+      "title": "IxUiTabStyles",
+      "type": "object",
+      "x-concordia-type": "IxUiTabStyles"
     },
     "IxUiText": {
       "additionalProperties": false,
@@ -11040,6 +11230,16 @@
                   "$ref": "#/$defs/IxUiImageMode",
                   "default": "Scale",
                   "description": "How it fills the box."
+                },
+                "states": {
+                  "$ref": "#/$defs/IxUiImageStates",
+                  "default": {
+                    "disabled": null,
+                    "focused": null,
+                    "hovered": null,
+                    "pressed": null
+                  },
+                  "description": "The pictures of its other states (since 1.53)."
                 }
               },
               "type": "object"
@@ -11102,6 +11302,42 @@
                   "maximum": 4294967295,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "styles": {
+                  "$ref": "#/$defs/IxUiTabStyles",
+                  "default": {
+                    "hovered": {
+                      "style": {
+                        "background": null,
+                        "border_color": null,
+                        "border_width": null,
+                        "color": null,
+                        "font_size": null,
+                        "radius": null
+                      }
+                    },
+                    "selected": {
+                      "style": {
+                        "background": null,
+                        "border_color": null,
+                        "border_width": null,
+                        "color": null,
+                        "font_size": null,
+                        "radius": null
+                      }
+                    },
+                    "unselected": {
+                      "style": {
+                        "background": null,
+                        "border_color": null,
+                        "border_width": null,
+                        "color": null,
+                        "font_size": null,
+                        "radius": null
+                      }
+                    }
+                  },
+                  "description": "The tab titles' looks by state (since 1.53)."
                 },
                 "titles": {
                   "default": [],
@@ -14267,7 +14503,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.52",
+        "schema_version": "1.53",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14362,6 +14598,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.52",
+  "x-concordia-schema-version": "1.53",
   "x-concordia-type": "IxDocument"
 }

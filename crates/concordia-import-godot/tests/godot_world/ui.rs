@@ -213,7 +213,9 @@ fn control_tree_maps_to_ui_widgets() {
         IxUiPlacement::InFlow {
             min_size: [0.0, 0.0],
             expand_h: true,
-            expand_v: false
+            expand_v: false,
+            align_h: IxUiAlign::Fill,
+            align_v: IxUiAlign::Fill,
         }
     );
     assert_eq!(ui(level, "HUD/Menu/Play").class, "Button");

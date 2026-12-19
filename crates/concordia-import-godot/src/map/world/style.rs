@@ -1,11 +1,33 @@
 //! Godot looks in interchange terms: colours (sRGB → linear), `StyleBoxFlat`s → `IxUiStyle`, and
 //! `StyleBoxTexture`s → nine-part pictures.
 
-use concordia_interchange::{IxAsset, IxAssetKind, IxUiNinePatch, IxUiStyle};
+use concordia_interchange::{IxAsset, IxAssetKind, IxId, IxUiNinePatch, IxUiStyle};
 
 use super::res::Res;
 use crate::map::value::{file_asset, file_id, srgb_to_linear};
+use crate::res_path::ResPath;
 use crate::text::GodotVariant;
+
+/// A style box's content margins, in `IxUiElement::padding` order (M21 21.77; Unreal's Border
+/// padding). Only margins set to 0 or more are read: an unset (−1) margin takes the box's own
+/// (border or texture margin) in Godot, which the engine doesn't add.
+const CONTENT_KEYS: [&str; 4] = [
+    "content_margin_left",
+    "content_margin_top",
+    "content_margin_right",
+    "content_margin_bottom",
+];
+
+/// A font file as a look's font and its asset (M21 21.77); `Err` says why it doesn't map.
+pub(crate) fn font_file(path: &ResPath) -> Result<(IxId, IxAsset), String> {
+    let none = std::collections::BTreeSet::new();
+    match super::referenced::importable_kind(path, &none) {
+        Some(IxAssetKind::Font) => Ok((file_id(path), file_asset(path, IxAssetKind::Font))),
+        _ => Err(format!(
+            "{path} is not a font file the engine imports (TTF, OTF); the theme's font draws"
+        )),
+    }
+}
 
 /// A Godot `Color` (nonlinear sRGB, linear alpha) as linear RGBA.
 pub(crate) fn linear(c: [f64; 4]) -> [f64; 4] {
@@ -57,6 +79,8 @@ pub(crate) struct StyleBox {
     pub nine_patch: Option<(IxUiNinePatch, IxAsset)>,
     /// Properties (or the whole box, `""`) with no engine equivalent, with why.
     pub unmapped: Vec<(String, String)>,
+    /// The content margins set (0 or more), `[left, top, right, bottom]`.
+    pub content: [Option<f64>; 4],
 }
 
 /// A `StyleBoxFlat`, `StyleBoxTexture` or `StyleBoxEmpty` as a look.
@@ -88,11 +112,16 @@ pub(crate) fn stylebox(r: &Res<'_>) -> StyleBox {
                 style: IxUiStyle::default(),
                 nine_patch: None,
                 unmapped,
+                content: [None; 4],
             };
         }
     };
     for p in r.properties {
-        if !known.contains(&p.key.as_str()) && !unmapped.iter().any(|(k, _)| *k == p.key) {
+        let key = p.key.as_str();
+        if !known.contains(&key)
+            && !CONTENT_KEYS.contains(&key)
+            && !unmapped.iter().any(|(k, _)| *k == p.key)
+        {
             unmapped.push((
                 p.key.clone(),
                 "a box's fill, border, corners and picture map; this setting has no engine style"
@@ -104,6 +133,7 @@ pub(crate) fn stylebox(r: &Res<'_>) -> StyleBox {
         style,
         nine_patch,
         unmapped,
+        content: CONTENT_KEYS.map(|k| Some(r.float(k, -1.0)).filter(|m| *m >= 0.0)),
     }
 }
 
@@ -118,6 +148,7 @@ pub(crate) fn overlay(into: &mut IxUiStyle, from: &IxUiStyle) {
     into.color = from.color.or(into.color);
     into.text_outline = from.text_outline.or(into.text_outline);
     into.text_shadow = from.text_shadow.or(into.text_shadow);
+    into.font = from.font.clone().or(into.font.take());
 }
 
 fn flat(r: &Res<'_>, unmapped: &mut Vec<(String, String)>) -> IxUiStyle {

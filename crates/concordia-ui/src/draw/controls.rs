@@ -5,14 +5,17 @@
 use concordia_api::{UiMask, UiPaint};
 use concordia_assets::AssetRef;
 
-use super::{Base, Drawer, Px, unbounded};
+use super::{Base, Drawer, Px, as_rect, unbounded};
 use crate::controls::ToggleLook;
 use crate::geom::Rect;
 use crate::layout::{NodeLayout, UiLayout};
+use crate::paint::background_paint;
+use crate::parts::Label;
 use crate::parts::{
     ICON_GAP, Parts, ROW_PAD, ROW_TEXT_X, TAB_PAD_X, TAB_PAD_Y, TIP_PAD, TextBoxParts,
 };
 use crate::scene::UiElement;
+use crate::{TabLook, TabStyles};
 
 /// The focus ring's color (linear RGBA).
 pub const FOCUS_COLOR: [f32; 4] = [0.35, 0.65, 1.0, 1.0];
@@ -27,6 +30,17 @@ const RING: f32 = 2.0;
 
 fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
+}
+
+/// A tab's look: its state's (selected, else hovered over unselected), each unset field from the
+/// unselected look.
+fn tab_look(styles: &TabStyles, selected: bool, hovered: bool) -> TabLook {
+    let state = match (selected, hovered) {
+        (true, _) => &styles.selected,
+        (false, true) => &styles.hovered,
+        (false, false) => return styles.unselected.clone(),
+    };
+    state.or(&styles.unselected)
 }
 
 impl Drawer<'_> {
@@ -71,23 +85,7 @@ impl Drawer<'_> {
                 self.arrow(*arrow, c, base, px);
             }
             Some(Parts::TextBox(p)) => self.text_box(p, node, c, base, px),
-            Some(Parts::Tabs { tabs }) => {
-                let selected = el.tabs.as_ref().map_or(0, |t| t.selected as usize);
-                let last = el.children.len().saturating_sub(1);
-                for (i, tab) in tabs.iter().enumerate() {
-                    let on = i == selected.min(last);
-                    let r = tab.rect;
-                    if on {
-                        self.push(px.rect(r), UiPaint::Solid(alpha(c, 0.15)), base)
-                            .radius = [px.len(4.0), px.len(4.0), 0.0, 0.0];
-                        let line = Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0);
-                        self.push(px.rect(line), UiPaint::Solid(c), base);
-                    }
-                    let mut faded = *base;
-                    faded.opacity *= if on { 1.0 } else { 0.65 };
-                    self.glyphs(&tab.text, [r.x + TAB_PAD_X, r.y + TAB_PAD_Y], &faded, px);
-                }
-            }
+            Some(Parts::Tabs { tabs }) => self.tabs(el, tabs, c, base, px),
             _ => {}
         }
         if el.state.as_ref().is_some_and(|s| s.focused) {
@@ -97,6 +95,55 @@ impl Drawer<'_> {
             quad.border = px.len(RING);
             quad.border_color = FOCUS_COLOR;
             quad.radius = node.style.radius.map(|v| px.len(v + RING));
+        }
+    }
+
+    /// Tab titles: each in its state's look when the widget sets one (M21 21.77), else the
+    /// default (a tinted, underlined selected tab and faded others).
+    fn tabs(&mut self, el: &UiElement, tabs: &[Label], c: [f32; 4], base: &Base, px: &Px) {
+        let Some(widget) = el.tabs.as_ref() else {
+            return;
+        };
+        let selected = (widget.selected as usize).min(el.children.len().saturating_sub(1));
+        let hovered = el.state.as_ref().filter(|s| s.hovered).and_then(|s| s.item);
+        for (i, tab) in tabs.iter().enumerate() {
+            let on = i == selected;
+            let TabLook { style: look, image } =
+                tab_look(&widget.styles, on, hovered == Some(i as u32));
+            let r = tab.rect;
+            let styled = look.background.is_some() || look.border.is_some() || image.is_some();
+            if look.background.is_some() || look.border.is_some() {
+                let at = px.rect(r);
+                let paint = look
+                    .background
+                    .as_ref()
+                    .map_or(UiPaint::None, |b| background_paint(b, as_rect(at)));
+                let quad = self.push(at, paint, base);
+                quad.radius = look.radius.unwrap_or_default().map(|v| px.len(v));
+                if let Some(border) = look.border {
+                    quad.border = px.len(border.width);
+                    quad.border_color = border.color;
+                    quad.border_blend = border.blend;
+                }
+            }
+            if let Some(nine) = &image {
+                self.nine_patch(nine, r, base, px);
+            }
+            if !styled && on {
+                self.push(px.rect(r), UiPaint::Solid(alpha(c, 0.15)), base)
+                    .radius = [px.len(4.0), px.len(4.0), 0.0, 0.0];
+                let line = Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0);
+                self.push(px.rect(line), UiPaint::Solid(c), base);
+            }
+            let origin = [r.x + TAB_PAD_X, r.y + TAB_PAD_Y];
+            match look.color {
+                Some(color) => self.tinted_glyphs(&tab.text, origin, color, base, px),
+                None => {
+                    let mut faded = *base;
+                    faded.opacity *= if on || styled { 1.0 } else { 0.65 };
+                    self.glyphs(&tab.text, origin, &faded, px);
+                }
+            }
         }
     }
 
