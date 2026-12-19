@@ -329,6 +329,30 @@ pub struct UiNode {
     pub z: i32,
     /// Pointer handling.
     pub pointer: PointerFilter,
+    /// How the box and its subtree are drawn and hit.
+    pub render: RenderTransform,
+    /// Colour multiplier for it and its subtree, linear RGBA.
+    pub modulate: [f32; 4],
+    /// Colour multiplier for it alone, linear RGBA.
+    pub self_modulate: [f32; 4],
+}
+
+/// The engine's `RenderTransform`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "RenderTransform")]
+pub struct RenderTransform {
+    /// Offset in UI pixels.
+    pub translate: [f32; 2],
+    /// Scale per axis.
+    pub scale: [f32; 2],
+    /// Shear in degrees per axis.
+    pub shear: [f32; 2],
+    /// Clockwise turn in degrees.
+    pub angle: f32,
+    /// Pivot as a fraction of the box.
+    pub pivot: [f32; 2],
+    /// Added to the pivot, in UI pixels.
+    pub pivot_offset: [f32; 2],
 }
 
 /// The engine's `GradientStop`.

@@ -11,6 +11,7 @@ use concordia_rhi::{
     TextureDimension, TextureUsage,
 };
 use concordia_sparx::codegen::{KernelInputs, ModuleCode};
+use concordia_sparx::engine::fixed_seed;
 use concordia_sparx::format::{ParamValue, Value};
 use concordia_sparx::interface::{
     FrameData, InstanceInputs, SceneDepthInputs, SdfClipLevel, SdfClipmapInputs,
@@ -20,7 +21,9 @@ use concordia_sparx::reference::ReferenceRun;
 
 use super::bind::InterfaceResources;
 use super::sim::{DefinitionId, FrameInput};
-use super::tests::{DT, Rig, SliceState, compare, effect, instance, module, rig, steps};
+use super::tests::{
+    DT, Rig, SliceState, compare, compare_emitter, effect, instance, module, rig, steps,
+};
 use crate::test_gpu;
 
 /// A bindless sampled R32Float texture (2D, or 3D with `size[2] > 1`) holding `values`.
@@ -579,7 +582,18 @@ fn worst_with_interfaces(
     inputs: &InstanceInputs,
     ticks: u64,
 ) -> f64 {
-    let def = rig.define(file);
+    worst_of_emitter(rig, file, "e", inputs, ticks)
+}
+
+/// [`worst_with_interfaces`] for emitter `emitter` of `file`.
+fn worst_of_emitter(
+    rig: &mut Rig,
+    file: &concordia_sparx::Effect,
+    emitter: &str,
+    inputs: &InstanceInputs,
+    ticks: u64,
+) -> f64 {
+    let def = rig.define_emitter(file, emitter, &KernelInputs::builtins());
     let mut cpu = concordia_sparx::reference::ReferenceSim::new(
         file,
         &ReferenceRun {
@@ -604,6 +618,7 @@ fn worst_with_interfaces(
     let mut tick = 1;
     while tick <= ticks {
         let mut sim = instance(1, def, &params);
+        sim.seed = fixed_seed(super::tests::SEED, emitter);
         sim.inputs = Some(inputs);
         rig.run(&FrameInput {
             steps: &steps(tick, 4),
@@ -615,7 +630,7 @@ fn worst_with_interfaces(
             cpu.step(&BTreeMap::new()).unwrap();
         }
         tick += 4;
-        let err = compare(&rig.read(def)[0], &cpu, 1e-2);
+        let err = compare_emitter(&rig.read(def)[0], &cpu, emitter, 1e-2);
         worst = worst.max(err.relative);
     }
     worst
@@ -730,7 +745,7 @@ fn gpu_matches_cpu_reference_for_niagara_parity_modules() {
            "a": (capacity: 1024, sim_space: World,
              bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)),
              spawn: [Rate(per_second: Lit(F32(120.0))), Burst(at: 0.05, count: 20, every: Some(0.25))],
-             attributes: {{ "base_velocity": Float3, "dynamic_param": Float4 }},
+             attributes: {{ "base_size": Float2, "base_velocity": Float3, "dynamic_param": Float4 }},
              spawn_stack: [{}, {}, {}, {}, {}, {}],
              update_stack: [{}, {}, {}, {}, {}]),
            "b": (capacity: 1024, sim_space: World,
@@ -789,9 +804,11 @@ fn gpu_matches_cpu_reference_for_niagara_parity_modules() {
         tick_dt: DT,
         ..InstanceInputs::default()
     };
-    let worst = worst_with_interfaces(&mut rig, &file, &inputs, 120);
-    eprintln!("niagara parity modules: worst relative error {worst:.2e}");
-    assert!(worst <= 1e-4, "{worst}");
+    for emitter in ["a", "b"] {
+        let worst = worst_of_emitter(&mut rig, &file, emitter, &inputs, 120);
+        eprintln!("niagara parity modules, emitter {emitter}: worst relative error {worst:.2e}");
+        assert!(worst <= 1e-4, "{emitter}: {worst}");
+    }
 }
 
 /// The `Float3` attribute `name` of a particle.

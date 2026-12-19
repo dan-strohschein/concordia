@@ -19,14 +19,29 @@ pub struct Chime {
     pub every: u32,
 }
 
-/// The engine's `PlayCue`, mirrored.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+/// The engine's `PlayCue`, mirrored field for field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "PlayCue", default)]
 pub struct PlayCue {
     /// The cue.
     pub cue: String,
     /// Extra volume in decibels.
     pub volume_db: f32,
+    /// Pitch multiplier in [0.01, 16] (1: as authored).
+    pub pitch: f32,
+    /// The bus it plays on instead of the cue's (none: the cue's).
+    pub bus: Option<String>,
+}
+
+impl Default for PlayCue {
+    fn default() -> Self {
+        Self {
+            cue: String::new(),
+            volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
+        }
+    }
 }
 
 /// The module.
@@ -66,7 +81,7 @@ fn chime(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         if chime.every > 0 && tick % u64::from(chime.every) == 0 {
             let cue = PlayCue {
                 cue: chime.cue,
-                volume_db: 0.0,
+                ..PlayCue::default()
             };
             ctx.signal(id, &cue)?;
         }

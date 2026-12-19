@@ -19,9 +19,12 @@ Effect(
                     flipbook: None,
                     lighting: Unlit,
                     material: "asset:01a2324a-a3dd-75f5-be88-9b23ec97433b",
+                    param_attr: "dynamic_param",
+                    pivot: (0.5, 0.5),
                     size_attr: "size",
                     soft_fade: None,
                     sort: None,
+                    sort_order: 0,
                 ),
             ],
             sim_space: World,
@@ -45,6 +48,7 @@ Effect(
                     module: "builtin:vfx-module/init_lifetime",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {
@@ -78,6 +82,7 @@ Effect(
                     material: "asset:01a22f9f-5513-755b-9887-87139c92e6b8",
                     max_gap: 0.5,
                     max_segments: 4096,
+                    sort_order: 0,
                     uv: Stretch,
                     width_attr: "size",
                 ),
@@ -107,6 +112,7 @@ Effect(
                     module: "builtin:vfx-module/inherit_velocity",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {
@@ -137,4 +143,5 @@ Effect(
     },
     params: {},
     version: 1,
+    warmup: None,
 )

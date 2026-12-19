@@ -351,4 +351,3 @@ fn unwrap_settings_import_before_the_sidecar_is_written() {
         "uv1 generated"
     );
 }
-

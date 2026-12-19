@@ -153,6 +153,20 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.48",
         apply: ticks_off_and_bus_effects,
     },
+    Deliberate {
+        what: "node metadata: core component `NodeMeta` (Godot's `set_meta`, Unreal's \
+               instance-editable variables)",
+        pr: "M21 21.50",
+        apply: node_meta,
+    },
+    Deliberate {
+        what: "widget transforms and colours, spin-box affixes and dropdown icons: every scene \
+               `UiNode` gains `render`, `modulate` and `self_modulate`, every `UiSpinBox` \
+               `prefix` and `suffix`, every `UiDropdown` `icons`, at their defaults (dropped \
+               before hashing, `SCENE_FIELDS_ADDED` and `RENDER_AT_DEFAULT`)",
+        pr: "M21 21.40, 21.58",
+        apply: scene_fields_added,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -163,6 +177,21 @@ const SCENE_FIELDS_ADDED: &[&str] = &[
     "distribution: None,",
     "transition: 0.0,",
     "softness: 1.0,",
+    "modulate: (1.0, 1.0, 1.0, 1.0),",
+    "self_modulate: (1.0, 1.0, 1.0, 1.0),",
+    "prefix: \"\",",
+    "suffix: \"\",",
+    "icons: [],",
+];
+
+/// The inner lines of a `UiNode`'s `render: ( .. )` block at its defaults (M21 21.40).
+const RENDER_AT_DEFAULT: &[&str] = &[
+    "angle: 0.0,",
+    "pivot: (0.5, 0.5),",
+    "pivot_offset: (0.0, 0.0),",
+    "scale: (1.0, 1.0),",
+    "shear: (0.0, 0.0),",
+    "translate: (0.0, 0.0),",
 ];
 
 /// #526: the scene side is `SCENE_FIELDS_ADDED`, applied when a scene is captured.
@@ -170,9 +199,41 @@ fn scene_fields_added(_: &mut Pins, _: &Pins) {}
 
 /// `text` without the lines of `SCENE_FIELDS_ADDED`.
 fn without_added_fields(text: &str) -> String {
-    text.split_inclusive('\n')
+    let lines: Vec<&str> = text
+        .split_inclusive('\n')
         .filter(|line| !SCENE_FIELDS_ADDED.contains(&line.trim()))
-        .collect()
+        .collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < lines.len() {
+        match default_render_block(&lines[i..]) {
+            Some(len) => i += len,
+            None => {
+                out.push_str(lines[i]);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The length in lines of a `render: ( .. )` block at its defaults starting `lines`, if any.
+fn default_render_block(lines: &[&str]) -> Option<usize> {
+    if lines.first()?.trim() != "render: (" {
+        return None;
+    }
+    let close = 1 + RENDER_AT_DEFAULT.len();
+    let inner = lines.get(1..close)?;
+    let all_default = inner
+        .iter()
+        .zip(RENDER_AT_DEFAULT)
+        .all(|(line, default)| line.trim() == *default);
+    (all_default && lines.get(close)?.trim() == "),").then_some(close + 1)
+}
+
+/// M21 21.50: `NodeMeta` joins the schema index (component and type).
+fn node_meta(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["NodeMeta"]);
 }
 
 /// M21 21.6 cleanup: two tools gain the optional `world` param and a sentence on it.

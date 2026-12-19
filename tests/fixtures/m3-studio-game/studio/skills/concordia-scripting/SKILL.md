@@ -24,11 +24,21 @@ A gameplay module is a Rust crate under `scripts/<module>/` written with `concor
 Play a cue by raising the engine's `PlayCue` signal on an entity (`ctx.signal(id, &PlayCue { .. })`): it sounds at that entity's position on tick t + 1, and never changes the world hash beyond the signal itself. `StopCue` stops what that entity started. Mirror both field for field (names resolve against the engine's registry; an asset reference travels as its string), and ask the sound designer for the cue id. Clip events need no code: the sound designer maps them with `AnimEventCues`. A volume slider raises `SetBusGain { bus, gain_db }` (on any entity) to set that bus's gain, as `audio.buses` does.
 ```rust
 /// The engine's `PlayCue`, mirrored.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, Serialize, Deserialize, Reflect)]
 #[reflect(name = "PlayCue", default)]
 pub struct PlayCue {
     pub cue: String,
     pub volume_db: f32,
+    /// Pitch multiplier in [0.01, 16]; 1.0 plays the cue as authored (0 is refused).
+    pub pitch: f32,
+    /// A bus to play on instead of the cue's.
+    pub bus: Option<String>,
+}
+
+impl Default for PlayCue {
+    fn default() -> Self {
+        Self { cue: String::new(), volume_db: 0.0, pitch: 1.0, bus: None }
+    }
 }
 
 /// The engine's `StopCue`, mirrored (none: everything this entity started).
