@@ -44,6 +44,7 @@ flip_h = true
 axis = 0
 
 [node name="Empty" type="Sprite3D" parent="."]
+texture_filter = 0
 
 [node name="Name" type="Label3D" parent="."]
 text = "Hello"
@@ -261,4 +262,25 @@ fn sprites_and_labels_lower_to_components() {
     assert_eq!(hello.text, "Hello");
     assert_eq!(hello.align, HorizontalAlign::Left);
     assert!((hello.size - 0.48).abs() < 1e-6);
+}
+
+/// M21 21.76: a nearest `texture_filter` is reported by name (the engine draws billboards
+/// trilinear), even on a sprite whose image a script sets later; the default says nothing.
+#[test]
+fn a_nearest_texture_filter_is_reported() {
+    let doc = project().read();
+    let e = entries(&doc.report.entries, "Empty")
+        .into_iter()
+        .find(|e| e.feature == "texture_filter")
+        .expect("the filter is reported");
+    assert_eq!(e.severity, Severity::Approximated);
+    assert!(e.message.contains("nearest"), "{e:#?}");
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.message.contains("(texture_filter)")),
+        "no leftover entry names it"
+    );
+    assert_eq!(reported(&doc, "Plain", "texture_filter"), None);
 }

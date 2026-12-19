@@ -119,7 +119,7 @@ pub fn build(
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
         per_frame: lowered.all.time,
-        max_world_position_offset: offset_bound(&lowered, world),
+        max_world_position_offset: offset_bound(shader, &lowered, world),
     };
     let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
@@ -450,16 +450,36 @@ pub const CLIP_WPO_BOUND: f32 = concordia_assets::Material::MAX_WORLD_POSITION_O
 /// sets, e.g. a body poured into a sink, which the material's 1 m default cut short.
 pub const VERTEX_WPO_BOUND: f32 = 10.0;
 
+/// The least bound a derived one is given, so rounding never clamps a real offset.
+const MIN_WPO_BOUND: f32 = 0.01;
+
 /// The header's World Position Offset bound: a clip-space position's, a moved vertex's, a
 /// billboard's, or none (the material's default).
-fn offset_bound(lowered: &Lowered, world: bool) -> Option<f32> {
+fn offset_bound(shader: &Shader, lowered: &Lowered, world: bool) -> Option<f32> {
     if vertex_writes(lowered, "POSITION") {
         return Some(CLIP_WPO_BOUND);
     }
     if vertex_writes(lowered, "VERTEX") {
-        return Some(VERTEX_WPO_BOUND);
+        let (moved, _) = moved_bound(shader);
+        return Some(match billboard(lowered, world) {
+            true => moved.max(BILLBOARD_WPO_BOUND),
+            false => moved,
+        });
     }
     billboard(lowered, world).then_some(BILLBOARD_WPO_BOUND)
+}
+
+/// A moved vertex's bound and whether it was derived: the longest offset `vertex()` can add to
+/// `VERTEX` within its uniforms' `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which
+/// stands in when the offset can't be bounded.
+fn moved_bound(shader: &Shader) -> (f32, bool) {
+    match super::bound::vertex_offset(shader) {
+        Some(b) if (b as f32) < VERTEX_WPO_BOUND => (
+            (b as f32 * 1.001).clamp(MIN_WPO_BOUND, VERTEX_WPO_BOUND),
+            true,
+        ),
+        _ => (VERTEX_WPO_BOUND, false),
+    }
 }
 
 /// Notes a written `DEPTH` lowered to the Pixel Depth Offset drive (M21 21.71).
@@ -575,15 +595,20 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
             true
         }
         None => {
-            notes.push(Note::new(
-                at,
-                NoteKind::Approximated,
-                "VERTEX",
-                format!(
-                    "vertex() moves vertices through a World Position Offset bounded by \
-                     {VERTEX_WPO_BOUND} m, so the mesh is culled as if it could move that far"
+            let message = match moved_bound(shader) {
+                (bound, true) => format!(
+                    "vertex() moves vertices through a World Position Offset bounded by {:.3} m, \
+                     the most its offset reaches within its uniforms' hint_range limits (in the \
+                     mesh's own units; a node scaled up may clip the largest values)",
+                    bound
                 ),
-            ));
+                (bound, false) => format!(
+                    "vertex() moves vertices through a World Position Offset bounded by {bound} m \
+                     (its offset isn't bounded by literals or hint_range uniforms), so the mesh is \
+                     culled as if it could move that far"
+                ),
+            };
+            notes.push(Note::new(at, NoteKind::Approximated, "VERTEX", message));
             true
         }
     }

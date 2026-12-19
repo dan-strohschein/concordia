@@ -1,0 +1,717 @@
+//! How far `vertex()` can move a vertex (M21 21.76; Unreal's Max World Position Offset
+//! Displacement): the summed length of everything added to `VERTEX`, from literals, constants,
+//! the uniforms' `hint_range`s and the built-ins whose results are bounded (`sin`, `clamp`,
+//! `normalize`...), through the shader's own functions. `None` when any part is unbounded.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::consts::ConstEnv;
+use super::params::range;
+use crate::shader::ast::{Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind};
+
+/// The deepest chain of the shader's own functions followed.
+const MAX_DEPTH: usize = 16;
+/// The widest vector (or matrix column count) a scalar can be broadcast to.
+const WIDEST: f64 = 4.0;
+
+/// A bound on a value: its length (a matrix's Frobenius norm) and, for a scalar, its range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct B {
+    len: f64,
+    range: Option<(f64, f64)>,
+}
+
+impl B {
+    /// A scalar of any value (a `float` parameter, `TIME`): `sin` of it is still bounded. Every
+    /// constructor refuses its infinite range, so arithmetic on it stays unbounded.
+    const ANY_SCALAR: Self = Self {
+        len: f64::INFINITY,
+        range: Some((f64::NEG_INFINITY, f64::INFINITY)),
+    };
+
+    fn scalar(lo: f64, hi: f64) -> Option<Self> {
+        (lo.is_finite() && hi.is_finite() && lo <= hi).then_some(Self {
+            len: lo.abs().max(hi.abs()),
+            range: Some((lo, hi)),
+        })
+    }
+
+    fn vector(len: f64) -> Option<Self> {
+        (len.is_finite() && len >= 0.0).then_some(Self { len, range: None })
+    }
+
+    /// Either of `self` and `o`.
+    fn union(self, o: Self) -> Self {
+        Self {
+            len: self.len.max(o.len),
+            range: self
+                .range
+                .zip(o.range)
+                .map(|(a, b)| (a.0.min(b.0), a.1.max(b.1))),
+        }
+    }
+
+    /// The length once broadcast to the widest vector.
+    fn wide(self) -> f64 {
+        match self.range {
+            Some(_) => self.len * WIDEST.sqrt(),
+            None => self.len,
+        }
+    }
+
+    fn neg(self) -> Self {
+        Self {
+            len: self.len,
+            range: self.range.map(|(lo, hi)| (-hi, -lo)),
+        }
+    }
+
+    fn add(self, o: Self) -> Option<Self> {
+        match (self.range, o.range) {
+            (Some(a), Some(b)) => Self::scalar(a.0 + b.0, a.1 + b.1),
+            _ => Self::vector(self.wide() + o.wide()),
+        }
+    }
+
+    fn mul(self, o: Self) -> Option<Self> {
+        match (self.range, o.range) {
+            (Some(a), Some(b)) => {
+                let p = [a.0 * b.0, a.0 * b.1, a.1 * b.0, a.1 * b.1];
+                Self::scalar(
+                    p.into_iter().fold(f64::MAX, f64::min),
+                    p.into_iter().fold(f64::MIN, f64::max),
+                )
+            }
+            _ => Self::vector(self.len * o.len),
+        }
+    }
+
+    fn div(self, o: Self) -> Option<Self> {
+        let (lo, hi) = o.range?;
+        if lo <= 0.0 && hi >= 0.0 {
+            return None;
+        }
+        self.mul(Self::scalar(1.0 / hi, 1.0 / lo)?)
+    }
+
+    /// Within `[0, 1]`.
+    fn unit(self) -> bool {
+        self.range.is_some_and(|(lo, hi)| lo >= 0.0 && hi <= 1.0)
+    }
+}
+
+/// The local variables (and parameters) known so far; `None`: unbounded.
+type Env = BTreeMap<String, Option<B>>;
+
+/// What running a block found: the returned values and the offset added to `VERTEX`.
+#[derive(Debug, Clone, Copy)]
+struct Out {
+    /// `None`: no `return` yet; `Some(None)`: an unbounded one.
+    ret: Option<Option<B>>,
+    /// The offset's length so far (`None`: unbounded).
+    offset: Option<f64>,
+}
+
+/// The longest offset `vertex()` adds to `VERTEX` (model units), if it can be bounded.
+pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
+    let vertex = shader.function("vertex")?;
+    // Only the stage function may move VERTEX; a helper doing so isn't followed.
+    let helpers_write = shader
+        .functions
+        .iter()
+        .filter(|f| f.name != "vertex")
+        .any(|f| assigned(&f.body).contains("VERTEX"));
+    if helpers_write {
+        return None;
+    }
+    let consts = ConstEnv::new(&shader.consts);
+    let uniforms = shader
+        .uniforms
+        .iter()
+        .filter_map(|u| match range(u, &consts) {
+            (Some(lo), Some(hi)) => Some((u.name.as_str(), (f64::from(lo), f64::from(hi)))),
+            _ => None,
+        })
+        .collect();
+    let a = Analysis {
+        shader,
+        consts,
+        uniforms,
+    };
+    let mut out = Out {
+        ret: None,
+        offset: Some(0.0),
+    };
+    a.block(&vertex.body, &mut Env::new(), &mut out, true, 0);
+    out.offset.filter(|o| o.is_finite())
+}
+
+struct Analysis<'a> {
+    shader: &'a Shader,
+    consts: ConstEnv,
+    uniforms: BTreeMap<&'a str, (f64, f64)>,
+}
+
+impl Analysis<'_> {
+    fn block(&self, stmts: &[Stmt], env: &mut Env, out: &mut Out, vertex: bool, depth: usize) {
+        for s in stmts {
+            self.stmt(s, env, out, vertex, depth);
+        }
+    }
+
+    fn stmt(&self, s: &Stmt, env: &mut Env, out: &mut Out, vertex: bool, depth: usize) {
+        match &s.kind {
+            StmtKind::Block(body) => self.scoped(body, env, out, vertex, depth),
+            StmtKind::Decl(decls) => {
+                for d in decls {
+                    let b = match &d.init {
+                        Some(e) => typed(&d.ty.name, self.eval(e, env, depth)),
+                        None => B::scalar(0.0, 0.0),
+                    };
+                    env.insert(d.name.clone(), b);
+                }
+            }
+            StmtKind::Expr(e) => self.effect(e, env, out, vertex, depth),
+            StmtKind::If(_, then, other) => {
+                let mut a = env.clone();
+                self.scoped(
+                    std::slice::from_ref(then.as_ref()),
+                    &mut a,
+                    out,
+                    vertex,
+                    depth,
+                );
+                let mut b = env.clone();
+                if let Some(other) = other {
+                    self.scoped(
+                        std::slice::from_ref(other.as_ref()),
+                        &mut b,
+                        out,
+                        vertex,
+                        depth,
+                    );
+                }
+                for (k, v) in env.iter_mut() {
+                    *v = match (a.get(k).copied().flatten(), b.get(k).copied().flatten()) {
+                        (Some(x), Some(y)) => Some(x.union(y)),
+                        _ => None,
+                    };
+                }
+            }
+            StmtKind::Return(e) => {
+                let b = match e {
+                    Some(e) => self.eval(e, env, depth),
+                    None => B::scalar(0.0, 0.0),
+                };
+                out.ret = Some(match out.ret {
+                    None => b,
+                    Some(r) => r.zip(b).map(|(r, b)| r.union(b)),
+                });
+            }
+            StmtKind::For { .. }
+            | StmtKind::While(..)
+            | StmtKind::DoWhile(..)
+            | StmtKind::Switch(..) => {
+                // Repeated or chosen bodies aren't followed: whatever they change is unbounded.
+                let changed = assigned(std::slice::from_ref(s));
+                for name in &changed {
+                    env.insert(name.clone(), None);
+                }
+                if changed.contains("VERTEX") {
+                    out.offset = None;
+                }
+                if returns(std::slice::from_ref(s)) {
+                    out.ret = Some(None);
+                }
+            }
+            StmtKind::Break | StmtKind::Continue | StmtKind::Discard | StmtKind::Empty => {}
+        }
+    }
+
+    /// Runs `body` in its own scope: what it declares is forgotten, what it assigns is kept.
+    fn scoped(&self, body: &[Stmt], env: &mut Env, out: &mut Out, vertex: bool, depth: usize) {
+        let mut inner = env.clone();
+        self.block(body, &mut inner, out, vertex, depth);
+        let declared = declared(body);
+        for (k, v) in env.iter_mut() {
+            if !declared.contains(k.as_str()) {
+                *v = inner.get(k).copied().flatten();
+            }
+        }
+    }
+
+    /// An expression statement: an assignment (to a local or `VERTEX`) or a call.
+    fn effect(&self, e: &Expr, env: &mut Env, out: &mut Out, vertex: bool, depth: usize) {
+        for name in out_args(e, self.shader) {
+            env.insert(name, None);
+        }
+        let ExprKind::Assign(op, target, value) = &e.kind else {
+            if let ExprKind::Unary(_, t) | ExprKind::Postfix(_, t) = &e.kind {
+                self.forget(t, env, out);
+            }
+            return;
+        };
+        // The variable, and for a field, how many of its components change.
+        let (root, field) = match &target.kind {
+            ExprKind::Ident(n) => (n.as_str(), None),
+            ExprKind::Field(base, swizzle) => match base.ident() {
+                Some(n) => (n, Some(swizzle.chars().count())),
+                None => return self.forget(target, env, out),
+            },
+            _ => return self.forget(target, env, out),
+        };
+        // A change of one component is a scalar's own length; of more, a broadcast's.
+        let length = |b: B| match field {
+            Some(1) => b.len,
+            _ => b.wide(),
+        };
+        if vertex && root == "VERTEX" {
+            let added = match (*op, field) {
+                ("+=" | "-=", _) => self.eval(value, env, depth),
+                ("=", None) => self.moved(value, env, depth),
+                _ => None,
+            };
+            out.offset = out.offset.zip(added).map(|(o, a)| o + length(a));
+            return;
+        }
+        let Some(old) = env.get(root).copied() else {
+            return;
+        };
+        let new = self.eval(value, env, depth);
+        let b = match (*op, field) {
+            ("=", None) => new,
+            ("+=", None) => old.zip(new).and_then(|(a, b)| a.add(b)),
+            ("-=", None) => old.zip(new).and_then(|(a, b)| a.add(b.neg())),
+            ("*=", None) => old.zip(new).and_then(|(a, b)| a.mul(b)),
+            ("/=", None) => old.zip(new).and_then(|(a, b)| a.div(b)),
+            // A field replaced: the old length plus at most the new value's.
+            ("=" | "+=" | "-=", Some(_)) => {
+                old.zip(new).and_then(|(a, b)| B::vector(a.len + length(b)))
+            }
+            _ => None,
+        };
+        env.insert(root.to_owned(), b);
+    }
+
+    /// A target changed in a way not followed: unbounded from here on.
+    fn forget(&self, target: &Expr, env: &mut Env, out: &mut Out) {
+        if let Some(root) = root_ident(target) {
+            if root == "VERTEX" {
+                out.offset = None;
+            }
+            if env.contains_key(root) {
+                env.insert(root.to_owned(), None);
+            }
+        }
+    }
+
+    /// `VERTEX = VERTEX ± x` (or `x + VERTEX`): the bound of `x`.
+    fn moved(&self, value: &Expr, env: &Env, depth: usize) -> Option<B> {
+        let ExprKind::Binary(op @ ("+" | "-"), a, b) = &value.kind else {
+            return None;
+        };
+        match (
+            a.ident() == Some("VERTEX"),
+            b.ident() == Some("VERTEX"),
+            *op,
+        ) {
+            (true, false, _) => self.eval(b, env, depth),
+            (false, true, "+") => self.eval(a, env, depth),
+            _ => None,
+        }
+    }
+
+    fn eval(&self, e: &Expr, env: &Env, depth: usize) -> Option<B> {
+        match &e.kind {
+            ExprKind::Lit(Lit::Float(v)) => B::scalar(*v, *v),
+            ExprKind::Lit(Lit::Int(v, _)) => B::scalar(*v as f64, *v as f64),
+            ExprKind::Lit(Lit::Bool(_)) => B::scalar(0.0, 1.0),
+            ExprKind::Ident(n) => self.ident(n, env),
+            ExprKind::Unary("-", x) => Some(self.eval(x, env, depth)?.neg()),
+            ExprKind::Unary("!", _) => B::scalar(0.0, 1.0),
+            ExprKind::Binary(op, a, b) => self.binary(op, a, b, env, depth),
+            ExprKind::Ternary(_, a, b) => {
+                Some(self.eval(a, env, depth)?.union(self.eval(b, env, depth)?))
+            }
+            ExprKind::Field(base, swizzle) => match self.eval(base, env, depth) {
+                Some(b) => field(b, swizzle),
+                None if swizzle.chars().count() == 1 => Some(B::ANY_SCALAR),
+                None => None,
+            },
+            ExprKind::Call(name, args) => self.call(name, args, env, depth),
+            _ => None,
+        }
+    }
+
+    fn ident(&self, n: &str, env: &Env) -> Option<B> {
+        if let Some(b) = env.get(n) {
+            return *b;
+        }
+        if let Some((lo, hi)) = self.uniforms.get(n) {
+            return B::scalar(*lo, *hi);
+        }
+        match n {
+            "TIME" => return Some(B::ANY_SCALAR),
+            "PI" => return B::scalar(std::f64::consts::PI, std::f64::consts::PI),
+            "TAU" => return B::scalar(std::f64::consts::TAU, std::f64::consts::TAU),
+            "E" => return B::scalar(std::f64::consts::E, std::f64::consts::E),
+            _ => {}
+        }
+        let at = Expr {
+            kind: ExprKind::Ident(n.to_owned()),
+            at: Default::default(),
+        };
+        let v = self.consts.eval(&at)?.flatten();
+        match v.as_slice() {
+            [x] => B::scalar(*x, *x),
+            all => B::vector(all.iter().map(|x| x * x).sum::<f64>().sqrt()),
+        }
+    }
+
+    fn binary(&self, op: &str, a: &Expr, b: &Expr, env: &Env, depth: usize) -> Option<B> {
+        if matches!(
+            op,
+            "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||" | "^^"
+        ) {
+            return B::scalar(0.0, 1.0);
+        }
+        let (a, b) = (self.eval(a, env, depth)?, self.eval(b, env, depth)?);
+        match op {
+            "+" => a.add(b),
+            "-" => a.add(b.neg()),
+            "*" => a.mul(b),
+            "/" => a.div(b),
+            _ => None,
+        }
+    }
+
+    fn call(&self, name: &str, args: &[Expr], env: &Env, depth: usize) -> Option<B> {
+        if let Some(n) = width(name) {
+            return construct(n, args.iter().map(|a| self.eval(a, env, depth)).collect());
+        }
+        if let Some(f) = self
+            .shader
+            .functions
+            .iter()
+            .find(|f| f.name == name && f.params.len() == args.len())
+        {
+            let args = args.iter().map(|a| self.eval(a, env, depth)).collect();
+            return self.user(f, args, depth + 1);
+        }
+        let arg = |i: usize| args.get(i).and_then(|a| self.eval(a, env, depth));
+        let scalar = |i: usize| args.get(i).is_some_and(|a| self.scalar(a, env, depth));
+        // Each component within `[lo, hi]`.
+        let within = |i: usize, lo: f64, hi: f64| match scalar(i) {
+            true => B::scalar(lo, hi),
+            false => B::vector(WIDEST.sqrt() * lo.abs().max(hi.abs())),
+        };
+        match (name, args.len()) {
+            ("sin" | "cos" | "tanh" | "sign", 1) => within(0, -1.0, 1.0),
+            ("fract", 1) => within(0, 0.0, 1.0),
+            ("step", 2) => within(1, 0.0, 1.0),
+            ("smoothstep", 3) => within(2, 0.0, 1.0),
+            ("normalize", 1) => match scalar(0) {
+                true => B::scalar(-1.0, 1.0),
+                false => B::vector(1.0),
+            },
+            ("abs", 1) => arg(0).map(|x| match x.range {
+                Some((lo, _)) if lo >= 0.0 => x,
+                Some((_, hi)) if hi <= 0.0 => x.neg(),
+                Some(_) => B {
+                    len: x.len,
+                    range: Some((0.0, x.len)),
+                },
+                None => x,
+            }),
+            ("length", 1) => B::scalar(0.0, arg(0)?.wide()),
+            ("distance", 2) => B::scalar(0.0, arg(0)?.wide() + arg(1)?.wide()),
+            ("dot", 2) => {
+                let l = arg(0)?.wide() * arg(1)?.wide();
+                B::scalar(-l, l)
+            }
+            ("cross", 2) => B::vector(arg(0)?.len * arg(1)?.len),
+            ("clamp", 3) => clamp(arg(0), scalar(0), arg(1)?, arg(2)?),
+            ("min" | "max", 2) => extreme(name == "max", arg(0)?, arg(1)?),
+            ("mix", 3) => mix(arg(0)?, arg(1)?, arg(2)?),
+            ("sqrt", 1) => {
+                let (_, hi) = arg(0)?.range?;
+                B::scalar(0.0, hi.max(0.0).sqrt())
+            }
+            ("radians", 1) => arg(0)?.mul(B::scalar(1.0f64.to_radians(), 1.0f64.to_radians())?),
+            ("degrees", 1) => arg(0)?.mul(B::scalar(1.0f64.to_degrees(), 1.0f64.to_degrees())?),
+            _ => None,
+        }
+    }
+
+    /// Whether `e` is a scalar, bounded or not.
+    fn scalar(&self, e: &Expr, env: &Env, depth: usize) -> bool {
+        if self.eval(e, env, depth).is_some_and(|b| b.range.is_some()) {
+            return true;
+        }
+        match &e.kind {
+            ExprKind::Lit(_) => true,
+            ExprKind::Field(_, s) => s.chars().count() == 1,
+            ExprKind::Unary(_, x) => self.scalar(x, env, depth),
+            ExprKind::Binary(op, a, b) => {
+                matches!(
+                    *op,
+                    "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||" | "^^"
+                ) || (self.scalar(a, env, depth) && self.scalar(b, env, depth))
+            }
+            ExprKind::Call(name, args) => {
+                width(name) == Some(1)
+                    || matches!(name.as_str(), "length" | "distance" | "dot")
+                    // A built-in of scalars works per component: a scalar.
+                    || (width(name).is_none()
+                        && !args.is_empty()
+                        && args.iter().all(|a| self.scalar(a, env, depth)))
+                    || self.shader.functions.iter().any(|f| {
+                        &f.name == name
+                            && f.params.len() == args.len()
+                            && width(&f.ret.name) == Some(1)
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    /// What the shader's own function `f` returns for `args`.
+    fn user(&self, f: &Function, args: Vec<Option<B>>, depth: usize) -> Option<B> {
+        if depth > MAX_DEPTH || f.params.iter().any(|p| p.dir != ParamDir::In) {
+            return None;
+        }
+        let mut env: Env = f
+            .params
+            .iter()
+            .zip(args)
+            .map(|(p, a)| (p.name.clone(), typed(&p.ty.name, a)))
+            .collect();
+        let mut out = Out {
+            ret: None,
+            offset: Some(0.0),
+        };
+        self.block(&f.body, &mut env, &mut out, false, depth);
+        typed(&f.ret.name, out.ret.flatten())
+    }
+}
+
+/// `b` as a value of type `ty`: a scalar type keeps it a scalar, bounded or not.
+fn typed(ty: &str, b: Option<B>) -> Option<B> {
+    match (width(ty), b) {
+        (Some(1), None) => Some(B::ANY_SCALAR),
+        (Some(1), Some(b)) if b.range.is_none() => B::scalar(-b.len, b.len),
+        (_, b) => b,
+    }
+}
+
+/// The components a constructor builds (`vec3` → 3, `mat4` → 16, `float` → 1).
+fn width(name: &str) -> Option<usize> {
+    let name = name
+        .strip_prefix(['i', 'u', 'b'])
+        .filter(|rest| rest.starts_with("vec"))
+        .unwrap_or(name);
+    match name {
+        "float" | "int" | "uint" | "bool" => Some(1),
+        "vec2" => Some(2),
+        "vec3" => Some(3),
+        "vec4" | "mat2" => Some(4),
+        "mat3" => Some(9),
+        "mat4" => Some(16),
+        _ => None,
+    }
+}
+
+/// A constructor of `n` components: one scalar fills them all (a matrix's diagonal: fewer).
+fn construct(n: usize, args: Vec<Option<B>>) -> Option<B> {
+    let args: Vec<B> = args.into_iter().collect::<Option<_>>()?;
+    match (n, args.as_slice()) {
+        (1, [x]) => x
+            .range
+            .map_or(B::scalar(-x.len, x.len), |(lo, hi)| B::scalar(lo, hi)),
+        (_, [x]) if x.range.is_some() => B::vector(x.len * (n as f64).sqrt()),
+        _ => B::vector(args.iter().map(|a| a.len * a.len).sum::<f64>().sqrt()),
+    }
+}
+
+/// A swizzle or field of a value bounded by `b`.
+fn field(b: B, swizzle: &str) -> Option<B> {
+    if !swizzle.chars().all(|c| "xyzwrgbastpq".contains(c)) {
+        return None;
+    }
+    let n = swizzle.chars().count();
+    if n == 1 {
+        return b
+            .range
+            .map_or(B::scalar(-b.len, b.len), |(lo, hi)| B::scalar(lo, hi));
+    }
+    let repeats = swizzle.chars().collect::<BTreeSet<_>>().len() < n;
+    B::vector(match (b.range.is_some(), repeats) {
+        (false, false) => b.len,
+        _ => b.len * (n as f64).sqrt(),
+    })
+}
+
+/// `clamp(x, lo, hi)`: within the limits (a scalar's own range kept when it lies inside them),
+/// and no longer than `x`.
+fn clamp(x: Option<B>, scalar: bool, lo: B, hi: B) -> Option<B> {
+    let (Some(l), Some(h), true) = (lo.range, hi.range, scalar) else {
+        // Per component: at most the larger limit's.
+        let limits = B::vector(lo.wide().hypot(hi.wide()))?;
+        return Some(match x {
+            Some(x) if x.wide() < limits.len => B::vector(x.wide())?,
+            _ => limits,
+        });
+    };
+    let (lo, hi) = (l.0.min(h.0), l.1.max(h.1));
+    match x.and_then(|x| x.range) {
+        Some((a, b)) if a >= lo && b <= hi => B::scalar(a, b),
+        _ => B::scalar(lo, hi),
+    }
+}
+
+/// `max(a, b)` (or `min`).
+fn extreme(max: bool, a: B, b: B) -> Option<B> {
+    match (a.range, b.range) {
+        (Some(x), Some(y)) if max => B::scalar(x.0.max(y.0), x.1.max(y.1)),
+        (Some(x), Some(y)) => B::scalar(x.0.min(y.0), x.1.min(y.1)),
+        _ => B::vector(a.wide().hypot(b.wide())),
+    }
+}
+
+/// `mix(a, b, t)`: between `a` and `b` when `t` is within `[0, 1]`, else `a + t (b - a)`.
+fn mix(a: B, b: B, t: B) -> Option<B> {
+    if t.unit() {
+        return match (a.range, b.range) {
+            (Some(x), Some(y)) => B::scalar(x.0.min(y.0), x.1.max(y.1)),
+            _ => B::vector(a.wide().max(b.wide())),
+        };
+    }
+    a.add(t.mul(b.add(a.neg())?)?)
+}
+
+/// The variable an assignment target changes (`a`, `a.x`, `a[i]`).
+fn root_ident(e: &Expr) -> Option<&str> {
+    match &e.kind {
+        ExprKind::Ident(n) => Some(n),
+        ExprKind::Field(b, _) | ExprKind::Index(b, _) => root_ident(b),
+        _ => None,
+    }
+}
+
+/// The names `stmts` declare at their own level.
+fn declared(stmts: &[Stmt]) -> BTreeSet<&str> {
+    stmts
+        .iter()
+        .filter_map(|s| match &s.kind {
+            StmtKind::Decl(d) => Some(d.iter().map(|v| v.name.as_str())),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// Every variable `stmts` assign anywhere (`=`, `+=`, `++`...).
+fn assigned(stmts: &[Stmt]) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    walk_stmts(stmts, &mut |e| match &e.kind {
+        ExprKind::Assign(_, t, _) | ExprKind::Postfix(_, t) => {
+            names.extend(root_ident(t).map(str::to_owned));
+        }
+        ExprKind::Unary("++" | "--", t) => names.extend(root_ident(t).map(str::to_owned)),
+        _ => {}
+    });
+    names
+}
+
+/// Whether `stmts` return anywhere.
+fn returns(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|s| match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::Block(b) => returns(b),
+        StmtKind::If(_, a, b) => {
+            returns(std::slice::from_ref(a))
+                || b.as_deref()
+                    .is_some_and(|b| returns(std::slice::from_ref(b)))
+        }
+        StmtKind::For { body, .. } | StmtKind::While(_, body) | StmtKind::DoWhile(body, _) => {
+            returns(std::slice::from_ref(body))
+        }
+        StmtKind::Switch(_, cases) => cases.iter().any(|c| returns(&c.body)),
+        _ => false,
+    })
+}
+
+/// The variables `e` passes to an `out` or `inout` parameter of the shader's own functions.
+fn out_args(e: &Expr, shader: &Shader) -> Vec<String> {
+    let mut names = Vec::new();
+    walk_expr(e, &mut |e| {
+        let ExprKind::Call(name, args) = &e.kind else {
+            return;
+        };
+        for f in shader.functions.iter().filter(|f| &f.name == name) {
+            for (p, a) in f.params.iter().zip(args) {
+                if p.dir != ParamDir::In {
+                    names.extend(root_ident(a).map(str::to_owned));
+                }
+            }
+        }
+    });
+    names
+}
+
+fn walk_stmts(stmts: &[Stmt], f: &mut impl FnMut(&Expr)) {
+    for s in stmts {
+        match &s.kind {
+            StmtKind::Block(b) => walk_stmts(b, f),
+            StmtKind::Decl(d) => d
+                .iter()
+                .filter_map(|v| v.init.as_ref())
+                .for_each(|e| walk_expr(e, f)),
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) => walk_expr(e, f),
+            StmtKind::If(c, a, b) => {
+                walk_expr(c, f);
+                walk_stmts(std::slice::from_ref(a), f);
+                if let Some(b) = b {
+                    walk_stmts(std::slice::from_ref(b), f);
+                }
+            }
+            StmtKind::For {
+                init,
+                cond,
+                step,
+                body,
+            } => {
+                if let Some(i) = init {
+                    walk_stmts(std::slice::from_ref(i), f);
+                }
+                cond.iter().chain(step).for_each(|e| walk_expr(e, f));
+                walk_stmts(std::slice::from_ref(body), f);
+            }
+            StmtKind::While(c, body) | StmtKind::DoWhile(body, c) => {
+                walk_expr(c, f);
+                walk_stmts(std::slice::from_ref(body), f);
+            }
+            StmtKind::Switch(x, cases) => {
+                walk_expr(x, f);
+                cases.iter().for_each(|c| walk_stmts(&c.body, f));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
+    f(e);
+    match &e.kind {
+        ExprKind::Binary(_, a, b) | ExprKind::Assign(_, a, b) | ExprKind::Index(a, b) => {
+            walk_expr(a, f);
+            walk_expr(b, f);
+        }
+        ExprKind::Unary(_, x) | ExprKind::Postfix(_, x) | ExprKind::Field(x, _) => walk_expr(x, f),
+        ExprKind::Ternary(c, a, b) => [c, a, b].into_iter().for_each(|x| walk_expr(x, f)),
+        ExprKind::Call(_, args) | ExprKind::ArrayCtor(_, args) | ExprKind::List(args) => {
+            args.iter().for_each(|x| walk_expr(x, f))
+        }
+        ExprKind::Lit(_) | ExprKind::Ident(_) => {}
+    }
+}

@@ -645,9 +645,10 @@ fn nova_effect_lowers_and_simulates() {
             ..
         }
     ));
+    // Reported once, on the system's own file (M21 21.76).
     assert_reported(
         &plan.report.entries,
-        "Burst",
+        "godot:res://vfx/burst.tres",
         "local_coords",
         Severity::Approximated,
     );
@@ -1348,5 +1349,34 @@ fn a_preloaded_system_resource_brings_its_materials() {
             .iter()
             .map(|m| m.id.as_str())
             .collect::<Vec<_>>()
+    );
+}
+
+/// M21 21.76: a system saved as its own file is reported once, on that file: the node playing
+/// it adds no entries of its own about the emitters, and plays the resource's effect.
+#[test]
+fn a_shared_system_is_reported_once_on_its_resource() {
+    let p = nova_project();
+    let doc = p.read();
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let on = |entries: &[ReportEntry], file: &str| -> usize {
+        entries
+            .iter()
+            .filter(|e| e.category == ReportCategory::Effects)
+            .filter(|e| e.source_ref.file.contains(file) || e.source_ref.object.contains(file))
+            .count()
+    };
+    assert!(
+        on(&plan.report.entries, "vfx/burst.tres") > 0,
+        "the resource's entries"
+    );
+    assert_eq!(on(&doc.report.entries, "scenes/burst.tscn"), 0);
+    assert_eq!(on(&plan.report.entries, "scenes/burst.tscn"), 0);
+    let s = read_scene(&plan, "burst");
+    let vfx: concordia_sparx::engine::VfxEffect = get(entity(&s, "Burst"), "VfxEffect");
+    assert_eq!(
+        path_of(&plan, &vfx.effect),
+        format!("{DEST}/effects/burst.vfx.ron")
     );
 }

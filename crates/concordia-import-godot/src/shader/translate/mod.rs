@@ -4,6 +4,7 @@
 //! What doesn't map is substituted and noted (`NeedsAgent` with the step that will cover it), or,
 //! when nothing sensible can stand in, the shader is left to its CPU stand-in with the reason.
 
+mod bound;
 mod builtins;
 mod consts;
 mod domains;

@@ -1,6 +1,6 @@
 //! The `godot` import format: a Godot 4 project folder → an interchange document.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -462,24 +462,35 @@ fn materials(
     ctx: &MapContext<'_>,
 ) -> Materials {
     let mut out = Materials::default();
-    let used = scenes
-        .iter()
-        .flat_map(|s| &s.nodes)
-        .flat_map(|n| &n.components)
+    let components = || {
+        scenes
+            .iter()
+            .flat_map(|s| &s.nodes)
+            .flat_map(|n| &n.components)
+    };
+    // What meshes draw (an overlay draws over a mesh).
+    let meshes: BTreeSet<&str> = components()
         .flat_map(|c| match c {
             IxComponent::MeshRenderer { materials, .. }
-            | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
-            IxComponent::Particles(p) => p.material.as_slice(),
-            // Widget materials (M21 21.59: `CanvasItem.material`).
-            IxComponent::Ui(u) => u.material.as_slice(),
+            | IxComponent::SkinnedMesh { materials, .. }
+            | IxComponent::InstancedMesh { materials, .. } => materials.as_slice(),
             IxComponent::MaterialOverlay { material } => std::slice::from_ref(material),
-            // Sky and fog materials (M21 21.17).
-            IxComponent::FogVolume(v) => v.material.as_slice(),
-            IxComponent::Environment(e) => {
-                e.sky.as_ref().map_or(&[][..], |s| s.material.as_slice())
-            }
             _ => &[],
-        });
+        })
+        .map(|m| m.as_str())
+        .collect();
+    let used = components().flat_map(|c| match c {
+        IxComponent::MeshRenderer { materials, .. }
+        | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
+        IxComponent::Particles(p) => p.material.as_slice(),
+        // Widget materials (M21 21.59: `CanvasItem.material`).
+        IxComponent::Ui(u) => u.material.as_slice(),
+        IxComponent::MaterialOverlay { material } => std::slice::from_ref(material),
+        // Sky and fog materials (M21 21.17).
+        IxComponent::FogVolume(v) => v.material.as_slice(),
+        IxComponent::Environment(e) => e.sky.as_ref().map_or(&[][..], |s| s.material.as_slice()),
+        _ => &[],
+    });
     let emitters = scenes
         .iter()
         .flat_map(|s| &s.nodes)
@@ -491,6 +502,14 @@ fn materials(
         // Systems saved as resources, reached only by path (M21 21.73: `preload`ed effects).
         .chain(effects.iter().flat_map(|e| &e.system.emitters))
         .flat_map(|p| p.material.as_slice());
+    let particles: BTreeSet<&str> = components()
+        .filter_map(|c| match c {
+            IxComponent::Particles(p) => p.material.as_ref(),
+            _ => None,
+        })
+        .chain(emitters.clone())
+        .map(|m| m.as_str())
+        .collect();
     for id in used.chain(emitters) {
         out.add(id.as_str(), ctx);
     }
@@ -501,6 +520,7 @@ fn materials(
     for path in ctx.resources.keys() {
         out.add(file_id(path).as_str(), ctx);
     }
+    super::material::fade_drawn_by_particles(&mut out.entries, &meshes, &particles);
     out
 }
 

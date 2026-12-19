@@ -1608,3 +1608,40 @@ fn a_suns_angular_size_and_cascades_lower_onto_its_shadows() {
         plan.report.entries
     );
 }
+
+/// M21 21.76: a leftover `material` is covered by the node's `ui_material` entry, though that
+/// one is filed under the component rather than the property.
+#[test]
+fn a_leftover_material_is_covered_by_the_ui_material_entry() {
+    let mut d = level();
+    d.scenes[0].nodes[0].components.push(IxComponent::Unknown {
+        source_type: "Control:properties".into(),
+        raw: json!({"material": "x"}),
+    });
+    d.report.push(ReportEntry::new(
+        Severity::Approximated,
+        ReportCategory::Component,
+        SourceRef {
+            file: "godot:level".into(),
+            object: "root".into(),
+            property_path: "components[0]".into(),
+        },
+        "ui_material",
+        "the widget material is reported here",
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let e = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "Unknown:Control:properties")
+        .expect("the leftovers are reported");
+    assert_eq!(e.severity, Severity::Info, "{e:#?}");
+    assert!(
+        e.message
+            .contains("(material) each have their own report entry"),
+        "{}",
+        e.message
+    );
+}

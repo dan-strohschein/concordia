@@ -24,7 +24,7 @@ use crate::map::mappers::boolean;
 use crate::map::registry::NodeMapper;
 use crate::map::scene::{SceneExtras, entry};
 use crate::map::value::file_id;
-use crate::map::view::{MapContext, MappedNode, NodeView};
+use crate::map::view::{MapContext, MappedNode, NodeView, Resolved};
 use part::Part;
 
 /// The script file a system resource carries.
@@ -50,7 +50,14 @@ impl NodeMapper for NovaSystem {
             out.note(Severity::Dropped, C, "system", "nova:system", why);
             return;
         };
-        let Some(emitters) = emitters(system, out) else {
+        // A system saved as its own file is reported once, on that file (`resources`).
+        let shared = matches!(node.resource("system"), Some(Resolved::External { .. }));
+        let reported = out.notes.len();
+        let emitters = emitters(system, out);
+        if shared {
+            out.notes.truncate(reported);
+        }
+        let Some(emitters) = emitters else {
             return;
         };
         out.components

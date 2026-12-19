@@ -65,6 +65,7 @@ pub(crate) fn lower_document(
         source_materials: doc.materials.iter().map(|m| (m.id.as_str(), m)).collect(),
         themes: &themes,
         autoloads: super::script::bound_autoloads(&doc.scripts, &ctx),
+        effects: &doc.effects,
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();

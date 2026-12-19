@@ -499,7 +499,7 @@ pub fn material_values(info: &UniformInfo, values: &[f64]) -> Option<Vec<(String
 }
 
 /// The `hint_range(min, max[, step])` bounds of a float uniform.
-fn range(u: &Uniform, consts: &ConstEnv) -> (Option<f32>, Option<f32>) {
+pub(super) fn range(u: &Uniform, consts: &ConstEnv) -> (Option<f32>, Option<f32>) {
     let Some(h) = u.hints.iter().find(|h| h.name == "hint_range") else {
         return (None, None);
     };
