@@ -16,13 +16,17 @@ pub struct PrepassImage {
     pub roughness: Vec<f32>,
     /// A surface was drawn there.
     pub covered: Vec<bool>,
+    /// The prepass's device depth (reverse Z: 1 at the near plane, 0 where nothing was drawn;
+    /// M21 21.71), empty when it wasn't read.
+    pub depth: Vec<f32>,
     /// The target's bytes (`Rgba16Float`), to compare targets exactly.
     pub raw: Vec<u8>,
 }
 
 impl PrepassImage {
-    /// Decodes a tightly packed `Rgba16Float` target of `width` × `height`.
-    pub(crate) fn decode(width: u32, height: u32, raw: Vec<u8>) -> Self {
+    /// Decodes a tightly packed `Rgba16Float` target of `width` × `height`, and its depth
+    /// (`Depth32Float`, tightly packed; empty: none).
+    pub(crate) fn decode(width: u32, height: u32, raw: Vec<u8>, depth: &[u8]) -> Self {
         let texels: Vec<[f32; 4]> = raw
             .as_chunks::<8>()
             .0
@@ -42,6 +46,12 @@ impl PrepassImage {
                 .collect(),
             roughness: texels.iter().map(|t| t[2]).collect(),
             covered: texels.iter().map(|t| t[3] > 0.5).collect(),
+            depth: depth
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
             raw,
         }
     }

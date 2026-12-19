@@ -36,6 +36,9 @@ pub(crate) struct ShaderShape {
     /// The vertex-stage drive (World Position Offset, M21 21.13), if any: every pass that
     /// places the material's vertices runs it (follows from the code).
     wpo: Option<usize>,
+    /// The Pixel Depth Offset drive (M21 21.71), if any: every pass writing the material's depth
+    /// runs it and writes the pushed depth (follows from the code).
+    pdo: Option<usize>,
     /// Whether it has a light function (`shader_light`, M21 21.16; follows from the code).
     light: bool,
 }
@@ -84,6 +87,11 @@ impl ShaderShape {
         self.wpo.is_some()
     }
 
+    /// Whether the graph pushes its pixels' depth (Pixel Depth Offset, M21 21.71).
+    pub(crate) fn offsets_depth(&self) -> bool {
+        self.pdo.is_some()
+    }
+
     /// The part the forward vertex stage runs: the offset alone (`None`: it offsets nothing).
     pub(crate) fn vertex(&self) -> Option<Self> {
         self.wpo.map(|_| Self {
@@ -117,7 +125,7 @@ impl ShaderShape {
             .copied()
             .filter(|(_, _, f)| DRIVE_FIELDS.get(*f as usize).is_some_and(|f| pass.reads(f)))
             .collect();
-        (!apply.is_empty() || self.displaces()).then(|| Self {
+        (!apply.is_empty() || self.displaces() || self.offsets_depth()).then(|| Self {
             apply,
             ..self.clone()
         })
@@ -164,6 +172,7 @@ impl ShaderShape {
                 .map(|d| shader.per_frame(d))
                 .collect(),
             wpo: shader.vertex_drive(),
+            pdo: shader.depth_drive(),
             light: shader.lights(),
         })
     }
@@ -190,6 +199,12 @@ impl ProgramShape {
     /// Whether its graph offsets vertices (World Position Offset, M21 21.13).
     pub(crate) fn displaces(&self) -> bool {
         self.shader.as_ref().is_some_and(ShaderShape::displaces)
+    }
+
+    /// Whether its graph writes its pixels' depth (Pixel Depth Offset, M21 21.71): its depth passes
+    /// run the material, as a World Position Offset's do.
+    pub(crate) fn offsets_depth(&self) -> bool {
+        self.shader.as_ref().is_some_and(ShaderShape::offsets_depth)
     }
 
     /// The shader graph's part `pass` reads, if any (`None`: the pass keeps its base shader).
@@ -230,7 +245,7 @@ impl ProgramShape {
 }
 
 /// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays), and
-/// `SHAPE_WPO` when the graph offsets vertices.
+/// `SHAPE_WPO` when the graph offsets vertices, `SHAPE_PDO` (its drive) when it offsets depth.
 fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     let table: Vec<(u32, u32, u32)> = match s.apply.is_empty() {
         true => vec![(0, u32::MAX, u32::MAX)],
@@ -245,6 +260,7 @@ fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     ]
     .into_iter()
     .chain(s.displaces().then(|| ("SHAPE_WPO", "1".to_owned())))
+    .chain(s.pdo.map(|d| ("SHAPE_PDO", d.to_string())))
     .chain(s.light.then(|| ("SHAPE_LIGHT_FN", "1".to_owned())))
     .map(|(k, v)| (k.to_owned(), v))
     .collect()
@@ -605,6 +621,7 @@ mod tests {
         let materials = [
             ("every kind", read_material(EVERY_KIND).unwrap()),
             ("panned checker", checker_cut(Some("0.5, 0.0"))),
+            ("depth offset", depth_offset()),
         ];
         let mut refused = Vec::new();
         for (name, material) in materials {
@@ -639,6 +656,60 @@ mod tests {
             }
         }
         assert!(refused.is_empty(), "{}", refused.join("\n"));
+    }
+
+    /// A masked slab whose Pixel Depth Offset follows a noise (M21 21.71).
+    fn depth_offset() -> Material {
+        read_material(
+            r#"(
+            nodes: { "surface": Slab(()) },
+            root: "surface",
+            alpha_mode: Mask(cutoff: 0.5),
+            shader: (
+                nodes: { "n": (op: "noise.value") },
+                drives: { "pixel.depth_offset": Link("n", "out") },
+            ),
+        )"#,
+        )
+        .unwrap()
+    }
+
+    /// A Pixel Depth Offset joins every pass's part with `SHAPE_PDO` naming its drive (each pass
+    /// writes the material's depth); the forward fragment shader of its shape compiles to SPIR-V
+    /// the Vulkan backend accepts and for Metal (M21 21.71).
+    #[test]
+    fn every_pass_keeps_the_depth_offset() {
+        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        let full = shape(&depth_offset()).unwrap();
+        assert!(full.offsets_depth() && !full.displaces());
+        assert_eq!(full.defines()["SHAPE_PDO"], "0");
+        for pass in [PassDrives::Mask, PassDrives::Tint, PassDrives::Normals] {
+            let p = full
+                .pass(pass)
+                .expect("the depth offset keeps the pass shaped");
+            assert_eq!(p.defines()["SHAPE_PDO"], "0", "{pass:?}");
+        }
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        let shader = full.shader().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("shader_graph.slang"), shader.code()).unwrap();
+        let mut dirs = crate::pipelines::include_dirs();
+        dirs.push(dir.path().to_path_buf());
+        for target in [Target::Msl, Target::SpirV] {
+            let module = compiler
+                .compile(&CompileRequest {
+                    path: crate::shader_dir().join("forward.slang"),
+                    entry: "fs".into(),
+                    stage: Stage::Fragment,
+                    target,
+                    defines: full.defines(),
+                    include_dirs: dirs.clone(),
+                })
+                .unwrap_or_else(|e| panic!("fs {target:?}: {e}"));
+            if let ShaderCode::SpirV(words) = module.code {
+                concordia_rhi_vulkan::check_spirv_module(&words).unwrap();
+            }
+        }
     }
 
     /// A masked slab whose top sways along x over time (World Position Offset, M21 21.13), its

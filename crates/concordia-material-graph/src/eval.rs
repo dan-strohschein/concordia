@@ -224,6 +224,18 @@ impl ShaderProgram {
         Some(clamp_length([v.at(0), v.at(1), v.at(2)], bound.max(0.0)))
     }
 
+    /// The Pixel Depth Offset at pixel `input`, held at 0 or more as the GPU's depth write does
+    /// (`None` without the drive; M21 21.71).
+    pub fn eval_depth_offset(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ) -> Option<f32> {
+        let d = &self.drives()[self.depth_drive()?];
+        let results = self.run(input, (sample, &NoScene), &self.reached([d.arg]));
+        Some(self.read(&d.arg, &results, input).at(0).max(0.0))
+    }
+
     /// Every step marked in `reached`, in order (the rest read as zero).
     fn run(
         &self,

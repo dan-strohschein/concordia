@@ -215,6 +215,23 @@ impl MaterialProgram {
         self.shader.as_ref()?.eval_offset(input, self.displacement?)
     }
 
+    /// Whether its graph pushes its pixels' depth (Pixel Depth Offset, M21 21.71).
+    pub fn offsets_depth(&self) -> bool {
+        self.shader
+            .as_ref()
+            .is_some_and(|s| s.depth_drive().is_some())
+    }
+
+    /// The Pixel Depth Offset at pixel `input` in metres (0 or more), the CPU oracle of the GPU's
+    /// depth write, with the graph's textures read through `sample` (`None`: no offset).
+    pub fn pixel_depth_offset(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ) -> Option<f32> {
+        self.shader.as_ref()?.eval_depth_offset(input, sample)
+    }
+
     /// Closures evaluated per pixel (one per slab use).
     pub fn closures(&self) -> usize {
         self.slabs.len()

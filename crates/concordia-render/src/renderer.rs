@@ -35,7 +35,7 @@ use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
     CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
 };
-use crate::shape::{ProgramShape, ShaderShape};
+use crate::shape::ShaderShape;
 use crate::skinning::{Placement, SkinFrame};
 use crate::surface_state::SurfaceState;
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
@@ -1900,7 +1900,10 @@ impl Renderer {
                 (width, height),
                 crate::pipelines::DEPTH,
                 SampleCount::X1,
-                TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS,
+                TextureUsage::RENDER_TARGET
+                    | TextureUsage::SAMPLED
+                    | TextureUsage::BINDLESS
+                    | TextureUsage::COPY_SRC,
                 "prepass_depth",
             ))?)),
             false => None,
@@ -2472,9 +2475,11 @@ impl Renderer {
                 // pages where translucent surfaces stand too (M9 9.8a1). Masked draws keep their
                 // holes, with a shader graph the graph's (ADR-0386). Opaque draws with their own
                 // depth state (untested or unwritten, M21 21.12) stay out of the prepass.
-                // A World Position Offset draws there through the cut-out pipeline too, which
-                // runs its material (M21 21.13).
-                let displaced = shape.as_ref().is_some_and(ProgramShape::displaces);
+                // A World Position Offset or a Pixel Depth Offset draws there through the
+                // cut-out pipeline too, which runs its material (M21 21.13, 21.71).
+                let displaced = shape
+                    .as_ref()
+                    .is_some_and(|s| s.displaces() || s.offsets_depth());
                 let mut depth = match kind {
                     k if k == Some(CasterKind::Cutout) || displaced => {
                         let graph = shape
@@ -4281,11 +4286,11 @@ impl Renderer {
             let skinned = placements[d.item].pose.is_some() || mesh.joint_count > 0;
             let info = mesh.meshlets.map(|(_, info)| info);
             // The meshlet path draws opaque, prepassed surfaces only, whose vertices stay where
-            // the mesh has them (a World Position Offset draws on the M1 path, M21 21.13).
-            let displaced = self
-                .programs
-                .displacement(&world.draws[d.item].material)
-                .is_some();
+            // the mesh has them and whose depth is the rasterizer's (a World Position Offset or
+            // a Pixel Depth Offset draws on the M1 path, M21 21.13, 21.71).
+            let material = &world.draws[d.item].material;
+            let displaced = self.programs.displacement(material).is_some()
+                || self.programs.offsets_depth(material);
             let excluded = !d.state.prepass() || displaced;
             if !crate::meshlet::takes_path(self.meshlets, info, skinned, excluded) {
                 continue;
@@ -4447,6 +4452,7 @@ impl Renderer {
         });
         let mut sampled = shadow_maps;
         let mut prepass_normals = None;
+        let mut prepass_depth = None;
         let mut prepass_lobes = None;
         let mut scene_depth_read = None;
         let over = match prepass {
@@ -4464,6 +4470,7 @@ impl Renderer {
                     scene_depth_read = Some(prepass_targets.depth);
                 }
                 prepass_normals = prepass_targets.normals;
+                prepass_depth = Some(prepass_targets.depth);
                 prepass_lobes = prepass_targets.lobes;
                 // The `prepass_normals` view reads the target in the forward pass.
                 sampled.extend(prepass_normals);
@@ -4657,14 +4664,23 @@ impl Renderer {
             Output::Surface { .. } | Output::Offscreen => None,
         };
         let prepass_readback = match (output, self.prepass_readback, prepass_normals) {
-            (Output::Readback, true, Some(normals)) => Some(add_readback(
-                &mut graph,
-                ("prepass readback", normals),
-                frame,
-                device,
-                scene,
-                &self.recycle,
-            )?),
+            (Output::Readback, true, Some(normals)) => {
+                let mut read = |name, texture| {
+                    add_readback(
+                        &mut graph,
+                        (name, texture),
+                        frame,
+                        device,
+                        scene,
+                        &self.recycle,
+                    )
+                };
+                let normals = read("prepass readback", normals)?;
+                let depth = prepass_depth
+                    .map(|d| read("prepass depth readback", d))
+                    .transpose()?;
+                Some((normals, depth))
+            }
             _ => None,
         };
         let motion_readback = match (output, self.motion_readback) {
@@ -4938,10 +4954,15 @@ impl Renderer {
         if let Some(v) = &vsm_readback {
             v.read(device, &mut self.stats.shadows)?;
         }
-        if let Some(buffer) = prepass_readback {
+        if let Some((buffer, depth)) = prepass_readback {
             let (sw, sh) = (scene.0.get(), scene.1.get());
-            let bytes = device.read_buffer(buffer, 0, u64::from(sw) * u64::from(sh) * 8)?;
-            self.last_prepass = Some(crate::prepass::PrepassImage::decode(sw, sh, bytes));
+            let texels = u64::from(sw) * u64::from(sh);
+            let bytes = device.read_buffer(buffer, 0, texels * 8)?;
+            let depth = match depth {
+                Some(d) => device.read_buffer(d, 0, texels * 4)?,
+                None => Vec::new(),
+            };
+            self.last_prepass = Some(crate::prepass::PrepassImage::decode(sw, sh, bytes, &depth));
         }
         if let Some(buffer) = motion_readback {
             let bytes = device.read_buffer(buffer, 0, u64::from(w) * u64::from(h) * 4)?;

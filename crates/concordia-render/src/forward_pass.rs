@@ -149,7 +149,11 @@ pub(crate) fn add_prepass(
     split: Option<Split>,
     meshlets: Option<&MeshletJob>,
 ) -> (PrepassTargets, FullDraw) {
-    let usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
+    // Copied out too: the prepass readback reads its depth (M21 21.71).
+    let usage = TextureUsage::RENDER_TARGET
+        | TextureUsage::SAMPLED
+        | TextureUsage::BINDLESS
+        | TextureUsage::COPY_SRC;
     let Prepass {
         pipeline,
         cutout,

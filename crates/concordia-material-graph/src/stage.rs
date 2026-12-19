@@ -7,6 +7,10 @@ use crate::spec::{OpSpec, PinTy, Res};
 /// The drive target offsetting each vertex's world position (World Position Offset), 3 wide.
 pub const WORLD_POSITION_OFFSET: &str = "vertex.world_position_offset";
 
+/// The drive pushing each pixel's depth away from the viewer (Pixel Depth Offset, M21 21.71), 1
+/// wide, in metres along the view's forward axis; a negative offset is held at 0 (Unreal's).
+pub const PIXEL_DEPTH_OFFSET: &str = "pixel.depth_offset";
+
 /// The light function's diffuse response (M21 21.16), 3 wide: multiplied by the slab's diffuse
 /// albedo (Godot's DIFFUSE_LIGHT).
 pub const LIGHT_DIFFUSE: &str = "light.diffuse";
