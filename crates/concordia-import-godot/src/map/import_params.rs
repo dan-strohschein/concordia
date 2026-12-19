@@ -9,11 +9,13 @@ use std::path::Path;
 
 use concordia_interchange::{ReportCategory, ReportEntry, Severity, SourceRef};
 
+use super::import_overrides::{ModelContext, Sorted, material_key, mesh_key, node_key};
 use super::scene::entry;
 use super::value::number;
 use crate::import_file::ImportFile;
 use crate::res_path::ResPath;
 use crate::text::{GodotVariant, parse_variant};
+use crate::uid::UidIndex;
 
 /// Godot 4.7's scene-import defaults (a fresh `.glb.import`).
 const DEFAULTS: &[(&str, &str)] = &[
@@ -81,9 +83,11 @@ impl Default for ModelSettings {
     }
 }
 
-/// The settings in `model`'s `.import` file (defaults if it has none).
+/// The settings in `model`'s `.import` file (defaults if it has none); `uids` resolve the files
+/// its overrides save meshes to.
 pub(crate) fn model_settings(
     root: &Path,
+    uids: &UidIndex,
     model: &ResPath,
     entries: &mut Vec<ReportEntry>,
 ) -> ModelSettings {
@@ -108,6 +112,7 @@ pub(crate) fn model_settings(
     };
     let mut out = ModelSettings::default();
     let mut texel_size_set = false;
+    let mut overrides = None;
     for p in &file.params {
         match (p.key.as_str(), &p.value) {
             ("nodes/root_scale", v) => match number(v).filter(|s| *s > 0.0) {
@@ -121,9 +126,7 @@ pub(crate) fn model_settings(
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
             (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
-            ("_subresources", GodotVariant::Dictionary(d)) => {
-                subresources(d, &mut out, &mut report)
-            }
+            ("_subresources", GodotVariant::Dictionary(d)) => overrides = Some(d),
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
                 &p.key,
@@ -138,6 +141,15 @@ pub(crate) fn model_settings(
                 format!("{key} differs from Godot's default; the model imports with the engine's"),
             ),
         }
+    }
+    if let Some(kinds) = overrides {
+        let ctx = ModelContext {
+            root,
+            uids,
+            generate_lods: out.generate_lods.unwrap_or(true),
+            generate_uv1: out.generate_uv1,
+        };
+        subresources(kinds, &ctx, &mut out, &mut report);
     }
     if texel_size_set {
         let (severity, message) = texel_size(out.generate_uv1);
@@ -180,47 +192,76 @@ pub(crate) fn report_unmatched_materials(
 
 /// `_subresources` (the import dock's per-item overrides): each animation's loop mode goes to
 /// `loop_modes`, its other overrides are reported by name, slices with theirs (the engine imports
-/// the file's clips whole); external materials go to `external_materials`; other kinds (and
-/// materials set otherwise) are one entry to review.
+/// the file's clips whole); external materials go to `external_materials`; every other mesh,
+/// material and node key is sorted (M21 21.72): those followed or changing nothing are one
+/// `Info` entry, approximated ones one `Approximated`, the rest one `NeedsAgent` naming them.
 fn subresources(
     kinds: &[(GodotVariant, GodotVariant)],
+    ctx: &ModelContext<'_>,
     out: &mut ModelSettings,
     report: &mut impl FnMut(Severity, &str, String),
 ) {
-    let mut others = false;
+    let mut sorted = Sorted::default();
     for (kind, items) in kinds {
-        match (kind.as_str(), items.as_dictionary()) {
-            (Some("animations"), Some(anims)) => {
-                for (name, settings) in anims {
-                    let name = name.as_str().unwrap_or_default();
+        let kind = kind.as_str().unwrap_or_default();
+        let Some(items) = items.as_dictionary() else {
+            sorted.unfollowed.push(kind.to_owned());
+            continue;
+        };
+        for (name, settings) in items {
+            let name = name.as_str().unwrap_or_default();
+            match kind {
+                "animations" => {
                     if let Some(mode) = loop_mode(settings) {
                         out.loop_modes.insert(name.to_owned(), mode);
                     }
                     animation_overrides(name, settings, report);
                 }
-            }
-            (Some("materials"), Some(materials)) if !materials.is_empty() => {
-                for (name, settings) in materials {
-                    let name = name.as_str().unwrap_or_default();
-                    match external_material(name, settings, report) {
-                        Some(path) => {
-                            out.external_materials.insert(name.to_owned(), path);
-                        }
-                        None => others = true,
+                "materials" => match external_material(name, settings, report) {
+                    Some(path) => {
+                        out.external_materials.insert(name.to_owned(), path);
                     }
-                }
+                    None => sorted.add(kind, name, settings, |k, _| material_key(k, settings)),
+                },
+                "meshes" => sorted.add(kind, name, settings, |k, v| mesh_key(k, v, settings, ctx)),
+                "nodes" => sorted.add(kind, name, settings, |k, v| node_key(k, v, settings)),
+                _ => sorted.unfollowed.push(format!("{kind}/{name}")),
             }
-            _ => others = true,
         }
     }
-    if others {
-        report(
+    report_sorted(&sorted, report);
+}
+
+/// The sorted override keys as up to three entries at `_subresources`.
+fn report_sorted(sorted: &Sorted, report: &mut impl FnMut(Severity, &str, String)) {
+    let groups = [
+        (
+            Severity::Info,
+            &sorted.followed,
+            "the import follows these per-item import overrides, or they change nothing for \
+             the engine",
+        ),
+        (
+            Severity::Approximated,
+            &sorted.approximated,
+            "these LOD normal angles tune Godot's LOD generation; the engine generates LODs its \
+             own way",
+        ),
+        (
             Severity::NeedsAgent,
-            "_subresources",
-            "per-node, mesh or material import overrides are set; review them against the \
-             imported model"
-                .into(),
-        );
+            &sorted.unfollowed,
+            "these per-node, mesh or material import overrides change the imported model and \
+             the import doesn't follow them; review them against the imported model",
+        ),
+    ];
+    for (severity, keys, why) in groups {
+        if !keys.is_empty() {
+            report(
+                severity,
+                "_subresources",
+                format!("{why}: {}", keys.join(", ")),
+            );
+        }
     }
 }
 

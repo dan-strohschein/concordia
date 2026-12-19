@@ -551,3 +551,82 @@ fn untranslated_and_scaffolded_units_stay_translation_work() {
         );
     }
 }
+
+/// A translated script with vector, colour and list fields (M21 21.72).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.Tell", default)]
+struct Tell {
+    afterburn: [f64; 2],
+    tint: [f32; 4],
+    offset: concordia_core::math::Vec3,
+    path: Vec<[f64; 2]>,
+    cells: Vec<[i32; 2]>,
+    size: [f64; 2],
+    speed: f64,
+}
+
+/// M21 21.72: exported vectors, colours and arrays of them (plain JSON arrays from the importer)
+/// fill `[f64; N]`, `[f32; N]`, glam and `Vec<..>` fields; a value of the wrong shape is
+/// reported by its field, which keeps its default, and the component still attaches.
+#[test]
+fn vector_values_fill_typed_fields() {
+    let mut reg = registry();
+    concordia_terra::register_component::<Tell>(&mut reg).unwrap();
+    let mut o = opts(DEST, Path::new("/src"));
+    o.scripts = BTreeMap::from([("scripts/tell.gd".to_owned(), bound(&reg, "test.Tell", &[]))]);
+    let tell = script(
+        "scripts/tell.gd",
+        None,
+        json!({
+            "afterburn": [5.0, 8.0],
+            "tint": [1.2, 0.5, 0.0, 1.0],
+            "offset": [1.0, 2.0, 3.0],
+            "path": [[0.0, 1.0], [2.0, 3.0]],
+            "cells": [[1, 2], [3, 4]],
+            "size": [1.0, 2.0, 3.0],
+            "speed": 4.0,
+        }),
+    );
+    let mut d = doc();
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            node("root", None),
+            with(node("teller", Some("root")), IxComponent::Script(tell)),
+        ],
+    ));
+    d.scripts = vec![script("scripts/tell.gd", None, json!({}))];
+    let plan = lower(&d, &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    assert_eq!(
+        value(named(&s, "teller"), "test.Tell"),
+        json!({
+            "afterburn": [5.0, 8.0],
+            "tint": [1.2f32, 0.5, 0.0, 1.0],
+            "offset": [1.0, 2.0, 3.0],
+            "path": [[0.0, 1.0], [2.0, 3.0]],
+            "cells": [[1, 2], [3, 4]],
+            "size": [0.0, 0.0],
+            "speed": 4.0,
+        })
+    );
+    let size = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "Script.size")
+        .expect("a vector of the wrong length is reported");
+    assert_eq!(size.severity, Severity::NeedsAgent);
+    assert!(
+        size.message.contains("[1.0,2.0,3.0]") && size.message.contains("doesn't fit"),
+        "{}",
+        size.message
+    );
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .all(|e| e.feature != "Script.value"),
+        "the component is built without the misfit"
+    );
+}

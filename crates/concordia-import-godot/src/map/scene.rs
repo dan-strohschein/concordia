@@ -121,9 +121,9 @@ fn parent_path(path: &str) -> Option<&str> {
 const METADATA: &str = "metadata/";
 
 /// An exported value: a node path relative to the scripted node becomes a reference to the
-/// node it names, a resource (or an array of them) a resource reference, a `Color` its four
-/// components as Godot holds them (unclamped: an HDR colour keeps its values above 1; M21 21.66,
-/// a translated `Color` is `[f32; 4]`); anything else is the raw value.
+/// node it names, a resource (or an array of them) a resource reference; anything else is the
+/// raw value ([`raw_json`]: a `Color` its four components as Godot holds them, unclamped, M21
+/// 21.66; vectors, rects and arrays of them plain arrays, M21 21.72).
 fn script_value(
     view: &NodeView<'_>,
     key: &str,
@@ -138,7 +138,6 @@ fn script_value(
         GodotVariant::Resource(r) => {
             resource_value(view, key, r, extras).unwrap_or_else(|| raw_json(value))
         }
-        GodotVariant::Color(c) if c.iter().all(|v| v.is_finite()) => serde_json::json!(c),
         GodotVariant::Array(items) | GodotVariant::TypedArray { items, .. }
             if !items.is_empty()
                 && items.iter().all(|i| matches!(i, GodotVariant::Resource(_))) =>
