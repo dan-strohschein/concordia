@@ -767,7 +767,7 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
 #[test]
 fn nested_bodies_lower_as_roots_at_their_world_transform() {
     let mut d = doc();
-    let mut cart = at(node("Cart", None), [10.0, 0.0, 0.0]);
+    let mut cart = at(node("Cart", Some("World")), [10.0, 0.0, 0.0]);
     cart.transform.rotation = [
         0.0,
         std::f64::consts::FRAC_1_SQRT_2,
@@ -778,6 +778,7 @@ fn nested_bodies_lower_as_roots_at_their_world_transform() {
     d.scenes.push(scene(
         "godot:level",
         vec![
+            node("World", None),
             cart,
             with(
                 with(
@@ -829,6 +830,83 @@ fn nested_bodies_lower_as_roots_at_their_world_transform() {
                 && e.message.contains("Cart"))
     );
     assert!(component(entity_named(&s, "Cart"), "Transform")["translation"][0] == 10.0);
+}
+
+/// M21 21.74: a body under the scene's root is placed with the scene as before, so its hoist is
+/// Info, not Approximated.
+#[test]
+fn bodies_hoisted_from_the_scene_root_are_info() {
+    let mut d = doc();
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            node("Root", None),
+            with(node("Crate", Some("Root")), body(IxBodyKind::Dynamic)),
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let hoist = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "Crate" && e.feature == "hoisted_body")
+        .expect("the hoist is reported");
+    assert_eq!(hoist.severity, Severity::Info, "{hoist:#?}");
+    assert!(hoist.message.contains("child of the scene's root"));
+}
+
+/// M21 21.74: a type's leftover properties name their keys and leave out those another entry
+/// on the node already reports; when every key has its own entry, the entry is Info.
+#[test]
+fn leftover_properties_name_their_keys_and_skip_reported_ones() {
+    let lowered = |raw: serde_json::Value| {
+        let mut d = level();
+        d.scenes[0].nodes[0].components.push(IxComponent::Unknown {
+            source_type: "Label:properties".into(),
+            raw,
+        });
+        d.report.push(ReportEntry::new(
+            Severity::Approximated,
+            ReportCategory::Ui,
+            SourceRef {
+                file: "godot:level".into(),
+                object: "root".into(),
+                property_path: "theme_override_fonts/font".into(),
+            },
+            "theme_override_fonts/font",
+            "the font is reported here",
+        ));
+        let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+        assert_no_silent_drop(&d, &plan);
+        plan.report
+            .entries
+            .into_iter()
+            .find(|e| e.feature == "Unknown:Label:properties")
+            .expect("the leftovers are reported")
+    };
+    let e = lowered(json!({"theme_override_fonts/font": "x", "uppercase": true}));
+    assert_eq!(e.severity, Severity::Dropped);
+    assert_eq!(
+        e.message,
+        "Label's properties (uppercase) have no engine equivalent in interchange v1; kept in \
+         provenance"
+    );
+    // Unreal's importer nests the leftovers under `properties`.
+    let e =
+        lowered(json!({"name": "Label", "class": "/Script/X", "properties": {"uppercase": true}}));
+    assert!(
+        e.message.starts_with("Label's properties (uppercase) have"),
+        "{}",
+        e.message
+    );
+    let e = lowered(json!({"theme_override_fonts/font": "x"}));
+    assert_eq!(e.severity, Severity::Info);
+    assert!(
+        e.message
+            .starts_with("Label's leftover properties (theme_override_fonts/font) each have"),
+        "{}",
+        e.message
+    );
 }
 
 /// Triplanar projection (since 1.2) lowers to the slab's projection (M5 5.0); a scale that

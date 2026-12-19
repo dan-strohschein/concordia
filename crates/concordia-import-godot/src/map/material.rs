@@ -922,12 +922,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                     "{mode} has no engine blend mode; the surface blends as its transparency says"
                 ),
             ),
-            render_mode::Applied::Other if !render_mode::is_translated(mode) => self.report(
-                render_mode::other_severity(mode),
-                property,
-                "render_mode",
-                format!("render_mode {mode} isn't kept"),
-            ),
+            render_mode::Applied::Other if !render_mode::is_translated(mode) => {
+                let (severity, message) = render_mode::unkept(mode);
+                self.report(severity, property, "render_mode", message);
+            }
             _ => {}
         }
     }

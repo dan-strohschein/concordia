@@ -262,7 +262,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:AudioComponent:properties",
             key: "eb2fc53b37eeb247",
-            message: "AudioComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "AudioComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -295,7 +295,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:SceneComponent:properties",
             key: "40469f8f25865a8d",
-            message: "SceneComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "SceneComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -323,7 +323,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:SceneComponent:properties",
             key: "084d266b6521e53e",
-            message: "SceneComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "SceneComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -337,7 +337,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:CineCameraComponent:properties",
             key: "d0cc48183fc26238",
-            message: "CineCameraComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "CineCameraComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -351,7 +351,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:DirectionalLightComponent:properties",
             key: "7ac55d7bdd0d08a0",
-            message: "DirectionalLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "DirectionalLightComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -365,7 +365,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:ExponentialHeightFogComponent:properties",
             key: "e99dc33b83d9e6cc",
-            message: "ExponentialHeightFogComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "ExponentialHeightFogComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -393,7 +393,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:PointLightComponent:properties",
             key: "718ea265fa8fc2ce",
-            message: "PointLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "PointLightComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -435,7 +435,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:RectLightComponent:properties",
             key: "34a0d03d49fd2958",
-            message: "RectLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "RectLightComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -477,7 +477,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:SkyLightComponent:properties",
             key: "7f221a4ef82dfcb3",
-            message: "SkyLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "SkyLightComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -491,7 +491,7 @@ ImportReport(
             fallback_applied: None,
             feature: "Unknown:SpotLightComponent:properties",
             key: "f4421d68da234a0a",
-            message: "SpotLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
+            message: "SpotLightComponent's properties (mobility) have no engine equivalent in interchange v1; kept in provenance",
             severity: Dropped,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
@@ -501,7 +501,7 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.50",
+    schema_version: "1.51",
     source: "Unreal 5.4",
     summary: (
         approximated: 15,

@@ -474,6 +474,63 @@ fn animation_import_overrides_are_reported_by_name() {
     assert!(quiet.is_empty(), "defaults are quiet: {quiet:#?}");
 }
 
+/// M21 21.74: an animation saved to a file keeping custom tracks is Info when the saved file has
+/// only the model's own track kinds, and Approximated, naming the kinds, when it adds others.
+#[test]
+fn saved_animations_report_only_real_custom_tracks() {
+    let p = project(&subs("&\""), "../model/AnimationPlayer");
+    p.write(
+        "models/hero.glb.import",
+        "[remap]\n\nimporter=\"scene\"\n\n[params]\n\n_subresources={\n\"animations\": {\n\"wave\": {\n\
+         \"save_to_file/enabled\": true,\n\"save_to_file/keep_custom_tracks\": true,\n\
+         \"save_to_file/path\": \"uid://savedwave1\",\n\
+         \"save_to_file/fallback_path\": \"res://anims/wave.tres\"\n}\n}\n}\n",
+    );
+    let saved = |extra: &str| {
+        format!(
+            "[gd_resource type=\"Animation\" format=3 uid=\"uid://savedwave1\"]\n\n[resource]\n\
+             resource_name = \"wave\"\nlength = 1.0\ntracks/0/type = \"rotation_3d\"\n\
+             tracks/0/path = NodePath(\"Skeleton3D:arm\")\n\
+             tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1)\n\
+             tracks/1/type = \"position_3d\"\ntracks/1/path = NodePath(\"Skeleton3D:arm\")\n\
+             tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0)\n{extra}"
+        )
+    };
+    let at_wave = |p: &Project| {
+        let doc = p.read();
+        entries(&doc.report.entries, "res://models/hero.glb.import")
+            .into_iter()
+            .filter(|e| e.source_ref.property_path == "_subresources/animations/wave")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    p.write("anims/wave.tres", &saved(""));
+    let found = at_wave(&p);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].severity, Severity::Info, "{found:#?}");
+    assert!(
+        found[0].message.contains("the saved file has none"),
+        "{found:#?}"
+    );
+    p.write(
+        "anims/wave.tres",
+        &saved(
+            "tracks/2/type = \"method\"\ntracks/2/path = NodePath(\".\")\n\
+             tracks/3/type = \"audio\"\ntracks/3/path = NodePath(\"Sfx\")\n\
+             tracks/4/type = \"method\"\ntracks/4/path = NodePath(\".\")\n",
+        ),
+    );
+    let found = at_wave(&p);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].severity, Severity::Approximated, "{found:#?}");
+    assert!(
+        found[0]
+            .message
+            .contains("keeping custom tracks (method, audio)"),
+        "{found:#?}"
+    );
+}
+
 /// A skinned mesh with two surfaces draws both on the skeleton: the second is a skinned child
 /// entity with its own skin and the same player.
 #[test]

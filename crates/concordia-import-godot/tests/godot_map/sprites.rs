@@ -54,6 +54,7 @@ billboard = 2
 no_depth_test = true
 horizontal_alignment = 0
 outline_size = 4
+outline_modulate = Color(1, 0, 0, 1)
 
 [node name="Quiet" type="Label3D" parent="."]
 text = "low"
@@ -201,10 +202,19 @@ fn labels_map_to_3d_text() {
         "Label3D casts no shadow by default"
     );
     assert_eq!(d.color, [0.0, 1.0, 0.0, 1.0]);
-    // M21 21.40: `outline_size` 4 reaches 2 px out, in `outline_modulate` (black by default).
+    // M21 21.40: `outline_size` 4 reaches 2 px out, in `outline_modulate`.
     let outline = t.outline.expect("the outline maps");
-    assert_eq!((outline.width, outline.color), (2.0, [0.0, 0.0, 0.0, 1.0]));
+    assert_eq!((outline.width, outline.color), (2.0, [1.0, 0.0, 0.0, 1.0]));
     assert_eq!(reported(&doc, "Name", "outline"), None);
+    // M21 21.74: the table lists outline_modulate, so it isn't left over as unread.
+    assert!(
+        node(s, "Name")
+            .components
+            .iter()
+            .all(|c| !matches!(c, IxComponent::Unknown { .. })),
+        "{:?}",
+        node(s, "Name").components
+    );
 
     let q = text(node(s, "Quiet"));
     assert_eq!(q.text, "LOW");

@@ -440,6 +440,26 @@ fn model_import_params_become_model_settings() {
     );
 }
 
+/// M21 21.74: `root_type` "Node3D" is what the empty default makes, so it is quiet; another
+/// `gltf/naming_version` changes nothing the engine imports, so it is Info.
+#[test]
+fn import_params_report_only_real_differences() {
+    let p = with_import_params("nodes/root_type=\"Node3D\"\ngltf/naming_version=1\n");
+    let (_, _, about) = crate_uv1(&p);
+    assert!(entry_at(&about, "nodes/root_type").is_none(), "{about:#?}");
+    let naming = entry_at(&about, "gltf/naming_version").expect("reported");
+    assert_eq!(naming.severity, Severity::Info, "{naming:#?}");
+    assert!(
+        naming
+            .message
+            .contains("names the model's nodes from the file")
+    );
+    let p = with_import_params("nodes/root_type=\"Node2D\"\n");
+    let (_, _, about) = crate_uv1(&p);
+    let root = entry_at(&about, "nodes/root_type").expect("a real change is reported");
+    assert_eq!(root.severity, Severity::Approximated);
+}
+
 /// A mesh override as Godot's import dock writes it, saved to `uid://cratemesh1`.
 const SAVED_MESH: &str = "_subresources={\n\"meshes\": {\n\"Cube\": {\n\
     \"generate/lightmap_uv\": 0,\n\"generate/lods\": 0,\n\"generate/shadow_meshes\": 0,\n\

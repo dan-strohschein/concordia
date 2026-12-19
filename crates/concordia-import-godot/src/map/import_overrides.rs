@@ -157,12 +157,12 @@ fn saved(mesh: &GodotVariant, ctx: &ModelContext<'_>) -> bool {
     ["save_to_file/path", "save_to_file/fallback_path"]
         .iter()
         .filter_map(|k| mesh.get(k)?.as_str())
-        .filter_map(|p| resolve(p, ctx.uids))
+        .filter_map(|p| resolve_saved(p, ctx.uids))
         .any(|p| readable(&p, ctx.root))
 }
 
 /// A `uid://` (through the project's uids) or `res://` path as the file it names.
-fn resolve(path: &str, uids: &UidIndex) -> Option<ResPath> {
+pub(crate) fn resolve_saved(path: &str, uids: &UidIndex) -> Option<ResPath> {
     match path.starts_with("uid://") {
         true => uids.get(&Uid::parse(path).ok()??).cloned(),
         false => ResPath::new(path).ok(),

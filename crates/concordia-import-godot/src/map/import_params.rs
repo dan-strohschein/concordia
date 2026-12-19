@@ -9,17 +9,22 @@ use std::path::Path;
 
 use concordia_interchange::{ReportCategory, ReportEntry, Severity, SourceRef};
 
-use super::import_overrides::{ModelContext, Sorted, material_key, mesh_key, node_key};
+use super::import_overrides::{
+    ModelContext, Sorted, material_key, mesh_key, node_key, resolve_saved,
+};
 use super::scene::entry;
 use super::value::number;
+use crate::document::ResourceDocument;
 use crate::import_file::ImportFile;
 use crate::res_path::ResPath;
 use crate::text::{GodotVariant, parse_variant};
 use crate::uid::UidIndex;
 
-/// Godot 4.7's scene-import defaults (a fresh `.glb.import`).
-const DEFAULTS: &[(&str, &str)] = &[
+/// Godot 4.7's scene-import defaults (a fresh `.glb.import`); a key listed twice takes either
+/// value (`root_type` "Node3D" is the type the empty default makes).
+const SCENE_DEFAULTS: &[(&str, &str)] = &[
     ("nodes/root_type", "\"\""),
+    ("nodes/root_type", "\"Node3D\""),
     ("nodes/root_name", "\"\""),
     ("nodes/root_script", "null"),
     ("mesh_library/use_node_names_as_mesh_names", "false"),
@@ -46,6 +51,44 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("gltf/naming_version", "2"),
     ("gltf/embedded_image_handling", "1"),
     ("gltf/texture_map_mode", "1"),
+];
+
+/// The scene importer's defaults an `.fbx` adds or changes (Godot's `ResourceImporterScene` docs:
+/// FBX trims animations by default; untrimmed is what the engine does, so it is quiet too).
+const FBX_DEFAULTS: &[(&str, &str)] = &[
+    ("fbx/importer", "0"),
+    ("fbx/allow_geometry_helper_nodes", "false"),
+    ("fbx/embedded_image_handling", "1"),
+    ("fbx/naming_version", "2"),
+    ("animation/trimming", "true"),
+    ("animation/trimming", "false"),
+];
+
+/// Godot's `ResourceImporterOBJ` defaults (a fresh `.obj.import`).
+const OBJ_DEFAULTS: &[(&str, &str)] = &[
+    ("generate_tangents", "true"),
+    ("generate_lods", "true"),
+    ("generate_shadow_mesh", "true"),
+    ("generate_lightmap_uv2", "false"),
+    ("generate_lightmap_uv2_texel_size", "0.2"),
+    ("scale_mesh", "Vector3(1, 1, 1)"),
+    ("offset_mesh", "Vector3(0, 0, 0)"),
+    ("optimize_mesh", "true"),
+    ("force_disable_mesh_compression", "false"),
+];
+
+/// How the engine names a model's nodes, whatever naming version Godot uses.
+const NAMING: &str = "the engine names the model's nodes from the file; a scene override that \
+                      names a node the model doesn't have is reported where the scene sets it";
+
+/// Settings whose other values change nothing the engine imports, each with why (Info).
+const NO_EFFECT: &[(&str, &str)] = &[
+    (
+        "fbx/importer",
+        "the engine reads FBX with its own reader, whichever importer Godot uses",
+    ),
+    ("gltf/naming_version", NAMING),
+    ("fbx/naming_version", NAMING),
 ];
 
 /// `meshes/light_baking`'s Static Lightmaps: Godot generates UV2 for lightmaps at import.
@@ -110,6 +153,7 @@ pub(crate) fn model_settings(
             return ModelSettings::default();
         }
     };
+    let defaults = defaults_for(model);
     let mut out = ModelSettings::default();
     let mut texel_size_set = false;
     let mut overrides = None;
@@ -125,7 +169,9 @@ pub(crate) fn model_settings(
             },
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
-            (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
+            (key @ "meshes/lightmap_texel_size", v) => {
+                texel_size_set = !is_default(defaults, key, v);
+            }
             ("_subresources", GodotVariant::Dictionary(d)) => overrides = Some(d),
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
@@ -134,7 +180,15 @@ pub(crate) fn model_settings(
                  against the imported model"
                     .into(),
             ),
-            (key, value) if is_default(key, value) => {}
+            (key, value) if is_default(defaults, key, value) => {}
+            (key, _) if no_effect(key).is_some() => {
+                let why = no_effect(key).unwrap_or_default();
+                report(
+                    Severity::Info,
+                    key,
+                    format!("{key} isn't Godot's default; {why}"),
+                );
+            }
             (key, _) => report(
                 Severity::Approximated,
                 key,
@@ -215,7 +269,7 @@ fn subresources(
                     if let Some(mode) = loop_mode(settings) {
                         out.loop_modes.insert(name.to_owned(), mode);
                     }
-                    animation_overrides(name, settings, report);
+                    animation_overrides(name, settings, ctx, report);
                 }
                 "materials" => match external_material(name, settings, report) {
                     Some(path) => {
@@ -306,6 +360,7 @@ fn loop_mode(settings: &GodotVariant) -> Option<i64> {
 fn animation_overrides(
     name: &str,
     settings: &GodotVariant,
+    ctx: &ModelContext<'_>,
     report: &mut impl FnMut(Severity, &str, String),
 ) {
     let property = format!("_subresources/animations/{name}");
@@ -323,12 +378,60 @@ fn animation_overrides(
         report(Severity::NeedsAgent, &property, message);
     }
     if set("save_to_file/enabled") && set("save_to_file/keep_custom_tracks") {
-        let message = format!(
-            "animation {name:?} is saved to a file on import keeping custom tracks; the engine \
-             plays the model's own clip, without them"
-        );
-        report(Severity::Approximated, &property, message);
+        let (severity, message) = match saved_custom_tracks(settings, ctx) {
+            Some(kinds) if kinds.is_empty() => (
+                Severity::Info,
+                format!(
+                    "animation {name:?} is saved to a file on import keeping custom tracks, but \
+                     the saved file has none (only the model's transform and blend-shape \
+                     tracks); the engine plays the model's own clip, which is the same"
+                ),
+            ),
+            Some(kinds) => (
+                Severity::Approximated,
+                format!(
+                    "animation {name:?} is saved to a file on import keeping custom tracks ({}); \
+                     the engine plays the model's own clip, without them",
+                    kinds.join(", ")
+                ),
+            ),
+            None => (
+                Severity::Approximated,
+                format!(
+                    "animation {name:?} is saved to a file on import keeping custom tracks, and \
+                     the saved file can't be read; the engine plays the model's own clip, \
+                     without them"
+                ),
+            ),
+        };
+        report(severity, &property, message);
     }
+}
+
+/// The kinds of the custom tracks (other than `position_3d`, `rotation_3d`, `scale_3d` and
+/// `blend_shape`, which the model makes) in an animation's saved file (`save_to_file/path` or
+/// `fallback_path`), each once; `None` when no saved file can be read.
+fn saved_custom_tracks(settings: &GodotVariant, ctx: &ModelContext<'_>) -> Option<Vec<String>> {
+    let doc = ["save_to_file/path", "save_to_file/fallback_path"]
+        .iter()
+        .filter_map(|k| settings.get(k)?.as_str())
+        .filter_map(|p| resolve_saved(p, ctx.uids))
+        .find_map(|p| ResourceDocument::from_bytes(&std::fs::read(p.to_fs(ctx.root)).ok()?).ok())?;
+    let mut kinds: Vec<String> = Vec::new();
+    for p in &doc.resource?.properties {
+        let custom = match (p.key.strip_prefix("tracks/"), p.value.as_str()) {
+            (Some(rest), Some(kind)) if rest.ends_with("/type") => (!matches!(
+                kind,
+                "position_3d" | "rotation_3d" | "scale_3d" | "blend_shape"
+            ))
+            .then_some(kind),
+            _ => None,
+        };
+        if let Some(kind) = custom.filter(|k| !kinds.iter().any(|seen| seen == k)) {
+            kinds.push(kind.to_owned());
+        }
+    }
+    Some(kinds)
 }
 
 /// Whether `meshes/light_baking` asks for lightmap UVs, reporting what isn't Godot's default.
@@ -386,10 +489,81 @@ fn texel_size(generate_uv1: bool) -> (Severity, &'static str) {
     }
 }
 
-fn is_default(key: &str, value: &GodotVariant) -> bool {
-    DEFAULTS
+/// The default tables for `model`'s importer, most specific first.
+fn defaults_for(model: &ResPath) -> &'static [&'static [(&'static str, &'static str)]] {
+    let ext = model
+        .relative()
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("fbx") => &[FBX_DEFAULTS, SCENE_DEFAULTS],
+        Some("obj") => &[OBJ_DEFAULTS],
+        _ => &[SCENE_DEFAULTS],
+    }
+}
+
+/// Why another value of `key` changes nothing for the engine, if it doesn't.
+fn no_effect(key: &str) -> Option<&'static str> {
+    NO_EFFECT
         .iter()
         .find(|(k, _)| *k == key)
-        .and_then(|(_, text)| parse_variant(text).ok())
-        .is_some_and(|d| d == *value || number(&d).zip(number(value)).is_some_and(|(a, b)| a == b))
+        .map(|(_, why)| *why)
+}
+
+/// Whether `value` is `key`'s default in the first of `tables` that lists `key`.
+fn is_default(tables: &[&[(&str, &str)]], key: &str, value: &GodotVariant) -> bool {
+    let Some(table) = tables.iter().find(|t| t.iter().any(|(k, _)| *k == key)) else {
+        return false;
+    };
+    table
+        .iter()
+        .filter(|(k, _)| *k == key)
+        .filter_map(|(_, text)| parse_variant(text).ok())
+        .any(|d| d == *value || number(&d).zip(number(value)).is_some_and(|(a, b)| a == b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn default_for(model: &str, key: &str, value: &str) -> bool {
+        let model = ResPath::new(model).unwrap();
+        is_default(defaults_for(&model), key, &parse_variant(value).unwrap())
+    }
+
+    /// M21 21.74: FBX and OBJ files are judged against their own importer's defaults.
+    #[test]
+    fn each_importer_has_its_own_defaults() {
+        for (key, value) in [
+            ("fbx/importer", "0"),
+            ("fbx/allow_geometry_helper_nodes", "false"),
+            ("fbx/embedded_image_handling", "1"),
+            ("fbx/naming_version", "2"),
+            ("animation/trimming", "true"),
+            ("animation/trimming", "false"),
+            ("nodes/root_type", "\"Node3D\""),
+        ] {
+            assert!(default_for("res://a.fbx", key, value), "{key}={value}");
+        }
+        assert!(!default_for("res://a.glb", "animation/trimming", "true"));
+        assert!(!default_for("res://a.glb", "fbx/importer", "0"));
+        for (key, value) in [
+            ("generate_tangents", "true"),
+            ("scale_mesh", "Vector3(1, 1, 1)"),
+            ("offset_mesh", "Vector3(0, 0, 0)"),
+            ("optimize_mesh", "true"),
+            ("force_disable_mesh_compression", "false"),
+        ] {
+            assert!(default_for("res://a.obj", key, value), "{key}={value}");
+        }
+        assert!(!default_for(
+            "res://a.obj",
+            "scale_mesh",
+            "Vector3(2, 2, 2)"
+        ));
+        assert_eq!(
+            no_effect("fbx/importer").map(|w| w.contains("own reader")),
+            Some(true)
+        );
+    }
 }

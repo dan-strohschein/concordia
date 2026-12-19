@@ -120,7 +120,7 @@ fn tracks_reach_into_instanced_scenes_and_models() {
         "a model's node, flattened from its outline"
     );
     assert!(
-        entries(&doc, "names no node").is_empty(),
+        entries(&doc, "root_node doesn't have").is_empty(),
         "every path resolves: {:?}",
         doc.report.entries
     );
@@ -169,12 +169,16 @@ fn tracks_on_nodes_the_scene_lacks_are_kept_by_name() {
             ("Ghost", &IxAnimProperty::Visible)
         ]
     );
-    let kept_notes = entries(&doc, "resolves by name when the clip plays");
-    assert_eq!(kept_notes.len(), 2, "{:?}", doc.report.entries);
+    // M21 21.74: one Info entry per clip names the absent nodes (it was Approximated per track).
+    let kept_notes = entries(&doc, "resolve by name when the clip plays");
+    assert_eq!(kept_notes.len(), 1, "{:?}", doc.report.entries);
+    assert_eq!(kept_notes[0].severity, Severity::Info);
     assert!(
-        kept_notes
-            .iter()
-            .all(|e| e.severity == Severity::Approximated)
+        kept_notes[0]
+            .message
+            .contains("go: tracks on 1 node(s) the player's root_node doesn't have (\"Ghost\")"),
+        "{}",
+        kept_notes[0].message
     );
     for needle in ["light_energy", "Ghost:rotation\"", "scene-unique"] {
         let found = entries(&doc, needle);
@@ -187,6 +191,45 @@ fn tracks_on_nodes_the_scene_lacks_are_kept_by_name() {
         );
     }
     assert_eq!(entries(&doc, "isn't in the scene").len(), 2);
+}
+
+/// M21 21.74: a scene instancing one whose player keys absent nodes doesn't report them again;
+/// the instanced scene's own import does, once per clip however many tracks there are.
+#[test]
+fn absent_track_nodes_are_reported_once_by_the_declaring_scene() {
+    let p = Project::new();
+    let tracks = [
+        position_track(0, "Cell"),
+        position_track(1, "Cell_001"),
+        value_track(2, "Cell:visible", "true", "false"),
+        position_track(3, "Cell_002"),
+        position_track(4, "Cell_003"),
+    ]
+    .concat();
+    p.write("scenes/hero.tscn", &scene("", &tracks, ""));
+    p.write(
+        "scenes/level.tscn",
+        "[gd_scene format=3]
+
+         [ext_resource type=\"PackedScene\" path=\"res://scenes/hero.tscn\" id=\"1_hero\"]
+
+         [node name=\"Level\" type=\"Node3D\"]
+
+         [node name=\"Hero\" parent=\".\" instance=ExtResource(\"1_hero\")]
+",
+    );
+    let doc = p.read();
+    let kept = entries(&doc, "root_node doesn't have");
+    assert_eq!(kept.len(), 1, "{kept:#?}");
+    assert_eq!(kept[0].source_ref.file, "godot:res://scenes/hero.tscn");
+    assert_eq!(kept[0].severity, Severity::Info);
+    assert!(
+        kept[0]
+            .message
+            .contains("4 node(s) the player's root_node doesn't have (\"Cell\", \"Cell_001\", \"Cell_002\", 1 more)"),
+        "{}",
+        kept[0].message
+    );
 }
 
 /// Two meshes sharing the green material `green` (sRGB 0.5 red after the first key); `Body`'s

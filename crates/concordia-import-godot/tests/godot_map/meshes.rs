@@ -750,3 +750,25 @@ fn a_meshless_instance_keeps_its_material_override() {
         .expect("the scene");
     assert!(text.contains("builtin:mesh/none"), "{text}");
 }
+
+/// M21 21.74: an ArrayMesh's `shadow_mesh` is a shadow-map stand-in; the engine shadows with the
+/// mesh itself, so it is Info.
+#[test]
+fn shadow_meshes_are_info() {
+    let p = Project::new();
+    let scene = array_scene().replace(
+        "blend_shape_mode = 0\n",
+        "blend_shape_mode = 0\nshadow_mesh = SubResource(\"Green\")\n",
+    );
+    p.write("scenes/arrays.tscn", &scene);
+    let doc = p.read();
+    let shadow: Vec<&ReportEntry> = doc
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.source_ref.property_path == "mesh/shadow_mesh")
+        .collect();
+    assert_eq!(shadow.len(), 1, "{:#?}", doc.report.entries);
+    assert_eq!(shadow[0].severity, Severity::Info);
+    assert!(shadow[0].message.contains("shadows with the mesh itself"));
+}

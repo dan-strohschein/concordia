@@ -159,6 +159,12 @@ fn report_unread(res: &Res<'_>, read: &[&str], out: &mut MappedNode) {
             Severity::Info,
             "the bounds are computed from the vertices".to_owned(),
         ),
+        "shadow_mesh" => (
+            Severity::Info,
+            "shadow_mesh is a cheaper stand-in Godot draws into shadow maps; the engine casts \
+             shadows with the mesh itself"
+                .to_owned(),
+        ),
         "add_uv2" | "uv2_padding" => (
             Severity::Dropped,
             "no second UV set is generated; set `uv1: generate` on the mesh to make one".to_owned(),
