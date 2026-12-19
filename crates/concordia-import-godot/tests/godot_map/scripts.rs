@@ -212,6 +212,100 @@ fn exported_colours_are_their_components() {
     );
 }
 
+/// M21 21.72: exported vectors and arrays of them are plain arrays, so a translated `[f64; 2]`
+/// (or glam) field gets them; what has no plain form stays `{"godot": ..}`.
+#[test]
+fn exported_vectors_are_plain_arrays() {
+    let p = Project::new();
+    p.write("scripts/door.gd", "extends Node3D\n");
+    p.write(
+        "scenes/vectors.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/door.gd\" id=\"1_door\"]\n\n\
+         [node name=\"Doors\" type=\"Node3D\"]\n\n\
+         [node name=\"Door\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"1_door\")\n\
+         afterburn = Vector2(5, 8)\ncells = Array[Vector2i]([Vector2i(1, 2), Vector2i(3, 4)])\n\
+         path = PackedVector3Array(0, 1, 2, 3, 4, 5)\nopaque = Transform2D(1, 0, 0, 1, 0, 0)\n",
+    );
+    let doc = p.read();
+    let door = node(scene(&doc, "scenes/vectors.tscn"), "Door");
+    let IxComponent::Script(s) = component(door, "Script") else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(&s.field_values).unwrap(),
+        json!({
+            "afterburn": [5.0, 8.0],
+            "cells": [[1, 2], [3, 4]],
+            "path": [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]],
+            "opaque": {"godot": "Transform2D(1, 0, 0, 1, 0, 0)"},
+        })
+    );
+}
+
+/// M21 21.72: each variant's plain JSON form, and `{"godot": ..}` for what has none.
+#[test]
+fn variants_as_plain_json() {
+    use concordia_import_godot::GodotVariant as V;
+    use concordia_import_godot::map::value::{plain_json, raw_json};
+    let cases = [
+        (V::Vector2([5.0, 8.0]), json!([5.0, 8.0])),
+        (V::Vector2i([5, -8]), json!([5, -8])),
+        (V::Vector3([1.0, 2.0, 3.0]), json!([1.0, 2.0, 3.0])),
+        (V::Vector3i([1, 2, 3]), json!([1, 2, 3])),
+        (
+            V::Vector4([1.0, 2.0, 3.0, 4.0]),
+            json!([1.0, 2.0, 3.0, 4.0]),
+        ),
+        (V::Vector4i([1, 2, 3, 4]), json!([1, 2, 3, 4])),
+        (
+            V::Quaternion([0.0, 0.0, 0.0, 1.0]),
+            json!([0.0, 0.0, 0.0, 1.0]),
+        ),
+        (V::Color([1.5, 0.5, 0.0, 1.0]), json!([1.5, 0.5, 0.0, 1.0])),
+        (
+            V::Rect2([1.0, 2.0, 30.0, 40.0]),
+            json!([1.0, 2.0, 30.0, 40.0]),
+        ),
+        (V::Rect2i([1, 2, 30, 40]), json!([1, 2, 30, 40])),
+        (
+            V::Array(vec![
+                V::Int(1),
+                V::Vector2([1.0, 2.0]),
+                V::String("a".into()),
+            ]),
+            json!([1, [1.0, 2.0], "a"]),
+        ),
+        (V::PackedByteArray(vec![1, 255]), json!([1, 255])),
+        (V::PackedInt32Array(vec![-1, 2]), json!([-1, 2])),
+        (V::PackedInt64Array(vec![1 << 40]), json!([1_i64 << 40])),
+        (V::PackedFloat32Array(vec![0.5]), json!([0.5])),
+        (V::PackedFloat64Array(vec![0.25]), json!([0.25])),
+        (V::PackedStringArray(vec!["a".into()]), json!(["a"])),
+        (V::PackedVector2Array(vec![[1.0, 2.0]]), json!([[1.0, 2.0]])),
+        (
+            V::PackedVector4Array(vec![[1.0, 2.0, 3.0, 4.0]]),
+            json!([[1.0, 2.0, 3.0, 4.0]]),
+        ),
+        (
+            V::PackedColorArray(vec![[1.0, 0.0, 0.0, 1.0]]),
+            json!([[1.0, 0.0, 0.0, 1.0]]),
+        ),
+    ];
+    for (variant, plain) in cases {
+        assert_eq!(plain_json(&variant), Some(plain.clone()), "{variant:?}");
+        assert_eq!(raw_json(&variant), plain, "{variant:?}");
+    }
+    for none in [
+        V::Callable,
+        V::Vector2([f64::NAN, 0.0]),
+        V::Array(vec![V::Int(1), V::Callable]),
+        V::Transform2D([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+    ] {
+        assert_eq!(plain_json(&none), None, "{none:?}");
+        assert!(raw_json(&none)["godot"].is_string(), "{none:?}");
+    }
+}
+
 const ROOT_SCRIPT: &str = r#"[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/door.gd" id="1_door"]

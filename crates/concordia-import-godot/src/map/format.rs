@@ -265,7 +265,7 @@ impl GodotFormat {
                 ));
                 Default::default()
             });
-            let settings = model_settings(root, &path, report);
+            let settings = model_settings(root, &library.uids, &path, report);
             bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
             let unmatched = unmatched_materials(&outline, &settings.external_materials);

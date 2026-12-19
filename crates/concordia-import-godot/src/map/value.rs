@@ -83,21 +83,76 @@ pub fn srgb_to_linear(c: f64) -> f64 {
     }
 }
 
-/// A value as JSON for provenance and script fields: scalars and strings natively, anything
-/// else as `{"godot": "<its text>"}`.
+/// A value as JSON for provenance and script fields: its plain form ([`plain_json`]) if it has
+/// one, else `{"godot": "<its text>"}`.
 pub fn raw_json(value: &GodotVariant) -> serde_json::Value {
+    plain_json(value)
+        .unwrap_or_else(|| serde_json::json!({ "godot": emit_variant(value, Format::V4) }))
+}
+
+/// A value's plain JSON form (M21 21.72): scalars and strings natively; vectors (`Vector2`..`4`,
+/// their `i` forms) and `Quaternion` (x, y, z, w) as arrays of their components; `Color` as raw
+/// RGBA as authored (not linearized: script fields keep Godot's values); `Rect2`/`Rect2i` as
+/// `[x, y, width, height]` (position, then size); and arrays and packed arrays whose items all
+/// have one. `None` for the rest (objects, callables, transforms, non-finite floats, ...).
+pub fn plain_json(value: &GodotVariant) -> Option<serde_json::Value> {
     use serde_json::Value;
+    let floats = |v: &[f64]| v.iter().map(|f| float_json(*f)).collect::<Option<Vec<_>>>();
+    let ints = |v: &[i32]| Value::from(v.to_vec());
     match value {
-        GodotVariant::Nil => Value::Null,
-        GodotVariant::Bool(b) => Value::Bool(*b),
-        GodotVariant::Int(i) => Value::from(*i),
-        GodotVariant::Float(f) => serde_json::Number::from_f64(*f).map_or_else(
-            || serde_json::json!({ "godot": emit_variant(value, Format::V4) }),
-            Value::Number,
-        ),
-        GodotVariant::String(s) => Value::String(s.clone()),
-        _ => serde_json::json!({ "godot": emit_variant(value, Format::V4) }),
+        GodotVariant::Nil => Some(Value::Null),
+        GodotVariant::Bool(b) => Some(Value::Bool(*b)),
+        GodotVariant::Int(i) => Some(Value::from(*i)),
+        GodotVariant::Float(f) => float_json(*f),
+        GodotVariant::String(s) => Some(Value::String(s.clone())),
+        GodotVariant::Vector2(v) => floats(v).map(Value::Array),
+        GodotVariant::Vector3(v) => floats(v).map(Value::Array),
+        GodotVariant::Vector4(v)
+        | GodotVariant::Quaternion(v)
+        | GodotVariant::Color(v)
+        | GodotVariant::Rect2(v) => floats(v).map(Value::Array),
+        GodotVariant::Vector2i(v) => Some(ints(v)),
+        GodotVariant::Vector3i(v) => Some(ints(v)),
+        GodotVariant::Vector4i(v) | GodotVariant::Rect2i(v) => Some(ints(v)),
+        GodotVariant::Array(items) | GodotVariant::TypedArray { items, .. } => items
+            .iter()
+            .map(plain_json)
+            .collect::<Option<_>>()
+            .map(Value::Array),
+        GodotVariant::PackedByteArray(v) => Some(Value::from(v.clone())),
+        GodotVariant::PackedInt32Array(v) => Some(ints(v)),
+        GodotVariant::PackedInt64Array(v) => Some(Value::from(v.clone())),
+        GodotVariant::PackedFloat32Array(v) => v
+            .iter()
+            .map(|f| float_json(f64::from(*f)))
+            .collect::<Option<_>>()
+            .map(Value::Array),
+        GodotVariant::PackedFloat64Array(v) => floats(v).map(Value::Array),
+        GodotVariant::PackedStringArray(v) => Some(Value::from(v.clone())),
+        GodotVariant::PackedVector2Array(v) => nested(v, |i| floats(i)),
+        GodotVariant::PackedVector3Array(v) => nested(v, |i| floats(i)),
+        GodotVariant::PackedVector4Array(v) | GodotVariant::PackedColorArray(v) => {
+            nested(v, |i| floats(i))
+        }
+        _ => None,
     }
+}
+
+/// A finite float as a JSON number.
+fn float_json(f: f64) -> Option<serde_json::Value> {
+    serde_json::Number::from_f64(f).map(serde_json::Value::Number)
+}
+
+/// Fixed-size items as an array of arrays, `None` if any item has no plain form.
+fn nested<T>(
+    items: &[T],
+    item: impl Fn(&T) -> Option<Vec<serde_json::Value>>,
+) -> Option<serde_json::Value> {
+    items
+        .iter()
+        .map(|i| item(i).map(serde_json::Value::Array))
+        .collect::<Option<_>>()
+        .map(serde_json::Value::Array)
 }
 
 /// A number, from a float or an int.

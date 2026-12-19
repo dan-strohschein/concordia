@@ -280,7 +280,22 @@ fn bound(
             ),
         }
     }
-    match builder.from_json(Value::Object(json)) {
+    let built = builder.from_json(Value::Object(json.clone())).or_else(|e| {
+        let misfit = misfits(builder, &json, values.keys());
+        if misfit.is_empty() {
+            return Err(e);
+        }
+        let base = defaults(info);
+        for (field, why) in misfit {
+            match base.get(&field) {
+                Some(d) => json.insert(field.clone(), d.clone()),
+                None => json.remove(&field),
+            };
+            miss(&field, why, ctx);
+        }
+        builder.from_json(Value::Object(json))
+    });
+    match built {
         Ok(v) => Some((component.to_owned(), v)),
         Err(e) => {
             ctx.report(entry(
@@ -293,6 +308,28 @@ fn bound(
             None
         }
     }
+}
+
+/// Each exported field in `json` whose value doesn't fit its type, tried alone over the type's
+/// defaults (a vector of the wrong length, say), with why; none if the type has no defaults.
+fn misfits<'k>(
+    builder: JsonBuilder,
+    json: &Map<String, Value>,
+    exported: impl Iterator<Item = &'k String>,
+) -> Vec<(String, String)> {
+    let base = defaults(builder.info());
+    if base.is_empty() {
+        return Vec::new();
+    }
+    exported
+        .filter_map(|field| {
+            let value = json.get(field)?;
+            let mut one = base.clone();
+            one.insert(field.clone(), value.clone());
+            let e = builder.from_json(Value::Object(one)).err()?;
+            Some((field.clone(), format!("{value} doesn't fit the field: {e}")))
+        })
+        .collect()
 }
 
 /// A struct's serialized fields and their types, by name (none for other shapes).

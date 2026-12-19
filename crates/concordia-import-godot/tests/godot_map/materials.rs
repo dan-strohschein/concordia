@@ -409,7 +409,13 @@ fn model_import_params_become_model_settings() {
     };
     // M15 15.2c: Static Lightmaps (2) now maps to `uv1: generate`; it was Approximated.
     assert_eq!(sev("meshes/light_baking"), Severity::Info);
-    assert_eq!(sev("_subresources"), Severity::NeedsAgent);
+    // M21 21.72: an empty kind overrides nothing, so it isn't reported (it was NeedsAgent).
+    assert!(
+        about
+            .iter()
+            .all(|e| e.source_ref.property_path != "_subresources"),
+        "{about:#?}"
+    );
     assert!(
         about
             .iter()
@@ -431,6 +437,88 @@ fn model_import_params_become_model_settings() {
             .any(|e| e.source_ref.property_path == "nodes/root_scale"
                 && e.severity == Severity::Dropped),
         "{about:#?}"
+    );
+}
+
+/// A mesh override as Godot's import dock writes it, saved to `uid://cratemesh1`.
+const SAVED_MESH: &str = "_subresources={\n\"meshes\": {\n\"Cube\": {\n\
+    \"generate/lightmap_uv\": 0,\n\"generate/lods\": 0,\n\"generate/shadow_meshes\": 0,\n\
+    \"lods/normal_merge_angle\": 60.0,\n\"lods/normal_split_angle\": 25.0,\n\
+    \"save_to_file/enabled\": true,\n\"save_to_file/fallback_path\": \"res://models/gone.res\",\n\
+    \"save_to_file/make_streamable\": \"\",\n\"save_to_file/path\": \"uid://cratemesh1\"\n}\n}\n}\n";
+
+/// The `_subresources` entry of `severity`, if any.
+fn overrides(about: &[ReportEntry], severity: Severity) -> Option<&ReportEntry> {
+    about
+        .iter()
+        .find(|e| e.source_ref.property_path == "_subresources" && e.severity == severity)
+}
+
+/// M21 21.72: mesh overrides the import follows or that change nothing (generate/* on the file's
+/// setting, default LOD angles, a mesh saved to a file the import reads) are one Info entry
+/// naming them; ones that change the result and aren't followed stay NeedsAgent, by name.
+#[test]
+fn followed_mesh_overrides_are_info() {
+    let p = with_import_params(SAVED_MESH);
+    p.write(
+        "models/crate_mesh.tres",
+        "[gd_resource type=\"ArrayMesh\" format=3 uid=\"uid://cratemesh1\"]\n\n[resource]\n",
+    );
+    let (_, _, about) = crate_uv1(&p);
+    let info = overrides(&about, Severity::Info).expect("followed overrides are listed");
+    for key in [
+        "generate/lods",
+        "lods/normal_merge_angle",
+        "save_to_file/path",
+    ] {
+        assert!(
+            info.message.contains(&format!("meshes/Cube: {key}")),
+            "{}",
+            info.message
+        );
+    }
+    assert!(
+        overrides(&about, Severity::NeedsAgent).is_none(),
+        "{about:#?}"
+    );
+    // The saved file missing (its uid unknown, its fallback absent), lightmap UVs asked for
+    // without Static Lightmaps, a node generating physics and a custom LOD angle: not followed.
+    let p = with_import_params(&format!(
+        "{}\n",
+        SAVED_MESH
+            .replace("\"generate/lightmap_uv\": 0", "\"generate/lightmap_uv\": 1")
+            .replace(
+                "\"lods/normal_merge_angle\": 60.0",
+                "\"lods/normal_merge_angle\": 20.0"
+            )
+            .replace(
+                "\"meshes\": {",
+                "\"nodes\": {\n\"PATH:Cube\": {\n\"generate/physics\": true,\n\
+                 \"physics/body_type\": 1,\n\"import/skip_import\": false\n}\n},\n\"meshes\": {"
+            )
+    ));
+    let (_, _, about) = crate_uv1(&p);
+    let needs = overrides(&about, Severity::NeedsAgent).expect("unfollowed overrides");
+    for key in [
+        "meshes/Cube: generate/lightmap_uv",
+        "meshes/Cube: save_to_file/path",
+        "nodes/PATH:Cube: generate/physics",
+        "nodes/PATH:Cube: physics/body_type",
+    ] {
+        assert!(needs.message.contains(key), "{key}: {}", needs.message);
+    }
+    let approx = overrides(&about, Severity::Approximated).expect("a custom LOD angle");
+    assert!(
+        approx.message.contains("lods/normal_merge_angle"),
+        "{}",
+        approx.message
+    );
+    let info = overrides(&about, Severity::Info).expect("the rest are followed");
+    assert!(
+        info.message.contains("nodes/PATH:Cube: import/skip_import")
+            && !info.message.contains("generate/physics"),
+        "{}",
+        info.message
     );
 }
 

@@ -9,6 +9,7 @@ pub mod array_mesh;
 mod connections;
 mod format;
 mod format_settings;
+mod import_overrides;
 mod import_params;
 mod instance_uniform;
 mod inventory;
