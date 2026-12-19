@@ -1416,6 +1416,57 @@ fn mesh_particles_draw_indexed_indirect() {
     assert_ne!(before.rgba, image.rgba);
 }
 
+/// M21 21.75: a mesh particle blends as its renderer says (Niagara's Mesh Renderer with a
+/// translucent material): a half-covering orange cube over a blue wall shows, in linear light,
+/// the premultiplied blend `c·a + (1 − a)·wall`, the additive sum `wall + c·a`, and an opaque
+/// (`AlphaClip`) cube its own colour.
+#[test]
+fn blended_mesh_particles_blend_as_their_renderer_says() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(0.0, 0.0, 6.0);
+    let tint = [1.0f32, 0.5, 0.0, 0.5];
+    let wall = [0.1f32, 0.2, 0.6];
+    for blend in ["PremultipliedAlpha", "Additive", "AlphaClip"] {
+        let mut scene = scene_from(eye);
+        let backdrop = scene.material("wall", unlit([wall[0], wall[1], wall[2], 1.0]));
+        scene.mesh(
+            "cube",
+            backdrop,
+            Vec3::new(0.0, 0.0, -3.0),
+            Quat::IDENTITY,
+            Vec3::new(20.0, 20.0, 0.2),
+        );
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            even: tint,
+            raw_renderer: Some(format!(
+                r#"Mesh(mesh: "builtin:mesh/cube", material: Some("{{material}}"), lighting: Unlit, orient: None, sort: None, blend: {blend})"#
+            )),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "cube");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(&mut r, &mut scene, 1);
+        let p = pixel(&image, SIZE / 2, SIZE / 2);
+        let got = [linear(p[0]), linear(p[1]), linear(p[2])];
+        let a = tint[3];
+        let want: [f32; 3] = std::array::from_fn(|i| match blend {
+            "PremultipliedAlpha" => tint[i] * a + (1.0 - a) * wall[i],
+            "Additive" => wall[i] + tint[i] * a,
+            _ => tint[i],
+        });
+        eprintln!("{blend}: got {got:?}, want {want:?}");
+        for i in 0..3 {
+            assert!(
+                (got[i] - want[i]).abs() < 0.02,
+                "{blend}: channel {i} is {}, want {} ({got:?})",
+                got[i],
+                want[i]
+            );
+        }
+    }
+}
+
 /// M21 21.47: a mesh particle's pose (its own turn and per-axis scale) and camera facing place it
 /// where the CPU mirror (`mesh_vertex`) says: a bar 2 × 0.25 × 0.25 turned 90° about Z stands
 /// upright; facing the camera, it lies along the camera's right whatever the view.

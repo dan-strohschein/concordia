@@ -760,9 +760,18 @@ fn check_renderer(
             rotation,
             scale,
             spin_axis,
+            soft_fade,
             ..
         } => {
             let at = format!("{at}/Mesh");
+            if let Some(fade) = soft_fade {
+                check_positive(
+                    *fade,
+                    &format!("{at}/soft_fade"),
+                    "a soft fade distance",
+                    out,
+                );
+            }
             let length = rotation.iter().map(|c| c * c).sum::<f32>().sqrt();
             if !rotation.iter().all(|c| c.is_finite()) || (length - 1.0).abs() > 1e-3 {
                 out.push(VfxDiagnostic::schema(

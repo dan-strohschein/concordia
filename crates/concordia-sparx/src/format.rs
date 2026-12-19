@@ -331,8 +331,18 @@ pub enum RendererDesc {
         lighting: Lighting,
         /// How each mesh turns.
         orient: Orient,
-        /// How particles are ordered within the emitter.
+        /// How particles are ordered within the emitter (`ViewDepth` sorts `PremultipliedAlpha`
+        /// meshes back to front).
         sort: SortMode,
+        /// How it blends: `AlphaClip` draws it opaque, writing depth; the others draw it among
+        /// the blended draws, as Niagara's Mesh Renderer does a translucent material (default
+        /// `AlphaClip`; M21 21.75).
+        #[serde(default = "clip_blend")]
+        blend: Blend,
+        /// Metres over which a blended mesh fades out in front of opaque surfaces (none: no
+        /// fade; M21 21.75).
+        #[serde(default)]
+        soft_fade: Option<f32>,
         /// The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's
         /// mesh Rotation; default none).
         #[serde(default = "no_turn")]
@@ -359,6 +369,10 @@ fn centre() -> [f32; 2] {
 
 fn param_attr() -> String {
     PARAM_ATTR.to_owned()
+}
+
+fn clip_blend() -> Blend {
+    Blend::AlphaClip
 }
 
 fn no_turn() -> [f32; 4] {

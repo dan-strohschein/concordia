@@ -574,6 +574,11 @@
             "Mesh": {
               "additionalProperties": false,
               "properties": {
+                "blend": {
+                  "$ref": "#/$defs/Blend",
+                  "default": "AlphaClip",
+                  "description": "How it blends: `AlphaClip` draws it opaque, writing depth; the others draw it among\nthe blended draws, as Niagara's Mesh Renderer does a translucent material (default\n`AlphaClip`; M21 21.75)."
+                },
                 "lighting": {
                   "$ref": "#/$defs/Lighting",
                   "description": "Lit by the scene's lights or unlit (no default: every emitter chooses)."
@@ -626,9 +631,20 @@
                   "minItems": 3,
                   "type": "array"
                 },
+                "soft_fade": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Metres over which a blended mesh fades out in front of opaque surfaces (none: no\nfade; M21 21.75)."
+                },
                 "sort": {
                   "$ref": "#/$defs/SortMode",
-                  "description": "How particles are ordered within the emitter."
+                  "description": "How particles are ordered within the emitter (`ViewDepth` sorts `PremultipliedAlpha`\nmeshes back to front)."
                 },
                 "spin_axis": {
                   "default": [

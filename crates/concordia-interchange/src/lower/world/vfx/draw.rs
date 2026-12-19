@@ -96,8 +96,9 @@ fn sprite(p: &IxParticles, material: String, look: Look) -> RendererDesc {
     }
 }
 
-/// A mesh renderer, if the mesh lowers (else the emitter draws sprites, reported). Sparx mesh
-/// particles are opaque, reported for blended ones.
+/// A mesh renderer, if the mesh lowers (else the emitter draws sprites, reported): opaque
+/// (`AlphaClip`) when the source draws it opaque, else blended as sprites would be, soft-faded
+/// as they would be (M21 21.75).
 fn mesh_renderer(
     p: &IxParticles,
     mesh: &IxMeshRef,
@@ -130,15 +131,10 @@ fn mesh_renderer(
         );
         return None;
     };
-    if !look.opaque {
-        ctx.report(entry(
-            Severity::Approximated,
-            C,
-            at.clone(),
-            "mesh_blend",
-            "Sparx mesh particles draw opaque; the source blends them",
-        ));
-    }
+    let blend = match look.opaque {
+        true => Blend::AlphaClip,
+        false => look.blend,
+    };
     let material = p
         .material
         .as_ref()
@@ -172,6 +168,9 @@ fn mesh_renderer(
         lighting: look.lighting,
         orient,
         sort: SortMode::None,
+        blend,
+        soft_fade: (blend != Blend::AlphaClip && p.soft_fade > 0.0)
+            .then(|| p.soft_fade.min(1000.0) as f32),
         rotation: pose.map_or([0.0, 0.0, 0.0, 1.0], |m| unit(m.rotation)),
         scale: pose.map_or([1.0; 3], |m| {
             m.scale.map(|c| c.clamp(-1000.0, 1000.0) as f32)

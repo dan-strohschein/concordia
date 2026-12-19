@@ -85,7 +85,8 @@ pub(crate) struct ParticleDraw {
     pub(crate) pipeline: Pipeline,
     pub(crate) push: Vec<u8>,
     pub(crate) command: Command,
-    /// A mesh particle: drawn with the opaque draws (it writes depth), not among the blended.
+    /// An opaque mesh particle: drawn with the opaque draws (it writes depth), not among the
+    /// blended (a blended mesh joins them; M21 21.75).
     pub(crate) opaque: bool,
     /// Its renderer's sort order among the instance's draws: at equal depth, higher draws later.
     pub(crate) order: i32,
@@ -110,6 +111,10 @@ struct MeshJob<'a> {
     lighting: concordia_sparx::format::Lighting,
     orient: concordia_sparx::format::Orient,
     pose: super::draw::MeshPose,
+    blend: Blend,
+    soft_fade: Option<f32>,
+    /// The list it draws through and its stride (the sorted list when it sorts).
+    list: (u32, u32),
 }
 
 /// The frame's effects and what defining them needs.
@@ -352,6 +357,9 @@ impl Particles {
                 matches!(
                     r,
                     RendererDesc::Sprite {
+                        soft_fade: Some(_),
+                        ..
+                    } | RendererDesc::Mesh {
                         soft_fade: Some(_),
                         ..
                     }
@@ -597,12 +605,23 @@ impl Particles {
                     material,
                     lighting,
                     orient,
+                    sort,
+                    blend,
+                    soft_fade,
                     rotation,
                     scale,
                     spin_axis,
-                    ..
                 } = renderer
                 {
+                    let list = self.drawn_list(
+                        input,
+                        up,
+                        &mut out,
+                        (pool, alive, instances),
+                        layout,
+                        (*sort, *blend),
+                        &mut sorted,
+                    )?;
                     let job = MeshJob {
                         mesh,
                         material: material
@@ -611,8 +630,11 @@ impl Particles {
                         lighting: *lighting,
                         orient: *orient,
                         pose: super::draw::MeshPose::new(*rotation, *scale, *spin_axis),
+                        blend: *blend,
+                        soft_fade: *soft_fade,
+                        list,
                     };
-                    let place = (pool, alive, instances, layout);
+                    let place = (pool, instances, layout);
                     let slices: Vec<(u32, &OwnedInstance)> = users
                         .iter()
                         .filter_map(|o| d.slice_of(o.key).map(|s| (s, *o)))
@@ -664,23 +686,15 @@ impl Particles {
                     tracing::warn!(target: "concordia::render", %material, "sprite material not loaded; not drawn");
                     continue;
                 };
-                let (list, list_stride) = match (*sort, *blend) {
-                    (SortMode::ViewDepth, Blend::PremultipliedAlpha) => match sorted {
-                        Some(s) => s,
-                        None => {
-                            let s = self.sort_pool(
-                                input,
-                                up,
-                                &mut out,
-                                (pool, alive, instances),
-                                layout,
-                            )?;
-                            sorted = Some(s);
-                            s
-                        }
-                    },
-                    _ => (index(alive)?, pool.capacity),
-                };
+                let (list, list_stride) = self.drawn_list(
+                    input,
+                    up,
+                    &mut out,
+                    (pool, alive, instances),
+                    layout,
+                    (*sort, *blend),
+                    &mut sorted,
+                )?;
                 let row = SpriteRow {
                     attributes: index(pool.attributes)?,
                     list,
@@ -1065,9 +1079,8 @@ impl Particles {
         up: &mut Uploads,
         out: &mut ParticleFrame,
         job: MeshJob<'_>,
-        (pool, alive, instances, layout): (
+        (pool, instances, layout): (
             &super::pool::PoolBuffers,
-            Buffer,
             Buffer,
             &concordia_sparx::layout::AttributeLayout,
         ),
@@ -1133,20 +1146,20 @@ impl Particles {
         ]);
         let row = SpriteRow {
             attributes: index(pool.attributes)?,
-            list: index(alive)?,
-            list_stride: pool.capacity,
+            list: job.list.0,
+            list_stride: job.list.1,
             instances: index(instances)?,
-            scene_depth: None,
+            scene_depth: input.scene_depth.map(|d| d.index),
             capacity: pool.capacity,
             pool_words: (pool.pool_bytes / 4) as u32,
             attrs: SpriteRow::attribute_words(layout, "size", "color"),
             params: SpriteRow::attribute_word(layout, concordia_sparx::format::PARAM_ATTR),
             style: SpriteStyle {
-                blend: concordia_sparx::format::Blend::AlphaClip,
+                blend: job.blend,
                 lighting: job.lighting,
                 facing: concordia_sparx::format::Facing::Camera,
                 flipbook: None,
-                soft_fade: None,
+                soft_fade: job.soft_fade,
                 pivot: concordia_sparx::format::CENTRE,
             },
             mesh: Some(super::draw::MeshStreams {
@@ -1163,7 +1176,7 @@ impl Particles {
         let pipeline = self.sprites.mesh(
             device,
             input.set.compiler,
-            (input.counts, input.samples),
+            (job.blend, input.counts, input.samples),
             shaded,
         )?;
         let frustum = Frustum::new(input.view_proj);
@@ -1182,11 +1195,37 @@ impl Particles {
                     .transform_point3(o.world.transform_point3((lo + hi) / 2.0))
                     .z,
                 command: super::draw::slice_mesh_draw(indices, args, slice),
-                opaque: !input.counts,
+                opaque: job.blend == Blend::AlphaClip && !input.counts,
                 order: (o.entity, 0),
             });
         }
         Ok(())
+    }
+
+    /// The list a renderer draws through and its stride: premultiplied draws sorted by view
+    /// depth read the pool's sorted list (sorted once per pool, kept in `sorted`), the rest the
+    /// alive list.
+    #[allow(clippy::too_many_arguments)]
+    fn drawn_list(
+        &self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+        out: &mut ParticleFrame,
+        (pool, alive, instances): (&super::pool::PoolBuffers, Buffer, Buffer),
+        layout: &concordia_sparx::layout::AttributeLayout,
+        (sort, blend): (SortMode, Blend),
+        sorted: &mut Option<(u32, u32)>,
+    ) -> Result<(u32, u32), RenderError> {
+        if (sort, blend) != (SortMode::ViewDepth, Blend::PremultipliedAlpha) {
+            let alive = input.set.device.buffer_index(alive)?.0;
+            return Ok((alive, pool.capacity));
+        }
+        if let Some(s) = sorted {
+            return Ok(*s);
+        }
+        let s = self.sort_pool(input, up, out, (pool, alive, instances), layout)?;
+        *sorted = Some(s);
+        Ok(s)
     }
 
     /// Sorts every slice of `pool` back to front; returns the sorted list and its stride.

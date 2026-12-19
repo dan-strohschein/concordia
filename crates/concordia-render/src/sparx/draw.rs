@@ -195,7 +195,11 @@ impl SpriteRow {
             Facing::Custom { up, normal } => (FACING_CUSTOM, up, normal),
         };
         let flags = facing
-            | if self.mesh.is_some() { OPAQUE } else { 0 }
+            | if self.mesh.is_some() && s.blend == Blend::AlphaClip {
+                OPAQUE
+            } else {
+                0
+            }
             | if s.lighting == Lighting::Lit { LIT } else { 0 }
             | match s.blend {
                 Blend::Additive => ADDITIVE,
@@ -378,7 +382,7 @@ pub(crate) struct SpritePipelines {
     shaders: Option<(concordia_rhi::ShaderSource, concordia_rhi::ShaderSource)>,
     made: std::collections::BTreeMap<(u8, u8, bool, Option<String>), Pipeline>,
     mesh_vs: Option<concordia_rhi::ShaderSource>,
-    meshes: std::collections::BTreeMap<(u8, bool, Option<String>), Pipeline>,
+    meshes: std::collections::BTreeMap<(u8, u8, bool, Option<String>), Pipeline>,
 }
 
 /// A material's graph compiled into the particles' fragment stage (M21 21.47): its shape's name
@@ -475,16 +479,22 @@ impl SpritePipelines {
         Ok(pipeline)
     }
 
-    /// The pipeline drawing mesh particles (opaque: depth tested and written, back faces culled,
-    /// every target written); in an overdraw view every mesh adds, untested.
+    /// The pipeline drawing mesh particles, back faces culled: `AlphaClip` ones opaque (depth
+    /// tested and written, every target written), blended ones as sprites blend (depth tested,
+    /// never written, colour only; M21 21.75); in an overdraw view every mesh adds, untested.
     pub(crate) fn mesh(
         &mut self,
         device: &dyn Device,
         compiler: &dyn ShaderCompiler,
-        (counts, samples): (bool, SampleCount),
+        (blend, counts, samples): (Blend, bool, SampleCount),
         shaded: Option<&ShadedFragment>,
     ) -> Result<Pipeline, RenderError> {
-        let key = (samples.get(), counts, shaded.map(|s| s.name.clone()));
+        let key = (
+            blend as u8,
+            samples.get(),
+            counts,
+            shaded.map(|s| s.name.clone()),
+        );
         if let Some(p) = self.meshes.get(&key) {
             return Ok(*p);
         }
@@ -505,6 +515,7 @@ impl SpritePipelines {
             return Err(RenderError::Sparx("mesh particle shaders missing".into()));
         };
         let fragment = shaded.map_or(fragment, |s| s.fragment.clone());
+        let opaque = blend == Blend::AlphaClip && !counts;
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex,
             fragment: Some(fragment),
@@ -515,20 +526,21 @@ impl SpritePipelines {
                     true => CompareOp::Always,
                     false => CompareOp::GreaterEqual,
                 },
-                write: !counts,
+                write: opaque,
             }),
             samples,
             cull: CullMode::Back,
-            blend: match counts {
-                true => BlendMode::Additive,
-                false => BlendMode::Opaque,
+            blend: match (blend, counts) {
+                (_, true) | (Blend::Additive, _) => BlendMode::Additive,
+                (Blend::PremultipliedAlpha, _) => BlendMode::PremultipliedAlpha,
+                (Blend::AlphaClip, _) => BlendMode::Opaque,
             },
-            color_writes: match counts {
-                true => ColorWrites::only(&[0])?,
-                false => ColorWrites::ALL,
+            color_writes: match opaque {
+                true => ColorWrites::ALL,
+                false => ColorWrites::only(&[0])?,
             },
             label: format!(
-                "sparx meshes x{}{}",
+                "sparx meshes {blend:?} x{}{}",
                 samples.get(),
                 if counts { " overdraw" } else { "" }
             ),

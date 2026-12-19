@@ -467,6 +467,7 @@ fn ring_emission_curves_and_render_flags_map() {
             radius: 3.0,
             inner_radius: 1.0,
             height: 0.4,
+            arc: None,
         }
     );
     // The scale curve is the Hermite through its points: 0.5 → 1.5 with slope 1 at both ends
@@ -725,7 +726,7 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     assert_reported(lowered, "Shaped", "cast_shadows", Severity::Approximated);
 
     // A constant inward speed in a local emitter: a literal, the pivot in the node's space; a
-    // looping emitter's explosiveness is still a steady rate, reported; an alpha-scissor,
+    // looping emitter's explosiveness repeats its cycle's bursts (M21 21.75); an alpha-scissor,
     // shaded material clips and is lit.
     let (_, steady) = effect_of(&plan, &s, "Steady");
     let e = &steady.emitters["main"];
@@ -739,7 +740,23 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
             .any(|m| m.module.ends_with("/limit_speed")),
         "no limit without a curve"
     );
-    assert_reported(lowered, "Steady", "explosiveness", Severity::Approximated);
+    // 8 particles over the first half of each 1 s cycle: one burst each, every cycle.
+    assert_eq!(e.spawn.len(), 8, "{:?}", e.spawn);
+    assert_eq!(
+        e.spawn[1],
+        SpawnRule::Burst {
+            at: 0.0625,
+            count: 1,
+            every: Some(1.0),
+            most: None
+        }
+    );
+    assert!(!reported(
+        lowered,
+        "Steady",
+        "explosiveness",
+        Severity::Approximated
+    ));
     let RendererDesc::Sprite {
         blend, lighting, ..
     } = &e.renderers[0]
@@ -748,6 +765,111 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     };
     assert_eq!(*blend, concordia_sparx::format::Blend::AlphaClip);
     assert_eq!(*lighting, concordia_sparx::format::Lighting::Lit);
+}
+
+/// M21 21.75: a `PlaneMesh` draw pass draws as a blended mesh with its material's blend and
+/// proximity fade, a `CurveXYZTexture` scale curve scales each axis, and a looping emitter's
+/// explosiveness spawns per-cycle bursts.
+const MESHED: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Curve" id="Curve_x"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_y"]
+_data = [Vector2(0, 0.25), 0.0, 0.0, 0, 0, Vector2(1, 0.25), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveXYZTexture" id="CurveXYZTexture_aura"]
+curve_x = SubResource("Curve_x")
+curve_y = SubResource("Curve_y")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_aura"]
+scale_curve = SubResource("CurveXYZTexture_aura")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glow"]
+transparency = 1
+shading_mode = 0
+proximity_fade_enabled = true
+proximity_fade_distance = 0.5
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_glow"]
+material = SubResource("StandardMaterial3D_glow")
+
+[node name="Fx" type="Node3D"]
+
+[node name="Aura" type="GPUParticles3D" parent="."]
+amount = 10
+lifetime = 2.0
+explosiveness = 0.5
+process_material = SubResource("ParticleProcessMaterial_aura")
+draw_pass_1 = SubResource("PlaneMesh_glow")
+"#;
+
+#[test]
+fn plane_mesh_particles_draw_blended_meshes_scaled_per_axis() {
+    let p = Project::new();
+    p.write("scenes/meshed.tscn", MESHED);
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/meshed.tscn");
+    let IxComponent::Particles(aura) = component(node(fx, "Aura"), "Particles") else {
+        unreachable!()
+    };
+    assert!(aura.mesh.is_some(), "the plane is the particle mesh");
+    assert!(aura.material.is_some(), "the plane's material");
+    assert_eq!(aura.size, [1.0, 1.0], "a mesh draws at its own size");
+    assert_eq!(aura.soft_fade, 0.5);
+    assert!(aura.scale_curve.is_empty());
+    assert_eq!(aura.scale_curve_axes.first(), Some(&[0.0, 0.0, 0.25, 1.0]));
+    assert_eq!(aura.scale_curve_axes.last(), Some(&[1.0, 1.0, 0.25, 1.0]));
+    let entries = &doc.report.entries;
+    for key in ["draw_pass_1", "process_material/scale_curve"] {
+        assert!(
+            !reported(entries, "Aura", key, Severity::Approximated),
+            "{key} maps"
+        );
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let lowered = &plan.report.entries;
+    let s = read_scene(&plan, "meshed");
+    let (_, effect) = effect_of(&plan, &s, "Aura");
+    let e = &effect.emitters["main"];
+    let RendererDesc::Mesh {
+        blend, soft_fade, ..
+    } = &e.renderers[0]
+    else {
+        panic!("{:?}", e.renderers)
+    };
+    assert_eq!(*blend, concordia_sparx::format::Blend::PremultipliedAlpha);
+    assert_eq!(*soft_fade, Some(0.5));
+    assert!(!reported(
+        lowered,
+        "Aura",
+        "mesh_blend",
+        Severity::Approximated
+    ));
+    // Ten particles over the first second of each 2 s cycle.
+    assert_eq!(e.spawn.len(), 10, "{:?}", e.spawn);
+    assert_eq!(
+        e.spawn[3],
+        SpawnRule::Burst {
+            at: 0.3,
+            count: 1,
+            every: Some(2.0),
+            most: None
+        }
+    );
+    // A unit base size, scaled per axis over life.
+    module(&e.spawn_stack, "init_size");
+    let scale = module(&e.update_stack, "scale_size");
+    let factor = concordia_sparx::interface::parse_curve(curve_arg(scale, "factor")).unwrap();
+    let mid = factor.eval(0.5);
+    assert!(
+        (mid[0] - 0.5).abs() < 1e-3 && (mid[1] - 0.25).abs() < 1e-3,
+        "{mid:?}"
+    );
 }
 
 /// M21 21.51: a particle node's `speed_scale` runs its effect's clock (Niagara's time

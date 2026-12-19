@@ -2,6 +2,15 @@ ModuleDescriptor(
     doc: "Places each new particle uniformly in a ring (an annulus with a height) around an axis.",
     interfaces: [],
     params: {
+        "arc": (
+            default: Float2((0.0, 1.0)),
+            doc: "The part of a turn it covers: start and end as shares of a turn (Niagara's ring coverage; M21 21.75).",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
         "axis": (
             default: Float3((0.0, 0.0, 1.0)),
             doc: "The ring's axis in emitter space (normalized; zero is +Z).",

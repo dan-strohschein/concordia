@@ -593,6 +593,10 @@ pub enum IxEmission {
         /// Its height along the axis, centred on `offset`.
         #[serde(default)]
         height: f64,
+        /// The part of a turn it covers, `[start, end]` as shares of a turn (none: all the way
+        /// round; since 1.52).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arc: Option<[f64; 2]>,
     },
 }
 

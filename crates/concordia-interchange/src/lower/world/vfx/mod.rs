@@ -257,8 +257,16 @@ fn sim_space(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> SimSpace {
     SimSpace::World
 }
 
-/// A one-shot, fully explosive emitter is one burst; anything else spawns at a rate
-/// (amount per lifetime), stopping after one lifetime when one-shot.
+/// The most bursts a looping explosive emitter's cycle becomes.
+const CYCLE_BURSTS: u32 = 256;
+
+/// Bursts a second, at most, in a looping explosive emitter's spawning window: closer ones fall
+/// in the same 60 Hz frame anyway.
+const BURSTS_PER_SECOND: f32 = 60.0;
+
+/// A one-shot, fully explosive emitter is one burst; a looping explosive one repeats its cycle's
+/// bursts; anything else spawns at a rate (amount per lifetime), stopping after one lifetime
+/// when one-shot.
 fn spawn(
     p: &IxParticles,
     lifetime: f32,
@@ -274,21 +282,52 @@ fn spawn(
         return (vec![rate(p.amount as f32 / window)], Some(window));
     }
     if p.explosiveness > 0.0 {
+        return (cycle_bursts(p, lifetime, at, ctx), None);
+    }
+    (
+        vec![rate(p.amount as f32 / lifetime)],
+        p.one_shot.then_some(lifetime),
+    )
+}
+
+/// A looping explosive emitter's cycle (one lifetime): its `amount` particles spawn evenly over
+/// the cycle's first (1 − explosiveness), as bursts repeating every cycle (Niagara's Spawn Burst
+/// Instantaneous in a looping emitter; M21 21.75). Particles closer than a 60 Hz frame share a
+/// burst; past `CYCLE_BURSTS` bursts a cycle they spawn in that many even groups, reported.
+fn cycle_bursts(
+    p: &IxParticles,
+    lifetime: f32,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Vec<SpawnRule> {
+    let window = lifetime * (1.0 - p.explosiveness.clamp(0.0, 1.0) as f32);
+    let frames = (window * BURSTS_PER_SECOND)
+        .ceil()
+        .clamp(1.0, CYCLE_BURSTS as f32) as u32;
+    let groups = p.amount.clamp(1, frames);
+    if groups == CYCLE_BURSTS && groups < p.amount {
         ctx.report(entry(
             Severity::Approximated,
             C,
             at.clone(),
             "explosiveness",
             format!(
-                "a looping emitter's explosiveness {} has no Sparx rule; particles spawn at a steady rate",
-                p.explosiveness
+                "a looping emitter's {} particles a cycle spawn in {groups} even bursts, not one \
+                 at a time",
+                p.amount
             ),
         ));
     }
-    (
-        vec![rate(p.amount as f32 / lifetime)],
-        p.one_shot.then_some(lifetime),
-    )
+    let amount = u64::from(p.amount);
+    let share = |j: u32| amount * u64::from(j) / u64::from(groups);
+    (0..groups)
+        .map(|j| SpawnRule::Burst {
+            at: window * j as f32 / groups as f32,
+            count: (share(j + 1) - share(j)) as u32,
+            every: Some(lifetime),
+            most: None,
+        })
+        .collect()
 }
 
 /// An explicit spawn rule; a repeating burst repeats in Sparx too (Niagara's looping burst), a

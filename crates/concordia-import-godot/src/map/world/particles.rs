@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxParticleForce, IxParticleSystem, IxParticles,
-    IxTurbulence, ReportCategory, Severity,
+    IxComponent, IxEmission, IxGradientStop, IxMeshRef, IxParticleForce, IxParticleSystem,
+    IxParticles, IxTurbulence, ReportCategory, Severity,
 };
 
 use concordia_sparx::interface::Curve as SparxCurve;
@@ -281,14 +281,16 @@ fn emitter(
         );
     }
     let lifetime = float(node, out, C, "lifetime", 1.0).max(1e-3);
-    let (size, drawn) = draw_pass(node, gpu, out);
+    let pass = draw_pass(node, gpu, out);
     let (material, shown) = match node.get("material_override") {
         Some(_) => (
-            mappers::material(node, out, "material_override").or(drawn.as_ref().map(Res::id)),
+            mappers::material(node, out, "material_override")
+                .or(pass.material.as_ref().map(Res::id)),
             Res::of_node(node, "material_override"),
         ),
-        None => (drawn.as_ref().map(Res::id), drawn),
+        None => (pass.material.as_ref().map(Res::id), pass.material),
     };
+    let (scale_curve, scale_curve_axes) = scale_curves(p, gpu, out);
     IxParticles {
         amount: int(node, out, C, "amount", 8).clamp(1, 1 << 20) as u32,
         lifetime,
@@ -304,12 +306,14 @@ fn emitter(
         speed: range(p, "initial_velocity"),
         gravity: p.vec3("gravity", [0.0, -9.8, 0.0]),
         damping: range(p, "damping"),
-        size,
+        size: pass.size,
+        mesh: pass.mesh,
         scale: match gpu {
             true => range_or(p, "scale", 1.0),
             false => range_or(p, "scale_amount", 1.0),
         },
-        scale_curve: scale_curve(p, gpu, out),
+        scale_curve,
+        scale_curve_axes,
         color: linear(match p.get("color") {
             Some(GodotVariant::Color(c)) => *c,
             _ => [1.0; 4],
@@ -430,14 +434,62 @@ fn curve_param(p: &Params<'_, '_>, key: &str, out: &mut MappedNode) -> Vec<[f64;
     })
 }
 
-/// The scale multiplier over each particle's life.
-fn scale_curve(p: &Params<'_, '_>, gpu: bool, out: &mut MappedNode) -> Vec<[f64; 2]> {
+/// The scale multiplier over each particle's life: one curve, else `(age, x, y, z)` keys from a
+/// `CurveXYZTexture` (Niagara's Scale Sprite Size by a vector curve; M21 21.75).
+fn scale_curves(
+    p: &Params<'_, '_>,
+    gpu: bool,
+    out: &mut MappedNode,
+) -> (Vec<[f64; 2]>, Vec<[f64; 4]>) {
     let key = if gpu {
         "scale_curve"
     } else {
         "scale_amount_curve"
     };
-    curve_param(p, key, out)
+    match p.sub(key).filter(|r| r.type_name == "CurveXYZTexture") {
+        Some(r) => {
+            let axes = axis_curves(&r).unwrap_or_else(|why| {
+                let at = p.at(key);
+                out.note(Severity::Dropped, C, key, &at, why);
+                Vec::new()
+            });
+            (Vec::new(), axes)
+        }
+        None => (curve_param(p, key, out), Vec::new()),
+    }
+}
+
+/// A `CurveXYZTexture`'s three curves keyed together at every age any of them keys (an unset
+/// curve reads 1).
+fn axis_curves(r: &Res<'_>) -> Result<Vec<[f64; 4]>, String> {
+    let axis = |name: &str| match r.sub(name) {
+        Some(c) => curve::sampled(&c).map(Some),
+        None => Ok(None),
+    };
+    let curves = [axis("curve_x")?, axis("curve_y")?, axis("curve_z")?];
+    let mut ages: Vec<f64> = curves
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|k| k[0].clamp(0.0, 1.0))
+        .collect();
+    ages.sort_by(f64::total_cmp);
+    ages.dedup();
+    let fitted = curves.map(|c| {
+        c.and_then(|keys| {
+            piecewise(
+                keys.iter()
+                    .map(|[t, v]| (*t, [*v, 0.0, 0.0, 0.0]))
+                    .collect(),
+                1,
+            )
+        })
+    });
+    let at = |i: usize, t: f64| fitted[i].as_ref().map_or(1.0, |c| eval(c, t)[0]);
+    Ok(ages
+        .into_iter()
+        .map(|t| [t, at(0, t), at(1, t), at(2, t)])
+        .collect())
 }
 
 /// The alpha multiplier over each particle's life (GPU particles only).
@@ -569,12 +621,14 @@ fn scale_shape(shape: IxEmission, s: f64) -> IxEmission {
             radius,
             inner_radius,
             height,
+            arc,
         } => IxEmission::Ring {
             offset,
             axis,
             radius: radius * s,
             inner_radius: inner_radius * s,
             height: height * s,
+            arc,
         },
         other => other,
     }
@@ -619,6 +673,7 @@ fn unscaled(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
                     .float("emission_ring_inner_radius", 0.0)
                     .clamp(0.0, radius),
                 height: p.float("emission_ring_height", 1.0).max(0.0),
+                arc: None,
             }
         }
         _ => {
@@ -684,48 +739,75 @@ pub(super) fn stops(g: &Res<'_>) -> Vec<(f64, [f64; 4])> {
     offsets.into_iter().zip(colors).collect()
 }
 
-/// The quad size particles draw at, and the draw mesh's material (an `ArrayMesh`'s: its first
-/// surface's, M21 21.73).
-fn draw_pass<'a>(
-    node: &NodeView<'a>,
-    gpu: bool,
-    out: &mut MappedNode,
-) -> ([f64; 2], Option<Res<'a>>) {
+/// What the draw pass gives the emitter.
+struct DrawPass<'a> {
+    /// The quad size sprites draw at (1 × 1 for a mesh: it draws at its own size).
+    size: [f64; 2],
+    /// The mesh each particle draws, when it is not a quad (M21 21.75).
+    mesh: Option<IxMeshRef>,
+    /// The draw mesh's material (an `ArrayMesh`'s: its first surface's, M21 21.73).
+    material: Option<Res<'a>>,
+}
+
+/// The draw pass: a `QuadMesh` draws sprites, any other mesh the importer reads draws as a
+/// mesh (Niagara's Mesh Renderer; M21 21.75), anything else as sprites, reported.
+fn draw_pass<'a>(node: &NodeView<'a>, gpu: bool, out: &mut MappedNode) -> DrawPass<'a> {
     let key = if gpu { "draw_pass_1" } else { "mesh" };
     let Some(mesh) = Res::of_node(node, key) else {
-        return ([1.0; 2], None);
+        return DrawPass {
+            size: [1.0; 2],
+            mesh: None,
+            material: None,
+        };
     };
     let size = match mesh.get("size") {
         Some(GodotVariant::Vector2(s)) => *s,
         _ => [1.0; 2],
     };
-    if mesh.type_name != "QuadMesh" {
+    let material = own_material(&mesh, key, out).or_else(|| first_surface_material(&mesh));
+    if mesh.type_name == "QuadMesh" {
+        return DrawPass {
+            size,
+            mesh: None,
+            material,
+        };
+    }
+    if let Some(drawn) = mappers::data_mesh(&mesh, out) {
+        return DrawPass {
+            size: [1.0; 2],
+            mesh: Some(drawn.mesh),
+            material,
+        };
+    }
+    out.note(
+        Severity::Approximated,
+        C,
+        key,
+        key,
+        format!(
+            "{} particles draw as camera-facing sprites in Sparx",
+            mesh.type_name
+        ),
+    );
+    DrawPass {
+        size,
+        mesh: None,
+        material,
+    }
+}
+
+/// The draw mesh's own `material`, reported when it doesn't resolve.
+fn own_material<'a>(mesh: &Res<'a>, key: &str, out: &mut MappedNode) -> Option<Res<'a>> {
+    mesh.get("material")?;
+    let m = mesh.sub("material");
+    if m.is_none() {
         out.note(
             Severity::Approximated,
             C,
             key,
-            key,
-            format!(
-                "{} particles draw as camera-facing sprites in Sparx",
-                mesh.type_name
-            ),
+            "draw_material",
+            "the draw pass's material does not resolve; sprites use the default material",
         );
     }
-    let material = match mesh.get("material") {
-        None => first_surface_material(&mesh),
-        Some(_) => {
-            let m = mesh.sub("material");
-            if m.is_none() {
-                out.note(
-                    Severity::Approximated,
-                    C,
-                    key,
-                    "draw_material",
-                    "the draw pass's material does not resolve; sprites use the default material",
-                );
-            }
-            m
-        }
-    };
-    (size, material)
+    m
 }
