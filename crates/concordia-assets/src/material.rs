@@ -13,8 +13,9 @@ use crate::material_m1::M1Material;
 use crate::material_slang::SlangMaterial;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
-    FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
-    WORLD_POSITION_OFFSET, domain_code_problem, scene_domain_code_problem,
+    FOG_DENSITY, PIXEL_DEPTH_OFFSET, ParamValue, ShaderDomain, ShaderError, ShaderGraph,
+    ShaderProgram, SlangProblem, WORLD_POSITION_OFFSET, domain_code_problem,
+    scene_domain_code_problem,
 };
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
@@ -887,7 +888,7 @@ impl Material {
     }
 
     /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's
-    /// node fields and its World Position Offset; a sky's root emission; a fog volume's root
+    /// node fields, its World Position Offset and Pixel Depth Offset (M21 21.71); a sky's root emission; a fog volume's root
     /// albedo and emission and `fog.density` (M21 21.17).
     pub fn shader_targets(&self) -> BTreeMap<String, u8> {
         let root = |fields: &[(&str, u8)]| -> BTreeMap<String, u8> {
@@ -919,6 +920,7 @@ impl Material {
             }
         }
         out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
+        out.insert(PIXEL_DEPTH_OFFSET.to_owned(), 1);
         for light in [
             concordia_material_graph::LIGHT_DIFFUSE,
             concordia_material_graph::LIGHT_SPECULAR,
@@ -940,6 +942,14 @@ impl Material {
             .as_ref()
             .is_some_and(|g| g.drives.contains_key(WORLD_POSITION_OFFSET))
             .then_some(bound)
+    }
+
+    /// Whether the shader graph pushes pixels' depth (Pixel Depth Offset, M21 21.71): its draws
+    /// write depth from the material, so every depth pass runs it.
+    pub fn offsets_depth(&self) -> bool {
+        self.shader
+            .as_ref()
+            .is_some_and(|g| g.drives.contains_key(PIXEL_DEPTH_OFFSET))
     }
 
     /// The compiled shader graph (`None` without one). A Slang material's is its stand-in with

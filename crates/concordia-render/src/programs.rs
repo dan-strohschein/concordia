@@ -137,6 +137,13 @@ impl Programs {
         self.fitted.get(reference)?.program.displacement()
     }
 
+    /// Whether `reference`'s graph pushes its pixels' depth (Pixel Depth Offset, M21 21.71).
+    pub(crate) fn offsets_depth(&self, reference: &AssetRef) -> bool {
+        self.fitted
+            .get(reference)
+            .is_some_and(|f| f.program.offsets_depth())
+    }
+
     /// Whether any of `materials` offsets its vertices by something that changes every frame
     /// (the time or the camera; M21 21.13).
     pub(crate) fn sways<'a>(&self, mut materials: impl Iterator<Item = &'a AssetRef>) -> bool {

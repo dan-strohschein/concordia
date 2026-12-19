@@ -242,6 +242,18 @@ const HELPERS: &[(&str, &str)] = &[
          float4x4 gd_inv_projection(float4x4 q) { return mul(float4x4(1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0), q); }\n",
     ),
     (
+        "gd_clip_world",
+        "// A clip-space position (Godot's POSITION) in the world (M21 21.71): through the inverse\n\
+         // projection and view, divided by w; one at or behind the eye (w <= 0) keeps the vertex's own.\n\
+         float3 gd_clip_world(ShaderIn i, float4 p) { if (!(p.w > 0.0)) { return i.world; } float4 v = mul(p, gd_inv_projection(i.inv_projection)); if (v.w == 0.0) { return i.world; } return mul(v / v.w, i.inv_view_matrix).xyz; }\n",
+    ),
+    (
+        "gd_depth_offset",
+        "// A written DEPTH (reverse-Z device depth) as a Pixel Depth Offset (M21 21.71): the view depth\n\
+         // at that device depth on this pixel's ray less the surface's own, held at 0 or more.\n\
+         float gd_depth_offset(ShaderIn i, float depth) { float4 v = mul(float4(i.world, 1.0), i.view_matrix); float4 c = mul(v, i.projection); float2 ndc = c.w == 0.0 ? float2(0.0) : c.xy / c.w; float4 q = mul(float4(ndc, depth, 1.0), i.inv_projection); float d = q.w == 0.0 ? -v.z : -q.z / q.w; return max(d + v.z, 0.0); }\n",
+    ),
+    (
         "gd_fragcoord",
         "// Godot's FRAGCOORD: the pixel (top-left origin), its reverse-Z device depth and 1/w.\n\
          float4 gd_fragcoord(ShaderIn i) { float4 c = mul(mul(float4(i.world, 1.0), i.view_matrix), i.projection); float w = c.w == 0.0 ? 1.0 : c.w; return float4(i.pixel, c.z / w, 1.0 / w); }\n",

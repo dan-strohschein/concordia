@@ -45,12 +45,14 @@ impl CasterKind {
     }
 
     /// The kind of a caster of `material`: as its alpha mode's, except that an opaque surface
-    /// whose vertices a World Position Offset moves casts through the cut-out passes, which run
-    /// its material (and never cut it, being unmasked; M21 21.13).
+    /// whose vertices a World Position Offset moves, or whose depth a Pixel Depth Offset pushes,
+    /// casts through the cut-out passes, which run its material (and never cut it, being
+    /// unmasked; M21 21.13, 21.71).
     pub(crate) fn of_material(material: &Material) -> Option<Self> {
-        match (Self::of(material.alpha_mode), material.displacement()) {
-            (Some(Self::Opaque), Some(_)) => Some(Self::Cutout),
-            (kind, _) => kind,
+        let runs_material = material.displacement().is_some() || material.offsets_depth();
+        match Self::of(material.alpha_mode) {
+            Some(Self::Opaque) if runs_material => Some(Self::Cutout),
+            kind => kind,
         }
     }
 

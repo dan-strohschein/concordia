@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 
 use concordia_graph::{Input, Literal, Node};
 use concordia_material_graph::{
-    INSTANCE_CUSTOM_OP, LIGHT_DIFFUSE, LIGHT_SPECULAR, ShaderGraph, StandIn, WORLD_POSITION_OFFSET,
+    INSTANCE_CUSTOM_OP, LIGHT_DIFFUSE, LIGHT_SPECULAR, PIXEL_DEPTH_OFFSET, ShaderGraph, StandIn,
+    WORLD_POSITION_OFFSET,
 };
 
 use super::domains::{self, ShaderKind};
@@ -118,6 +119,7 @@ fn fallback(target: &str, nearest: &Nearest) -> Input {
         "normal" => Literal::Vec3([0.0, 0.0, 1.0]),
         "emissive" => Literal::Vec3(nearest.emissive),
         "density" => Literal::Float(1.0),
+        "depth_offset" => Literal::Float(0.0),
         _ => Literal::Vec3([0.0; 3]),
     };
     Input::Value(lit)
@@ -561,6 +563,11 @@ impl Builder<'_> {
         if target == WORLD_POSITION_OFFSET {
             self.why
                 .push("the vertex offset isn't followed on the CPU".into());
+            return fallback(target, nearest);
+        }
+        if target == PIXEL_DEPTH_OFFSET {
+            self.why
+                .push("the depth offset isn't followed on the CPU".into());
             return fallback(target, nearest);
         }
         if target == LIGHT_DIFFUSE || target == LIGHT_SPECULAR {

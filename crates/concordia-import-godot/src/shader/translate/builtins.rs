@@ -247,13 +247,9 @@ fn vertex(name: &str) -> Option<Builtin> {
             on_write: NO_SLAB_INPUT,
             ..field("float", Access::Vertex)
         },
-        "POSITION" => Builtin {
-            on_write: report(
-                NoteKind::NeedsAgent,
-                "a clip-space position can't be written; the mesh's own is used",
-            ),
-            ..field("vec4", Access::Vertex)
-        },
+        // A clip-space position places the vertex through a World Position Offset (M21 21.71;
+        // `module::offset` notes it).
+        "POSITION" => field("vec4", Access::Vertex),
         // A replaced matrix (billboards) places the mesh through the vertex offset (M21 21.52;
         // `module::offset` notes it).
         "MODELVIEW_MATRIX" => field("mat4", Access::Vertex),
@@ -358,13 +354,8 @@ fn fragment_output(name: &str) -> Option<Builtin> {
             "vec3",
             report(NoteKind::Dropped, "lights shade the surface where it is"),
         ),
-        "DEPTH" => (
-            "float",
-            report(
-                NoteKind::NeedsAgent,
-                "a written depth isn't kept; the surface's own is used",
-            ),
-        ),
+        // A written depth drives the Pixel Depth Offset (M21 21.71; `module::build` notes it).
+        "DEPTH" => ("float", None),
         _ => return None,
     };
     Some(Builtin {
@@ -386,7 +377,10 @@ pub fn vertex_init(name: &str, world: bool) -> &'static str {
         "UV2" => "gd_cx.i.uv1",
         "COLOR" => "gd_cx.i.color",
         "POINT_SIZE" | "ROUGHNESS" => "1.0",
-        "POSITION" => "float4(0.0)",
+        // The vertex's own clip position, so a path that doesn't write it leaves the vertex be.
+        "POSITION" => {
+            "mul(mul(float4(gd_cx.i.world, 1.0), gd_cx.i.view_matrix), gd_projection(gd_cx.i.projection))"
+        }
         "MODELVIEW_MATRIX" => "mul(gd_cx.i.model, gd_cx.i.view_matrix)",
         "MODELVIEW_NORMAL_MATRIX" => {
             "mul(gd_cx.i.model_normal, float3x3(gd_cx.i.view_matrix[0].xyz, gd_cx.i.view_matrix[1].xyz, gd_cx.i.view_matrix[2].xyz))"
@@ -420,6 +414,8 @@ pub fn fragment_init(stage: Stage, name: &str) -> &'static str {
         "COLOR" => "float3(0.0)",
         "DENSITY" => "1.0",
         "LIGHT_VERTEX" => VIEW_VERTEX,
+        // The surface's own device depth (no offset when nothing writes it; M21 21.71).
+        "DEPTH" => "gd_fragcoord(gd_cx.i).z",
         "ANISOTROPY_FLOW" => "float2(1.0, 0.0)",
         "ALPHA_TEXTURE_COORDINATE" => "float2(0.0)",
         "SSS_TRANSMITTANCE_COLOR" | "FOG" | "RADIANCE" | "IRRADIANCE" => "float4(0.0)",

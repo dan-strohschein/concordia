@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use concordia_assets::MaterialDomain;
-use concordia_material_graph::{SlangHeader, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{PIXEL_DEPTH_OFFSET, SlangHeader, WORLD_POSITION_OFFSET};
 
 use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
@@ -114,11 +114,12 @@ pub fn build(
     if drives.is_empty() {
         return Ok(Outcome::Plain);
     }
+    depth_note(shader, &drives, notes);
     let header = SlangHeader {
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
         per_frame: lowered.all.time,
-        max_world_position_offset: billboard(&lowered, world).then_some(BILLBOARD_WPO_BOUND),
+        max_world_position_offset: offset_bound(&lowered, world),
     };
     let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
@@ -439,6 +440,41 @@ fn function(
 /// (M21 21.52): a billboard turns a vertex at most twice its distance from the pivot.
 pub const BILLBOARD_WPO_BOUND: f32 = 4.0;
 
+/// The World Position Offset bound of a material whose `vertex()` writes a clip-space `POSITION`
+/// (M21 21.71): the largest, as the vertex may land anywhere in view (so the mesh is culled as if
+/// it could).
+pub const CLIP_WPO_BOUND: f32 = concordia_assets::Material::MAX_WORLD_POSITION_OFFSET;
+
+/// The header's World Position Offset bound: a clip-space position's, a billboard's, or none (the
+/// material's default).
+fn offset_bound(lowered: &Lowered, world: bool) -> Option<f32> {
+    if vertex_writes(lowered, "POSITION") {
+        return Some(CLIP_WPO_BOUND);
+    }
+    billboard(lowered, world).then_some(BILLBOARD_WPO_BOUND)
+}
+
+/// Notes a written `DEPTH` lowered to the Pixel Depth Offset drive (M21 21.71).
+fn depth_note(shader: &Shader, drives: &[(String, String)], notes: &mut Vec<Note>) {
+    if !drives.iter().any(|(d, _)| d == PIXEL_DEPTH_OFFSET) {
+        return;
+    }
+    let at = shader
+        .function("fragment")
+        .map(|f| f.at)
+        .unwrap_or_default();
+    notes.push(Note::new(
+        at,
+        NoteKind::Info,
+        "DEPTH",
+        "DEPTH: the written depth drives a Pixel Depth Offset (its view depth less the surface's), \
+         written in the camera's depth passes and pushed along each shadow view; a depth nearer \
+         than the surface's is held at the surface's, as Unreal's Pixel Depth Offset only pushes \
+         away"
+            .to_owned(),
+    ));
+}
+
 /// Whether `vertex()` replaces `MODELVIEW_MATRIX` (a billboard, M21 21.52) and the offset places
 /// the mesh through it (in model space only: `world_vertex_coords` leaves the model matrix out).
 fn billboard(lowered: &Lowered, world: bool) -> bool {
@@ -452,7 +488,7 @@ fn billboard(lowered: &Lowered, world: bool) -> bool {
 /// Whether the vertex offset can run: `vertex()` writes `VERTEX` or `MODELVIEW_MATRIX`, per
 /// vertex.
 fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>) -> bool {
-    let Some((_, used)) = &lowered.vertex else {
+    let Some((text, used)) = &lowered.vertex else {
         return false;
     };
     let at = shader.function("vertex").map(|f| f.at).unwrap_or_default();
@@ -466,7 +502,8 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
              applied; the mesh is placed as usual",
         ));
     }
-    if !used.written.contains("VERTEX") && !billboard(lowered, world) {
+    let clip = used.written.contains("POSITION");
+    if !used.written.contains("VERTEX") && !billboard(lowered, world) && !clip {
         return false;
     }
     if shader
@@ -496,6 +533,26 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
             ));
             false
         }
+        None if clip => {
+            notes.push(Note::new(
+                at,
+                NoteKind::Info,
+                "POSITION",
+                format!(
+                    "POSITION: the clip-space position places the vertex through a World Position \
+                     Offset (brought back to the world through the inverse projection and view; \
+                     a position at or behind the eye, w <= 0, keeps the mesh's own), bounded by \
+                     {CLIP_WPO_BOUND} m, so the mesh is culled as if it could move that far{}",
+                    match full_screen(shader, text, used) {
+                        true =>
+                            "; a full-screen quad stays a mesh at the near plane: the \
+                                 PostProcess domain has no scene depth or view transforms",
+                        false => "",
+                    }
+                ),
+            ));
+            true
+        }
         None if billboard(lowered, world) => {
             notes.push(Note::new(
                 at,
@@ -520,6 +577,27 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
             true
         }
     }
+}
+
+/// Whether `vertex()` draws a full-screen quad: it writes `POSITION` from `VERTEX` without any
+/// model, view or projection matrix, and the material draws untested (Godot's idiom for a
+/// full-screen pass).
+fn full_screen(shader: &Shader, text: &str, vertex: &Used) -> bool {
+    // What the matrices lower to (`builtins::global`), and the model-view matrix's field.
+    const MATRICES: [&str; 5] = [
+        "gd_cx.i.model",
+        "gd_cx.i.view_matrix",
+        "gd_cx.i.inv_view_matrix",
+        "gd_cx.i.projection",
+        "gd_cx.i.inv_projection",
+    ];
+    let untested = shader
+        .render_modes
+        .iter()
+        .any(|(m, _)| m == "depth_test_disabled");
+    let reads_matrix =
+        vertex.vertex.contains("MODELVIEW_MATRIX") || MATRICES.iter().any(|m| text.contains(m));
+    untested && vertex.vertex.contains("VERTEX") && !reads_matrix
 }
 
 /// The first pixel-only use in `used` or any function it calls.
@@ -609,6 +687,18 @@ fn drives(
         for (output, target) in written {
             out.push(((*target).to_owned(), format!("gd_l.{output}")));
         }
+    }
+    if kind.surface()
+        && lowered
+            .fragment
+            .as_ref()
+            .is_some_and(|(_, u)| u.written.contains("DEPTH"))
+    {
+        // A written depth, as Unreal's Pixel Depth Offset (M21 21.71).
+        out.push((
+            PIXEL_DEPTH_OFFSET.to_owned(),
+            "gd_depth_offset(cx.i, gd_f.DEPTH)".to_owned(),
+        ));
     }
     if wpo {
         out.push((WORLD_POSITION_OFFSET.to_owned(), String::new()));
@@ -799,6 +889,13 @@ fn helpers(
     let mut names: BTreeSet<&'static str> = used.helpers.clone();
     if kind.surface() && fragment.contains("NORMAL") {
         names.extend(["gd_frame_normal", "gd_tangent"]);
+    }
+    // A written depth's offset and a clip-space position's place (M21 21.71).
+    if kind.surface() && fragment.contains("DEPTH") {
+        names.extend(["gd_fragcoord", "gd_depth_offset"]);
+    }
+    if vertex.contains("POSITION") {
+        names.extend(["gd_projection", "gd_inv_projection", "gd_clip_world"]);
     }
     for f in vertex {
         names.extend(functions::helpers_of(builtins::vertex_init(f, world)));
@@ -1014,7 +1111,10 @@ fn entries(
         // A model-space change is turned and scaled into the world by the node's transform; a
         // replaced model-view matrix places the vertex in view space, brought back to the world
         // (M21 21.52: Unreal's camera-facing World Position Offset).
-        let offset = if world {
+        let offset = if vertex_writes(lowered, "POSITION") {
+            // A clip-space position, back in the world (M21 21.71).
+            "gd_clip_world(cx.i, gd_v.POSITION) - cx.i.world"
+        } else if world {
             "gd_v.VERTEX - cx.i.world"
         } else if billboard(lowered, world) {
             "mul(mul(float4(gd_v.VERTEX, 1.0), gd_v.MODELVIEW_MATRIX), cx.i.inv_view_matrix).xyz \

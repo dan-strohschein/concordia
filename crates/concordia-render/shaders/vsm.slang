@@ -190,13 +190,24 @@ public void vsm_emit_due(uint lane, uint params, uint table, uint level, int4 re
 // the page's own light-space corner (4.7b), so a page is drawn through the same numbers wherever
 // its level sits; the rasterizer clips to the page. Depth is the level's (it doesn't depend on
 // the origin). The light view is depth view `1 + levels`.
+// The depth view a page of `level` takes its depth from: a local map's own, or the level's
+// (M21 21.71: a Pixel Depth Offset pushes along it).
+public uint vsm_depth_view(uint params, uint level) {
+    VsmParams* p = vsm_params(params);
+    if (level >= p.counts.x) {
+        uint lv = level - p.counts.x;
+        return vsm_local_header(p).y + lv / VSM_LOCAL_MIPS;
+    }
+    return 1 + level;
+}
+
 public float4 vsm_page_position(uint params, uint views, uint level, uint page, float3 world) {
     VsmParams* p = vsm_params(params);
     if (level >= p.counts.x) {
         // A local map's page: its perspective clip position scaled about the page's centre (a
         // local map never scrolls, so these numbers are the same every frame).
         uint lv = level - p.counts.x;
-        float4 clip = vsm_clip(views, vsm_local_header(p).y + lv / VSM_LOCAL_MIPS, world);
+        float4 clip = vsm_clip(views, vsm_depth_view(params, level), world);
         float side = float(vsm_mip_side(lv % VSM_LOCAL_MIPS));
         float2 at = float2(float(page % VSM_PAGES_PER_SIDE), float(page / VSM_PAGES_PER_SIDE));
         float2 centre = float2((at.x + 0.5) / side * 2.0 - 1.0, 1.0 - (at.y + 0.5) / side * 2.0);
@@ -206,7 +217,7 @@ public float4 vsm_page_position(uint params, uint views, uint level, uint page, 
     float size = p.choice.x * exp2(float(level)) * float(VSM_PAGE_TEXELS);
     int2 wp = vsm_world_page(params, level, int2(int(page % VSM_PAGES_PER_SIDE), int(page / VSM_PAGES_PER_SIDE)));
     float2 xy = (light.xy / size - float2(wp)) * 2.0 - 1.0;
-    return float4(xy, vsm_clip(views, 1 + level, world).z, 1.0);
+    return float4(xy, vsm_clip(views, vsm_depth_view(params, level), world).z, 1.0);
 }
 
 // A caster vertex placed in its page; `page` = (physical page, parameter block) for the fragment.

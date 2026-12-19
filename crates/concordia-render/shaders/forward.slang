@@ -411,6 +411,46 @@ float4 cascade_xform(Frame* frame, uint c, float4 p) {
     return frame.cascade_vp[c * 4] * p.x + frame.cascade_vp[c * 4 + 1] * p.y + frame.cascade_vp[c * 4 + 2] * p.z + frame.cascade_vp[c * 4 + 3] * p.w;
 }
 
+// Depth view `c`'s clip transform as columns (`xform`'s layout).
+void cascade_columns(Frame* frame, uint c, out float4 m[4]) {
+    m[0] = cascade_xform(frame, c, float4(1.0, 0.0, 0.0, 0.0));
+    m[1] = cascade_xform(frame, c, float4(0.0, 1.0, 0.0, 0.0));
+    m[2] = cascade_xform(frame, c, float4(0.0, 0.0, 1.0, 0.0));
+    m[3] = cascade_xform(frame, c, float4(0.0, 0.0, 0.0, 1.0));
+}
+
+// Pixel Depth Offset (M21 21.71, ADR-0505; Unreal's material input): the material's drive pushes
+// its pixels' depth away from the view along the view's forward axis, in metres (held at 0 or
+// more). Its fragments write the pushed depth as conservative depth (never nearer than the
+// rasterizer's: reverse Z), so early depth tests still reject what is already hidden.
+#ifdef SHAPE_PDO
+#define PDO_OUT , out float pdo_depth : SV_DepthLessEqual
+#else
+#define PDO_OUT
+#endif
+
+// The world direction a clip transform `m` (columns) deepens along: where clip w grows
+// (perspective), else where reverse-Z clip z falls (orthographic).
+float3 view_forward(float4 m[4]) {
+    float3 w = float3(m[0].w, m[1].w, m[2].w);
+    return dot(w, w) > 1e-12 ? normalize(w) : -normalize(float3(m[0].z, m[1].z, m[2].z));
+}
+
+// The device depth of `world` under clip transform `m` pushed `offset` metres along its forward
+// axis, never nearer than the rasterizer's `depth` (which it is when nothing pushes).
+float pushed_depth(float4 m[4], float3 world, float offset, float depth) {
+    if (!(offset > 0.0)) { return depth; }
+    float4 p = xform(m, float4(world + view_forward(m) * offset, 1.0));
+    return p.w > 0.0 ? min(p.z / p.w, depth) : depth;
+}
+
+// `pushed_depth` in depth view `c` (a cascade, or a row of the depth-view buffer).
+float cascade_pushed_depth(Frame* frame, uint c, float3 world, float offset, float depth) {
+    float4 m[4];
+    cascade_columns(frame, c, m);
+    return pushed_depth(m, world, offset, depth);
+}
+
 [shader("vertex")]
 float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform ShadowPush push) : SV_Position {
     Instance* inst = ((Instance*)g_buffers.ptr[push.instances]) + push.instance + iid;
@@ -493,10 +533,31 @@ bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, Insta
 }
 #endif
 
-// A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function).
+#ifdef SHAPE_PDO
+// The material's Pixel Depth Offset among its drives `d`, held at 0 or more (M21 21.71).
+float drive_pdo(float4 d[SHADER_DRIVE_SLOTS]) { return max(d[SHAPE_PDO].x, 0.0); }
+
+// A caster fragment's Pixel Depth Offset, its graph run at the caster's point; `cut` when it is
+// cut out (masked, below cutoff).
+float caster_pdo(uint frame, uint materials, uint material, UvPoint at, Instance* inst, out bool cut) {
+    uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
+    float4 d[SHADER_DRIVE_SLOTS];
+    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, inst, d);
+    cut = (rows[0].z & FLAG_MASK) != 0 && program_alpha_with(rows, at, d) < asfloat(rows[0].w);
+    return drive_pdo(d);
+}
+#endif
+
+// A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function,
+// or pushed by a Pixel Depth Offset along the caster's depth view, M21 21.71).
 [shader("fragment")]
-void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
-#ifdef SHAPE_SHADER
+void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push PDO_OUT) {
+#ifdef SHAPE_PDO
+    bool cut;
+    float offset = caster_pdo(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst), cut);
+    if (cut) { discard; }
+    pdo_depth = cascade_pushed_depth((Frame*)g_buffers.ptr[push.frame], push.cascade, i.world, offset, i.position.z);
+#elif defined(SHAPE_SHADER)
     if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst))) { discard; }
 #else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color))) { discard; }
@@ -644,6 +705,10 @@ struct PageMaterialVertex {
 #ifdef SHAPE_SHADER
     nointerpolation uint inst : INST;
 #endif
+#ifdef SHAPE_PDO
+    // The page's level (a Pixel Depth Offset pushes along its depth view, M21 21.71).
+    nointerpolation uint level : LEVEL;
+#endif
 };
 
 [shader("vertex")]
@@ -667,13 +732,25 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
 #ifdef SHAPE_SHADER
     o.inst = page_instance_index(push, iid);
 #endif
+#ifdef SHAPE_PDO
+    o.level = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid].y;
+#endif
     return o;
 }
 
 // A cut-out caster's depth in its page, its cut-out fragments left out.
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
-#ifdef SHAPE_SHADER
+#ifdef SHAPE_PDO
+    // A Pixel Depth Offset pushes the depth along the page's depth view (M21 21.71).
+    bool cut;
+    float offset = caster_pdo(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), caster_instance(push.instances, v.inst), cut);
+    if (cut) { discard; }
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    float depth = cascade_pushed_depth(frame, vsm_depth_view(frame.vsm.y, v.level), v.world, offset, v.position.z);
+    vsm_write_page(v.page.y, v.page.x, float4(v.position.xy, depth, v.position.w));
+    return;
+#elif defined(SHAPE_SHADER)
     if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), caster_instance(push.instances, v.inst))) { discard; }
 #else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color))) { discard; }
@@ -2418,6 +2495,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // header's cutoff write depth, nothing else; the blended draw then meets that depth.
     if (push.prepass != 0) {
         if (mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+#ifdef SHAPE_PDO
+        begin_shader(frame, push, rows);
+#endif
         return float4(0.0);
     }
 #ifdef SHAPE_SHADER
@@ -2594,12 +2674,15 @@ float4 gi_debug_view(Frame* frame, float2 px) {
 // the same closure the `normals` and `roughness_metallic` views show. Every meshlet
 // route's push constants start like `DrawPush` (frame, instances, item, materials, material).
 [shader("fragment")]
-float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
+float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) : SV_Target0 {
     g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
     begin_prepass_shader(frame, push, rows, i);
+#endif
+#ifdef SHAPE_PDO
+    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
 #endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
@@ -2636,12 +2719,15 @@ Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front, 
 struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1; };
 
 [shader("fragment")]
-PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) {
     g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
     begin_prepass_shader(frame, push, rows, i);
+#endif
+#ifdef SHAPE_PDO
+    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
 #endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     PrepassLobesOut o;
@@ -2698,15 +2784,19 @@ CaptureOut card_clear_fs() {
 }
 
 [shader("fragment")]
-ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) {
     g_front = front;
     ForwardOut o;
     o.color = shade_pixel(i, front, push);
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+#ifdef SHAPE_PDO
+    // `shade_pixel` ran the graph into `g_drives` on every path that keeps the fragment.
+    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
+#endif
     // HDR alpha is the reactive mask (M4 4.6): blended draws add their coverage, opaque ones none.
     uint flags = (((uint4*)g_buffers.ptr[push.materials]) + push.material)[0].z;
     if ((flags & FLAG_BLEND) == 0) { o.color.a = 0.0; }
     o.motion = clip_uv(i.clip) - clip_uv(i.prev_clip);
-    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     if (frame.debug.x == MODE_MOTION) {
         o.color = float4(motion_color(o.motion * frame.screen.xy), 1.0);
     }

@@ -7,6 +7,7 @@ mod arrays;
 mod builtins;
 mod canvas;
 mod corpus;
+mod depth_position;
 mod domains;
 mod levels;
 mod light;
