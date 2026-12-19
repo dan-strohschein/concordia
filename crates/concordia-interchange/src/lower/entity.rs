@@ -46,6 +46,9 @@ pub(crate) struct Refs<'a, 'd> {
     pub ui_root: concordia_ui::UiRoot,
     /// Bound autoloads as (name, unit id), each an entity in every scene (M5 5.8).
     pub autoloads: Vec<(&'d str, &'d str)>,
+    /// Particle systems saved as their own resources, which a node playing one plays (M21
+    /// 21.76).
+    pub effects: &'d [crate::model::IxEffect],
 }
 
 /// Where the entities go: the container's id, the output file and the id kind.
@@ -580,7 +583,12 @@ fn unknown_entry(
     }
 }
 
-/// Whether an entry already in the report is about property `key` of the node at `at`.
+/// Report features that cover a source property of another name, wherever they are filed (M21
+/// 21.76): a box's `ui_material` entry, on its component, is about the node's `material`.
+const COVERS: [(&str, &str); 1] = [("ui_material", "material")];
+
+/// Whether an entry already in the report is about property `key` of the node at `at`: filed
+/// under that property, or a feature covering it.
 fn reported_elsewhere(key: &str, at: &SourceRef, ctx: &Ctx<'_>) -> bool {
     ctx.report.entries.iter().any(|e| {
         let p = e.source_ref.property_path.as_str();
@@ -589,7 +597,8 @@ fn reported_elsewhere(key: &str, at: &SourceRef, ctx: &Ctx<'_>) -> bool {
             && (p == key
                 || p.strip_prefix(key)
                     .is_some_and(|rest| rest.starts_with('/'))
-                || p.strip_suffix(key).is_some_and(|rest| rest.ends_with('/')))
+                || p.strip_suffix(key).is_some_and(|rest| rest.ends_with('/'))
+                || COVERS.contains(&(e.feature.as_str(), key)))
     })
 }
 

@@ -24,6 +24,8 @@ const ALPHA_CUT_OPAQUE_PREPASS: i64 = 2;
 const ALPHA_CUT_HASH: i64 = 3;
 /// `SpriteBase3D.axis`: Z, the default.
 const AXIS_Z: i64 = 2;
+/// `SpriteBase3D.texture_filter`: `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`, the default.
+const FILTER_LINEAR_MIPMAPS: i64 = 3;
 /// `GeometryInstance3D.cast_shadow`: `SHADOW_CASTING_SETTING_OFF`.
 const SHADOW_OFF: i64 = 0;
 /// `HorizontalAlignment` and `VerticalAlignment`: left/top, centre, right/bottom, fill.
@@ -41,6 +43,8 @@ impl NodeMapper for Sprite {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let pixel_size = float(node, out, C, "pixel_size", 0.01);
+        // Reported even without an image: a script may set one.
+        texture_filter(node, out);
         let Some((texture, image)) = texture(node, out) else {
             out.note(
                 Severity::Info,
@@ -347,6 +351,32 @@ fn unmapped_sprite_state(node: &NodeView<'_>, out: &mut MappedNode) {
             );
         }
     }
+}
+
+/// `texture_filter` (M21 21.76): billboards sample their image with the engine's one filter,
+/// trilinear (linear with mipmaps, Godot's default); another filter is reported. Neither the
+/// billboard nor the texture has a filter setting (Unreal's is the texture's Filter).
+fn texture_filter(node: &NodeView<'_>, out: &mut MappedNode) {
+    let (severity, message) = match int(node, out, C, "texture_filter", FILTER_LINEAR_MIPMAPS) {
+        FILTER_LINEAR_MIPMAPS => return,
+        // Nearest, with or without mipmaps (and anisotropic).
+        f @ (0 | 2 | 4) => (
+            Severity::Approximated,
+            format!(
+                "texture_filter {f} (nearest) samples the image filtered (linear with mipmaps), \
+                 so pixel art draws slightly blurred: the engine has no per-sprite or \
+                 per-texture filter setting"
+            ),
+        ),
+        f => (
+            Severity::Info,
+            format!(
+                "texture_filter {f} samples the image linear with mipmaps, the engine's one \
+                 billboard filter"
+            ),
+        ),
+    };
+    out.note(severity, C, "texture_filter", "texture_filter", message);
 }
 
 /// Label state 3D text can't express, reported.

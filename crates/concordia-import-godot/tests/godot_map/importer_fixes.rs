@@ -330,6 +330,7 @@ material_override = SubResource("Mist")
 
 /// Review items 7 (proximity fade) and 8 (particle mesh material): particles drawing a
 /// proximity-faded material fade softly; an `ArrayMesh` draw pass's surface material draws them.
+/// Only particles draw it, so the fade entry is Info (M21 21.76; it was Approximated).
 #[test]
 fn particle_fade_and_mesh_surface_material() {
     let p = Project::new();
@@ -381,8 +382,54 @@ mesh = SubResource("Shards")
         .entries
         .iter()
         .find(|e| e.feature == "proximity_fade")
-        .expect("the mesh caveat");
-    assert_eq!(spray.severity, Severity::Approximated);
+        .expect("the fade is reported");
+    assert_eq!(spray.severity, Severity::Info, "{spray:#?}");
+    assert!(
+        spray.message.contains("only particles draw it"),
+        "{spray:#?}"
+    );
+}
+
+/// M21 21.76: a proximity-faded material a mesh draws as well keeps its Approximated entry.
+#[test]
+fn a_faded_material_a_mesh_draws_stays_approximated() {
+    let p = Project::new();
+    p.write(
+        "scenes/fx.tscn",
+        r#"[gd_scene load_steps=4 format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Process"]
+
+[sub_resource type="StandardMaterial3D" id="Mist"]
+transparency = 1
+proximity_fade_enabled = true
+
+[sub_resource type="QuadMesh" id="Quad"]
+
+[node name="Fx" type="Node3D"]
+
+[node name="Mist" type="GPUParticles3D" parent="."]
+process_material = SubResource("Process")
+draw_pass_1 = SubResource("Quad")
+material_override = SubResource("Mist")
+
+[node name="Pane" type="MeshInstance3D" parent="."]
+mesh = SubResource("Quad")
+material_override = SubResource("Mist")
+"#,
+    );
+    let doc = read(&p);
+    let fade = doc
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "proximity_fade")
+        .expect("the fade is reported");
+    assert_eq!(fade.severity, Severity::Approximated, "{fade:#?}");
+    assert!(
+        fade.message.contains("a mesh draws it without the fade"),
+        "{fade:#?}"
+    );
 }
 
 /// Review item 8 (XP label): right-to-left text mirrors the default left alignment to the end.

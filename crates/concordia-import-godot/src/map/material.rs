@@ -24,6 +24,27 @@ use crate::res_path::ResPath;
 use crate::shader::translate::{AlphaUse, Nearest, Outcome, Translation};
 use crate::text::GodotVariant;
 
+/// The report feature of a material's proximity fade.
+const PROXIMITY_FADE: &str = "proximity_fade";
+
+/// Makes the proximity-fade entry of each material only particles draw Info (M21 21.76): Sparx's
+/// soft fade covers it there; a material a mesh draws (in `meshes`) stays Approximated.
+pub(crate) fn fade_drawn_by_particles(
+    entries: &mut [ReportEntry],
+    meshes: &BTreeSet<&str>,
+    particles: &BTreeSet<&str>,
+) {
+    for e in entries.iter_mut().filter(|e| e.feature == PROXIMITY_FADE) {
+        let id = e.source_ref.object.as_str();
+        if particles.contains(id) && !meshes.contains(id) {
+            e.severity = Severity::Info;
+            e.message = "only particles draw it, and they fade near surfaces as it asks (Sparx's \
+                         soft fade, M21 21.73)"
+                .to_owned();
+        }
+    }
+}
+
 /// Image files a texture may name.
 const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "tga", "bmp", "exr", "hdr"];
 
@@ -862,7 +883,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             self.report(
                 Severity::Approximated,
                 "proximity_fade_enabled",
-                "proximity_fade",
+                PROXIMITY_FADE,
                 "particles drawing it fade near surfaces (Sparx's soft fade, M21 21.73); a mesh \
                  draws it without the fade"
                     .to_owned(),

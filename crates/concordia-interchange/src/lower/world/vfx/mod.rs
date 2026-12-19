@@ -37,7 +37,8 @@ pub(crate) fn particles(
     system(std::slice::from_ref(p), p.emitting, name, refs, at, ctx)
 }
 
-/// A `VfxEffect` playing one generated effect holding every emitter of `emitters`.
+/// A `VfxEffect` playing one generated effect holding every emitter of `emitters`, or the
+/// effect saved as its own resource when it is that one (reported there, M21 21.76).
 pub(crate) fn system(
     emitters: &[IxParticles],
     playing: bool,
@@ -46,18 +47,17 @@ pub(crate) fn system(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
-    let effect = effect_of(emitters, refs, at, ctx);
-    let id = match write_effect(&effect) {
-        Ok(text) => ctx.generate("vfx", name, "vfx.ron", text),
-        Err(e) => {
-            return not_mapped(entry(
-                Severity::Blocked,
-                C,
-                at.clone(),
-                "effect",
-                format!("the generated effect is invalid ({e})"),
-            ));
-        }
+    let shared = refs
+        .effects
+        .iter()
+        .find(|e| e.system.emitters == emitters)
+        .and_then(|e| ctx.id::<AssetId>("asset", e.id.as_str()).ok());
+    let id = match shared {
+        Some(id) => Some(id),
+        None => match generated(emitters, name, refs, at, ctx) {
+            Ok(id) => id,
+            Err(invalid) => return invalid,
+        },
     };
     let Some(id) = id else {
         return not_mapped(entry(
@@ -77,6 +77,28 @@ pub(crate) fn system(
         finish: Default::default(),
         prewarm: true,
     })])
+}
+
+/// The id of a generated effect holding every emitter of `emitters` (`None`: no id); the
+/// node's lowering when it is invalid.
+fn generated(
+    emitters: &[IxParticles],
+    name: &str,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<AssetId>, Lowered> {
+    let effect = effect_of(emitters, refs, at, ctx);
+    match write_effect(&effect) {
+        Ok(text) => Ok(ctx.generate("vfx", name, "vfx.ron", text)),
+        Err(e) => Err(not_mapped(entry(
+            Severity::Blocked,
+            C,
+            at.clone(),
+            "effect",
+            format!("the generated effect is invalid ({e})"),
+        ))),
+    }
 }
 
 /// The Sparx effect holding every emitter of `emitters`; it warms up for the longest warmup

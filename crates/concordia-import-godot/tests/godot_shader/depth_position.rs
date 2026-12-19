@@ -176,3 +176,56 @@ void vertex() {\n\
     let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
     assert!(moved[0].message.contains("10 m"), "{notes:#?}");
 }
+
+/// M21 21.76: a sway whose size its uniforms' `hint_range`s limit gets that bound (through the
+/// shader's own functions, `sin`, `clamp`, `smoothstep`, `mix` and `normalize`), not 10 m.
+#[test]
+fn a_bounded_sway_gets_a_tight_offset_bound() {
+    const SWAY: &str = "shader_type spatial;\n\
+uniform vec3 direction = vec3(1.0, 0.0, 0.0);\n\
+uniform float strength : hint_range(0.0, 0.2) = 0.05;\n\
+uniform float gain : hint_range(0.0, 2.0) = 1.0;\n\
+uniform float height : hint_range(0.05, 4.0) = 1.0;\n\
+float weight(vec3 v) {\n\
+    float h = clamp(v.y / max(height, 0.001), 0.0, 1.0);\n\
+    float w = max(smoothstep(0.4, 1.0, h), mix(0.45, 1.0, h));\n\
+    return w * w;\n\
+}\n\
+vec3 sway(vec3 v, float time) {\n\
+    float amplitude = strength * gain;\n\
+    if (amplitude <= 0.0) {\n\
+        return vec3(0.0);\n\
+    }\n\
+    float gust = 0.35 + 0.65 * (sin(time) * 0.5 + 0.5);\n\
+    vec3 push = normalize(direction) * amplitude * weight(v) * gust;\n\
+    push.y -= amplitude * 0.35 * gust;\n\
+    return push;\n\
+}\n\
+void vertex() {\n\
+    VERTEX += sway(VERTEX, TIME);\n\
+}\n";
+    let (s, notes) = slang(SWAY);
+    // amplitude <= 0.4, weight <= 1, gust <= 1: 0.4 + 0.4 * 0.35 = 0.54.
+    let bound = s.header.max_world_position_offset.expect("a bound");
+    assert!((0.54..0.55).contains(&bound), "{bound}");
+    let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
+    assert!(moved[0].message.contains("0.541 m"), "{notes:#?}");
+    assert!(moved[0].message.contains("hint_range"), "{notes:#?}");
+}
+
+/// M21 21.76: an offset from a uniform without a `hint_range`, a scale, or a
+/// change in a loop can't be bounded, so it keeps the 10 m fallback.
+#[test]
+fn an_unbounded_offset_keeps_the_fallback() {
+    for vertex in [
+        "uniform vec3 target;\nvoid vertex() {\n    VERTEX += NORMAL * target;\n}\n",
+        "uniform float push = 0.1;\nvoid vertex() {\n    VERTEX.y += push;\n}\n",
+        "void vertex() {\n    for (int i = 0; i < 4; i++) {\n        VERTEX.y += 0.1;\n    }\n}\n",
+        "uniform float k : hint_range(0.0, 1.0);\nvoid vertex() {\n    VERTEX *= 1.0 + k;\n}\n",
+    ] {
+        let (s, notes) = slang(&format!("shader_type spatial;\n{vertex}"));
+        assert_eq!(s.header.max_world_position_offset, Some(10.0), "{vertex}");
+        let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
+        assert!(moved[0].message.contains("10 m"), "{notes:#?}");
+    }
+}
