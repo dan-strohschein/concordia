@@ -146,6 +146,10 @@ pub struct PunctualLight {
     pub shadows: Option<concordia_render_types::LocalShadowSettings>,
     /// The emitting sphere's radius (M4 4.7d).
     pub source_radius: f32,
+    /// The power of distance its brightness falls by (2: inverse square; M21 21.78).
+    pub falloff_exponent: f32,
+    /// Its indirect, specular and volumetric shares (M21 21.78).
+    pub scales: concordia_render_types::LightScales,
 }
 
 /// A camera.
@@ -614,6 +618,8 @@ impl EntityItems {
                 range: p.range,
                 shadows: p.shadows,
                 source_radius: p.source_radius,
+                falloff_exponent: p.falloff_exponent,
+                scales: p.scales,
             });
         }
         if let Some(s) = world.get::<SpotLight>(entity) {
@@ -630,6 +636,8 @@ impl EntityItems {
                 range: s.range,
                 shadows: s.shadows,
                 source_radius: s.source_radius,
+                falloff_exponent: s.falloff_exponent,
+                scales: s.scales,
             });
         }
         let draw = cloth_draw(world, entity, matrix, poses).or_else(|| {

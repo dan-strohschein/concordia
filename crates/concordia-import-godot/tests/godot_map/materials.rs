@@ -177,9 +177,12 @@ fn standard_material_maps_to_substrate() {
     let uv1 = pbr.base_color_texture.as_ref().unwrap().transform;
     assert_eq!((uv1.offset, uv1.scale), ([0.5, 0.25], [2.0, 3.0]));
     assert!(pbr.triplanar.is_none());
-    assert!(entries(&doc.report.entries, m.id.as_str())
-        .iter()
-        .any(|e| e.source_ref.property_path == "rim_enabled" && e.severity == Severity::Dropped));
+    assert!(
+        entries(&doc.report.entries, m.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "rim" && e.severity == Severity::Approximated)
+    );
+    assert!(pbr.sheen.is_some(), "rim lighting is a sheen (M21 21.78)");
 
     let moss = material(&doc, "godot:res://scenes/level.tscn::ORM_moss");
     assert_eq!(moss.source_shader, "ORMMaterial3D");

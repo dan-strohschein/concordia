@@ -59,6 +59,8 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - Don't loosen the determinism tests; if a platform differs, record per-platform snapshots in ADR-0041.
 - **Inactive entities have no body or character** (M21 21.6, ADR-0442): `in_physics` is `PhysicsDisabled` absent and `InactiveInHierarchy` absent, so an inactive entity (or one under an inactive parent) leaves the Jolt world like a disabled one and returns where it was. `PhysicsDisabled` stays the physics-only switch (destruction swaps pieces with it while they still draw and tick); `Inactive` implies it through the same path.
 
+- **Axis locks, inertia and turned shapes** (M21 21.78, ADR-0509): `RigidBody.locks` (`AxisLocks`) become Jolt's allowed DOFs (a dynamic body locked on every axis is refused); `RigidBody.inertia` replaces the shape's principal moments on the axes given (> 0); `Collider.rotation` turns the shape about its offset (`Collider::local_point`, used by navigation and cloth). References: Jolt's public docs (`EAllowedDOFs`, `MassProperties`, `RotatedTranslatedShape`); Epic's BodyInstance docs.
+
 ## References
 - M21 21.38 overlap events (ADR-0453): Epic's public docs: `UPrimitiveComponent::OnComponentBeginOverlap`/`OnComponentEndOverlap`, Generate Overlap Events, `GetOverlappingActors`; Godot's class reference: `Area3D`.
 - Jolt Physics documentation and samples (MIT); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022); Glenn Fiedler, "Fix Your Timestep!".

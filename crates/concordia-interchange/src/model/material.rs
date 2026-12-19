@@ -189,6 +189,10 @@ pub struct IxPbr {
     /// Clear coat.
     #[serde(default)]
     pub clearcoat: Option<IxClearcoat>,
+    /// A sheen over the surface (since 1.54, M21 21.78): glTF's `KHR_materials_sheen`, Godot's
+    /// rim lighting, Substrate's fuzz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheen: Option<IxSheen>,
     /// Transmission 0..1 (glass-like see-through).
     #[serde(default)]
     pub transmission: f32,
@@ -275,6 +279,7 @@ impl Default for IxPbr {
             emissive_strength: 1.0,
             emissive_texture: None,
             clearcoat: None,
+            sheen: None,
             transmission: 0.0,
             alpha_mode: IxAlphaMode::Opaque,
             double_sided: false,
@@ -296,6 +301,16 @@ pub struct IxClearcoat {
     /// Coverage 0..1.
     pub factor: f32,
     /// Coat roughness 0..1.
+    pub roughness: f32,
+}
+
+/// A sheen lobe (since 1.54).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSheen {
+    /// Linear sheen colour (its largest channel is the amount).
+    pub color: [f32; 3],
+    /// Sheen roughness 0..1.
     pub roughness: f32,
 }
 

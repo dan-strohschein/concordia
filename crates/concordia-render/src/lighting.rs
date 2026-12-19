@@ -9,7 +9,8 @@ use crate::{PunctualKind, RenderWorld};
 
 /// Packed lights and their clustering bounds.
 pub(crate) struct LightData {
-    /// Four `float4` rows per light: position+range, direction, radiance, spot scale/offset.
+    /// Four `float4` rows per light: position+range; direction and volumetric scale; radiance
+    /// and specular scale; spot scale/offset, shadow slot and falloff exponent.
     pub(crate) rows: Vec<u8>,
     /// View-space bounding spheres, in the same order.
     pub(crate) bounds: Vec<LightBounds>,
@@ -45,9 +46,9 @@ pub(crate) fn punctual_lights(
             &mut data.rows,
             &[
                 light.position.extend(light.range),
-                light.direction.extend(0.0),
-                radiance.extend(0.0),
-                Vec4::new(scale, offset, 0.0, 0.0),
+                light.direction.extend(light.scales.volumetric.max(0.0)),
+                radiance.extend(light.scales.specular.max(0.0)),
+                Vec4::new(scale, offset, 0.0, light.falloff_exponent.max(0.0)),
             ],
         );
         data.bounds.push(LightBounds {

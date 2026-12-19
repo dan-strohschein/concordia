@@ -48,12 +48,13 @@ impl Pose {
 
 /// A body's collider as primitives, where it is now (a compound gives one per part).
 pub fn primitives(body: &NearbyBody) -> Result<Vec<Primitive>, ClothError> {
+    // The shape's own pose: the body's, moved by the collider's offset and rotation.
     let pose = Pose {
-        position: body.position,
-        rotation: body.rotation,
+        position: body.position + body.rotation * body.collider.offset,
+        rotation: body.rotation * body.collider.rotation,
     };
-    let offset = body.collider.offset;
-    let centre = pose.point(offset);
+    let offset = Vec3::ZERO;
+    let centre = pose.position;
     let r = pose.rotation;
     Ok(match &body.collider.shape {
         ColliderShape::Box { half_extents } => vec![box_shape(centre, r, *half_extents)?],

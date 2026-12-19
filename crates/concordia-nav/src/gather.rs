@@ -144,7 +144,7 @@ impl NavInput {
         for solid in static_solids(world) {
             for tri in triangles(&solid.collider.shape) {
                 let w =
-                    tri.map(|p| solid.translation + solid.rotation * (p + solid.collider.offset));
+                    tri.map(|p| solid.translation + solid.rotation * solid.collider.local_point(p));
                 let lo = w[0].min(w[1]).min(w[2]);
                 let hi = w[0].max(w[1]).max(w[2]);
                 if lo.cmple(self.max).all() && hi.cmpge(self.min).all() {

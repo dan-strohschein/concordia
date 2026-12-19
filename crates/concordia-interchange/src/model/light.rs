@@ -22,10 +22,28 @@ pub struct IxLight {
     /// A directional light's shadow placement and softness (since 1.34).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<IxSunShadow>,
+    /// A point or spot light's distance falloff power inside its range (since 1.54; none: 2,
+    /// inverse square; Godot's `omni_attenuation`/`spot_attenuation`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub falloff_exponent: Option<f64>,
+    /// Multiplier on its bounced light (since 1.54; Unreal's Indirect Lighting Intensity).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub indirect_scale: f64,
+    /// Multiplier on its specular highlights (since 1.54; Unreal's Specular Scale).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub specular_scale: f64,
+    /// Multiplier on the light it scatters in fog (since 1.54; Unreal's Volumetric Scattering
+    /// Intensity).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub volumetric_scale: f64,
 }
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
 }
 
 /// A directional light's cascaded shadows (since 1.34; lengths in document units).

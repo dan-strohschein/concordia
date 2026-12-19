@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use concordia_assets::MaterialDomain;
-use concordia_material_graph::{PIXEL_DEPTH_OFFSET, SlangHeader, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{PIXEL_DEPTH_OFFSET, PIXEL_FOG, SlangHeader, WORLD_POSITION_OFFSET};
 
 use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
@@ -115,6 +115,7 @@ pub fn build(
         return Ok(Outcome::Plain);
     }
     depth_note(shader, &drives, notes);
+    fog_note(shader, &drives, notes);
     let header = SlangHeader {
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
@@ -482,6 +483,25 @@ fn moved_bound(shader: &Shader) -> (f32, bool) {
     }
 }
 
+/// Notes a written `FOG` lowered to the material's own fog (M21 21.78).
+fn fog_note(shader: &Shader, drives: &[(String, String)], notes: &mut Vec<Note>) {
+    if !drives.iter().any(|(d, _)| d == PIXEL_FOG) {
+        return;
+    }
+    let at = shader
+        .function("fragment")
+        .map(|f| f.at)
+        .unwrap_or_default();
+    notes.push(Note::new(
+        at,
+        NoteKind::Info,
+        "FOG",
+        "FOG: the written fog replaces the scene's on the surface (its colour blended over FOG.a \
+         of the pixel), as a material with Unreal's Apply Fogging off that adds its own haze"
+            .to_owned(),
+    ));
+}
+
 /// Notes a written `DEPTH` lowered to the Pixel Depth Offset drive (M21 21.71).
 fn depth_note(shader: &Shader, drives: &[(String, String)], notes: &mut Vec<Note>) {
     if !drives.iter().any(|(d, _)| d == PIXEL_DEPTH_OFFSET) {
@@ -734,6 +754,15 @@ fn drives(
             PIXEL_DEPTH_OFFSET.to_owned(),
             "gd_depth_offset(cx.i, gd_f.DEPTH)".to_owned(),
         ));
+    }
+    if kind.surface()
+        && lowered
+            .fragment
+            .as_ref()
+            .is_some_and(|(_, u)| u.written.contains("FOG"))
+    {
+        // A written fog, as Unreal's Apply Fogging off with the haze in the material (M21 21.78).
+        out.push((PIXEL_FOG.to_owned(), "gd_f.FOG".to_owned()));
     }
     if wpo {
         out.push((WORLD_POSITION_OFFSET.to_owned(), String::new()));

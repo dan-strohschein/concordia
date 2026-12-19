@@ -22,6 +22,8 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 - **Add a shim function:** declare it in the header, implement and validate it in the `.cpp`, run `just jolt-bindgen`, then test it in `tests/smoke.rs` and wrap it in `concordia-physics`.
 - **Upgrade Jolt:** replace `third_party/JoltPhysics`, update `VENDOR.md`, run the physics determinism tests on macOS and Linux, and record it in ADR-0041.
 
+- `CjBodyDesc.offset_rotation` (all zero: none), `inertia` (axes > 0 override the shape's) and `locked_dofs` (bits: translation x, y, z, rotation x, y, z) (M21 21.78).
+
 ## Don'ts
 - Don't edit `src/bindings.rs` by hand.
 - Don't add callbacks from Jolt worker threads into Rust; batch in the shim instead.

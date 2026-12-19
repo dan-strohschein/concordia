@@ -7,7 +7,8 @@ use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::{
-    BodyKind, CharacterController, Collider, ColliderShape, OverlapEvents, PhysicsLayer, RigidBody,
+    AxisLocks, BodyKind, CharacterController, Collider, ColliderShape, OverlapEvents, PhysicsLayer,
+    RigidBody,
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
@@ -754,15 +755,13 @@ fn moves(node: &crate::model::IxNode) -> bool {
 }
 
 /// A Y-axis shape's report when the source ran it along another axis.
-fn y_axis_only(axis: IxShapeAxis, what: &str, at: &SourceRef, ctx: &mut Ctx<'_>) {
-    if axis != IxShapeAxis::Y {
-        ctx.report(entry(
-            Severity::Approximated,
-            ReportCategory::Physics,
-            at.clone(),
-            &format!("{what}_axis"),
-            format!("engine {what}s run along Y; this one ran along {axis:?}"),
-        ));
+/// The turn that lays an engine shape's Y axis along `axis` (M21 21.78: a capsule or cylinder
+/// along X or Z is a turned Y one).
+fn axis_turn(axis: IxShapeAxis) -> Quat {
+    match axis {
+        IxShapeAxis::X => Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2),
+        IxShapeAxis::Y => Quat::IDENTITY,
+        IxShapeAxis::Z => Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
     }
 }
 
@@ -802,6 +801,7 @@ fn collider(
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
     let f = |v: f64| v as f32;
+    let mut turn = Quat::IDENTITY;
     let shape = match &col.shape {
         IxShape::Box { half_extents } => ColliderShape::Box {
             half_extents: Vec3::from_array(half_extents.map(f)),
@@ -812,7 +812,7 @@ fn collider(
             half_height,
             axis,
         } => {
-            y_axis_only(*axis, "capsule", at, ctx);
+            turn = axis_turn(*axis);
             ColliderShape::Capsule {
                 half_height: f(*half_height),
                 radius: f(*radius),
@@ -823,7 +823,7 @@ fn collider(
             half_height,
             axis,
         } => {
-            y_axis_only(*axis, "cylinder", at, ctx);
+            turn = axis_turn(*axis);
             ColliderShape::Cylinder {
                 half_height: f(*half_height),
                 radius: f(*radius),
@@ -853,7 +853,28 @@ fn collider(
         layer: engine_layer(layer, at, ctx),
         is_sensor: col.is_sensor,
         offset: Vec3::from_array(col.offset.map(f)),
+        rotation: shape_rotation(col, at, ctx) * turn,
     })])
+}
+
+/// The collider's rotation (since 1.54); one that isn't a finite, non-zero quaternion is
+/// reported and left out.
+fn shape_rotation(col: &IxCollider, at: &SourceRef, ctx: &mut Ctx<'_>) -> Quat {
+    let q = Quat::from_array(col.rotation.map(|v| v as f32));
+    if q.is_finite() && q.length() > 1e-6 {
+        return q.normalize();
+    }
+    ctx.report(entry(
+        Severity::Approximated,
+        ReportCategory::Physics,
+        at.clone(),
+        "shape_rotation",
+        format!(
+            "the shape's rotation {:?} isn't a rotation; it is left out",
+            col.rotation
+        ),
+    ));
+    Quat::IDENTITY
 }
 
 fn rigid_body(
@@ -876,8 +897,28 @@ fn rigid_body(
         angular_damping: body.angular_damping as f32,
         gravity_scale: body.gravity_scale as f32,
         ccd: body.ccd,
+        locks: AxisLocks {
+            translation_x: body.lock_translation[0],
+            translation_y: body.lock_translation[1],
+            translation_z: body.lock_translation[2],
+            rotation_x: body.lock_rotation[0],
+            rotation_y: body.lock_rotation[1],
+            rotation_z: body.lock_rotation[2],
+        },
+        inertia: inertia(body, at, ctx),
         ..RigidBody::default()
     };
+    if kind == BodyKind::Dynamic && rb.locks.bits() == 0x3f {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            at.clone(),
+            "axis_locks",
+            "every axis is locked: the body is kinematic (it holds still unless moved)",
+        ));
+        rb.kind = BodyKind::Kinematic;
+        rb.locks = AxisLocks::default();
+    }
     let material = n.node.components.iter().find_map(|c| match c {
         IxComponent::Collider(col) => col.material.as_ref(),
         _ => None,
@@ -899,6 +940,25 @@ fn rigid_body(
         }
     }
     Lowered::Mapped(vec![named(rb)])
+}
+
+/// The body's inertia override (since 1.54): finite moments, none when every axis is from the
+/// shape; a non-finite one is reported and left to the shape.
+fn inertia(body: &IxBody, at: &SourceRef, ctx: &mut Ctx<'_>) -> Option<Vec3> {
+    let i = body.inertia?;
+    if !i.iter().all(|v| v.is_finite()) {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            at.clone(),
+            "inertia",
+            format!("inertia {i:?} isn't finite; the shape's is used"),
+        ));
+        return None;
+    }
+    i.iter()
+        .any(|v| *v > 0.0)
+        .then(|| Vec3::from_array(i.map(|v| v.max(0.0) as f32)))
 }
 
 /// The capsule a character body stands in: its node's first collider, if that is a Y capsule.

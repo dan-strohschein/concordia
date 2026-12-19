@@ -913,6 +913,47 @@ target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0
       "max": 200000,
       "min": 0,
     },
+    "scales": {
+      "fields": [
+        {
+          "doc": "Multiplier on its bounced (global illumination) light.",
+          "label": "Indirect",
+          "name": "indirect",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 16,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Multiplier on its specular highlights.",
+          "label": "Specular",
+          "name": "specular",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 16,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Multiplier on the light it scatters in the fog volume.",
+          "label": "Volumetric",
+          "name": "volumetric",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 16,
+            "min": 0,
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "shadows": {
       "inner": {
         "fields": [

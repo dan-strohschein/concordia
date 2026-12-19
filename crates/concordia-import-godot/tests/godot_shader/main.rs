@@ -12,6 +12,7 @@ mod domains;
 mod levels;
 mod light;
 mod normals;
+mod own_fog;
 mod perf;
 mod port;
 mod refusals;

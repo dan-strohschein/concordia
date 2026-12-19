@@ -34,10 +34,28 @@ export interface DirectionalLight {
    * Illuminance in lux (direct sunlight ≈ 100 000).
    */
   illuminance_lux?: number;
+  scales?: LightScales;
   /**
    * Cascaded shadows (off when absent; only the first directional light casts them).
    */
   shadows?: null | CascadeSettings;
+}
+/**
+ * What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+ */
+export interface LightScales {
+  /**
+   * Multiplier on its bounced (global illumination) light.
+   */
+  indirect?: number;
+  /**
+   * Multiplier on its specular highlights.
+   */
+  specular?: number;
+  /**
+   * Multiplier on the light it scatters in the fog volume.
+   */
+  volumetric?: number;
 }
 /**
  * Shadow settings of a directional light.

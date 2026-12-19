@@ -344,6 +344,10 @@ fn light_unitless_directional_uses_the_lux_scale() {
         shadows: false,
         angular_radius: 0.0,
         shadow: None,
+        falloff_exponent: None,
+        indirect_scale: 1.0,
+        specular_scale: 1.0,
+        volumetric_scale: 1.0,
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
@@ -481,6 +485,7 @@ fn capsule(offset_y: f64) -> IxComponent {
         offset: [0.0, offset_y, 0.0],
         is_sensor: false,
         material: None,
+        rotation: concordia_interchange::IDENTITY_ROTATION,
     })
 }
 
@@ -492,6 +497,9 @@ fn character() -> IxComponent {
         angular_damping: 0.0,
         gravity_scale: 1.0,
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     })
 }
 
@@ -574,6 +582,9 @@ fn capsules_of_other_bodies_stay_colliders_and_far_layers_fall_back() {
         angular_damping: 0.0,
         gravity_scale: 1.0,
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     });
     let pill = with(with(node("Pill", None), rolling), capsule(0.0));
     let mut far = with(with(node("Far", None), character()), capsule(0.9));
@@ -646,6 +657,9 @@ fn body(kind: IxBodyKind) -> IxComponent {
         angular_damping: 0.0,
         gravity_scale: 1.0,
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     })
 }
 
@@ -655,6 +669,7 @@ fn shaped(shape: IxShape) -> IxComponent {
         offset: [0.0; 3],
         is_sensor: false,
         material: None,
+        rotation: concordia_interchange::IDENTITY_ROTATION,
     })
 }
 
@@ -753,7 +768,15 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
                 && e.severity == Severity::Approximated
         })
     };
-    assert!(reported("Log", "cylinder_axis"));
+    // A cylinder along X is a Y cylinder turned onto X (M21 21.78), not an approximation.
+    assert!(!reported("Log", "cylinder_axis"));
+    let turn: Vec<f64> =
+        serde_json::from_value(component(entity_named(&s, "Log"), "Collider")["rotation"].clone())
+            .unwrap();
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    for (got, want) in turn.iter().zip([0.0, 0.0, -h, h]) {
+        assert!((got - want).abs() < 1e-6, "{turn:?}");
+    }
     assert!(reported("Raft", "moving_mesh"));
     assert!(!reported("Floor", "moving_mesh"));
     // A kinematic body is moved by its transform, not by forces: its mesh stays a mesh.
@@ -1556,6 +1579,10 @@ fn a_suns_angular_size_and_cascades_lower_onto_its_shadows() {
             shadows: true,
             angular_radius: 0.01,
             shadow: Some(shadow),
+            falloff_exponent: None,
+            indirect_scale: 1.0,
+            specular_scale: 1.0,
+            volumetric_scale: 1.0,
         });
         let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
         assert_no_silent_drop(&d, &plan);
@@ -1643,5 +1670,82 @@ fn a_leftover_material_is_covered_by_the_ui_material_entry() {
             .contains("(material) each have their own report entry"),
         "{}",
         e.message
+    );
+}
+
+/// Interchange 1.54 (M21 21.78): a light's strengths and falloff, a body's locks and inertia
+/// and a turned shape reach the engine's components.
+#[test]
+fn light_strengths_body_locks_and_turned_shapes_lower() {
+    let mut d = level();
+    d.scenes[0].nodes[1].components[0] = IxComponent::Light(IxLight {
+        kind: IxLightKind::Point { range: 5.0 },
+        color: [1.0; 3],
+        intensity: IxLightIntensity {
+            value: 100.0,
+            unit: IxLightUnit::Lumen,
+        },
+        shadows: false,
+        angular_radius: 0.0,
+        shadow: None,
+        falloff_exponent: Some(4.5),
+        indirect_scale: 0.6,
+        specular_scale: 0.0,
+        volumetric_scale: 30.0,
+    });
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    d.scenes[0].nodes[1]
+        .components
+        .push(IxComponent::RigidBody(IxBody {
+            kind: IxBodyKind::Dynamic,
+            mass: Some(2.0),
+            linear_damping: 0.0,
+            angular_damping: 0.0,
+            gravity_scale: 1.0,
+            ccd: false,
+            lock_translation: [false, true, false],
+            lock_rotation: [true; 3],
+            inertia: Some([4.0, 0.0, 4.0]),
+        }));
+    d.scenes[0].nodes[1]
+        .components
+        .push(IxComponent::Collider(IxCollider {
+            shape: IxShape::Box {
+                half_extents: [0.5, 1.0, 0.5],
+            },
+            offset: [0.0, 0.5, 0.0],
+            is_sensor: false,
+            material: None,
+            rotation: [0.0, 0.0, h, h],
+        }));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let lamp = entity_named(&s, "lamp");
+    let point = component(lamp, "PointLight");
+    assert_eq!(point["falloff_exponent"], json!(4.5), "{point}");
+    let scales = &point["scales"];
+    assert!(
+        (scales["indirect"].as_f64().unwrap() - 0.6).abs() < 1e-6,
+        "{scales}"
+    );
+    assert_eq!(scales["specular"], json!(0.0));
+    assert_eq!(scales["volumetric"], json!(16.0), "clamped to 16");
+    let body = component(lamp, "RigidBody");
+    assert_eq!(body["locks"]["rotation_x"], json!(true), "{body}");
+    assert_eq!(body["locks"]["translation_y"], json!(true));
+    assert_eq!(body["locks"]["translation_x"], json!(false));
+    assert_eq!(body["inertia"], json!([4.0, 0.0, 4.0]));
+    let rotation: Vec<f64> =
+        serde_json::from_value(component(lamp, "Collider")["rotation"].clone()).unwrap();
+    for (got, want) in rotation.iter().zip([0.0, 0.0, h, h]) {
+        assert!((got - want).abs() < 1e-6, "{rotation:?}");
+    }
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.property_path.contains("volumetric_scale")
+                || e.message.contains("volumetric_scale")),
+        "the clamp is reported"
     );
 }

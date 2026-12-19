@@ -1,5 +1,46 @@
 {
   "$defs": {
+    "AxisLocks": {
+      "additionalProperties": false,
+      "default": {
+        "rotation_x": false,
+        "rotation_y": false,
+        "rotation_z": false,
+        "translation_x": false,
+        "translation_y": false,
+        "translation_z": false
+      },
+      "description": "The axes a body's motion is locked on, in its local frame for rotation and the world's for\ntranslation (M21 21.78).",
+      "properties": {
+        "rotation_x": {
+          "description": "No turning about X.",
+          "type": "boolean"
+        },
+        "rotation_y": {
+          "description": "No turning about Y.",
+          "type": "boolean"
+        },
+        "rotation_z": {
+          "description": "No turning about Z.",
+          "type": "boolean"
+        },
+        "translation_x": {
+          "description": "No motion along world X.",
+          "type": "boolean"
+        },
+        "translation_y": {
+          "description": "No motion along world Y.",
+          "type": "boolean"
+        },
+        "translation_z": {
+          "description": "No motion along world Z.",
+          "type": "boolean"
+        }
+      },
+      "title": "AxisLocks",
+      "type": "object",
+      "x-concordia-type": "AxisLocks"
+    },
     "BodyKind": {
       "description": "How a body moves.",
       "oneOf": [
@@ -27,8 +68,17 @@
     "ccd": false,
     "friction": 0.5,
     "gravity_scale": 1.0,
+    "inertia": null,
     "kind": "Dynamic",
     "linear_damping": 0.05000000074505806,
+    "locks": {
+      "rotation_x": false,
+      "rotation_y": false,
+      "rotation_z": false,
+      "translation_x": false,
+      "translation_y": false,
+      "translation_z": false
+    },
     "mass": null,
     "restitution": 0.0
   },
@@ -56,6 +106,23 @@
       "minimum": -100.0,
       "type": "number"
     },
+    "inertia": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      ],
+      "description": "Principal moments of inertia in kg m² (Unreal's inertia tensor override, Godot's\n`inertia`); an axis at 0 or less takes the shape's (default: all from the shape)."
+    },
     "kind": {
       "$ref": "#/$defs/BodyKind",
       "description": "Static, dynamic or kinematic."
@@ -65,6 +132,10 @@
       "maximum": 100.0,
       "minimum": 0.0,
       "type": "number"
+    },
+    "locks": {
+      "$ref": "#/$defs/AxisLocks",
+      "description": "Axes it may not move or turn along (Unreal's Lock Rotation / DOF constraints; M21 21.78)."
     },
     "mass": {
       "anyOf": [

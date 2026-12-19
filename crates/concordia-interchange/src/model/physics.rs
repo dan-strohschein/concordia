@@ -47,6 +47,20 @@ pub struct IxCollider {
     /// The physics material.
     #[serde(default)]
     pub material: Option<IxId>,
+    /// The shape's rotation about its offset, [x, y, z, w] (since 1.54; identity when left out).
+    #[serde(default = "identity", skip_serializing_if = "is_identity")]
+    pub rotation: [f64; 4],
+}
+
+/// The identity rotation.
+pub const IDENTITY_ROTATION: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
+
+fn identity() -> [f64; 4] {
+    IDENTITY_ROTATION
+}
+
+fn is_identity(q: &[f64; 4]) -> bool {
+    *q == IDENTITY_ROTATION
 }
 
 /// Collision geometry (lengths in document units).
@@ -141,6 +155,20 @@ pub struct IxBody {
     /// Continuous collision detection.
     #[serde(default)]
     pub ccd: bool,
+    /// Axes it may not move along, world X, Y, Z (since 1.54; Unreal's Lock Position).
+    #[serde(default, skip_serializing_if = "is_unlocked")]
+    pub lock_translation: [bool; 3],
+    /// Axes it may not turn about, local X, Y, Z (since 1.54; Unreal's Lock Rotation).
+    #[serde(default, skip_serializing_if = "is_unlocked")]
+    pub lock_rotation: [bool; 3],
+    /// Principal moments of inertia in kg times document units squared; an axis at 0 or less
+    /// takes the shape's (since 1.54; none: all from the shape).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inertia: Option<[f64; 3]>,
+}
+
+fn is_unlocked(axes: &[bool; 3]) -> bool {
+    *axes == [false; 3]
 }
 
 fn one() -> f64 {

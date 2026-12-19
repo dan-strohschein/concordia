@@ -2191,6 +2191,10 @@ impl Renderer {
             eye: eye(&view.world),
             sun_dir: dir,
             sun_radiance: radiance,
+            sun_scales: world
+                .lights
+                .first()
+                .map_or_else(Default::default, |l| l.light.scales),
             grid,
             size: (width.get(), height.get()),
             light_count: lights.bounds.len() as u32,

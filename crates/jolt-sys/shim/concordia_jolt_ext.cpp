@@ -336,6 +336,14 @@ RefConst<Shape> make_primitive(CjShapeKind kind, const float dims[3]) {
     }
 }
 
+/// A shape's rotation in body space: identity when unset (all zero) or not finite.
+Quat shape_rotation(const float q[4]) {
+    Vec4 v(q[0], q[1], q[2], q[3]);
+    float len = v.Length();
+    if (!std::isfinite(len) || len < 1e-6f) return Quat::sIdentity();
+    return Quat(v / len);
+}
+
 RefConst<Shape> make_shape(const CjBodyDesc& d) {
     RefConst<Shape> base;
     switch (d.shape) {
@@ -363,8 +371,9 @@ RefConst<Shape> make_shape(const CjBodyDesc& d) {
             return nullptr;
     }
     Vec3 offset = vec3(d.offset);
-    if (offset.IsNearZero()) return base;
-    return new RotatedTranslatedShape(offset, Quat::sIdentity(), base);
+    Quat turn = shape_rotation(d.offset_rotation);
+    if (offset.IsNearZero() && turn.IsClose(Quat::sIdentity())) return base;
+    return new RotatedTranslatedShape(offset, turn, base);
 }
 
 EMotionType motion(CjMotion m) {
@@ -546,10 +555,22 @@ uint32_t cj_body_add(CjWorld* world, const CjBodyDesc* d) {
     s.mGravityFactor = d->gravity_scale;
     s.mLinearVelocity = vec3(d->linear_velocity);
     s.mAngularVelocity = vec3(d->angular_velocity);
-    if (d->mass > 0.0f) {
+    bool inertia = d->inertia[0] > 0.0f || d->inertia[1] > 0.0f || d->inertia[2] > 0.0f;
+    if (inertia && d->motion == CJ_MOTION_DYNAMIC) {
+        // Given moments replace the shape's on their axes (Unreal's inertia tensor override).
+        MassProperties mp = shape->GetMassProperties();
+        if (d->mass > 0.0f) mp.ScaleToMass(d->mass);
+        for (int i = 0; i < 3; ++i)
+            if (d->inertia[i] > 0.0f) mp.mInertia(i, i) = d->inertia[i];
+        s.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
+        s.mMassPropertiesOverride = mp;
+    } else if (d->mass > 0.0f) {
         s.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
         s.mMassPropertiesOverride.mMass = d->mass;
     }
+    // Locked axes (Unreal's Lock Rotation / DOF constraints, Jolt's allowed DOFs).
+    uint8_t locked = d->locked_dofs & 0x3f;
+    if (locked != 0 && locked != 0x3f) s.mAllowedDOFs = EAllowedDOFs(0x3f & ~locked);
     EActivation activation = moving ? EActivation::Activate : EActivation::DontActivate;
     BodyID id = world->system.GetBodyInterface().CreateAndAddBody(s, activation);
     return id.IsInvalid() ? CJ_NO_BODY : id.GetIndexAndSequenceNumber();

@@ -402,8 +402,8 @@ fn component(b: &Basis, c: &mut IxComponent) {
             t.size = b.length(t.size);
             t.draw.offset = t.draw.offset.map(|l| b.length(l));
         }
+        IxComponent::RigidBody(body) => body_axes(b, body),
         IxComponent::MeshRenderer { .. }
-        | IxComponent::RigidBody(_)
         | IxComponent::OverlapEvents(_)
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
@@ -653,6 +653,9 @@ fn mesh_surface(b: &Basis, s: &mut IxMeshSurface) {
 
 fn collider_shape(b: &Basis, collider: &mut IxCollider) {
     collider.offset = b.point(collider.offset);
+    if collider.rotation != crate::model::IDENTITY_ROTATION {
+        collider.rotation = b.rotation(collider.rotation);
+    }
     match &mut collider.shape {
         IxShape::Box { half_extents } => {
             *half_extents = b.sizes(*half_extents).map(|h| b.length(h));
@@ -693,6 +696,16 @@ fn collider_shape(b: &Basis, collider: &mut IxCollider) {
             }
         }
         IxShape::ConvexMesh { .. } | IxShape::TriMesh { .. } | IxShape::Heightfield { .. } => {}
+    }
+}
+
+/// A body's locked axes permuted with the axes, and its inertia in kg m² (since 1.54).
+fn body_axes(b: &Basis, body: &mut crate::model::IxBody) {
+    let permute = |axes: [bool; 3]| b.sizes(axes.map(f64::from)).map(|v| v > 0.5);
+    body.lock_translation = permute(body.lock_translation);
+    body.lock_rotation = permute(body.lock_rotation);
+    if let Some(i) = &mut body.inertia {
+        *i = b.sizes(*i).map(|v| b.length(b.length(v)));
     }
 }
 

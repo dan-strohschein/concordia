@@ -888,7 +888,8 @@ impl Material {
     }
 
     /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's
-    /// node fields, its World Position Offset and Pixel Depth Offset (M21 21.71); a sky's root emission; a fog volume's root
+    /// node fields, its World Position Offset, Pixel Depth Offset (M21 21.71) and own fog (M21
+    /// 21.78); a sky's root emission; a fog volume's root
     /// albedo and emission and `fog.density` (M21 21.17).
     pub fn shader_targets(&self) -> BTreeMap<String, u8> {
         let root = |fields: &[(&str, u8)]| -> BTreeMap<String, u8> {
@@ -921,6 +922,7 @@ impl Material {
         }
         out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
         out.insert(PIXEL_DEPTH_OFFSET.to_owned(), 1);
+        out.insert(concordia_material_graph::PIXEL_FOG.to_owned(), 4);
         for light in [
             concordia_material_graph::LIGHT_DIFFUSE,
             concordia_material_graph::LIGHT_SPECULAR,

@@ -100,6 +100,28 @@ pub(crate) fn int(
     }
 }
 
+/// A `Vector3` property, `default` when absent; a value of another type is rejected.
+pub(crate) fn vector3(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    category: ReportCategory,
+    key: &str,
+    default: [f64; 3],
+) -> [f64; 3] {
+    match node.get(key) {
+        None => default,
+        Some(GodotVariant::Vector3(v)) if v.iter().all(|c| c.is_finite()) => *v,
+        Some(_) => {
+            out.reject(
+                category,
+                key,
+                format!("{key} should be a finite Vector3; {default:?} is used"),
+            );
+            default
+        }
+    }
+}
+
 /// A bool property, `default` when absent.
 pub(crate) fn boolean(
     node: &NodeView<'_>,

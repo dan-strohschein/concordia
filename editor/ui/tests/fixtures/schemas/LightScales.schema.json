@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "indirect": 1.0,
+    "specular": 1.0,
+    "volumetric": 1.0
+  },
+  "description": "How strongly a light feeds each lighting path, 1 each by default (M21 21.78): Unreal's\nIndirect Lighting Intensity, Specular Scale and Volumetric Scattering Intensity; Godot's\n`light_indirect_energy`, `light_specular` and `light_volumetric_fog_energy`.",
+  "properties": {
+    "indirect": {
+      "description": "Multiplier on its bounced (global illumination) light.",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "specular": {
+      "description": "Multiplier on its specular highlights.",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "volumetric": {
+      "description": "Multiplier on the light it scatters in the fog volume.",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "LightScales",
+  "type": "object",
+  "x-concordia-type": "LightScales"
+}

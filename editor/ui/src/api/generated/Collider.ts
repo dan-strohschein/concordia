@@ -120,5 +120,15 @@ export interface Collider {
    * @maxItems 3
    */
   offset?: [number, number, number];
+  /**
+   * The shape's rotation in the entity's local space, about its offset (Unreal's shape
+   * element rotation; M21 21.78).
+   *
+   * Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  rotation?: [number, number, number, number];
   shape: ColliderShape;
 }

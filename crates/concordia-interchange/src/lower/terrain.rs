@@ -155,6 +155,7 @@ pub(crate) fn expand(doc: &mut IxDocument, assets: &mut Assets<'_>, ctx: &mut Ct
             offset: [0.0; 3],
             is_sensor: false,
             material: None,
+            rotation: crate::model::IDENTITY_ROTATION,
         });
         scene.nodes.extend(chunks);
     }

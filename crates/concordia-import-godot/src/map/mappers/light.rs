@@ -39,6 +39,24 @@ impl NodeMapper for Light {
             shadows: boolean(node, out, ReportCategory::Light, "shadow_enabled", false),
             angular_radius: 0.0,
             shadow: None,
+            falloff_exponent: falloff(node, out),
+            indirect_scale: float(
+                node,
+                out,
+                ReportCategory::Light,
+                "light_indirect_energy",
+                1.0,
+            ),
+            // Godot's default 0.5 is the unscaled highlight.
+            specular_scale: float(node, out, ReportCategory::Light, "light_specular", 0.5)
+                / GODOT_SPECULAR,
+            volumetric_scale: float(
+                node,
+                out,
+                ReportCategory::Light,
+                "light_volumetric_fog_energy",
+                1.0,
+            ),
         };
         let light = match light.kind {
             IxLightKind::Directional => IxLight {
@@ -53,6 +71,21 @@ impl NodeMapper for Light {
         };
         out.components.push(IxComponent::Light(light));
     }
+}
+
+/// The `light_specular` that gives a physical highlight (its default).
+const GODOT_SPECULAR: f64 = 0.5;
+
+/// `omni_attenuation` or `spot_attenuation` as the distance falloff power (M21 21.78), when
+/// written; unwritten, the engine's inverse square stays (see the crate's AGENTS.md).
+fn falloff(node: &NodeView<'_>, out: &mut MappedNode) -> Option<f64> {
+    let key = match node.type_name {
+        "OmniLight3D" => "omni_attenuation",
+        "SpotLight3D" => "spot_attenuation",
+        _ => return None,
+    };
+    node.get(key)?;
+    Some(float(node, out, ReportCategory::Light, key, 1.0))
 }
 
 /// Half of `light_angular_distance` (Godot's angular diameter in degrees), in radians.

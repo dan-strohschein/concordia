@@ -2059,6 +2059,22 @@
           "description": "Multiplier on gravity.",
           "type": "number"
         },
+        "inertia": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "Principal moments of inertia in kg times document units squared; an axis at 0 or less\ntakes the shape's (since 1.54; none: all from the shape)."
+        },
         "kind": {
           "$ref": "#/$defs/IxBodyKind",
           "description": "How it moves."
@@ -2067,6 +2083,34 @@
           "default": 0.0,
           "description": "Linear damping per second.",
           "type": "number"
+        },
+        "lock_rotation": {
+          "default": [
+            false,
+            false,
+            false
+          ],
+          "description": "Axes it may not turn about, local X, Y, Z (since 1.54; Unreal's Lock Rotation).",
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "lock_translation": {
+          "default": [
+            false,
+            false,
+            false
+          ],
+          "description": "Axes it may not move along, world X, Y, Z (since 1.54; Unreal's Lock Position).",
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
         },
         "mass": {
           "anyOf": [
@@ -2389,6 +2433,21 @@
           },
           "maxItems": 3,
           "minItems": 3,
+          "type": "array"
+        },
+        "rotation": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The shape's rotation about its offset, [x, y, z, w] (since 1.54; identity when left out).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
           "type": "array"
         },
         "shape": {
@@ -4942,6 +5001,22 @@
           "minItems": 3,
           "type": "array"
         },
+        "falloff_exponent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "A point or spot light's distance falloff power inside its range (since 1.54; none: 2,\ninverse square; Godot's `omni_attenuation`/`spot_attenuation`)."
+        },
+        "indirect_scale": {
+          "default": 1.0,
+          "description": "Multiplier on its bounced light (since 1.54; Unreal's Indirect Lighting Intensity).",
+          "type": "number"
+        },
         "intensity": {
           "$ref": "#/$defs/IxLightIntensity",
           "description": "Brightness with its unit."
@@ -4965,6 +5040,16 @@
           "default": false,
           "description": "Casts shadows.",
           "type": "boolean"
+        },
+        "specular_scale": {
+          "default": 1.0,
+          "description": "Multiplier on its specular highlights (since 1.54; Unreal's Specular Scale).",
+          "type": "number"
+        },
+        "volumetric_scale": {
+          "default": 1.0,
+          "description": "Multiplier on the light it scatters in fog (since 1.54; Unreal's Volumetric Scattering\nIntensity).",
+          "type": "number"
         }
       },
       "required": [
@@ -7123,6 +7208,17 @@
           "description": "Perceptual roughness 0..1.",
           "type": "number"
         },
+        "sheen": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSheen"
+            }
+          ],
+          "description": "A sheen over the surface (since 1.54, M21 21.78): glTF's `KHR_materials_sheen`, Godot's\nrim lighting, Substrate's fuzz."
+        },
         "specular": {
           "default": 0.5,
           "description": "Dielectric specular 0..1 (F0 = 0.08 × specular; 0.5 is F0 0.04; since 1.51, M21 21.73).",
@@ -8215,6 +8311,32 @@
       ],
       "title": "IxShapeAxis",
       "x-concordia-type": "IxShapeAxis"
+    },
+    "IxSheen": {
+      "additionalProperties": false,
+      "description": "A sheen lobe (since 1.54).",
+      "properties": {
+        "color": {
+          "description": "Linear sheen colour (its largest channel is the amount).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "roughness": {
+          "description": "Sheen roughness 0..1.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "color",
+        "roughness"
+      ],
+      "title": "IxSheen",
+      "type": "object",
+      "x-concordia-type": "IxSheen"
     },
     "IxSignalLink": {
       "additionalProperties": false,
@@ -14503,7 +14625,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.53",
+        "schema_version": "1.54",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14598,6 +14720,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.53",
+  "x-concordia-schema-version": "1.54",
   "x-concordia-type": "IxDocument"
 }

@@ -17,6 +17,11 @@ export interface PointLight {
    */
   color?: [number, number, number];
   /**
+   * The power of distance its brightness falls by inside its range window (2: inverse
+   * square, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).
+   */
+  falloff_exponent?: number;
+  /**
    * Luminous power in lumens (a 60 W bulb ≈ 800).
    */
   intensity_lumens?: number;
@@ -24,6 +29,7 @@ export interface PointLight {
    * Distance where the light fades to zero (also its clustering bound).
    */
   range?: number;
+  scales?: LightScales;
   /**
    * Shadows on virtual shadow maps (M4 4.7c); `None`: unshadowed (the default).
    */
@@ -32,6 +38,23 @@ export interface PointLight {
    * Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
    */
   source_radius?: number;
+}
+/**
+ * What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+ */
+export interface LightScales {
+  /**
+   * Multiplier on its bounced (global illumination) light.
+   */
+  indirect?: number;
+  /**
+   * Multiplier on its specular highlights.
+   */
+  specular?: number;
+  /**
+   * Multiplier on the light it scatters in the fog volume.
+   */
+  volumetric?: number;
 }
 /**
  * Shadow settings of a point or spot light (M4 4.7c; `None` on the light: unshadowed).

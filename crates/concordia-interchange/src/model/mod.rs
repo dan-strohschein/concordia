@@ -48,14 +48,14 @@ pub use light::{
 };
 pub use material::{
     IxAlphaMode, IxBakedTexture, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial,
-    IxParamTexture, IxPbr, IxPbrInput, IxSlang, IxTexture, IxTextureRef, IxTextureUsage,
+    IxParamTexture, IxPbr, IxPbrInput, IxSheen, IxSlang, IxTexture, IxTextureRef, IxTextureUsage,
     IxTriplanar, IxUvTransform,
 };
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents, IxPhysicsMaterial,
-    IxPhysicsSettings, IxShape, IxShapeAxis,
+    IDENTITY_ROTATION, IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents,
+    IxPhysicsMaterial, IxPhysicsSettings, IxShape, IxShapeAxis,
 };
 pub use post::{
     IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,

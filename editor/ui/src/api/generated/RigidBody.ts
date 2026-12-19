@@ -25,11 +25,17 @@ export interface RigidBody {
    * Multiplier on world gravity.
    */
   gravity_scale?: number;
+  /**
+   * Principal moments of inertia in kg m² (Unreal's inertia tensor override, Godot's
+   * `inertia`); an axis at 0 or less takes the shape's (default: all from the shape).
+   */
+  inertia?: null | [number, number, number];
   kind?: BodyKind;
   /**
    * Linear velocity damping per second.
    */
   linear_damping?: number;
+  locks?: AxisLocks;
   /**
    * Mass in kg (default: from the shape at 1000 kg/m³).
    */
@@ -38,4 +44,33 @@ export interface RigidBody {
    * Bounciness (0 = none, 1 = elastic).
    */
   restitution?: number;
+}
+/**
+ * Axes it may not move or turn along (Unreal's Lock Rotation / DOF constraints; M21 21.78).
+ */
+export interface AxisLocks {
+  /**
+   * No turning about X.
+   */
+  rotation_x?: boolean;
+  /**
+   * No turning about Y.
+   */
+  rotation_y?: boolean;
+  /**
+   * No turning about Z.
+   */
+  rotation_z?: boolean;
+  /**
+   * No motion along world X.
+   */
+  translation_x?: boolean;
+  /**
+   * No motion along world Y.
+   */
+  translation_y?: boolean;
+  /**
+   * No motion along world Z.
+   */
+  translation_z?: boolean;
 }

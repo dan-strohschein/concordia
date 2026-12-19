@@ -217,6 +217,7 @@ fn adaptive_hysteresis_reacts_within_4_frames_to_spell_light() {
         intensity: Vec3::splat(200.0),
         spot: (0.0, 1.0),
         shadowed: false,
+        falloff_exponent: 2.0,
     };
     let inputs = |frame: u32, lit: bool, event: bool| GiInputs {
         grid,

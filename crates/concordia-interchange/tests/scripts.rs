@@ -375,6 +375,9 @@ fn hoisted_level() -> IxDocument {
         angular_damping: 0.0,
         gravity_scale: 1.0,
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     });
     d.scenes[0] = scene(
         "godot:level",

@@ -16,6 +16,11 @@ static const float SSS_SCALE = 0.01;
 
 float max3(float3 c) { return max(c.x, max(c.y, c.z)); }
 
+// The light being evaluated's specular share (M21 21.78: Unreal's Specular Scale, Godot's
+// `light_specular`): `eval_slab` scales its GGX lobes by it. Callers that light per light set it
+// around each light; 1 otherwise.
+static float g_specular_scale = 1.0;
+
 // The albedo tables (`dfg`): the direct lobe's (A, B) and the sheen albedo at (N·V, roughness).
 interface IAlbedoTables {
     float2 direct_albedo(float nov, float roughness);
@@ -146,7 +151,7 @@ float3 plain_specular(Closure c, float3 v, float3 l) {
 
 // `eval_slab` for a slab without optional features: one GGX lobe (Schlick) and diffuse.
 float3 eval_plain(Closure c, float3 v, float3 l) {
-    return plain_specular(c, v, l) + c.diffuse * max(dot(c.n, l), 0.0);
+    return plain_specular(c, v, l) * g_specular_scale + c.diffuse * max(dot(c.n, l), 0.0);
 }
 
 // BSDF × N·L of one closure for view v and light l (`eval_slab`).
@@ -165,7 +170,7 @@ float3 eval_slab(Closure c, float3 v, float3 l) {
     if (has(c, FEATURE_HAZE)) {
         lobe = (1.0 - c.haze_weight) * lobe + c.haze_weight * d_ggx(noh, c.haze_a) * v_smith(nov, nol, c.haze_a);
     }
-    float3 specular = fresnel(c, voh) * lobe * nol;
+    float3 specular = fresnel(c, voh) * lobe * nol * g_specular_scale;
     float3 term = float3(nol);
     if (has(c, FEATURE_SUBSURFACE)) { term = wrap(nol_raw, c.mfp); }
     float3 diffuse = c.diffuse * term;

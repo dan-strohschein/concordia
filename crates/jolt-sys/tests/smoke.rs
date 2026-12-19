@@ -46,6 +46,9 @@ fn body(
         point_count: 0,
         part_ends: std::ptr::null(),
         part_count: 0,
+        offset_rotation: [0.0; 4],
+        inertia: [0.0; 3],
+        locked_dofs: 0,
     }
 }
 
