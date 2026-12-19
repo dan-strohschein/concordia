@@ -292,3 +292,38 @@ fn singleton_scripts_are_marked_on_their_units() {
         .unwrap();
     assert!(!plain.text.contains("singleton"), "{}", plain.text);
 }
+
+/// M21 21.77: the bracket, backslash and keypad Enter keys bind (Unreal's `EKeys` has them).
+#[test]
+fn bracket_backslash_and_keypad_enter_keys_bind() {
+    let mut d = doc();
+    d.input = vec![
+        action("cycle", vec![key("BracketLeft"), key("BracketRight")]),
+        action("lower", vec![key("Backslash")]),
+        action("accept", vec![key("Enter"), key("NumpadEnter")]),
+    ];
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    assert!(
+        !plan.report.entries.iter().any(|e| e.feature == "key"),
+        "{:?}",
+        plan.report.entries
+    );
+    let map = InputMap::parse(text(&plan, MAP)).unwrap();
+    let bindings = |name: &str| map.actions[name].bindings.clone();
+    assert_eq!(
+        bindings("cycle"),
+        [
+            Binding::Key(KeyCode::BracketLeft),
+            Binding::Key(KeyCode::BracketRight)
+        ]
+    );
+    assert_eq!(bindings("lower"), [Binding::Key(KeyCode::Backslash)]);
+    assert_eq!(
+        bindings("accept"),
+        [
+            Binding::Key(KeyCode::Enter),
+            Binding::Key(KeyCode::NumpadEnter)
+        ]
+    );
+}

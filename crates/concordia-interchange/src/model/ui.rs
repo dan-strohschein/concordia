@@ -120,7 +120,35 @@ pub enum IxUiPlacement {
         /// Takes spare height.
         #[serde(default)]
         expand_v: bool,
+        /// Where the box sits across its slot's width when it doesn't fill it (since 1.53).
+        #[serde(default, skip_serializing_if = "IxUiAlign::is_fill")]
+        align_h: IxUiAlign,
+        /// Where the box sits across its slot's height (since 1.53).
+        #[serde(default, skip_serializing_if = "IxUiAlign::is_fill")]
+        align_v: IxUiAlign,
     },
+}
+
+/// A box's place in its slot along one axis (since 1.53; Unreal's slot alignment, Godot's
+/// shrink size flags).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiAlign {
+    /// Fills the slot.
+    #[default]
+    Fill,
+    /// At its least size at the start.
+    Start,
+    /// At its least size, centred.
+    Center,
+    /// At its least size at the end.
+    End,
+}
+
+impl IxUiAlign {
+    /// Whether the box fills its slot (the default).
+    pub fn is_fill(&self) -> bool {
+        *self == Self::Fill
+    }
 }
 
 /// Which way a too-small anchored box grows.
@@ -178,6 +206,8 @@ pub enum IxUiPointer {
 
 /// What a node shows.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+// A document model read once per import; tab looks make `Tabs` the largest variant.
+#[allow(clippy::large_enum_variant)]
 pub enum IxUiWidget {
     /// Nothing (a box or container).
     #[default]
@@ -216,6 +246,9 @@ pub enum IxUiWidget {
         /// How it fills the box.
         #[serde(default)]
         mode: IxUiImageMode,
+        /// The pictures of its other states (since 1.53).
+        #[serde(default, skip_serializing_if = "IxUiImageStates::is_empty")]
+        states: IxUiImageStates,
     },
     /// Clips its children and scrolls them (since 1.29).
     Scroll {
@@ -237,6 +270,9 @@ pub enum IxUiWidget {
         /// One title per page.
         #[serde(default)]
         titles: Vec<String>,
+        /// The tab titles' looks by state (since 1.53).
+        #[serde(default, skip_serializing_if = "IxUiTabStyles::is_default")]
+        styles: IxUiTabStyles,
     },
     /// A button showing the chosen option; opens a list (since 1.45; Godot's `OptionButton`,
     /// Unreal's `UComboBoxString`).
@@ -519,6 +555,58 @@ pub enum IxUiImageMode {
     KeepAspectCovered,
 }
 
+/// A picture per widget state (since 1.53; none: the resting picture).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxUiImageStates {
+    /// Under the pointer.
+    pub hovered: Option<IxId>,
+    /// Held down.
+    pub pressed: Option<IxId>,
+    /// Disabled.
+    pub disabled: Option<IxId>,
+    /// Focused.
+    pub focused: Option<IxId>,
+}
+
+impl IxUiImageStates {
+    /// Whether no state has its own picture.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A tab title's look in each state (since 1.53).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxUiTabStyles {
+    /// The shown page's tab.
+    pub selected: IxUiTabLook,
+    /// The other tabs.
+    pub unselected: IxUiTabLook,
+    /// A tab under the pointer that isn't selected.
+    pub hovered: IxUiTabLook,
+}
+
+/// One tab state's look (since 1.53): fill, border, corners and text colour, and a nine-part
+/// picture over them.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxUiTabLook {
+    /// Fill, border, corners and text colour.
+    pub style: IxUiStyle,
+    /// A picture behind the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<IxUiNinePatch>,
+}
+
+impl IxUiTabStyles {
+    /// Whether every state takes the default look.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A look; unset fields come from the theme.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
@@ -544,6 +632,9 @@ pub struct IxUiStyle {
     /// A shadow behind the text (since 1.33).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_shadow: Option<IxTextShadow>,
+    /// The text's font, a font asset (since 1.53).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<IxId>,
 }
 
 /// A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).

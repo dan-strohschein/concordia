@@ -571,6 +571,14 @@
   },
   "description": "A widget's box.",
   "properties": {
+    "align_h": {
+      "$ref": "#/$defs/Align",
+      "description": "Where the box sits across its slot's width when it doesn't fill it (M21 21.77; Unreal's\nslot `HorizontalAlignment`, Godot's shrink size flags; `Stretch`: as the parent places it)."
+    },
+    "align_v": {
+      "$ref": "#/$defs/Align",
+      "description": "Where the box sits across its slot's height (`Stretch`: as the parent places it)."
+    },
     "clip": {
       "description": "Clips the children to this box.",
       "type": "boolean"

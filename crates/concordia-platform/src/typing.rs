@@ -38,7 +38,7 @@ pub fn text_from_key(key: KeyCode, text: Option<&str>, mods: Modifiers) -> Optio
         KeyCode::End => edit(EditKey::End),
         KeyCode::Backspace => edit(EditKey::Backspace),
         KeyCode::Delete => edit(EditKey::Delete),
-        KeyCode::Enter => edit(EditKey::Enter),
+        KeyCode::Enter | KeyCode::NumpadEnter => edit(EditKey::Enter),
         _ => insert(text?),
     }
 }

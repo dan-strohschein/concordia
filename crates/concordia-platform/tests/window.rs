@@ -39,7 +39,8 @@ fn winit_keys_and_buttons_map_to_engine_vocabulary() {
     assert_eq!(mouse_button_from_winit(W::Other(9)), None);
 }
 
-/// The navigation keys the UI's page and (2.7b.3) text-editing actions use.
+/// The navigation keys the UI's page and (2.7b.3) text-editing actions use, and (M21 21.77) the
+/// bracket, backslash and keypad Enter keys.
 #[test]
 fn winit_navigation_keys_map_to_engine_keys() {
     use winit::keyboard::KeyCode as K;
@@ -48,6 +49,10 @@ fn winit_navigation_keys_map_to_engine_keys() {
         (K::PageDown, KeyCode::PageDown),
         (K::Home, KeyCode::Home),
         (K::End, KeyCode::End),
+        (K::BracketLeft, KeyCode::BracketLeft),
+        (K::BracketRight, KeyCode::BracketRight),
+        (K::Backslash, KeyCode::Backslash),
+        (K::NumpadEnter, KeyCode::NumpadEnter),
     ] {
         assert_eq!(key_from_winit(winit), Some(engine), "{winit:?}");
     }

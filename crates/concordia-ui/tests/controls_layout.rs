@@ -346,6 +346,7 @@ fn tabs_lay_out_only_the_selected_page() {
             UiTabs {
                 selected,
                 titles: vec!["One".into(), "Two".into()],
+                styles: TabStyles::default(),
             },
         );
         let pages = [

@@ -313,8 +313,11 @@ impl<'s> Tick<'s> {
             self.index
                 .nearest(h.node, |e| e.tooltip.is_some() && !e.disabled())
         });
-        if let (Some(w), Some(HitPart::Row(i))) = (widget, hit.map(|h| h.part)) {
-            self.state(w).item = Some(i);
+        // The highlighted row of an open list, or the tab title under the pointer (M21 21.77).
+        match (widget, hit.map(|h| h.part)) {
+            (Some(w), Some(HitPart::Row(i) | HitPart::Tab(i))) => self.state(w).item = Some(i),
+            (Some(w), _) if self.tabs.contains_key(&w) => self.state(w).item = None,
+            _ => {}
         }
         let ids: Vec<EntityId> = self.states.keys().copied().collect();
         for id in ids {

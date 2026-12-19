@@ -515,6 +515,7 @@ fn ui_image_modes() {
                     tint: [1.0; 4],
                     flip_h: false,
                     flip_v: false,
+                    states: ImageStates::default(),
                 },
             )
             .unwrap();
@@ -530,6 +531,7 @@ fn ui_image_modes() {
                 tint: [1.0, 0.8, 0.8, 1.0],
                 flip_h: true,
                 flip_v: false,
+                states: ImageStates::default(),
             },
         )
         .unwrap();

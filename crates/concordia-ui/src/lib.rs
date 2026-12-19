@@ -77,9 +77,9 @@ pub use concordia_script_protocol::ui::{
 pub use context::UiContext;
 pub use controls::{
     ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
-    ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiPressed, UiScroll,
-    UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip,
-    UiValueChanged,
+    ScrollBar, TabLook, TabStyles, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged,
+    UiPressed, UiScroll, UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled,
+    UiTooltip, UiValueChanged,
 };
 pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
@@ -136,8 +136,9 @@ pub use textbox::{
 };
 pub use theme::{Theme, ThemeClass, ThemeImporter, read_theme, resolve, write_theme};
 pub use widgets::{
-    AxisStretch, FillMode, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation, Overflow, RadialFill,
-    TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator, UiText, VAlign, Wrap,
+    AxisStretch, FillMode, ImageMode, ImageStates, MAX_TEXT_BYTES, MAX_TILES, Orientation,
+    Overflow, RadialFill, TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator,
+    UiText, VAlign, Wrap,
 };
 pub use world_text::WorldText;
 

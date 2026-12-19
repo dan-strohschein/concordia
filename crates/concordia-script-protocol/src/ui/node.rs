@@ -237,6 +237,17 @@ pub struct UiNode {
     pub modulate: Modulate,
     /// Multiplies this node's own colour only (Godot's `self_modulate`), linear RGBA.
     pub self_modulate: Modulate,
+    /// Where the box sits across its slot's width when it doesn't fill it (M21 21.77; Unreal's
+    /// slot `HorizontalAlignment`, Godot's shrink size flags; `Stretch`: as the parent places it).
+    #[serde(skip_serializing_if = "is_stretch")]
+    pub align_h: Align,
+    /// Where the box sits across its slot's height (`Stretch`: as the parent places it).
+    #[serde(skip_serializing_if = "is_stretch")]
+    pub align_v: Align,
+}
+
+fn is_stretch(a: &Align) -> bool {
+    *a == Align::Stretch
 }
 
 /// Whether a node takes the pointer (Godot's `mouse_filter`, for semantics).
@@ -275,6 +286,8 @@ impl Default for UiNode {
             render: RenderTransform::default(),
             modulate: WHITE,
             self_modulate: WHITE,
+            align_h: Align::Stretch,
+            align_v: Align::Stretch,
         }
     }
 }

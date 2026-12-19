@@ -44,7 +44,7 @@ pub(crate) fn lower_document(
     let mut materials = lower_materials(doc, &mut assets, &mut ctx);
     let terrain_files =
         terrain_materials(&terrains.pending, &mut assets, &mut materials.ids, &mut ctx);
-    let (theme_files, themes) = ui::themes(doc, &mut ctx);
+    let (theme_files, themes) = ui::themes(doc, &assets, &mut ctx);
     let (anim_files, anim) = lower_anim(doc, &assets, &mut ctx);
     let refs = Refs {
         anim: &anim,

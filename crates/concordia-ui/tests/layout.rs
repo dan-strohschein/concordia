@@ -247,6 +247,7 @@ fn text_and_image_nodes_measure_intrinsic_size_in_flex() {
                 tint: [1.0; 4],
                 flip_h: false,
                 flip_v: false,
+                states: ImageStates::default(),
             },
         )
         .unwrap();
@@ -261,6 +262,7 @@ fn text_and_image_nodes_measure_intrinsic_size_in_flex() {
                 tint: [1.0; 4],
                 flip_h: false,
                 flip_v: false,
+                states: ImageStates::default(),
             },
         )
         .unwrap();

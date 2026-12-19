@@ -335,6 +335,7 @@ fn text_progress_root_and_theme_rules_name_their_field() {
         tint: [1.0; 4],
         flip_h: false,
         flip_v: false,
+        states: ImageStates::default(),
     };
     assert_eq!(field(pic.check()), "region");
     let pic = UiImage {
@@ -415,6 +416,7 @@ fn interactive_component_rules_name_their_field() {
         field(
             UiTabs {
                 titles: vec!["t".repeat(len); titles],
+                styles: TabStyles::default(),
                 ..UiTabs::default()
             }
             .check(),

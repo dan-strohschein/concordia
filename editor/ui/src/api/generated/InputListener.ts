@@ -99,7 +99,11 @@ export type KeyCode =
   | "AltLeft"
   | "AltRight"
   | "SuperLeft"
-  | "SuperRight";
+  | "SuperRight"
+  | "BracketLeft"
+  | "BracketRight"
+  | "Backslash"
+  | "NumpadEnter";
 /**
  * A mouse button.
  */
@@ -367,7 +371,11 @@ export type KeyCode1 =
   | "AltLeft"
   | "AltRight"
   | "SuperLeft"
-  | "SuperRight";
+  | "SuperRight"
+  | "BracketLeft"
+  | "BracketRight"
+  | "Backslash"
+  | "NumpadEnter";
 /**
  * A mouse button.
  */

@@ -12,8 +12,9 @@ use concordia_ui::{
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 use concordia_ui::{
-    FocusMode, MAX_AFFIX, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline,
-    TextShadow, UiDropdown, UiFocus, UiSpinBox, UiTextBox, WHITE,
+    FocusMode, ImageStates, MAX_AFFIX, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TabLook,
+    TabStyles, TextEffect, TextOutline, TextShadow, UiDropdown, UiFocus, UiSpinBox, UiTextBox,
+    WHITE,
 };
 
 use super::super::assets::Assets;
@@ -23,10 +24,10 @@ use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode, IxUiLayout,
-    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiText,
-    IxUiTextAlign, IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme,
-    IxUiThemeClass, IxUiWidget,
+    IxDocument, IxUiAlign, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode,
+    IxUiImageStates, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender,
+    IxUiScrollBar, IxUiStyle, IxUiTabLook, IxUiText, IxUiTextAlign, IxUiTextEffect, IxUiTextRun,
+    IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -50,6 +51,7 @@ pub(crate) struct UiScope<'d> {
 /// Every theme as `<dest>/ui/<name>.theme.ron`.
 pub(crate) fn themes(
     doc: &IxDocument,
+    assets: &Assets<'_>,
     ctx: &mut Ctx<'_>,
 ) -> (Vec<PlannedFile>, BTreeMap<String, ThemeRef>) {
     let names = unique_slugs(doc.ui_themes.iter().map(|t| t.name.as_str()));
@@ -59,7 +61,8 @@ pub(crate) fn themes(
         let Ok(id) = ctx.id::<AssetId>("asset", t.id.as_str()) else {
             continue;
         };
-        let text = match write_theme(&theme(t)) {
+        let at = source("", t.id.as_str(), "");
+        let text = match write_theme(&theme(t, assets, &at, ctx)) {
             Ok(text) => text,
             Err(e) => {
                 ctx.report(entry(
@@ -84,23 +87,24 @@ pub(crate) fn themes(
     (files, refs)
 }
 
-fn theme(t: &IxUiTheme) -> Theme {
+fn theme(t: &IxUiTheme, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Theme {
     Theme {
         classes: t
             .classes
             .iter()
-            .map(|(k, c)| (k.clone(), class(c)))
+            .map(|(k, c)| (k.clone(), class(c, assets, at, ctx)))
             .collect(),
     }
 }
 
-fn class(c: &IxUiThemeClass) -> ThemeClass {
+fn class(c: &IxUiThemeClass, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> ThemeClass {
+    let mut s = |s: &IxUiStyle| style(s, assets, at, ctx);
     ThemeClass {
-        base: style(&c.base),
-        hover: style(&c.hover),
-        pressed: style(&c.pressed),
-        disabled: style(&c.disabled),
-        focused: style(&c.focused),
+        base: s(&c.base),
+        hover: s(&c.hover),
+        pressed: s(&c.pressed),
+        disabled: s(&c.disabled),
+        focused: s(&c.focused),
     }
 }
 
@@ -108,8 +112,9 @@ fn rgba(c: [f64; 4]) -> [f32; 4] {
     c.map(|v| v.clamp(0.0, 1.0) as f32)
 }
 
-fn style(s: &IxUiStyle) -> UiStyle {
+fn style(s: &IxUiStyle, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> UiStyle {
     UiStyle {
+        font: s.font.as_ref().and_then(|f| font(f, assets, at, ctx)),
         background: s.background.map(|c| Background::Solid(rgba(c))),
         border: s.border_width.map(|w| Border {
             width: w.clamp(0.0, 1024.0) as f32,
@@ -130,6 +135,24 @@ fn style(s: &IxUiStyle) -> UiStyle {
         }),
         ..UiStyle::default()
     }
+}
+
+/// The font asset a style names, else reported (the default font draws; since 1.53).
+fn font(f: &IxId, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Option<AssetRef> {
+    let Some(id) = assets.plain(ctx, f.as_str()) else {
+        ctx.report(
+            entry(
+                Severity::Dropped,
+                C,
+                at.clone(),
+                "font",
+                format!("font {f} is not an asset in the document"),
+            )
+            .with_fallback("the default font"),
+        );
+        return None;
+    };
+    Some(AssetRef::Asset { id, sub: None })
 }
 
 /// The components of one element.
@@ -169,9 +192,9 @@ pub(crate) fn element(
     match (&e.style, material) {
         (Some(s), Some(m)) => out.push(named(UiStyle {
             background: Some(m),
-            ..style(s)
+            ..style(s, refs.assets, at, ctx)
         })),
-        (Some(s), None) => out.push(named(style(s))),
+        (Some(s), None) => out.push(named(style(s, refs.assets, at, ctx))),
         (None, Some(m)) => out.push(named(UiStyle {
             background: Some(m),
             ..UiStyle::default()
@@ -261,7 +284,11 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
             min_size,
             expand_h,
             expand_v,
+            align_h,
+            align_v,
         } => {
+            n.align_h = slot_align(*align_h);
+            n.align_v = slot_align(*align_v);
             let px = |v: f64| match v > 0.0 {
                 true => Length::Px(v as f32),
                 false => Length::Auto,
@@ -276,6 +303,16 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
         }
     }
     n
+}
+
+/// A slot alignment: `Fill` is the parent's placement.
+fn slot_align(a: IxUiAlign) -> Align {
+    match a {
+        IxUiAlign::Fill => Align::Stretch,
+        IxUiAlign::Start => Align::Start,
+        IxUiAlign::Center => Align::Center,
+        IxUiAlign::End => Align::End,
+    }
 }
 
 fn anchored(anchors: [f64; 4], offsets: [f64; 4], h: IxUiGrow, v: IxUiGrow) -> Anchored {
@@ -354,22 +391,10 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
         IxUiWidget::None => Vec::new(),
         IxUiWidget::Text(t) => vec![named(text(t, at, ctx))],
         IxUiWidget::Button(t) => vec![named(UiButton::default()), named(text(t, at, ctx))],
-        IxUiWidget::Image { image, mode } => {
-            let Some(image) = image else {
-                return Vec::new();
-            };
-            let Some(id) = picture(image, assets, at, ctx) else {
-                return Vec::new();
-            };
-            vec![named(UiImage {
-                image: AssetRef::Asset { id, sub: None },
-                region: None,
-                mode: image_mode(*mode),
-                tint: [1.0; 4],
-                flip_h: false,
-                flip_v: false,
-            })]
-        }
+        IxUiWidget::Image { image, mode } => image_widget(image.as_ref(), *mode, assets, at, ctx)
+            .map(named)
+            .into_iter()
+            .collect(),
         IxUiWidget::NinePatch(n) => match picture(&n.image, assets, at, ctx) {
             Some(id) => vec![named(nine_patch(n, id))],
             None => Vec::new(),
@@ -378,17 +403,16 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
             vec![named(bar_range(*value, *min, *max))]
         }
         IxUiWidget::TextureProgress(p) => vec![named(texture_progress(p, assets, at, ctx))],
-        IxUiWidget::ImageButton { image, mode } => {
+        IxUiWidget::ImageButton {
+            image,
+            mode,
+            states,
+        } => {
             let mut out = vec![named(UiButton::default())];
-            out.extend(widget(
-                &IxUiWidget::Image {
-                    image: image.clone(),
-                    mode: *mode,
-                },
-                assets,
-                at,
-                ctx,
-            ));
+            if let Some(mut img) = image_widget(image.as_ref(), *mode, assets, at, ctx) {
+                img.states = image_states(states, assets, at, ctx);
+                out.push(named(img));
+            }
             out
         }
         IxUiWidget::Scroll {
@@ -401,10 +425,28 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
             vertical: scroll_bar(*vertical),
             ..UiScroll::default()
         })],
-        IxUiWidget::Tabs { selected, titles } => vec![named(UiTabs {
-            selected: *selected,
-            titles: titles.clone(),
-        })],
+        IxUiWidget::Tabs {
+            selected,
+            titles,
+            styles,
+        } => {
+            let mut look = |l: &IxUiTabLook| TabLook {
+                style: style(&l.style, assets, at, ctx),
+                image: l
+                    .image
+                    .as_ref()
+                    .and_then(|n| Some(nine_patch(n, picture(&n.image, assets, at, ctx)?))),
+            };
+            vec![named(UiTabs {
+                selected: *selected,
+                titles: titles.clone(),
+                styles: TabStyles {
+                    selected: look(&styles.selected),
+                    unselected: look(&styles.unselected),
+                    hovered: look(&styles.hovered),
+                },
+            })]
+        }
         IxUiWidget::Dropdown {
             options,
             selected,
@@ -425,6 +467,45 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
             };
             vec![named(spin), named(text)]
         }
+    }
+}
+
+/// A picture box (none: no picture, or one that isn't an asset).
+fn image_widget(
+    image: Option<&IxId>,
+    mode: IxUiImageMode,
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<UiImage> {
+    let id = picture(image?, assets, at, ctx)?;
+    Some(UiImage {
+        image: AssetRef::Asset { id, sub: None },
+        region: None,
+        mode: image_mode(mode),
+        tint: [1.0; 4],
+        flip_h: false,
+        flip_v: false,
+        states: ImageStates::default(),
+    })
+}
+
+/// A button's per-state pictures (one that isn't an asset is reported and left out).
+fn image_states(
+    s: &IxUiImageStates,
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> ImageStates {
+    let mut one = |i: &Option<IxId>| {
+        let id = picture(i.as_ref()?, assets, at, ctx)?;
+        Some(AssetRef::Asset { id, sub: None })
+    };
+    ImageStates {
+        hovered: one(&s.hovered),
+        pressed: one(&s.pressed),
+        disabled: one(&s.disabled),
+        focused: one(&s.focused),
     }
 }
 

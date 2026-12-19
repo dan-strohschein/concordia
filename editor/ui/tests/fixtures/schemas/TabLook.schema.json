@@ -1,0 +1,610 @@
+{
+  "$defs": {
+    "AxisStretch": {
+      "description": "How a nine-patch's edges and center fill their spans.",
+      "oneOf": [
+        {
+          "const": "Stretch",
+          "description": "Stretched."
+        },
+        {
+          "const": "Tile",
+          "description": "Repeated, the last tile cut."
+        },
+        {
+          "const": "TileFit",
+          "description": "Repeated a whole number of times, scaled to fit."
+        }
+      ],
+      "title": "AxisStretch",
+      "x-concordia-type": "AxisStretch"
+    },
+    "Background": {
+      "description": "A box's fill.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One linear RGBA color.",
+          "properties": {
+            "Solid": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Solid"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A linear gradient across the box at `angle_deg` (0: bottom to top, 90: left to right,\nas CSS `linear-gradient`).",
+          "properties": {
+            "Linear": {
+              "additionalProperties": false,
+              "properties": {
+                "angle_deg": {
+                  "description": "Direction in degrees.",
+                  "type": "number"
+                },
+                "stops": {
+                  "description": "2–8 ascending stops.",
+                  "items": {
+                    "$ref": "#/$defs/GradientStop"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "angle_deg",
+                "stops"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Linear"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A radial gradient: offset 1 at `radius` (fractions of the box) from `center`.",
+          "properties": {
+            "Radial": {
+              "additionalProperties": false,
+              "properties": {
+                "center": {
+                  "description": "Center as fractions of the box.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "radius": {
+                  "description": "Radii as fractions of the box.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "stops": {
+                  "description": "2–8 ascending stops.",
+                  "items": {
+                    "$ref": "#/$defs/GradientStop"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "center",
+                "radius",
+                "stops"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Radial"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A UI-domain material fills the box (M21 21.40: Unreal's widget material brush, Godot's\n`CanvasItem.material`); its parameters are set through a material instance.",
+          "properties": {
+            "Material": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "description": "The material (its domain `Ui`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "texture": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`)."
+                },
+                "tint": {
+                  "description": "The tint the material reads (Godot's `COLOR` on entry, its `modulate`).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                }
+              },
+              "required": [
+                "material",
+                "tint"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Material"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Background",
+      "x-concordia-type": "Background"
+    },
+    "Border": {
+      "additionalProperties": false,
+      "description": "A border drawn inside the box.",
+      "properties": {
+        "blend": {
+          "default": false,
+          "description": "Fades from `color` at the box's edge into the fill at the border's inner side.",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "width": {
+          "description": "Width in logical pixels.",
+          "maximum": 1024.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "Border",
+      "type": "object",
+      "x-concordia-type": "Border"
+    },
+    "Cursor": {
+      "description": "The pointer's look over a widget (a presentation hint).",
+      "oneOf": [
+        {
+          "const": "Arrow",
+          "description": "The arrow."
+        },
+        {
+          "const": "Pointer",
+          "description": "A pointing hand."
+        },
+        {
+          "const": "Text",
+          "description": "A text beam."
+        }
+      ],
+      "title": "Cursor",
+      "x-concordia-type": "Cursor"
+    },
+    "GradientStop": {
+      "additionalProperties": false,
+      "description": "A gradient stop.",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "offset": {
+          "description": "Position, 0..1.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "GradientStop",
+      "type": "object",
+      "x-concordia-type": "GradientStop"
+    },
+    "TextOutline": {
+      "additionalProperties": false,
+      "description": "An outline drawn around each glyph, beneath the text (M21 21.40).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "width": {
+          "description": "How far it reaches out from the glyph's edge, in logical pixels (0: none).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "TextOutline",
+      "type": "object",
+      "x-concordia-type": "TextOutline"
+    },
+    "TextShadow": {
+      "additionalProperties": false,
+      "description": "A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "offset": {
+          "description": "Its offset from the text in logical pixels (+x right, +y down).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "outline": {
+          "default": 0.0,
+          "description": "The shadow's own outline width in logical pixels (0: the glyphs' shape).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "TextShadow",
+      "type": "object",
+      "x-concordia-type": "TextShadow"
+    },
+    "UiNinePatch": {
+      "additionalProperties": false,
+      "description": "A picture cut into nine parts whose corners keep their size (Godot's `NinePatchRect`).",
+      "properties": {
+        "axis_h": {
+          "$ref": "#/$defs/AxisStretch",
+          "default": "Stretch",
+          "description": "Horizontal edges and center."
+        },
+        "axis_v": {
+          "$ref": "#/$defs/AxisStretch",
+          "default": "Stretch",
+          "description": "Vertical edges and center."
+        },
+        "draw_center": {
+          "default": true,
+          "description": "Draws the center part.",
+          "type": "boolean"
+        },
+        "image": {
+          "description": "The texture asset.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        },
+        "margins": {
+          "description": "The fixed borders in texture pixels: left, top, right, bottom.",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)."
+        },
+        "tint": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "description": "Linear RGBA multiplier.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        }
+      },
+      "required": [
+        "image",
+        "margins"
+      ],
+      "title": "UiNinePatch",
+      "type": "object",
+      "x-concordia-category": "UI",
+      "x-concordia-type": "UiNinePatch"
+    },
+    "UiStyle": {
+      "additionalProperties": false,
+      "default": {
+        "background": null,
+        "border": null,
+        "color": null,
+        "cursor": null,
+        "font": null,
+        "font_size": null,
+        "italic": null,
+        "opacity": null,
+        "radius": null,
+        "text_outline": null,
+        "text_shadow": null,
+        "weight": null
+      },
+      "description": "How a widget looks; unset fields come from its theme, then the defaults.",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Background"
+            }
+          ],
+          "description": "The box's fill."
+        },
+        "border": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Border"
+            }
+          ],
+          "description": "The border."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "The text color (linear RGBA)."
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Cursor"
+            }
+          ],
+          "description": "The pointer's look."
+        },
+        "font": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "The text font family (a font asset)."
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The text size in logical pixels."
+        },
+        "italic": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Italic text."
+        },
+        "opacity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Multiplies this widget's and its children's alpha (0..1)."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Corner radii `[top left, top right, bottom right, bottom left]`."
+        },
+        "text_outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextOutline"
+            }
+          ],
+          "description": "An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's\n`outline_size` / `font_outline_color`)."
+        },
+        "text_shadow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextShadow"
+            }
+          ],
+          "description": "A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's\n`shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`)."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The text weight (100..900; 400 regular, 700 bold)."
+        }
+      },
+      "title": "UiStyle",
+      "type": "object",
+      "x-concordia-category": "UI",
+      "x-concordia-type": "UiStyle"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "image": null,
+    "style": {
+      "background": null,
+      "border": null,
+      "color": null,
+      "cursor": null,
+      "font": null,
+      "font_size": null,
+      "italic": null,
+      "opacity": null,
+      "radius": null,
+      "text_outline": null,
+      "text_shadow": null,
+      "weight": null
+    }
+  },
+  "description": "One tab state's look: a brush (fill, border, corners, or a nine-part picture over them) and\nthe title's colour (`style.color`).",
+  "properties": {
+    "image": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/UiNinePatch"
+        }
+      ],
+      "description": "A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`)."
+    },
+    "style": {
+      "$ref": "#/$defs/UiStyle",
+      "description": "Fill, border, corners and text colour."
+    }
+  },
+  "title": "TabLook",
+  "type": "object",
+  "x-concordia-type": "TabLook"
+}
