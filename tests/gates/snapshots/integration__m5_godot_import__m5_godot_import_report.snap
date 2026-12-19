@@ -164,7 +164,7 @@ ImportReport(
             fallback_applied: None,
             feature: "bus/1/effect/0/effect",
             key: "c96e7e1bdd8605a6",
-            message: "the engine's buses carry no effects; the bus plays dry",
+            message: "AudioEffectReverb has no engine bus effect (low-pass, high-pass and pitch shift are kept); the bus plays without it",
             severity: Dropped,
             source_ref: (
                 file: "godot:res://default_bus_layout.tres",
@@ -642,7 +642,7 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.35",
+    schema_version: "1.49",
     source: "Godot 4.7",
     summary: (
         approximated: 23,

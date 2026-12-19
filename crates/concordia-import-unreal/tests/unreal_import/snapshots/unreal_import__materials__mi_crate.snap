@@ -90,5 +90,6 @@ expression: "material(&doc, MI_CRATE)"
     "unlit": false
   },
   "fallback": null,
-  "source_shader": "MaterialInstance:/Game/Materials/M_Master.M_Master"
+  "source_shader": "MaterialInstance:/Game/Materials/M_Master.M_Master",
+  "parent": "/Game/Materials/M_Master.M_Master"
 }

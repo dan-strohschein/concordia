@@ -35,7 +35,7 @@ fn this_host_is_described_from_its_caps_and_tools() {
     assert_eq!(host.device_name, caps.device_name);
     assert_eq!(host.families, caps.feature_sets);
     if !cfg!(target_os = "macos") {
-        assert_eq!(host.os, std::env::consts::OS);
+        assert_eq!(host.os, concordia_core::machine::os_name());
         return;
     }
     assert_eq!(host.os, "macOS");

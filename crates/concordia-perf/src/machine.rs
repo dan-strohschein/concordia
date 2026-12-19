@@ -92,9 +92,15 @@ impl ReferenceMachine {
     }
 }
 
-/// The major version in `26.2` or `26`.
-fn os_major(version: &str) -> Option<u32> {
-    version.split('.').next()?.trim().parse().ok()
+/// The major version in `26.2`, `26` or `Ubuntu 26.04.1 LTS` (its first numeric word).
+pub fn os_major(version: &str) -> Option<u32> {
+    version
+        .split_whitespace()
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))?
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// Finds out what this host is.
