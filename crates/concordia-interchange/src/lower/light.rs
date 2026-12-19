@@ -2,8 +2,8 @@
 //! approximates.
 
 use concordia_render_types::{
-    CascadeDistribution, CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight,
-    Projection, SpotLight, lumens,
+    CascadeDistribution, CascadeSettings, DirectionalLight, INVERSE_SQUARE, LightScales,
+    LocalShadowSettings, PointLight, Projection, SpotLight, lumens,
 };
 
 use super::ctx::Ctx;
@@ -33,6 +33,7 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
     match &l.kind {
         IxLightKind::Directional => {
             let lux = intensity(l, Want::Lux, at, ctx);
+            let scales = scales(l, at, ctx);
             EngineLight::Directional(DirectionalLight {
                 color,
                 illuminance_lux: ctx.clamp(
@@ -50,6 +51,7 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     l.angular_radius,
                     (0.0, 0.2),
                 ),
+                scales,
             })
         }
         IxLightKind::Point { range } => {
@@ -65,6 +67,8 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                 ),
                 range: ctx.clamp(ReportCategory::Light, at, "range", *range, (0.01, 1000.0)),
                 shadows: l.shadows.then(LocalShadowSettings::default),
+                falloff_exponent: falloff(l, at, ctx),
+                scales: scales(l, at, ctx),
                 ..PointLight::default()
             })
         }
@@ -100,9 +104,35 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                 ),
                 outer_angle: outer,
                 shadows: l.shadows.then(LocalShadowSettings::default),
+                falloff_exponent: falloff(l, at, ctx),
+                scales: scales(l, at, ctx),
                 ..SpotLight::default()
             })
         }
+    }
+}
+
+/// A local light's falloff exponent (since 1.54; none: inverse square), clamped to 0..=16.
+fn falloff(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> f32 {
+    l.falloff_exponent.map_or(INVERSE_SQUARE, |e| {
+        ctx.clamp(
+            ReportCategory::Light,
+            at,
+            "falloff_exponent",
+            e,
+            (0.0, 16.0),
+        )
+    })
+}
+
+/// The light's indirect, specular and volumetric shares (since 1.54), clamped to 0..=16.
+fn scales(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> LightScales {
+    let mut share =
+        |field: &str, v: f64| ctx.clamp(ReportCategory::Light, at, field, v, (0.0, 16.0));
+    LightScales {
+        indirect: share("indirect_scale", l.indirect_scale),
+        specular: share("specular_scale", l.specular_scale),
+        volumetric: share("volumetric_scale", l.volumetric_scale),
     }
 }
 

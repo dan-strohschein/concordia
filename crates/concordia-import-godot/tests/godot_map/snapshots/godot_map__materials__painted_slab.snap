@@ -22,7 +22,10 @@ Material(
                 scale: (4.0, 4.0),
                 set: Uv1,
             ),
-            fuzz: None,
+            fuzz: Some((
+                color: (1.0, 0.60702056, 0.5254381),
+                roughness: 0.6,
+            )),
             haze: None,
             metallic: 0.4,
             metallic_roughness_texture: Some("asset:16c10d5a-c651-5820-9677-4dbaa7de8a9b"),

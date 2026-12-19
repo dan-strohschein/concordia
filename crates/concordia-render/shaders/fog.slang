@@ -35,13 +35,13 @@ float3 fog_punctual(Frame* frame, FogMedium m, float2 px, float3 x, float3 ray) 
         float3 to_light = light.position_range.xyz - x;
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
+        float atten = distance_attenuation_pow(d2, light.position_range.w, light.spot.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint slot = asuint(light.spot.z);
         if (slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, slot - 1, x, l, l, px); }
         if (slot != 0 && atten > 0.0 && local_layered(frame, slot - 1)) {
-            sum += light.radiance.rgb * atten * fog_phase(m, dot(l, ray)) * vsm_local_through(frame, slot - 1, x, l, l);
+            sum += light.radiance.rgb * light.direction.w * atten * fog_phase(m, dot(l, ray)) * vsm_local_through(frame, slot - 1, x, l, l);
         } else {
-            sum += light.radiance.rgb * atten * fog_phase(m, dot(l, ray));
+            sum += light.radiance.rgb * light.direction.w * atten * fog_phase(m, dot(l, ray));
         }
     }
     return sum;
@@ -68,9 +68,9 @@ void fog_inject(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, x, to_sun, to_sun, px) : sun_shadow(frame, x, to_sun, to_sun);
         // Through the sun's transmittance layer (M10 10.3), as surfaces take it.
         if (frame.layer.x != 0) {
-            light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray)) * sun_through(frame, x, to_sun, to_sun);
+            light += frame.light_radiance.rgb * frame.light_radiance.w * shadow * fog_phase(m, dot(to_sun, ray)) * sun_through(frame, x, to_sun, to_sun);
         } else {
-            light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray));
+            light += frame.light_radiance.rgb * frame.light_radiance.w * shadow * fog_phase(m, dot(to_sun, ray));
         }
     }
     if (direct) { light += fog_punctual(frame, m, px, x, ray); }

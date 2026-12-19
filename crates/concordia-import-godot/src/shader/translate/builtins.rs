@@ -349,7 +349,9 @@ fn fragment_output(name: &str) -> Option<Builtin> {
         | "PREMUL_ALPHA_FACTOR" => ("float", NO_SLAB_INPUT),
         "ANISOTROPY_FLOW" | "ALPHA_TEXTURE_COORDINATE" => ("vec2", NO_SLAB_INPUT),
         "BACKLIGHT" | "BENT_NORMAL_MAP" => ("vec3", NO_SLAB_INPUT),
-        "SSS_TRANSMITTANCE_COLOR" | "FOG" | "RADIANCE" | "IRRADIANCE" => ("vec4", NO_SLAB_INPUT),
+        "SSS_TRANSMITTANCE_COLOR" | "RADIANCE" | "IRRADIANCE" => ("vec4", NO_SLAB_INPUT),
+        // A written fog drives the material's own fog (M21 21.78; `module::build` notes it).
+        "FOG" => ("vec4", None),
         "LIGHT_VERTEX" => (
             "vec3",
             report(NoteKind::Dropped, "lights shade the surface where it is"),

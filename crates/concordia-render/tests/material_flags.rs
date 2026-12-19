@@ -139,6 +139,7 @@ fn shadow_scene(floor: Material, post: bool) -> Scene {
         illuminance_lux: 100_000.0,
         shadows: Some(shadows),
         angular_radius: 0.0,
+        scales: Default::default(),
     };
     s.world.insert(id, sun).unwrap();
     let camera = Camera {

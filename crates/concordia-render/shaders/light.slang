@@ -8,6 +8,15 @@ public float distance_attenuation(float d2, float range) {
     return w * w / max(d2, 1e-4);
 }
 
+// Falloff by distance^-exponent windowed to zero at the range (M21 21.78; 2 is
+// `distance_attenuation`, 0 an even brightness out to the window, Godot's attenuation).
+public float distance_attenuation_pow(float d2, float range, float exponent) {
+    if (exponent == 2.0) { return distance_attenuation(d2, range); }
+    float r = d2 / (range * range);
+    float w = saturate(1.0 - r * r);
+    return w * w * pow(max(d2, 1e-4), -0.5 * exponent);
+}
+
 // A spot's cone: saturate(cos · scale + offset)² (points: scale 0, offset 1).
 public float spot_attenuation(float cos_angle, float scale, float offset) {
     float a = saturate(cos_angle * scale + offset);
@@ -15,7 +24,7 @@ public float spot_attenuation(float cos_angle, float scale, float offset) {
 }
 
 // Light `i` of a GI light buffer (`gi::gpu::light_rows`: position and range; axis; intensity;
-// spot scale, offset and shadowed) at `x` with normal `n`, unshadowed: whether it reaches (in
+// spot scale, offset, shadowed and falloff exponent) at `x` with normal `n`, unshadowed: whether it reaches (in
 // range, in front, inside the cone), its irradiance, the unit direction and distance to it, and
 // whether it casts shadows. Probe GI and the surface cache share it (M9 9.4a).
 public struct LightSample { public bool reaches; public float3 e; public float3 l; public float dist; public bool shadowed; };
@@ -35,7 +44,7 @@ public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n) {
     float ndl = dot(n, s.l);
     if (ndl <= 0.0) return s;
     float4 spot = lights[i * 4 + 3];
-    float att = distance_attenuation(d2, pr.w) * spot_attenuation(dot(-s.l, lights[i * 4 + 1].xyz), spot.x, spot.y);
+    float att = distance_attenuation_pow(d2, pr.w, spot.w) * spot_attenuation(dot(-s.l, lights[i * 4 + 1].xyz), spot.x, spot.y);
     if (att <= 0.0) return s;
     s.reaches = true;
     s.dist = sqrt(d2);

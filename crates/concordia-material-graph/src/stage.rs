@@ -11,6 +11,12 @@ pub const WORLD_POSITION_OFFSET: &str = "vertex.world_position_offset";
 /// wide, in metres along the view's forward axis; a negative offset is held at 0 (Unreal's).
 pub const PIXEL_DEPTH_OFFSET: &str = "pixel.depth_offset";
 
+/// The drive giving each pixel its own fog (M21 21.78), 4 wide: the fog's colour as an unlit
+/// surface of that colour shows (rgb) and how much of it covers the pixel (a, 0..1). It replaces
+/// the scene's fog on the surface (Unreal's Apply Fogging off with the haze in the material;
+/// Godot's `FOG`).
+pub const PIXEL_FOG: &str = "pixel.fog";
+
 /// The light function's diffuse response (M21 21.16), 3 wide: multiplied by the slab's diffuse
 /// albedo (Godot's DIFFUSE_LIGHT).
 pub const LIGHT_DIFFUSE: &str = "light.diffuse";

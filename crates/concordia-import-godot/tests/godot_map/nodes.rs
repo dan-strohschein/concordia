@@ -502,6 +502,7 @@ fn check_physics(doc: &IxDocument, level: &IxScene) {
             offset: [0.0, -0.5, 0.0],
             is_sensor: false,
             material: None,
+            rotation: concordia_interchange::IDENTITY_ROTATION,
         }
     );
     assert_eq!(ground.layer, Some(0), "Godot layer 1 is engine layer 0");
@@ -516,6 +517,9 @@ fn check_physics(doc: &IxDocument, level: &IxScene) {
             angular_damping: 0.3,
             gravity_scale: 1.0,
             ccd: true,
+            lock_translation: [false; 3],
+            lock_rotation: [false; 3],
+            inertia: None,
         },
         "combined linear damping adds the project default 0.1; replaced angular doesn't"
     );
@@ -581,7 +585,7 @@ wobble = 3
 level = 2
 
 [node name="Lamp" type="OmniLight3D" parent="."]
-light_indirect_energy = 0.5
+light_bake_mode = 1
 editor_description = "the lamp"
 
 [node name="Box" type="MeshInstance3D" parent="."]
@@ -668,7 +672,7 @@ fn import_preserves_unknown_properties_in_provenance() {
         component(lamp, "Unknown"),
         &IxComponent::Unknown {
             source_type: "OmniLight3D:properties".into(),
-            raw: json!({"light_indirect_energy": 0.5, "editor_description": "the lamp"}),
+            raw: json!({"light_bake_mode": 1, "editor_description": "the lamp"}),
         }
     );
     // A property the table names but whose value can't map is kept too, with its own entry.
@@ -696,7 +700,7 @@ fn import_preserves_unknown_properties_in_provenance() {
         .iter()
         .find(|u| u.feature == "Unknown:OmniLight3D:properties")
         .expect("its unmapped properties are in provenance");
-    assert_eq!(kept.value["Unknown"]["raw"]["light_indirect_energy"], 0.5);
+    assert_eq!(kept.value["Unknown"]["raw"]["light_bake_mode"], 1);
 }
 
 /// Every node, instance, model and oddity of the fixtures together: lowering maps or reports

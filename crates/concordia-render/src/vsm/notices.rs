@@ -104,6 +104,8 @@ mod tests {
             range: 1.0,
             shadows,
             source_radius: 0.0,
+            falloff_exponent: 2.0,
+            scales: Default::default(),
         };
         let [a, b] = [id(1), id(2)];
         let lights = [light(a, Some(Default::default())), light(b, None)];

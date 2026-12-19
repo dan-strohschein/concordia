@@ -131,6 +131,8 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) sun_dir: Vec3,
     /// Sun radiance, already multiplied by exposure.
     pub(crate) sun_radiance: Vec3,
+    /// The sun's specular and volumetric shares (M21 21.78; its indirect one is GI's).
+    pub(crate) sun_scales: concordia_render_types::LightScales,
     pub(crate) grid: &'a ClusterGrid,
     pub(crate) size: (u32, u32),
     pub(crate) light_count: u32,
@@ -247,8 +249,8 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         &mut out,
         &[
             p.eye.extend(1.0),
-            p.sun_dir.extend(0.0),
-            p.sun_radiance.extend(0.0),
+            p.sun_dir.extend(p.sun_scales.specular.max(0.0)),
+            p.sun_radiance.extend(p.sun_scales.volumetric.max(0.0)),
             Vec4::new(near, far, if ortho { 1.0 } else { 0.0 }, (far / near).ln()),
             Vec4::new(p.size.0 as f32, p.size.1 as f32, p.light_count as f32, 0.0),
         ],

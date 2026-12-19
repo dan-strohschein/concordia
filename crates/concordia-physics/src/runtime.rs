@@ -812,6 +812,19 @@ pub(crate) fn validate(source: &Source, t: &Transform) -> Result<(), String> {
     if !t.translation.is_finite() || !t.rotation.is_finite() {
         return Err("transform is not finite".to_owned());
     }
+    if !source.collider.rotation.is_finite() || source.collider.rotation.length() < 1e-6 {
+        return Err("collider rotation must be a finite, non-zero quaternion".to_owned());
+    }
+    if source.body.inertia.is_some_and(|i| !i.is_finite()) {
+        return Err("inertia must be finite".to_owned());
+    }
+    if source.body.kind == BodyKind::Dynamic && source.body.locks.bits() == 0x3f {
+        return Err(
+            "a dynamic body needs a free axis; make a body locked on every axis static \
+                    or kinematic"
+                .to_owned(),
+        );
+    }
     Ok(())
 }
 
@@ -886,6 +899,9 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
             | ColliderShape::HeightField { .. } => g.part_ends.len() as u32,
             _ => 0,
         },
+        offset_rotation: s.collider.rotation.to_array(),
+        inertia: s.body.inertia.map_or([0.0; 3], |i| i.to_array()),
+        locked_dofs: s.body.locks.bits(),
     }
 }
 

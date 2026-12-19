@@ -4,7 +4,7 @@ use concordia_interchange::{
     IxBody, IxBodyKind, IxComponent, IxOverlapEvents, ReportCategory, Severity,
 };
 
-use super::{boolean, float, int};
+use super::{boolean, float, int, vector3};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{CollisionBits, MappedNode, NodeView};
 
@@ -76,6 +76,9 @@ fn still(kind: IxBodyKind) -> IxBody {
         angular_damping: 0.0,
         gravity_scale: 1.0,
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     }
 }
 
@@ -100,7 +103,19 @@ fn rigid(node: &NodeView<'_>, out: &mut MappedNode) -> IxBody {
         angular_damping,
         gravity_scale: float(node, out, c, "gravity_scale", 1.0),
         ccd: boolean(node, out, c, "continuous_cd", false),
+        lock_translation: ["x", "y", "z"]
+            .map(|a| boolean(node, out, c, &format!("axis_lock_linear_{a}"), false)),
+        lock_rotation: rotation_locks(node, out),
+        inertia: Some(vector3(node, out, c, "inertia", [0.0; 3]))
+            .filter(|i| i.iter().any(|v| *v > 0.0)),
     }
+}
+
+/// `lock_rotation` (every axis) or the `axis_lock_angular_*` axes (M21 21.78).
+fn rotation_locks(node: &NodeView<'_>, out: &mut MappedNode) -> [bool; 3] {
+    let c = ReportCategory::Physics;
+    let all = boolean(node, out, c, "lock_rotation", false);
+    ["x", "y", "z"].map(|a| boolean(node, out, c, &format!("axis_lock_angular_{a}"), false) || all)
 }
 
 /// `Area3D`: a kinematic body whose shapes are sensors, reporting overlaps (M21 21.38: its

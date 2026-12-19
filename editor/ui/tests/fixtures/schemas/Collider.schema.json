@@ -293,6 +293,12 @@
       0.0,
       0.0
     ],
+    "rotation": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
     "shape": {
       "Box": {
         "half_extents": [
@@ -331,6 +337,22 @@
       "minItems": 3,
       "type": "array",
       "x-concordia-widget": "vec3"
+    },
+    "rotation": {
+      "default": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "description": "The shape's rotation in the entity's local space, about its offset (Unreal's shape\nelement rotation; M21 21.78).\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "quat"
     },
     "shape": {
       "$ref": "#/$defs/ColliderShape",

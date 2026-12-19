@@ -41,6 +41,7 @@ static const float TABLE_SIZE = 32.0;
 // buffers = (lights, cluster counts, cluster indices, joint palettes).
 struct Frame {
     float4 view_proj[4]; float4 view[4];
+    // light_dir.w = the sun's specular scale, light_radiance.w its volumetric scale (M21 21.78).
     float4 eye; float4 light_dir; float4 light_radiance; float4 cluster_depth; float4 screen;
     uint4 dims; uint4 buffers;
     // Shadows: per-cascade light view-projection (4 columns each), far split distances, world
@@ -107,7 +108,8 @@ struct Frame {
     float4 ambient; float4 background; float4 shadow_soft;
     float4 height_fog[5];
 };
-// Per light: position+range, direction, exposed radiance, spot (scale, offset).
+// Per light: position+range; direction and volumetric scale; exposed radiance and specular
+// scale; spot (scale, offset, shadow slot + 1 as bits, falloff exponent) (M21 21.78).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
 // skin = (first palette matrix, joint count, lod, meshlet mesh row + 1); a count of 0 is unskinned;
 // lod = simulation LOD level + 1 (0: none), plus 16 when drawn as its representation's cheaper
@@ -2232,16 +2234,18 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         float3 to_light = light.position_range.xyz - world;
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
+        float atten = distance_attenuation_pow(d2, light.position_range.w, light.spot.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
         float3 scale = begin_light(light.radiance.rgb, atten, false);
+        g_specular_scale = light.radiance.w;
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
             sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
             sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale;
         }
     }
+    g_specular_scale = 1.0;
     return sum;
 }
 
@@ -2332,16 +2336,18 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float3 to_light = light.position_range.xyz - world;
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
+        float atten = distance_attenuation_pow(d2, light.position_range.w, light.spot.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
         float3 scale = begin_light(light.radiance.rgb, atten, false);
+        g_specular_scale = light.radiance.w;
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
             sum += lit_single(frame, c, v, l, blend) * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
             sum += lit_single(frame, c, v, l, blend) * scale;
         }
     }
+    g_specular_scale = 1.0;
     return sum;
 }
 
@@ -2363,7 +2369,7 @@ float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, flo
         float3 to_light = light.position_range.xyz - world;
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
+        float atten = distance_attenuation_pow(d2, light.position_range.w, light.spot.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         if (atten > 0.0) { t *= vsm_local_through(frame, slot - 1, world, n, l); }
     }
     return t;
@@ -2387,6 +2393,13 @@ float3 volume_irradiance(Frame* frame, float3 world, float3 n) {
 // premultiplied blending.
 float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
     if (g_no_fog || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
+#ifdef SHAPE_FOG
+    // The material's own fog replaces the scene's (M21 21.78): its colour as an unlit surface
+    // shows it, over `a` of the pixel; `coverage` scales its light as the scene fog's.
+    float4 own = g_drives[SHAPE_FOG];
+    float amount = saturate(own.a);
+    return color * (1.0 - amount) + max(own.rgb, 0.0) * amount * coverage;
+#endif
     if (frame.fog.x != 0) {
         float depth = -xform(frame.view, float4(world, 1.0)).z;
         color = fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
@@ -2584,7 +2597,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float shadow = g_no_shadows ? 1.0 : frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         float3 scale = begin_light(frame.light_radiance.rgb, shadow, true);
+        g_specular_scale = frame.light_dir.w;
         float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
+        g_specular_scale = 1.0;
         lit = sun * scale;
         if (frame.layer.x != 0 && !g_no_shadows) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
         lit *= sun_layers;

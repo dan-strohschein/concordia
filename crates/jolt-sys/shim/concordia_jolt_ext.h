@@ -74,6 +74,11 @@ typedef struct CjBodyDesc {
     const uint32_t* part_ends; /* COMPOUND: increasing end indices into points; MESH: triangle
                                   vertex indices (else null) */
     uint32_t part_count;
+    float offset_rotation[4]; /* the shape's rotation in body space, x, y, z, w (all 0: none) */
+    float inertia[3];         /* principal moments of inertia (kg m²); <= 0 on an axis: from the
+                                 shape */
+    uint8_t locked_dofs;      /* bits 0-2: translation x, y, z; bits 3-5: rotation x, y, z
+                                 (0: every axis free) */
 } CjBodyDesc;
 
 typedef struct CjBodyState {

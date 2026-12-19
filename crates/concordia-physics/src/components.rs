@@ -1,7 +1,7 @@
 //! Reflected physics components (scene data).
 
 use concordia_core::id::EntityId;
-use concordia_core::math::Vec3;
+use concordia_core::math::{Quat, Vec3};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,57 @@ pub struct RigidBody {
     pub gravity_scale: f32,
     /// Continuous collision detection for fast bodies.
     pub ccd: bool,
+    /// Axes it may not move or turn along (Unreal's Lock Rotation / DOF constraints; M21 21.78).
+    pub locks: AxisLocks,
+    /// Principal moments of inertia in kg m² (Unreal's inertia tensor override, Godot's
+    /// `inertia`); an axis at 0 or less takes the shape's (default: all from the shape).
+    pub inertia: Option<Vec3>,
+}
+
+/// The axes a body's motion is locked on, in its local frame for rotation and the world's for
+/// translation (M21 21.78).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct AxisLocks {
+    /// No motion along world X.
+    pub translation_x: bool,
+    /// No motion along world Y.
+    pub translation_y: bool,
+    /// No motion along world Z.
+    pub translation_z: bool,
+    /// No turning about X.
+    pub rotation_x: bool,
+    /// No turning about Y.
+    pub rotation_y: bool,
+    /// No turning about Z.
+    pub rotation_z: bool,
+}
+
+impl AxisLocks {
+    /// Every rotation locked (Godot's `lock_rotation`, Unreal's Lock Rotation on all axes).
+    pub const ROTATION: Self = Self {
+        translation_x: false,
+        translation_y: false,
+        translation_z: false,
+        rotation_x: true,
+        rotation_y: true,
+        rotation_z: true,
+    };
+
+    /// The locked axes as bits: 0-2 translation x, y, z; 3-5 rotation x, y, z.
+    pub fn bits(self) -> u8 {
+        [
+            self.translation_x,
+            self.translation_y,
+            self.translation_z,
+            self.rotation_x,
+            self.rotation_y,
+            self.rotation_z,
+        ]
+        .iter()
+        .enumerate()
+        .fold(0, |b, (i, on)| b | (u8::from(*on) << i))
+    }
 }
 
 impl Default for RigidBody {
@@ -60,6 +111,8 @@ impl Default for RigidBody {
             angular_damping: 0.05,
             gravity_scale: 1.0,
             ccd: false,
+            locks: AxisLocks::default(),
+            inertia: None,
         }
     }
 }
@@ -253,6 +306,10 @@ pub struct Collider {
     /// Shape offset from the entity's origin, in local space.
     #[serde(default)]
     pub offset: Vec3,
+    /// The shape's rotation in the entity's local space, about its offset (Unreal's shape
+    /// element rotation; M21 21.78).
+    #[serde(default)]
+    pub rotation: Quat,
 }
 
 impl Default for Collider {
@@ -265,6 +322,12 @@ impl Default for Collider {
 }
 
 impl Collider {
+    /// A point of the shape (shape space) in the entity's local space: turned by `rotation`,
+    /// then moved by `offset`.
+    pub fn local_point(&self, p: Vec3) -> Vec3 {
+        self.offset + self.rotation * p
+    }
+
     /// A solid collider on layer 0 with no offset.
     pub fn new(shape: ColliderShape) -> Self {
         Self {
@@ -272,6 +335,7 @@ impl Collider {
             layer: PhysicsLayer(0),
             is_sensor: false,
             offset: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
         }
     }
 }

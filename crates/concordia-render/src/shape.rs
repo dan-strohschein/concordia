@@ -39,6 +39,8 @@ pub(crate) struct ShaderShape {
     /// The Pixel Depth Offset drive (M21 21.71), if any: every pass writing the material's depth
     /// runs it and writes the pushed depth (follows from the code).
     pdo: Option<usize>,
+    /// The material's own fog drive (M21 21.78), if any: only the forward pass reads it.
+    fog: Option<usize>,
     /// Whether it has a light function (`shader_light`, M21 21.16; follows from the code).
     light: bool,
 }
@@ -105,7 +107,7 @@ impl ShaderShape {
     pub(crate) fn defines(&self) -> BTreeMap<String, String> {
         shader_defines(self)
             .into_iter()
-            .filter(|(k, _)| k != "SHAPE_LIGHT_FN")
+            .filter(|(k, _)| k != "SHAPE_LIGHT_FN" && k != "SHAPE_FOG")
             .collect()
     }
 
@@ -173,6 +175,7 @@ impl ShaderShape {
                 .collect(),
             wpo: shader.vertex_drive(),
             pdo: shader.depth_drive(),
+            fog: shader.fog_drive(),
             light: shader.lights(),
         })
     }
@@ -245,7 +248,8 @@ impl ProgramShape {
 }
 
 /// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays), and
-/// `SHAPE_WPO` when the graph offsets vertices, `SHAPE_PDO` (its drive) when it offsets depth.
+/// `SHAPE_WPO` when the graph offsets vertices, `SHAPE_PDO` (its drive) when it offsets depth,
+/// `SHAPE_FOG` (its drive) when it gives its own fog (the forward pass alone reads it).
 fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     let table: Vec<(u32, u32, u32)> = match s.apply.is_empty() {
         true => vec![(0, u32::MAX, u32::MAX)],
@@ -261,6 +265,7 @@ fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     .into_iter()
     .chain(s.displaces().then(|| ("SHAPE_WPO", "1".to_owned())))
     .chain(s.pdo.map(|d| ("SHAPE_PDO", d.to_string())))
+    .chain(s.fog.map(|d| ("SHAPE_FOG", d.to_string())))
     .chain(s.light.then(|| ("SHAPE_LIGHT_FN", "1".to_owned())))
     .map(|(k, v)| (k.to_owned(), v))
     .collect()

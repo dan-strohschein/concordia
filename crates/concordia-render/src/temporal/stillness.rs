@@ -139,6 +139,8 @@ mod tests {
                 range: 10.0,
                 shadows: None,
                 source_radius: 0.0,
+                falloff_exponent: 2.0,
+                scales: Default::default(),
             }],
             pieces: vec![SkinView {
                 entity: piece,

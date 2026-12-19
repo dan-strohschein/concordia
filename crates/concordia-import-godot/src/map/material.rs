@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
-    IxMeshRef, IxPbr, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
+    IxMeshRef, IxPbr, IxSheen, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
     ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
@@ -879,6 +879,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             });
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
+        if self.flag("rim_enabled") {
+            pbr.sheen = Some(self.rim(pbr));
+        }
+        self.read.extend(["rim", "rim_tint"]);
         if self.flag("proximity_fade_enabled") {
             self.report(
                 Severity::Approximated,
@@ -1032,6 +1036,33 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             }
         }
         (pbr, guessed, unguessed)
+    }
+
+    /// Rim lighting (M21 21.78) as a sheen: `rim` × the light's colour tinted toward the albedo
+    /// by `rim_tint`, as wide as the surface is rough. Godot's rim isn't energy-conserving and
+    /// `rim_texture` has no sheen texture to land in: reported.
+    fn rim(&mut self, pbr: &IxPbr) -> IxSheen {
+        let rim = self.num("rim", 1.0).clamp(0.0, 1.0) as f32;
+        let tint = self.num("rim_tint", 0.5).clamp(0.0, 1.0) as f32;
+        let texture = self.get("rim_texture").is_some();
+        self.read.insert("rim_texture");
+        self.report(
+            Severity::Approximated,
+            "rim",
+            "rim",
+            format!(
+                "rim lighting is a sheen (Substrate fuzz) lobe of the same strength and tint; its \
+                 falloff follows the sheen's, not Godot's rim curve{}",
+                match texture {
+                    true => "; rim_texture has no sheen texture and is not kept",
+                    false => "",
+                }
+            ),
+        );
+        IxSheen {
+            color: std::array::from_fn(|i| rim * (1.0 + (pbr.base_color[i] - 1.0) * tint)),
+            roughness: pbr.roughness.clamp(0.0, 1.0),
+        }
     }
 
     /// Reports every property the material has that was not read.

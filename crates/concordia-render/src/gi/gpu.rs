@@ -51,7 +51,9 @@ impl GiSun {
     pub(crate) fn of(world: &crate::RenderWorld) -> Option<Self> {
         world.lights.first().map(|l| Self {
             direction: l.direction,
-            illuminance: Vec3::from(l.light.color) * l.light.illuminance_lux,
+            illuminance: Vec3::from(l.light.color)
+                * l.light.illuminance_lux
+                * l.light.scales.indirect.max(0.0),
         })
     }
 }
@@ -71,6 +73,8 @@ pub struct GiLight {
     pub spot: (f32, f32),
     /// Casts shadows (GI traces a shadow ray to it).
     pub shadowed: bool,
+    /// The power of distance it falls by (2: inverse square; M21 21.78).
+    pub falloff_exponent: f32,
 }
 
 impl GiLight {
@@ -87,9 +91,13 @@ impl GiLight {
             position: l.position,
             range: l.range,
             direction: l.direction,
-            intensity: Vec3::from(l.color) * crate::lighting::candela(l.intensity_lumens),
+            // Its indirect share (M21 21.78): GI sees only that much of it.
+            intensity: Vec3::from(l.color)
+                * crate::lighting::candela(l.intensity_lumens)
+                * l.scales.indirect.max(0.0),
             spot,
             shadowed: l.shadows.is_some(),
+            falloff_exponent: l.falloff_exponent.max(0.0),
         }
     }
 }
@@ -726,7 +734,12 @@ pub(crate) fn light_rows(lights: &[GiLight]) -> Vec<[f32; 4]> {
                 l.position.extend(l.range).to_array(),
                 l.direction.extend(0.0).to_array(),
                 l.intensity.extend(0.0).to_array(),
-                [l.spot.0, l.spot.1, if l.shadowed { 1.0 } else { 0.0 }, 0.0],
+                [
+                    l.spot.0,
+                    l.spot.1,
+                    if l.shadowed { 1.0 } else { 0.0 },
+                    l.falloff_exponent,
+                ],
             ]
         })
         .collect()
@@ -841,5 +854,64 @@ mod dispatch_tests {
         assert!(valid(&inputs(UVec3::new(256, 256, 64))).is_ok());
         let err = valid(&inputs(UVec3::splat(256))).unwrap_err().to_string();
         assert!(err.contains("16777216 probes"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::*;
+    use concordia_render_types::{DirectionalLight, LightScales};
+
+    fn scaled(indirect: f32) -> LightScales {
+        LightScales {
+            indirect,
+            ..LightScales::default()
+        }
+    }
+
+    /// GI sees a light's indirect share of it (M21 21.78), and its falloff exponent reaches the
+    /// GI light rows.
+    #[test]
+    fn gi_takes_each_lights_indirect_share_and_falloff() {
+        let mut ids = concordia_core::id::DeterministicIdGen::new(3);
+        let entity = concordia_core::id::IdSource::next_id(&mut ids).unwrap();
+        let lamp = |indirect: f32| crate::PunctualLight {
+            entity,
+            position: Vec3::ZERO,
+            direction: Vec3::NEG_Y,
+            kind: crate::PunctualKind::Point,
+            color: [1.0; 3],
+            intensity_lumens: 100.0,
+            range: 5.0,
+            shadows: None,
+            source_radius: 0.0,
+            falloff_exponent: 4.5,
+            scales: scaled(indirect),
+        };
+        let (full, part) = (
+            GiLight::from_punctual(&lamp(1.0)),
+            GiLight::from_punctual(&lamp(0.6)),
+        );
+        assert!((part.intensity - full.intensity * 0.6).abs().max_element() < 1e-4);
+        assert_eq!(light_rows(&[part])[3][3], 4.5);
+        let sun = |indirect: f32| crate::RenderWorld {
+            lights: vec![crate::LightView {
+                entity,
+                direction: Vec3::NEG_Y,
+                light: DirectionalLight {
+                    illuminance_lux: 1000.0,
+                    scales: scaled(indirect),
+                    ..DirectionalLight::default()
+                },
+            }],
+            ..crate::RenderWorld::default()
+        };
+        let (bright, dim) = (GiSun::of(&sun(1.0)).unwrap(), GiSun::of(&sun(0.6)).unwrap());
+        assert!(
+            (dim.illuminance - bright.illuminance * 0.6)
+                .abs()
+                .max_element()
+                < 1e-3
+        );
     }
 }

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
-    AlphaMode, AssetRef, FaceCull, LightModel, Material, MaterialNode, NormalBlend,
+    AlphaMode, AssetRef, FaceCull, Fuzz, LightModel, Material, MaterialNode, NormalBlend,
     ProjectionSpace, Slab, SlangMaterial, Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
@@ -258,6 +258,12 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         emissive_strength: clamp("emissive_strength", pbr.emissive_strength, 0.0, 1.0e6),
         ..Slab::default()
     };
+    base.fuzz = pbr.sheen.as_ref().map(|sheen| Fuzz {
+        color: std::array::from_fn(|i| {
+            clamp(&format!("sheen.color[{i}]"), sheen.color[i], 0.0, 1.0)
+        }),
+        roughness: clamp("sheen.roughness", sheen.roughness, 0.0, 1.0),
+    });
     textures(id, pbr, &mut base, assets, ctx);
     if pbr.transmission > 0.0 {
         ctx.report(

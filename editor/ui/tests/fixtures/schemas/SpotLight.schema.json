@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "LightScales": {
+      "additionalProperties": false,
+      "default": {
+        "indirect": 1.0,
+        "specular": 1.0,
+        "volumetric": 1.0
+      },
+      "description": "How strongly a light feeds each lighting path, 1 each by default (M21 21.78): Unreal's\nIndirect Lighting Intensity, Specular Scale and Volumetric Scattering Intensity; Godot's\n`light_indirect_energy`, `light_specular` and `light_volumetric_fog_energy`.",
+      "properties": {
+        "indirect": {
+          "description": "Multiplier on its bounced (global illumination) light.",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "specular": {
+          "description": "Multiplier on its specular highlights.",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "volumetric": {
+          "description": "Multiplier on the light it scatters in the fog volume.",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "LightScales",
+      "type": "object",
+      "x-concordia-type": "LightScales"
+    },
     "LocalShadowSettings": {
       "additionalProperties": false,
       "default": {
@@ -54,10 +86,16 @@
       1.0,
       1.0
     ],
+    "falloff_exponent": 2.0,
     "inner_angle": 0.30000001192092896,
     "intensity_lumens": 800.0,
     "outer_angle": 0.5,
     "range": 10.0,
+    "scales": {
+      "indirect": 1.0,
+      "specular": 1.0,
+      "volumetric": 1.0
+    },
     "shadows": null,
     "source_radius": 0.0
   },
@@ -72,6 +110,12 @@
       "minItems": 3,
       "type": "array",
       "x-concordia-widget": "color"
+    },
+    "falloff_exponent": {
+      "description": "The power of distance its brightness falls by inside its range window (2: inverse\nsquare, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
     },
     "inner_angle": {
       "description": "Half-angle (radians) of full intensity.",
@@ -96,6 +140,10 @@
       "maximum": 1000.0,
       "minimum": 0.01,
       "type": "number"
+    },
+    "scales": {
+      "$ref": "#/$defs/LightScales",
+      "description": "What share of it reaches GI, the specular highlights and the fog (M21 21.78)."
     },
     "shadows": {
       "anyOf": [

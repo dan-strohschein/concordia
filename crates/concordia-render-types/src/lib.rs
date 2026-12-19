@@ -31,7 +31,8 @@ pub use billboard::{
 pub use bloom::{Bloom, BloomError};
 pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
-    Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
+    Camera, DirectionalLight, Environment, INVERSE_SQUARE, LightScales, Msaa, PointLight,
+    Projection, SpotLight, Tonemap,
 };
 pub use decal::{DECAL_ROWS, Decal, DecalDistanceFade, DecalProjector, MAX_DECAL_SIZE, NoDecals};
 pub use dof::{DepthOfField, DofError, Sensor};

@@ -18,6 +18,7 @@ mod meshes;
 mod multimesh;
 mod nodes;
 mod quick_wins;
+mod render_physics;
 mod scripts;
 mod settings;
 mod shapes;

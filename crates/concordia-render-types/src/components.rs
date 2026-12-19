@@ -163,6 +163,8 @@ pub struct DirectionalLight {
     #[serde(default)]
     #[reflect(range(min = 0.0, max = 0.2))]
     pub angular_radius: f32,
+    /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    pub scales: LightScales,
 }
 
 impl Default for DirectionalLight {
@@ -172,9 +174,41 @@ impl Default for DirectionalLight {
             illuminance_lux: 100_000.0,
             shadows: None,
             angular_radius: 0.0,
+            scales: LightScales::default(),
         }
     }
 }
+
+/// How strongly a light feeds each lighting path, 1 each by default (M21 21.78): Unreal's
+/// Indirect Lighting Intensity, Specular Scale and Volumetric Scattering Intensity; Godot's
+/// `light_indirect_energy`, `light_specular` and `light_volumetric_fog_energy`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(default)]
+#[serde(default, deny_unknown_fields)]
+pub struct LightScales {
+    /// Multiplier on its bounced (global illumination) light.
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub indirect: f32,
+    /// Multiplier on its specular highlights.
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub specular: f32,
+    /// Multiplier on the light it scatters in the fog volume.
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub volumetric: f32,
+}
+
+impl Default for LightScales {
+    fn default() -> Self {
+        Self {
+            indirect: 1.0,
+            specular: 1.0,
+            volumetric: 1.0,
+        }
+    }
+}
+
+/// A local light's distance falloff exponent when none is set: inverse square (physical).
+pub const INVERSE_SQUARE: f32 = 2.0;
 
 /// Omnidirectional light at the entity's position.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -195,6 +229,12 @@ pub struct PointLight {
     /// Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
     #[reflect(range(min = 0.0, max = 5.0))]
     pub source_radius: f32,
+    /// The power of distance its brightness falls by inside its range window (2: inverse
+    /// square, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub falloff_exponent: f32,
+    /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    pub scales: LightScales,
 }
 
 impl Default for PointLight {
@@ -205,6 +245,8 @@ impl Default for PointLight {
             range: 10.0,
             shadows: None,
             source_radius: 0.0,
+            falloff_exponent: INVERSE_SQUARE,
+            scales: LightScales::default(),
         }
     }
 }
@@ -234,6 +276,12 @@ pub struct SpotLight {
     /// Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
     #[reflect(range(min = 0.0, max = 5.0))]
     pub source_radius: f32,
+    /// The power of distance its brightness falls by inside its range window (2: inverse
+    /// square, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub falloff_exponent: f32,
+    /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    pub scales: LightScales,
 }
 
 impl Default for SpotLight {
@@ -246,6 +294,8 @@ impl Default for SpotLight {
             outer_angle: 0.5,
             shadows: None,
             source_radius: 0.0,
+            falloff_exponent: INVERSE_SQUARE,
+            scales: LightScales::default(),
         }
     }
 }

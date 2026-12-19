@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "rotation_x": false,
+    "rotation_y": false,
+    "rotation_z": false,
+    "translation_x": false,
+    "translation_y": false,
+    "translation_z": false
+  },
+  "description": "The axes a body's motion is locked on, in its local frame for rotation and the world's for\ntranslation (M21 21.78).",
+  "properties": {
+    "rotation_x": {
+      "description": "No turning about X.",
+      "type": "boolean"
+    },
+    "rotation_y": {
+      "description": "No turning about Y.",
+      "type": "boolean"
+    },
+    "rotation_z": {
+      "description": "No turning about Z.",
+      "type": "boolean"
+    },
+    "translation_x": {
+      "description": "No motion along world X.",
+      "type": "boolean"
+    },
+    "translation_y": {
+      "description": "No motion along world Y.",
+      "type": "boolean"
+    },
+    "translation_z": {
+      "description": "No motion along world Z.",
+      "type": "boolean"
+    }
+  },
+  "title": "AxisLocks",
+  "type": "object",
+  "x-concordia-type": "AxisLocks"
+}

@@ -246,6 +246,13 @@ impl ShaderProgram {
             .position(|d| d.target == crate::stage::PIXEL_DEPTH_OFFSET)
     }
 
+    /// The material's own fog drive, if any (M21 21.78).
+    pub fn fog_drive(&self) -> Option<usize> {
+        self.drives
+            .iter()
+            .position(|d| d.target == crate::stage::PIXEL_FOG)
+    }
+
     /// The light function's drives (M21 21.16): `light.diffuse`'s and `light.specular`'s indices.
     pub fn light_drives(&self) -> [Option<usize>; 2] {
         [crate::stage::LIGHT_DIFFUSE, crate::stage::LIGHT_SPECULAR]

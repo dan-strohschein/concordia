@@ -156,6 +156,10 @@ fn arb_component() -> impl Strategy<Value = IxComponent> {
             shadows: true,
             angular_radius: 0.0,
             shadow: None,
+            falloff_exponent: None,
+            indirect_scale: 1.0,
+            specular_scale: 1.0,
+            volumetric_scale: 1.0,
         })),
         (arb_f64(), arb_f64()).prop_map(|(r, h)| IxComponent::Collider(IxCollider {
             shape: IxShape::Capsule {
@@ -166,6 +170,7 @@ fn arb_component() -> impl Strategy<Value = IxComponent> {
             offset: [r, h, 0.0],
             is_sensor: false,
             material: None,
+            rotation: concordia_interchange::IDENTITY_ROTATION,
         })),
         (arb_text(), any::<i32>()).prop_map(|(t, n)| IxComponent::Unknown {
             source_type: t,
@@ -335,8 +340,10 @@ fn interchange_version_is_1_46() {
     // 1.47 (M21 21.61) a material's parent (the shader or material it instances); 1.48 (M21
     // 21.63) the `Excluded` unit status; 1.49 (M21 21.68) the `{"map": {...}}` dictionary value.
     // 1.50 (M21 21.70) colour baked textures (`IxBakedTexture.rgba`); 1.51 (M21 21.73) a PBR
-    // material's dielectric specular (`IxPbr.specular`); 1.52 (M21 21.75) a ring emission's arc.
-    assert_eq!(CURRENT_VERSION, "1.52");
-    assert_eq!(version::CURRENT_MINOR, 52);
-    assert_eq!(doc().schema_version, "1.52");
+    // material's dielectric specular (`IxPbr.specular`); 1.52 (M21 21.75) a ring emission's arc;
+    // 1.54 (M21 21.78) light strengths and falloff, body locks and inertia, a collider's
+    // rotation and a PBR sheen.
+    assert_eq!(CURRENT_VERSION, "1.54");
+    assert_eq!(version::CURRENT_MINOR, 54);
+    assert_eq!(doc().schema_version, "1.54");
 }

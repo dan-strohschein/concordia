@@ -36,8 +36,8 @@ pub use slang::{
 };
 pub use spec::{Fallback, InSpec, OpSpec, OutSpec, PinTy, Res, Sel};
 pub use stage::{
-    LIGHT_DIFFUSE, LIGHT_SPECULAR, PIXEL_DEPTH_OFFSET, Stage, WORLD_POSITION_OFFSET, clamp_length,
-    pixel_only_code,
+    LIGHT_DIFFUSE, LIGHT_SPECULAR, PIXEL_DEPTH_OFFSET, PIXEL_FOG, Stage, WORLD_POSITION_OFFSET,
+    clamp_length, pixel_only_code,
 };
 pub use value::Value;
 

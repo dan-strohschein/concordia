@@ -1,7 +1,7 @@
 //! `CollisionShape3D` → a collider on its parent body, offset by the shape node's position.
 
 use concordia_interchange::{
-    IxCollider, IxComponent, IxShape, IxShapeAxis, ReportCategory, Severity,
+    IDENTITY_ROTATION, IxCollider, IxComponent, IxShape, IxShapeAxis, ReportCategory, Severity,
 };
 
 use super::boolean;
@@ -36,7 +36,7 @@ impl NodeMapper for CollisionShape {
         let Some(shape) = shape(node, out) else {
             return;
         };
-        let (offset, scale) = placement(node, out);
+        let (offset, rotation, scale) = placement(node);
         let shape = scaled(shape, scale, out);
         out.parent_components
             .push(IxComponent::Collider(IxCollider {
@@ -44,6 +44,7 @@ impl NodeMapper for CollisionShape {
                 offset,
                 is_sensor: node.ctx.is_a(parent, "Area3D"),
                 material: None,
+                rotation,
             }));
     }
 }
@@ -236,25 +237,22 @@ fn heightmap(resource: &ResourceView<'_>) -> Option<IxShape> {
     Some(IxShape::Triangles { vertices, indices })
 }
 
-/// The shape node's position and scale; its rotation can't carry over, and is reported.
-fn placement(node: &NodeView<'_>, out: &mut MappedNode) -> ([f64; 3], [f64; 3]) {
-    let unmoved = ([0.0; 3], [1.0; 3]);
+/// The shape node's position, rotation (M21 21.78: the collider turns its shape) and scale.
+fn placement(node: &NodeView<'_>) -> ([f64; 3], [f64; 4], [f64; 3]) {
+    let unmoved = ([0.0; 3], IDENTITY_ROTATION, [1.0; 3]);
     let Some(GodotVariant::Transform3D(v)) = node.get("transform") else {
         return unmoved;
     };
     let Some(t) = trs(v) else {
         return unmoved;
     };
-    if t.rotation[..3].iter().any(|q| q.abs() > 1e-6) {
-        out.note(
-            Severity::Approximated,
-            ReportCategory::Physics,
-            "transform",
-            "shape_transform",
-            "colliders are offset and scaled, not rotated; the shape's rotation is ignored",
-        );
-    }
-    (t.translation, t.scale)
+    let turned = t.rotation[..3].iter().any(|q| q.abs() > 1e-6);
+    let rotation = if turned {
+        t.rotation
+    } else {
+        IDENTITY_ROTATION
+    };
+    (t.translation, rotation, t.scale)
 }
 
 /// `shape` with the shape node's `scale` baked into its sizes (M21 21.73; Unreal scales a body's

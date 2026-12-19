@@ -282,6 +282,7 @@ fn shadow_scene(shadows: CascadeSettings, angular_radius: f32) -> Scene {
                 illuminance_lux: 100_000.0,
                 shadows: Some(shadows),
                 angular_radius,
+                scales: Default::default(),
             },
         )
         .unwrap();

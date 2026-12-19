@@ -93,9 +93,9 @@ pub use components::FogVolume as FogVolumeComponent;
 pub use components::{
     AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
     DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
-    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, Metering, MotionBlur,
-    MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight, TextRender,
-    Tonemap,
+    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, LightScales, Metering,
+    MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight,
+    TextRender, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};

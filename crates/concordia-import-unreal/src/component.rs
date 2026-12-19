@@ -102,6 +102,7 @@ fn unknown(c: &Component<'_>, out: &mut Out) {
 fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
     let color = color(c).unwrap_or([1.0; 3]);
     light_extras(c, cx);
+    sky_indirect(c, cx);
     c.props.consume(&["cast_shadows", "real_time_capture"]);
     let source = c.props.str("source_type").unwrap_or("SLS_CAPTURED_SCENE");
     let cubemap = c.props.str("cubemap");
@@ -129,6 +130,22 @@ fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         post_priority: 0.0,
         ..Default::default()
     }));
+}
+
+/// A sky light's indirect lighting intensity: the sky has no indirect share, so it is reported.
+fn sky_indirect(c: &Component<'_>, cx: &mut Cx<'_>) {
+    let Some(v) = c.props.f64("indirect_lighting_intensity") else {
+        return;
+    };
+    if v != 1.0 {
+        cx.report.add(
+            Severity::Approximated,
+            ReportCategory::Light,
+            &c.at.with("indirect_lighting_intensity"),
+            "indirect_lighting_intensity",
+            format!("the sky light's indirect lighting intensity {v} is not carried (1 is used)"),
+        );
+    }
 }
 
 /// Exponential height fog: Unreal's density and falloff factors read per metre, at the actor's
@@ -638,6 +655,9 @@ fn body_and_collision(
             _ => 1.0,
         },
         ccd: false,
+        lock_translation: [false; 3],
+        lock_rotation: [false; 3],
+        inertia: None,
     }));
 }
 
@@ -703,22 +723,13 @@ fn collider(
         },
         other => other,
     };
-    let turned = !DQuat::from_array(s.rotation).abs_diff_eq(DQuat::IDENTITY, 1e-9)
-        && !matches!(shape, IxShape::Sphere { .. });
-    if turned {
-        cx.report.add(
-            Severity::Approximated,
-            ReportCategory::Physics,
-            &c.at.with("collision"),
-            "shape_rotation",
-            format!("a collision shape turned by {:?} is used unturned (colliders carry an offset only)", s.rotation),
-        );
-    }
     IxCollider {
         shape,
         offset: (DVec3::from(s.center) * k).to_array(),
         is_sensor: sensor,
         material,
+        // The shape element's rotation (M21 21.78; Unreal's `FKShapeElem` Rotation).
+        rotation: DQuat::from_array(s.rotation).normalize().to_array(),
     }
 }
 
@@ -923,6 +934,15 @@ fn light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         shadows: c.props.bool("cast_shadows").unwrap_or(true),
         angular_radius: 0.0,
         shadow: None,
+        falloff_exponent: None,
+        // Indirect Lighting Intensity (M21 21.78).
+        indirect_scale: c
+            .props
+            .f64("indirect_lighting_intensity")
+            .filter(|v| v.is_finite())
+            .unwrap_or(1.0),
+        specular_scale: 1.0,
+        volumetric_scale: 1.0,
     }));
 }
 
@@ -995,19 +1015,6 @@ fn light_extras(c: &Component<'_>, cx: &mut Cx<'_>) {
             format!(
                 "the colour temperature {temperature:?} K is not applied; the light colour is used"
             ),
-        );
-    }
-    if let Some(v) = c
-        .props
-        .f64("indirect_lighting_intensity")
-        .filter(|v| *v != 1.0)
-    {
-        cx.report.add(
-            Severity::Approximated,
-            ReportCategory::Light,
-            &at("indirect_lighting_intensity"),
-            "indirect_lighting_intensity",
-            format!("indirect lighting intensity {v} is not carried (1 is used)"),
         );
     }
     if c.props.bool("affects_world") == Some(false) {
