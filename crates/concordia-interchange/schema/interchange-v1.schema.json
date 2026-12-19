@@ -7107,6 +7107,11 @@
           "description": "Perceptual roughness 0..1.",
           "type": "number"
         },
+        "specular": {
+          "default": 0.5,
+          "description": "Dielectric specular 0..1 (F0 = 0.08 × specular; 0.5 is F0 0.04; since 1.51, M21 21.73).",
+          "type": "number"
+        },
         "transmission": {
           "default": 0.0,
           "description": "Transmission 0..1 (glass-like see-through).",
@@ -14246,7 +14251,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.50",
+        "schema_version": "1.51",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14341,6 +14346,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.50",
+  "x-concordia-schema-version": "1.51",
   "x-concordia-type": "IxDocument"
 }

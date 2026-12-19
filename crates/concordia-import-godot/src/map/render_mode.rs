@@ -34,6 +34,7 @@ pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
         "unshaded" => pbr.unlit = true,
         "fog_disabled" => pbr.fog = false,
         "shadows_disabled" => pbr.receive_shadows = false,
+        "specular_disabled" => pbr.specular = 0.0,
         _ => return Applied::Other,
     }
     Applied::Mapped
@@ -46,6 +47,15 @@ pub(crate) fn blend_mode(value: i64) -> Option<&'static str> {
         2 => Some("blend_sub"),
         3 => Some("blend_mul"),
         4 => Some("blend_premul_alpha"),
+        _ => None,
+    }
+}
+
+/// `BaseMaterial3D.specular_mode`'s render mode (Schlick-GGX is the default: none).
+pub(crate) fn specular_mode(value: i64) -> Option<&'static str> {
+    match value {
+        1 => Some("specular_toon"),
+        2 => Some("specular_disabled"),
         _ => None,
     }
 }

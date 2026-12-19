@@ -8,6 +8,7 @@ mod binary_res;
 mod decals;
 mod domains;
 mod edges;
+mod importer_fixes;
 mod inactive;
 mod instance_params;
 mod instances;

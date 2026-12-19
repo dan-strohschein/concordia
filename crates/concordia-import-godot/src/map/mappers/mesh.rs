@@ -26,6 +26,8 @@ const SHADOWS_ONLY: i64 = 3;
 
 /// The model scenes' mesh resources list their parts' sub-paths here.
 pub(crate) const SURFACES: &str = "surfaces";
+/// ... and the material sub-resource each part draws (`""`: none), by surface.
+pub(crate) const SURFACE_MATERIALS: &str = "surface_materials";
 
 /// Maps `MeshInstance3D`.
 pub(crate) struct MeshInstance;
@@ -174,11 +176,19 @@ pub(crate) fn mesh_at<'a>(
     if let Some(Resolved::Internal { file, resource }) = &resolved
         && ctx.models.contains(*file)
     {
-        return model_mesh(file, resource, out).map(|mesh| Drawn {
-            mesh,
-            surfaces: None,
-            kind: SkinDrawn::Model,
-        });
+        return model_mesh(file, &resource.id, &[resource], out);
+    }
+    // A model file named as a `Mesh` (Godot's OBJ import): all its meshes' surfaces as one.
+    if let Some(Resolved::External { path, .. }) = &resolved
+        && let Some((file, doc)) = ctx.library.scenes.get_key_value(path)
+        && ctx.models.contains(file)
+    {
+        let meshes: Vec<&SubResource> = doc
+            .sub_resources
+            .iter()
+            .filter(|r| r.type_name == "ArrayMesh")
+            .collect();
+        return model_mesh(file, "mesh", &meshes, out);
     }
     if resolved.is_none() && !given {
         return None;
@@ -207,52 +217,77 @@ pub(crate) fn mesh_at<'a>(
         ReportCategory::Asset,
         "mesh",
         format!(
-            "{what}: only instanced glTF, FBX and OBJ models, ArrayMesh resources and primitive \
-             meshes are mapped (.obj Mesh resources aren't read); the node \
-             draws nothing"
+            "{what}: only glTF, FBX and OBJ models, ArrayMesh resources and primitive meshes are \
+             mapped; the node draws nothing"
         ),
     );
     None
 }
 
-/// An instanced model's mesh: its one surface, or (several) a document mesh naming each, which
-/// lowering draws surface by surface.
-fn model_mesh(file: &ResPath, resource: &SubResource, out: &mut MappedNode) -> Option<IxMeshRef> {
-    let surfaces: Vec<String> = resource
-        .properties
-        .iter()
-        .find(|p| p.key == SURFACES)
-        .and_then(|p| match &p.value {
-            GodotVariant::PackedStringArray(s) => Some(s.clone()),
-            _ => None,
-        })
-        .unwrap_or_default();
+/// A model's mesh (`id`, made of the model scene's `meshes`) with the model's own material per
+/// surface: its one surface, or (several) a document mesh naming each, which lowering draws
+/// surface by surface.
+fn model_mesh(
+    file: &ResPath,
+    id: &str,
+    meshes: &[&SubResource],
+    out: &mut MappedNode,
+) -> Option<Drawn> {
+    let asset = file_id(file);
+    let mut surfaces = Vec::new();
+    let mut materials = Vec::new();
+    for mesh in meshes {
+        let mut own = strings(mesh, SURFACE_MATERIALS).into_iter();
+        for path in strings(mesh, SURFACES) {
+            let material = own.next().filter(|m| !m.is_empty());
+            materials.push(material.map(|m| IxId::new(format!("{}::{m}", asset.as_str()))));
+            surfaces.push(path);
+        }
+    }
     let Some(first) = surfaces.first().cloned() else {
         out.reject(
             ReportCategory::Asset,
             "mesh",
-            format!("{} has no surfaces", resource.id),
+            format!("{id} has no surfaces"),
         );
         return None;
     };
-    let asset = file_id(file);
     out.assets.push(file_asset(file, IxAssetKind::Model));
-    if surfaces.len() == 1 {
-        return Some(IxMeshRef {
+    let mesh = if surfaces.len() == 1 {
+        IxMeshRef {
             asset,
             sub_path: first,
+        }
+    } else {
+        let mesh_id = IxId::new(format!("{}::{id}", asset.as_str()));
+        out.meshes.push(IxMesh {
+            id: mesh_id.clone(),
+            name: id.to_owned(),
+            geometry: IxMeshGeometry::Model { asset, surfaces },
         });
-    }
-    let id = IxId::new(format!("{}::{}", asset.as_str(), resource.id));
-    out.meshes.push(IxMesh {
-        id: id.clone(),
-        name: resource.id.clone(),
-        geometry: IxMeshGeometry::Model { asset, surfaces },
-    });
-    Some(IxMeshRef {
-        asset: id,
-        sub_path: String::new(),
+        IxMeshRef {
+            asset: mesh_id,
+            sub_path: String::new(),
+        }
+    };
+    Some(Drawn {
+        mesh,
+        surfaces: Some(materials),
+        kind: SkinDrawn::Model,
     })
+}
+
+/// The string array property `key` of `resource` (none: empty).
+fn strings(resource: &SubResource, key: &str) -> Vec<String> {
+    resource
+        .properties
+        .iter()
+        .find(|p| p.key == key)
+        .and_then(|p| match &p.value {
+            GodotVariant::PackedStringArray(s) => Some(s.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// A data mesh's material per surface: `material_override` for all, else each surface's

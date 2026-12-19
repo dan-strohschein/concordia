@@ -550,6 +550,9 @@ impl NodeMapper for Button {
     }
 }
 
+/// `Control.layout_direction`'s right-to-left value.
+const LAYOUT_RTL: i64 = 3;
+
 /// A label's or button's text and alignment (Godot's `alignment` is the button's).
 fn text(node: &NodeView<'_>, out: &mut MappedNode, default: IxUiTextAlign) -> IxUiText {
     let key = match node.get("alignment") {
@@ -560,16 +563,18 @@ fn text(node: &NodeView<'_>, out: &mut MappedNode, default: IxUiTextAlign) -> Ix
         IxUiTextAlign::Center => 1,
         _ => 0,
     };
+    // Right-to-left text mirrors left and right alignment (M21 21.73).
+    let rtl = int(node, out, C, "layout_direction", 0) == LAYOUT_RTL;
     IxUiText {
         text: node
             .get("text")
             .and_then(GodotVariant::as_str)
             .unwrap_or_default()
             .to_owned(),
-        align: match int(node, out, C, key, fallback) {
-            1 => IxUiTextAlign::Center,
-            2 => IxUiTextAlign::End,
-            3 => IxUiTextAlign::Justify,
+        align: match (int(node, out, C, key, fallback), rtl) {
+            (1, _) => IxUiTextAlign::Center,
+            (2, false) | (0, true) => IxUiTextAlign::End,
+            (3, _) => IxUiTextAlign::Justify,
             _ => IxUiTextAlign::Start,
         },
         valign: match int(node, out, C, "vertical_alignment", 0) {

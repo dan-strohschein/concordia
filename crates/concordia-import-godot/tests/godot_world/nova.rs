@@ -1298,3 +1298,31 @@ fn nova_sub_emitter_events_and_follow_emitter_map_onto_sparx() {
         concordia_sparx::format::ParamValue::Lit(Value::U32(follows))
     );
 }
+
+/// M21 21.73 (review item 2): a system resource reached only by path (`preload`) brings its
+/// renderers' sub-resource materials into the document, as a scene's system does.
+#[test]
+fn a_preloaded_system_resource_brings_its_materials() {
+    let p = Project::new();
+    p.write("vfx/burst.tres", SYSTEM);
+    let doc = p.read();
+    let id = "godot:res://vfx/burst.tres::StandardMaterial3D_glow";
+    let effect = effect_res(&doc, "vfx/burst.tres");
+    assert!(
+        effect
+            .system
+            .emitters
+            .iter()
+            .any(|e| e.material.as_ref().is_some_and(|m| m.as_str() == id)),
+        "{:?}",
+        effect.system.emitters
+    );
+    assert!(
+        doc.materials.iter().any(|m| m.id.as_str() == id),
+        "{:?}",
+        doc.materials
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>()
+    );
+}

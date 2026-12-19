@@ -7,17 +7,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
-    IxPbr, IxTexture, IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry,
-    Severity, SourceRef,
+    IxMeshRef, IxPbr, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
+    ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
 use super::mappers::DecalTextures;
+use super::model_scene::MODEL_MATERIAL;
 use super::render_mode;
 use super::scene::entry;
 use super::shader_material::{self, ShaderSource};
 use super::value::{file_asset, file_id, number};
 use super::view::{MapContext, Resolved, ResourceView, SpriteTexture};
+use super::world::gradient_texture;
 use crate::res_path::ResPath;
 use crate::shader::translate::{AlphaUse, Nearest, Outcome, Translation};
 use crate::text::GodotVariant;
@@ -55,6 +57,7 @@ impl Materials {
             "StandardMaterial3D" | "ORMMaterial3D" => self.standard(&view, ctx),
             "ShaderMaterial" => self.shader(&view, ctx),
             "FogMaterial" => fog_material(&view),
+            MODEL_MATERIAL => model_material(&view),
             _ => return,
         };
         self.materials.insert(id.to_owned(), material);
@@ -493,6 +496,35 @@ fn fog_material(view: &ResourceView<'_>) -> IxMaterial {
     }
 }
 
+/// A material a model file carries (M21 21.73): drawn as the model's `material/<name>` sub-asset,
+/// as Godot draws a model surface's imported material (Unreal: the mesh's own material slot).
+fn model_material(view: &ResourceView<'_>) -> IxMaterial {
+    let sub = view.sub_id.unwrap_or_default();
+    IxMaterial {
+        id: view.id(),
+        name: name(view),
+        model: None,
+        fallback: None,
+        source_shader: MODEL_MATERIAL.to_owned(),
+        parent: None,
+        from_model: Some(IxMeshRef {
+            asset: file_id(view.file),
+            sub_path: sub.to_owned(),
+        }),
+        slang: None,
+        instance_parameters: Vec::new(),
+    }
+}
+
+/// How a `BaseMaterial3D` texture slot is read: colour (albedo, emission), normal or data.
+fn slot_usage(key: &str) -> IxTextureUsage {
+    match key {
+        "albedo_texture" | "emission_texture" => IxTextureUsage::Color,
+        "normal_texture" => IxTextureUsage::Normal,
+        _ => IxTextureUsage::Data,
+    }
+}
+
 /// The material `id` names: a resource file's main resource or a scene's sub-resource.
 fn view_of<'a>(id: &str, ctx: &MapContext<'a>) -> Option<ResourceView<'a>> {
     let rest = id.strip_prefix("godot:")?;
@@ -645,7 +677,12 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 return None;
             }
         };
-        match self.out.texture(&r) {
+        let baked = gradient_texture::bake_resolved(&r, self.ctx, slot_usage(key));
+        let texture = match baked {
+            Some(t) => Ok(self.out.baked(t)),
+            None => self.out.texture(&r),
+        };
+        match texture {
             Ok(texture) => Some(IxTextureRef {
                 texture,
                 uv_set: u32::from(uv2),
@@ -690,6 +727,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             base_color: linear(albedo),
             base_color_texture: self.texture("albedo_texture", false, &uvs),
             metallic: self.num("metallic", 0.0) as f32,
+            specular: self.num("metallic_specular", 0.5).clamp(0.0, 1.0) as f32,
             roughness: self.num("roughness", 1.0) as f32,
             ..IxPbr::default()
         };
@@ -761,7 +799,11 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         pbr.emissive_strength = self.num("emission_energy_multiplier", 1.0) as f32;
         let uv2 = self.flag("emission_on_uv2");
         pbr.emissive_texture = self.texture("emission_texture", uv2, uvs);
-        if pbr.emissive_texture.is_some() && self.int("emission_operator") == 0 {
+        let adds = self.int("emission_operator") == 0;
+        if pbr.emissive_texture.is_some() && adds && pbr.emissive == [0.0; 3] {
+            // Godot adds the texture to the colour: black + texture is the texture (M21 21.73).
+            pbr.emissive = [1.0; 3];
+        } else if pbr.emissive_texture.is_some() && adds {
             self.report(
                 Severity::Approximated,
                 "emission_operator",
@@ -816,6 +858,17 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             });
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
+        if self.flag("proximity_fade_enabled") {
+            self.report(
+                Severity::Approximated,
+                "proximity_fade_enabled",
+                "proximity_fade",
+                "particles drawing it fade near surfaces (Sparx's soft fade, M21 21.73); a mesh \
+                 draws it without the fade"
+                    .to_owned(),
+            );
+        }
+        self.read.insert("proximity_fade_distance");
     }
 
     /// Blend mode, culling, depth, fog and shadow receiving (`blend_mode`, `cull_mode`,
@@ -844,6 +897,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 "disable_receive_shadows",
                 self.flag("disable_receive_shadows")
                     .then_some("shadows_disabled"),
+            ),
+            (
+                "specular_mode",
+                render_mode::specular_mode(self.int("specular_mode")),
             ),
         ];
         for (property, mode) in modes {
