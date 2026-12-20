@@ -16,6 +16,7 @@ pub(crate) mod referenced;
 pub(crate) mod res;
 mod script_refs;
 pub(crate) mod script_shaders;
+pub(crate) mod set_uniforms;
 mod style;
 mod sub_emitter;
 mod text_files;

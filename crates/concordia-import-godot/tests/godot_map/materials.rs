@@ -1164,3 +1164,57 @@ fn material_of<'a>(doc: &'a IxDocument, id: &str) -> &'a IxMaterial {
         .find(|m| m.id.as_str() == id)
         .unwrap_or_else(|| panic!("no {id}"))
 }
+
+/// A shader whose only offset sits behind a uniform that is 0 by default (M21 21.82).
+const RELIEF_SHADER: &str = "shader_type spatial;\n\
+uniform float relief : hint_range(0.0, 0.2) = 0.0;\n\
+void vertex() {\n\
+    if (relief > 0.0) {\n\
+        VERTEX += NORMAL * UV.x * relief;\n\
+    }\n\
+}\n";
+
+const RELIEF_MATERIAL: &str = r#"[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/relief.gdshader" id="1_s"]
+
+[resource]
+shader = ExtResource("1_s")
+"#;
+
+/// The VERTEX entry the relief shader's translation reports.
+fn relief_entry(doc: &IxDocument) -> &ReportEntry {
+    doc.report
+        .entries
+        .iter()
+        .find(|e| e.feature == "VERTEX" && e.source_ref.file.ends_with("relief.gdshader"))
+        .unwrap_or_else(|| panic!("{:#?}", doc.report.entries))
+}
+
+/// M21 21.82: the project's own scripts and resources decide whether a uniform keeps its
+/// default: nothing setting `relief`, its branch is compiled out (Info); a script naming it keeps
+/// the fallback bound (Approximated).
+#[test]
+fn a_uniform_nothing_sets_switches_its_offset_off() {
+    let p = project();
+    p.write("shaders/relief.gdshader", RELIEF_SHADER);
+    p.write("materials/relief.tres", RELIEF_MATERIAL);
+    p.write(
+        "scripts/other.gd",
+        "extends Node\n# sets \"relief\" one day\nfunc _ready():\n\tprint(\"ready\")\n",
+    );
+    let doc = p.read();
+    let e = relief_entry(&doc);
+    assert_eq!(e.severity, Severity::Info, "{e:#?}");
+
+    let p = project();
+    p.write("shaders/relief.gdshader", RELIEF_SHADER);
+    p.write("materials/relief.tres", RELIEF_MATERIAL);
+    p.write(
+        "scripts/wall.gd",
+        "extends MeshInstance3D\nconst RELIEF := &\"relief\"\nfunc _ready():\n\tmaterial_override.set_shader_parameter(RELIEF, 0.1)\n",
+    );
+    let doc = p.read();
+    let e = relief_entry(&doc);
+    assert_eq!(e.severity, Severity::Approximated, "{e:#?}");
+}

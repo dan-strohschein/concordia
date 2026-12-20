@@ -98,8 +98,10 @@ pub fn build(
     shader: &Shader,
     kind: ShaderKind,
     nearest: &Nearest,
+    set: Option<&BTreeSet<String>>,
     notes: &mut Vec<Note>,
 ) -> Result<Outcome, Unsupported> {
+    let fixed = super::bound::fixed_uniforms(shader, set);
     let mut env = environment(shader, notes)?;
     env.ui = kind == ShaderKind::CanvasItem;
     env.light = kind.surface() && shader.function("light").is_some();
@@ -108,7 +110,7 @@ pub fn build(
         .render_modes
         .iter()
         .any(|(m, _)| m == "world_vertex_coords");
-    let wpo = offset(shader, &lowered, world, notes);
+    let wpo = offset(shader, &lowered, world, &fixed, notes);
     let alpha = alpha_use(kind, &lowered);
     let drives = drives(kind, &lowered, wpo, alpha);
     if drives.is_empty() {
@@ -120,7 +122,7 @@ pub fn build(
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
         per_frame: lowered.all.time,
-        max_world_position_offset: offset_bound(shader, &lowered, world),
+        max_world_position_offset: offset_bound(shader, &lowered, world, &fixed),
     };
     let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
@@ -144,7 +146,7 @@ pub fn build(
         instance,
         instance_custom: lowered.all.instance_custom,
         domain: domain_of(kind, &lowered.all, notes),
-        moved: moved_vertex(shader, &lowered, world),
+        moved: moved_vertex(shader, &lowered, world, fixed),
     })))
 }
 
@@ -457,12 +459,17 @@ const MIN_WPO_BOUND: f32 = 0.01;
 
 /// The header's World Position Offset bound: a clip-space position's, a moved vertex's, a
 /// billboard's, or none (the material's default).
-fn offset_bound(shader: &Shader, lowered: &Lowered, world: bool) -> Option<f32> {
+fn offset_bound(
+    shader: &Shader,
+    lowered: &Lowered,
+    world: bool,
+    fixed: &BTreeSet<String>,
+) -> Option<f32> {
     if vertex_writes(lowered, "POSITION") {
         return Some(CLIP_WPO_BOUND);
     }
     if vertex_writes(lowered, "VERTEX") {
-        let (moved, _) = moved_bound(shader);
+        let (moved, _) = moved_bound(shader, fixed);
         return Some(match billboard(lowered, world) {
             true => moved.max(BILLBOARD_WPO_BOUND),
             false => moved,
@@ -473,9 +480,10 @@ fn offset_bound(shader: &Shader, lowered: &Lowered, world: bool) -> Option<f32> 
 
 /// A moved vertex's bound and whether it was derived: the longest offset `vertex()` can add to
 /// `VERTEX` within its uniforms' `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which
-/// stands in when the offset can't be bounded.
-fn moved_bound(shader: &Shader) -> (f32, bool) {
-    padded_bound(super::bound::vertex_offset(shader))
+/// stands in when the offset can't be bounded; a branch the `fixed` uniforms switch off adds
+/// nothing (M21 21.82).
+fn moved_bound(shader: &Shader, fixed: &BTreeSet<String>) -> (f32, bool) {
+    padded_bound(super::bound::vertex_offset(shader, fixed))
 }
 
 /// An offset's bound padded (×1.001, at least [`MIN_WPO_BOUND`]) when below
@@ -496,13 +504,16 @@ fn padded_bound(offset: Option<f64>) -> (f32, bool) {
 pub struct MovedVertex {
     shader: std::sync::Arc<Shader>,
     billboard: bool,
+    /// The uniforms the project never sets (M21 21.82).
+    fixed: BTreeSet<String>,
 }
 
 impl MovedVertex {
     /// The bound `values` (a material's uniforms by Godot name, as components) give, when
     /// derived (the header's bound stays the ceiling).
     pub fn bound(&self, values: &std::collections::BTreeMap<String, Vec<f64>>) -> Option<f32> {
-        let (moved, derived) = padded_bound(super::bound::vertex_offset_with(&self.shader, values));
+        let offset = super::bound::vertex_offset_with(&self.shader, values, &self.fixed);
+        let (moved, derived) = padded_bound(offset);
         derived.then(|| match self.billboard {
             true => moved.max(BILLBOARD_WPO_BOUND),
             false => moved,
@@ -512,10 +523,16 @@ impl MovedVertex {
 
 /// The moved vertex a material's values can bound, when `vertex()` moves `VERTEX` (not
 /// `POSITION`).
-fn moved_vertex(shader: &Shader, lowered: &Lowered, world: bool) -> Option<MovedVertex> {
+fn moved_vertex(
+    shader: &Shader,
+    lowered: &Lowered,
+    world: bool,
+    fixed: BTreeSet<String>,
+) -> Option<MovedVertex> {
     (!vertex_writes(lowered, "POSITION") && vertex_writes(lowered, "VERTEX")).then(|| MovedVertex {
         shader: std::sync::Arc::new(shader.clone()),
         billboard: billboard(lowered, world),
+        fixed,
     })
 }
 
@@ -559,6 +576,14 @@ fn depth_note(shader: &Shader, drives: &[(String, String)], notes: &mut Vec<Note
     ));
 }
 
+/// Whether every offset `vertex()` adds sits in a branch the `fixed` uniforms' defaults keep off
+/// (M21 21.82), where without them it moves vertices.
+fn switched_off(shader: &Shader, fixed: &BTreeSet<String>) -> bool {
+    !fixed.is_empty()
+        && super::bound::vertex_offset(shader, fixed) == Some(0.0)
+        && super::bound::vertex_offset(shader, &BTreeSet::new()) != Some(0.0)
+}
+
 /// Whether `vertex()` replaces `MODELVIEW_MATRIX` (a billboard, M21 21.52) and the offset places
 /// the mesh through it (in model space only: `world_vertex_coords` leaves the model matrix out).
 fn billboard(lowered: &Lowered, world: bool) -> bool {
@@ -571,7 +596,13 @@ fn billboard(lowered: &Lowered, world: bool) -> bool {
 
 /// Whether the vertex offset can run: `vertex()` writes `VERTEX` or `MODELVIEW_MATRIX`, per
 /// vertex.
-fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>) -> bool {
+fn offset(
+    shader: &Shader,
+    lowered: &Lowered,
+    world: bool,
+    fixed: &BTreeSet<String>,
+    notes: &mut Vec<Note>,
+) -> bool {
     let Some((text, used)) = &lowered.vertex else {
         return false;
     };
@@ -650,8 +681,22 @@ fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>
             ));
             true
         }
+        None if switched_off(shader, fixed) => {
+            notes.push(Note::new(
+                at,
+                NoteKind::Info,
+                "VERTEX",
+                format!(
+                    "vertex() moves vertices only in branches its uniforms switch off at their \
+                     defaults, and no material, scene or script of the project sets them (as \
+                     Unreal compiles out a static switch): the World Position Offset is bounded \
+                     by {MIN_WPO_BOUND} m"
+                ),
+            ));
+            true
+        }
         None => {
-            let message = match moved_bound(shader) {
+            let message = match moved_bound(shader, fixed) {
                 (bound, true) => format!(
                     "vertex() moves vertices through a World Position Offset bounded by {:.3} m, \
                      the most its offset reaches within its uniforms' hint_range limits (in the \

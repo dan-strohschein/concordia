@@ -138,6 +138,11 @@ impl GodotFormat {
         let scenes = read_scenes(source, &files, &mut library, &mut report);
         let resources = read_resources(source, &files, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
+        let res_files: Vec<ResPath> = files
+            .iter()
+            .filter_map(|f| ResPath::from_fs(source, f))
+            .collect();
+        let set_uniforms = super::world::set_uniforms::project(source, &res_files);
         let ctx = MapContext {
             root: source,
             sources: &[],
@@ -146,6 +151,7 @@ impl GodotFormat {
             resources: &resources,
             table: &self.table,
             physics: physics_defaults(&settings),
+            set_uniforms: Some(&set_uniforms),
         };
         let mut extras = SceneExtras::default();
         let mut ix_scenes = Vec::new();
@@ -156,10 +162,6 @@ impl GodotFormat {
         }
         // Particle systems saved as resources, played by path (M21 21.47).
         super::world::nova_resources(&ctx, &mut extras);
-        let res_files: Vec<ResPath> = files
-            .iter()
-            .filter_map(|f| ResPath::from_fs(source, f))
-            .collect();
         // Mesh resources scripts preload or name (M21 21.58).
         super::world::referenced::script_meshes(&ctx, &res_files, &mut extras);
         report.append(&mut extras.entries);

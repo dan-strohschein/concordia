@@ -33,6 +33,8 @@ pub struct MapContext<'a> {
     pub table: &'a NodeTable,
     /// Project physics defaults.
     pub physics: PhysicsDefaults,
+    /// The shader uniform names the project sets anywhere (M21 21.82); `None`: not known.
+    pub set_uniforms: Option<&'a BTreeSet<String>>,
 }
 
 /// Project-wide physics defaults bodies combine with.

@@ -66,7 +66,11 @@ impl NodeMapper for Control {
             nine_patch,
             padding,
         } = overrides(node, out);
-        let blend = canvas_blend(node, out);
+        let blend = canvas_blend(
+            node,
+            box_colour(node, style.as_ref().and_then(|s| s.background)),
+            out,
+        );
         let element = IxUiElement {
             root: is_root,
             placement: match in_container {
@@ -111,31 +115,72 @@ fn canvas_item_material<'a>(node: &NodeView<'a>) -> Option<Res<'a>> {
 /// `CanvasItemMaterial.blend_mode`'s subtract.
 const BLEND_SUB: i64 = 2;
 
+/// Godot's default panel colour (sRGB), which an unstyled `Panel` or `PanelContainer` draws: a
+/// 0.1 grey at 0.6 opacity (M21 21.82, review D).
+const DEFAULT_PANEL: [f64; 4] = [0.1, 0.1, 0.1, 0.6];
+
+/// The box's own colour (linear) where it is known: its style's background, else Godot's default
+/// panel for a panel; times its `self_modulate`.
+fn box_colour(node: &NodeView<'_>, background: Option<[f64; 4]>) -> Option<[f64; 4]> {
+    let panel = ["PanelContainer", "Panel"]
+        .iter()
+        .any(|t| node.ctx.is_a(node.type_name, t));
+    let colour = background.or(panel.then(|| linear(DEFAULT_PANEL)))?;
+    tinted(Some(colour), modulate(node, "self_modulate"))
+}
+
+/// The opacity scale of the black a subtract blend draws (M21 21.82): the luminance of the
+/// colour subtracted (linear `colour`, sRGB-encoded as Godot's 2D blend sees it), so black at
+/// `a × L` darkens white exactly as `dst − c·a` does; 1 when the colour isn't known.
+pub(super) fn subtract_scale(colour: Option<[f64; 4]>) -> f64 {
+    let Some(c) = colour else {
+        return 1.0;
+    };
+    let luma = concordia_render_types::grading::luma([c[0] as f32, c[1] as f32, c[2] as f32]);
+    f64::from(concordia_render_types::tonemap::srgb_encode(luma))
+}
+
 /// A `CanvasItemMaterial`'s blend as a colour multiply on the box's own colour (M21 21.77).
-/// Subtract (`dst - c*a`) has no engine or Unreal UI blend: the box draws black at its own
-/// opacity instead, darkening what is under it to `dst * (1 - a)` (reported Approximated).
-fn canvas_blend(node: &NodeView<'_>, out: &mut MappedNode) -> Option<[f64; 4]> {
+/// Subtract (`dst - c*a`) has no engine or Unreal UI blend: the box draws black at its opacity
+/// scaled by the colour's luminance (M21 21.82), darkening what is under it to
+/// `dst * (1 - a * L)` (reported Approximated).
+fn canvas_blend(
+    node: &NodeView<'_>,
+    colour: Option<[f64; 4]>,
+    out: &mut MappedNode,
+) -> Option<[f64; 4]> {
     let r = canvas_item_material(node)?;
     let (severity, tint, message) = match r.int("blend_mode", 0) {
         0 => (
             Severity::Info,
             None,
-            "a mix-blended canvas item material draws as the box does",
+            "a mix-blended canvas item material draws as the box does".to_owned(),
         ),
-        BLEND_SUB => (
-            Severity::Approximated,
-            Some([0.0, 0.0, 0.0, 1.0]),
-            "the engine's UI has no subtract blend (neither has Unreal's): the box draws black \
-             at its own opacity, darkening what is under it to dst × (1 − a) where Godot \
-             subtracts its colour (dst − c·a)",
-        ),
+        BLEND_SUB => {
+            let scale = subtract_scale(colour);
+            let from = match colour {
+                Some(_) => format!("its colour's luminance L = {scale:.3}"),
+                None => "L = 1 (the box's colour isn't known at import)".to_owned(),
+            };
+            (
+                Severity::Approximated,
+                Some([0.0, 0.0, 0.0, scale]),
+                format!(
+                    "the engine's UI has no subtract blend (neither has Unreal's): the box draws \
+                     black at its opacity times {from}, darkening what is under it to \
+                     dst × (1 − a·L) where Godot subtracts its colour (dst − c·a): exact over \
+                     white, lighter over dark backgrounds"
+                ),
+            )
+        }
         _ => (
             Severity::Approximated,
             None,
-            "add, multiply and premultiplied blends draw as a mix blend in the engine's UI",
+            "add, multiply and premultiplied blends draw as a mix blend in the engine's UI"
+                .to_owned(),
         ),
     };
-    out.note(severity, C, "material", "ui_material", message);
+    out.note(severity, C, "material", "ui_material", &message);
     for p in r.properties {
         if !matches!(p.key.as_str(), "blend_mode" | "light_mode") {
             let at = format!("material/{}", p.key);

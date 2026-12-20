@@ -255,9 +255,15 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     let tabs = entries(&doc, "Tabs");
     assert!(tabs.is_empty(), "{tabs:#?}");
 
-    // Subtract blend: a black self-modulate, no material, reported Approximated.
+    // Subtract blend: a black self-modulate, no material, reported Approximated. M21 21.82: its
+    // opacity is scaled by the subtracted colour's luminance (Godot's default panel, 0.1 grey at
+    // 0.6), so over white it darkens by a·L = 0.06, as Godot's dst − c·a does.
     let slot = ui(level, "Slot");
-    assert_eq!(slot.self_modulate, Some([0.0, 0.0, 0.0, 1.0]));
+    let tint = slot.self_modulate.expect("a tint");
+    assert_eq!(tint[..3], [0.0; 3]);
+    assert!((tint[3] - 0.1).abs() < 1e-3, "{tint:?}");
+    let (white, a, c) = (1.0, 0.6, 0.1);
+    assert!(((white * (1.0 - a * tint[3])) - (white - c * a)).abs() < 1e-3);
     assert_eq!(slot.material, None);
     let blend: Vec<_> = entries(&doc, "Slot")
         .into_iter()
@@ -266,6 +272,11 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     assert_eq!(blend.len(), 1, "{blend:#?}");
     assert_eq!(blend[0].severity, Severity::Approximated);
     assert_eq!(blend[0].source_ref.property_path, "material");
+    assert!(
+        blend[0].message.contains("L = 0.100"),
+        "{}",
+        blend[0].message
+    );
 
     // Lowered: every piece reaches the engine's components.
     let plan = p.lower(&doc);
@@ -300,5 +311,9 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     assert!(tabs.styles.selected.image.is_some());
     assert_eq!(tabs.styles.hovered.style.color, Some([0.0, 0.0, 1.0, 1.0]));
     let slot = get::<UiNode>(entity(&s, "Slot"), "UiNode");
-    assert_eq!(slot.self_modulate, [0.0, 0.0, 0.0, 1.0]);
+    assert!(
+        (slot.self_modulate[3] - 0.1).abs() < 1e-3,
+        "{:?}",
+        slot.self_modulate
+    );
 }

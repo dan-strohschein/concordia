@@ -158,7 +158,7 @@ pub(crate) fn translate_shader(
         let path = ResPath::new(res).ok()?;
         std::fs::read_to_string(path.to_fs(root)).ok()
     };
-    translate::translate(&source.code, &source.file, &load, nearest)
+    translate::translate_with(&source.code, &source.file, &load, nearest, ctx.set_uniforms)
 }
 
 /// The report entries of a translation's notes (and of its failure), at the shader's lines.
