@@ -616,3 +616,54 @@ fn written_normals_and_light_varyings_draw() {
         "light() reads the varying: {dark} → {bright}"
     );
 }
+
+/// M21 21.85: a texture light() samples at a varying UV is read at the level the pixel's
+/// footprint picks, as Godot's per-pixel light() reads it. Its full-size level is white and every
+/// smaller one black; the plane is ~5 texels a pixel, so Godot reads black (before 21.85 the
+/// engine read the full-size white).
+#[test]
+fn light_samples_a_varying_uv_at_the_footprints_level() {
+    let Some(mut r) = renderer() else { return };
+    let side = 256u32;
+    let mips: Vec<Vec<u8>> = (0..9)
+        .map(|level| {
+            let n = (side >> level) as usize;
+            let v = if level == 0 { 255 } else { 0 };
+            [v, v, v, 255].repeat(n * n)
+        })
+        .collect();
+    let code = "shader_type spatial;\nuniform sampler2D lod_map;\nvarying vec2 surface_uv;\n\
+        void vertex() {\nsurface_uv = UV;\n}\nvoid fragment() {\nALBEDO = vec3(0.8);\n}\n\
+        void light() {\nDIFFUSE_LIGHT += texture(lod_map, surface_uv).rgb * ATTENUATION * \
+        LIGHT_COLOR;\n}\n";
+    let shader = translated_code(code);
+    assert!(
+        shader.code.contains("sample_grad"),
+        "light() samples with the pixel's derivatives:\n{}",
+        shader.code
+    );
+    let mut scene = plane_scene(material("lod", &shader, false), 0.0);
+    let texture = concordia_assets::TextureData {
+        width: side,
+        height: side,
+        format: concordia_assets::TextureFormat::Rgba8Linear,
+        mips,
+    };
+    let map = scene.assets.insert_texture("lod_map", texture);
+    // The plane's material ("slang"), now with the map bound.
+    let mut m = material("lod", &shader, false);
+    m.slang.as_mut().unwrap().parameters.insert(
+        "lod_map".to_owned(),
+        concordia_material_graph::ParamValue::Texture(map.to_string()),
+    );
+    scene.material("slang", m);
+    scene.sun(Vec3::new(0.2, -1.0, 0.1), 10_000.0);
+    let image = render(&mut r, scene);
+    screenshot("21.85", "light_lod", &image);
+    let c = centre(&image);
+    println!("light() over a white-topped mip chain: centre {c:?} (Godot: black)");
+    assert!(
+        c[0] < 40,
+        "light() reads a smaller level, not the full-size white: {c:?}"
+    );
+}

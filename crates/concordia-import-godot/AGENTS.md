@@ -114,6 +114,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
   - Godot's public class references for `Timer`, `TextureProgressBar`, `TextureButton` (`stretch_mode` defaults to keep), `NinePatchRect`, `ScrollContainer`, `TabContainer`, `Sprite2D`, `AnimationNodeAnimation` (custom timeline) and `Object.connect` (`ConnectFlags`), and the `ResourceImporterScene` animation settings.
   - Epic's public docs for UMG ProgressBar, Button, ScrollBox, WidgetSwitcher and Image, the timer manager, and AnimSequence `bLoop` and the sequence player's `StartPosition`.
   - Behaviour only, nothing translated.
+- Shading fidelity (M21 21.85): Godot's public spatial shader reference (`diffuse_lambert`, `ambient_light_disabled`, `light()` called per light per pixel, `RIM`/`RIM_TINT`) and StandardMaterial3D page (Diffuse Mode, Rim, Disable Ambient Light); Epic's public material docs (Default Lit's Lambert, the Fresnel expression's exponent).
 - M21 21.27: Godot https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode.
 
 - M21 21.42 (ADR-0457): Epic's public docs on cooking ("Additional Asset Directories to Cook", Asset Manager primary asset rules, hard and soft references), `TSubclassOf`, `TSoftClassPtr`, `TObjectPtr` and instanced sub-objects; Godot's class reference (`DirAccess`, `ResourceLoader`, `PackedScene`, `@export`) and import docs (fonts, textures), behaviour only. No engine source was read.

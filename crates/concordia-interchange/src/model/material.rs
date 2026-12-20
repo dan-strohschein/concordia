@@ -198,6 +198,10 @@ pub struct IxPbr {
     /// rim lighting, Substrate's fuzz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheen: Option<IxSheen>,
+    /// Rim lighting (since 1.58, M21 21.85; Godot's rim): a term per light, strongest at the
+    /// silhouette.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rim: Option<IxRim>,
     /// Transmission 0..1 (glass-like see-through).
     #[serde(default)]
     pub transmission: f32,
@@ -226,6 +230,13 @@ pub struct IxPbr {
     /// Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub receive_shadows: bool,
+    /// Lit by the ambient light, the environment and GI (since 1.58, M21 21.85; Godot's
+    /// `ambient_light_disabled` turns it off).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub ambient: bool,
+    /// How diffuse light follows N·L (since 1.58, M21 21.85).
+    #[serde(default, skip_serializing_if = "is_standard")]
+    pub diffuse: IxDiffuse,
     /// Project textures from three axes instead of reading UVs (since 1.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triplanar: Option<IxTriplanar>,
@@ -263,6 +274,10 @@ fn is_yes(value: &bool) -> bool {
     *value
 }
 
+fn is_standard(value: &IxDiffuse) -> bool {
+    *value == IxDiffuse::Standard
+}
+
 fn is_auto(value: &DepthWrite) -> bool {
     *value == DepthWrite::Auto
 }
@@ -285,6 +300,7 @@ impl Default for IxPbr {
             emissive_texture: None,
             clearcoat: None,
             sheen: None,
+            rim: None,
             transmission: 0.0,
             alpha_mode: IxAlphaMode::Opaque,
             double_sided: false,
@@ -294,6 +310,8 @@ impl Default for IxPbr {
             unlit: false,
             fog: true,
             receive_shadows: true,
+            ambient: true,
+            diffuse: IxDiffuse::Standard,
             triplanar: None,
         }
     }
@@ -321,6 +339,33 @@ pub struct IxSheen {
     /// `rim_texture`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<IxTextureRef>,
+}
+
+/// Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,
+/// × `strength` × (1 − N·V)^`power` × N·L / π (Unreal's Fresnel node, tied to the light).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxRim {
+    /// Brightness, 0..16.
+    pub strength: f32,
+    /// How much the rim takes the albedo, 0 (white) ..1.
+    pub tint: f32,
+    /// Falloff exponent (higher: thinner), 0.01..64.
+    pub power: f32,
+    /// A mask of the rim's amount, read from its red channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<IxTextureRef>,
+}
+
+/// A surface's diffuse model (since 1.58, M21 21.85).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxDiffuse {
+    /// Lambert sharing energy with the specular lobe (Substrate's slab).
+    #[default]
+    Standard,
+    /// Plain Lambert, albedo / π × N·L, not reduced by the specular lobe or by roughness
+    /// (Unreal's legacy Default Lit; Godot's `diffuse_lambert`).
+    Lambert,
 }
 
 /// Alpha handling.

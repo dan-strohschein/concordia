@@ -361,6 +361,19 @@ impl From<M1> for Material {
     }
 }
 
+/// The linear RGB of an sRGB-encoded pixel.
+pub fn linear_pixel(image: &Image, x: u32, y: u32) -> [f32; 3] {
+    let decode = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        match c <= 0.04045 {
+            true => c / 12.92,
+            false => ((c + 0.055) / 1.055).powf(2.4),
+        }
+    };
+    let p = pixel(image, x, y);
+    [decode(p[0]), decode(p[1]), decode(p[2])]
+}
+
 pub fn pixel(image: &Image, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * image.width + x) * 4) as usize;
     image.rgba[i..i + 4].try_into().unwrap()

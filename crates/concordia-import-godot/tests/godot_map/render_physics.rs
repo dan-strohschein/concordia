@@ -110,11 +110,11 @@ fn lights_bodies_shapes_and_rim_carry_over() {
         .iter()
         .find(|m| m.name.contains("Velvet"))
         .unwrap();
-    let sheen = velvet.model.as_ref().unwrap().sheen.as_ref().unwrap();
-    // rim × mix(white, albedo, tint): red keeps 0.8, green and blue 0.8 × 0.75.
-    assert!((sheen.color[0] - 0.8).abs() < 1e-6, "{sheen:?}");
-    assert!((sheen.color[1] - 0.6).abs() < 1e-6, "{sheen:?}");
-    assert!((sheen.roughness - 0.6).abs() < 1e-6, "{sheen:?}");
+    // M21 21.85: a rim term per light, its power from the roughness (0.6: 4).
+    let rim = velvet.model.as_ref().unwrap().rim.as_ref().unwrap();
+    assert!((rim.strength - 0.8).abs() < 1e-6, "{rim:?}");
+    assert!((rim.tint - 0.25).abs() < 1e-6, "{rim:?}");
+    assert!((rim.power - 4.0).abs() < 1e-5, "{rim:?}");
 
     let entries = &doc.report.entries;
     let dropped = |what: &str| {
@@ -139,7 +139,7 @@ fn lights_bodies_shapes_and_rim_carry_over() {
         entries
             .iter()
             .any(|e| e.feature == "rim" && e.severity == Severity::Approximated),
-        "rim as sheen is reported"
+        "rim's undocumented curve is reported"
     );
 }
 
@@ -162,10 +162,10 @@ material = SubResource("Pixel")
 mesh = SubResource("Box")
 "#;
 
-/// M21 21.81: `rim_texture` masks the sheen by its red channel and `texture_filter` reaches
+/// M21 21.81, 21.85: `rim_texture` masks the rim by its red channel and `texture_filter` reaches
 /// every slot, the sheen's too (nearest with mipmaps: exact, so unreported).
 #[test]
-fn rim_texture_masks_the_sheen_and_the_filter_reaches_every_slot() {
+fn rim_texture_masks_the_rim_and_the_filter_reaches_every_slot() {
     let p = Project::new();
     let mut png = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 0, 255]))
@@ -181,7 +181,7 @@ fn rim_texture_masks_the_sheen_and_the_filter_reaches_every_slot() {
         .unwrap();
     let pbr = pixel.model.as_ref().unwrap();
     let mask = pbr
-        .sheen
+        .rim
         .as_ref()
         .unwrap()
         .texture
@@ -202,9 +202,9 @@ fn rim_texture_masks_the_sheen_and_the_filter_reaches_every_slot() {
     assert!(rim.message.contains("red channel masks"), "{rim:#?}");
 }
 
-/// M21 21.81: the masked sheen lowers to the base mixed with its fuzzed copy by the mask.
+/// M21 21.81, 21.85: the masked rim lowers to the base mixed with its rimmed copy by the mask.
 #[test]
-fn a_masked_sheen_lowers_to_a_mix_by_its_mask() {
+fn a_masked_rim_lowers_to_a_mix_by_its_mask() {
     let p = Project::new();
     let mut png = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 0, 255]))
@@ -226,25 +226,27 @@ fn a_masked_sheen_lowers_to_a_mix_by_its_mask() {
         panic!("text")
     };
     let material = concordia_assets::read_material(text).expect("a material");
-    assert_eq!(material.root, "sheen_masked");
+    assert_eq!(material.root, "rim_masked");
     let Some(concordia_assets::MaterialNode::Horizontal {
         a,
         b,
         mix_texture,
         mix_uv,
         ..
-    }) = material.nodes.get("sheen_masked")
+    }) = material.nodes.get("rim_masked")
     else {
         panic!("{text}")
     };
-    assert_eq!((a.as_str(), b.as_str()), ("base", "sheen"));
+    assert_eq!((a.as_str(), b.as_str()), ("base", "rim"));
     assert!(mix_texture.is_some());
     assert_eq!(mix_uv.filter, concordia_assets::TextureFilter::Nearest);
     let slab = |n: &str| match &material.nodes[n] {
         concordia_assets::MaterialNode::Slab(s) => s.clone(),
         _ => panic!("{n}"),
     };
-    assert!(slab("base").fuzz.is_none() && slab("sheen").fuzz.is_some());
+    let rim = |n: &str| slab(n).light.and_then(|l| l.rim);
+    assert!(rim("base").is_none() && rim("rim").is_some());
+    assert!(slab("base").light.is_some(), "the base stays plain Lambert");
     assert_eq!(
         slab("base").base_color_uv.filter,
         concordia_assets::TextureFilter::Nearest

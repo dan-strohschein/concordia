@@ -3,7 +3,7 @@
 //! receiving flags (M21 21.48).
 
 use concordia_assets::{DepthWrite, FaceCull};
-use concordia_interchange::{IxAlphaMode, IxPbr, Severity};
+use concordia_interchange::{IxAlphaMode, IxDiffuse, IxPbr, Severity};
 
 /// What a render mode does to the material, or why it can't.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,8 @@ pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
         "fog_disabled" => pbr.fog = false,
         "shadows_disabled" => pbr.receive_shadows = false,
         "specular_disabled" => pbr.specular = 0.0,
+        "diffuse_lambert" => pbr.diffuse = IxDiffuse::Lambert,
+        "ambient_light_disabled" => pbr.ambient = false,
         _ => return Applied::Other,
     }
     Applied::Mapped
@@ -56,6 +58,16 @@ pub(crate) fn specular_mode(value: i64) -> Option<&'static str> {
     match value {
         1 => Some("specular_toon"),
         2 => Some("specular_disabled"),
+        _ => None,
+    }
+}
+
+/// `BaseMaterial3D.diffuse_mode`'s render mode (Burley is the default: none).
+pub(crate) fn diffuse_mode(value: i64) -> Option<&'static str> {
+    match value {
+        1 => Some("diffuse_lambert"),
+        2 => Some("diffuse_lambert_wrap"),
+        3 => Some("diffuse_toon"),
         _ => None,
     }
 }
@@ -126,12 +138,7 @@ pub(crate) fn is_translated(mode: &str) -> bool {
 /// nothing; other lighting models are approximated by the slab's standard lighting; the rest
 /// are dropped.
 pub(crate) fn unkept(mode: &str) -> (Severity, String) {
-    let lighting = [
-        "diffuse_",
-        "specular_",
-        "vertex_lighting",
-        "ambient_light_disabled",
-    ];
+    let lighting = ["diffuse_", "specular_", "vertex_lighting"];
     match mode {
         "specular_schlick_ggx" => (
             Severity::Info,
@@ -211,6 +218,19 @@ mod tests {
         assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Mapped);
     }
 
+    /// M21 21.85: Lambert diffuse and ambient off are kept, as are `BaseMaterial3D`'s modes.
+    #[test]
+    fn lambert_and_ambient_modes_are_kept() {
+        let mut pbr = IxPbr::default();
+        assert!(pbr.ambient && pbr.diffuse == IxDiffuse::Standard);
+        assert_eq!(apply("diffuse_lambert", &mut pbr), Applied::Mapped);
+        assert_eq!(apply("ambient_light_disabled", &mut pbr), Applied::Mapped);
+        assert!(!pbr.ambient && pbr.diffuse == IxDiffuse::Lambert);
+        assert_eq!(diffuse_mode(0), None);
+        assert_eq!(diffuse_mode(1), Some("diffuse_lambert"));
+        assert_eq!(apply("diffuse_toon", &mut pbr), Applied::Other);
+    }
+
     /// M21 21.74: Godot's default specular model and the trail-skinning flag change nothing.
     #[test]
     fn unkept_modes_are_judged_by_what_they_change() {
@@ -219,7 +239,7 @@ mod tests {
         assert_eq!(severity, Severity::Info);
         assert!(why.contains("ribbon renderer"), "{why}");
         assert_eq!(unkept("specular_toon").0, Severity::Approximated);
-        assert_eq!(unkept("ambient_light_disabled").0, Severity::Approximated);
+        assert_eq!(unkept("diffuse_toon").0, Severity::Approximated);
         let (severity, why) = unkept("alpha_to_coverage");
         assert_eq!(severity, Severity::Dropped);
         assert_eq!(why, "render_mode alpha_to_coverage isn't kept");

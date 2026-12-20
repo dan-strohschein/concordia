@@ -47,6 +47,8 @@ pub const FLAG_MODULATE: u32 = 32;
 pub const FLAG_NO_FOG: u32 = 64;
 /// Header flag: receives no shadows (M21 21.48; Godot's `shadows_disabled`).
 pub const FLAG_NO_SHADOWS: u32 = 128;
+/// Header flag: no ambient, environment or GI light (M21 21.85; Godot's `ambient_light_disabled`).
+pub const FLAG_NO_AMBIENT: u32 = 256;
 
 /// Op: push a slab.
 pub const OP_SLAB: u32 = 0;
@@ -345,6 +347,9 @@ fn flags(material: &Material) -> (u32, f32) {
     }
     if !material.receive_shadows {
         flags |= FLAG_NO_SHADOWS;
+    }
+    if !material.ambient {
+        flags |= FLAG_NO_AMBIENT;
     }
     // A translucent material's depth pre-pass keeps its opaque-enough pixels (M21 21.50).
     if material.depth_prepass() {
@@ -785,19 +790,19 @@ mod tests {
         assert!(err.contains("65 operations"), "{err}");
     }
 
-    /// M21 21.48: fog and shadow receiving off set their header flags; the defaults set none.
+    /// M21 21.48, 21.85: fog, shadow receiving and ambient off set their header flags; the
+    /// defaults set none.
     #[test]
     fn fog_and_shadow_receiving_flags() {
-        assert_eq!(
-            flags(&Material::default()).0 & (FLAG_NO_FOG | FLAG_NO_SHADOWS),
-            0
-        );
+        let all = FLAG_NO_FOG | FLAG_NO_SHADOWS | FLAG_NO_AMBIENT;
+        assert_eq!(flags(&Material::default()).0 & all, 0);
         let off = Material {
             fog: false,
             receive_shadows: false,
+            ambient: false,
             alpha_mode: AlphaMode::Blend,
             ..Material::default()
         };
-        assert_eq!(flags(&off).0, FLAG_BLEND | FLAG_NO_FOG | FLAG_NO_SHADOWS);
+        assert_eq!(flags(&off).0, FLAG_BLEND | all);
     }
 }

@@ -321,6 +321,12 @@ export interface MethodMaterialEditParams {
  */
 export interface Material {
   alpha_mode?: AlphaMode;
+  /**
+   * Lit by the ambient light, the environment and GI (M21 21.85; Unreal's per-primitive
+   * indirect lighting off; Godot's `ambient_light_disabled` turns it off). Lights and
+   * emission stay.
+   */
+  ambient?: boolean;
   cull?: FaceCull;
   /**
    * Test depth against what is drawn before (off: drawn over it).

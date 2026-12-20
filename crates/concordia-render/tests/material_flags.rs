@@ -93,6 +93,69 @@ fn a_material_with_fog_off_is_drawn_as_if_there_were_no_fog() {
     );
 }
 
+/// A sphere of `material` exposed at 1 (linear), under a white sky of 1 and a sun of 2 lux from
+/// the camera when asked.
+fn sky_scene(material: Material, sky: bool, sun: bool) -> Scene {
+    let mut s = Scene::new();
+    let m = s.material("sphere", material);
+    s.mesh("sphere", m, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(2.0));
+    if sky {
+        let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+        let env = Environment {
+            map: AssetRef::Builtin {
+                kind: "texture".into(),
+                name: "white".into(),
+            },
+            intensity: 1.0,
+            skybox: false,
+            material: None,
+            background: None,
+            ambient: AmbientLight::default(),
+        };
+        s.world.insert(id, env).unwrap();
+    }
+    if sun {
+        s.sun(Vec3::new(0.0, 0.0, -1.0), 2.0);
+    }
+    let camera = Camera {
+        msaa: Msaa::Off,
+        tonemap: Tonemap::Linear,
+        exposure_ev100: (1.0f32 / 1.2).log2(),
+        ..Camera::reference()
+    };
+    s.camera(Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO, camera);
+    s
+}
+
+/// M21 21.85: Godot's `ambient_light_disabled` ("disable contribution from ambient light and
+/// radiance map"): under a white sky alone the surface is black, where a default material shows
+/// the sky (the gap before); the lights stay, so with a sun it is drawn as the sun-lit sphere
+/// with no sky at all.
+#[test]
+fn a_material_with_ambient_off_takes_no_sky_light() {
+    let Some(mut r) = renderer() else { return };
+    let at = |image: &Image| pixel(image, SIZE / 2, SIZE / 2);
+    let no_ambient = || {
+        let mut m = with(true, true);
+        m.ambient = false;
+        m
+    };
+    let mut draw =
+        |m: Material, sky: bool, sun: bool| sky_scene(m, sky, sun).render(&mut r, SIZE, SIZE);
+    let lit = common::linear_pixel(&draw(with(true, true), true, false), SIZE / 2, SIZE / 2);
+    let off = common::linear_pixel(&draw(no_ambient(), true, false), SIZE / 2, SIZE / 2);
+    println!("under the sky alone: default {lit:?}, ambient off {off:?} (Godot: 0)");
+    assert!(lit[0] > 0.03, "the sky lights a default material: {lit:?}");
+    assert!(off[0] < 0.002, "ambient off: no sky light: {off:?}");
+    let alone = draw(with(true, true), false, true);
+    let off = draw(no_ambient(), true, true);
+    assert_eq!(
+        at(&off),
+        at(&alone),
+        "the sun still lights it, as with no sky"
+    );
+}
+
 fn iso() -> Quat {
     Quat::from_euler(
         EulerRot::YXZ,

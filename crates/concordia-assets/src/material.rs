@@ -42,6 +42,10 @@ pub struct Material {
     /// Shadows darken it (M21 21.48; Unreal's primitive "Receives Shadows"-style setting per
     /// material; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.
     pub receive_shadows: bool,
+    /// Lit by the ambient light, the environment and GI (M21 21.85; Unreal's per-primitive
+    /// indirect lighting off; Godot's `ambient_light_disabled` turns it off). Lights and
+    /// emission stay.
+    pub ambient: bool,
     /// The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
     /// it and culling bounds grow by it.
     #[reflect(range(min = 0.0, max = 1000.0))]
@@ -567,6 +571,7 @@ impl Default for Material {
             unlit: false,
             fog: true,
             receive_shadows: true,
+            ambient: true,
             max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
             slang: None,
@@ -1424,6 +1429,7 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
             "receive_shadows",
             serde_json::to_value(defaults.receive_shadows),
         ),
+        ("ambient", serde_json::to_value(defaults.ambient)),
         (
             "max_world_position_offset",
             serde_json::to_value(defaults.max_world_position_offset),
