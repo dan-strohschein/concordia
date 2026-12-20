@@ -96,6 +96,11 @@ export interface TabLook {
    * A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`).
    */
   image?: null | UiNinePatch;
+  /**
+   * Space between the tab's edges and its title (M21 21.80; Godot's tab box content
+   * margins, CommonUI's tab button padding; unset: the engine's default tab padding).
+   */
+  padding?: null | Edges;
   style?: UiStyle;
 }
 /**
@@ -134,6 +139,27 @@ export interface UiNinePatch {
   tint?: [number, number, number, number];
 }
 /**
+ * A value per side.
+ */
+export interface Edges {
+  /**
+   * Bottom.
+   */
+  bottom?: number;
+  /**
+   * Left.
+   */
+  left?: number;
+  /**
+   * Right.
+   */
+  right?: number;
+  /**
+   * Top.
+   */
+  top?: number;
+}
+/**
  * Fill, border, corners and text colour.
  */
 export interface UiStyle {
@@ -165,6 +191,11 @@ export interface UiStyle {
    * Italic text.
    */
   italic?: null | boolean;
+  /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
   /**
    * Multiplies this widget's and its children's alpha (0..1).
    */
@@ -271,6 +302,11 @@ export interface TabLook1 {
    * A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`).
    */
   image?: null | UiNinePatch;
+  /**
+   * Space between the tab's edges and its title (M21 21.80; Godot's tab box content
+   * margins, CommonUI's tab button padding; unset: the engine's default tab padding).
+   */
+  padding?: null | Edges;
   style?: UiStyle;
 }
 /**
@@ -281,5 +317,10 @@ export interface TabLook2 {
    * A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`).
    */
   image?: null | UiNinePatch;
+  /**
+   * Space between the tab's edges and its title (M21 21.80; Godot's tab box content
+   * margins, CommonUI's tab button padding; unset: the engine's default tab padding).
+   */
+  padding?: null | Edges;
   style?: UiStyle;
 }

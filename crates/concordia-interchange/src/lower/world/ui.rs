@@ -133,6 +133,10 @@ fn style(s: &IxUiStyle, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) 
             color: rgba(sh.color),
             outline: sh.outline.clamp(0.0, f64::from(MAX_TEXT_OUTLINE)) as f32,
         }),
+        line_spacing: s
+            .line_spacing
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(-1024.0, 1024.0) as f32),
         ..UiStyle::default()
     }
 }
@@ -436,6 +440,13 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
                     .image
                     .as_ref()
                     .and_then(|n| Some(nine_patch(n, picture(&n.image, assets, at, ctx)?))),
+                padding: l.padding.map(|p| {
+                    let [l, t, r, b] = p.map(|v| match v.is_finite() {
+                        true => v.clamp(0.0, 1024.0) as f32,
+                        false => 0.0,
+                    });
+                    Edges::new(l, t, r, b)
+                }),
             };
             vec![named(UiTabs {
                 selected: *selected,

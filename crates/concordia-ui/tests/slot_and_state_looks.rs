@@ -6,6 +6,10 @@
 //!   (30, 80, 40, 20); a `Stretch` sibling fills (0, 0, 100, 100).
 //! - **Row slot** (0, 200)–(400, 300), a 50 × 20 child centred across the line (its height):
 //!   (0, 240, 50, 20).
+//! - **Along the line** (M21 21.80, Unreal's fill slot with an alignment): a 100 px fixed child,
+//!   then two growing 50 × 20 children share the other 300 px, 150 each: one centred in
+//!   100..250 → x 150 (and centred across: y 240), one at the end of 250..400 → x 350 (stretched
+//!   across: y 200, h 100); a growing `Stretch` child alone in a line fills it.
 
 mod common;
 
@@ -86,6 +90,36 @@ fn a_box_takes_its_alignment_in_a_stack_and_across_a_flex_line() {
     rect_is(l.nodes[&across].rect, [0.0, 240.0, 50.0, 20.0]);
 }
 
+#[test]
+fn a_growing_box_takes_its_alignment_along_its_flex_line() {
+    let mut t = Tree::new();
+    let root = screen(&mut t);
+    let line = |t: &mut Tree, top: f32| {
+        t.child(
+            root,
+            UiNode {
+                layout: Layout::Flex(Flex::default()),
+                ..pinned(0.0, top, 400.0, top + 100.0)
+            },
+        )
+    };
+    let row = line(&mut t, 200.0);
+    let fixed = t.child(row, sized(100.0, 20.0, Align::Stretch, Align::Stretch));
+    let grow = |w, h, ah, av| UiNode {
+        grow: 1.0,
+        ..sized(w, h, ah, av)
+    };
+    let centred = t.child(row, grow(50.0, 20.0, Align::Center, Align::Center));
+    let end = t.child(row, grow(50.0, 20.0, Align::End, Align::Stretch));
+    let other = line(&mut t, 0.0);
+    let filling = t.child(other, grow(50.0, 20.0, Align::Stretch, Align::Start));
+    let l = t.layout([400.0, 300.0]);
+    rect_is(l.nodes[&fixed].rect, [0.0, 200.0, 100.0, 100.0]);
+    rect_is(l.nodes[&centred].rect, [150.0, 240.0, 50.0, 20.0]);
+    rect_is(l.nodes[&end].rect, [350.0, 200.0, 50.0, 100.0]);
+    rect_is(l.nodes[&filling].rect, [0.0, 0.0, 400.0, 20.0]);
+}
+
 fn draw(t: &Tree, assets: &mut MemoryAssets) -> UiDrawList {
     UiContext::default().draw(&t.world, assets, &UiFrame::new(400, 300))
 }
@@ -93,6 +127,11 @@ fn draw(t: &Tree, assets: &mut MemoryAssets) -> UiDrawList {
 /// Tabs "A" and "B", B selected: a gold-titled red box for the selected tab, a grey box for the
 /// others, a blue title for a hovered one.
 fn tabs(hovered: Option<u32>) -> (Tree, EntityId) {
+    tabs_padded(hovered, [None, None])
+}
+
+/// `tabs` with the selected and unselected looks' padding.
+fn tabs_padded(hovered: Option<u32>, padding: [Option<Edges>; 2]) -> (Tree, EntityId) {
     let mut t = Tree::new();
     let root = screen(&mut t);
     let id = t.child(
@@ -102,18 +141,19 @@ fn tabs(hovered: Option<u32>) -> (Tree, EntityId) {
             ..pinned(0.0, 0.0, 400.0, 300.0)
         },
     );
-    let look = |background: Option<[f32; 4]>, color: Option<[f32; 4]>| TabLook {
+    let look = |background: Option<[f32; 4]>, color: Option<[f32; 4]>, padding| TabLook {
         style: UiStyle {
             background: background.map(Background::Solid),
             color,
             ..UiStyle::default()
         },
         image: None,
+        padding,
     };
     let styles = TabStyles {
-        selected: look(Some(RED), Some(GOLD)),
-        unselected: look(Some(GREY), None),
-        hovered: look(None, Some(BLUE)),
+        selected: look(Some(RED), Some(GOLD), padding[0]),
+        unselected: look(Some(GREY), None, padding[1]),
+        hovered: look(None, Some(BLUE), None),
     };
     let tabs = UiTabs {
         selected: 1,
@@ -195,6 +235,40 @@ fn tabs_draw_each_state_in_its_look() {
         !glyphs.is_empty() && glyphs.iter().all(|c| *c == BLUE),
         "{glyphs:?}"
     );
+}
+
+/// The leftmost glyph's x in `r`, from its left edge.
+fn first_glyph_x(list: &UiDrawList, r: Rect) -> f32 {
+    list.quads
+        .iter()
+        .filter(|q| matches!(q.paint, UiPaint::Glyph { .. }))
+        .filter(|q| q.rect[0] >= r.x && q.rect[0] + q.rect[2] <= r.x + r.w + 1e-3)
+        .map(|q| q.rect[0] - r.x)
+        .fold(f32::MAX, f32::min)
+}
+
+/// M21 21.80: each tab is sized by its state's padding (Godot's tab box content margins) and its
+/// title drawn inside it; the row is as tall as the tallest padding. Against the default (12 px
+/// across, 6 px down): the unselected A padded 10 / 8 is 4 px narrower and its title 2 px further
+/// left; the selected B padded 4 / 2 is 16 px narrower; the row is 4 px taller (8 + 8 vs 6 + 6).
+#[test]
+fn tabs_take_their_padding_from_their_looks() {
+    let (t, id) = tabs(None);
+    let plain = tab_rects(&t, id);
+    let plain_x = first_glyph_x(&draw(&t, &mut MemoryAssets::default()), plain[0]);
+    let padding = [
+        Some(Edges::new(4.0, 2.0, 4.0, 2.0)),
+        Some(Edges::new(10.0, 8.0, 10.0, 8.0)),
+    ];
+    let (t, id) = tabs_padded(None, padding);
+    let padded = tab_rects(&t, id);
+    rect_is(padded[0], [0.0, 0.0, plain[0].w - 4.0, plain[0].h + 4.0]);
+    rect_is(
+        padded[1],
+        [padded[0].w, 0.0, plain[1].w - 16.0, plain[0].h + 4.0],
+    );
+    let x = first_glyph_x(&draw(&t, &mut MemoryAssets::default()), padded[0]);
+    assert!((x - (plain_x - 2.0)).abs() < 1e-3, "{x} vs {plain_x}");
 }
 
 #[test]

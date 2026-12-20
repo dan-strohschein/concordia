@@ -5,9 +5,10 @@
 use concordia_assets::AssetRef;
 
 use crate::controls::{ToggleLook, UiScroll, UiSlider};
-use crate::geom::Rect;
+use crate::geom::{Edges, Rect};
 use crate::text::TextBlock;
 use crate::widgets::Orientation;
+use crate::{TabLook, TabStyles};
 
 /// The grabber's largest side.
 pub const GRABBER: f32 = 16.0;
@@ -31,6 +32,22 @@ pub const TIP_OFFSET: [f32; 2] = [12.0, 18.0];
 pub const TIP_PAD: f32 = 6.0;
 /// The smallest scroll thumb.
 pub const MIN_THUMB: f32 = 16.0;
+
+/// A tab state's padding around its title: its own (M21 21.80), else the default.
+pub fn tab_padding(look: &TabLook) -> Edges {
+    look.padding
+        .unwrap_or(Edges::new(TAB_PAD_X, TAB_PAD_Y, TAB_PAD_X, TAB_PAD_Y))
+}
+
+/// The tab row's height for a title line of `line`: the tallest padding of any state's look
+/// (Godot sizes the row by its largest tab box).
+pub fn tab_row_height(line: f32, styles: &TabStyles) -> f32 {
+    [(true, false), (false, false), (false, true)]
+        .map(|(on, hover)| tab_padding(&styles.look(on, hover)).vertical())
+        .into_iter()
+        .fold(0.0, f32::max)
+        + line
+}
 
 /// A label at a rect (its text drawn at the rect's padded origin).
 #[derive(Debug, Clone)]

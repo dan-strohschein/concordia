@@ -9,8 +9,8 @@ use crate::res_path::ResPath;
 use crate::text::GodotVariant;
 
 /// A style box's content margins, in `IxUiElement::padding` order (M21 21.77; Unreal's Border
-/// padding). Only margins set to 0 or more are read: an unset (−1) margin takes the box's own
-/// (border or texture margin) in Godot, which the engine doesn't add.
+/// padding). An unset (−1) margin takes the box's own (M21 21.80, Godot's class reference): a
+/// `StyleBoxFlat`'s border width, a `StyleBoxTexture`'s texture margin, else 0.
 const CONTENT_KEYS: [&str; 4] = [
     "content_margin_left",
     "content_margin_top",
@@ -79,7 +79,7 @@ pub(crate) struct StyleBox {
     pub nine_patch: Option<(IxUiNinePatch, IxAsset)>,
     /// Properties (or the whole box, `""`) with no engine equivalent, with why.
     pub unmapped: Vec<(String, String)>,
-    /// The content margins set (0 or more), `[left, top, right, bottom]`.
+    /// The content margins, `[left, top, right, bottom]` (`None` for a box with no engine look).
     pub content: [Option<f64>; 4],
 }
 
@@ -133,8 +133,26 @@ pub(crate) fn stylebox(r: &Res<'_>) -> StyleBox {
         style,
         nine_patch,
         unmapped,
-        content: CONTENT_KEYS.map(|k| Some(r.float(k, -1.0)).filter(|m| *m >= 0.0)),
+        content: content_margins(r),
     }
+}
+
+/// A box's content margins, each unset (negative) one from the box's own margin on that side.
+fn content_margins(r: &Res<'_>) -> [Option<f64>; 4] {
+    let own = match r.type_name {
+        "StyleBoxFlat" => "border_width",
+        "StyleBoxTexture" => "texture_margin",
+        _ => "",
+    };
+    let sides = ["left", "top", "right", "bottom"];
+    std::array::from_fn(|i| {
+        let set = r.float(CONTENT_KEYS[i], -1.0);
+        Some(match (set >= 0.0, own.is_empty()) {
+            (true, _) => set,
+            (false, true) => 0.0,
+            (false, false) => r.float(&format!("{own}_{}", sides[i]), 0.0).max(0.0),
+        })
+    })
 }
 
 /// Sets every field `from` sets (a style box's look over an element's or a theme state's).
@@ -149,6 +167,7 @@ pub(crate) fn overlay(into: &mut IxUiStyle, from: &IxUiStyle) {
     into.text_outline = from.text_outline.or(into.text_outline);
     into.text_shadow = from.text_shadow.or(into.text_shadow);
     into.font = from.font.clone().or(into.font.take());
+    into.line_spacing = from.line_spacing.or(into.line_spacing);
 }
 
 fn flat(r: &Res<'_>, unmapped: &mut Vec<(String, String)>) -> IxUiStyle {

@@ -222,6 +222,37 @@
       "title": "Cursor",
       "x-concordia-type": "Cursor"
     },
+    "Edges": {
+      "additionalProperties": false,
+      "default": {
+        "bottom": 0.0,
+        "left": 0.0,
+        "right": 0.0,
+        "top": 0.0
+      },
+      "description": "A value per side.",
+      "properties": {
+        "bottom": {
+          "description": "Bottom.",
+          "type": "number"
+        },
+        "left": {
+          "description": "Left.",
+          "type": "number"
+        },
+        "right": {
+          "description": "Right.",
+          "type": "number"
+        },
+        "top": {
+          "description": "Top.",
+          "type": "number"
+        }
+      },
+      "title": "Edges",
+      "type": "object",
+      "x-concordia-type": "Edges"
+    },
     "GradientStop": {
       "additionalProperties": false,
       "description": "A gradient stop.",
@@ -255,6 +286,7 @@
       "additionalProperties": false,
       "default": {
         "image": null,
+        "padding": null,
         "style": {
           "background": null,
           "border": null,
@@ -263,6 +295,7 @@
           "font": null,
           "font_size": null,
           "italic": null,
+          "line_spacing": null,
           "opacity": null,
           "radius": null,
           "text_outline": null,
@@ -270,7 +303,7 @@
           "weight": null
         }
       },
-      "description": "One tab state's look: a brush (fill, border, corners, or a nine-part picture over them) and\nthe title's colour (`style.color`).",
+      "description": "One tab state's look: a brush (fill, border, corners, or a nine-part picture over them), the\ntitle's colour (`style.color`) and padding around the title.",
       "properties": {
         "image": {
           "anyOf": [
@@ -282,6 +315,17 @@
             }
           ],
           "description": "A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`)."
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Edges"
+            }
+          ],
+          "description": "Space between the tab's edges and its title (M21 21.80; Godot's tab box content\nmargins, CommonUI's tab button padding; unset: the engine's default tab padding)."
         },
         "style": {
           "$ref": "#/$defs/UiStyle",
@@ -449,6 +493,7 @@
         "font": null,
         "font_size": null,
         "italic": null,
+        "line_spacing": null,
         "opacity": null,
         "radius": null,
         "text_outline": null,
@@ -541,6 +586,17 @@
           ],
           "description": "Italic text."
         },
+        "line_spacing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Extra space between text lines in logical pixels, negative to tighten (M21 21.80;\nGodot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels)."
+        },
         "opacity": {
           "anyOf": [
             {
@@ -613,6 +669,7 @@
   "default": {
     "hovered": {
       "image": null,
+      "padding": null,
       "style": {
         "background": null,
         "border": null,
@@ -621,6 +678,7 @@
         "font": null,
         "font_size": null,
         "italic": null,
+        "line_spacing": null,
         "opacity": null,
         "radius": null,
         "text_outline": null,
@@ -630,6 +688,7 @@
     },
     "selected": {
       "image": null,
+      "padding": null,
       "style": {
         "background": null,
         "border": null,
@@ -638,6 +697,7 @@
         "font": null,
         "font_size": null,
         "italic": null,
+        "line_spacing": null,
         "opacity": null,
         "radius": null,
         "text_outline": null,
@@ -647,6 +707,7 @@
     },
     "unselected": {
       "image": null,
+      "padding": null,
       "style": {
         "background": null,
         "border": null,
@@ -655,6 +716,7 @@
         "font": null,
         "font_size": null,
         "italic": null,
+        "line_spacing": null,
         "opacity": null,
         "radius": null,
         "text_outline": null,

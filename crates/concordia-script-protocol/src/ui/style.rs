@@ -187,6 +187,10 @@ pub struct UiStyle {
     /// `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
     #[serde(default)]
     pub text_shadow: Option<TextShadow>,
+    /// Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+    /// Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+    #[serde(default)]
+    pub line_spacing: Option<f32>,
 }
 
 /// The largest text outline, in logical pixels.
@@ -282,6 +286,9 @@ impl UiStyle {
         if let Some(shadow) = &self.text_shadow {
             shadow.check(NAME, "text_shadow")?;
         }
+        if let Some(spacing) = self.line_spacing {
+            in_range(NAME, "line_spacing", spacing, -MAX_FONT_SIZE, MAX_FONT_SIZE)?;
+        }
         Ok(())
     }
 
@@ -300,6 +307,7 @@ impl UiStyle {
             cursor: self.cursor.or(other.cursor),
             text_outline: self.text_outline.or(other.text_outline),
             text_shadow: self.text_shadow.or(other.text_shadow),
+            line_spacing: self.line_spacing.or(other.line_spacing),
         }
     }
 }
@@ -368,6 +376,8 @@ pub struct ResolvedStyle {
     pub text_outline: Option<TextOutline>,
     /// The text shadow (inherited like the colour).
     pub text_shadow: Option<TextShadow>,
+    /// Extra space between text lines (inherited like the colour).
+    pub line_spacing: f32,
 }
 
 /// The built-in sans-serif family's reference.
@@ -393,6 +403,7 @@ impl Default for ResolvedStyle {
             cursor: Cursor::Arrow,
             text_outline: None,
             text_shadow: None,
+            line_spacing: 0.0,
         }
     }
 }
@@ -418,6 +429,7 @@ impl ResolvedStyle {
             cursor: style.cursor.unwrap_or(base.cursor),
             text_outline: style.text_outline.or(base.text_outline),
             text_shadow: style.text_shadow.or(base.text_shadow),
+            line_spacing: style.line_spacing.unwrap_or(base.line_spacing),
         }
     }
 
@@ -434,6 +446,7 @@ impl ResolvedStyle {
                 color: p.color,
                 text_outline: p.text_outline,
                 text_shadow: p.text_shadow,
+                line_spacing: p.line_spacing,
                 ..base
             },
         }

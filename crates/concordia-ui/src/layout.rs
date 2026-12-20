@@ -23,8 +23,8 @@ use crate::geom::Rect;
 use crate::node::{Align, Direction, Justify, Layout, Length, Position, Track, UiNode};
 use crate::parts::{
     CARET_MARGIN, CARET_W, ICON_GAP, Label, List, Parts, ROW_PAD, ROW_TEXT_X, Row, SLIDER_SIZE,
-    SPIN_W, TAB_PAD_X, TAB_PAD_Y, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow,
-    first_row, list_rect, scroll_bars, slider_parts, tip_rect, toggle_knob,
+    SPIN_W, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row, list_rect,
+    scroll_bars, slider_parts, tab_padding, tab_row_height, tip_rect, toggle_knob,
 };
 use crate::root::{CanvasMap, RootSpace, canvas_map};
 use crate::scene::{UiElement, UiScene, UiTree};
@@ -257,6 +257,8 @@ enum Leaf {
 /// A subtree built into taffy: its node, in-flow children and anchored children.
 struct Built<'e> {
     id: NodeId,
+    /// The slot it is aligned in along its flex line, when it has one (M21 21.80).
+    slot: Option<NodeId>,
     element: &'e UiElement,
     kids: Vec<Built<'e>>,
     anchored: Vec<&'e UiElement>,
@@ -271,6 +273,13 @@ struct Pass<'a> {
     space: [f32; 2],
     styles: BTreeMap<EntityId, ResolvedStyle>,
     rects: BTreeMap<EntityId, Rect>,
+}
+
+impl Built<'_> {
+    /// The node its parent holds: its slot, else itself.
+    fn outer(&self) -> NodeId {
+        self.slot.unwrap_or(self.id)
+    }
 }
 
 impl Pass<'_> {
@@ -351,10 +360,10 @@ impl Pass<'_> {
         let Ok(l) = tree.layout(built.id) else {
             return;
         };
-        let (lx, ly) = if root {
-            (0.0, 0.0)
-        } else {
-            (l.location.x, l.location.y)
+        let (lx, ly) = match (root, built.slot.map(|s| tree.layout(s))) {
+            (true, _) => (0.0, 0.0),
+            (false, Some(Ok(s))) => (s.location.x + l.location.x, s.location.y + l.location.y),
+            (false, _) => (l.location.x, l.location.y),
         };
         let rect = Rect::new(x + lx, y + ly, l.size.width, l.size.height);
         self.rects.insert(built.element.entity, rect);
@@ -406,12 +415,13 @@ impl Pass<'_> {
         let Ok(kids) = self.build_kids(&mut tree, el, false) else {
             return;
         };
-        let ids: Vec<NodeId> = kids.0.iter().map(|k| k.id).collect();
+        let ids: Vec<NodeId> = kids.0.iter().map(Built::outer).collect();
         let Ok(id) = tree.new_with_children(style, &ids) else {
             return;
         };
         let built = Built {
             id,
+            slot: None,
             element: el,
             kids: kids.0,
             anchored: Vec::new(),
@@ -452,6 +462,7 @@ impl Pass<'_> {
     ) -> Result<Built<'e>, taffy::TaffyError> {
         let mut style = taffy_style(&el.node, parent, fixed);
         self.extras(el).apply(&mut style, &el.node);
+        let slot = parent.and_then(|p| slot_style(&mut style, &el.node, p));
         let (kids, anchored) = self.build_kids(tree, el, el.scroll.is_some())?;
         let id = match (kids.is_empty(), self.leaf(el)) {
             (true, Some(leaf)) => {
@@ -463,12 +474,17 @@ impl Pass<'_> {
                 tree.new_leaf_with_context(style, leaf)?
             }
             _ => {
-                let ids: Vec<NodeId> = kids.iter().map(|k| k.id).collect();
+                let ids: Vec<NodeId> = kids.iter().map(Built::outer).collect();
                 tree.new_with_children(style, &ids)?
             }
         };
+        let slot = match slot {
+            Some(s) => Some(tree.new_with_children(s, &[id])?),
+            None => None,
+        };
         Ok(Built {
             id,
+            slot,
             element: el,
             kids,
             anchored,
@@ -564,8 +580,8 @@ impl Pass<'_> {
                 extras.min_height = size;
             }
         }
-        if el.tabs.is_some() {
-            extras.top = self.line_height(&style) + 2.0 * TAB_PAD_Y;
+        if let Some(tabs) = &el.tabs {
+            extras.top = tab_row_height(self.line_height(&style), &tabs.styles);
         }
         if el.spin.is_some() && el.text_box.is_some() {
             extras.right = SPIN_W;
@@ -714,14 +730,17 @@ impl Pass<'_> {
         } else if let Some(dropdown) = &el.dropdown {
             Some(self.dropdown(el, dropdown, rect, plain, style))
         } else if let Some(tabs) = &el.tabs {
-            let h = self.line_height(style) + 2.0 * TAB_PAD_Y;
+            let h = tab_row_height(self.line_height(style), &tabs.styles);
+            let selected = tabs.selected as usize;
             let mut x = plain.x;
             let tabs = tabs
                 .titles
                 .iter()
-                .map(|title| {
+                .enumerate()
+                .map(|(i, title)| {
                     let text = self.label(title, style);
-                    let rect = Rect::new(x, plain.y, text.width + 2.0 * TAB_PAD_X, h);
+                    let pad = tab_padding(&tabs.styles.look(i == selected, false));
+                    let rect = Rect::new(x, plain.y, text.width + pad.horizontal(), h);
                     x += rect.w;
                     Label { rect, text }
                 })
@@ -1073,7 +1092,7 @@ fn align(a: Align, flex: bool) -> AlignItems {
 }
 
 /// A node's own alignment in its slot (M21 21.77; Unreal's slot alignment): both axes in a stack
-/// or grid cell, the cross axis in a flex line (the main axis is the line's); `Stretch` leaves
+/// or grid cell, the cross axis in a flex line (the main axis: `slot_style`); `Stretch` leaves
 /// the parent's placement.
 fn self_align(s: &mut Style, node: &UiNode, parent: Option<&Layout>) {
     let own = |a: Align, flex: bool| (a != Align::Stretch).then(|| align(a, flex));
@@ -1091,6 +1110,46 @@ fn self_align(s: &mut Style, node: &UiNode, parent: Option<&Layout>) {
         }
         None => {}
     }
+}
+
+/// The slot a growing flex child takes its main-axis alignment in (M21 21.80; Unreal's box slot
+/// with a fill size rule and an alignment, Godot's expand plus shrink flags): the slot grows,
+/// takes the child's margin and cross placement, and holds the child at its own size; `None`
+/// when the child stretches along the line or doesn't grow. `child` is changed to sit in it.
+fn slot_style(child: &mut Style, node: &UiNode, parent: &Layout) -> Option<Style> {
+    let Layout::Flex(f) = parent else {
+        return None;
+    };
+    let (main, direction) = match f.direction {
+        Direction::Row | Direction::RowReverse => (node.align_h, FlexDirection::Row),
+        Direction::Column | Direction::ColumnReverse => (node.align_v, FlexDirection::Column),
+    };
+    let justify = match main {
+        Align::Stretch => return None,
+        Align::Start => JustifyContent::FLEX_START,
+        Align::Center => JustifyContent::CENTER,
+        Align::End => JustifyContent::FLEX_END,
+    };
+    if child.flex_grow <= 0.0 {
+        return None;
+    }
+    let slot = Style {
+        display: Display::Flex,
+        flex_direction: direction,
+        justify_content: justify,
+        align_items: AlignItems::STRETCH,
+        flex_grow: child.flex_grow,
+        flex_shrink: child.flex_shrink,
+        flex_basis: child.flex_basis,
+        margin: child.margin,
+        align_self: child.align_self,
+        ..Style::default()
+    };
+    child.flex_grow = 0.0;
+    child.flex_basis = Dimension::auto();
+    child.margin = taffy::Rect::zero();
+    child.align_self = None;
+    Some(slot)
 }
 
 /// A node's taffy style; `fixed` sizes an island's root, `parent` places stack children.

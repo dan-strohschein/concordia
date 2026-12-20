@@ -118,7 +118,7 @@ pub use parts::{
     Bar, CARET_MARGIN, CARET_W, GRABBER, ICON_GAP, Label, List, MIN_THUMB, Parts, ROW_PAD,
     ROW_TEXT_X, Row, SLIDER_SIZE, SPIN_W, TAB_PAD_X, TAB_PAD_Y, TEXT_BOX_SIZE, TIP_OFFSET, TIP_PAD,
     TRACK, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row, list_rect, offset_for_thumb,
-    scroll_bars, slider_parts, slider_value_at, tip_rect, toggle_knob,
+    scroll_bars, slider_parts, slider_value_at, tab_padding, tab_row_height, tip_rect, toggle_knob,
 };
 pub use play::{INTERACT, add_interact, preload, preload_templates};
 pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};

@@ -310,6 +310,7 @@
         "font": null,
         "font_size": null,
         "italic": null,
+        "line_spacing": null,
         "opacity": null,
         "radius": null,
         "text_outline": null,
@@ -402,6 +403,17 @@
           ],
           "description": "Italic text."
         },
+        "line_spacing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Extra space between text lines in logical pixels, negative to tighten (M21 21.80;\nGodot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels)."
+        },
         "opacity": {
           "anyOf": [
             {
@@ -480,6 +492,7 @@
       "font": null,
       "font_size": null,
       "italic": null,
+      "line_spacing": null,
       "opacity": null,
       "radius": null,
       "text_outline": null,
@@ -494,6 +507,7 @@
       "font": null,
       "font_size": null,
       "italic": null,
+      "line_spacing": null,
       "opacity": null,
       "radius": null,
       "text_outline": null,
@@ -508,6 +522,7 @@
       "font": null,
       "font_size": null,
       "italic": null,
+      "line_spacing": null,
       "opacity": null,
       "radius": null,
       "text_outline": null,
@@ -522,6 +537,7 @@
       "font": null,
       "font_size": null,
       "italic": null,
+      "line_spacing": null,
       "opacity": null,
       "radius": null,
       "text_outline": null,
@@ -536,6 +552,7 @@
       "font": null,
       "font_size": null,
       "italic": null,
+      "line_spacing": null,
       "opacity": null,
       "radius": null,
       "text_outline": null,

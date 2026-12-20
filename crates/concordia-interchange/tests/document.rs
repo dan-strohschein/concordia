@@ -342,8 +342,8 @@ fn interchange_version_is_1_46() {
     // 1.50 (M21 21.70) colour baked textures (`IxBakedTexture.rgba`); 1.51 (M21 21.73) a PBR
     // material's dielectric specular (`IxPbr.specular`); 1.52 (M21 21.75) a ring emission's arc;
     // 1.54 (M21 21.78) light strengths and falloff, body locks and inertia, a collider's
-    // rotation and a PBR sheen.
-    assert_eq!(CURRENT_VERSION, "1.54");
-    assert_eq!(version::CURRENT_MINOR, 54);
-    assert_eq!(doc().schema_version, "1.54");
+    // rotation and a PBR sheen; 1.55 (M21 21.80) tab padding and text line spacing.
+    assert_eq!(CURRENT_VERSION, "1.55");
+    assert_eq!(version::CURRENT_MINOR, 55);
+    assert_eq!(doc().schema_version, "1.55");
 }

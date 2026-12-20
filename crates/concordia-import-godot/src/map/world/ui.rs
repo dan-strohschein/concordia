@@ -166,27 +166,15 @@ fn focus_mode(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiFocusMode
 }
 
 /// A child of a container: laid out by it, with its minimum size, expand flags and its place in
-/// its slot (M21 21.77: the shrink flags, Unreal's slot alignment).
+/// its slot (M21 21.77: the shrink flags, Unreal's slot alignment; along a box container's own
+/// axis an expanding child takes it within its share, M21 21.80).
 fn in_flow(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiPlacement {
-    let is = |base: &str| node.parent_type.is_some_and(|t| node.ctx.is_a(t, base));
-    let (row, column) = (is("HBoxContainer"), is("VBoxContainer"));
-    let flags = |key: &str, main: bool, out: &mut MappedNode| {
+    let flags = |key: &str, out: &mut MappedNode| {
         let f = int(node, out, C, key, SIZE_FILL);
-        let align = slot_align(f);
-        if main && !align.is_fill() {
-            out.note(
-                Severity::Approximated,
-                C,
-                key,
-                key,
-                "a box's place along its row or column has no engine flex setting; the child \
-                 starts its slot (its place across the line maps)",
-            );
-        }
-        (f & SIZE_EXPAND != 0, align)
+        (f & SIZE_EXPAND != 0, slot_align(f))
     };
-    let (expand_h, align_h) = flags("size_flags_horizontal", row, out);
-    let (expand_v, align_v) = flags("size_flags_vertical", column, out);
+    let (expand_h, align_h) = flags("size_flags_horizontal", out);
+    let (expand_v, align_v) = flags("size_flags_vertical", out);
     IxUiPlacement::InFlow {
         min_size: vec2(node, "custom_minimum_size"),
         expand_h,
@@ -346,7 +334,7 @@ fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Overrides {
                 C,
                 &p.key,
                 "this theme override has no inline engine style (a font, font colour, font size, \
-                 text outline and shadow, and the box's normal look map)",
+                 text outline and shadow, line spacing, and the box's normal look map)",
             ),
         }
     }
@@ -399,6 +387,7 @@ struct TextFx {
     shadow_color: [f64; 4],
     shadow_offset: [f64; 2],
     shadow_outline: f64,
+    line_spacing: Option<f64>,
 }
 
 impl TextFx {
@@ -410,6 +399,7 @@ impl TextFx {
             shadow_color: [0.0; 4],
             shadow_offset: [1.0, 1.0],
             shadow_outline: 1.0,
+            line_spacing: None,
         }
     }
 
@@ -433,6 +423,7 @@ impl TextFx {
             ("constants/shadow_offset_x", Some(n), _) => self.shadow_offset[0] = n,
             ("constants/shadow_offset_y", Some(n), _) => self.shadow_offset[1] = n,
             ("constants/shadow_outline_size", Some(n), _) => self.shadow_outline = n,
+            ("constants/line_spacing", Some(n), _) => self.line_spacing = Some(n),
             ("colors/font_outline_color", _, Some(c)) => self.outline_color = c,
             ("colors/font_shadow_color", _, Some(c)) => self.shadow_color = c,
             _ => return false,
@@ -455,13 +446,18 @@ impl TextFx {
             ("outline_color", GodotVariant::Color(c)) => self.outline_color = linear(*c),
             ("shadow_color", GodotVariant::Color(c)) => self.shadow_color = linear(*c),
             ("shadow_offset", GodotVariant::Vector2([x, y])) => self.shadow_offset = [*x, *y],
+            ("line_spacing", v) => match crate::map::value::number(v) {
+                Some(n) => self.line_spacing = Some(n),
+                None => return false,
+            },
             _ => return false,
         }
         true
     }
 
-    /// Sets the style's outline and shadow when they draw.
+    /// Sets the style's outline and shadow when they draw, and its line spacing when set.
     fn apply(&self, style: &mut IxUiStyle) {
+        style.line_spacing = self.line_spacing.or(style.line_spacing);
         if self.outline_size > 0.0 {
             style.text_outline = Some(IxTextOutline {
                 width: self.outline_size / 2.0,
@@ -624,8 +620,8 @@ fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
             C,
             "label_settings",
             &at,
-            "label settings' font, font size, colour, outline and shadow map; line spacing has \
-             no engine text style",
+            "label settings' font, font size, colour, outline, shadow and line spacing map; this \
+             setting has no engine text style",
         );
     }
     if let Some(e) = element(out) {

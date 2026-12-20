@@ -295,11 +295,10 @@ pub(super) fn is_tab_item(item: &str) -> bool {
 }
 
 /// The tab titles' looks (M21 21.77; CommonUI's tab button style): the `tab_selected`,
-/// `tab_unselected` and `tab_hovered` boxes and font colours; the disabled and focus looks and
-/// the boxes' content margins (the engine's tab padding is fixed) are reported.
+/// `tab_unselected` and `tab_hovered` boxes (their content margins the tab's padding, M21 21.80)
+/// and font colours; the disabled and focus looks are reported.
 fn tab_styles(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiTabStyles {
     let mut styles = IxUiTabStyles::default();
-    let mut padded = false;
     for p in node.properties {
         let Some(item) = p.key.strip_prefix("theme_override_") else {
             continue;
@@ -321,19 +320,11 @@ fn tab_styles(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiTabStyles {
             GodotVariant::Color(c) => look.style.color = Some(linear(*c)),
             _ => {
                 let content = merge_box(node, &p.key, &mut look.style, &mut look.image, out);
-                padded |= content.iter().any(Option::is_some) || look.image.is_some();
+                if content.iter().any(Option::is_some) {
+                    look.padding = Some(content.map(|m| m.unwrap_or(0.0)));
+                }
             }
         }
-    }
-    if padded {
-        out.note(
-            Severity::Approximated,
-            C,
-            "theme_override_styles",
-            "tab_padding",
-            "the engine pads tab titles by a fixed amount; the tab boxes' content and texture \
-             margins don't size them",
-        );
     }
     styles
 }

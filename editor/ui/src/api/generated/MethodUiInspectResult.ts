@@ -310,6 +310,10 @@ export interface ResolvedStyle {
    */
   italic: boolean;
   /**
+   * Extra space between text lines (inherited like the colour).
+   */
+  line_spacing: number;
+  /**
    * Opacity.
    */
   opacity: number;

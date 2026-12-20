@@ -89,11 +89,19 @@ pub fn shape(
     max_height: Option<f32>,
 ) -> TextBlock {
     let runs = resolve_runs(fonts, source, text, style);
-    let block = layout(fonts, text, &runs, max_width);
+    let spacing = style.line_spacing;
+    let block = layout(fonts, text, &runs, max_width, spacing);
     let keep = lines_that_fit(text, &block, max_height);
     let block = match (keep >= block.lines.len(), text.overflow) {
         (true, _) => block,
-        (false, Overflow::Ellipsis) => ellipsize(fonts, text, &runs, max_width, &block, keep),
+        (false, Overflow::Ellipsis) => {
+            let cut = Cut {
+                full: &block,
+                keep,
+                spacing,
+            };
+            ellipsize(fonts, text, &runs, max_width, cut)
+        }
         (false, Overflow::Clip | Overflow::Visible) => truncate(block, keep),
     };
     TextBlock {
@@ -156,8 +164,14 @@ fn alignment(align: TextAlign) -> Alignment {
     }
 }
 
-/// Shapes and breaks `runs` into a block.
-fn layout(fonts: &mut UiFonts, text: &UiText, runs: &[Run], max_width: Option<f32>) -> TextBlock {
+/// Shapes and breaks `runs` into a block, `spacing` extra pixels between lines.
+fn layout(
+    fonts: &mut UiFonts,
+    text: &UiText,
+    runs: &[Run],
+    max_width: Option<f32>,
+    spacing: f32,
+) -> TextBlock {
     let joined: String = runs.iter().map(|r| r.text.as_str()).collect();
     let UiFonts { cx, layout, .. } = fonts;
     let mut builder = layout.ranged_builder(cx, &joined, 1.0, false);
@@ -189,25 +203,27 @@ fn layout(fonts: &mut UiFonts, text: &UiText, runs: &[Run], max_width: Option<f3
     let mut shaped: parley::Layout<u32> = builder.build(&joined);
     shaped.set_alignment(alignment(text.align), AlignmentOptions::default());
     shaped.break_all_lines(max_width);
-    collect(&shaped, &joined, runs)
+    collect(&shaped, &joined, runs, spacing)
 }
 
-/// Reads parley's lines and glyph runs into a block.
-fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBlock {
+/// Reads parley's lines and glyph runs into a block, each line moved down `spacing` pixels per
+/// line above it (M21 21.80; Godot's `line_spacing` goes between lines).
+fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run], spacing: f32) -> TextBlock {
     let mut block = TextBlock {
         colors: runs.iter().map(|r| r.color).collect(),
         effects: runs.iter().map(|r| r.effects.clone()).collect(),
         ..TextBlock::default()
     };
-    for line in shaped.lines() {
+    for (i, line) in shaped.lines().enumerate() {
+        let shift = i as f32 * spacing;
         let m = line.metrics();
         let width = m.advance - m.hanging_advance;
         let range = line.text_range();
         block.lines.push(TextLine {
             text: joined.get(range.clone()).unwrap_or_default().to_owned(),
             x: m.offset,
-            top: m.block_min_coord,
-            baseline: m.baseline,
+            top: m.block_min_coord + shift,
+            baseline: m.baseline + shift,
             height: m.block_max_coord - m.block_min_coord,
             width,
             start: range.start,
@@ -227,7 +243,7 @@ fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBloc
                     font,
                     id: g.id,
                     x: g.x,
-                    y: g.y,
+                    y: g.y + shift,
                     size,
                     run: run_index,
                 });
@@ -238,7 +254,7 @@ fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBloc
             let thickness = (size / 14.0).max(1.0);
             let lines = [(run.underline, 0.1), (run.strikethrough, -0.3)];
             for (_, below) in lines.into_iter().filter(|(on, _)| *on) {
-                let y = glyph_run.baseline() + size * below;
+                let y = glyph_run.baseline() + shift + size * below;
                 block.decorations.push((
                     [glyph_run.offset(), y, glyph_run.advance(), thickness],
                     run_index,
@@ -246,7 +262,8 @@ fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBloc
             }
         }
     }
-    block.height = shaped.height();
+    let gaps = block.lines.len().saturating_sub(1) as f32;
+    block.height = (shaped.height() + gaps * spacing).max(0.0);
     block
 }
 
@@ -351,6 +368,13 @@ fn truncate(mut block: TextBlock, keep: usize) -> TextBlock {
     block
 }
 
+/// Where a block is cut: the full block, the lines kept and the line spacing it was laid out with.
+struct Cut<'a> {
+    full: &'a TextBlock,
+    keep: usize,
+    spacing: f32,
+}
+
 /// The longest prefix of the text through line `keep − 1` that, with "…" appended, still lays
 /// out in `keep` lines.
 fn ellipsize(
@@ -358,9 +382,13 @@ fn ellipsize(
     text: &UiText,
     runs: &[Run],
     max_width: Option<f32>,
-    full: &TextBlock,
-    keep: usize,
+    cut: Cut<'_>,
 ) -> TextBlock {
+    let Cut {
+        full,
+        keep,
+        spacing,
+    } = cut;
     let joined: String = runs.iter().map(|r| r.text.as_str()).collect();
     let first: usize = full.lines[..keep - 1].iter().map(|l| l.text.len()).sum();
     let end = first + full.lines[keep - 1].text.len();
@@ -372,7 +400,7 @@ fn ellipsize(
         .collect();
     for cut in cuts {
         let trimmed = cut_runs(runs, cut);
-        let block = layout(fonts, text, &trimmed, max_width);
+        let block = layout(fonts, text, &trimmed, max_width, spacing);
         if block.lines.len() <= keep {
             return block;
         }
