@@ -171,22 +171,33 @@ pub(crate) struct PostDraw {
     pub(crate) rows: (u32, u32),
     pub(crate) base: [f32; 4],
     pub(crate) fill: concordia_api::UiMaterialFill,
+    /// Where it runs (M21 21.86): after tone mapping it reads and writes display-encoded colour.
+    pub(crate) location: concordia_assets::BlendableLocation,
 }
 
 impl PostDraw {
-    /// Its pipeline and push constants over a `size`-texel screen (the scene word unset).
+    /// Its pipeline and push constants over a `size`-texel screen (the scene word unset): drawn
+    /// in its widget's box (M21 21.86).
     pub(crate) fn at(&self, size: [u32; 2]) -> (Pipeline, Vec<u8>) {
-        let at = DrawAt {
-            tint: self.fill.tint,
-            ..DrawAt::whole(size, self.fill.time)
-        };
-        (self.pipeline, push(self.rows, &at, self.base))
+        let at = DrawAt::of_box(size, &self.fill);
+        let mut words = push(self.rows, &at, self.base);
+        let display = u32::from(self.after_tonemapping());
+        words[PUSH_DISPLAY..PUSH_DISPLAY + 4].copy_from_slice(&display.to_le_bytes());
+        (self.pipeline, words)
+    }
+
+    /// Whether it runs after tone mapping.
+    pub(crate) fn after_tonemapping(&self) -> bool {
+        self.location == concordia_assets::BlendableLocation::AfterTonemapping
     }
 }
 
 /// The byte offset of the push's `scene` word: the scene colour's bindless index + 1 a
 /// post-process draw reads (M21 21.61; 0: none), known only when the pass records.
 pub(crate) const PUSH_SCENE: usize = 80;
+
+/// The byte offset of the push's `display` word (M21 21.86): 1 when the scene is display-encoded.
+const PUSH_DISPLAY: usize = PUSH_SCENE + 4;
 
 /// Adds a post-process material pass over `color` (M21 21.61): `draw` (its target unset) run
 /// into a new texture like `color`, reading `color` as the scene; returns the new texture.

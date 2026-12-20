@@ -26,7 +26,7 @@ pub fn sky_radiance(program: &MaterialProgram, input: &SkyIn, sample: Sampler<'_
 /// A fog volume's medium at one point, before the volume's density multiplier and edge fade.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FogPoint {
-    /// Extinction per metre (≥ 0).
+    /// Extinction per metre; negative removes fog (M21 21.86), the renderer clamping the sum.
     pub density: f32,
     /// The fraction of extinction that scatters, linear RGB in 0..1.
     pub albedo: [f32; 3],
@@ -35,7 +35,8 @@ pub struct FogPoint {
 }
 
 /// The medium a fog material gives at `input`: its root slab's base colour (albedo) and emission,
-/// and `fog.density` (1 when undriven), as the GPU's `fog_volume_media` clamps them.
+/// and `fog.density` (1 when undriven; signed, non-finite reads 0), as the GPU's
+/// `fog_volume_media` reads them.
 pub fn fog_point(program: &MaterialProgram, input: &FogIn, sample: Sampler<'_>) -> FogPoint {
     let drives = program
         .shader()
@@ -44,7 +45,10 @@ pub fn fog_point(program: &MaterialProgram, input: &FogIn, sample: Sampler<'_>) 
     let density = drives
         .iter()
         .find(|d| d.target == FOG_DENSITY)
-        .map_or(1.0, |d| finite(d.value.c[0]));
+        .map_or(1.0, |d| {
+            let x = d.value.c[0];
+            if x.is_finite() { x } else { 0.0 }
+        });
     let driven = program.with_drives(&drives);
     let Some((_, slab)) = driven.program.slabs().first() else {
         return FogPoint {

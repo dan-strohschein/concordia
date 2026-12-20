@@ -24,7 +24,7 @@
     },
     {
       "const": "PostProcess",
-      "description": "A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process\ndomain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over\nthe screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour\nis mixed over the scene by its alpha."
+      "description": "A pass over the scene at its `blendable_location`, before tone mapping by default (M21\n21.61, 21.86; Unreal's Post Process domain): one unlit slab, run like a `Ui` one over its\nwidget's box, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour\nis mixed over the scene by its alpha."
     }
   ],
   "title": "MaterialDomain",

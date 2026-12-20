@@ -568,6 +568,7 @@ fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial
             .into(),
             ui: false,
             post_process: false,
+            after_tonemapping: false,
             max_world_position_offset: None,
         }),
         ..material(material_id, Some(pbr()))
@@ -659,6 +660,30 @@ fn a_slang_light_function_makes_the_slab_custom_lit() {
     assert_eq!(model.diffuse, LightDiffuse::Function);
     assert_eq!(model.specular, LightSpecular::None);
     assert!(slab("mat-plain").light.is_none());
+}
+
+/// 1.59 (M21 21.86): a screen-reading UI shader marked `after_tonemapping` lowers to a
+/// post-process material running after tone mapping (Unreal's After Tonemapping); unmarked, it
+/// keeps the default, before tone mapping.
+#[test]
+fn an_after_tonemapping_post_process_shader_keeps_its_location() {
+    use concordia_assets::{BlendableLocation, MaterialDomain};
+    let mut d = with_texture(doc());
+    for (name, after) in [("mat:after", true), ("mat:before", false)] {
+        let mut m = slang_material(name, "shader:glow", [1.0; 4]);
+        let slang = m.slang.as_mut().unwrap();
+        (slang.ui, slang.post_process, slang.after_tonemapping) = (true, true, after);
+        d.materials.push(m);
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    for (name, want) in [
+        ("mat-after", BlendableLocation::AfterTonemapping),
+        ("mat-before", BlendableLocation::BeforeTonemapping),
+    ] {
+        let m = read_material(&plan, &format!("imported/materials/{name}.material.ron"));
+        assert_eq!(m.domain, MaterialDomain::PostProcess, "{name}");
+        assert_eq!(m.blendable_location, want, "{name}");
+    }
 }
 
 /// A per-instance base colour `albedo_color` defaulting to `default`.

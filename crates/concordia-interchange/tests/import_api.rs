@@ -1065,6 +1065,7 @@ fn shared_shader_source(dir: &Path, count: usize) {
                 textures: BTreeMap::new(),
                 ui: false,
                 post_process: false,
+                after_tonemapping: false,
                 max_world_position_offset: None,
             }),
             ..material(&format!("mat:glow{i}"), Some(pbr()))

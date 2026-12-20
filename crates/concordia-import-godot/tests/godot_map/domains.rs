@@ -33,6 +33,9 @@ emission = Color(0.2, 0.1, 0, 1)
 edge_fade = 0.3
 height_falloff = 0.5
 
+[sub_resource type="FogMaterial" id="FogMaterial_hollow"]
+density = -0.4
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_mist"]
 shader = ExtResource("2_mist")
 
@@ -48,6 +51,9 @@ material = SubResource("FogMaterial_smoke")
 
 [node name="Mist" type="FogVolume" parent="."]
 material = SubResource("ShaderMaterial_mist")
+
+[node name="Hollow" type="FogVolume" parent="."]
+material = SubResource("FogMaterial_hollow")
 
 [node name="Cone" type="FogVolume" parent="."]
 shape = 1
@@ -135,6 +141,8 @@ fn fog_volumes_map_with_their_materials() {
     assert_eq!(mist.shape, IxFogShape::Box);
     assert_eq!(mist.size, [2.0; 3]);
     assert_eq!(mist.density, 1.0);
+    // M21 21.86: a negative density removes fog, as Godot's does; kept, not clamped or noted.
+    assert_eq!(fog_volume(node(level, "Hollow")).density, -0.4);
     let cone = fog_volume(node(level, "Cone"));
     assert_eq!(cone.shape, IxFogShape::Ellipsoid);
     assert!(cone.material.is_none());
@@ -146,6 +154,10 @@ fn fog_volumes_map_with_their_materials() {
         "a world-wide volume is refused"
     );
     let entries = &doc.report.entries;
+    assert!(
+        !entries.iter().any(|e| e.feature == "material/density"),
+        "{entries:#?}"
+    );
     for (feature, severity) in [
         ("material/height_falloff", Severity::NeedsAgent),
         ("shape", Severity::Approximated),

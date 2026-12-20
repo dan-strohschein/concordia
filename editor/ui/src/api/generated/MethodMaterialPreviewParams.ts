@@ -26,6 +26,11 @@ export type AlphaMode =
   | "Premultiplied"
   | "Modulate";
 /**
+ * Where a `PostProcess` material runs in the post chain (M21 21.86; Unreal's Blendable
+ * Location); other domains keep the default.
+ */
+export type BlendableLocation = "BeforeTonemapping" | "AfterTonemapping";
+/**
  * Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read).
  */
 export type FaceCull = "Back" | "Front" | "Disabled";
@@ -365,6 +370,7 @@ export interface Material {
    * emission stay.
    */
   ambient?: boolean;
+  blendable_location?: BlendableLocation;
   cull?: FaceCull;
   /**
    * Test depth against what is drawn before (off: drawn over it).

@@ -59,6 +59,9 @@ pub struct Material {
     /// The material it instances, by reference or source path (M21 21.61; Unreal's
     /// `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one.
     pub parent: Option<String>,
+    /// Where a `PostProcess` material runs in the post chain (M21 21.86; Unreal's Blendable
+    /// Location); other domains keep the default.
+    pub blendable_location: BlendableLocation,
 }
 
 /// What a material shades (ADR-0441 7; Unreal's Material Domain).
@@ -81,11 +84,22 @@ pub enum MaterialDomain {
     /// shaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,
     /// tint and the time) are the pixel's straight-alpha colour.
     Ui,
-    /// A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process
-    /// domain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over
-    /// the screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour
+    /// A pass over the scene at its `blendable_location`, before tone mapping by default (M21
+    /// 21.61, 21.86; Unreal's Post Process domain): one unlit slab, run like a `Ui` one over its
+    /// widget's box, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour
     /// is mixed over the scene by its alpha.
     PostProcess,
+}
+
+/// Where a post-process material runs (M21 21.86; Unreal's Blendable Location).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum BlendableLocation {
+    /// Over the scene's HDR colour, before tone mapping (after motion blur, before bloom).
+    #[default]
+    BeforeTonemapping,
+    /// Over the tonemapped, display-encoded (sRGB) colour, under the UI (Unreal's After
+    /// Tonemapping; Godot's 2D canvas reading `hint_screen_texture`).
+    AfterTonemapping,
 }
 
 impl MaterialDomain {
@@ -577,6 +591,7 @@ impl Default for Material {
             slang: None,
             domain: MaterialDomain::Surface,
             parent: None,
+            blendable_location: BlendableLocation::BeforeTonemapping,
         }
     }
 }
@@ -747,6 +762,10 @@ impl Material {
             .nodes
             .values()
             .any(|n| matches!(n, MaterialNode::Slab(s) if s.light.is_some()));
+        let post = self.domain == MaterialDomain::PostProcess;
+        if !post && self.blendable_location != BlendableLocation::default() {
+            return fail("a blendable location is for post-process materials");
+        }
         if self.domain != MaterialDomain::Surface && lit {
             return fail(&format!(
                 "a {} material isn't lit by the scene's lights; a light model is for surfaces",
@@ -1436,6 +1455,10 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
         ),
         ("domain", serde_json::to_value(defaults.domain)),
         ("parent", serde_json::to_value(defaults.parent)),
+        (
+            "blendable_location",
+            serde_json::to_value(defaults.blendable_location),
+        ),
     ];
     for (name, default) in state {
         if default.is_ok_and(|d| fields.get(name) == Some(&d)) {
@@ -1460,5 +1483,26 @@ fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
         if fields.get(absent) == Some(&serde_json::Value::Null) {
             fields.remove(absent);
         }
+    }
+}
+
+#[cfg(test)]
+mod blendable_location_tests {
+    use super::*;
+
+    /// M21 21.86: only a post-process material has a blendable location; the default writes none.
+    #[test]
+    fn a_blendable_location_is_for_post_process_materials() {
+        let mut m = Material::from_slab(Slab::default());
+        m.blendable_location = BlendableLocation::AfterTonemapping;
+        assert!(matches!(m.validate(), Err(MaterialError::Domain(_))));
+        m.domain = MaterialDomain::PostProcess;
+        m.unlit = true;
+        m.validate().unwrap();
+        let text = write_material(&m).unwrap();
+        assert!(text.contains("AfterTonemapping"), "{text}");
+        assert_eq!(read_material(&text).unwrap(), m);
+        m.blendable_location = BlendableLocation::BeforeTonemapping;
+        assert!(!write_material(&m).unwrap().contains("blendable_location"));
     }
 }

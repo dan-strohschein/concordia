@@ -116,6 +116,11 @@ pub struct IxSlang {
     /// (since 1.47, M21 21.61; Unreal's post-process material reading `PostProcessInput0`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub post_process: bool,
+    /// With `post_process`, the pass runs after tone mapping on the display-encoded colour, under
+    /// the UI (since 1.59, M21 21.86; Unreal's After Tonemapping blendable location; Godot's 2D
+    /// canvas reads the tonemapped screen).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_tonemapping: bool,
 }
 
 /// A texture a Slang parameter names, and how its image decodes.

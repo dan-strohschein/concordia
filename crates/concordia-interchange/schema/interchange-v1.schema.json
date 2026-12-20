@@ -4310,7 +4310,7 @@
       "properties": {
         "density": {
           "default": 1.0,
-          "description": "Extinction per metre multiplying the material's density (≥ 0).",
+          "description": "Extinction per metre multiplying the material's density; negative removes fog (since\n1.59).",
           "type": "number"
         },
         "edge_fade": {
@@ -8628,6 +8628,11 @@
       "additionalProperties": false,
       "description": "A material's Slang code, translated from its source shader (since 1.16).",
       "properties": {
+        "after_tonemapping": {
+          "default": false,
+          "description": "With `post_process`, the pass runs after tone mapping on the display-encoded colour, under\nthe UI (since 1.59, M21 21.86; Unreal's After Tonemapping blendable location; Godot's 2D\ncanvas reads the tonemapped screen).",
+          "type": "boolean"
+        },
         "code": {
           "description": "The `.slang` file's text (its header declares the parameters and drives).",
           "type": "string"
@@ -14776,7 +14781,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.58",
+        "schema_version": "1.59",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14871,6 +14876,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.58",
+  "x-concordia-schema-version": "1.59",
   "x-concordia-type": "IxDocument"
 }

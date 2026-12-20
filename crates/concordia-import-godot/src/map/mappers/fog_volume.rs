@@ -70,15 +70,6 @@ impl NodeMapper for FogVolume {
 fn fog_material(m: &Res<'_>, out: &mut MappedNode) -> (f64, f64) {
     let c = ReportCategory::Material;
     let density = m.float("density", 1.0);
-    if density < 0.0 {
-        out.note(
-            Severity::Approximated,
-            c,
-            "material",
-            "material/density",
-            "a negative density (fog removed) is clamped to 0",
-        );
-    }
     if m.float("height_falloff", 0.0) != 0.0 {
         out.note(
             Severity::NeedsAgent,
@@ -98,5 +89,8 @@ fn fog_material(m: &Res<'_>, out: &mut MappedNode) -> (f64, f64) {
             "the density texture isn't kept; write it as a fog shader sampling it at UVW",
         );
     }
-    (density.max(0.0), m.float("edge_fade", 0.1).clamp(0.0, 1.0))
+    (
+        density.clamp(-1000.0, 1000.0),
+        m.float("edge_fade", 0.1).clamp(0.0, 1.0),
+    )
 }

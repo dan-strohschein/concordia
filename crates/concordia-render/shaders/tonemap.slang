@@ -92,8 +92,19 @@ float3 aces(float3 x) {
     return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
 }
 
+// Mode bits beside the tonemapper (M21 21.86, after-tonemapping post-process materials): write the
+// display colour sRGB-encoded (their input); read encoded colour and show it (their output).
+static const uint MODE_ENCODED = 0x100;
+static const uint MODE_DECODE = 0x200;
+
+// `d` as written: encoded when `mode` asks.
+float4 shown(float4 d, uint mode) {
+    return (mode & MODE_ENCODED) != 0 ? float4(grade_srgb_encode(d.rgb), d.a) : d;
+}
+
 // The display colour of pre-exposed HDR `c` under tonemapper `mode`.
 float4 display(float3 c, uint mode) {
+    mode = mode & 0xff;
     float3 mapped = c;
     if (mode == 0) { mapped = agx(c); }
     else if (mode == 1) { mapped = pbr_neutral(c); }
@@ -104,7 +115,8 @@ float4 display(float3 c, uint mode) {
 [shader("fragment")]
 float4 tonemap(VsOut i, uniform TonemapPush push) : SV_Target {
     float3 c = g_textures.tex[push.hdr].Load(int3(int2(i.position.xy), 0)).rgb;
-    return display(c, push.mode);
+    if ((push.mode & MODE_DECODE) != 0) { return float4(grade_srgb_decode(c), 1.0); }
+    return shown(display(c, push.mode), push.mode);
 }
 
 // Bloom's composite inputs out of the family's push.
@@ -156,6 +168,6 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     if (lens.vignette > 0.0) { d.rgb *= lens_vignette(lens.vignette, lens_radius(pixel, size)); }
     if (lens.grain_intensity > 0.0) { d.rgb = lens_grain(lens, d.rgb, pixel); }
 #endif
-    return d;
+    return shown(d, push.mode);
 }
 

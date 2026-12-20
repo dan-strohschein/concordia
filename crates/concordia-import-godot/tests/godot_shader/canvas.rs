@@ -120,11 +120,16 @@ void fragment() {
         notes.iter().all(|n| n.kind != NoteKind::NeedsAgent),
         "{notes:#?}"
     );
-    let noted = notes_of(&notes, NoteKind::Approximated, "hint_screen_texture");
-    assert!(noted[0].message.contains("post-process"), "{noted:?}");
+    // M21 21.86: drawn in its box after tone mapping, as Godot's canvas: kept, not approximated.
+    let noted = notes_of(&notes, NoteKind::Info, "hint_screen_texture");
+    assert!(noted[0].message.contains("after tone mapping"), "{noted:?}");
     assert!(s.code.contains("scene_color"), "{}", s.code);
     let m = s.material().expect("it imports as a post-process material");
     assert_eq!(m.domain, MaterialDomain::PostProcess);
+    assert_eq!(
+        m.blendable_location,
+        concordia_assets::BlendableLocation::AfterTonemapping
+    );
 }
 
 #[test]

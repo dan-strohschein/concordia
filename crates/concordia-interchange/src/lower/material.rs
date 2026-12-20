@@ -75,6 +75,9 @@ pub(crate) fn lower_materials(
         {
             super::domains::as_domain(m.id.as_str(), &mut material, domain, ctx);
         }
+        if after_tonemapping(m, &material) {
+            material.blendable_location = concordia_assets::BlendableLocation::AfterTonemapping;
+        }
         if !declared.is_empty() {
             out.declared.insert(m.id.as_str().to_owned(), declared);
         }
@@ -322,6 +325,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         shader: None,
         slang: None,
         parent: None,
+        blendable_location: Default::default(),
     }
 }
 
@@ -663,6 +667,12 @@ fn custom_lit_by(material: &mut Material) {
     if let Some(MaterialNode::Slab(slab)) = material.nodes.get_mut(BASE_SLAB) {
         slab.light = Some(model);
     }
+}
+
+/// Whether `m`'s post-process pass runs after tone mapping (since 1.59, M21 21.86).
+fn after_tonemapping(m: &IxMaterial, material: &Material) -> bool {
+    material.domain == concordia_assets::MaterialDomain::PostProcess
+        && m.slang.as_ref().is_some_and(|s| s.after_tonemapping)
 }
 
 /// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader), the

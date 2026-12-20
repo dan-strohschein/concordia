@@ -21,6 +21,10 @@
 //! - **Post-process (M21 21.61):** a canvas shader reading the screen, switched on by a widget,
 //!   runs over the scene before tone mapping: swapping red and green swaps the cleared scene's.
 //!
+//! - **After tone mapping (M21 21.86; Unreal's After Tonemapping blendable, Godot's 2D canvas):**
+//!   a canvas shader greying and halving the screen works on the tonemapped, display-encoded
+//!   frame as Godot's `hint_screen_texture` sees it, within 2/255 a channel.
+//!
 //! GPU cases skip without a GPU unless CONCORDIA_REQUIRE_GPU=1.
 
 mod common;
@@ -51,6 +55,17 @@ const TINTED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a5";
 const VOLUME: &str = "asset:0193c1d4-0000-7000-8000-0000000057a6";
 const LOOPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a7";
 const SWAPPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a8";
+const MURK: &str = "asset:0193c1d4-0000-7000-8000-0000000057a9";
+
+/// A soul-murk-like overlay: half way to grey (Rec. 601 weights), then halved.
+const MURK_GDSHADER: &str = "shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
+void fragment() {
+    vec3 s = texture(screen, SCREEN_UV).rgb;
+    float grey = dot(s, vec3(0.299, 0.587, 0.114));
+    COLOR = vec4(mix(s, vec3(grey), 0.5) * 0.5, 1.0);
+}
+";
 
 /// A full-screen overlay reading the screen: red and green swapped.
 const SWAPPED_GDSHADER: &str = "shader_type canvas_item;
@@ -200,6 +215,7 @@ fn source() -> Source {
         (VOLUME.to_owned(), canvas_material(VOLUME_GDSHADER)),
         (LOOPED.to_owned(), canvas_material(LOOPED_GDSHADER)),
         (SWAPPED.to_owned(), canvas_material(SWAPPED_GDSHADER)),
+        (MURK.to_owned(), canvas_material(MURK_GDSHADER)),
     ]);
     let shown = M1 {
         base_color: [1.0; 4],
@@ -792,6 +808,64 @@ fn a_screen_reading_canvas_item_runs_as_a_post_process_over_the_scene() {
             assert!(
                 got.abs_diff(want) <= 2,
                 "at ({x}, {y}): {s:?} is not {p:?} swapped"
+            );
+        }
+    }
+}
+
+/// The sRGB encoding of linear `c` in 0..1.
+fn encode(c: f32) -> f32 {
+    match c <= 0.003_130_8 {
+        true => c * 12.92,
+        false => 1.055 * c.powf(1.0 / 2.4) - 0.055,
+    }
+}
+
+#[test]
+fn a_screen_reading_canvas_item_works_on_the_tonemapped_display_frame() {
+    let Some(mut r) = renderer() else { return };
+    // Red above 1: the tone mapper (Linear: clamped) caps it before Godot's 2D shader sees it.
+    let clear = [1.6, 0.3, 0.05, 1.0];
+    let mut ui = material_box(MURK, 32.0);
+    let fill = ui.textures.remove(0).material.unwrap();
+    ui.quads.clear();
+    ui.post.push(fill);
+    let image = cleared_frame(&mut r, clear, ui);
+    // Godot (`use_hdr_2d` off): the canvas reads and writes the tonemapped sRGB-encoded frame.
+    let s = [0, 1, 2].map(|c| encode(clear[c].clamp(0.0, 1.0)));
+    let grey = 0.299 * s[0] + 0.587 * s[1] + 0.114 * s[2];
+    let want = s.map(|c| ((c + grey) * 0.25 * 255.0).round() as u8);
+    let mut worst = 0;
+    for (x, y) in [(0, 0), (16, 9), (31, 31)] {
+        let got = pixel(&image, x, y);
+        eprintln!("gap: at ({x}, {y}) {got:?}, Godot {want:?}");
+        for c in 0..3 {
+            worst = worst.max(got[c].abs_diff(want[c]));
+        }
+    }
+    assert!(
+        worst <= 2,
+        "the overlay differs from Godot's by {worst}/255"
+    );
+    // In a box (a canvas item's rect), only the box is murked; the scene shows around it.
+    let mut ui = material_box(MURK, 32.0);
+    let mut fill = ui.textures.remove(0).material.unwrap();
+    fill.rect = [8.0, 8.0, 16.0, 16.0];
+    ui.quads.clear();
+    ui.post.push(fill);
+    let boxed = cleared_frame(&mut r, clear, ui);
+    let plain = s.map(|c| (c * 255.0).round() as u8);
+    for ((x, y), want) in [
+        ((12, 12), want),
+        ((20, 23), want),
+        ((2, 2), plain),
+        ((28, 9), plain),
+    ] {
+        let got = pixel(&boxed, x, y);
+        for c in 0..3 {
+            assert!(
+                got[c].abs_diff(want[c]) <= 2,
+                "at ({x}, {y}): {got:?}, want {want:?}"
             );
         }
     }

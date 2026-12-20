@@ -1,7 +1,9 @@
 //! Sky and fog materials on the GPU (M21 21.17): a Sky-domain material is drawn behind everything
 //! as the CPU oracle evaluates it, and captured into the environment that lights the scene exactly
 //! as an equirect map of the same radiance does, once per change of its inputs; a fog volume's
-//! Fog-domain material adds its density to the froxel volume as a CPU march through it finds.
+//! Fog-domain material adds its density to the froxel volume as a CPU march through it finds; a
+//! negative density (M21 21.86; Godot's FogMaterial and fog-shader `DENSITY`) subtracts from the
+//! world's fog and the other volumes, the sum clamped at zero, not each volume.
 //! Skips without a GPU unless CONCORDIA_REQUIRE_GPU=1. Screenshots (`CONCORDIA_SCREENSHOTS=1`)
 //! go to `target/m21/21.17/`.
 
@@ -14,7 +16,7 @@ use concordia_material::{MaterialProgram, fog_point, sky_radiance, sky_texels};
 use concordia_material_graph::SkyIn;
 use concordia_render::fog::FogSettings;
 use concordia_render::{
-    Camera, Environment, FogShape, FogVolumeComponent, Msaa, Projection, Renderer, Tonemap,
+    Camera, Environment, Fog, FogShape, FogVolumeComponent, Msaa, Projection, Renderer, Tonemap,
 };
 use concordia_render_types::FogVolumePlacement;
 
@@ -344,4 +346,89 @@ fn a_fog_volume_adds_its_material_density_as_a_cpu_march_finds() {
         (clear - 0.9).abs() < 0.02,
         "the sky outside the volume: {clear}"
     );
+}
+
+/// World fog (0.1 per metre, no scattering) over the uniform 0.9 sky, with a 4 m box 6 m ahead
+/// whose medium is `medium` times `density` (no box when `None`); `world` switches the fog on.
+fn subtract_scene(medium: &str, density: Option<f32>, world: bool) -> Scene {
+    let sky = read_material(
+        r#"(nodes: { "sky": Slab((emissive: (0.9, 0.9, 0.9))) }, root: "sky", domain: Sky)"#,
+    )
+    .unwrap();
+    let (mut s, _) = sky_scene(sky, true);
+    if world {
+        let id = s.world.spawn(&mut s.ids).unwrap();
+        let fog = Fog {
+            density: 0.1,
+            albedo: [0.0; 3],
+            ..Fog::default()
+        };
+        s.world.insert(id, fog).unwrap();
+    }
+    if let Some(density) = density {
+        let m = s.material("fog", read_material(medium).unwrap());
+        let at = Vec3::new(0.0, 0.0, -6.0);
+        let volume = FogVolumeComponent {
+            material: m,
+            shape: FogShape::Box,
+            size: [4.0; 3],
+            density,
+            edge_fade: 0.0,
+        };
+        let id = s.entity(at, Quat::IDENTITY, Vec3::ONE);
+        s.world.insert(id, volume).unwrap();
+    }
+    s
+}
+
+/// A plain medium (density 1, white).
+const PLAIN_FOG: &str =
+    r#"(nodes: { "m": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }, root: "m", domain: Fog)"#;
+/// A fog shader writing `DENSITY = -1` everywhere (a Godot fog shader removing fog).
+const NEGATIVE_FOG: &str = r#"(nodes: { "m": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }, root: "m",
+    domain: Fog, shader: (nodes: {}, drives: { "fog.density": Value(Float(-1.0)) }))"#;
+
+#[test]
+fn a_negative_fog_volume_subtracts_from_the_world_fog_clamped_at_the_total() {
+    let Some(mut r) = renderer() else { return };
+    r.set_fog(FogSettings {
+        enabled: true,
+        grid: [64, 48, 160],
+        max_distance: 12.0,
+    })
+    .unwrap();
+    let (x, y) = (64, 48);
+    let dir = ray(x, y);
+    // Godot: inside the box the world's 0.1 /m is cancelled, so 4 m of it no longer dims the sky.
+    let path = 4.0 / dir.z.abs();
+    let want = (0.1 * path).exp();
+    let shade = |r: &mut Renderer, medium: &str, density: Option<f32>, world: bool| {
+        srgb_to_linear(
+            pixel(
+                &subtract_scene(medium, density, world).render(r, W, H),
+                x,
+                y,
+            )[1],
+        )
+    };
+    let fogged = shade(&mut r, PLAIN_FOG, None, true);
+    let mut ratios = Vec::new();
+    for (medium, density) in [
+        (PLAIN_FOG, -0.1),
+        (PLAIN_FOG, -0.3),
+        (NEGATIVE_FOG, 0.1),
+        (NEGATIVE_FOG, 0.3),
+    ] {
+        ratios.push(shade(&mut r, medium, Some(density), true) / fogged);
+    }
+    // Alone it removes nothing: the total is clamped at 0, the sky isn't brightened.
+    let alone = shade(&mut r, PLAIN_FOG, Some(-0.3), false);
+    eprintln!("gap: want ratio {want}, got {ratios:?}; alone {alone} (sky 0.9)");
+    for (i, got) in ratios.iter().enumerate() {
+        assert!(
+            (got / want - 1.0).abs() < 0.04,
+            "case {i}: the sky through the subtracted box is {got} × the fogged one, Godot {want}"
+        );
+    }
+    assert!((alone - 0.9).abs() < 0.02, "a negative box alone: {alone}");
 }

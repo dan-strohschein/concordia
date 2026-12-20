@@ -56,6 +56,21 @@ expression: schema
       "title": "AlphaMode",
       "x-concordia-type": "AlphaMode"
     },
+    "BlendableLocation": {
+      "description": "Where a post-process material runs (M21 21.86; Unreal's Blendable Location).",
+      "oneOf": [
+        {
+          "const": "BeforeTonemapping",
+          "description": "Over the scene's HDR colour, before tone mapping (after motion blur, before bloom)."
+        },
+        {
+          "const": "AfterTonemapping",
+          "description": "Over the tonemapped, display-encoded (sRGB) colour, under the UI (Unreal's After\nTonemapping; Godot's 2D canvas reading `hint_screen_texture`)."
+        }
+      ],
+      "title": "BlendableLocation",
+      "x-concordia-type": "BlendableLocation"
+    },
     "DepthWrite": {
       "description": "Whether a material writes depth.",
       "oneOf": [
@@ -520,7 +535,7 @@ expression: schema
         },
         {
           "const": "PostProcess",
-          "description": "A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process\ndomain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over\nthe screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour\nis mixed over the scene by its alpha."
+          "description": "A pass over the scene at its `blendable_location`, before tone mapping by default (M21\n21.61, 21.86; Unreal's Post Process domain): one unlit slab, run like a `Ui` one over its\nwidget's box, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour\nis mixed over the scene by its alpha."
         }
       ],
       "title": "MaterialDomain",
@@ -607,6 +622,7 @@ expression: schema
                 "mix_uv": {
                   "$ref": "#/$defs/TextureUv",
                   "default": {
+                    "filter": "Default",
                     "offset": [
                       0.0,
                       0.0
@@ -792,6 +808,7 @@ expression: schema
         ],
         "base_color_texture": null,
         "base_color_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -811,6 +828,7 @@ expression: schema
         "emissive_strength": 1.0,
         "emissive_texture": null,
         "emissive_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -828,6 +846,7 @@ expression: schema
         "metallic": 0.0,
         "metallic_roughness_texture": null,
         "metallic_roughness_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -842,6 +861,7 @@ expression: schema
         "normal_scale": 1.0,
         "normal_texture": null,
         "normal_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -856,6 +876,7 @@ expression: schema
         "occlusion_strength": 1.0,
         "occlusion_texture": null,
         "occlusion_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -1458,9 +1479,29 @@ expression: schema
       "type": "object",
       "x-concordia-type": "Subsurface"
     },
+    "TextureFilter": {
+      "description": "How a texture is filtered between texels (M21 21.81; Unreal's `TextureFilter`: `TF_Default`,\n`TF_Nearest`, `TF_Bilinear`/`TF_Trilinear`).",
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "The engine's material filter: trilinear, anisotropic."
+        },
+        {
+          "const": "Nearest",
+          "description": "The nearest texel of the nearest mip (pixel art)."
+        },
+        {
+          "const": "Linear",
+          "description": "Filtered between texels and mips (the default sampler)."
+        }
+      ],
+      "title": "TextureFilter",
+      "x-concordia-type": "TextureFilter"
+    },
     "TextureUv": {
       "additionalProperties": false,
       "default": {
+        "filter": "Default",
         "offset": [
           0.0,
           0.0
@@ -1474,6 +1515,10 @@ expression: schema
       },
       "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
       "properties": {
+        "filter": {
+          "$ref": "#/$defs/TextureFilter",
+          "description": "How the slot filters its texture (M21 21.81; Unreal's texture Filter, Godot's\n`texture_filter`)."
+        },
         "offset": {
           "description": "Added last, in UV units.",
           "items": {
@@ -1585,6 +1630,8 @@ expression: schema
   "additionalProperties": false,
   "default": {
     "alpha_mode": "Opaque",
+    "ambient": true,
+    "blendable_location": "BeforeTonemapping",
     "cull": "Back",
     "depth_test": true,
     "depth_write": "Auto",
@@ -1602,6 +1649,7 @@ expression: schema
           ],
           "base_color_texture": null,
           "base_color_uv": {
+            "filter": "Default",
             "offset": [
               0.0,
               0.0
@@ -1621,6 +1669,7 @@ expression: schema
           "emissive_strength": 1.0,
           "emissive_texture": null,
           "emissive_uv": {
+            "filter": "Default",
             "offset": [
               0.0,
               0.0
@@ -1638,6 +1687,7 @@ expression: schema
           "metallic": 0.0,
           "metallic_roughness_texture": null,
           "metallic_roughness_uv": {
+            "filter": "Default",
             "offset": [
               0.0,
               0.0
@@ -1652,6 +1702,7 @@ expression: schema
           "normal_scale": 1.0,
           "normal_texture": null,
           "normal_uv": {
+            "filter": "Default",
             "offset": [
               0.0,
               0.0
@@ -1666,6 +1717,7 @@ expression: schema
           "occlusion_strength": 1.0,
           "occlusion_texture": null,
           "occlusion_uv": {
+            "filter": "Default",
             "offset": [
               0.0,
               0.0
@@ -1702,6 +1754,14 @@ expression: schema
     "alpha_mode": {
       "$ref": "#/$defs/AlphaMode",
       "description": "Alpha handling: the blend mode."
+    },
+    "ambient": {
+      "description": "Lit by the ambient light, the environment and GI (M21 21.85; Unreal's per-primitive\nindirect lighting off; Godot's `ambient_light_disabled` turns it off). Lights and\nemission stay.",
+      "type": "boolean"
+    },
+    "blendable_location": {
+      "$ref": "#/$defs/BlendableLocation",
+      "description": "Where a `PostProcess` material runs in the post chain (M21 21.86; Unreal's Blendable\nLocation); other domains keep the default."
     },
     "cull": {
       "$ref": "#/$defs/FaceCull",

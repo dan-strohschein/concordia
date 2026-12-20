@@ -332,6 +332,8 @@ pub(crate) fn slang_of(
             concordia_assets::MaterialDomain::Ui | concordia_assets::MaterialDomain::PostProcess
         ),
         post_process: shader.domain == concordia_assets::MaterialDomain::PostProcess,
+        // Godot's 2D canvas draws over the tonemapped screen (M21 21.86).
+        after_tonemapping: shader.domain == concordia_assets::MaterialDomain::PostProcess,
     }
 }
 
