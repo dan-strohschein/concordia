@@ -213,6 +213,63 @@ void vertex() {\n\
     assert!(moved[0].message.contains("hint_range"), "{notes:#?}");
 }
 
+/// M21 21.81: a material's own values bound its offset tighter than the shader's ranges: a set
+/// uniform is its value, an unset one its range (or, without one, its default); the shader's
+/// bound stays the ceiling, so values no tighter give none.
+#[test]
+fn a_materials_values_tighten_its_offset_bound() {
+    use std::collections::BTreeMap;
+    let values = |v: &[(&str, &[f64])]| -> BTreeMap<String, Vec<f64>> {
+        v.iter()
+            .map(|(k, x)| ((*k).to_owned(), x.to_vec()))
+            .collect()
+    };
+    let (sway, _) = slang(&a_sway());
+    // amplitude 0.1 × 1: 0.1 + 0.1 × 0.35 = 0.135.
+    let b = sway
+        .material_bound(&values(&[("strength", &[0.1]), ("gain", &[1.0])]))
+        .expect("tighter");
+    assert!((0.135..0.136).contains(&b), "{b}");
+    assert_eq!(sway.material_bound(&values(&[])), None, "the ranges alone");
+    let (push, _) = slang(
+        "shader_type spatial;\nuniform float push = 0.1;\nvoid vertex() {\n    VERTEX.y += push;\n}\n",
+    );
+    assert_eq!(push.header.max_world_position_offset, Some(10.0));
+    let set = push.material_bound(&values(&[("push", &[0.3])])).unwrap();
+    assert!((0.3..0.301).contains(&set), "{set}");
+    let unset = push.material_bound(&values(&[])).unwrap();
+    assert!((0.1..0.101).contains(&unset), "the default: {unset}");
+    assert_eq!(push.material_bound(&values(&[("push", &[50.0])])), None);
+}
+
+/// The bounded sway of `a_bounded_sway_gets_a_tight_offset_bound`.
+fn a_sway() -> String {
+    "shader_type spatial;\n\
+uniform vec3 direction = vec3(1.0, 0.0, 0.0);\n\
+uniform float strength : hint_range(0.0, 0.2) = 0.05;\n\
+uniform float gain : hint_range(0.0, 2.0) = 1.0;\n\
+uniform float height : hint_range(0.05, 4.0) = 1.0;\n\
+float weight(vec3 v) {\n\
+    float h = clamp(v.y / max(height, 0.001), 0.0, 1.0);\n\
+    float w = max(smoothstep(0.4, 1.0, h), mix(0.45, 1.0, h));\n\
+    return w * w;\n\
+}\n\
+vec3 sway(vec3 v, float time) {\n\
+    float amplitude = strength * gain;\n\
+    if (amplitude <= 0.0) {\n\
+        return vec3(0.0);\n\
+    }\n\
+    float gust = 0.35 + 0.65 * (sin(time) * 0.5 + 0.5);\n\
+    vec3 push = normalize(direction) * amplitude * weight(v) * gust;\n\
+    push.y -= amplitude * 0.35 * gust;\n\
+    return push;\n\
+}\n\
+void vertex() {\n\
+    VERTEX += sway(VERTEX, TIME);\n\
+}\n"
+    .to_owned()
+}
+
 /// M21 21.76: an offset from a uniform without a `hint_range`, a scale, or a
 /// change in a loop can't be bounded, so it keeps the 10 m fallback.
 #[test]

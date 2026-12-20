@@ -420,6 +420,7 @@ fn texture_transform_matches_the_cpu_reference() {
         offset: [0.1, 0.2],
         rotation: 0.6,
         scale: [1.5, 0.75],
+        ..TextureUv::default()
     };
     let triplanar = Triplanar {
         scale: 1.3,

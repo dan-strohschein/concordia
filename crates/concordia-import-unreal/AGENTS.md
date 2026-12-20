@@ -46,6 +46,7 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 - ADR-0124 and `tools/unreal-exporter/AGENTS.md` (bundle layout and conventions).
 - Visibility (M21 21.6): Unreal Engine documentation "USceneComponent" (`bVisible`, `bHiddenInGame`, `SetVisibility`'s propagate-to-children flag).
 - World Position Offset (M21 21.13): a linked `WorldPositionOffset` root input is reported Dropped with a reason naming the engine's equivalent (`vertex.world_position_offset`); expression graphs aren't translated into shader graphs.
+- Texture Filter (M21 21.81): a texture sidecar's `filter` property (`TF_Nearest` → nearest, `TF_Bilinear`/`TF_Trilinear` → linear, else the default) becomes every slot's filter (`TextureInfo::filter`), when the bundle carries it. Epic's public `UTexture::Filter` / `TextureFilter` docs.
 
 ## Status
 M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. 5.13: licence evidence (bundle 1.1 `asset_tags`). 5.12: ISM `instances` and timeline key tangents (bundle 1.2); Blueprint translation lives in `concordia-translate`. M16 16.7c: post-processing (bundle 1.3). Open: `Bundle::open` doesn't check `oracle/*.trace.json` against the bundle schema yet.

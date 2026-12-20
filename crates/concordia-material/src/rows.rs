@@ -15,6 +15,17 @@ use crate::{ClosureBudget, MaterialProgram, Op};
 
 /// The texture index meaning "no texture" (the factor alone applies).
 pub const NO_TEXTURE: u32 = u32::MAX;
+/// A texture index's flag (M21 21.81): the slot reads its nearest texel (`TextureFilter::Nearest`;
+/// shaders sample `SAMPLER_NEAREST_REPEAT` and mask it off).
+pub const TEXTURE_NEAREST: u32 = 1 << 31;
+
+/// `index` (a bindless index or [`NO_TEXTURE`]) flagged with how `uv` filters it.
+pub fn slot_index(index: u32, uv: &TextureUv) -> u32 {
+    match index != NO_TEXTURE && uv.nearest() {
+        true => index | TEXTURE_NEAREST,
+        false => index,
+    }
+}
 
 /// One `uint4` row.
 pub type Row = [u32; 4];
@@ -267,8 +278,10 @@ impl UvEntries {
         }
     }
 
-    /// The row of `uv`'s entry (added on first use), or [`NO_UV`] for the default.
+    /// The row of `uv`'s entry (added on first use), or [`NO_UV`] for the default (the filter
+    /// rides on the texture index, [`slot_index`]).
     fn entry(&mut self, uv: &TextureUv) -> u32 {
+        let uv = &uv.transform();
         if uv.is_default() {
             return NO_UV;
         }
@@ -350,7 +363,7 @@ fn op_row(op: &Op, texture: &dyn Fn(&Option<AssetRef>) -> u32, uvs: &mut UvEntri
             mix_uv,
         } => [
             OP_HORIZONTAL,
-            texture(mix_texture),
+            slot_index(texture(mix_texture), mix_uv),
             mix.to_bits(),
             uvs.entry(mix_uv),
         ],
@@ -396,7 +409,7 @@ fn closure_rows(
         features_rows = [[w[0], w[1], w[2], w[3]], [w[4], w[5], w[6], w[7]]];
         mfp = [w[8], w[9], w[10], 0];
     }
-    mfp[3] = texture(&slab.emissive_texture);
+    mfp[3] = slot_index(texture(&slab.emissive_texture), &slab.emissive_uv);
     let tri = triplanar_words(slab.triplanar.as_ref());
     let [features4, features5] = features_rows;
     [
@@ -408,10 +421,13 @@ fn closure_rows(
         features5,
         mfp,
         [
-            texture(&slab.base_color_texture),
-            texture(&slab.metallic_roughness_texture),
-            texture(&slab.normal_texture),
-            texture(&slab.occlusion_texture),
+            slot_index(texture(&slab.base_color_texture), &slab.base_color_uv),
+            slot_index(
+                texture(&slab.metallic_roughness_texture),
+                &slab.metallic_roughness_uv,
+            ),
+            slot_index(texture(&slab.normal_texture), &slab.normal_uv),
+            slot_index(texture(&slab.occlusion_texture), &slab.occlusion_uv),
         ],
         [
             uvs.entry(&slab.base_color_uv),

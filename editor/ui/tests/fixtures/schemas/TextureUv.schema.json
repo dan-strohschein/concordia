@@ -1,5 +1,24 @@
 {
   "$defs": {
+    "TextureFilter": {
+      "description": "How a texture is filtered between texels (M21 21.81; Unreal's `TextureFilter`: `TF_Default`,\n`TF_Nearest`, `TF_Bilinear`/`TF_Trilinear`).",
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "The engine's material filter: trilinear, anisotropic."
+        },
+        {
+          "const": "Nearest",
+          "description": "The nearest texel of the nearest mip (pixel art)."
+        },
+        {
+          "const": "Linear",
+          "description": "Filtered between texels and mips (the default sampler)."
+        }
+      ],
+      "title": "TextureFilter",
+      "x-concordia-type": "TextureFilter"
+    },
     "UvSet": {
       "description": "Which of a mesh's UV sets a texture reads.",
       "oneOf": [
@@ -19,6 +38,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "filter": "Default",
     "offset": [
       0.0,
       0.0
@@ -32,6 +52,10 @@
   },
   "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
   "properties": {
+    "filter": {
+      "$ref": "#/$defs/TextureFilter",
+      "description": "How the slot filters its texture (M21 21.81; Unreal's texture Filter, Godot's\n`texture_filter`)."
+    },
     "offset": {
       "description": "Added last, in UV units.",
       "items": {

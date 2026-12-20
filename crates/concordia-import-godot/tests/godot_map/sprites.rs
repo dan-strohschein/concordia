@@ -42,6 +42,7 @@ vframes = 2
 frame = 3
 flip_h = true
 axis = 0
+texture_filter = 2
 
 [node name="Empty" type="Sprite3D" parent="."]
 texture_filter = 0
@@ -264,17 +265,25 @@ fn sprites_and_labels_lower_to_components() {
     assert!((hello.size - 0.48).abs() < 1e-6);
 }
 
-/// M21 21.76: a nearest `texture_filter` is reported by name (the engine draws billboards
-/// trilinear), even on a sprite whose image a script sets later; the default says nothing.
+/// M21 21.76, 21.81: a nearest `texture_filter` draws the billboard nearest (Unreal's texture
+/// Filter); without mipmaps (0) it is Info, even on a sprite whose image a script sets later;
+/// nearest with mipmaps and the default say nothing.
 #[test]
-fn a_nearest_texture_filter_is_reported() {
+fn a_nearest_texture_filter_draws_nearest() {
     let doc = project().read();
+    let s = scene(&doc, "scenes/sprites.tscn");
+    assert_eq!(
+        billboard(node(s, "Frames")).filter,
+        IxTextureFilter::Nearest
+    );
+    assert_eq!(billboard(node(s, "Plain")).filter, IxTextureFilter::Default);
+    assert_eq!(reported(&doc, "Frames", "texture_filter"), None);
     let e = entries(&doc.report.entries, "Empty")
         .into_iter()
         .find(|e| e.feature == "texture_filter")
-        .expect("the filter is reported");
-    assert_eq!(e.severity, Severity::Approximated);
-    assert!(e.message.contains("nearest"), "{e:#?}");
+        .expect("the missing mipmaps are reported");
+    assert_eq!(e.severity, Severity::Info);
+    assert!(e.message.contains("mipmaps"), "{e:#?}");
     assert!(
         !doc.report
             .entries

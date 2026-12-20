@@ -19,6 +19,8 @@ mod stmt;
 mod types;
 mod verify;
 
+use std::collections::BTreeMap;
+
 use concordia_material_graph::{ShaderGraph, SlangHeader, StandIn};
 
 pub use domains::ShaderKind;
@@ -65,6 +67,8 @@ pub struct SlangShader {
     pub instance_custom: bool,
     /// The material domain it drives (M21 21.17: sky and fog shaders).
     pub domain: concordia_assets::MaterialDomain,
+    /// How a material's values bound its moved vertices (M21 21.81), when `vertex()` moves them.
+    pub moved: Option<module::MovedVertex>,
 }
 
 impl SlangShader {
@@ -72,6 +76,13 @@ impl SlangShader {
     /// M21 21.59: for drawing a translation directly, e.g. into a render target).
     pub fn material(&self) -> Result<concordia_assets::Material, String> {
         verify::material(self)
+    }
+
+    /// A material's own World Position Offset bound from its uniform values (by Godot name, as
+    /// components; M21 21.81), when tighter than the header's (the ceiling).
+    pub fn material_bound(&self, values: &BTreeMap<String, Vec<f64>>) -> Option<f32> {
+        let ceiling = self.header.max_world_position_offset?;
+        self.moved.as_ref()?.bound(values).filter(|b| *b < ceiling)
     }
 }
 

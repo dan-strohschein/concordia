@@ -42,3 +42,22 @@ fn a_written_fog_drives_the_materials_own_fog() {
     assert_eq!(info.len(), 1, "{notes:#?}");
     assert!(info[0].message.contains("replaces the scene's"), "{info:?}");
 }
+
+/// M21 21.81: the CPU stand-in follows a written `FOG` (the CPU path tracer's own fog reads it):
+/// it drives `pixel.fog` from the shader's value, not the empty constant.
+#[test]
+fn the_stand_in_follows_the_written_fog() {
+    use concordia_graph::{Input, Literal};
+    use concordia_material_graph::StandIn;
+    let (s, _) = slang(BACKDROP);
+    let drive = &s.graph.drives["pixel.fog"];
+    assert!(
+        !matches!(drive, Input::Value(Literal::Vec4(v)) if *v == [0.0; 4]),
+        "{drive:?}"
+    );
+    assert!(
+        !matches!(&s.stand_in, StandIn::Approximate { reason } if reason.contains("fog")),
+        "{:?}",
+        s.stand_in
+    );
+}

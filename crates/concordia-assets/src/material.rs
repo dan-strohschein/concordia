@@ -227,6 +227,29 @@ pub struct TextureUv {
     pub rotation: f32,
     /// Applied first, per axis.
     pub scale: [f32; 2],
+    /// How the slot filters its texture (M21 21.81; Unreal's texture Filter, Godot's
+    /// `texture_filter`).
+    pub filter: TextureFilter,
+}
+
+/// How a texture is filtered between texels (M21 21.81; Unreal's `TextureFilter`: `TF_Default`,
+/// `TF_Nearest`, `TF_Bilinear`/`TF_Trilinear`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, Reflect)]
+pub enum TextureFilter {
+    /// The engine's material filter: trilinear, anisotropic.
+    #[default]
+    Default,
+    /// The nearest texel of the nearest mip (pixel art).
+    Nearest,
+    /// Filtered between texels and mips (the default sampler).
+    Linear,
+}
+
+impl TextureFilter {
+    /// Whether this is [`TextureFilter::Default`].
+    pub fn is_default(&self) -> bool {
+        *self == Self::Default
+    }
 }
 
 /// The space triplanar projection works in.
@@ -272,6 +295,7 @@ impl Default for TextureUv {
             offset: [0.0; 2],
             rotation: 0.0,
             scale: [1.0; 2],
+            filter: TextureFilter::Default,
         }
     }
 }
@@ -288,9 +312,22 @@ impl Default for Triplanar {
 }
 
 impl TextureUv {
-    /// Whether this is set 0 with the identity transform.
+    /// Whether this is set 0 with the identity transform and the default filter.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The set and transform alone (the default filter).
+    pub fn transform(&self) -> Self {
+        Self {
+            filter: TextureFilter::Default,
+            ..*self
+        }
+    }
+
+    /// Whether texels are read nearest.
+    pub fn nearest(&self) -> bool {
+        self.filter == TextureFilter::Nearest
     }
 
     fn check_ranges(&self, field: &str) -> Result<(), MaterialError> {
@@ -850,13 +887,15 @@ impl Material {
                  builtin:texture/<name>)"
             ));
         }
-        if slang.declared_bound().is_some()
+        if let Some(declared) = slang.declared_bound()
             && self.max_world_position_offset != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET
+            && self.max_world_position_offset > declared
         {
-            return fail(
-                "the Slang file declares max_world_position_offset; remove it from the material"
-                    .to_owned(),
-            );
+            return fail(format!(
+                "the Slang file declares max_world_position_offset {declared}; the material's {} \
+                 may only tighten it",
+                self.max_world_position_offset
+            ));
         }
         Ok(())
     }
@@ -935,11 +974,15 @@ impl Material {
     /// The World Position Offset bound when the shader graph drives the offset (M21 21.13):
     /// how far any vertex may move, so culling bounds grow by it (`None`: nothing moves).
     pub fn displacement(&self) -> Option<f32> {
-        let bound = self
-            .slang
-            .as_ref()
-            .and_then(SlangMaterial::declared_bound)
-            .unwrap_or(self.max_world_position_offset);
+        // A Slang file's declared bound is the ceiling; the material's own, when set, is tighter
+        // (M21 21.81: a bound from its parameter values).
+        let declared = self.slang.as_ref().and_then(SlangMaterial::declared_bound);
+        let own = self.max_world_position_offset;
+        let bound = match declared {
+            Some(d) if own != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET => d.min(own),
+            Some(d) => d,
+            None => own,
+        };
         self.shader
             .as_ref()
             .is_some_and(|g| g.drives.contains_key(WORLD_POSITION_OFFSET))

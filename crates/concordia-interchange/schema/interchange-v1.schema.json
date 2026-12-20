@@ -1915,6 +1915,11 @@
           },
           "description": "Facing, sizing and surface state."
         },
+        "filter": {
+          "$ref": "#/$defs/IxTextureFilter",
+          "default": "Default",
+          "description": "How the image is filtered (since 1.56)."
+        },
         "pivot": {
           "default": [
             0.5,
@@ -8328,6 +8333,17 @@
         "roughness": {
           "description": "Sheen roughness 0..1.",
           "type": "number"
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "A mask of the sheen's amount, read from its red channel (since 1.56; Godot's\n`rim_texture`)."
         }
       },
       "required": [
@@ -8546,6 +8562,17 @@
         "graph": {
           "$ref": "#/$defs/ShaderGraph",
           "description": "The CPU stand-in graph (drives exactly what the header declares)."
+        },
+        "max_world_position_offset": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "This material's World Position Offset bound from its own values, in metres, when tighter\nthan the bound the code declares (since 1.56; Unreal's Max World Position Offset\nDisplacement per material instance)."
         },
         "name": {
           "description": "The `.slang` file's name stem.",
@@ -9331,6 +9358,25 @@
       "type": "object",
       "x-concordia-type": "IxTexture"
     },
+    "IxTextureFilter": {
+      "description": "How a texture is filtered between texels (since 1.56): Unreal's texture Filter, Godot's\n`texture_filter`.",
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "The engine's material filter (trilinear, anisotropic)."
+        },
+        {
+          "const": "Nearest",
+          "description": "The nearest texel (pixel art)."
+        },
+        {
+          "const": "Linear",
+          "description": "Filtered between texels and mips."
+        }
+      ],
+      "title": "IxTextureFilter",
+      "x-concordia-type": "IxTextureFilter"
+    },
     "IxTextureRef": {
       "additionalProperties": false,
       "description": "A texture slot: which texture, which UV set, its UV transform and channel repacking.",
@@ -9352,6 +9398,11 @@
             ]
           },
           "description": "Swizzle and invert, e.g. a DirectX normal map's green."
+        },
+        "filter": {
+          "$ref": "#/$defs/IxTextureFilter",
+          "default": "Default",
+          "description": "How the slot filters the texture (since 1.56)."
         },
         "texture": {
           "$ref": "#/$defs/IxId",
@@ -14652,7 +14703,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.55",
+        "schema_version": "1.56",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14747,6 +14798,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.55",
+  "x-concordia-schema-version": "1.56",
   "x-concordia-type": "IxDocument"
 }

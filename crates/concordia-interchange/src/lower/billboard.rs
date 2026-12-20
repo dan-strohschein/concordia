@@ -55,6 +55,7 @@ pub(crate) fn billboard(
         double_sided: draw.double_sided,
         depth_test: draw.depth_test,
         cast_shadows: draw.cast_shadows,
+        filter: super::assets::texture_filter(b.filter),
     })])
 }
 

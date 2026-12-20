@@ -4,7 +4,7 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::material::IxAlphaMode;
+use super::material::{IxAlphaMode, IxTextureFilter};
 use crate::id::IxId;
 
 /// How a sprite or text turns toward the camera.
@@ -77,6 +77,9 @@ pub struct IxBillboard {
     /// Facing, sizing and surface state.
     #[serde(default)]
     pub draw: IxSpriteDraw,
+    /// How the image is filtered (since 1.56).
+    #[serde(default, skip_serializing_if = "IxTextureFilter::is_default")]
+    pub filter: IxTextureFilter,
 }
 
 /// How 3D text lines sit across the origin.

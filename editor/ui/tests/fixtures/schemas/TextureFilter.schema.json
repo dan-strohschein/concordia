@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a texture is filtered between texels (M21 21.81; Unreal's `TextureFilter`: `TF_Default`,\n`TF_Nearest`, `TF_Bilinear`/`TF_Trilinear`).",
+  "oneOf": [
+    {
+      "const": "Default",
+      "description": "The engine's material filter: trilinear, anisotropic."
+    },
+    {
+      "const": "Nearest",
+      "description": "The nearest texel of the nearest mip (pixel art)."
+    },
+    {
+      "const": "Linear",
+      "description": "Filtered between texels and mips (the default sampler)."
+    }
+  ],
+  "title": "TextureFilter",
+  "x-concordia-type": "TextureFilter"
+}

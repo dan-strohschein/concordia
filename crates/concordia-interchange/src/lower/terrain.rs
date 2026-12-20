@@ -519,6 +519,7 @@ fn mix_file(
         serde_json::to_value(TextureUsage::Data.settings()).map_err(|e| e.to_string())?;
     let (fw, fh) = (w as f32, h as f32);
     let uv = TextureUv {
+        filter: Default::default(),
         set: UvSet::Uv0,
         offset: [0.5 / fw, 0.5 / fh],
         rotation: 0.0,

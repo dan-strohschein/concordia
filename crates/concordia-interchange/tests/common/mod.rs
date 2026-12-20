@@ -106,6 +106,7 @@ pub fn texture_ref(texture: &str) -> IxTextureRef {
         uv_set: 0,
         transform: IxUvTransform::IDENTITY,
         channels: concordia_assets::ChannelMap::IDENTITY,
+        filter: Default::default(),
     }
 }
 

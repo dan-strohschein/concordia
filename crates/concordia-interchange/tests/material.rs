@@ -403,6 +403,7 @@ fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
             offset: [0.25, 0.5],
             rotation: 0.3,
             scale: [2.0, 4.0],
+            filter: Default::default(),
         }
     );
     assert_eq!(base.base_color_uv, TextureUv::default());
@@ -520,6 +521,7 @@ fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial
             .into(),
             ui: false,
             post_process: false,
+            max_world_position_offset: None,
         }),
         ..material(material_id, Some(pbr()))
     }

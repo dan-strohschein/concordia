@@ -34,6 +34,9 @@ static const uint MAX_PASSES = 64;
 static const float TABLE = 32.0;
 static const float INF = 1.0 / 0.0;
 static const uint NO_TEXTURE = 0xffffffff;
+// Rows per light (`gpu.rs` `light_rows`): position + range, axis or travel + kind, intensity,
+// cone, and the indirect, specular and volumetric scales and falloff exponent (M21 21.81).
+static const uint LIGHT_ROWS = 5;
 // Rows per material in `mtab` (see "Materials" below).
 static const uint MTAB_ROWS = 7;
 static const uint NO_GRAPH = 0xffffffff;
@@ -217,10 +220,15 @@ float4 texel_at(Ctx c, uint4 t, int x, int y) {
 }
 
 float4 sample_tex(Ctx c, uint tex, float2 uv, float4 fallback) {
-    if (tex == NO_TEXTURE || tex >= c.texture_count) return fallback;
+    if (tex == NO_TEXTURE) return fallback;
+    // A slot reading its nearest texel (M21 21.81, `rows::TEXTURE_NEAREST`).
+    bool nearest = (tex & 0x80000000u) != 0;
+    tex &= 0x7fffffffu;
+    if (tex >= c.texture_count) return fallback;
     uint4 t = c.ttab[tex];
     float x = uv.x * float(t.y) - 0.5, y = uv.y * float(t.z) - 0.5;
     if (!isfinite(x) || !isfinite(y)) { x = 0.0; y = 0.0; }
+    if (nearest) { return texel_at(c, t, int(floor(x + 0.5)), int(floor(y + 0.5))); }
     float fx0 = floor(x), fy0 = floor(y);
     int x0 = int(fx0), y0 = int(fy0);
     float fx = x - fx0, fy = y - fy0;
@@ -572,7 +580,7 @@ float3 lit_slab(Ctx c, uint mat, Point p, uint4* rows, uint k, Closure cl, float
 // The program lit by light `i` from `l`, arriving as `arriving` (its irradiance × the shadow's
 // transmittance): its colour tinted by a coloured shadow, the rest as attenuation.
 float3 lit_program(Ctx c, uint mat, Point p, float3 n, float3 v, uint i, float3 l, float3 arriving) {
-    float3 color = c.lights[i * 4 + 2].xyz;
+    float3 color = c.lights[i * LIGHT_ROWS + 2].xyz;
     float top = max3(color);
     float a = max3(arriving);
     g_light.l = l;
@@ -580,7 +588,7 @@ float3 lit_program(Ctx c, uint mat, Point p, float3 n, float3 v, uint i, float3 
     g_light.color = a > 0.0 ? arriving / a * top : color;
     g_light.fn_diffuse = float3(0.0);
     g_light.fn_specular = float3(0.0);
-    g_light_directional = asuint(c.lights[i * 4 + 1].w) == 2;
+    g_light_directional = asuint(c.lights[i * LIGHT_ROWS + 1].w) == 2;
     return run_program(c, mat, p, RUN_LIT, n, v, l).color;
 }
 #endif
@@ -875,11 +883,19 @@ void orthonormal_basis(float3 n, out float3 t, out float3 b) {
 }
 
 float window(float d2, float range) { float q = d2 / (range * range); float w = saturate(1.0 - q * q); return w * w / max(d2, 1e-4); }
+// Falloff by distance^-exponent windowed at the range (M21 21.81; `distance_window_pow`).
+float window_pow(float d2, float range, float exponent) {
+    if (exponent == 2.0) return window(d2, range);
+    float q = d2 / (range * range); float w = saturate(1.0 - q * q);
+    return w * w * pow(max(d2, 1e-4), -0.5 * exponent);
+}
+// Light i's indirect, specular and volumetric scales and its falloff exponent (M21 21.81).
+float4 light_scales(Ctx c, uint i) { return c.lights[i * LIGHT_ROWS + 4]; }
 
 // Light i at `x` (`cpu.rs` `arriving`): direction, distance and the irradiance it delivers; false
 // where it delivers none.
 bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 irradiance) {
-    float4 p = c.lights[i * 4], a = c.lights[i * 4 + 1], e = c.lights[i * 4 + 2], cone = c.lights[i * 4 + 3];
+    float4 p = c.lights[i * LIGHT_ROWS], a = c.lights[i * LIGHT_ROWS + 1], e = c.lights[i * LIGHT_ROWS + 2], cone = c.lights[i * LIGHT_ROWS + 3];
     uint kind = asuint(a.w);
     l = float3(0.0); dist = 0.0; irradiance = float3(0.0);
     if (kind == 2) {
@@ -891,7 +907,7 @@ bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 
     dist = sqrt(d2);
     if (dist <= 0.0) return false;
     l = to / dist;
-    irradiance = e.xyz * window(d2, p.w);
+    irradiance = e.xyz * window_pow(d2, p.w, light_scales(c, i).w);
     if (kind == 1) {
         float t = saturate(dot(-l, a.xyz) * cone.x + cone.y);
         if (t <= 0.0) return false;
@@ -903,8 +919,8 @@ bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 
 // The shadow ray toward light i (`toward_size`): aimed at a point on a sized light (M4 4.7d),
 // drawing random numbers only for one; `l` and `dist` become the ray's direction and length.
 void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng) {
-    uint kind = asuint(c.lights[i * 4 + 1].w);
-    float size = c.lights[i * 4 + 2].w;
+    uint kind = asuint(c.lights[i * LIGHT_ROWS + 1].w);
+    float size = c.lights[i * LIGHT_ROWS + 2].w;
     float cos_max = 1.0;
     float radius = 0.0;
     if (kind == 2 && size > 0.0) { cos_max = cos(size); }
@@ -932,8 +948,9 @@ float3 shadowed(Ctx c, Surface s, float3 l, float dist) {
 }
 
 // Direct light from every light (only when `lights`; their random numbers are drawn either way),
-// one sky sample and one emitting triangle.
-float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
+// one sky sample and one emitting triangle. Each light's specular scale scales its highlight and,
+// when `bounced`, its indirect scale its light (M21 21.81, `cpu.rs` `direct`).
+float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights, bool bounced) {
     float3 sum = float3(0.0);
     for (uint i = 0; i < c.light_count; i++) {
         float3 l; float dist; float3 irradiance;
@@ -944,12 +961,16 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             toward_size(c, i, sl, sdist, rng);
             float3 through = float3(0.0);
             if (lights && dot(sl, s.ng) > 0.0) through = shadowed(c, s, sl, sdist);
+            float4 k = light_scales(c, i);
+            if (bounced) through *= k.x;
             if (max3(through) > 0.0) {
+                g_specular_scale = k.y;
 #ifdef PT_CUSTOM_LIGHT
                 sum += lit_program(c, s.mat, s.pt, s.n, v, i, l, irradiance * through);
 #else
                 sum += eval_program(c, s.mat, s.pt, s.n, v, l) * irradiance * through;
 #endif
+                g_specular_scale = 1.0;
             }
         }
     }
@@ -1023,7 +1044,7 @@ float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng, out Ray onward, o
         float phase = fog_phase(c.fog, dot(l, ray.d));
         toward_size(c, i, l, dist, rng);
         float3 through = transmittance_from(c, x, x, l, dist);
-        if (max3(through) > 0.0) { sum += irradiance * phase * through; }
+        if (max3(through) > 0.0) { sum += irradiance * phase * through * light_scales(c, i).z; }
     }
     weight = c.fog_albedo * scatter;
     float cos_t = fog_sample_phase_cos(c.fog, next(rng));
@@ -1119,7 +1140,7 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         }
         if (bounce >= c.max_bounces) break;
         float3 v = -ray.d;
-        radiance += capped(c, beta * direct(c, s, v, rng, kept), bounce + 1);
+        radiance += capped(c, beta * direct(c, s, v, rng, kept, bounce > 0), bounce + 1);
         float3 l; float pdf;
         if (!sample_bsdf(c, s.mat, s.pt, s.n, v, rng, l, pdf)) break;
         if (dot(l, s.ng) <= 0.0 || pdf <= 0.0) break;

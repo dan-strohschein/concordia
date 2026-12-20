@@ -240,7 +240,13 @@ static bool g_no_shadows = false;
 // A texture index inside the bindless table. A branch that skips a read (NO_TEXTURE) may still run
 // it for some lanes (lavapipe's non-uniform sampling loop does), and an index past the table faults
 // there; an empty slot reads as zero on every backend.
-uint in_table(uint index) { return min(index, BINDLESS_CAPACITY - 1); }
+// A material texture index's nearest flag (M21 21.81; `concordia_material::rows::TEXTURE_NEAREST`).
+static const uint TEXTURE_NEAREST = 0x80000000u;
+uint in_table(uint index) { return min(index & ~TEXTURE_NEAREST, BINDLESS_CAPACITY - 1); }
+// The sampler a material texture index asks for: nearest when flagged, else trilinear.
+SamplerState material_sampler(uint tex) {
+    return g_textures.samplers[(tex & TEXTURE_NEAREST) != 0 ? SAMPLER_NEAREST_REPEAT : SAMPLER_LINEAR_REPEAT];
+}
 
 float3 read3(uint buffer, uint i) {
     float* p = (float*)g_buffers.ptr[buffer];
@@ -1446,19 +1452,19 @@ ForwardOut hzb_view_fs(SkyOut i, uniform SkyPush push) {
 
 float4 sample_or(uint tex, float2 uv, float4 fallback) {
     if (tex == NO_TEXTURE) { return fallback; }
-    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleBias(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, g_mip_bias);
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleBias(material_sampler(tex), uv, g_mip_bias);
 }
 
 // Texture `tex` at mip level `lod` (M21 21.52; no derivatives, so vertices may read it).
 float4 sample_level_or(uint tex, float2 uv, float lod, float4 fallback) {
     if (tex == NO_TEXTURE) { return fallback; }
-    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, lod);
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(material_sampler(tex), uv, lod);
 }
 
 // Texture `tex` with explicit UV gradients `dx`, `dy` (M21 21.52).
 float4 sample_grad_or(uint tex, float2 uv, float2 dx, float2 dy, float4 fallback) {
     if (tex == NO_TEXTURE) { return fallback; }
-    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy);
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(material_sampler(tex), uv, dx, dy);
 }
 
 // Whether the fragment being shaded is a front face (M21 21.64): the fragment entries set it from
@@ -2162,7 +2168,7 @@ static float3 g_dpdy = float3(0.0);
 // Decal textures, read with the gradients of the decal's UV.
 struct DecalTexels : ITexels {
     float2 dx; float2 dy;
-    float4 texel(uint tex, float2 uv) { return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy); }
+    float4 texel(uint tex, float2 uv) { return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(material_sampler(tex), uv, dx, dy); }
 };
 
 // Every decal of fragment `i`'s cluster over closure `c` and its normal `n`, in order.

@@ -311,6 +311,7 @@
         ],
         "base_color_texture": null,
         "base_color_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -330,6 +331,7 @@
         "emissive_strength": 1.0,
         "emissive_texture": null,
         "emissive_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -347,6 +349,7 @@
         "metallic": 0.0,
         "metallic_roughness_texture": null,
         "metallic_roughness_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -361,6 +364,7 @@
         "normal_scale": 1.0,
         "normal_texture": null,
         "normal_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -375,6 +379,7 @@
         "occlusion_strength": 1.0,
         "occlusion_texture": null,
         "occlusion_uv": {
+          "filter": "Default",
           "offset": [
             0.0,
             0.0
@@ -642,9 +647,29 @@
       "type": "object",
       "x-concordia-type": "Subsurface"
     },
+    "TextureFilter": {
+      "description": "How a texture is filtered between texels (M21 21.81; Unreal's `TextureFilter`: `TF_Default`,\n`TF_Nearest`, `TF_Bilinear`/`TF_Trilinear`).",
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "The engine's material filter: trilinear, anisotropic."
+        },
+        {
+          "const": "Nearest",
+          "description": "The nearest texel of the nearest mip (pixel art)."
+        },
+        {
+          "const": "Linear",
+          "description": "Filtered between texels and mips (the default sampler)."
+        }
+      ],
+      "title": "TextureFilter",
+      "x-concordia-type": "TextureFilter"
+    },
     "TextureUv": {
       "additionalProperties": false,
       "default": {
+        "filter": "Default",
         "offset": [
           0.0,
           0.0
@@ -658,6 +683,10 @@
       },
       "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
       "properties": {
+        "filter": {
+          "$ref": "#/$defs/TextureFilter",
+          "description": "How the slot filters its texture (M21 21.81; Unreal's texture Filter, Godot's\n`texture_filter`)."
+        },
         "offset": {
           "description": "Added last, in UV units.",
           "items": {
@@ -846,6 +875,7 @@
             "mix_uv": {
               "$ref": "#/$defs/TextureUv",
               "default": {
+                "filter": "Default",
                 "offset": [
                   0.0,
                   0.0

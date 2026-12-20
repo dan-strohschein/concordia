@@ -48,8 +48,8 @@ pub use light::{
 };
 pub use material::{
     IxAlphaMode, IxBakedTexture, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial,
-    IxParamTexture, IxPbr, IxPbrInput, IxSheen, IxSlang, IxTexture, IxTextureRef, IxTextureUsage,
-    IxTriplanar, IxUvTransform,
+    IxParamTexture, IxPbr, IxPbrInput, IxSheen, IxSlang, IxTexture, IxTextureFilter, IxTextureRef,
+    IxTextureUsage, IxTriplanar, IxUvTransform,
 };
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};

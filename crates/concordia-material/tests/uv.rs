@@ -45,6 +45,7 @@ fn khr_texture_transform_scales_then_rotates_then_offsets() {
         offset: [0.5, 0.25],
         rotation: FRAC_PI_2,
         scale: [2.0, 3.0],
+        filter: Default::default(),
     };
     // S(1, 0) = (2, 0); R(π/2) = [[0, 1], [-1, 0]] → (0, -2); + offset.
     assert!(near(
@@ -232,6 +233,7 @@ fn uv_material() -> Material {
         offset: [0.25, 0.5],
         rotation: FRAC_PI_2,
         scale: [2.0, 3.0],
+        filter: Default::default(),
     };
     let rock = Slab {
         base_color_texture: tex(1),
@@ -393,4 +395,49 @@ fn textured_with_gives_every_slot_its_own_uv() {
         3,
         "normal and occlusion maps aren't read: {seen:?}"
     );
+}
+
+/// M21 21.81: a nearest slot flags its texture index (`TEXTURE_NEAREST`) and shares the UV entry
+/// of the same transform filtered by default; the CPU sampler reads its nearest texel.
+#[test]
+fn a_nearest_slot_flags_its_texture_and_reads_its_nearest_texel() {
+    use concordia_assets::TextureFilter;
+    use concordia_material::SceneTexture;
+    use concordia_material::rows::{NO_TEXTURE, TEXTURE_NEAREST};
+    let nearest = TextureUv {
+        filter: TextureFilter::Nearest,
+        ..TextureUv::default()
+    };
+    let map: concordia_assets::AssetRef = "builtin:texture/white".parse().unwrap();
+    let material = Material::from_slab(Slab {
+        base_color_texture: Some(map.clone()),
+        base_color_uv: nearest,
+        normal_texture: Some(map),
+        ..Slab::default()
+    });
+    let program = MaterialProgram::compile(&material).unwrap();
+    let rows = material_rows(&material, &program, &|_| Some(7)).unwrap();
+    let ops = rows[0][1] as usize;
+    let slab = &rows[1 + ops..1 + ops + CLOSURE_ROWS];
+    assert_eq!(
+        slab[7][0],
+        7 | TEXTURE_NEAREST,
+        "the base colour reads nearest"
+    );
+    assert_eq!(slab[7][2], 7, "the normal map filters");
+    assert_eq!(slab[7][1], NO_TEXTURE, "no texture stays unflagged");
+    assert_eq!(slab[8][0], NO_UV, "the filter needs no UV entry");
+
+    let texture = SceneTexture {
+        width: 2,
+        height: 1,
+        texels: vec![[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]],
+    };
+    let at = Vec2::new(0.45, 0.5);
+    assert_eq!(
+        texture.sample_filtered(at, TextureFilter::Nearest),
+        [1.0, 0.0, 0.0, 1.0]
+    );
+    assert!(texture.sample_filtered(at, TextureFilter::Default)[1] > 0.3);
+    assert_eq!(texture.nearest(Vec2::new(1.55, 0.5)), [0.0, 1.0, 0.0, 1.0]);
 }

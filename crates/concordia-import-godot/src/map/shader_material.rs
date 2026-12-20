@@ -259,6 +259,7 @@ pub(crate) fn slang_of(
 ) -> IxSlang {
     let mut parameters = BTreeMap::new();
     let mut textures = BTreeMap::new();
+    let mut values = BTreeMap::new();
     // A VisualShader node's own texture (M21 21.65); a material's value replaces it below.
     for (uniform, node) in &source.textures {
         if let Some(UniformKind::Texture { param, usage, .. }) =
@@ -303,9 +304,12 @@ pub(crate) fn slang_of(
                 }
             }
             (UniformKind::Value { .. }, value) => {
-                let values = components(value);
-                for (name, v) in material_values(info, &values).unwrap_or_default() {
+                let set = components(value);
+                for (name, v) in material_values(info, &set).unwrap_or_default() {
                     parameters.insert(name, v);
+                }
+                if set.iter().all(|c| c.is_finite()) {
+                    values.insert(uniform.to_owned(), set);
                 }
             }
             _ => {}
@@ -322,6 +326,7 @@ pub(crate) fn slang_of(
             .filter(|(_, v): &(String, ParamValue)| v.is_finite())
             .collect(),
         textures,
+        max_world_position_offset: shader.material_bound(&values),
         ui: matches!(
             shader.domain,
             concordia_assets::MaterialDomain::Ui | concordia_assets::MaterialDomain::PostProcess
@@ -337,6 +342,7 @@ fn param_texture(texture: IxId, usage: TexUsage) -> IxParamTexture {
             uv_set: 0,
             transform: IxUvTransform::IDENTITY,
             channels: ChannelMap::IDENTITY,
+            filter: concordia_interchange::IxTextureFilter::Default,
         },
         usage: ix_usage(usage),
     }

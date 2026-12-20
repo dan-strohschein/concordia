@@ -89,6 +89,7 @@ fn gltf_texture_transform_and_texcoord_are_applied() {
             offset: [0.5, 0.25],
             rotation: 0.3,
             scale: [2.0, 3.0],
+            ..TextureUv::default()
         },
         "the transform, in KHR_texture_transform's terms"
     );

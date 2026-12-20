@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use concordia_assets::{AssetRef, MeshData, TextureData, TextureUv, shapes};
+use concordia_assets::{AssetRef, MeshData, TextureData, TextureFilter, TextureUv, shapes};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat3, Mat4, Quat, Vec3};
 
@@ -259,7 +259,7 @@ impl Sprites {
             base: billboard.material.clone(),
             look: SpriteLook {
                 texture: billboard.texture.clone(),
-                uv: billboard.region.map(region_uv),
+                uv: region_uv(billboard.region, billboard.filter),
                 tint: billboard.tint,
                 alpha_mode: billboard.alpha_mode,
                 unlit: !billboard.shaded,
@@ -351,13 +351,19 @@ pub fn quad_mesh() -> AssetRef {
         .unwrap_or_else(|_| unreachable!("a valid built-in reference"))
 }
 
-/// A region (u, v, width, height) as a UV transform of the quad's 0..1 UVs.
-fn region_uv([u, v, w, h]: [f32; 4]) -> TextureUv {
-    TextureUv {
+/// A region (u, v, width, height) as a UV transform of the quad's 0..1 UVs, read with `filter`
+/// (none: the whole image, filtered by default).
+fn region_uv(region: Option<[f32; 4]>, filter: TextureFilter) -> Option<TextureUv> {
+    if region.is_none() && filter.is_default() {
+        return None;
+    }
+    let [u, v, w, h] = region.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+    Some(TextureUv {
         offset: [u, v],
         scale: [w, h],
+        filter,
         ..TextureUv::default()
-    }
+    })
 }
 
 /// How far behind the text its outline lies, as a fraction of the em height (so the fill wins

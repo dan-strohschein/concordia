@@ -52,6 +52,7 @@ fn billboards_lower_with_their_drawing_state() {
             color: [1.0, 0.5, 0.25, 1.0],
             ..IxSpriteDraw::default()
         },
+        filter: Default::default(),
     };
     let plan = lowered(vec![with("Marker", IxComponent::Billboard(sprite))]);
     let b: Billboard = serde_json::from_value(component(&plan, "Marker", "Billboard")).unwrap();

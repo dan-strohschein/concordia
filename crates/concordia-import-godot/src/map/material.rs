@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
-    IxMeshRef, IxPbr, IxSheen, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
-    ReportCategory, ReportEntry, Severity, SourceRef,
+    IxMeshRef, IxPbr, IxSheen, IxTexture, IxTextureFilter, IxTextureRef, IxTextureUsage,
+    IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
@@ -17,7 +17,9 @@ use super::model_scene::MODEL_MATERIAL;
 use super::render_mode;
 use super::scene::entry;
 use super::shader_material::{self, ShaderSource};
-use super::value::{file_asset, file_id, number};
+use super::value::{
+    FILTER_LINEAR_MIPMAPS, file_asset, file_id, number, texture_filter, texture_filter_note,
+};
 use super::view::{MapContext, Resolved, ResourceView, SpriteTexture};
 use super::world::gradient_texture;
 use crate::res_path::ResPath;
@@ -381,6 +383,7 @@ impl Materials {
                 uv_set: 0,
                 transform: IxUvTransform::default(),
                 channels: ChannelMap::IDENTITY,
+                filter: IxTextureFilter::Default,
             }),
             Err(why) => {
                 let at = SourceRef {
@@ -641,9 +644,13 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 
     fn int(&mut self, key: &'static str) -> i64 {
+        self.int_or(key, 0)
+    }
+
+    fn int_or(&mut self, key: &'static str, default: i64) -> i64 {
         match self.get(key) {
             Some(GodotVariant::Int(i)) => *i,
-            _ => 0,
+            _ => default,
         }
     }
 
@@ -709,6 +716,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 uv_set: u32::from(uv2),
                 transform: transforms[usize::from(uv2)],
                 channels: ChannelMap::IDENTITY,
+                filter: IxTextureFilter::Default,
             }),
             Err(why) => {
                 self.report(Severity::Dropped, key, "texture", why);
@@ -773,9 +781,32 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         }
         self.read.extend(["normal_texture", "normal_scale"]);
         self.emission(&mut pbr, &uvs);
-        self.surface(&mut pbr);
+        self.surface(&mut pbr, &uvs);
         self.triplanar(&mut pbr);
+        self.texture_filter(&mut pbr);
         pbr
+    }
+
+    /// `texture_filter` (M21 21.81) on every texture slot: nearest (0, 2, 4) and linear without
+    /// mipmaps (1) as the engine's nearest and linear filters; nearest without mipmaps reads the
+    /// nearest mip and anisotropy isn't kept (Info).
+    fn texture_filter(&mut self, pbr: &mut IxPbr) {
+        let f = self.int_or("texture_filter", FILTER_LINEAR_MIPMAPS);
+        let filter = texture_filter(f);
+        if let Some(why) = texture_filter_note(f) {
+            self.report(Severity::Info, "texture_filter", "texture_filter", why);
+        }
+        let slots = [
+            &mut pbr.base_color_texture,
+            &mut pbr.metallic_roughness_texture,
+            &mut pbr.normal_texture,
+            &mut pbr.occlusion_texture,
+            &mut pbr.emissive_texture,
+        ];
+        let sheen = pbr.sheen.as_mut().map(|s| &mut s.texture);
+        for slot in slots.into_iter().chain(sheen).flatten() {
+            slot.filter = filter;
+        }
     }
 
     /// Separate metallic and roughness textures as one metallic (B) roughness (G) texture.
@@ -836,7 +867,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 
     /// Transparency, culling and shading.
-    fn surface(&mut self, pbr: &mut IxPbr) {
+    fn surface(&mut self, pbr: &mut IxPbr, uvs: &[IxUvTransform; 2]) {
         let cutoff = self.num("alpha_scissor_threshold", 0.5) as f32;
         pbr.alpha_mode = match self.int("transparency") {
             0 => IxAlphaMode::Opaque,
@@ -880,7 +911,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
         if self.flag("rim_enabled") {
-            pbr.sheen = Some(self.rim(pbr));
+            pbr.sheen = Some(self.rim(pbr, uvs));
         }
         self.read.extend(["rim", "rim_tint"]);
         if self.flag("proximity_fade_enabled") {
@@ -1019,6 +1050,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                         uv_set: 0,
                         transform: identity[0],
                         channels: ChannelMap::IDENTITY,
+                        filter: IxTextureFilter::Default,
                     });
                     slot.is_some()
                 }
@@ -1039,13 +1071,13 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 
     /// Rim lighting (M21 21.78) as a sheen: `rim` × the light's colour tinted toward the albedo
-    /// by `rim_tint`, as wide as the surface is rough. Godot's rim isn't energy-conserving and
-    /// `rim_texture` has no sheen texture to land in: reported.
-    fn rim(&mut self, pbr: &IxPbr) -> IxSheen {
+    /// by `rim_tint`, as wide as the surface is rough; `rim_texture`'s red channel masks its
+    /// amount (M21 21.81) and its green (the tint) isn't kept. Godot's rim isn't
+    /// energy-conserving: reported.
+    fn rim(&mut self, pbr: &IxPbr, uvs: &[IxUvTransform; 2]) -> IxSheen {
         let rim = self.num("rim", 1.0).clamp(0.0, 1.0) as f32;
         let tint = self.num("rim_tint", 0.5).clamp(0.0, 1.0) as f32;
-        let texture = self.get("rim_texture").is_some();
-        self.read.insert("rim_texture");
+        let texture = self.texture("rim_texture", false, uvs);
         self.report(
             Severity::Approximated,
             "rim",
@@ -1053,8 +1085,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             format!(
                 "rim lighting is a sheen (Substrate fuzz) lobe of the same strength and tint; its \
                  falloff follows the sheen's, not Godot's rim curve{}",
-                match texture {
-                    true => "; rim_texture has no sheen texture and is not kept",
+                match texture.is_some() {
+                    true =>
+                        "; rim_texture's red channel masks it, its green (the tint) is not kept",
                     false => "",
                 }
             ),
@@ -1062,6 +1095,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         IxSheen {
             color: std::array::from_fn(|i| rim * (1.0 + (pbr.base_color[i] - 1.0) * tint)),
             roughness: pbr.roughness.clamp(0.0, 1.0),
+            texture,
         }
     }
 

@@ -14,8 +14,8 @@ use concordia_material_graph::{
     INSTANCE_ROWS, SceneReads, ShaderIn, ShaderProgram, instance_rows_of,
 };
 use concordia_render_types::{
-    Camera, DirectionalLight, Fog, HeightFog, PointLight, Projection, SpotCone, SpotLight, Tonemap,
-    candela,
+    Camera, DirectionalLight, Fog, HeightFog, LightScales, PointLight, Projection, SpotCone,
+    SpotLight, Tonemap, candela,
 };
 
 use crate::PathTraceError;
@@ -46,6 +46,10 @@ pub enum Light {
         range: f32,
         /// Radius of the emitting sphere (0: a point; M4 4.7d).
         radius: f32,
+        /// The distance falloff's exponent (2: inverse square; M21 21.81).
+        falloff: f32,
+        /// Its indirect, specular and volumetric strengths (M21 21.81).
+        scales: LightScales,
     },
     /// Spot light: a point light inside a cone around `axis`.
     Spot {
@@ -61,6 +65,10 @@ pub enum Light {
         cone: SpotCone,
         /// Radius of the emitting sphere (0: a point; M4 4.7d).
         radius: f32,
+        /// The distance falloff's exponent (2: inverse square; M21 21.81).
+        falloff: f32,
+        /// Its indirect, specular and volumetric strengths (M21 21.81).
+        scales: LightScales,
     },
     /// The sun: parallel light travelling along `travel` (unit).
     Sun {
@@ -70,6 +78,8 @@ pub enum Light {
         illuminance: Vec3,
         /// Angular radius of the disc in radians (0: a hard sun; M4 4.7d).
         angular_radius: f32,
+        /// Its indirect, specular and volumetric strengths (M21 21.81).
+        scales: LightScales,
     },
 }
 
@@ -80,6 +90,16 @@ impl Light {
         match *self {
             Self::Point { intensity, .. } | Self::Spot { intensity, .. } => (intensity, false),
             Self::Sun { illuminance, .. } => (illuminance, true),
+        }
+    }
+
+    /// Its indirect, specular and volumetric strengths (M21 21.81; Unreal's Indirect Lighting
+    /// Intensity, Specular Scale and Volumetric Scattering Intensity).
+    pub fn scales(&self) -> LightScales {
+        match *self {
+            Self::Point { scales, .. } | Self::Spot { scales, .. } | Self::Sun { scales, .. } => {
+                scales
+            }
         }
     }
 }
@@ -411,6 +431,8 @@ impl SceneBuilder {
             intensity: Vec3::from_array(light.color) * candela(light.intensity_lumens),
             range: light.range,
             radius: light.source_radius.max(0.0),
+            falloff: light.falloff_exponent,
+            scales: light.scales,
         });
     }
 
@@ -423,6 +445,8 @@ impl SceneBuilder {
             range: light.range,
             cone: SpotCone::new(light.inner_angle, light.outer_angle),
             radius: light.source_radius.max(0.0),
+            falloff: light.falloff_exponent,
+            scales: light.scales,
         });
     }
 
@@ -432,6 +456,7 @@ impl SceneBuilder {
             travel: travel.normalize_or(Vec3::NEG_Y),
             illuminance: Vec3::from_array(light.color) * light.illuminance_lux,
             angular_radius: light.angular_radius.max(0.0),
+            scales: light.scales,
         });
     }
 
@@ -744,7 +769,7 @@ impl Scene {
         let i = *self.texture_ids.get(slot.texture)?;
         let texture = &self.textures[i as usize];
         Some(sample_slot(at, &slot.uv, slot.triplanar.as_ref(), &|uv| {
-            texture.sample(uv)
+            texture.sample_filtered(uv, slot.uv.filter)
         }))
     }
 }

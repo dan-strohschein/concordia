@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AssetRef, ImageSettings, TextureUv, UvSet};
+use concordia_assets::{AssetRef, ImageSettings, TextureFilter, TextureUv, UvSet};
 use concordia_core::id::AssetId;
 use concordia_import_model::{TextureUsage, Uv1Mode};
 
@@ -305,6 +305,7 @@ pub(crate) fn slot_uv(ctx: &mut Ctx<'_>, at: &SourceRef, slot: &IxTextureRef) ->
         );
         return TextureUv {
             set,
+            filter: texture_filter(slot.filter),
             ..TextureUv::default()
         };
     }
@@ -313,5 +314,15 @@ pub(crate) fn slot_uv(ctx: &mut Ctx<'_>, at: &SourceRef, slot: &IxTextureRef) ->
         offset,
         rotation,
         scale,
+        filter: texture_filter(slot.filter),
+    }
+}
+
+/// The engine's filter for `filter` (M21 21.81).
+pub(crate) fn texture_filter(filter: crate::model::IxTextureFilter) -> TextureFilter {
+    match filter {
+        crate::model::IxTextureFilter::Default => TextureFilter::Default,
+        crate::model::IxTextureFilter::Nearest => TextureFilter::Nearest,
+        crate::model::IxTextureFilter::Linear => TextureFilter::Linear,
     }
 }

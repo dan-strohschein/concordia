@@ -51,7 +51,7 @@ pub use shadow_settings::{
     CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
     practical_splits,
 };
-pub use units::{SpotCone, candela, distance_window, lumens};
+pub use units::{SpotCone, candela, distance_window, distance_window_pow, lumens};
 
 /// Registers the render components (`RenderModule` does this in a project; hosts without the
 /// renderer, like the path tracer's tests, call it directly).

@@ -3,7 +3,7 @@
 //! text from the UI's glyph atlas (Unreal's Text Render component, Godot's `Label3D`). Both are
 //! drawn as ordinary depth-tested surfaces (see [`crate::sprite`]).
 
-use concordia_assets::{AlphaMode, AssetRef};
+use concordia_assets::{AlphaMode, AssetRef, TextureFilter};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -73,6 +73,9 @@ pub struct Billboard {
     pub depth_test: bool,
     /// Rendered into shadow maps (facing the camera there too).
     pub cast_shadows: bool,
+    /// How the image is filtered (M21 21.81; Unreal's texture Filter, Godot's `texture_filter`).
+    #[serde(skip_serializing_if = "TextureFilter::is_default")]
+    pub filter: TextureFilter,
 }
 
 impl Default for Billboard {
@@ -92,6 +95,7 @@ impl Default for Billboard {
             double_sided: true,
             depth_test: true,
             cast_shadows: false,
+            filter: TextureFilter::Default,
         }
     }
 }

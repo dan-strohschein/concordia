@@ -572,6 +572,12 @@ impl Builder<'_> {
             return fallback(target, nearest);
         }
         if target == PIXEL_FOG {
+            // The material's own fog (M21 21.81): `FOG` as written, as the Slang drives it.
+            if let Some(Some(v)) = self.vars.get("FOG")
+                && v.width == 4
+            {
+                return v.input.clone();
+            }
             self.why
                 .push("the material's fog isn't followed on the CPU".into());
             return fallback(target, nearest);
