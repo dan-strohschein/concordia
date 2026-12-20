@@ -13,7 +13,7 @@ use concordia_terra::{SimLod, World};
 
 use crate::{
     Camera, Decal, DirectionalLight, Environment, Fog, FogVolumeComponent as FogVolume, HeightFog,
-    NoDecals, PointLight, RenderError, SpotLight,
+    LodBias, NoDecals, PointLight, RenderError, SpotLight,
 };
 
 /// A mesh to draw.
@@ -46,6 +46,8 @@ pub struct DrawItem {
     pub params: Option<Arc<concordia_assets::MaterialParams>>,
     /// Decals project onto it (false with `NoDecals`; M21 21.18).
     pub receives_decals: bool,
+    /// Its `LodBias` (1 without one; M21 21.89): how long its mesh keeps detail with distance.
+    pub lod_bias: f32,
     /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
     pub instance: Option<crate::DrawInstance>,
 }
@@ -511,6 +513,7 @@ fn piece_draw(
         cloth: None,
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
+        lod_bias: lod_bias(world, entity),
         instance: None,
     }
 }
@@ -532,6 +535,7 @@ fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crat
         cloth: None,
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
+        lod_bias: lod_bias(world, entity),
         instance: None,
     };
     crate::InstancedItems::of(entity, m, template)
@@ -540,6 +544,14 @@ fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crat
 /// Whether decals project onto `entity`'s meshes (M21 21.18).
 fn receives_decals(world: &World, entity: EntityId) -> bool {
     world.get::<NoDecals>(entity).is_none()
+}
+
+/// `entity`'s LOD bias (1 without a `LodBias`; an invalid one is neutral, M21 21.89).
+fn lod_bias(world: &World, entity: EntityId) -> f32 {
+    world
+        .get::<LodBias>(entity)
+        .filter(|b| b.validate().is_ok())
+        .map_or(1.0, |b| b.bias)
 }
 
 /// `entity`'s garment draw: its `ClothRenderer`'s mesh deformed by its cloth, placed in the
@@ -567,6 +579,7 @@ fn cloth_draw(
         cloth: Some(cloth),
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
+        lod_bias: lod_bias(world, entity),
         instance: None,
     })
 }
@@ -658,6 +671,7 @@ impl EntityItems {
                     cloth: None,
                     params: material_params(world, entity),
                     receives_decals: receives_decals(world, entity),
+                    lod_bias: lod_bias(world, entity),
                     instance: None,
                 })
         });
@@ -708,6 +722,7 @@ fn overlay_draw(world: &World, draw: &DrawItem) -> Option<DrawItem> {
         material: overlay.material.clone(),
         cast_shadows: false,
         receives_decals: false,
+        lod_bias: 1.0,
         ..draw.clone()
     })
 }

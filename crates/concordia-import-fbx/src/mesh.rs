@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use concordia_assets::{AssetKind, ImportOutput, MeshData};
 use concordia_import_model::{
-    MeshletContext, UvContext, attach_meshlets, finish_part, insert_artifact, reduce_influences,
+    MeshletContext, UvContext, attach_lods, attach_meshlets, finish_part, insert_artifact,
+    reduce_influences,
 };
 
 use crate::ffi::{Corner, Mesh, Scene};
@@ -37,6 +38,7 @@ pub(crate) fn meshes(
             subs.push(sub);
         }
         attach_meshlets(&mut parts, meshlets)
+            .and_then(|()| attach_lods(&mut parts, meshlets.lods))
             .map_err(|e| format!("mesh/{}: {e}", names.meshes[m]))?;
         for (sub, data) in subs.into_iter().zip(parts) {
             insert_artifact(out, sub, AssetKind::Mesh, &data).map_err(|e| e.to_string())?;

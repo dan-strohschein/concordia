@@ -159,6 +159,8 @@ fn decode_surface(value: &GodotVariant) -> Result<Decoded<'_>, SurfaceError> {
     let mut notes = layout.notes();
     let mut surface = layout.read(&d, count)?;
     surface.indices = triangles(&d, &layout, count)?;
+    // Godot drew coarser levels with distance: the engine builds its own (21.89, ADR-0525).
+    surface.generate_lods = matches!(d.get("lods"), Some(GodotVariant::Array(l)) if !l.is_empty());
     notes.extend(extras(&d));
     Ok(Decoded {
         surface,
@@ -240,18 +242,6 @@ fn extras(d: &Dict<'_>) -> Vec<SurfaceNote> {
             dropped: true,
             feature: "blend_shapes",
             message: "blend shapes are not imported; the mesh draws its base shape".to_owned(),
-        });
-    }
-    let lods = match d.get("lods") {
-        Some(GodotVariant::Array(l)) => l.len(),
-        _ => 0,
-    };
-    if lods > 0 {
-        notes.push(SurfaceNote {
-            dropped: false,
-            feature: "lods",
-            message: "Godot's level-of-detail indices are left out; the engine builds its own"
-                .to_owned(),
         });
     }
     notes

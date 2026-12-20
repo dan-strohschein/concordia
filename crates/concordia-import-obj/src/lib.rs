@@ -42,7 +42,8 @@ impl Importer for ObjImporter {
     fn version(&self) -> u32 {
         // 2 (M15 15.2b): `uvs` defaults to `generate_if_missing`; UV generation and import notes.
         // 3 (M21 21.12): materials' cull and depth state.
-        3
+        // 4 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
+        4
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -120,6 +121,7 @@ impl Importer for ObjImporter {
         )?;
         let meshlets = MeshletContext {
             mode: settings.meshlets,
+            lods: settings.lods,
             jobs: input.jobs,
             cache: input.derived,
         };

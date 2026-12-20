@@ -2,7 +2,9 @@
 //! then missing streams are filled by `finish_mesh`.
 
 use concordia_assets::{Artifact, AssetKind, ImportOutput, MeshData, encode};
-use concordia_import_model::{MeshletContext, UvContext, attach_meshlets, finish_part};
+use concordia_import_model::{
+    MeshletContext, UvContext, attach_lods, attach_meshlets, finish_part,
+};
 
 use crate::names::Names;
 
@@ -35,6 +37,7 @@ pub(crate) fn meshes(
         }
         let name = &names.meshes[mesh.index()];
         attach_meshlets(&mut parts, meshlets).map_err(|e| format!("mesh/{name}: {e}"))?;
+        attach_lods(&mut parts, meshlets.lods).map_err(|e| format!("mesh/{name}: {e}"))?;
         for (sub, data) in subs.into_iter().zip(parts) {
             out.artifacts.insert(
                 sub,

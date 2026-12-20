@@ -38,6 +38,8 @@ impl<'de> Deserialize<'de> for MeshletMode {
 pub struct MeshletContext<'a> {
     /// The setting.
     pub mode: MeshletMode,
+    /// Build levels of detail for the parts left without meshlets (the `lods` setting; 21.89).
+    pub lods: bool,
     /// The import job pool.
     pub jobs: &'a JobSystem,
     /// The build cache (the DDC in an import).

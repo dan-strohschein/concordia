@@ -133,6 +133,9 @@ pub struct MeshData {
     pub aabb: ([f32; 3], [f32; 3]),
     /// Meshlets for virtualized geometry (empty until M4).
     pub meshlets: Vec<u8>,
+    /// Coarser levels of detail, finest first (M21 21.89, ADR-0525): each a triangle list over the
+    /// same vertices with its object-space error. Empty: the mesh draws in full at any distance.
+    pub lods: Vec<MeshLod>,
     /// Custom vertex data, four floats a vertex (Godot's `ARRAY_CUSTOM0`, Unreal's extra UV
     /// channels; M21 21.50), or empty. Run-time meshes only: import artifacts don't carry it.
     #[serde(skip)]
@@ -146,6 +149,15 @@ pub struct MeshData {
     /// The fourth custom stream.
     #[serde(skip)]
     pub custom3: Vec<[f32; 4]>,
+}
+
+/// One coarser level of a mesh: its triangles and how far its surface strays from the full mesh.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MeshLod {
+    /// Triangle list indices into the mesh's vertices.
+    pub indices: Vec<u32>,
+    /// The most its surface strays from the full mesh, in object-space units (metres).
+    pub error: f32,
 }
 
 impl MeshData {
@@ -184,10 +196,30 @@ impl MeshData {
                 return bad(&format!("{name} has {len} entries for {n} positions"));
             }
         }
-        match self.indices.iter().all(|i| (*i as usize) < n) {
-            true => Ok(()),
-            false => bad("index out of range"),
+        if !self.indices.iter().all(|i| (*i as usize) < n) {
+            return bad("index out of range");
         }
+        self.validate_lods()
+    }
+
+    /// Checks each level: whole triangles in range, a finite error that never falls.
+    fn validate_lods(&self) -> Result<(), AssetError> {
+        let n = self.positions.len();
+        let mut last = 0.0f32;
+        for (k, lod) in self.lods.iter().enumerate() {
+            let fault = if lod.indices.is_empty() || !lod.indices.len().is_multiple_of(3) {
+                "needs a whole number of triangles"
+            } else if lod.indices.iter().any(|i| (*i as usize) >= n) {
+                "index out of range"
+            } else if !lod.error.is_finite() || lod.error < last {
+                "error must be finite and no less than the level before"
+            } else {
+                last = lod.error;
+                continue;
+            };
+            return Err(AssetError::Decode(format!("mesh: lod {}: {fault}", k + 1)));
+        }
+        Ok(())
     }
 
     /// Bounds of the positions.

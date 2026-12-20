@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "bias": 1.0
+  },
+  "description": "Scales how much detail an entity's meshes keep with distance (Godot's `lod_bias`, Unreal's\nper-component LOD scale): above 1 keeps detail farther, below 1 drops it sooner, 0 draws the\ncoarsest level.",
+  "properties": {
+    "bias": {
+      "description": "The bias (0 or more; 1 is neutral).",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "bias"
+  ],
+  "title": "LodBias",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "LodBias"
+}

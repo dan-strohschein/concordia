@@ -71,4 +71,7 @@ pub struct IxMeshSurface {
     pub weights: Vec<[f32; 4]>,
     /// Triangle list.
     pub indices: Vec<u32>,
+    /// Give it levels of detail (the source drew coarser levels with distance; since 1.61).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generate_lods: bool,
 }

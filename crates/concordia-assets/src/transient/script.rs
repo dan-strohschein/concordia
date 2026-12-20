@@ -200,7 +200,9 @@ fn transient_op(
     let update = |id, update| Ok(TransientOp::Update { id, update });
     match op {
         AssetOp::CreateMesh(m) => create(TransientAsset::Mesh(streams(m).into_mesh())),
-        AssetOp::ReplaceMesh(id, m) => update(id, TransientUpdate::Mesh(streams(m).into_mesh())),
+        AssetOp::ReplaceMesh(id, m) => {
+            update(id, TransientUpdate::Mesh(Box::new(streams(m).into_mesh())))
+        }
         AssetOp::PatchMesh(id, p) => update(id, TransientUpdate::MeshRange(range(p))),
         AssetOp::CreateMaterial { parent, params } => {
             let parent = parent.parse().map_err(|e: crate::AssetRefError| {

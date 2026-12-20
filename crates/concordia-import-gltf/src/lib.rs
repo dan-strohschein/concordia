@@ -48,7 +48,8 @@ impl Importer for GltfImporter {
         // 7 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
         // 8 (M21 21.12): materials' cull and depth state.
         // 9 (M21 21.20): clips carry property tracks (`ClipData.properties`).
-        9
+        // 10 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
+        10
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -102,6 +103,7 @@ impl Importer for GltfImporter {
         )?;
         let meshlets = MeshletContext {
             mode: settings.meshlets,
+            lods: settings.lods,
             jobs: input.jobs,
             cache: input.derived,
         };

@@ -110,6 +110,10 @@ fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<O
             return Vec::new();
         }
     };
+    let lods: Vec<bool> = match &mesh.geometry {
+        IxMeshGeometry::Surfaces(s) => s.iter().map(|s| s.generate_lods).collect(),
+        _ => Vec::new(),
+    };
     let several = surfaces.len() > 1;
     let mut keys = Vec::new();
     for (k, mut data) in surfaces.into_iter().enumerate() {
@@ -126,6 +130,10 @@ fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<O
         match key {
             Ok(key) => {
                 assets.add_generated(&key);
+                if lods.get(k) == Some(&true) {
+                    ctx.generated_settings(&key, serde_json::json!({ "lods": true }));
+                }
+
                 if !several {
                     // One file holds the whole mesh: scripts resolve it by its source path.
                     ctx.note_origin(&key, mesh.id.as_str());

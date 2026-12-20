@@ -1952,6 +1952,14 @@
             notes: "The overlay is drawn at the same depth as the mesh: give it a transparent or additive material.",
         ),
         (
+            godot: "GeometryInstance3D.lod_bias",
+            status: Mapped,
+            member: Property,
+            engine: [Component("LodBias")],
+            rule: "Insert `LodBias { bias }` on the entity (M21 21.89): its meshes draw the coarsest level whose error stays within `[render] mesh_lod_threshold` / bias pixels, as Godot's threshold over `lod_bias`. Without one the bias is 1.",
+        ),
+
+        (
             godot: "Mesh.get_aabb",
             status: Mapped,
             engine: [Wit("queries.mesh"), Rust("concordia_script_guest::RunCtx::mesh_info")],

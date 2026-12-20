@@ -147,6 +147,20 @@ impl<'o> Ctx<'o> {
         Some((id, key))
     }
 
+    /// Gives the generated file `key` (`generated:<path>`) import settings over its importer's
+    /// defaults.
+    pub fn generated_settings(&mut self, key: &str, settings: serde_json::Value) {
+        let path = key.strip_prefix("generated:").unwrap_or(key);
+        if let Some(asset) = self
+            .generated
+            .iter_mut()
+            .find(|f| f.path == path)
+            .and_then(|f| f.asset.as_mut())
+        {
+            asset.settings = Some(settings);
+        }
+    }
+
     /// Notes what happened to a source item.
     pub fn cover(&mut self, source: SourceRef, outcome: CoverageOutcome) {
         self.coverage.push(Coverage { source, outcome });

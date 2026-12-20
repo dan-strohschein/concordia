@@ -682,6 +682,47 @@ fn godot_static_lightmaps_maps_to_uv1_generate() {
     assert!(other.message.contains('3'), "{}", other.message);
 }
 
+/// M21 21.89: a model only a script names joins the document after the scenes, and still gets
+/// its `.import` settings (LODs and UV1).
+#[test]
+fn a_model_added_late_still_gets_its_import_settings() {
+    let p = project();
+    p.cube_glb("models/spare.glb");
+    p.write(
+        "models/spare.glb.import",
+        "[remap]\n\nimporter=\"scene\"\n\n[params]\n\nmeshes/generate_lods=true\nmeshes/light_baking=2\n",
+    );
+    p.write(
+        "scripts/spawner.gd",
+        "extends Node\n\nconst SPARE := preload(\"res://models/spare.glb\")\n",
+    );
+    let doc = p.read();
+    let asset = doc
+        .assets
+        .iter()
+        .find(|a| a.path == "models/spare.glb")
+        .expect("the script's model is imported");
+    assert_eq!(
+        (asset.generate_lods, asset.generate_uv1),
+        (Some(true), Some(true))
+    );
+    let plan = p.lower(&doc);
+    let settings = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("assets/models/spare.glb"))
+        .expect("the model is copied")
+        .asset
+        .as_ref()
+        .unwrap()
+        .settings
+        .clone();
+    assert_eq!(
+        settings,
+        Some(serde_json::json!({"lods": true, "uv1": "generate"}))
+    );
+}
+
 #[test]
 fn static_lightmaps_with_the_default_texel_size_reports_no_texel_size() {
     for params in [

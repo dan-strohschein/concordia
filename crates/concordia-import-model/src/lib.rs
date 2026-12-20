@@ -4,6 +4,7 @@
 //! sub-assets, writes the prefab, generates UVs, finishes meshes (normals, UVs, tangents), picks texture color
 //! spaces and reduces skin weights, so every model format produces the same artifacts.
 
+mod lods;
 mod material;
 mod mesh;
 mod meshlets;
@@ -15,6 +16,7 @@ mod skin;
 mod texture;
 mod uvs;
 
+pub use lods::attach_lods;
 pub use material::{MaterialValues, TextureFile, import_materials, import_textures};
 pub use mesh::{finish_mesh, generate_tangents};
 pub use meshlets::{AUTO_MIN_TRIANGLES, MeshletContext, MeshletMode, attach_meshlets};

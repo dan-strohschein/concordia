@@ -13,6 +13,7 @@ Format-neutral model import shared by the glTF, FBX and OBJ importers: stable su
 - `unique_names`, `TextureUsage` (`settings()` for `decode_image`), `reduce_influences`, `MAX_INFLUENCES`, `insert_artifact`
 - UV generation (M15 15.2b, ADR-0321): `ModelSettings::{uvs, uv1, uv_resolution}` (`UvsMode`: `keep` | `generate_if_missing` | `regenerate`; `Uv1Mode`: `keep` | `generate`, serialised by `Uv1Mode::name` (15.2c, for interchange lowering); `UvResolution` 16..=16384, default 1024; errors name the field; left out of `defaults()`; defined in `concordia-assets` since 15.4c and re-exported here), `ModelSettings::uv_settings` → `UvSettings`, `UV_PADDING_TEXELS` (2), `UvContext { settings, jobs, cache }`, `generate_uvs(&mut MeshData, &UvContext)` → `Option<UvProvenance>`, and `finish_part(mesh, sub, ctx, out)` (generate, record the notes and provenance, `finish_mesh`), which every importer's part builder calls
 - `MeshletMode` (`ModelSettings::meshlets`: `"auto"`, `true`, `false`), `AUTO_MIN_TRIANGLES` (8,192, from `concordia-cluster`), `MeshletContext` and `attach_meshlets(parts, ctx)` (M4 4.2)
+- `ModelSettings::lods` (M21 21.89, ADR-0525; off by default, so default sidecars and artifacts keep their keys): `attach_lods` gives every part left without meshlets `MeshData.lods` (`concordia_cluster::build_lods`); the glTF, FBX and OBJ importers call it after `attach_meshlets` (`MeshletContext::lods`).
 
 ## Invariants
 - A `MeshPart` with a `skin` (`skin/<index>`) gives its renderer entity `Skinned` beside `MeshRenderer` (2.4.1).

@@ -68,7 +68,7 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "external_texture.fbx",
-        "7688ddbcb13158cc60c29cb958128e85eb97d01912f3356ae464868c6966ad3c",
+        "8eb1795a211b3f2dd0eb9d53c4550df9df119d59d8ac605967f6e3952e6383c7",
         "ec9b1c8d4b1929ebc967598e77128042e80b2848fa5d714da5ced2d5ff4583f8",
     ),
     (
@@ -83,17 +83,17 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "skinned.fbx",
-        "90bb2793f01453a35b099a638f618083e82bc9a4f26f574039b16407a7cc85c1",
+        "554e12b5372fa0a72a65e4496f02d4f3cedf25d5f2322ab591dffd56ba1a5c8e",
         "54782d51f16f6d296025cc3d0b2a48add4035584cc148b14d9a9dec10c731616",
     ),
     (
         "static_quad.fbx",
-        "c0c4847cd7de139c3a5c9a632cd997810d961b85caa6fc195d80a646fbbd3de8",
+        "619b6f23501f93dddf254dff95b9e479ca1cd45cc997e4eeb138f9c2607bef41",
         "173a5b064a640a9234a61fc9986739136c1b170779813c037d3852c8dd8ceb21",
     ),
     (
         "units_cm_zup.fbx",
-        "989dc1f177b5b61fee918716815cfcb709d784b68ca51c6f2284bd799eff089e",
+        "c6a1638f92abe970872227989a5bd93973f77707634a6c85065f228cd036c117",
         "ec0b0b8058320d1cace3b92597da8ae00e3b4cf911db1ad3c418412d0daa3c79",
     ),
 ];
@@ -130,8 +130,8 @@ fn default_settings_keep_artifacts_byte_identical() {
 }
 
 #[test]
-fn fbx_importer_version_is_8() {
-    assert_eq!(FbxImporter.version(), 8);
+fn fbx_importer_version_is_9() {
+    assert_eq!(FbxImporter.version(), 9);
 }
 
 #[test]

@@ -80,6 +80,7 @@ fn engine_types() -> TypeRegistry {
         concordia_assets::Mobility,
         concordia_assets::MeshRenderer,
         concordia_assets::Skinned,
+        concordia_render_types::LodBias,
     );
     registry
 }
@@ -253,6 +254,7 @@ fn script_guest_mirrors_match_the_engine_types() {
         scene::Mobility::type_info(),
         scene::MeshRenderer::type_info(),
         scene::Skinned::type_info(),
+        scene::LodBias::type_info(),
     ]);
     assert!(
         drift.is_empty(),

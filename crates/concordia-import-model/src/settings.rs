@@ -25,6 +25,9 @@ pub struct ModelSettings {
     /// Which static meshes get meshlets (`"auto"`, `true` or `false`; M4 4.2).
     #[serde(default)]
     pub meshlets: crate::MeshletMode,
+    /// Build levels of detail for meshes without meshlets (M21 21.89, ADR-0525; off by default).
+    #[serde(default)]
+    pub lods: bool,
     /// What to do with `uv0`: `"keep"`, `"generate_if_missing"` or `"regenerate"` (M15 15.2b).
     #[serde(default)]
     pub uvs: UvsMode,

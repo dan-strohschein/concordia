@@ -39,7 +39,8 @@ impl Importer for FbxImporter {
         // 6 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
         // 7 (M21 21.12): materials' cull and depth state.
         // 8 (M21 21.20): clips carry property tracks (`ClipData.properties`).
-        8
+        // 9 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
+        9
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -91,6 +92,7 @@ impl Importer for FbxImporter {
             skin::skins(&scene, &meshes, &names, &entities, &mut output).map_err(fail)?;
         let meshlets = concordia_import_model::MeshletContext {
             mode: settings.meshlets,
+            lods: settings.lods,
             jobs: input.jobs,
             cache: input.derived,
         };

@@ -83,6 +83,7 @@ fn draw_item(d: SpriteDraw) -> DrawItem {
         cloth: None,
         params: None,
         receives_decals: false,
+        lod_bias: 1.0,
         instance: None,
     }
 }

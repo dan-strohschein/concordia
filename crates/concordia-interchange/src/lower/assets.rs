@@ -227,10 +227,20 @@ impl<'d> Assets<'d> {
     }
 }
 
-/// A model's settings over its importer's defaults: `uv1: generate` when asked (since 1.8).
+/// A model's settings over its importer's defaults: `uv1: generate` (since 1.8) and `lods: true`
+/// (M21 21.89) when asked.
 fn model_settings(asset: &IxAsset) -> Option<serde_json::Value> {
-    (asset.kind == IxAssetKind::Model && asset.generate_uv1 == Some(true))
-        .then(|| serde_json::json!({ "uv1": Uv1Mode::Generate }))
+    if asset.kind != IxAssetKind::Model {
+        return None;
+    }
+    let mut settings = serde_json::Map::new();
+    if asset.generate_uv1 == Some(true) {
+        settings.insert("uv1".into(), serde_json::json!(Uv1Mode::Generate));
+    }
+    if asset.generate_lods == Some(true) {
+        settings.insert("lods".into(), serde_json::Value::Bool(true));
+    }
+    (!settings.is_empty()).then_some(serde_json::Value::Object(settings))
 }
 
 /// `generate_uv1` on an asset that isn't a model has no UV sets to generate: dropped.
