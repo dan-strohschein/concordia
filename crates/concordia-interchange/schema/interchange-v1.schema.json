@@ -3705,6 +3705,21 @@
       "type": "object",
       "x-concordia-type": "IxDepthOfField"
     },
+    "IxDiffuse": {
+      "description": "A surface's diffuse model (since 1.58, M21 21.85).",
+      "oneOf": [
+        {
+          "const": "Standard",
+          "description": "Lambert sharing energy with the specular lobe (Substrate's slab)."
+        },
+        {
+          "const": "Lambert",
+          "description": "Plain Lambert, albedo / π × N·L, not reduced by the specular lobe or by roughness\n(Unreal's legacy Default Lit; Godot's `diffuse_lambert`)."
+        }
+      ],
+      "title": "IxDiffuse",
+      "x-concordia-type": "IxDiffuse"
+    },
     "IxEffect": {
       "additionalProperties": false,
       "description": "A particle system saved as its own resource, which scripts play by path (since 1.36).",
@@ -7065,6 +7080,11 @@
           "default": "Opaque",
           "description": "Alpha handling."
         },
+        "ambient": {
+          "default": true,
+          "description": "Lit by the ambient light, the environment and GI (since 1.58, M21 21.85; Godot's\n`ambient_light_disabled` turns it off).",
+          "type": "boolean"
+        },
         "base_color": {
           "description": "Linear base color and opacity.",
           "items": {
@@ -7116,6 +7136,11 @@
           "$ref": "#/$defs/DepthWrite",
           "default": "Auto",
           "description": "Whether depth is written (since 1.10)."
+        },
+        "diffuse": {
+          "$ref": "#/$defs/IxDiffuse",
+          "default": "Standard",
+          "description": "How diffuse light follows N·L (since 1.58, M21 21.85)."
         },
         "double_sided": {
           "default": false,
@@ -7208,6 +7233,17 @@
           "default": true,
           "description": "Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.",
           "type": "boolean"
+        },
+        "rim": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxRim"
+            }
+          ],
+          "description": "Rim lighting (since 1.58, M21 21.85; Godot's rim): a term per light, strongest at the\nsilhouette."
         },
         "roughness": {
           "description": "Perceptual roughness 0..1.",
@@ -7893,6 +7929,43 @@
       "title": "IxRig",
       "type": "object",
       "x-concordia-type": "IxRig"
+    },
+    "IxRim": {
+      "additionalProperties": false,
+      "description": "Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,\n× `strength` × (1 − N·V)^`power` × N·L / π (Unreal's Fresnel node, tied to the light).",
+      "properties": {
+        "power": {
+          "description": "Falloff exponent (higher: thinner), 0.01..64.",
+          "type": "number"
+        },
+        "strength": {
+          "description": "Brightness, 0..16.",
+          "type": "number"
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "A mask of the rim's amount, read from its red channel."
+        },
+        "tint": {
+          "description": "How much the rim takes the albedo, 0 (white) ..1.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "strength",
+        "tint",
+        "power"
+      ],
+      "title": "IxRim",
+      "type": "object",
+      "x-concordia-type": "IxRim"
     },
     "IxSampledClip": {
       "additionalProperties": false,
@@ -14703,7 +14776,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.56",
+        "schema_version": "1.58",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14798,6 +14871,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.56",
+  "x-concordia-schema-version": "1.58",
   "x-concordia-type": "IxDocument"
 }

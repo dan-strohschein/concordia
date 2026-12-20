@@ -99,6 +99,35 @@ fn wrap_lighting_reads_its_uniform() {
     );
 }
 
+/// M21 21.85: a texture light() samples at a varying UV reads the level the pixel's footprint
+/// picks: the pixel entry leaves the varying's derivatives, the sample takes them, unreported.
+#[test]
+fn a_light_sampling_at_a_varying_takes_the_pixels_derivatives() {
+    let code = "shader_type spatial;\nuniform sampler2D wet;\nvarying vec2 surface_uv;\n\
+        void vertex() {\n\tsurface_uv = UV;\n}\n\
+        void fragment() {\n\tALBEDO = vec3(0.5);\n}\n\
+        void light() {\n\tDIFFUSE_LIGHT += texture(wet, surface_uv).rgb * ATTENUATION;\n\
+        \tSPECULAR_LIGHT += texture(wet, surface_uv.yx).r * LIGHT_COLOR;\n}\n";
+    let (s, notes) = slang(code);
+    assert!(
+        notes_of(&notes, NoteKind::NeedsAgent, "light").is_empty(),
+        "{notes:#?}"
+    );
+    assert!(
+        notes_of(&notes, NoteKind::Approximated, "texture").is_empty(),
+        "{notes:#?}"
+    );
+    for want in [
+        "static GdVarying gd_light_dx;",
+        "gd_light_dx.surface_uv = ddx(gd_vy.surface_uv);",
+        "gd_light_dy.surface_uv = ddy(gd_vy.surface_uv);",
+        "gd_light_dx.surface_uv, gd_light_dy.surface_uv)",
+        "gd_light_dx.surface_uv.yx, gd_light_dy.surface_uv.yx)",
+    ] {
+        assert!(s.code.contains(want), "{want}:\n{}", s.code);
+    }
+}
+
 /// M21 21.66: a texture read in light() (or in a function it calls) reads the full-size level,
 /// as the light stage has no derivatives; the light function is kept.
 #[test]

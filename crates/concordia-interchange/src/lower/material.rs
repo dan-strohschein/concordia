@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
     AlphaMode, AssetRef, FaceCull, Fuzz, LightModel, Material, MaterialNode, NormalBlend,
-    ProjectionSpace, Slab, SlangMaterial, Triplanar, write_material,
+    ProjectionSpace, Rim, Slab, SlangMaterial, Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
@@ -18,7 +18,7 @@ use super::ctx::{Ctx, entry, source};
 use super::instance_params::{Declared, declared_by, instance_graph};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxSlang, IxTriplanar};
+use crate::model::{IxAlphaMode, IxDiffuse, IxDocument, IxMaterial, IxPbr, IxSlang, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
 /// The slab a material's PBR inputs lower to (translated Slang drives it by this name).
@@ -281,9 +281,10 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         );
     }
     base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
+    light_model(id, pbr, &mut base, ctx);
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
     let mut nodes = BTreeMap::new();
-    let surface = sheen_mask(id, pbr, &mut base, &mut nodes, assets, ctx);
+    let surface = surface_mask(id, pbr, &mut base, &mut nodes, assets, ctx);
     nodes.insert(BASE_SLAB.to_owned(), MaterialNode::Slab(base));
     let root = match &pbr.clearcoat {
         Some(coat) if coat.factor > 0.0 => {
@@ -316,6 +317,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         unlit: pbr.unlit,
         fog: pbr.fog,
         receive_shadows: pbr.receive_shadows,
+        ambient: pbr.ambient,
         max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
         shader: None,
         slang: None,
@@ -363,10 +365,10 @@ fn triplanar(id: &str, t: &IxTriplanar, ctx: &mut Ctx<'_>) -> Triplanar {
     }
 }
 
-/// The node the surface is (M21 21.81): the base slab, or with a sheen mask (Godot's
-/// `rim_texture`) the base without its fuzz mixed with it by the mask's red channel (fuzz is
-/// linear in its amount, so the mix is the fuzz scaled by the mask).
-fn sheen_mask(
+/// The node the surface is (M21 21.81, 21.85): the base slab, or with a sheen or rim mask
+/// (Godot's `rim_texture`) the base without its fuzz or rim mixed with its copy by the mask's
+/// red channel (both are linear in their amount, so the mix scales them by the mask).
+fn surface_mask(
     id: &str,
     pbr: &IxPbr,
     base: &mut Slab,
@@ -374,32 +376,45 @@ fn sheen_mask(
     assets: &mut Assets<'_>,
     ctx: &mut Ctx<'_>,
 ) -> String {
-    let Some(slot) = pbr.sheen.as_ref().and_then(|s| s.texture.as_ref()) else {
+    let rim = base.light.as_ref().is_some_and(|l| l.rim.is_some());
+    let (slot, property, names): (_, _, [&str; 2]) = match (&pbr.rim, &pbr.sheen) {
+        (Some(r), _) if rim => (r.texture.as_ref(), "rim.texture", [RIM_SLAB, RIM_MIX]),
+        (_, Some(s)) if base.fuzz.is_some() => {
+            (s.texture.as_ref(), "sheen.texture", [SHEEN_SLAB, SHEEN_MIX])
+        }
+        _ => return BASE_SLAB.to_owned(),
+    };
+    let Some(slot) = slot else {
         return BASE_SLAB.to_owned();
     };
-    let at = source("", id, "sheen.texture");
+    let at = source("", id, property);
     let Some(mask) = assets.texture(ctx, &at, slot, TextureUsage::Data) else {
         return BASE_SLAB.to_owned();
     };
     let mix_uv = super::assets::slot_uv(ctx, &at, slot);
-    nodes.insert(SHEEN_SLAB.to_owned(), MaterialNode::Slab(base.clone()));
+    nodes.insert(names[0].to_owned(), MaterialNode::Slab(base.clone()));
     base.fuzz = None;
+    if let Some(light) = &mut base.light {
+        light.rim = None;
+    }
     nodes.insert(
-        SHEEN_MIX.to_owned(),
+        names[1].to_owned(),
         MaterialNode::Horizontal {
             a: BASE_SLAB.into(),
-            b: SHEEN_SLAB.into(),
+            b: names[0].into(),
             mix: 1.0,
             mix_texture: Some(mask),
             mix_uv,
         },
     );
-    SHEEN_MIX.to_owned()
+    names[1].to_owned()
 }
 
-/// The slab with a masked sheen, and the mix of it over the base (M21 21.81).
+/// The slab with a masked sheen or rim, and the mix of it over the base (M21 21.81, 21.85).
 const SHEEN_SLAB: &str = "sheen";
 const SHEEN_MIX: &str = "sheen_masked";
+const RIM_SLAB: &str = "rim";
+const RIM_MIX: &str = "rim_masked";
 
 /// A clear dielectric slab covering `factor` of `bottom`; returns the new root.
 fn add_coat(
@@ -592,6 +607,49 @@ fn attach_slang(
         material.max_world_position_offset = bound;
     }
     custom_lit_by(material);
+}
+
+/// Plain Lambert diffuse and rim lighting (since 1.58, M21 21.85): the slab custom-lit by Lambert,
+/// its own GGX lobe and the rim (`custom_light`: albedo / π × N·L, not reduced by the specular's
+/// energy, and the rim added per light). A sheen keeps the standard slab (a custom-lit slab has
+/// no fuzz), reported; a `light()` replaces the model.
+fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
+    if pbr.unlit || (pbr.diffuse != IxDiffuse::Lambert && pbr.rim.is_none()) {
+        return;
+    }
+    if base.fuzz.is_some() {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Material,
+            source("", id, "diffuse"),
+            "diffuse",
+            "Lambert diffuse and rim with a sheen keep the standard slab (its diffuse shares \
+             energy with the specular lobe; no rim)"
+                .to_owned(),
+        ));
+        return;
+    }
+    let at = source("", id, "rim");
+    let rim = pbr.rim.as_ref().map(|r| {
+        let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
+            ctx.clamp(
+                ReportCategory::Material,
+                &at,
+                field,
+                f64::from(v),
+                (f64::from(min), f64::from(max)),
+            )
+        };
+        Rim {
+            strength: clamp("rim.strength", r.strength, 0.0, 16.0),
+            power: clamp("rim.power", r.power, 0.01, 64.0),
+            tint: clamp("rim.tint", r.tint, 0.0, 1.0),
+        }
+    });
+    base.light = Some(LightModel {
+        rim,
+        ..LightModel::default()
+    });
 }
 
 /// A translated `light()` (M21 21.16): a Slang material driving the light function makes its

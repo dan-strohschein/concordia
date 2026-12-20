@@ -1611,6 +1611,7 @@
   "additionalProperties": false,
   "default": {
     "alpha_mode": "Opaque",
+    "ambient": true,
     "cull": "Back",
     "depth_test": true,
     "depth_write": "Auto",
@@ -1733,6 +1734,10 @@
     "alpha_mode": {
       "$ref": "#/$defs/AlphaMode",
       "description": "Alpha handling: the blend mode."
+    },
+    "ambient": {
+      "description": "Lit by the ambient light, the environment and GI (M21 21.85; Unreal's per-primitive\nindirect lighting off; Godot's `ambient_light_disabled` turns it off). Lights and\nemission stay.",
+      "type": "boolean"
     },
     "cull": {
       "$ref": "#/$defs/FaceCull",

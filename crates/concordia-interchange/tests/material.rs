@@ -483,6 +483,53 @@ fn render_state_lowers_onto_the_material() {
     assert!(v.depth_test);
 }
 
+/// M21 21.85 (1.58): ambient off lowers onto the material; Lambert diffuse makes the base slab
+/// custom-lit by Lambert and its own GGX; with a sheen it keeps the standard diffuse, reported.
+/// The defaults stay out of documents.
+#[test]
+fn ambient_and_lambert_diffuse_lower_onto_the_material() {
+    let mut d = doc();
+    let mut flat = pbr();
+    flat.ambient = false;
+    flat.diffuse = IxDiffuse::Lambert;
+    d.materials.push(material("mat:flat", Some(flat)));
+    let mut fuzzy = pbr();
+    fuzzy.diffuse = IxDiffuse::Lambert;
+    fuzzy.sheen = Some(IxSheen {
+        color: [0.5; 3],
+        roughness: 0.5,
+        texture: None,
+    });
+    d.materials.push(material("mat:fuzzy", Some(fuzzy)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-flat.material.ron");
+    assert!(!m.ambient);
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("base is a slab: {m:?}")
+    };
+    assert_eq!(base.light, Some(concordia_assets::LightModel::default()));
+    let f = read_material(&plan, "imported/materials/mat-fuzzy.material.ron");
+    assert!(f.ambient);
+    let MaterialNode::Slab(base) = &f.nodes["base"] else {
+        panic!("base is a slab: {f:?}")
+    };
+    assert!(base.light.is_none() && base.fuzz.is_some());
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "diffuse")
+        .expect("Lambert under a sheen is reported");
+    assert_eq!(entry.severity, Severity::Approximated);
+    assert_eq!(entry.source_ref.object, "mat:fuzzy");
+    let json = serde_json::to_string(&pbr()).unwrap();
+    assert!(
+        !json.contains("ambient") && !json.contains("diffuse"),
+        "{json}"
+    );
+}
+
 /// Documents written before 1.9 read with the default render state, and a default one writes
 /// none of the new fields.
 #[test]

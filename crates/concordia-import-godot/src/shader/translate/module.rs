@@ -4,8 +4,9 @@
 //!
 //! `light()` (M21 21.16) becomes `material_light`, run once per light with the light as a
 //! `ShaderLight`: its `DIFFUSE_LIGHT` and `SPECULAR_LIGHT` drive the custom-lit slab's light
-//! function. It reads the varyings the pixel entry left (M21 21.66) and samples textures at their
-//! full-size level. A `light()` that can't run per light (it takes derivatives, reads the scene, or
+//! function. It reads the varyings the pixel entry left (M21 21.66); it samples textures at a
+//! varying UV at the level the pixel's footprint picks, from the varying's derivatives the pixel
+//! entry left (M21 21.85), and others at their full-size level. A `light()` that can't run per light (it takes derivatives, reads the scene, or
 //! doesn't translate) is left out with a NeedsAgent note, and the surface keeps the standard
 //! lighting. A written `NORMAL` drives the surface normal in its vertex tangent frame (21.66).
 //!
@@ -962,6 +963,10 @@ fn module_text(
     if lowered.light.is_some() {
         // The varyings light() reads, left by the pixel stage before the lights (M21 21.66).
         out.push_str("static GdVarying gd_light_vy;\n\n");
+        if light_grads(lowered).next().is_some() {
+            // The screen derivatives of the varyings light() samples at (M21 21.85).
+            out.push_str("static GdVarying gd_light_dx;\nstatic GdVarying gd_light_dy;\n\n");
+        }
     }
     state_init((&vertex_fields, &fragment_fields), kind, world, &mut out);
     out.push_str(&lowered.vertex.as_ref().map_or_else(
@@ -1218,6 +1223,12 @@ fn entries(
         }
         if lowered.light.is_some() {
             out.push_str("    gd_light_vy = gd_vy;\n");
+            for f in light_grads(lowered) {
+                let _ = writeln!(
+                    out,
+                    "    gd_light_dx.{f} = ddx(gd_vy.{f});\n    gd_light_dy.{f} = ddy(gd_vy.{f});"
+                );
+            }
         }
         for (target, value) in pixel {
             let _ = writeln!(
@@ -1288,6 +1299,11 @@ fn canvas_texture(kind: ShaderKind, env: &Env) -> Option<String> {
         } => Some(param.clone()),
         _ => None,
     }
+}
+
+/// The varyings `light()` samples textures at, whose derivatives the pixel entry leaves.
+fn light_grads(lowered: &Lowered) -> impl Iterator<Item = &String> {
+    lowered.light.iter().flat_map(|(_, u)| &u.light_grads)
 }
 
 /// Whether the pixel stage must run `vertex()`: it writes varyings or vertex state the fragment

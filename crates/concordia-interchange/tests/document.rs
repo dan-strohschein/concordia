@@ -344,8 +344,9 @@ fn interchange_version_is_1_46() {
     // 1.54 (M21 21.78) light strengths and falloff, body locks and inertia, a collider's
     // rotation and a PBR sheen; 1.55 (M21 21.80) tab padding and text line
     // spacing; 1.56 (M21 21.81) texture filters, a sheen's
-    // mask and a Slang material's own World Position Offset bound.
-    assert_eq!(CURRENT_VERSION, "1.56");
-    assert_eq!(version::CURRENT_MINOR, 56);
-    assert_eq!(doc().schema_version, "1.56");
+    // mask and a Slang material's own World Position Offset bound; 1.58 (M21 21.85) a PBR
+    // material's ambient flag, diffuse model and rim.
+    assert_eq!(CURRENT_VERSION, "1.58");
+    assert_eq!(version::CURRENT_MINOR, 58);
+    assert_eq!(doc().schema_version, "1.58");
 }

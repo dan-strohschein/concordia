@@ -100,6 +100,21 @@ pub struct Used {
     pub scene: bool,
     /// The first use `light()` can't make per light: a derivative or a scene read (M21 21.66).
     pub light_blocked: Option<(At, &'static str)>,
+    /// The varyings `light()` samples textures at (M21 21.85): the pixel entry leaves their
+    /// screen derivatives (`gd_light_dx`, `gd_light_dy`) for those samples' levels.
+    pub light_grads: BTreeSet<String>,
+}
+
+/// The varying field `text` reads when it is exactly `gd_vy.<field>` (a swizzle allowed).
+fn varying_read(text: &str) -> Option<&str> {
+    let path = text.strip_prefix("gd_vy.")?;
+    let (field, swizzle) = path.split_once('.').unwrap_or((path, "x"));
+    let ident = !field.is_empty()
+        && field
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let swizzle = !swizzle.is_empty() && swizzle.bytes().all(|b| b"xyzwrgba".contains(&b));
+    (ident && swizzle).then_some(field)
 }
 
 /// Lowers one function's code.
@@ -667,6 +682,22 @@ impl<'e> Lower<'e> {
             _ => read("sample", uv, ""),
         };
         match (kind, rest.as_slice()) {
+            ("texture", [c, ..]) if self.stage == Stage::Light => {
+                match varying_read(&c.text).filter(|_| c.ty == Ty::vec(2)) {
+                    // A varying UV (M21 21.85): sampled at the level the pixel's footprint picks,
+                    // from the derivatives the pixel entry left (Godot runs light() per pixel).
+                    Some(field) => {
+                        self.used.light_grads.insert(field.to_owned());
+                        let path = &c.text["gd_vy.".len()..];
+                        Ok(Some(read(
+                            "sample_grad",
+                            uv(c),
+                            &format!(", gd_light_dx.{path}, gd_light_dy.{path}"),
+                        )))
+                    }
+                    None => Ok(Some(implicit(self, uv(c)))),
+                }
+            }
             ("texture", [c, ..]) => Ok(Some(implicit(self, uv(c)))),
             // Unreal's Texture Sample MipValueMode MipLevel and Derivative (M21 21.52).
             ("textureLod", [c, lod, ..]) => Ok(Some(read(

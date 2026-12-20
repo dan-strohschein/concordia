@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
-    IxMeshRef, IxPbr, IxSheen, IxTexture, IxTextureFilter, IxTextureRef, IxTextureUsage,
-    IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxMeshRef, IxPbr, IxRim, IxTexture, IxTextureFilter, IxTextureRef, IxTextureUsage, IxTriplanar,
+    IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
@@ -804,7 +804,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             &mut pbr.emissive_texture,
         ];
         let sheen = pbr.sheen.as_mut().map(|s| &mut s.texture);
-        for slot in slots.into_iter().chain(sheen).flatten() {
+        let rim = pbr.rim.as_mut().map(|r| &mut r.texture);
+        for slot in slots.into_iter().chain(sheen).chain(rim).flatten() {
             slot.filter = filter;
         }
     }
@@ -911,7 +912,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
         if self.flag("rim_enabled") {
-            pbr.sheen = Some(self.rim(pbr, uvs));
+            pbr.rim = Some(self.rim(pbr, uvs));
         }
         self.read.extend(["rim", "rim_tint"]);
         if self.flag("proximity_fade_enabled") {
@@ -927,9 +928,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         self.read.insert("proximity_fade_distance");
     }
 
-    /// Blend mode, culling, depth, fog and shadow receiving (`blend_mode`, `cull_mode`,
-    /// `depth_draw_mode`, `no_depth_test`, `disable_fog`, `disable_receive_shadows`), mapped as
-    /// their shader render modes are.
+    /// Blend mode, culling, depth, fog, shadow receiving, diffuse and ambient (`blend_mode`,
+    /// `cull_mode`, `depth_draw_mode`, `no_depth_test`, `disable_fog`, `disable_receive_shadows`,
+    /// `diffuse_mode`, `disable_ambient_light`), mapped as their shader render modes are.
     fn render_state(&mut self, pbr: &mut IxPbr) {
         let modes = [
             (
@@ -957,6 +958,15 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             (
                 "specular_mode",
                 render_mode::specular_mode(self.int("specular_mode")),
+            ),
+            (
+                "diffuse_mode",
+                render_mode::diffuse_mode(self.int("diffuse_mode")),
+            ),
+            (
+                "disable_ambient_light",
+                self.flag("disable_ambient_light")
+                    .then_some("ambient_light_disabled"),
             ),
         ];
         for (property, mode) in modes {
@@ -1070,11 +1080,13 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         (pbr, guessed, unguessed)
     }
 
-    /// Rim lighting (M21 21.78) as a sheen: `rim` × the light's colour tinted toward the albedo
-    /// by `rim_tint`, as wide as the surface is rough; `rim_texture`'s red channel masks its
-    /// amount (M21 21.81) and its green (the tint) isn't kept. Godot's rim isn't
-    /// energy-conserving: reported.
-    fn rim(&mut self, pbr: &IxPbr, uvs: &[IxUvTransform; 2]) -> IxSheen {
+    /// Rim lighting (M21 21.78, 21.85) as a per-light rim term: `rim` × white tinted toward the
+    /// albedo by `rim_tint` × (1 − N·V)^power × N·L / π, the power from the roughness (Unreal's
+    /// Fresnel exponent: 5, its default, at roughness 0.5; 10 when smooth, 1 when rough), so a
+    /// rougher surface has a wider rim; `rim_texture`'s red channel masks its amount (M21 21.81)
+    /// and its green (the tint) isn't kept. Godot documents rim's properties, not its curve:
+    /// reported.
+    fn rim(&mut self, pbr: &IxPbr, uvs: &[IxUvTransform; 2]) -> IxRim {
         let rim = self.num("rim", 1.0).clamp(0.0, 1.0) as f32;
         let tint = self.num("rim_tint", 0.5).clamp(0.0, 1.0) as f32;
         let texture = self.texture("rim_texture", false, uvs);
@@ -1083,8 +1095,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             "rim",
             "rim",
             format!(
-                "rim lighting is a sheen (Substrate fuzz) lobe of the same strength and tint; its \
-                 falloff follows the sheen's, not Godot's rim curve{}",
+                "rim lighting is a rim term per light, of the same strength and tint, brightest at \
+                 the silhouette and wider when rougher; Godot documents no rim curve, so its \
+                 falloff may differ, and the surface takes plain Lambert diffuse{}",
                 match texture.is_some() {
                     true =>
                         "; rim_texture's red channel masks it, its green (the tint) is not kept",
@@ -1092,9 +1105,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 }
             ),
         );
-        IxSheen {
-            color: std::array::from_fn(|i| rim * (1.0 + (pbr.base_color[i] - 1.0) * tint)),
-            roughness: pbr.roughness.clamp(0.0, 1.0),
+        IxRim {
+            strength: rim,
+            tint,
+            power: rim_power(pbr.roughness),
             texture,
         }
     }
@@ -1117,4 +1131,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             );
         }
     }
+}
+
+/// The rim's falloff exponent at `roughness` (M21 21.85): 10 × (1 − roughness), at least 1.
+fn rim_power(roughness: f32) -> f32 {
+    (10.0 * (1.0 - roughness.clamp(0.0, 1.0))).max(1.0)
 }

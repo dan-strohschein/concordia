@@ -47,9 +47,9 @@ pub use light::{
     IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection, IxSunShadow,
 };
 pub use material::{
-    IxAlphaMode, IxBakedTexture, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial,
-    IxParamTexture, IxPbr, IxPbrInput, IxSheen, IxSlang, IxTexture, IxTextureFilter, IxTextureRef,
-    IxTextureUsage, IxTriplanar, IxUvTransform,
+    IxAlphaMode, IxBakedTexture, IxClearcoat, IxDiffuse, IxFallback, IxInstanceParameter,
+    IxMaterial, IxParamTexture, IxPbr, IxPbrInput, IxRim, IxSheen, IxSlang, IxTexture,
+    IxTextureFilter, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
 };
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};

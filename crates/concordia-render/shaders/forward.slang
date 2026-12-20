@@ -26,6 +26,7 @@ static const uint FLAG_ADDITIVE = 16;
 static const uint FLAG_MODULATE = 32;
 static const uint FLAG_NO_FOG = 64;      // M21 21.48: `Material::fog` off
 static const uint FLAG_NO_SHADOWS = 128; // M21 21.48: `Material::receive_shadows` off
+static const uint FLAG_NO_AMBIENT = 256; // M21 21.85: `Material::ambient` off
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
@@ -2635,7 +2636,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float3 shown = fogged(frame, i.position, i.world, ambient_light.color, fog_coverage(flags, ambient_light.alpha));
         return finish(blend, shown, ambient_light.alpha);
     }
-    lit += ambient_light.color;
+    // A material with ambient off (M21 21.85) keeps its lights and emission, not the ambient.
+    if ((flags & FLAG_NO_AMBIENT) == 0) { lit += ambient_light.color; }
     // Emission is luminance in nits, exposed like light (ADR-0102); unlit surfaces return above.
     float3 emissive = ambient_light.emissive * asfloat(frame.debug.y);
     float alpha = ambient_light.alpha;

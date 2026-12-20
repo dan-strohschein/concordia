@@ -1218,3 +1218,62 @@ fn a_uniform_nothing_sets_switches_its_offset_off() {
     let e = relief_entry(&doc);
     assert_eq!(e.severity, Severity::Approximated, "{e:#?}");
 }
+
+/// M21 21.85: Lambert diffuse and ambient off are kept, from a `StandardMaterial3D`'s
+/// `diffuse_mode` and `disable_ambient_light` and from a shader's render modes, unreported.
+#[test]
+fn lambert_diffuse_and_ambient_off_are_kept() {
+    let p = Project::new();
+    p.cube_glb("models/crate.glb");
+    p.write(
+        "shaders/flat.gdshader",
+        "shader_type spatial;\nrender_mode diffuse_lambert, ambient_light_disabled, \
+         specular_disabled;\nvoid fragment() {\n  ALBEDO = vec3(0.5);\n}\n",
+    );
+    p.write(
+        "scenes/flat.tscn",
+        r#"[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/crate.glb" id="1_crate"]
+[ext_resource type="Shader" path="res://shaders/flat.gdshader" id="2_flat"]
+
+[sub_resource type="StandardMaterial3D" id="Chalk"]
+diffuse_mode = 1
+disable_ambient_light = true
+
+[sub_resource type="ShaderMaterial" id="Flat"]
+shader = ExtResource("2_flat")
+
+[node name="Level" type="Node3D"]
+
+[node name="Chalk" parent="." instance=ExtResource("1_crate")]
+
+[node name="mesh" parent="Chalk" index="0"]
+surface_material_override/0 = SubResource("Chalk")
+
+[node name="Flat" parent="." instance=ExtResource("1_crate")]
+
+[node name="mesh" parent="Flat" index="0"]
+surface_material_override/0 = SubResource("Flat")
+"#,
+    );
+    let doc = p.read();
+    for id in [
+        "godot:res://scenes/flat.tscn::Chalk",
+        "godot:res://scenes/flat.tscn::Flat",
+    ] {
+        let pbr = material(&doc, id).model.as_ref().expect("a slab");
+        assert_eq!(pbr.diffuse, IxDiffuse::Lambert, "{id}");
+        assert!(!pbr.ambient, "{id}");
+        let kept: Vec<_> = entries(&doc.report.entries, id)
+            .into_iter()
+            .filter(|e| {
+                e.message.contains("diffuse")
+                    || e.message.contains("ambient")
+                    || ["diffuse_mode", "disable_ambient_light"]
+                        .contains(&e.source_ref.property_path.as_str())
+            })
+            .collect();
+        assert!(kept.is_empty(), "{id}: {kept:#?}");
+    }
+}
