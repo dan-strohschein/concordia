@@ -182,7 +182,7 @@ fn standard_material_maps_to_substrate() {
             .iter()
             .any(|e| e.source_ref.property_path == "rim" && e.severity == Severity::Approximated)
     );
-    assert!(pbr.sheen.is_some(), "rim lighting is a sheen (M21 21.78)");
+    assert!(pbr.rim.is_some(), "rim lighting is a rim term (M21 21.85)");
 
     let moss = material(&doc, "godot:res://scenes/level.tscn::ORM_moss");
     assert_eq!(moss.source_shader, "ORMMaterial3D");
