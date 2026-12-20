@@ -2,6 +2,7 @@
 - Status: Accepted (2026-11-20; author's decision)
 - Date: 2026-11-20
 - Amends: ADR-0022 (CI platforms)
+- Amended by: ADR-0510 (CI runs the guest mirror drift checks)
 
 ## Context
 ADR-0022 ran everything on every PR and every push to main, on both macOS and Linux: lint, tests, doc tests, `cargo deny` and the gates, plus the editor's macOS end-to-end and shell jobs. By M2, the macOS jobs took 10–25 minutes. The tests themselves take about 80 seconds.
@@ -13,7 +14,8 @@ The author wants the automatic build to take at most 5 minutes, and to run the r
 ## Decision
 1. **`ci`** runs automatically on PRs and pushes to main, on Linux only. Its jobs run in parallel:
    - `lint`: rustfmt and clippy for the workspace and the guest fixture, then the WASM fixture build;
-   - `supply chain`: `cargo deny` for the workspace, the guest and the editor shell.
+   - `supply chain`: `cargo deny` for the workspace, the guest and the editor shell;
+   - `mirrors` (ADR-0510): the guest mirror drift checks, the one test crate CI runs.
 2. **`editor`** keeps its automatic Linux UI job: lint, unit tests and the generated-types drift check.
 3. **`regression`** is run by hand (`workflow_dispatch`, with a `suite` of `all`, `engine` or `editor`). It holds everything else:
    - the test suite on macOS (GPU required) and Linux;
@@ -21,7 +23,7 @@ The author wants the automatic build to take at most 5 minutes, and to run the r
    - the gates M-1, M0, M1 and M3S;
    - the editor's macOS end-to-end tests and native shell tests.
 4. **Rust caches are saved only from main.** PR runs restore them but never write, so they can't evict main's.
-5. **The repository hygiene test pins this split.** `ci.yml` must contain the fast checks and must not run tests, gates or macOS jobs. `regression.yml` must contain the full suite.
+5. **The repository hygiene test pins this split.** `ci.yml` must contain the fast checks and must not run the test suite, gates or macOS jobs (only `just mirrors`, ADR-0510). `regression.yml` must contain the full suite.
 
 ## Alternatives
 - **sccache or a remote build cache.** It speeds compiling up, but the macOS jobs would still be far over 5 minutes, and it needs a storage backend.

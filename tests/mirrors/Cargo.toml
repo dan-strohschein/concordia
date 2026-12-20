@@ -1,0 +1,29 @@
+[package]
+name = "concordia-mirror-tests"
+description = "Guest mirror drift checks: script-side copies of engine types match the engine's, without building an engine (ADR-0510)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Only the crates that define the mirrored types: CI builds and runs this crate on every PR.
+[dev-dependencies]
+concordia-ai.workspace = true
+concordia-anim.workspace = true
+concordia-assets.workspace = true
+concordia-nav.workspace = true
+concordia-physics.workspace = true
+concordia-reflect.workspace = true
+concordia-render-types.workspace = true
+concordia-scene.workspace = true
+concordia-script-guest.workspace = true
+concordia-script-protocol.workspace = true
+concordia-terra.workspace = true
+concordia-terra-crowd.workspace = true
+lamplight-types = { path = "../../examples/m2-lamplight/scripts/lamplight-types" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

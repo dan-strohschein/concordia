@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tests", "tests/fixtures/script/*", "examples/*/scripts/*", "examples/plugins/*"]
+members = ["crates/*", "tests", "tests/mirrors", "tests/fixtures/script/*", "examples/*/scripts/*", "examples/plugins/*"]
 exclude = ["tests/fixtures/wasm/*", "third_party/fastnoise-lite"]
 
 [workspace.package]
