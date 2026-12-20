@@ -335,6 +335,10 @@ pub struct UiNode {
     pub modulate: [f32; 4],
     /// Colour multiplier for it alone, linear RGBA.
     pub self_modulate: [f32; 4],
+    /// Where it sits across its slot's width (`Stretch`: as the parent places it).
+    pub align_h: Align,
+    /// Where it sits across its slot's height.
+    pub align_v: Align,
 }
 
 /// The engine's `RenderTransform`.

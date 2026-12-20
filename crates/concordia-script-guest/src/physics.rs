@@ -6,7 +6,7 @@
 //! `BoxShape3D`, `ConvexPolygonShape3D`) and `MeshInstance3D.create_trimesh_collision`.
 //! Inserting a new `Collider` rebuilds a static body, so collision follows a regenerated mesh.
 
-use concordia_core::math::Vec3;
+use concordia_core::math::{Quat, Vec3};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +46,28 @@ pub struct RigidBody {
     pub gravity_scale: f32,
     /// Continuous collision detection.
     pub ccd: bool,
+    /// Axes it may not move or turn along.
+    pub locks: AxisLocks,
+    /// Principal moments of inertia in kg m² (an axis at 0 or less: the shape's).
+    pub inertia: Option<Vec3>,
+}
+
+/// The engine's `AxisLocks`: translation in world axes, rotation in local axes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "AxisLocks")]
+pub struct AxisLocks {
+    /// No motion along world X.
+    pub translation_x: bool,
+    /// No motion along world Y.
+    pub translation_y: bool,
+    /// No motion along world Z.
+    pub translation_z: bool,
+    /// No turning about X.
+    pub rotation_x: bool,
+    /// No turning about Y.
+    pub rotation_y: bool,
+    /// No turning about Z.
+    pub rotation_z: bool,
 }
 
 impl RigidBody {
@@ -60,6 +82,8 @@ impl RigidBody {
             angular_damping: 0.05,
             gravity_scale: 1.0,
             ccd: false,
+            locks: AxisLocks::default(),
+            inertia: None,
         }
     }
 
@@ -225,6 +249,8 @@ pub struct Collider {
     pub is_sensor: bool,
     /// Offset from the entity's origin.
     pub offset: Vec3,
+    /// The shape's rotation about its offset.
+    pub rotation: Quat,
 }
 
 impl Collider {
@@ -235,6 +261,7 @@ impl Collider {
             layer: PhysicsLayer(layer),
             is_sensor: false,
             offset: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
         }
     }
 }

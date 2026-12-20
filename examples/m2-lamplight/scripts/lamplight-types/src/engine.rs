@@ -218,6 +218,22 @@ pub struct PointLight {
     pub shadows: Option<LocalShadowSettings>,
     /// Radius of the emitting sphere in metres.
     pub source_radius: f32,
+    /// Distance falloff power (2: inverse square).
+    pub falloff_exponent: f32,
+    /// Shares reaching GI, the specular highlights and the fog.
+    pub scales: LightScales,
+}
+
+/// The engine's `LightScales`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "LightScales", default)]
+pub struct LightScales {
+    /// GI share.
+    pub indirect: f32,
+    /// Specular share.
+    pub specular: f32,
+    /// Fog share.
+    pub volumetric: f32,
 }
 
 /// The engine's `PcfKernel`.

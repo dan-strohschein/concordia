@@ -1,5 +1,5 @@
-//! Lamplight's guest copies of engine types (`lamplight-types/src/engine.rs`) match the engine's
-//! types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
+//! Guest copies of engine types (Lamplight's `lamplight-types/src/engine.rs` and
+//! `concordia-script-guest`'s components) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
 //! `PointLight.shadows`) makes every read of that component fail inside the module.
 
 use concordia_reflect::{Reflect, ShapeDesc, TypeInfo};
@@ -22,6 +22,7 @@ fn mirrors() -> Vec<&'static TypeInfo> {
         mirror::ContactBegan::type_info(),
         mirror::ContactEnded::type_info(),
         mirror::PointLight::type_info(),
+        mirror::LightScales::type_info(),
         mirror::LocalShadowSettings::type_info(),
         mirror::PcfKernel::type_info(),
         mirror::PlayCue::type_info(),
@@ -114,14 +115,14 @@ fn referenced(shape: &ShapeDesc, out: &mut Vec<String>) {
     walk(&mut v, out);
 }
 
-#[test]
-fn lamplight_mirrors_match_the_engine_types() {
+/// How `mirrors` differ from the engine types they copy (empty: in step).
+fn drift(mirrors: &[&'static TypeInfo]) -> Vec<String> {
     let root = concordia_tests::repo_root();
     let project = concordia_app::Project::load(&root.join("examples/m2-lamplight")).unwrap();
     let engine = concordia_api::Engine::new(project.engine_config().unwrap()).unwrap();
     let registry = engine.registry();
     let mut drift = Vec::new();
-    for info in mirrors() {
+    for info in mirrors {
         let ours = info.to_desc();
         let Some(theirs) = registry.get_by_name(info.name).map(|e| e.info().to_desc()) else {
             drift.push(format!("{}: not an engine type", info.name));
@@ -142,15 +143,45 @@ fn lamplight_mirrors_match_the_engine_types() {
                 .into_iter()
                 .filter(|n| registry.get_by_name(n).is_some())
                 .filter(|n| !n.chars().next().is_some_and(char::is_lowercase))
-                .filter(|n| {
-                    !mirrors().iter().any(|m| m.name == n) && !BUILT_IN.contains(&n.as_str())
-                })
+                .filter(|n| !mirrors.iter().any(|m| m.name == n) && !BUILT_IN.contains(&n.as_str()))
                 .map(|n| format!("{}: refers to {n}, which has no mirror", info.name)),
         );
     }
+    drift
+}
+
+#[test]
+fn lamplight_mirrors_match_the_engine_types() {
+    let drift = drift(&mirrors());
     assert!(
         drift.is_empty(),
         "mirrors out of date:\n{}",
+        drift.join("\n")
+    );
+}
+
+/// `concordia-script-guest`'s own copies of engine components (ADR-0062), which every script
+/// game reads and writes: a field the engine adds (M21 21.78's `RigidBody.locks`) breaks them.
+#[test]
+fn script_guest_mirrors_match_the_engine_types() {
+    use concordia_script_guest::{physics, scene};
+    let drift = drift(&[
+        physics::BodyKind::type_info(),
+        physics::RigidBody::type_info(),
+        physics::AxisLocks::type_info(),
+        physics::Collider::type_info(),
+        physics::ColliderShape::type_info(),
+        physics::PhysicsLayer::type_info(),
+        scene::Transform::type_info(),
+        scene::Name::type_info(),
+        scene::Parent::type_info(),
+        scene::Mobility::type_info(),
+        scene::MeshRenderer::type_info(),
+        scene::Skinned::type_info(),
+    ]);
+    assert!(
+        drift.is_empty(),
+        "script-guest mirrors out of date:\n{}",
         drift.join("\n")
     );
 }
