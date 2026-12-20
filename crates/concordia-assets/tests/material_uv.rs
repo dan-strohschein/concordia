@@ -40,6 +40,7 @@ fn texture_slots_round_trip_their_uv_set_and_transform_canonically() {
             offset: [0.25, 0.5],
             rotation: 0.5,
             scale: [2.0, 3.0],
+            filter: Default::default(),
         }
     );
     assert_eq!(rock.normal_uv.scale, [4.0, 4.0]);
@@ -149,6 +150,7 @@ fn default_uv_settings_are_omitted_so_existing_materials_are_unchanged() {
             offset: [0.0, 0.0],
             rotation: 0.0,
             scale: [1.0, 1.0],
+            filter: Default::default(),
         },
         "set 0 and the identity"
     );

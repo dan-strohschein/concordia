@@ -282,7 +282,9 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
     }
     base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
-    let mut nodes = BTreeMap::from([(BASE_SLAB.to_owned(), MaterialNode::Slab(base))]);
+    let mut nodes = BTreeMap::new();
+    let surface = sheen_mask(id, pbr, &mut base, &mut nodes, assets, ctx);
+    nodes.insert(BASE_SLAB.to_owned(), MaterialNode::Slab(base));
     let root = match &pbr.clearcoat {
         Some(coat) if coat.factor > 0.0 => {
             let at = source("", id, "");
@@ -297,9 +299,9 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             };
             let factor = clamp("clearcoat.factor", coat.factor, 0.0, 1.0);
             let roughness = clamp("clearcoat.roughness", coat.roughness, 0.0, 1.0);
-            add_coat(&mut nodes, factor, roughness)
+            add_coat(&mut nodes, factor, roughness, &surface)
         }
-        _ => BASE_SLAB.to_owned(),
+        _ => surface,
     };
     Material {
         domain: Default::default(),
@@ -361,8 +363,51 @@ fn triplanar(id: &str, t: &IxTriplanar, ctx: &mut Ctx<'_>) -> Triplanar {
     }
 }
 
-/// A clear dielectric slab covering `factor` of the base; returns the new root.
-fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: f32) -> String {
+/// The node the surface is (M21 21.81): the base slab, or with a sheen mask (Godot's
+/// `rim_texture`) the base without its fuzz mixed with it by the mask's red channel (fuzz is
+/// linear in its amount, so the mix is the fuzz scaled by the mask).
+fn sheen_mask(
+    id: &str,
+    pbr: &IxPbr,
+    base: &mut Slab,
+    nodes: &mut BTreeMap<String, MaterialNode>,
+    assets: &mut Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    let Some(slot) = pbr.sheen.as_ref().and_then(|s| s.texture.as_ref()) else {
+        return BASE_SLAB.to_owned();
+    };
+    let at = source("", id, "sheen.texture");
+    let Some(mask) = assets.texture(ctx, &at, slot, TextureUsage::Data) else {
+        return BASE_SLAB.to_owned();
+    };
+    let mix_uv = super::assets::slot_uv(ctx, &at, slot);
+    nodes.insert(SHEEN_SLAB.to_owned(), MaterialNode::Slab(base.clone()));
+    base.fuzz = None;
+    nodes.insert(
+        SHEEN_MIX.to_owned(),
+        MaterialNode::Horizontal {
+            a: BASE_SLAB.into(),
+            b: SHEEN_SLAB.into(),
+            mix: 1.0,
+            mix_texture: Some(mask),
+            mix_uv,
+        },
+    );
+    SHEEN_MIX.to_owned()
+}
+
+/// The slab with a masked sheen, and the mix of it over the base (M21 21.81).
+const SHEEN_SLAB: &str = "sheen";
+const SHEEN_MIX: &str = "sheen_masked";
+
+/// A clear dielectric slab covering `factor` of `bottom`; returns the new root.
+fn add_coat(
+    nodes: &mut BTreeMap<String, MaterialNode>,
+    factor: f32,
+    roughness: f32,
+    bottom: &str,
+) -> String {
     let coat = Slab {
         base_color: [0.0, 0.0, 0.0, 1.0],
         roughness,
@@ -381,7 +426,7 @@ fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: 
         "coated".into(),
         MaterialNode::Vertical {
             top: "coat_cover".into(),
-            bottom: BASE_SLAB.into(),
+            bottom: bottom.into(),
         },
     );
     "coated".into()
@@ -538,6 +583,14 @@ fn attach_slang(
         stand_in: slang.stand_in.clone(),
         module: None,
     });
+    // The material's own, tighter World Position Offset bound (M21 21.81; the code's stays the
+    // ceiling, `Material::displacement`).
+    if let Some(bound) = slang
+        .max_world_position_offset
+        .filter(|b| b.is_finite() && *b > 0.0)
+    {
+        material.max_world_position_offset = bound;
+    }
     custom_lit_by(material);
 }
 

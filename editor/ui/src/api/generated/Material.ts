@@ -82,6 +82,11 @@ export type MaterialNode =
       };
     };
 /**
+ * How the slot filters its texture (M21 21.81; Unreal's texture Filter, Godot's
+ * `texture_filter`).
+ */
+export type TextureFilter = "Default" | "Nearest" | "Linear";
+/**
  * The UV set read.
  */
 export type UvSet = "Uv0" | "Uv1";
@@ -457,6 +462,7 @@ export interface Slab {
  * The UV set and transform `base_color_texture` is read with.
  */
 export interface TextureUv {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *
@@ -481,6 +487,7 @@ export interface TextureUv {
  * The UV set and transform `emissive_texture` is read with.
  */
 export interface TextureUv1 {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *
@@ -564,6 +571,7 @@ export interface Rim {
  * The UV set and transform `metallic_roughness_texture` is read with.
  */
 export interface TextureUv2 {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *
@@ -588,6 +596,7 @@ export interface TextureUv2 {
  * The UV set and transform `normal_texture` is read with.
  */
 export interface TextureUv3 {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *
@@ -612,6 +621,7 @@ export interface TextureUv3 {
  * The UV set and transform `occlusion_texture` is read with.
  */
 export interface TextureUv4 {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *
@@ -676,6 +686,7 @@ export interface Triplanar {
  * The UV set and transform `mix_texture` is read with.
  */
 export interface TextureUv5 {
+  filter?: TextureFilter;
   /**
    * Added last, in UV units.
    *

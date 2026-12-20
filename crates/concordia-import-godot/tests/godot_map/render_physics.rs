@@ -1,7 +1,7 @@
 //! M21 21.78 (ADR-0509): light strengths and attenuation, rim lighting, body locks and inertia,
 //! and turned collision shapes, from Godot's nodes and materials.
 
-use concordia_interchange::{IxComponent, IxMaterial, IxNode, Severity};
+use concordia_interchange::{IxComponent, IxMaterial, IxNode, IxTextureFilter, Severity};
 
 use crate::support::{Project, close, node, scene};
 
@@ -140,5 +140,113 @@ fn lights_bodies_shapes_and_rim_carry_over() {
             .iter()
             .any(|e| e.feature == "rim" && e.severity == Severity::Approximated),
         "rim as sheen is reported"
+    );
+}
+
+const RIM_SCENE: &str = r#"[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://art/rim.png" id="1_rim"]
+
+[sub_resource type="StandardMaterial3D" id="Pixel"]
+albedo_texture = ExtResource("1_rim")
+texture_filter = 2
+rim_enabled = true
+rim_texture = ExtResource("1_rim")
+
+[sub_resource type="BoxMesh" id="Box"]
+material = SubResource("Pixel")
+
+[node name="Root" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+"#;
+
+/// M21 21.81: `rim_texture` masks the sheen by its red channel and `texture_filter` reaches
+/// every slot, the sheen's too (nearest with mipmaps: exact, so unreported).
+#[test]
+fn rim_texture_masks_the_sheen_and_the_filter_reaches_every_slot() {
+    let p = Project::new();
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 0, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    p.bytes("art/rim.png", &png);
+    p.write("scenes/rim.tscn", RIM_SCENE);
+    let doc = p.read();
+    let pixel = doc
+        .materials
+        .iter()
+        .find(|m| m.name.contains("Pixel"))
+        .unwrap();
+    let pbr = pixel.model.as_ref().unwrap();
+    let mask = pbr
+        .sheen
+        .as_ref()
+        .unwrap()
+        .texture
+        .as_ref()
+        .expect("the mask");
+    assert!(mask.texture.as_str().contains("art/rim.png"), "{mask:?}");
+    assert_eq!(mask.filter, IxTextureFilter::Nearest);
+    let base = pbr.base_color_texture.as_ref().unwrap();
+    assert_eq!(base.filter, IxTextureFilter::Nearest);
+    let entries = &doc.report.entries;
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.message.contains("(texture_filter") || e.feature == "texture_filter"),
+        "{entries:#?}"
+    );
+    let rim = entries.iter().find(|e| e.feature == "rim").unwrap();
+    assert!(rim.message.contains("red channel masks"), "{rim:#?}");
+}
+
+/// M21 21.81: the masked sheen lowers to the base mixed with its fuzzed copy by the mask.
+#[test]
+fn a_masked_sheen_lowers_to_a_mix_by_its_mask() {
+    let p = Project::new();
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 0, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    p.bytes("art/rim.png", &png);
+    p.write("scenes/rim.tscn", RIM_SCENE);
+    let doc = p.read();
+    let plan = p.lower(&doc);
+    let file = plan
+        .files
+        .iter()
+        .find(|f| f.path.contains("Pixel") && f.path.ends_with(".material.ron"))
+        .unwrap_or_else(|| {
+            let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+            panic!("no material: {paths:?}")
+        });
+    let concordia_interchange::lower::PlannedContent::Text(text) = &file.content else {
+        panic!("text")
+    };
+    let material = concordia_assets::read_material(text).expect("a material");
+    assert_eq!(material.root, "sheen_masked");
+    let Some(concordia_assets::MaterialNode::Horizontal {
+        a,
+        b,
+        mix_texture,
+        mix_uv,
+        ..
+    }) = material.nodes.get("sheen_masked")
+    else {
+        panic!("{text}")
+    };
+    assert_eq!((a.as_str(), b.as_str()), ("base", "sheen"));
+    assert!(mix_texture.is_some());
+    assert_eq!(mix_uv.filter, concordia_assets::TextureFilter::Nearest);
+    let slab = |n: &str| match &material.nodes[n] {
+        concordia_assets::MaterialNode::Slab(s) => s.clone(),
+        _ => panic!("{n}"),
+    };
+    assert!(slab("base").fuzz.is_none() && slab("sheen").fuzz.is_some());
+    assert_eq!(
+        slab("base").base_color_uv.filter,
+        concordia_assets::TextureFilter::Nearest
     );
 }

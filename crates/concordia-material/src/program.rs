@@ -9,7 +9,7 @@ use concordia_material_graph::{
     Driven, FOG_DENSITY, NoScene, SceneSource, ShaderIn, ShaderProgram, Stage,
 };
 
-use crate::bsdf::{eval_slab, slab_transmittance};
+use crate::bsdf::{eval_slab, eval_slab_scaled, slab_transmittance};
 use crate::light::{LightInputs, LightSample, custom_light};
 
 /// One instruction of a material program.
@@ -351,10 +351,16 @@ impl MaterialProgram {
 
     /// Shades a point with normal `n`, view `v` and light `l` (factor values; no textures).
     pub fn eval(&self, n: Vec3, v: Vec3, l: Vec3) -> Shaded {
+        self.eval_scaled(n, v, l, 1.0)
+    }
+
+    /// [`Self::eval`] with the specular lobes scaled by `specular` (M21 21.81: a light's
+    /// specular scale).
+    pub fn eval_scaled(&self, n: Vec3, v: Vec3, l: Vec3, specular: f32) -> Shaded {
         let n = n.normalize_or_zero();
         let (cos_v, cos_l) = (n.dot(v.normalize_or_zero()), n.dot(l.normalize_or_zero()));
         self.run(|slab| Entry {
-            color: eval_slab(slab, n, v, l),
+            color: eval_slab_scaled(slab, n, v, l, specular),
             emissive: emission(slab),
             alpha: slab.base_color[3],
             through_v: slab_transmittance(slab, cos_v),

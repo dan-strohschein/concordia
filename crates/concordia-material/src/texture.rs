@@ -2,7 +2,7 @@
 //! bilinear with repeat, texel centres at half-texels and rows from the top (the renderer's
 //! `SAMPLER_LINEAR_REPEAT` at mip 0).
 
-use concordia_assets::TextureData;
+use concordia_assets::{TextureData, TextureFilter};
 use concordia_core::math::Vec2;
 
 /// A decoded texture.
@@ -28,6 +28,24 @@ impl SceneTexture {
             height: data.height,
             texels,
         })
+    }
+
+    /// The texture at `uv` as a slot filtered by `filter` reads it (M21 21.81): the nearest texel,
+    /// else [`Self::sample`].
+    pub fn sample_filtered(&self, uv: Vec2, filter: TextureFilter) -> [f32; 4] {
+        match filter {
+            TextureFilter::Nearest => self.nearest(uv),
+            TextureFilter::Default | TextureFilter::Linear => self.sample(uv),
+        }
+    }
+
+    /// The texel `uv` falls in, wrapping.
+    pub fn nearest(&self, uv: Vec2) -> [f32; 4] {
+        let (x, _) = split(uv.x * self.width as f32);
+        let (y, _) = split(uv.y * self.height as f32);
+        let col = x.rem_euclid(i64::from(self.width)) as usize;
+        let row = y.rem_euclid(i64::from(self.height)) as usize;
+        self.texels[row * self.width as usize + col]
     }
 
     /// The texture at `uv`: bilinear between the four nearest texel centres, wrapping.

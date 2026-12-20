@@ -1,7 +1,7 @@
 //! The CPU backend: a unidirectional path tracer with next-event estimation and multiple
 //! importance sampling, one counter-based sample stream per pixel sample, rows in parallel.
 
-use concordia_material_graph::{SceneSource, ShaderIn};
+use concordia_material_graph::{PIXEL_FOG, SceneSource, ShaderIn};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::f32::consts::PI;
@@ -11,7 +11,7 @@ use concordia_core::math::Vec3;
 use concordia_material::sampling::importance_ggx;
 use concordia_material::uv::UvPoint;
 use concordia_material::{LightSample, MaterialProgram};
-use concordia_render_types::{Fog, Projection, distance_window};
+use concordia_render_types::{Fog, Projection, distance_window_pow};
 use rayon::prelude::*;
 
 use crate::PathTraceError;
@@ -252,6 +252,8 @@ struct Shading<'a> {
     material: &'a SceneMaterial,
     /// The shader graph's inputs at the point, when it has a graph (its light function's).
     input: Option<ShaderIn>,
+    /// The material's own fog at the point (M21 21.81, `pixel.fog`): its unlit colour and amount.
+    fog: Option<[f32; 4]>,
 }
 
 /// Where a camera segment's hit is on the screen and the scene behind it (M21 21.15); other hits
@@ -284,11 +286,13 @@ impl<'a> Shading<'a> {
                 emission: m.emission,
                 material: m,
                 input: None,
+                fog: None,
             };
         }
         let mut program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
         let mut graph_input = None;
-        if program.shader().is_some() {
+        let mut fog = None;
+        if let Some(shader) = m.program.shader() {
             let mut input = shader_in(scene, at, instance, view);
             let sample = |k: usize, uv: [f32; 2]| scene.shader_texel(m, k, uv);
             let behind: &dyn SceneSource = match screen {
@@ -298,7 +302,12 @@ impl<'a> Shading<'a> {
                 }
                 None => &concordia_material_graph::NoScene,
             };
-            program = program.driven_in(&input, &sample, behind).program;
+            let drives = shader.eval_in(&input, &sample, behind);
+            fog = drives
+                .iter()
+                .find(|d| d.target == PIXEL_FOG)
+                .map(|d| d.value.c);
+            program = program.with_drives(&drives).program;
             graph_input = Some(input);
         }
         if decaled && let Some(over) = scene.decaled(&program, at) {
@@ -310,6 +319,7 @@ impl<'a> Shading<'a> {
             program: Cow::Owned(program),
             material: m,
             input: graph_input,
+            fog,
         }
     }
 }
@@ -411,8 +421,9 @@ fn height_fogged(scene: &Scene, ray: &Ray, radiance: Vec3) -> Vec3 {
 
 /// Whether the material `hit` meets is seen through the fog (M21 21.48: `Material::fog`).
 fn fogged(scene: &Scene, hit: &InstanceHit) -> bool {
-    let material = scene.instances[hit.instance as usize].material;
-    scene.materials[material as usize].source.fog
+    let material = &scene.materials[scene.instances[hit.instance as usize].material as usize];
+    let own = material.program.shader().and_then(|s| s.fog_drive());
+    material.source.fog && own.is_none()
 }
 
 /// What a path's camera segments are (M21 21.15): the pixel they go through (None: not the
@@ -608,6 +619,16 @@ fn walk(
             Meet::Surface(weight) => beta *= weight,
         }
         passes = 0;
+        // The material's own fog replaces the scene's (M21 21.81, as the renderer's `fogged`): its
+        // unlit colour over its amount of what the camera sees there.
+        if bounce == 0
+            && m.source.fog
+            && let Some([r, g, b, a]) = sh.fog
+        {
+            let a = a.clamp(0.0, 1.0);
+            radiance += beta * Vec3::new(r, g, b).max(Vec3::ZERO) * a / exposure;
+            beta *= 1.0 - a;
+        }
         if m.unlit {
             let shown = sh.program.unlit();
             if direct_kept {
@@ -623,7 +644,7 @@ fn walk(
             break;
         }
         let v = -ray.dir;
-        let arriving = direct(scene, &surf, &sh, v, rng, direct_kept);
+        let arriving = direct(scene, &surf, &sh, v, rng, (direct_kept, bounce > 0));
         radiance += FireflyCap::limit(cap, beta * arriving, bounce + 1);
         let Some((l, pdf)) = sample_bsdf(&sh, surf.n, v, rng) else {
             break;
@@ -758,14 +779,16 @@ fn shadow_through(scene: &Scene, hit: &InstanceHit, view: Vec3) -> Vec3 {
 
 /// Light arriving directly from the lights, the sky and one emitting triangle (MIS-weighted
 /// against BSDF sampling for the last two); the lights' only when `lights` (their random numbers
-/// are drawn either way, so the sample streams don't change).
+/// are drawn either way, so the sample streams don't change). Each light's specular scale scales
+/// its highlight and, when `bounced` (the path met a surface before), its indirect scale its light
+/// (M21 21.81).
 fn direct(
     scene: &Scene,
     surf: &Surface,
     sh: &Shading,
     v: Vec3,
     rng: &mut SampleStream,
-    lights: bool,
+    (lights, bounced): (bool, bool),
 ) -> Vec3 {
     // A material that receives no shadows (M21 21.48) sees every light unblocked.
     let receives = scene.materials[surf.material as usize]
@@ -783,9 +806,14 @@ fn direct(
             let (shadow_l, shadow_dist) = toward_size(light, surf.p, (l, dist), rng);
             if lights && shadow_l.dot(surf.ng) > 0.0 {
                 let through = transmittance(scene, surf, shadow_l, shadow_dist);
+                let scales = light.scales();
+                let through = through * if bounced { scales.indirect } else { 1.0 };
                 if through.max_element() > 0.0 {
                     sum += match sh.program.custom_lit() {
-                        false => sh.program.eval(surf.n, v, l).color * irradiance * through,
+                        false => {
+                            let f = sh.program.eval_scaled(surf.n, v, l, scales.specular);
+                            f.color * irradiance * through
+                        }
                         true => {
                             custom_lit(scene, sh, (surf.n, v), light, (l, irradiance * through))
                         }
@@ -882,7 +910,8 @@ fn through_fog(
             let (shadow_l, shadow_dist) = toward_size(light, x, (l, dist), rng);
             let through = transmittance_from(scene, x, x, shadow_l, shadow_dist);
             if through.max_element() > 0.0 {
-                sum += irradiance * fog.phase(l.dot(ray.dir)) * through;
+                let volumetric = light.scales().volumetric;
+                sum += irradiance * fog.phase(l.dot(ray.dir)) * through * volumetric;
             }
         }
     }
@@ -947,12 +976,14 @@ fn arriving(light: &Light, p: Vec3) -> Option<(Vec3, f32, Vec3)> {
             position,
             intensity,
             range,
+            falloff,
             ..
         } => {
             let to = position - p;
             let d2 = to.length_squared();
             let d = d2.sqrt();
-            (d > 0.0).then(|| (to / d, d, intensity * distance_window(d2, range)))
+            let e = intensity * distance_window_pow(d2, range, falloff);
+            (d > 0.0).then(|| (to / d, d, e))
         }
         Light::Spot {
             position,
@@ -960,6 +991,7 @@ fn arriving(light: &Light, p: Vec3) -> Option<(Vec3, f32, Vec3)> {
             intensity,
             range,
             cone,
+            falloff,
             ..
         } => {
             let to = position - p;
@@ -967,7 +999,8 @@ fn arriving(light: &Light, p: Vec3) -> Option<(Vec3, f32, Vec3)> {
             let d = d2.sqrt();
             let l = to / d.max(f32::MIN_POSITIVE);
             let a = cone.attenuation((-l).dot(axis));
-            (d > 0.0 && a > 0.0).then(|| (l, d, intensity * distance_window(d2, range) * a))
+            let e = intensity * distance_window_pow(d2, range, falloff) * a;
+            (d > 0.0 && a > 0.0).then_some((l, d, e))
         }
         Light::Sun {
             travel,

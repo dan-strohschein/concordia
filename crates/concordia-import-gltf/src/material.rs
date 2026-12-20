@@ -190,6 +190,7 @@ fn uv(tex_coord: u32, offset: [f32; 2], rotation: f32, scale: [f32; 2]) -> Textu
         offset,
         rotation,
         scale,
+        filter: Default::default(),
     }
 }
 

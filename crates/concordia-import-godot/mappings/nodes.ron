@@ -299,7 +299,7 @@
                 "flip_v": "reported Dropped",
             },
             status: Partial,
-            notes: "M21 21.19: drawn as a depth-tested quad facing the camera (ADR-0444). texture_filter, render_priority and alpha antialiasing go to provenance.",
+            notes: "M21 21.19: drawn as a depth-tested quad facing the camera (ADR-0444). texture_filter is the billboard's filter (M21 21.81); render_priority and alpha antialiasing go to provenance.",
         ),
         (
             godot_type: "Sprite3D",

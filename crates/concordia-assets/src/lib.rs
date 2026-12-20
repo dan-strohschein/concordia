@@ -107,9 +107,9 @@ pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
 pub use lut_importer::LutImporter;
 pub use material::{
     FOG_TARGETS, Fuzz, Haze, Material, MaterialDomain, MaterialError, MaterialFormat, MaterialNode,
-    NormalBlend, ProjectionSpace, SKY_TARGETS, SLAB_TARGETS, SURFACE, Slab, Subsurface, TextureUv,
-    ThinFilm, Triplanar, UI_TARGETS, UvSet, read_material, read_material_with_format,
-    write_material,
+    NormalBlend, ProjectionSpace, SKY_TARGETS, SLAB_TARGETS, SURFACE, Slab, Subsurface,
+    TextureFilter, TextureUv, ThinFilm, Triplanar, UI_TARGETS, UvSet, read_material,
+    read_material_with_format, write_material,
 };
 pub use material_decal::{DECAL_ALBEDO, DECAL_TEXTURES};
 pub use material_importer::MaterialImporter;

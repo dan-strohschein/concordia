@@ -18,6 +18,17 @@ pub fn distance_window(d2: f32, range: f32) -> f32 {
     w * w / d2.max(1e-4)
 }
 
+/// Falloff by distance^-`exponent` windowed to zero at `range` (M21 21.81): the renderer's
+/// `distance_attenuation_pow` (2 is [`distance_window`]; 0 an even brightness out to the window).
+pub fn distance_window_pow(d2: f32, range: f32, exponent: f32) -> f32 {
+    if exponent == 2.0 {
+        return distance_window(d2, range);
+    }
+    let r = d2 / (range * range);
+    let w = (1.0 - r * r).clamp(0.0, 1.0);
+    w * w * d2.max(1e-4).powf(-0.5 * exponent)
+}
+
 /// A spot light's cone: attenuation saturate(cos θ · scale + offset)², full inside the inner
 /// half-angle and zero outside the outer one.
 #[derive(Debug, Clone, Copy, PartialEq)]

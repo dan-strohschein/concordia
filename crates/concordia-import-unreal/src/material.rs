@@ -492,6 +492,7 @@ impl MaterialCx<'_, '_> {
                 ..IxUvTransform::IDENTITY
             },
             channels,
+            filter: info.filter(),
         })
     }
 }

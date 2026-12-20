@@ -1117,3 +1117,50 @@ fn gradient_textures_are_baked_into_colour_textures() {
     };
     assert!(text.contains(&asset), "{asset} not bound in {text}");
 }
+
+/// M21 21.81: a `ShaderMaterial` whose values bound its vertex offset tighter than its shader's
+/// ranges gets its own World Position Offset bound; one at the shader's bound keeps the shader's.
+#[test]
+fn a_shader_materials_values_bound_its_offset() {
+    let p = project();
+    p.write(
+        "shaders/push.gdshader",
+        "shader_type spatial;\nuniform float push : hint_range(0.0, 2.0) = 0.1;\n\
+         void vertex() {\n  VERTEX.y += push;\n}\n",
+    );
+    let material = |push: f64| {
+        format!(
+            "[gd_resource type=\"ShaderMaterial\" format=3]\n\n\
+             [ext_resource type=\"Shader\" path=\"res://shaders/push.gdshader\" id=\"1_push\"]\n\n\
+             [resource]\nshader = ExtResource(\"1_push\")\nshader_parameter/push = {push:?}\n"
+        )
+    };
+    p.write("materials/small_push.tres", &material(0.25));
+    p.write("materials/full_push.tres", &material(2.0));
+    let doc = p.read();
+    let slang = |id: &str| material_of(&doc, id).slang.clone().expect("translated");
+    let small = slang("godot:res://materials/small_push.tres");
+    let bound = small.max_world_position_offset.expect("its own bound");
+    assert!((0.25..0.251).contains(&bound), "{bound}");
+    assert_eq!(
+        slang("godot:res://materials/full_push.tres").max_world_position_offset,
+        None
+    );
+    let plan = p.lower(&doc);
+    let file = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("small_push.material.ron"))
+        .expect("the material file");
+    let concordia_interchange::lower::PlannedContent::Text(text) = &file.content else {
+        panic!("text")
+    };
+    assert!(text.contains("max_world_position_offset: 0.25"), "{text}");
+}
+
+fn material_of<'a>(doc: &'a IxDocument, id: &str) -> &'a IxMaterial {
+    doc.materials
+        .iter()
+        .find(|m| m.id.as_str() == id)
+        .unwrap_or_else(|| panic!("no {id}"))
+}

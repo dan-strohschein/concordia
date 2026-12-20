@@ -144,6 +144,7 @@ pub fn build(
         instance,
         instance_custom: lowered.all.instance_custom,
         domain: domain_of(kind, &lowered.all, notes),
+        moved: moved_vertex(shader, &lowered, world),
     })))
 }
 
@@ -474,13 +475,48 @@ fn offset_bound(shader: &Shader, lowered: &Lowered, world: bool) -> Option<f32> 
 /// `VERTEX` within its uniforms' `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which
 /// stands in when the offset can't be bounded.
 fn moved_bound(shader: &Shader) -> (f32, bool) {
-    match super::bound::vertex_offset(shader) {
+    padded_bound(super::bound::vertex_offset(shader))
+}
+
+/// An offset's bound padded (×1.001, at least [`MIN_WPO_BOUND`]) when below
+/// [`VERTEX_WPO_BOUND`], else the fallback; and whether it was derived.
+fn padded_bound(offset: Option<f64>) -> (f32, bool) {
+    match offset {
         Some(b) if (b as f32) < VERTEX_WPO_BOUND => (
             (b as f32 * 1.001).clamp(MIN_WPO_BOUND, VERTEX_WPO_BOUND),
             true,
         ),
         _ => (VERTEX_WPO_BOUND, false),
     }
+}
+
+/// How a material's own values bound a moved vertex (M21 21.81): the shader, and whether a
+/// billboard's bound is its floor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MovedVertex {
+    shader: std::sync::Arc<Shader>,
+    billboard: bool,
+}
+
+impl MovedVertex {
+    /// The bound `values` (a material's uniforms by Godot name, as components) give, when
+    /// derived (the header's bound stays the ceiling).
+    pub fn bound(&self, values: &std::collections::BTreeMap<String, Vec<f64>>) -> Option<f32> {
+        let (moved, derived) = padded_bound(super::bound::vertex_offset_with(&self.shader, values));
+        derived.then(|| match self.billboard {
+            true => moved.max(BILLBOARD_WPO_BOUND),
+            false => moved,
+        })
+    }
+}
+
+/// The moved vertex a material's values can bound, when `vertex()` moves `VERTEX` (not
+/// `POSITION`).
+fn moved_vertex(shader: &Shader, lowered: &Lowered, world: bool) -> Option<MovedVertex> {
+    (!vertex_writes(lowered, "POSITION") && vertex_writes(lowered, "VERTEX")).then(|| MovedVertex {
+        shader: std::sync::Arc::new(shader.clone()),
+        billboard: billboard(lowered, world),
+    })
 }
 
 /// Notes a written `FOG` lowered to the material's own fog (M21 21.78).

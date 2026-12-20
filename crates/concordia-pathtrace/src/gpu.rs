@@ -863,48 +863,72 @@ fn material_rows_of(
     Ok((table, rows))
 }
 
-/// Four rows per light: position + range, axis or travel + kind, intensity, cone.
+/// Five rows per light (`pathtrace.slang`'s `LIGHT_ROWS`): position + range, axis or travel +
+/// kind, intensity, cone, and its indirect, specular and volumetric scales and falloff exponent
+/// (M21 21.81).
 fn light_rows(lights: &[Light]) -> Vec<Row> {
-    let kind = |k: u32| f32::from_bits(k);
     lights
         .iter()
-        .flat_map(|l| match *l {
-            Light::Point {
-                position,
-                intensity,
-                range,
-                radius,
-            } => [
-                f4([position.x, position.y, position.z, range]),
-                f4([0.0, 0.0, 0.0, kind(0)]),
-                f4([intensity.x, intensity.y, intensity.z, radius]),
-                f4([0.0, 1.0, 0.0, 0.0]),
-            ],
-            Light::Spot {
-                position,
-                axis,
-                intensity,
-                range,
-                cone,
-                radius,
-            } => [
-                f4([position.x, position.y, position.z, range]),
-                f4([axis.x, axis.y, axis.z, kind(1)]),
-                f4([intensity.x, intensity.y, intensity.z, radius]),
-                f4([cone.scale, cone.offset, 0.0, 0.0]),
-            ],
-            Light::Sun {
-                travel,
-                illuminance,
-                angular_radius,
-            } => [
-                f4([0.0; 4]),
-                f4([travel.x, travel.y, travel.z, kind(2)]),
-                f4([illuminance.x, illuminance.y, illuminance.z, angular_radius]),
-                f4([0.0; 4]),
-            ],
+        .flat_map(|l| {
+            let s = l.scales();
+            let falloff = match *l {
+                Light::Point { falloff, .. } | Light::Spot { falloff, .. } => falloff,
+                Light::Sun { .. } => concordia_render_types::INVERSE_SQUARE,
+            };
+            let [a, b, c, d] = light_shape(l);
+            [
+                a,
+                b,
+                c,
+                d,
+                f4([s.indirect, s.specular, s.volumetric, falloff]),
+            ]
         })
         .collect()
+}
+
+/// A light's first four rows: position + range, axis or travel + kind, intensity, cone.
+fn light_shape(light: &Light) -> [Row; 4] {
+    let kind = |k: u32| f32::from_bits(k);
+    match *light {
+        Light::Point {
+            position,
+            intensity,
+            range,
+            radius,
+            ..
+        } => [
+            f4([position.x, position.y, position.z, range]),
+            f4([0.0, 0.0, 0.0, kind(0)]),
+            f4([intensity.x, intensity.y, intensity.z, radius]),
+            f4([0.0, 1.0, 0.0, 0.0]),
+        ],
+        Light::Spot {
+            position,
+            axis,
+            intensity,
+            range,
+            cone,
+            radius,
+            ..
+        } => [
+            f4([position.x, position.y, position.z, range]),
+            f4([axis.x, axis.y, axis.z, kind(1)]),
+            f4([intensity.x, intensity.y, intensity.z, radius]),
+            f4([cone.scale, cone.offset, 0.0, 0.0]),
+        ],
+        Light::Sun {
+            travel,
+            illuminance,
+            angular_radius,
+            ..
+        } => [
+            f4([0.0; 4]),
+            f4([travel.x, travel.y, travel.z, kind(2)]),
+            f4([illuminance.x, illuminance.y, illuminance.z, angular_radius]),
+            f4([0.0; 4]),
+        ],
+    }
 }
 
 /// The direct-lobe (A, B) and sheen albedo tables, one row per (roughness, N·V) texel.

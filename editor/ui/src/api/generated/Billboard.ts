@@ -21,6 +21,10 @@ export type AlphaMode =
  * How it turns toward the camera.
  */
 export type BillboardFacing = "Camera" | "AxisY" | "Fixed";
+/**
+ * How the image is filtered (M21 21.81; Unreal's texture Filter, Godot's `texture_filter`).
+ */
+export type TextureFilter = "Default" | "Nearest" | "Linear";
 
 /**
  * A quad facing the camera, drawn with a texture (an unlit sprite) or a material.
@@ -40,6 +44,7 @@ export interface Billboard {
    */
   double_sided?: boolean;
   facing?: BillboardFacing;
+  filter?: TextureFilter;
   /**
    * Keeps its size on screen: `size` is how big it looks from one unit away (Godot's
    * `fixed_size`; an orthographic camera already keeps it).

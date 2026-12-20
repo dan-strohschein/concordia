@@ -102,6 +102,11 @@ pub struct IxSlang {
     /// This material's textures for the shader's texture parameters.
     #[serde(default)]
     pub textures: BTreeMap<String, IxParamTexture>,
+    /// This material's World Position Offset bound from its own values, in metres, when tighter
+    /// than the bound the code declares (since 1.56; Unreal's Max World Position Offset
+    /// Displacement per material instance).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_world_position_offset: Option<f32>,
     /// The shader draws a UI widget's box or a render target (a Godot `canvas_item` shader;
     /// Unreal's User Interface domain): the material lowers in the Ui domain (since 1.46).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -312,6 +317,10 @@ pub struct IxSheen {
     pub color: [f32; 3],
     /// Sheen roughness 0..1.
     pub roughness: f32,
+    /// A mask of the sheen's amount, read from its red channel (since 1.56; Godot's
+    /// `rim_texture`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<IxTextureRef>,
 }
 
 /// Alpha handling.
@@ -350,6 +359,29 @@ pub struct IxTextureRef {
     /// Swizzle and invert, e.g. a DirectX normal map's green.
     #[serde(default)]
     pub channels: ChannelMap,
+    /// How the slot filters the texture (since 1.56).
+    #[serde(default, skip_serializing_if = "IxTextureFilter::is_default")]
+    pub filter: IxTextureFilter,
+}
+
+/// How a texture is filtered between texels (since 1.56): Unreal's texture Filter, Godot's
+/// `texture_filter`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxTextureFilter {
+    /// The engine's material filter (trilinear, anisotropic).
+    #[default]
+    Default,
+    /// The nearest texel (pixel art).
+    Nearest,
+    /// Filtered between texels and mips.
+    Linear,
+}
+
+impl IxTextureFilter {
+    /// Whether this is [`IxTextureFilter::Default`].
+    pub fn is_default(&self) -> bool {
+        *self == Self::Default
+    }
 }
 
 /// A UV transform.

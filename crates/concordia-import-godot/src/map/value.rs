@@ -1,6 +1,6 @@
 //! Godot values in interchange terms: ids, transforms, colours and raw values for provenance.
 
-use concordia_interchange::{IxAsset, IxAssetKind, IxId, IxTrs};
+use concordia_interchange::{IxAsset, IxAssetKind, IxId, IxTextureFilter, IxTrs};
 use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::res_path::ResPath;
@@ -160,6 +160,34 @@ pub fn number(value: &GodotVariant) -> Option<f64> {
     match value {
         GodotVariant::Float(f) if f.is_finite() => Some(*f),
         GodotVariant::Int(i) => Some(*i as f64),
+        _ => None,
+    }
+}
+
+/// `TextureFilter`'s default, `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS` (Godot's class reference).
+pub(crate) const FILTER_LINEAR_MIPMAPS: i64 = 3;
+
+/// Godot's `texture_filter` (`BaseMaterial3D`, `SpriteBase3D`) as the engine's filter (M21 21.81):
+/// nearest (0, 2, 4) nearest, linear without mipmaps (1) linear, the rest the default.
+pub(crate) fn texture_filter(godot: i64) -> IxTextureFilter {
+    match godot {
+        0 | 2 | 4 => IxTextureFilter::Nearest,
+        1 => IxTextureFilter::Linear,
+        _ => IxTextureFilter::Default,
+    }
+}
+
+/// What the engine's filter for `godot` doesn't keep, if anything: mipmaps off (0, 1: the engine
+/// reads mips when minified) and anisotropy on nearest (4).
+pub(crate) fn texture_filter_note(godot: i64) -> Option<String> {
+    match godot {
+        0 | 1 => Some(format!(
+            "texture_filter {godot} has no mipmaps; the engine's filter reads the nearest mip \
+             when the image is minified (the same when magnified)"
+        )),
+        4 => Some(
+            "texture_filter 4 (nearest, anisotropic) reads nearest without anisotropy".to_owned(),
+        ),
         _ => None,
     }
 }

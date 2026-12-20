@@ -20,10 +20,16 @@ pub const SSS_SCALE: f32 = 0.01;
 
 /// BSDF × N·L of `slab` for view `v` and light `l` around normal `n` (any lengths; zero on bad input).
 pub fn eval_slab(slab: &Slab, n: Vec3, v: Vec3, l: Vec3) -> Vec3 {
+    eval_slab_scaled(slab, n, v, l, 1.0)
+}
+
+/// [`eval_slab`] with the specular lobes scaled by `specular` (M21 21.81: a light's specular
+/// scale, `material.slang`'s `g_specular_scale`).
+pub fn eval_slab_scaled(slab: &Slab, n: Vec3, v: Vec3, l: Vec3, specular: f32) -> Vec3 {
     let Some(g) = Geometry::of(n, v, l) else {
         return Vec3::ZERO;
     };
-    let base = interface(slab, &g) + under_interface(slab, &g);
+    let base = interface(slab, &g) * specular + under_interface(slab, &g);
     match &slab.fuzz {
         Some(fuzz) => with_fuzz(fuzz, &g, base),
         None => base,

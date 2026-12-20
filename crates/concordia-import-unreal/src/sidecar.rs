@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_interchange::IxCoordSys;
+use concordia_interchange::{IxCoordSys, IxTextureFilter};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -244,6 +244,16 @@ impl TextureInfo {
             .and_then(Value::as_str)
             == Some("TC_NORMALMAP")
     }
+
+    /// Its `Filter` (M21 21.81): `TF_Nearest` reads the nearest texel, `TF_Bilinear` and
+    /// `TF_Trilinear` filter, anything else (`TF_Default`, absent) is the engine's default.
+    pub fn filter(&self) -> IxTextureFilter {
+        match self.properties.get("filter").and_then(Value::as_str) {
+            Some("TF_Nearest") => IxTextureFilter::Nearest,
+            Some("TF_Bilinear" | "TF_Trilinear") => IxTextureFilter::Linear,
+            _ => IxTextureFilter::Default,
+        }
+    }
 }
 
 /// `physics/*.json`.
@@ -254,4 +264,29 @@ pub struct PhysicalMaterialFile {
     /// Friction, restitution, combine modes.
     #[serde(default)]
     pub properties: Map<String, Value>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// M21 21.81: a texture's `Filter` reads as the slot's filter.
+    #[test]
+    fn a_textures_filter_reads_as_its_slots_filter() {
+        let info = |filter: Option<&str>| TextureInfo {
+            object_path: "/Game/T".into(),
+            image: "t.png".into(),
+            properties: filter
+                .map(|f| {
+                    [("filter".to_owned(), Value::from(f))]
+                        .into_iter()
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
+        assert_eq!(info(Some("TF_Nearest")).filter(), IxTextureFilter::Nearest);
+        assert_eq!(info(Some("TF_Trilinear")).filter(), IxTextureFilter::Linear);
+        assert_eq!(info(Some("TF_Default")).filter(), IxTextureFilter::Default);
+        assert_eq!(info(None).filter(), IxTextureFilter::Default);
+    }
 }

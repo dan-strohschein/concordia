@@ -40,6 +40,14 @@ impl B {
         (len.is_finite() && len >= 0.0).then_some(Self { len, range: None })
     }
 
+    /// Exactly `v`'s components: a scalar's value, a vector's length.
+    fn exactly(v: &[f64]) -> Option<Self> {
+        match v {
+            [x] => Self::scalar(*x, *x),
+            all => Self::vector(all.iter().map(|x| x * x).sum::<f64>().sqrt()),
+        }
+    }
+
     /// Either of `self` and `o`.
     fn union(self, o: Self) -> Self {
         Self {
@@ -114,6 +122,19 @@ struct Out {
 
 /// The longest offset `vertex()` adds to `VERTEX` (model units), if it can be bounded.
 pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
+    vertex_offset_in(shader, None)
+}
+
+/// [`vertex_offset`] for one material (M21 21.81): a uniform it sets is exactly its value (by
+/// Godot name, as components), one it leaves is its `hint_range`, else its declared default.
+pub(crate) fn vertex_offset_with(
+    shader: &Shader,
+    values: &BTreeMap<String, Vec<f64>>,
+) -> Option<f64> {
+    vertex_offset_in(shader, Some(values))
+}
+
+fn vertex_offset_in(shader: &Shader, values: Option<&BTreeMap<String, Vec<f64>>>) -> Option<f64> {
     let vertex = shader.function("vertex")?;
     // Only the stage function may move VERTEX; a helper doing so isn't followed.
     let helpers_write = shader
@@ -128,9 +149,18 @@ pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
     let uniforms = shader
         .uniforms
         .iter()
-        .filter_map(|u| match range(u, &consts) {
-            (Some(lo), Some(hi)) => Some((u.name.as_str(), (f64::from(lo), f64::from(hi)))),
-            _ => None,
+        .filter_map(|u| {
+            let set = values.and_then(|v| v.get(&u.name));
+            let b = match (set, range(u, &consts)) {
+                (Some(v), _) => B::exactly(v),
+                (None, (Some(lo), Some(hi))) => B::scalar(f64::from(lo), f64::from(hi)),
+                // An unset uniform is its default in a material (never in the shader's bound).
+                (None, _) => values
+                    .and(u.default.as_ref())
+                    .and_then(|d| consts.eval(d))
+                    .and_then(|v| B::exactly(&v.flatten())),
+            };
+            Some((u.name.as_str(), b?))
         })
         .collect();
     let a = Analysis {
@@ -149,7 +179,7 @@ pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
 struct Analysis<'a> {
     shader: &'a Shader,
     consts: ConstEnv,
-    uniforms: BTreeMap<&'a str, (f64, f64)>,
+    uniforms: BTreeMap<&'a str, B>,
 }
 
 impl Analysis<'_> {
@@ -347,8 +377,8 @@ impl Analysis<'_> {
         if let Some(b) = env.get(n) {
             return *b;
         }
-        if let Some((lo, hi)) = self.uniforms.get(n) {
-            return B::scalar(*lo, *hi);
+        if let Some(b) = self.uniforms.get(n) {
+            return Some(*b);
         }
         match n {
             "TIME" => return Some(B::ANY_SCALAR),
