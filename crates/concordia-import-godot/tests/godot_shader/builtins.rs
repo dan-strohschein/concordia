@@ -305,8 +305,9 @@ fn vertex_displacement_becomes_a_world_position_offset() {
         s.header.drives
     );
     assert!(s.code.contains("float3 material_vertex"), "{}", s.code);
+    // M21 21.84: bounded in the mesh's units, scaled per instance: Info.
     assert!(
-        !notes_of(&notes, NoteKind::Approximated, "VERTEX").is_empty(),
+        !notes_of(&notes, NoteKind::Info, "VERTEX").is_empty(),
         "{notes:#?}"
     );
     // Sampling in vertex() keeps the surface where it is (the vertex stage can't sample).

@@ -42,6 +42,15 @@ impl SlangMaterial {
             .as_ref()
             .and_then(|m| m.header.max_world_position_offset)
     }
+
+    /// How the Slang's World Position Offset bound follows each instance (M21 21.84; world units
+    /// until read).
+    pub fn offset_scaling(&self) -> concordia_material_graph::OffsetScaling {
+        self.module
+            .as_ref()
+            .map(|m| m.header.offset_scaling)
+            .unwrap_or_default()
+    }
 }
 
 /// Reads a Slang material's source `code` (diagnostics name `file`): its header block, parsed.

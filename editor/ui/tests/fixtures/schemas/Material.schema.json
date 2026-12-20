@@ -719,6 +719,46 @@
       "title": "NormalBlend",
       "x-concordia-type": "NormalBlend"
     },
+    "OffsetScaling": {
+      "additionalProperties": false,
+      "default": {
+        "per_radius": 0.0,
+        "space": "World"
+      },
+      "description": "How a World Position Offset's reach follows each instance (M21 21.84; Unreal's per-component\nbounds): culling grows an instance's bounds by its own reach, so a scaled or large instance\nis never culled early.",
+      "properties": {
+        "per_radius": {
+          "description": "Reach per unit of the mesh's radius (its farthest bounds corner from its origin).",
+          "type": "number"
+        },
+        "space": {
+          "$ref": "#/$defs/OffsetSpace",
+          "description": "What the bound is measured in."
+        }
+      },
+      "title": "OffsetScaling",
+      "type": "object",
+      "x-concordia-type": "OffsetScaling"
+    },
+    "OffsetSpace": {
+      "description": "What a World Position Offset's bound is measured in (M21 21.84).",
+      "oneOf": [
+        {
+          "const": "World",
+          "description": "World units: the offset is clamped to the bound (Unreal's Max World Position Offset\nDisplacement)."
+        },
+        {
+          "const": "Object",
+          "description": "The mesh's own units, turned and scaled into the world by the instance's transform."
+        },
+        {
+          "const": "Billboard",
+          "description": "A billboard turning the mesh about its pivot, with or without the instance's scale."
+        }
+      ],
+      "title": "OffsetSpace",
+      "x-concordia-type": "OffsetSpace"
+    },
     "ProjectionSpace": {
       "description": "The space triplanar projection works in.",
       "oneOf": [
@@ -1124,6 +1164,10 @@
       "default": {
         "drives": [],
         "max_world_position_offset": null,
+        "offset_scaling": {
+          "per_radius": 0.0,
+          "space": "World"
+        },
         "parameters": {},
         "per_frame": false
       },
@@ -1146,6 +1190,10 @@
             }
           ],
           "description": "The longest World Position Offset in metres (the material's own bound when absent)."
+        },
+        "offset_scaling": {
+          "$ref": "#/$defs/OffsetScaling",
+          "description": "How the bound follows each instance (M21 21.84; world units by default)."
         },
         "parameters": {
           "additionalProperties": {

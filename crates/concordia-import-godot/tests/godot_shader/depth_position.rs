@@ -3,6 +3,7 @@
 //! World Position Offset; neither leaves a NeedsAgent entry.
 
 use concordia_import_godot::shader::translate::{Note, NoteKind};
+use concordia_material_graph::OffsetSpace;
 
 use crate::support::{notes_of, slang};
 
@@ -208,14 +209,19 @@ void vertex() {\n\
     // amplitude <= 0.4, weight <= 1, gust <= 1: 0.4 + 0.4 * 0.35 = 0.54.
     let bound = s.header.max_world_position_offset.expect("a bound");
     assert!((0.54..0.55).contains(&bound), "{bound}");
-    let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
+    // M21 21.84: in the mesh's own units, scaled per instance: exact, so Info.
+    assert_eq!(s.header.offset_scaling.space, OffsetSpace::Object);
+    assert!(notes_of(&notes, NoteKind::Approximated, "VERTEX").is_empty());
+    let moved = notes_of(&notes, NoteKind::Info, "VERTEX");
     assert!(moved[0].message.contains("0.541 m"), "{notes:#?}");
     assert!(moved[0].message.contains("hint_range"), "{notes:#?}");
+    assert!(moved[0].message.contains("node's scale"), "{notes:#?}");
 }
 
 /// M21 21.81: a material's own values bound its offset tighter than the shader's ranges: a set
-/// uniform is its value, an unset one its range (or, without one, its default); the shader's
-/// bound stays the ceiling, so values no tighter give none.
+/// uniform is its value, an unset one its range (or, without one, its default when nothing in the
+/// project sets it, M21 21.84); the shader's bound stays the ceiling, so values no tighter give
+/// none.
 #[test]
 fn a_materials_values_tighten_its_offset_bound() {
     use std::collections::BTreeMap;
@@ -237,9 +243,110 @@ fn a_materials_values_tighten_its_offset_bound() {
     assert_eq!(push.header.max_world_position_offset, Some(10.0));
     let set = push.material_bound(&values(&[("push", &[0.3])])).unwrap();
     assert!((0.3..0.301).contains(&set), "{set}");
-    let unset = push.material_bound(&values(&[])).unwrap();
+    // M21 21.84: unset, its default holds only when no script may set it.
+    assert_eq!(
+        push.material_bound(&values(&[])),
+        None,
+        "not known: unbounded"
+    );
+    let fixed = push_with(Some(&[]));
+    let unset = fixed.material_bound(&values(&[])).unwrap();
     assert!((0.1..0.101).contains(&unset), "the default: {unset}");
+    let scripted = push_with(Some(&["push"]));
+    assert_eq!(
+        scripted.material_bound(&values(&[])),
+        None,
+        "a script sets it"
+    );
     assert_eq!(push.material_bound(&values(&[("push", &[50.0])])), None);
+}
+
+/// `VERTEX.y += push` translated knowing which uniforms the project sets (`set`).
+fn push_with(set: Option<&[&str]>) -> concordia_import_godot::shader::translate::SlangShader {
+    use concordia_import_godot::shader::translate::{Nearest, Outcome, translate_with};
+    let set: Option<std::collections::BTreeSet<String>> =
+        set.map(|s| s.iter().map(|n| (*n).to_owned()).collect());
+    let t = translate_with(
+        "shader_type spatial;\nuniform float push = 0.1;\nvoid vertex() {\n    VERTEX.y += push;\n}\n",
+        "res://push.gdshader",
+        &|_| None,
+        &Nearest::default(),
+        set.as_ref(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => *s,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// M21 21.84 fidelity: Godot moves `VERTEX` in the mesh's own units, so a node scaled 3 moves it
+/// 3 times as far in the world, and a mesh's normals are unit length. Before, `NORMAL * swell`
+/// had no bound (10 m, clamped and culled in world units) and a scale `VERTEX *= 1 + k` none
+/// either; now each has its exact bound, in the mesh's units, a part following the mesh's own
+/// radius, which the renderer sizes per instance.
+#[test]
+fn offsets_in_the_meshs_own_units_follow_its_size_and_scale() {
+    let cases: [(&str, f32, f32); 5] = [
+        // A swell along the normal: at most 0.05.
+        (
+            "uniform float swell : hint_range(0.0, 0.05) = 0.004;\nvoid vertex() {\n    VERTEX += NORMAL * swell;\n}\n",
+            0.05,
+            0.0,
+        ),
+        // A flare with height: the radius times at most 1.
+        (
+            "uniform float flare : hint_range(0.0, 1.0) = 0.18;\nvarying float v_h;\nvoid vertex() {\n    v_h = clamp(VERTEX.y + 0.5, 0.0, 1.0);\n    VERTEX.xz *= 1.0 + v_h * v_h * flare;\n}\n",
+            0.01,
+            1.0,
+        ),
+        // A flare by a height a material sets (no range): the radius times at most 4.
+        (
+            "uniform float tall = 1.0;\nuniform float flare : hint_range(0.0, 1.0);\nvarying float v_h;\nvoid vertex() {\n    v_h = clamp((VERTEX.y + tall) / max(tall, 0.001), 0.0, 1.0);\n    VERTEX.xz *= 1.0 + v_h * v_h * flare;\n}\n",
+            0.01,
+            1.0,
+        ),
+        // A grow: the radius times at most 1.
+        (
+            "uniform float k : hint_range(0.0, 1.0);\nvoid vertex() {\n    VERTEX *= 1.0 + k;\n}\n",
+            0.01,
+            1.0,
+        ),
+        // A replaced position: its own length plus the radius.
+        (
+            "uniform float lift : hint_range(0.0, 2.0) = 1.0;\nvoid vertex() {\n    VERTEX = vec3(0.0, lift, 0.0);\n}\n",
+            2.0,
+            1.0,
+        ),
+    ];
+    for (vertex, len, per_radius) in cases {
+        let (s, notes) = slang(&format!("shader_type spatial;\n{vertex}"));
+        let bound = s.header.max_world_position_offset.expect("a bound");
+        assert!((len..len * 1.002).contains(&bound), "{vertex}: {bound}");
+        let scaling = s.header.offset_scaling;
+        assert_eq!(scaling.space, OffsetSpace::Object, "{vertex}");
+        let per = scaling.per_radius;
+        assert!(
+            (per_radius..=per_radius * 1.002).contains(&per),
+            "{vertex}: {per}"
+        );
+        assert!(
+            notes_of(&notes, NoteKind::Approximated, "VERTEX").is_empty(),
+            "{notes:#?}"
+        );
+        // A node scaled 3, a mesh of radius 2: the world reach.
+        let reach = scaling.reach(bound, 3.0, 2.0);
+        let want = 3.0 * (len + per_radius * 2.0);
+        assert!(
+            (want..want * 1.003 + 0.001).contains(&reach),
+            "{vertex}: {reach}"
+        );
+    }
+    // In world coordinates the offset is the world's: clamped, and the mesh's size isn't part.
+    let (world, _) = slang(
+        "shader_type spatial;\nrender_mode world_vertex_coords;\nuniform float swell : hint_range(0.0, 0.05);\nvoid vertex() {\n    VERTEX += NORMAL * swell;\n}\n",
+    );
+    assert_eq!(world.header.offset_scaling.space, OffsetSpace::World);
+    assert!(world.header.offset_scaling.clamps());
 }
 
 /// The bounded sway of `a_bounded_sway_gets_a_tight_offset_bound`.
@@ -270,7 +377,7 @@ void vertex() {\n\
     .to_owned()
 }
 
-/// M21 21.76: an offset from a uniform without a `hint_range`, a scale, or a
+/// M21 21.76: an offset from a uniform without a `hint_range`, a scale by one, or a
 /// change in a loop can't be bounded, so it keeps the 10 m fallback.
 #[test]
 fn an_unbounded_offset_keeps_the_fallback() {
@@ -278,7 +385,7 @@ fn an_unbounded_offset_keeps_the_fallback() {
         "uniform vec3 target;\nvoid vertex() {\n    VERTEX += NORMAL * target;\n}\n",
         "uniform float push = 0.1;\nvoid vertex() {\n    VERTEX.y += push;\n}\n",
         "void vertex() {\n    for (int i = 0; i < 4; i++) {\n        VERTEX.y += 0.1;\n    }\n}\n",
-        "uniform float k : hint_range(0.0, 1.0);\nvoid vertex() {\n    VERTEX *= 1.0 + k;\n}\n",
+        "uniform vec3 sink;\nvoid vertex() {\n    VERTEX *= length(sink);\n}\n",
     ] {
         let (s, notes) = slang(&format!("shader_type spatial;\n{vertex}"));
         assert_eq!(s.header.max_world_position_offset, Some(10.0), "{vertex}");

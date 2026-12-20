@@ -3,7 +3,7 @@
 //! Derivative), so `vertex()` may read a texture at a level; a `vertex()` that replaces
 //! `MODELVIEW_MATRIX` (a billboard) places the mesh through the World Position Offset.
 
-use concordia_import_godot::shader::translate::{BILLBOARD_WPO_BOUND, NoteKind};
+use concordia_import_godot::shader::translate::{BILLBOARD_PER_RADIUS, NoteKind};
 use concordia_material_graph::WORLD_POSITION_OFFSET;
 
 use crate::support::{fragment, notes_of, slang};
@@ -100,17 +100,22 @@ fn a_replaced_modelview_matrix_places_the_mesh_through_the_offset() {
         "{}",
         s.code
     );
+    // M21 21.84: the bound is the mesh's own size, per instance.
+    assert_eq!(s.header.max_world_position_offset, Some(0.01));
     assert_eq!(
-        s.header.max_world_position_offset,
-        Some(BILLBOARD_WPO_BOUND)
+        s.header.offset_scaling,
+        concordia_material_graph::OffsetScaling {
+            space: concordia_material_graph::OffsetSpace::Billboard,
+            per_radius: BILLBOARD_PER_RADIUS,
+        }
     );
     assert!(
         notes_of(&notes, NoteKind::NeedsAgent, "MODELVIEW_MATRIX").is_empty(),
         "{notes:#?}"
     );
     assert!(
-        !notes_of(&notes, NoteKind::Approximated, "MODELVIEW_MATRIX").is_empty(),
-        "the bound and unturned normals are noted: {notes:#?}"
+        !notes_of(&notes, NoteKind::Info, "MODELVIEW_MATRIX").is_empty(),
+        "unshaded, the unturned normals don't matter (M21 21.84): {notes:#?}"
     );
 }
 

@@ -12,6 +12,8 @@ use super::{ParamValue, SlangModule, SlangProblem};
 
 /// The largest World Position Offset bound, in metres (as a material's).
 const MAX_BOUND: f32 = 1000.0;
+/// The largest reach per unit of mesh radius a header may declare (M21 21.84).
+const MAX_PER_RADIUS: f32 = 100.0;
 
 /// The one module a Slang material may import (generated code already does).
 const ALLOWED_IMPORT: &str = "shader_lib";
@@ -116,6 +118,13 @@ impl Checker<'_> {
             problems.push(self.at_name(
                 "max_world_position_offset",
                 format!("max_world_position_offset: {b} is outside 0..={MAX_BOUND}"),
+            ));
+        }
+        let per = self.module.header.offset_scaling.per_radius;
+        if !(0.0..=MAX_PER_RADIUS).contains(&per) {
+            problems.push(self.at_name(
+                "offset_scaling",
+                format!("offset_scaling: per_radius {per} is outside 0..={MAX_PER_RADIUS}"),
             ));
         }
     }

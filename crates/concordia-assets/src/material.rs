@@ -1013,6 +1013,15 @@ impl Material {
             .then_some(bound)
     }
 
+    /// How the World Position Offset bound follows each instance (M21 21.84): a Slang file's
+    /// declaration, else world units.
+    pub fn offset_scaling(&self) -> concordia_material_graph::OffsetScaling {
+        self.slang
+            .as_ref()
+            .map(SlangMaterial::offset_scaling)
+            .unwrap_or_default()
+    }
+
     /// Whether the shader graph pushes pixels' depth (Pixel Depth Offset, M21 21.71): its draws
     /// write depth from the material, so every depth pass runs it.
     pub fn offsets_depth(&self) -> bool {

@@ -79,15 +79,20 @@ impl SkinFrame {
 }
 
 /// Grows each draw's bounds by how far its material's World Position Offset may move a vertex
-/// (`displacement` gives it per material, in world units; M21 21.13), so culling, shadow fitting
-/// and shadow-page binning never lose a displaced surface.
+/// (`reach` gives it per material for an instance's largest axis scale and its mesh's radius, in
+/// world units; M21 21.13, 21.84), so culling, shadow fitting and shadow-page binning never lose
+/// a displaced surface.
 pub(crate) fn pad_displaced(
     placements: &mut [Placement],
     world: &RenderWorld,
-    displacement: &dyn Fn(&AssetRef) -> Option<f32>,
+    reach: &dyn Fn(&AssetRef, f32, f32) -> Option<f32>,
 ) {
     for (placed, draw) in placements.iter_mut().zip(&world.draws) {
-        if let Some(reach) = displacement(&draw.material).filter(|r| *r > 0.0) {
+        let (scale, radius) = (
+            crate::cull::max_scale(&placed.world),
+            crate::cull::radius(placed.bounds),
+        );
+        if let Some(reach) = reach(&draw.material, scale, radius).filter(|r| *r > 0.0) {
             placed.bounds = padded(placed.bounds, &placed.world, reach);
         }
     }
@@ -208,6 +213,40 @@ mod tests {
             joints: Vec::new(),
             skeleton: Some(std::sync::Arc::new(skeleton)),
         }
+    }
+
+    /// M21 21.84 fidelity: an offset in the mesh's own units (Godot's model-space `VERTEX`) on a
+    /// node scaled 3 moves a vertex 3 times as far in the world. Read as world units (before),
+    /// the padded box missed the moved vertex by 1 m; the instance's own reach holds it.
+    #[test]
+    fn a_scaled_instance_pads_by_its_own_reach() {
+        use concordia_material_graph::{OffsetScaling, OffsetSpace};
+        let bounds = (Vec3::splat(-0.5), Vec3::splat(0.5));
+        let world = Mat4::from_scale(Vec3::splat(3.0));
+        // The corner moved 0.5 up in the mesh's units: object y 1.0, world y 3.0.
+        let moved = Vec3::new(0.5, 1.0, 0.5);
+        let object = OffsetScaling {
+            space: OffsetSpace::Object,
+            per_radius: 0.0,
+        };
+        let scale = crate::cull::max_scale(&world);
+        let radius = crate::cull::radius(bounds);
+        let before = padded(bounds, &world, 0.5);
+        assert!(
+            (moved.y - before.1.y - 1.0 / 3.0).abs() < 1e-5,
+            "a third short: {before:?}"
+        );
+        let reach = object.reach(0.5, scale, radius);
+        assert!((reach - 1.5).abs() < 1e-5, "{reach}");
+        let after = padded(bounds, &world, reach);
+        assert!(moved.cmple(after.1).all(), "{after:?}");
+        // A billboard of this mesh: twice its radius times the scale.
+        let billboard = OffsetScaling {
+            space: OffsetSpace::Billboard,
+            per_radius: 2.0,
+        };
+        let reach = billboard.reach(0.0, scale, radius);
+        assert!((reach - 2.0 * radius * 3.0).abs() < 1e-4, "{reach}");
     }
 
     /// Placed bounds grow by the offset's reach in world units, whatever the object's scale and

@@ -275,6 +275,7 @@ fn bad_parameters_are_refused() {
     );
     p.insert("nan".to_owned(), param(ParamValue::Float(f32::NAN)));
     m.header.max_world_position_offset = Some(-1.0);
+    m.header.offset_scaling.per_radius = -1.0;
     let found = messages(&m);
     for want in [
         "parameter `1st` must be a Slang identifier",
@@ -282,6 +283,7 @@ fn bad_parameters_are_refused() {
         "parameter `flipped`: min 2 is above max 1",
         "parameter `nan`'s default must be finite",
         "max_world_position_offset: -1 is outside 0..=1000",
+        "offset_scaling: per_radius -1 is outside 0..=100",
     ] {
         assert!(found.iter().any(|p| p.contains(want)), "{want}: {found:?}");
     }

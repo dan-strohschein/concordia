@@ -48,6 +48,8 @@ pub struct MaterialProgram {
     shader_textures: Vec<AssetRef>,
     /// The World Position Offset bound, when the graph drives the offset (M21 21.13).
     displacement: Option<f32>,
+    /// How the bound follows each instance (M21 21.84).
+    scaling: concordia_material_graph::OffsetScaling,
 }
 
 /// A program with its shader graph's drives applied at one point (ADR-0386).
@@ -95,6 +97,7 @@ impl MaterialProgram {
             shader: material.shader_program()?,
             shader_textures: Vec::new(),
             displacement: material.displacement(),
+            scaling: material.offset_scaling(),
         };
         // Validated: every shader texture is an asset reference.
         program.shader_textures = program
@@ -209,10 +212,28 @@ impl MaterialProgram {
         self.displacement
     }
 
+    /// The length the GPU clamps its World Position Offset to (M21 21.84): the bound in world
+    /// units, else unclamped (a bound that follows the instance only sizes culling).
+    pub fn offset_clamp(&self) -> Option<f32> {
+        let bound = self.displacement?;
+        Some(match self.scaling.clamps() {
+            true => bound,
+            false => f32::MAX,
+        })
+    }
+
+    /// How far its World Position Offset may move a vertex of an instance whose largest axis
+    /// scale is `scale`, of a mesh of `radius` (its own units), in world units (M21 21.84).
+    pub fn offset_reach(&self, scale: f32, radius: f32) -> Option<f32> {
+        Some(self.scaling.reach(self.displacement?, scale, radius))
+    }
+
     /// The World Position Offset at vertex `input` (world space, clamped to
-    /// [`Self::displacement`]), the CPU oracle of the GPU's vertex stage (`None`: no offset).
+    /// [`Self::offset_clamp`]), the CPU oracle of the GPU's vertex stage (`None`: no offset).
     pub fn world_position_offset(&self, input: &ShaderIn) -> Option<[f32; 3]> {
-        self.shader.as_ref()?.eval_offset(input, self.displacement?)
+        self.shader
+            .as_ref()?
+            .eval_offset(input, self.offset_clamp()?)
     }
 
     /// Whether its graph pushes its pixels' depth (Pixel Depth Offset, M21 21.71).
