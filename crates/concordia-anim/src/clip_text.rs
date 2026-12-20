@@ -13,6 +13,7 @@ use crate::curve::{Interp, Tangent};
 mod bones;
 mod channel;
 mod edit;
+mod keyed;
 mod layers;
 mod notify;
 mod sample;
@@ -20,6 +21,7 @@ mod validate;
 
 pub use channel::{Axis, ChannelName, ChannelNameError, ControlField, LayerChannel};
 pub use edit::{ClipEdit, EditError, KeyGroup, group, group_mut, put_key};
+pub use keyed::{KeyedBone, PartKeys};
 pub use notify::{FIRST_TRACK, Firing, Notifies};
 pub use sample::{ClipCurves, keys_curve};
 pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};
@@ -68,6 +70,14 @@ pub struct Clip {
     /// Keys on reflected fields of the animated entity and those below it (ADR-0443).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<PropertyTrack>,
+    /// Bone tracks at their source keys, in seconds (an imported clip whose keys no frame rate
+    /// holds, or that steps; ADR-0524); a bone is keyed here or sampled in `bones`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keyed: BTreeMap<String, KeyedBone>,
+    /// The exact length in seconds when it isn't a whole number of frames (an imported clip's
+    /// own; ADR-0524): in the last frame, `(frames - 1) / rate < length <= frames / rate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f32>,
 }
 
 /// One key of a control channel.
@@ -115,11 +125,16 @@ impl Clip {
             source: None,
             layers: BTreeMap::new(),
             properties: Vec::new(),
+            keyed: BTreeMap::new(),
+            length: None,
         }
     }
 
-    /// Length in seconds (0 when the rate is 0).
+    /// Length in seconds: `length`, else `frames / rate` (0 when the rate is 0).
     pub fn duration(&self) -> f32 {
+        if let Some(length) = self.length {
+            return length;
+        }
         if self.rate == 0 {
             return 0.0;
         }

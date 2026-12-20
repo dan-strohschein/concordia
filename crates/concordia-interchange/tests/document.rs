@@ -346,8 +346,9 @@ fn interchange_version_is_1_46() {
     // spacing; 1.56 (M21 21.81) texture filters, a sheen's
     // mask and a Slang material's own World Position Offset bound; 1.58 (M21 21.85) a PBR
     // material's ambient flag, diffuse model and rim; 1.59 (M21 21.86) a post-process shader
-    // after tone mapping and negative fog volume densities.
-    assert_eq!(CURRENT_VERSION, "1.59");
+    // after tone mapping and negative fog volume densities; 1.60 (M21 21.88) bones kept at their
+    // source keys.
+    assert_eq!(CURRENT_VERSION, "1.60");
     assert_eq!(version::CURRENT_MINOR, 59);
-    assert_eq!(doc().schema_version, "1.59");
+    assert_eq!(doc().schema_version, "1.60");
 }

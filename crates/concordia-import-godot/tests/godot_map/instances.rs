@@ -241,7 +241,7 @@ impl OutlineReader for FakeModels {
                 roots: vec![0, 1],
             },
             joints: Default::default(),
-            clips: Vec::new(),
+            ..Default::default()
         })
     }
 }

@@ -322,7 +322,7 @@ fn bone_clip_times_events_and_paths_follow_the_rate() {
 
 #[test]
 fn importer_version_and_dependencies_include_the_bakers() {
-    assert_eq!(ClipImporter::default().version(), 2);
+    assert_eq!(ClipImporter::default().version(), 3);
     let rig: AssetRef = rig_clip().rig.unwrap();
     let skin: AssetRef = SKIN.parse().unwrap();
     let baker = Arc::new(FakeBaker {
@@ -333,7 +333,7 @@ fn importer_version_and_dependencies_include_the_bakers() {
     let importer = ClipImporter::with_baker(baker);
     assert_eq!(
         importer.version(),
-        2 + 3 * 256,
+        3 + 3 * 256,
         "own version plus the baker's, shifted"
     );
     let text = write_clip(&rig_clip()).unwrap();

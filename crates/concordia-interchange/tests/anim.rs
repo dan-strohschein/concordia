@@ -31,6 +31,7 @@ fn sampled(name: &str) -> IxAnimation {
                 },
             )]),
             properties: Vec::new(),
+            keyed: BTreeMap::new(),
         }),
     }
 }

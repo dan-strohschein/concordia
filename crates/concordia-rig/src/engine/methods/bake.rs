@@ -223,6 +223,8 @@ fn to_controls(
         source: clip.source.clone(),
         layers: Default::default(),
         properties: clip.properties.clone(),
+        keyed: Default::default(),
+        length: clip.length,
     })
 }
 

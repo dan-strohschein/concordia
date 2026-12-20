@@ -4906,6 +4906,50 @@
       "type": "object",
       "x-concordia-type": "IxInventoryItem"
     },
+    "IxKeyedBone": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": {
+          "step": false,
+          "times": []
+        },
+        "scale": {
+          "step": false,
+          "times": []
+        },
+        "translation": {
+          "step": false,
+          "times": []
+        },
+        "values": {
+          "rotation": [],
+          "scale": [],
+          "translation": []
+        }
+      },
+      "description": "One bone at its source keys: a value per key of each part, and each part's times (since 1.60).",
+      "properties": {
+        "rotation": {
+          "$ref": "#/$defs/IxPartKeys",
+          "description": "The rotation keys' times."
+        },
+        "scale": {
+          "$ref": "#/$defs/IxPartKeys",
+          "description": "The scale keys' times."
+        },
+        "translation": {
+          "$ref": "#/$defs/IxPartKeys",
+          "description": "The translation keys' times."
+        },
+        "values": {
+          "$ref": "#/$defs/IxBoneSamples",
+          "description": "The key values, part by part (an empty part is left at rest)."
+        }
+      },
+      "title": "IxKeyedBone",
+      "type": "object",
+      "x-concordia-type": "IxKeyedBone"
+    },
     "IxLens": {
       "additionalProperties": false,
       "description": "Lens effects.",
@@ -6245,6 +6289,30 @@
       "title": "IxParamTexture",
       "type": "object",
       "x-concordia-type": "IxParamTexture"
+    },
+    "IxPartKeys": {
+      "additionalProperties": false,
+      "default": {
+        "step": false,
+        "times": []
+      },
+      "description": "One bone part's key times in seconds (strictly increasing) and whether it steps (since 1.60).",
+      "properties": {
+        "step": {
+          "description": "Holds each key until the next; otherwise linear (slerp for rotations).",
+          "type": "boolean"
+        },
+        "times": {
+          "description": "Key times in seconds.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "title": "IxPartKeys",
+      "type": "object",
+      "x-concordia-type": "IxPartKeys"
     },
     "IxParticleForce": {
       "description": "Something acting on particles every tick (since 1.27); positions are relative to the node.",
@@ -7984,6 +8052,14 @@
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
+        },
+        "keyed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxKeyedBone"
+          },
+          "default": {},
+          "description": "Bones at their source keys, not sampled (since 1.60); a bone is here or in `bones`.",
+          "type": "object"
         },
         "properties": {
           "default": [],
@@ -14781,7 +14857,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.59",
+        "schema_version": "1.60",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14876,6 +14952,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.59",
+  "x-concordia-schema-version": "1.60",
   "x-concordia-type": "IxDocument"
 }

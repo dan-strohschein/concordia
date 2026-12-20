@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_anim::{BoneTrack, Clip, describe_clip as describe, write_clip};
+use concordia_anim::{BoneTrack, Clip, KeyedBone, PartKeys, describe_clip as describe, write_clip};
 use concordia_assets::{AnimNode, AssetRef, write_animgraph};
 use concordia_core::id::AssetId;
 use concordia_rig::{validate as validate_rig, write_rig};
@@ -15,7 +15,8 @@ use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
 use crate::model::{
-    ANIMATION_REF_KIND, IxAnimGraph, IxAnimation, IxDocument, IxRig, IxSampledClip,
+    ANIMATION_REF_KIND, IxAnimGraph, IxAnimation, IxBoneSamples, IxDocument, IxKeyedBone,
+    IxPartKeys, IxRig, IxSampledClip,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -161,6 +162,38 @@ fn model_clip(
     })
 }
 
+/// One bone's samples (or key values) in the clip's single precision.
+fn bone_track(s: &IxBoneSamples) -> BoneTrack {
+    BoneTrack {
+        translation: s.translation.iter().map(|v| v.map(|c| c as f32)).collect(),
+        rotation: s.rotation.iter().map(|v| v.map(|c| c as f32)).collect(),
+        scale: s.scale.iter().map(|v| v.map(|c| c as f32)).collect(),
+    }
+}
+
+/// One bone at its source keys (since 1.60).
+fn keyed_bone(k: &IxKeyedBone) -> KeyedBone {
+    let part = |p: &IxPartKeys| PartKeys {
+        times: p.times.iter().map(|t| *t as f32).collect(),
+        step: p.step,
+    };
+    KeyedBone {
+        values: bone_track(&k.values),
+        translation: part(&k.translation),
+        rotation: part(&k.rotation),
+        scale: part(&k.scale),
+    }
+}
+
+/// The clip's own length when it isn't its whole frames (`frames / rate`) but lies in its last
+/// frame; otherwise none (the frames are the length).
+fn exact_length(duration_s: f64, sampled: &IxSampledClip) -> Option<f32> {
+    let (rate, frames) = (f64::from(sampled.rate), f64::from(sampled.frames));
+    let whole = frames / rate;
+    let in_last = duration_s > (frames - 1.0) / rate && duration_s <= whole;
+    (rate > 0.0 && in_last && (duration_s - whole).abs() > 1e-5).then_some(duration_s as f32)
+}
+
 /// A sampled clip written as `<dest>/anim/<stem>.clip.ron` (sub-asset `clip/<stem>`).
 fn clip_file(
     a: &IxAnimation,
@@ -177,15 +210,14 @@ fn clip_file(
         bones: sampled
             .bones
             .iter()
-            .map(|(bone, s)| {
-                let track = BoneTrack {
-                    translation: s.translation.iter().map(|v| v.map(|c| c as f32)).collect(),
-                    rotation: s.rotation.iter().map(|v| v.map(|c| c as f32)).collect(),
-                    scale: s.scale.iter().map(|v| v.map(|c| c as f32)).collect(),
-                };
-                (bone.clone(), track)
-            })
+            .map(|(bone, s)| (bone.clone(), bone_track(s)))
             .collect(),
+        keyed: sampled
+            .keyed
+            .iter()
+            .map(|(bone, k)| (bone.clone(), keyed_bone(k)))
+            .collect(),
+        length: exact_length(a.duration_s, sampled),
         events: BTreeMap::new(),
         properties: property_tracks(&sampled.properties, &a.name, at, ctx),
         ..Clip::new(sampled.rate, sampled.frames)

@@ -26,9 +26,9 @@ pub mod wiring;
 pub use anim::{
     ANIMATION_REF_KIND, IxAnimCondition, IxAnimController, IxAnimGraph, IxAnimLayer,
     IxAnimParameter, IxAnimParameterKind, IxAnimProperty, IxAnimState, IxAnimTransition,
-    IxAnimation, IxAnimatorRef, IxBlendChild, IxBoneRest, IxBoneSamples, IxCompare, IxLightType,
-    IxMotion, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig, IxSampledClip, IxSkeleton,
-    IxSkinBind, IxTrackInterpolation,
+    IxAnimation, IxAnimatorRef, IxBlendChild, IxBoneRest, IxBoneSamples, IxCompare, IxKeyedBone,
+    IxLightType, IxMotion, IxPartKeys, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig,
+    IxSampledClip, IxSkeleton, IxSkinBind, IxTrackInterpolation,
 };
 pub use audio::{IxAudioBus, IxAudioBusEffect, IxBusEffect};
 pub use billboard::{IxBillboard, IxFacing, IxSpriteDraw, IxText3d, IxTextAlign};

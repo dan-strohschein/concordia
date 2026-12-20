@@ -122,13 +122,30 @@ fn custom_timeline_maps_loop_and_start_offset() {
         !entries.iter().any(|e| e.feature == "use_custom_timeline"),
         "the timeline is no longer NeedsAgent: {entries:#?}"
     );
-    let length: Vec<_> = entries
-        .iter()
-        .filter(|e| e.feature == "timeline_length")
-        .collect();
     assert!(
-        length.len() == 1 && length[0].severity == Severity::Approximated,
-        "a model clip's length isn't known at import, so the timeline length is reported: {length:#?}"
+        !entries.iter().any(|e| e.feature == "timeline_length"),
+        "the model clip's length (1 s, its last key) is the timeline's, so nothing differs: \
+         {entries:#?}"
+    );
+    // A timeline of another length, unstretched, is reported against the clip's known length.
+    let longer = project(
+        None,
+        &timeline.replace("timeline_length = 1.0", "timeline_length = 1.5"),
+    )
+    .read();
+    assert!(
+        longer
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "timeline_length"
+                && e.severity == Severity::Approximated
+                && e.message.contains("differs from the clip's"))
+    );
+    let wave = longer.animations.iter().find(|a| a.name == "wave").unwrap();
+    assert_eq!(
+        wave.duration_s, 1.0,
+        "the model clip carries its own length"
     );
     // Lowered, the start position is written and reads back through the engine's graph reader.
     let plan = p.lower(&doc);
@@ -142,7 +159,8 @@ fn custom_timeline_maps_loop_and_start_offset() {
     assert_eq!(clip_node(&off), (false, 0.0));
     let stretch = project(
         None,
-        "use_custom_timeline = true\nstretch_time_scale = true",
+        // Stretched to its own length (1 s) is no change; to 2 s it is reported.
+        "use_custom_timeline = true\ntimeline_length = 2.0\nstretch_time_scale = true",
     )
     .read();
     assert!(

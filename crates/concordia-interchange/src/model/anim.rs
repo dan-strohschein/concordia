@@ -89,6 +89,33 @@ pub struct IxSampledClip {
     /// Keyed properties of nodes under the animator's root (since 1.17).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<IxPropertyTrack>,
+    /// Bones at their source keys, not sampled (since 1.60); a bone is here or in `bones`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keyed: BTreeMap<String, IxKeyedBone>,
+}
+
+/// One bone at its source keys: a value per key of each part, and each part's times (since 1.60).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxKeyedBone {
+    /// The key values, part by part (an empty part is left at rest).
+    pub values: IxBoneSamples,
+    /// The translation keys' times.
+    pub translation: IxPartKeys,
+    /// The rotation keys' times.
+    pub rotation: IxPartKeys,
+    /// The scale keys' times.
+    pub scale: IxPartKeys,
+}
+
+/// One bone part's key times in seconds (strictly increasing) and whether it steps (since 1.60).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxPartKeys {
+    /// Key times in seconds.
+    pub times: Vec<f64>,
+    /// Holds each key until the next; otherwise linear (slerp for rotations).
+    pub step: bool,
 }
 
 /// Keys on one property of a node, by time (since 1.17).

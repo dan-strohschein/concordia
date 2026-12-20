@@ -45,6 +45,7 @@ impl OutlineReader for FbxImporter {
             tree,
             joints,
             clips: names.clips,
+            ..Default::default()
         })
     }
 }
