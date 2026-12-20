@@ -175,15 +175,12 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
         !info.iter().any(|e| e.feature.ends_with("normal_font")),
         "{info:#?}"
     );
+    // Line spacing maps since 21.80.
     let xp = entries(&doc, "Xp");
-    assert!(
-        xp.iter()
-            .any(|e| e.feature == "label_settings/line_spacing"),
-        "{xp:#?}"
-    );
-    assert!(
-        !xp.iter().any(|e| e.feature == "label_settings/font"),
-        "{xp:#?}"
+    assert!(xp.is_empty(), "{xp:#?}");
+    assert_eq!(
+        ui(level, "Xp").style.as_ref().unwrap().line_spacing,
+        Some(2.0)
     );
     let theme = &doc.ui_themes[0];
     assert_eq!(
@@ -242,7 +239,8 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
         entries(&doc, "Close")
     );
 
-    // Per-state tab looks; the fixed tab padding is reported.
+    // Per-state tab looks, padded by their boxes' content margins (21.80): the texture box's
+    // unset margins are its texture margins, the flat box's its (zero) borders.
     let IxUiWidget::Tabs { styles, .. } = &ui(level, "Tabs").widget else {
         panic!("{:?}", ui(level, "Tabs").widget);
     };
@@ -252,12 +250,10 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     assert_eq!(styles.hovered.style.color, Some([0.0, 0.0, 1.0, 1.0]));
     assert!(styles.unselected.style.background.is_some());
     assert_eq!(font_of(level, "Tabs"), font);
+    assert_eq!(styles.selected.padding, Some([10.0, 0.0, 0.0, 0.0]));
+    assert_eq!(styles.unselected.padding, Some([0.0; 4]));
     let tabs = entries(&doc, "Tabs");
-    assert_eq!(
-        tabs.iter().map(|e| e.feature.as_str()).collect::<Vec<_>>(),
-        ["tab_padding"],
-        "{tabs:#?}"
-    );
+    assert!(tabs.is_empty(), "{tabs:#?}");
 
     // Subtract blend: a black self-modulate, no material, reported Approximated.
     let slot = ui(level, "Slot");

@@ -154,6 +154,43 @@ fn text_overflow_ellipsis_truncates_last_line() {
     assert_eq!(block.lines[0].text, "aaaa bbb…");
 }
 
+/// M21 21.80: a style's line spacing (Godot's `line_spacing`) goes between lines: "aaa bbb ccc"
+/// in 7.5u is two lines, the second (and its glyphs) 6 px lower and the block 6 px taller; a
+/// negative spacing pulls them 3 px closer. One line is unchanged.
+#[test]
+fn line_spacing_goes_between_lines() {
+    let u = u();
+    let m = metrics(&font_bytes("NotoSansMono-Regular.ttf"));
+    let shape_spaced = |text: &str, spacing: f32| {
+        let style = ResolvedStyle {
+            line_spacing: spacing,
+            ..mono_style()
+        };
+        let mut fonts = UiFonts::new();
+        shape(
+            &mut fonts,
+            &mut NoFonts,
+            &UiText::plain(text),
+            &style,
+            Some(7.5 * u),
+            None,
+        )
+    };
+    for spacing in [6.0, -3.0] {
+        let block = shape_spaced("aaa bbb ccc", spacing);
+        assert_eq!(block.lines.len(), 2);
+        let line = m.line_height(SIZE);
+        assert_close(block.lines[1].top, line + spacing);
+        assert_close(block.lines[1].baseline, line + spacing + m.ascent(SIZE));
+        assert_close(block.height, 2.0 * line + spacing);
+        let last = block.glyphs.last().unwrap();
+        assert_close(last.y, line + spacing + m.ascent(SIZE));
+        assert_close(block.glyphs[0].y, m.ascent(SIZE));
+    }
+    let one = shape_spaced("aaa", 6.0);
+    assert_close(one.height, m.line_height(SIZE));
+}
+
 /// Line height 2 doubles each line: two lines are 4 font line heights tall.
 #[test]
 fn line_height_multiplies_the_font_line() {

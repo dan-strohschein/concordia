@@ -598,6 +598,9 @@ pub struct IxUiTabLook {
     /// A picture behind the title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<IxUiNinePatch>,
+    /// Space between the tab's edges and its title, `[left, top, right, bottom]` (since 1.55).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub padding: Option<[f64; 4]>,
 }
 
 impl IxUiTabStyles {
@@ -635,6 +638,9 @@ pub struct IxUiStyle {
     /// The text's font, a font asset (since 1.53).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<IxId>,
+    /// Extra space between text lines in pixels, negative to tighten (since 1.55).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_spacing: Option<f64>,
 }
 
 /// A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).

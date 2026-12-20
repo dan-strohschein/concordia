@@ -114,6 +114,11 @@ export interface UiStyle {
    */
   italic?: null | boolean;
   /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
+  /**
    * Multiplies this widget's and its children's alpha (0..1).
    */
   opacity?: null | number;
@@ -244,6 +249,11 @@ export interface UiStyle1 {
    */
   italic?: null | boolean;
   /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
+  /**
    * Multiplies this widget's and its children's alpha (0..1).
    */
   opacity?: null | number;
@@ -298,6 +308,11 @@ export interface UiStyle2 {
    * Italic text.
    */
   italic?: null | boolean;
+  /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
   /**
    * Multiplies this widget's and its children's alpha (0..1).
    */
@@ -354,6 +369,11 @@ export interface UiStyle3 {
    */
   italic?: null | boolean;
   /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
+  /**
    * Multiplies this widget's and its children's alpha (0..1).
    */
   opacity?: null | number;
@@ -408,6 +428,11 @@ export interface UiStyle4 {
    * Italic text.
    */
   italic?: null | boolean;
+  /**
+   * Extra space between text lines in logical pixels, negative to tighten (M21 21.80;
+   * Godot's `line_spacing`, Unreal's `LineHeightPercentage` in pixels).
+   */
+  line_spacing?: null | number;
   /**
    * Multiplies this widget's and its children's alpha (0..1).
    */

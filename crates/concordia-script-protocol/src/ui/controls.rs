@@ -9,6 +9,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
+use crate::ui::geom::Edges;
 use crate::ui::style::UiStyle;
 use crate::ui::widgets::{Orientation, UiNinePatch};
 
@@ -328,8 +329,21 @@ pub struct TabStyles {
     pub hovered: TabLook,
 }
 
-/// One tab state's look: a brush (fill, border, corners, or a nine-part picture over them) and
-/// the title's colour (`style.color`).
+impl TabStyles {
+    /// A tab's look: its state's (selected, else hovered over unselected), each unset field from
+    /// the unselected look.
+    pub fn look(&self, selected: bool, hovered: bool) -> TabLook {
+        let state = match (selected, hovered) {
+            (true, _) => &self.selected,
+            (false, true) => &self.hovered,
+            (false, false) => return self.unselected.clone(),
+        };
+        state.or(&self.unselected)
+    }
+}
+
+/// One tab state's look: a brush (fill, border, corners, or a nine-part picture over them), the
+/// title's colour (`style.color`) and padding around the title.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(default)]
 #[serde(default, deny_unknown_fields)]
@@ -338,6 +352,9 @@ pub struct TabLook {
     pub style: UiStyle,
     /// A picture drawn behind the title (Unreal's box brush, Godot's `StyleBoxTexture`).
     pub image: Option<UiNinePatch>,
+    /// Space between the tab's edges and its title (M21 21.80; Godot's tab box content
+    /// margins, CommonUI's tab button padding; unset: the engine's default tab padding).
+    pub padding: Option<Edges>,
 }
 
 impl TabLook {
@@ -346,11 +363,17 @@ impl TabLook {
         TabLook {
             style: self.style.or(&other.style),
             image: self.image.clone().or_else(|| other.image.clone()),
+            padding: self.padding.or(other.padding),
         }
     }
 
     fn check(&self) -> Result<(), UiError> {
         self.style.check()?;
+        if let Some(p) = self.padding {
+            for v in p.values() {
+                in_range("TabLook", "padding", v, 0.0, 1024.0)?;
+            }
+        }
         match &self.image {
             Some(i) => i.check(),
             None => Ok(()),

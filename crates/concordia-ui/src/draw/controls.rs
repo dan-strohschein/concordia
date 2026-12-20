@@ -6,16 +6,14 @@ use concordia_api::{UiMask, UiPaint};
 use concordia_assets::AssetRef;
 
 use super::{Base, Drawer, Px, as_rect, unbounded};
+use crate::TabLook;
 use crate::controls::ToggleLook;
 use crate::geom::Rect;
 use crate::layout::{NodeLayout, UiLayout};
 use crate::paint::background_paint;
 use crate::parts::Label;
-use crate::parts::{
-    ICON_GAP, Parts, ROW_PAD, ROW_TEXT_X, TAB_PAD_X, TAB_PAD_Y, TIP_PAD, TextBoxParts,
-};
+use crate::parts::{ICON_GAP, Parts, ROW_PAD, ROW_TEXT_X, TIP_PAD, TextBoxParts, tab_padding};
 use crate::scene::UiElement;
-use crate::{TabLook, TabStyles};
 
 /// The focus ring's color (linear RGBA).
 pub const FOCUS_COLOR: [f32; 4] = [0.35, 0.65, 1.0, 1.0];
@@ -30,17 +28,6 @@ const RING: f32 = 2.0;
 
 fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
-}
-
-/// A tab's look: its state's (selected, else hovered over unselected), each unset field from the
-/// unselected look.
-fn tab_look(styles: &TabStyles, selected: bool, hovered: bool) -> TabLook {
-    let state = match (selected, hovered) {
-        (true, _) => &styles.selected,
-        (false, true) => &styles.hovered,
-        (false, false) => return styles.unselected.clone(),
-    };
-    state.or(&styles.unselected)
 }
 
 impl Drawer<'_> {
@@ -108,8 +95,11 @@ impl Drawer<'_> {
         let hovered = el.state.as_ref().filter(|s| s.hovered).and_then(|s| s.item);
         for (i, tab) in tabs.iter().enumerate() {
             let on = i == selected;
-            let TabLook { style: look, image } =
-                tab_look(&widget.styles, on, hovered == Some(i as u32));
+            let tab_look = widget.styles.look(on, hovered == Some(i as u32));
+            let pad = tab_padding(&tab_look);
+            let TabLook {
+                style: look, image, ..
+            } = tab_look;
             let r = tab.rect;
             let styled = look.background.is_some() || look.border.is_some() || image.is_some();
             if look.background.is_some() || look.border.is_some() {
@@ -135,7 +125,7 @@ impl Drawer<'_> {
                 let line = Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0);
                 self.push(px.rect(line), UiPaint::Solid(c), base);
             }
-            let origin = [r.x + TAB_PAD_X, r.y + TAB_PAD_Y];
+            let origin = [r.x + pad.left, r.y + pad.top];
             match look.color {
                 Some(color) => self.tinted_glyphs(&tab.text, origin, color, base, px),
                 None => {

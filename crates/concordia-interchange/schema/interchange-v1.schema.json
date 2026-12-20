@@ -10517,6 +10517,17 @@
           ],
           "description": "Text size."
         },
+        "line_spacing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Extra space between text lines in pixels, negative to tighten (since 1.55)."
+        },
         "radius": {
           "anyOf": [
             {
@@ -10584,6 +10595,22 @@
             }
           ],
           "description": "A picture behind the title."
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Space between the tab's edges and its title, `[left, top, right, bottom]` (since 1.55)."
         },
         "style": {
           "$ref": "#/$defs/IxUiStyle",
@@ -14625,7 +14652,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.54",
+        "schema_version": "1.55",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14720,6 +14747,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.54",
+  "x-concordia-schema-version": "1.55",
   "x-concordia-type": "IxDocument"
 }

@@ -154,6 +154,9 @@ fn item_into(
             };
             style(class, state).color = Some(linear(*c));
         }
+        "constants" if item == "line_spacing" => {
+            style(class, State::Base).line_spacing = Some(number(value).ok_or("not a number")?);
+        }
         "font_sizes" if item == "font_size" => {
             style(class, State::Base).font_size = Some(number(value).ok_or("not a number")?);
         }

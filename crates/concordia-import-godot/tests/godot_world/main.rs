@@ -20,4 +20,5 @@ mod registry;
 mod support;
 mod ui;
 mod ui_fidelity;
+mod ui_leftovers;
 mod vorbis;
