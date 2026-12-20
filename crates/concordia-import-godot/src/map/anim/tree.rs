@@ -161,7 +161,7 @@ fn graph_name(node: &NodeView<'_>) -> String {
     super::join(std::iter::once(scene.as_str()).chain(node.path.split('/')))
 }
 
-/// `AnimationMixer.AnimationCallbackModeProcess`: physics, and idle (Godot's default).
+/// `AnimationMixer.AnimationCallbackModeProcess`: physics, idle (Godot's default) and manual.
 const CALLBACK_PHYSICS: i64 = 0;
 const CALLBACK_IDLE: i64 = 1;
 
@@ -176,18 +176,28 @@ fn report_settings(node: &NodeView<'_>, out: &mut MappedNode) {
             "the tree is inactive in the scene; the engine's player plays from the start",
         );
     }
-    if node
+    let mode = node
         .get("callback_mode_process")
         .and_then(GodotVariant::as_int)
-        .unwrap_or(CALLBACK_IDLE)
-        != CALLBACK_PHYSICS
-    {
-        out.note(
+        .unwrap_or(CALLBACK_IDLE);
+    // The engine samples graphs on its tick and draws once per tick (ADR-0514).
+    let (severity, message) = match mode {
+        CALLBACK_PHYSICS => return,
+        CALLBACK_IDLE => (
+            Severity::Info,
+            "Godot steps the tree each drawn frame; the engine draws once per tick, so it steps \
+             the graph on the tick",
+        ),
+        _ => (
             Severity::Approximated,
-            ReportCategory::Animation,
-            "callback_mode_process",
-            "callback_mode_process",
-            "the engine advances graphs at the fixed step, as Godot's physics callback mode does",
-        );
-    }
+            "the engine advances graphs every tick; Godot's manual mode waits for advance()",
+        ),
+    };
+    out.note(
+        severity,
+        ReportCategory::Animation,
+        "callback_mode_process",
+        "callback_mode_process",
+        message,
+    );
 }

@@ -445,26 +445,12 @@ ImportReport(
             fallback_applied: None,
             feature: "callback_mode_process",
             key: "54ff5f64e28ba819",
-            message: "the engine advances graphs at the fixed step, as Godot's physics callback mode does",
-            severity: Approximated,
+            message: "Godot steps the tree each drawn frame; the engine draws once per tick, so it steps the graph on the tick",
+            severity: Info,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "Player/AnimationTree",
                 property_path: "callback_mode_process",
-            ),
-        ),
-        (
-            agent_hint: None,
-            category: Animation,
-            fallback_applied: None,
-            feature: "Animator",
-            key: "3c54ad5e05ef1c3c",
-            message: "skeleton godot:res://scenes/grove.tscn#Player/Character/Skeleton3D is driven by Player/AnimationTree (a graph over a clip, else the first); an entity plays one, so this animator's playback is kept in provenance",
-            severity: Approximated,
-            source_ref: (
-                file: "godot:res://scenes/grove.tscn",
-                object: "Player/Character/AnimationPlayer",
-                property_path: "components[0]",
             ),
         ),
         (
@@ -645,10 +631,10 @@ ImportReport(
     schema_version: "1.59",
     source: "Godot 4.7",
     summary: (
-        approximated: 18,
+        approximated: 16,
         blocked: 0,
         dropped: 4,
-        info: 10,
+        info: 11,
         needs_agent: 12,
     ),
 )

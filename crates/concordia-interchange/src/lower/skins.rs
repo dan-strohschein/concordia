@@ -2,7 +2,9 @@
 //! a `MeshRenderer` and `Skinned`; the `Animator` driving its skeleton puts its player on that
 //! entity (`AnimGraphPlayer` for a controller, else `AnimPlayer` for a clip), the way a glTF
 //! model's skinned entity plays. One animator drives a skeleton: a controller over a clip, then
-//! the first in node order; the others are reported on their own nodes.
+//! the first in node order. Every animator on the skeleton adds its clips to the entity's library
+//! (the driver's first); one that starts nothing is mapped, the others are reported on their own
+//! nodes (M21 21.87, ADR-0514).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +23,8 @@ use crate::report::{ReportCategory, Severity, SourceRef};
 pub(crate) struct Drivers<'n> {
     /// Skeleton id → the driving animator and its node.
     by_skeleton: BTreeMap<&'n str, (&'n str, &'n IxAnimatorRef)>,
+    /// Skeleton id → every animator naming it, with its node, in node order.
+    on_skeleton: BTreeMap<&'n str, Vec<(&'n str, &'n IxAnimatorRef)>>,
     /// Skeletons some skinned mesh with a skin follows.
     followed: BTreeSet<&'n str>,
     /// Skeleton id → the first node whose skinned mesh follows it (where its pose lives).
@@ -31,6 +35,7 @@ impl<'n> Drivers<'n> {
     /// The drivers of `nodes`.
     pub fn of(nodes: &'n [FlatNode]) -> Self {
         let mut by_skeleton: BTreeMap<&str, (&str, &IxAnimatorRef)> = BTreeMap::new();
+        let mut on_skeleton: BTreeMap<&str, Vec<(&str, &IxAnimatorRef)>> = BTreeMap::new();
         let mut followed = BTreeSet::new();
         let mut posed = BTreeMap::new();
         for n in nodes {
@@ -40,6 +45,7 @@ impl<'n> Drivers<'n> {
                         let Some(s) = a.skeleton.as_ref().map(|s| s.as_str()) else {
                             continue;
                         };
+                        on_skeleton.entry(s).or_default().push((n.id.as_str(), a));
                         let wins = by_skeleton
                             .get(s)
                             .is_none_or(|(_, held)| rank(a) > rank(held));
@@ -61,6 +67,7 @@ impl<'n> Drivers<'n> {
         }
         Self {
             by_skeleton,
+            on_skeleton,
             followed,
             posed,
         }
@@ -71,15 +78,32 @@ impl<'n> Drivers<'n> {
         self.posed.get(skeleton).copied()
     }
 
-    /// The player and clip library the animator driving `skeleton` puts on a skinned entity.
+    /// The player of the animator driving `skeleton` and the clip library of every animator on
+    /// it, which a skinned entity gets.
     fn players(&self, skeleton: Option<&str>, anim: &AnimRefs) -> Vec<Named> {
-        let Some((_, a)) = skeleton.and_then(|s| self.by_skeleton.get(s)) else {
+        let Some((s, (_, a))) = skeleton.and_then(|s| self.by_skeleton.get_key_value(s)) else {
             return Vec::new();
         };
         player_of(a, anim)
             .into_iter()
-            .chain(library_of(a, anim))
+            .chain(library_of(self.libraries(s), anim))
             .collect()
+    }
+
+    /// The animators whose clips make `skeleton`'s library: the driver first, then the rest in
+    /// node order.
+    fn libraries(&self, skeleton: &str) -> impl Iterator<Item = &'n IxAnimatorRef> + '_ {
+        let driver = self.by_skeleton.get(skeleton).copied();
+        let rest = self
+            .on_skeleton
+            .get(skeleton)
+            .into_iter()
+            .flatten()
+            .copied();
+        driver
+            .into_iter()
+            .chain(rest.filter(move |(node, _)| driver.is_none_or(|d| d.0 != *node)))
+            .map(|(_, a)| a)
     }
 
     /// The animator on node `node`: placed on the skinned entities, or reported. One that drives
@@ -96,7 +120,7 @@ impl<'n> Drivers<'n> {
             None if a.skeleton.is_none() => Lowered::Mapped(
                 player_of(a, anim)
                     .into_iter()
-                    .chain(library_of(a, anim))
+                    .chain(library_of([a], anim))
                     .collect(),
             ),
             None => Lowered::Mapped(Vec::new()),
@@ -142,6 +166,10 @@ impl<'n> Drivers<'n> {
         if let Some((winner, held)) = self.by_skeleton.get(skeleton)
             && *winner != node
         {
+            // One that starts nothing applies nothing, as in Godot; its clips join the library.
+            if rank(a) == 0 {
+                return self.shadowed(a, skeleton);
+            }
             let severity = match rank(held) > rank(a) {
                 true => Severity::Approximated,
                 false => Severity::NeedsAgent,
@@ -162,6 +190,35 @@ impl<'n> Drivers<'n> {
             ));
         }
         None
+    }
+
+    /// Why the clips of `a`, which starts nothing, aren't all in `skeleton`'s library by their
+    /// names, if they aren't: an earlier animator holds a different clip under a name.
+    fn shadowed(&self, a: &IxAnimatorRef, skeleton: &str) -> Option<(Severity, String)> {
+        let mut held: BTreeMap<&str, &str> = BTreeMap::new();
+        for other in self.libraries(skeleton) {
+            if std::ptr::eq(other, a) {
+                break;
+            }
+            for (name, id) in &other.clips {
+                held.entry(name.as_str()).or_insert(id.as_str());
+            }
+        }
+        let lost: Vec<&str> = a
+            .clips
+            .iter()
+            .filter(|(name, id)| held.get(name.as_str()).is_some_and(|h| *h != id.as_str()))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        (!lost.is_empty()).then(|| {
+            (
+                Severity::Approximated,
+                format!(
+                    "the animator starts nothing; its clips join skeleton {skeleton}'s library, \
+                     where an earlier animator's clips already hold the names {lost:?}"
+                ),
+            )
+        })
     }
 }
 
@@ -203,14 +260,22 @@ fn player_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
     }))
 }
 
-/// The clips `a` names for scripts, as a `ClipLibrary` (M21 21.39); `None` when it names none
-/// that were imported.
-fn library_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
-    let clips: BTreeMap<String, AssetRef> = a
-        .clips
-        .iter()
-        .filter_map(|(name, id)| Some((name.clone(), anim.clips.get(id.as_str())?.asset.clone())))
-        .collect();
+/// The clips `animators` name for scripts, as one `ClipLibrary` (M21 21.39; the first clip for a
+/// name wins, M21 21.87); `None` when they name none that were imported.
+fn library_of<'a>(
+    animators: impl IntoIterator<Item = &'a IxAnimatorRef>,
+    anim: &AnimRefs,
+) -> Option<Named> {
+    let mut clips: BTreeMap<String, AssetRef> = BTreeMap::new();
+    for a in animators {
+        for (name, id) in &a.clips {
+            if let Some(clip) = anim.clips.get(id.as_str()) {
+                clips
+                    .entry(name.clone())
+                    .or_insert_with(|| clip.asset.clone());
+            }
+        }
+    }
     (!clips.is_empty()).then(|| {
         named(ClipLibrary {
             clips,
@@ -219,10 +284,16 @@ fn library_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
     })
 }
 
-/// Whether what `a` plays keys node properties.
+/// Whether what `a` plays keys node properties; for one that starts nothing, whether a clip of
+/// its library does (M21 21.87).
 fn keys_properties(a: &IxAnimatorRef, anim: &AnimRefs) -> bool {
-    let played = a.controller.as_ref().or(a.clip.as_ref());
-    played.is_some_and(|id| anim.keys_properties.contains(id.as_str()))
+    match a.controller.as_ref().or(a.clip.as_ref()) {
+        Some(id) => anim.keys_properties.contains(id.as_str()),
+        None => a
+            .clips
+            .values()
+            .any(|id| anim.keys_properties.contains(id.as_str())),
+    }
 }
 
 /// A controller drives before a clip.

@@ -667,3 +667,41 @@ fn wiring_players_keeps_import_time_in_order() {
         "{w:?} with players, {wo:?} without"
     );
 }
+
+/// M21 21.87: a player that starts nothing and whose clips key only node properties drives no
+/// skeleton (Godot applies nothing to one), so it neither competes for the hero's skeleton nor is
+/// reported; its clips stay on its own entity for scripts.
+#[test]
+fn a_property_library_that_starts_nothing_drives_no_skeleton() {
+    let flash = r#"
+[node name="Flash" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("Lib")}
+"#;
+    let text = hero_scene("", flash).replacen(
+        "[node name=\"Root\"",
+        "[sub_resource type=\"Animation\" id=\"Hit\"]\nresource_name = \"hit\"\nlength = 0.5\ntracks/0/type = \"value\"\ntracks/0/path = NodePath(\"Hero:visible\")\ntracks/0/interp = 0\ntracks/0/keys = {\n\"times\": PackedFloat32Array(0, 0.25),\n\"transitions\": PackedFloat32Array(1, 1),\n\"update\": 1,\n\"values\": [false, true]\n}\n\n[sub_resource type=\"AnimationLibrary\" id=\"Lib\"]\n_data = {&\"hit\": SubResource(\"Hit\")}\n\n[node name=\"Root\"",
+        1,
+    );
+    let p = Project::new();
+    p.skinned_glb("models/hero.glb");
+    p.write("scenes/main.tscn", &text);
+    let doc = p.read();
+    let main = scene(&doc, "scenes/main.tscn");
+    let a = animator(node(main, "Flash"));
+    assert_eq!(a.skeleton, None, "{a:?}");
+    assert!(a.clips.contains_key("hit"), "{a:?}");
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let reported: Vec<_> = entries(&plan.report.entries, "Flash")
+        .into_iter()
+        .filter(|e| e.feature == "Animator")
+        .collect();
+    assert!(reported.is_empty(), "{reported:?}");
+    let flash = entity(&plan, "main", "Flash");
+    assert!(flash["ClipLibrary"]["clips"]["hit"].is_string(), "{flash}");
+    let mesh = entity(&plan, "main", "mesh");
+    assert!(
+        mesh["ClipLibrary"]["clips"]["wave"].is_string(),
+        "the model's player keeps its clips on the skinned mesh: {mesh}"
+    );
+}
