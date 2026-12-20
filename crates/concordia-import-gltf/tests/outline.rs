@@ -64,3 +64,27 @@ fn gltf_outline_of_garbage_is_an_error() {
     let err = GltfImporter.outline(b"not a model").unwrap_err();
     assert!(!err.is_empty());
 }
+
+/// M21 21.88: each clip's outline length is Godot's `Animation.length` for an imported glTF
+/// clip (its last key) and the imported clip's own duration, to f32 precision.
+#[test]
+fn gltf_outline_clip_lengths_are_the_imported_clips_durations() {
+    let mut p = Project::new();
+    let report = p.sample("Fox", "glTF-Binary", "Fox.glb");
+    let bytes = std::fs::read(common::samples().join("Fox/glTF-Binary/Fox.glb")).unwrap();
+    let outline = GltfImporter.outline(&bytes).unwrap();
+    assert_eq!(outline.clip_lengths.len(), 3, "{:?}", outline.clip_lengths);
+    for (name, length) in &outline.clip_lengths {
+        let clip: concordia_assets::ClipData =
+            p.db.load(
+                &Project::sub(&report, &format!("clip/{name}")),
+                AssetKind::Clip,
+            )
+            .unwrap();
+        assert!(
+            (f64::from(clip.duration) - length).abs() < 1e-5,
+            "{name}: outline {length} s, imported {} s",
+            clip.duration
+        );
+    }
+}

@@ -197,12 +197,24 @@ export interface Clip {
    */
   frames: number;
   /**
+   * Bone tracks at their source keys, in seconds (an imported clip whose keys no frame rate
+   * holds, or that steps; ADR-0524); a bone is keyed here or sampled in `bones`.
+   */
+  keyed?: {
+    [k: string]: KeyedBone;
+  };
+  /**
    * Additive bone channels (`"<bone>.<translation|rotation|scale>.<x|y|z>"`, rotations in
    * degrees) laid over the bone tracks.
    */
   layers?: {
     [k: string]: Key[];
   };
+  /**
+   * The exact length in seconds when it isn't a whole number of frames (an imported clip's
+   * own; ADR-0524): in the last frame, `(frames - 1) / rate < length <= frames / rate`.
+   */
+  length?: null | number;
   /**
    * Whether it loops; a looping clip's last frame is its frame 0.
    */
@@ -264,6 +276,72 @@ export interface Key {
    * The value (degrees for rotation axes).
    */
   value: number;
+}
+/**
+ * One bone at its source keys: `values` holds one value per key of each part (an empty part is
+ * left at rest), and each part's times and interpolation sit beside them.
+ */
+export interface KeyedBone {
+  rotation?: PartKeys;
+  scale?: PartKeys1;
+  translation?: PartKeys2;
+  values?: BoneTrack1;
+}
+/**
+ * The rotation keys' times.
+ */
+export interface PartKeys {
+  /**
+   * Holds each key until the next (a stepped track); otherwise linear.
+   */
+  step?: boolean;
+  /**
+   * Key times in seconds, strictly increasing, one per value.
+   */
+  times?: number[];
+}
+/**
+ * The scale keys' times.
+ */
+export interface PartKeys1 {
+  /**
+   * Holds each key until the next (a stepped track); otherwise linear.
+   */
+  step?: boolean;
+  /**
+   * Key times in seconds, strictly increasing, one per value.
+   */
+  times?: number[];
+}
+/**
+ * The translation keys' times.
+ */
+export interface PartKeys2 {
+  /**
+   * Holds each key until the next (a stepped track); otherwise linear.
+   */
+  step?: boolean;
+  /**
+   * Key times in seconds, strictly increasing, one per value.
+   */
+  times?: number[];
+}
+/**
+ * One bone's sampled local transform; an empty list leaves that part at rest.
+ */
+export interface BoneTrack1 {
+  /**
+   * Rotations (quaternions `x, y, z, w`), one per frame.
+   */
+  rotation?: [number, number, number, number][];
+  /**
+   * Scales, one per frame.
+   */
+  scale?: [number, number, number][];
+  /**
+   * Translations, one per frame.
+   */
+  translation?: [number, number, number][];
 }
 /**
  * Which notify track each event firing sits in (cosmetic; ADR-0421).

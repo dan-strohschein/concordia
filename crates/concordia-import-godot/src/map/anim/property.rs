@@ -124,6 +124,8 @@ pub(crate) struct Mapped {
     pub track: IxPropertyTrack,
     /// Approximations, each one report entry.
     pub notes: Vec<String>,
+    /// A difference worth knowing, one Info entry.
+    pub info: Option<&'static str>,
     /// The track names a node the scene lacks (kept: it resolves by name when the clip plays).
     pub absent: bool,
     /// The per-instance material parameter it keys, to declare.
@@ -176,6 +178,7 @@ pub(crate) fn property_track(
             keys: keys.into_ix(tangents, target.conv == Conv::Bool),
         },
         notes,
+        info: target.info,
         absent: node.is_none(),
         param: target.param,
     })
@@ -218,6 +221,8 @@ pub(super) struct Target {
     pub param: Option<AnimatedParam>,
     /// An approximation to report.
     pub note: Option<&'static str>,
+    /// A difference worth knowing (reported as Info).
+    pub info: Option<&'static str>,
 }
 
 /// What `kind` keys of `property` (part `sub`) on `node` become (`None`: a node the scene
@@ -234,6 +239,7 @@ fn target(
         conv,
         param: None,
         note: None,
+        info: None,
     };
     match kind {
         "position_3d" => return Ok(whole(IxAnimProperty::Translation, Conv::Vector(1.0))),
@@ -293,6 +299,7 @@ fn target(
         conv,
         param: None,
         note: None,
+        info: None,
     })
 }
 

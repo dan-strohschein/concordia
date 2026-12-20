@@ -343,7 +343,8 @@ fn material_colour_tracks_become_per_instance_base_colours() {
         "an unanimated node keeps the material's colour"
     );
 
-    let shared = entries(&doc, "every node sharing it");
+    // Twin draws the same material in the same scene: Godot recolours it too (21.88).
+    let shared = entries(&doc, "the other nodes of this scene drawing it");
     assert_eq!(shared.len(), 2, "{:?}", doc.report.entries);
     assert!(shared.iter().all(|e| e.severity == Severity::Approximated));
     let emission = entries(&doc, "only albedo_color maps");
@@ -472,4 +473,83 @@ fn instance_parameter_tracks_key_material_params() {
         ParamValue::Color([1.0; 4]),
         "the uniform's default added for the track"
     );
+}
+
+/// M21 21.88: a hit-flash scene, its colour animated on `Body`'s own material (`local` adds
+/// `resource_local_to_scene`), instanced twice by `main.tscn`.
+fn flash_project(local: bool) -> Project {
+    let p = Project::new();
+    let local = if local {
+        "resource_local_to_scene = true\n"
+    } else {
+        ""
+    };
+    let head = format!(
+        "[sub_resource type=\"BoxMesh\" id=\"box\"]\n\n\
+         [sub_resource type=\"StandardMaterial3D\" id=\"skin\"]\n{local}albedo_color = Color(0, 1, 0, 1)\n"
+    );
+    let nodes = "[node name=\"Body\" type=\"MeshInstance3D\" parent=\".\"]\n\
+                 mesh = SubResource(\"box\")\nsurface_material_override/0 = SubResource(\"skin\")\n";
+    let tracks = value_track(
+        0,
+        "Body:surface_material_override/0:albedo_color",
+        "Color(0, 1, 0, 1)",
+        "Color(1, 1, 0, 1)",
+    );
+    p.write("scenes/hit.tscn", &scene(&head, &tracks, nodes));
+    p.write(
+        "scenes/main.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://scenes/hit.tscn\" id=\"1\"]\n\n\
+         [node name=\"Main\" type=\"Node3D\"]\n\n\
+         [node name=\"A\" parent=\".\" instance=ExtResource(\"1\")]\n\n\
+         [node name=\"B\" parent=\".\" instance=ExtResource(\"1\")]\n",
+    );
+    p
+}
+
+/// Fidelity check (21.88). Godot (class reference, `Resource.resource_local_to_scene`): a
+/// material sub-resource is shared by every instance of its scene unless it is local to the
+/// scene, so a track on its `albedo_color` recolours every instance; local, only its own. The
+/// engine keys the animated node's `MaterialParams` (Unreal's dynamic material instance): one
+/// instance only. Measured: the clip ends at linear yellow [1, 1, 0], and instances `A` and `B`
+/// each hold their own value (the material's green until their own clip plays): Godot's result
+/// for a local material (exact, unreported), the per-instance one for a shared material (Info,
+/// the Unreal way).
+#[test]
+fn a_material_colour_track_changes_only_its_own_instance() {
+    for local in [false, true] {
+        let p = flash_project(local);
+        let doc = p.read();
+        let go = clip(&doc, "go");
+        assert_eq!(numbers(&go.properties[0], 1), [1.0, 1.0, 0.0, 1.0]);
+        let main = crate::support::scene(&doc, "scenes/main.tscn");
+        let params = |path: &str| {
+            node(main, path).components.iter().find_map(|c| match c {
+                IxComponent::MaterialParams(p) => Some(p.values["albedo_color"]),
+                _ => None,
+            })
+        };
+        let green = ParamValue::Color([0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(params("A/Body"), Some(green), "local {local}");
+        assert_eq!(params("B/Body"), Some(green), "local {local}");
+        let notes: Vec<_> = doc
+            .report
+            .entries
+            .iter()
+            .filter(|e| e.message.contains("albedo_color"))
+            .collect();
+        if local {
+            assert!(
+                notes.is_empty(),
+                "local: Godot's result exactly: {notes:#?}"
+            );
+        } else {
+            assert!(!notes.is_empty(), "{:?}", doc.report.entries);
+            assert!(
+                notes.iter().all(|e| e.severity == Severity::Info
+                    && e.message.contains("dynamic material instance")),
+                "{notes:#?}"
+            );
+        }
+    }
 }

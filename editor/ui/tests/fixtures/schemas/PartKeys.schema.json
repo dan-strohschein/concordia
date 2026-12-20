@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "step": false,
+    "times": []
+  },
+  "description": "One bone part's key times and how values between them are found.",
+  "properties": {
+    "step": {
+      "description": "Holds each key until the next (a stepped track); otherwise linear.",
+      "type": "boolean"
+    },
+    "times": {
+      "description": "Key times in seconds, strictly increasing, one per value.",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    }
+  },
+  "title": "PartKeys",
+  "type": "object",
+  "x-concordia-type": "PartKeys"
+}

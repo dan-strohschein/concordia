@@ -1,11 +1,13 @@
 //! A Godot `Animation` resource's bone tracks (`position_3d`, `rotation_3d`, `scale_3d` on
-//! `Skeleton3D:<bone>` paths) sampled at a fixed rate for `.clip.ron`, and its value and node
-//! transform tracks as property tracks (`property`, M21 21.20); other tracks are reported.
+//! `Skeleton3D:<bone>` paths) sampled at a fixed rate for `.clip.ron` when one puts every key on
+//! a frame, else kept at their source keys (M21 21.88), and its value and node transform tracks
+//! as property tracks (`property`, M21 21.20); other tracks are reported.
 
 use std::collections::BTreeMap;
 
 use concordia_interchange::{
-    IxAnimation, IxBoneSamples, IxPropertyTrack, IxSampledClip, ReportCategory, Severity,
+    IxAnimation, IxBoneSamples, IxKeyedBone, IxPartKeys, IxPropertyTrack, IxSampledClip,
+    ReportCategory, Severity,
 };
 use glam::DQuat;
 
@@ -17,7 +19,7 @@ use crate::text::GodotVariant;
 
 /// Rates tried, in order, for one that puts every key on a frame.
 const RATES: [u32; 8] = [30, 60, 24, 25, 50, 100, 120, 240];
-/// The rate used when no rate puts every key on a frame (reported).
+/// The frame rate of a clip kept at its source keys (its frames time only its length).
 const FALLBACK_RATE: u32 = 60;
 /// How close to a frame a key must be to count as on it, in seconds.
 const ON_FRAME: f64 = 1e-5;
@@ -88,19 +90,21 @@ pub(crate) fn sampled(
         );
         return None;
     }
-    let rate = rate(&tracks, length, name, out);
-    // A clip shorter than a frame (Godot's RESET is often 0.001 s) holds its pose for one.
-    let frames = ((length * f64::from(rate)).round() as u32).max(1);
-    let mut bones: BTreeMap<String, IxBoneSamples> = BTreeMap::new();
-    for t in &tracks {
-        let samples = (0..=frames).map(|f| value_at(t, f64::from(f) / f64::from(rate)));
-        let bone = bones.entry(t.bone.clone()).or_default();
-        match t.part {
-            Part::Position => bone.translation = samples.map(vec3).collect(),
-            Part::Scale => bone.scale = samples.map(vec3).collect(),
-            Part::Rotation => bone.rotation = samples.map(quat).collect(),
-        }
+    // Sampling is exact only when every key and the length sit on frames and nothing steps
+    // between keys; otherwise the keys are kept and the clip carries its own length.
+    let sampled_rate = rate(&tracks, length).filter(|_| !tracks.iter().any(|t| t.nearest));
+    let rate = sampled_rate.unwrap_or(FALLBACK_RATE);
+    let at_rate = length * f64::from(rate);
+    // A clip shorter than a frame (Godot's RESET is often 0.001 s) still has one.
+    let frames = match sampled_rate {
+        Some(_) => at_rate.round() as u32,
+        None => (at_rate - ON_FRAME).ceil() as u32,
     }
+    .max(1);
+    let (bones, keyed) = match sampled_rate {
+        Some(_) => (sample(&tracks, rate, frames), BTreeMap::new()),
+        None => (BTreeMap::new(), keep_keys(&tracks)),
+    };
     Some(IxAnimation {
         id: anim.id(),
         name: name.to_owned(),
@@ -112,6 +116,7 @@ pub(crate) fn sampled(
             frames,
             bones,
             properties,
+            keyed,
         }),
     })
 }
@@ -216,7 +221,7 @@ fn tracks(
                 report(
                     Severity::Approximated,
                     format!(
-                        "{name}: track {i} ({path}) uses cubic interpolation; it is sampled linearly"
+                        "{name}: track {i} ({path}) uses cubic interpolation; it plays linearly"
                     ),
                 );
             }
@@ -258,6 +263,12 @@ fn tracks(
                     report(
                         Severity::Approximated,
                         format!("{name}: track {i} ({kind} on {path:?}): {note}"),
+                    );
+                }
+                if let Some(info) = mapped.info {
+                    report(
+                        Severity::Info,
+                        format!("{name}: track {i} ({kind} on {path:?}): {info}"),
                     );
                 }
                 params.extend(mapped.param);
@@ -391,24 +402,85 @@ pub(super) fn packed_keys(
     Some((times, values))
 }
 
-/// The first of [`RATES`] that puts every key and the length on a frame, else the fallback.
-fn rate(tracks: &[Keys], length: f64, name: &str, out: &mut MappedNode) -> u32 {
+/// The first of [`RATES`] that puts every key and the length on a frame, if one does.
+fn rate(tracks: &[Keys], length: f64) -> Option<u32> {
     let on = |rate: u32, t: f64| {
         let f = t * f64::from(rate);
         (f - f.round()).abs() / f64::from(rate) < ON_FRAME
     };
     let fits =
         |rate: u32| on(rate, length) && tracks.iter().flat_map(|t| &t.times).all(|t| on(rate, *t));
-    RATES.into_iter().find(|r| fits(*r)).unwrap_or_else(|| {
-        out.note(
-            Severity::Approximated,
-            ReportCategory::Animation,
-            "libraries",
-            "sample_rate",
-            format!("animation {name}: no common rate puts every key on a frame; sampled at {FALLBACK_RATE}/s"),
-        );
-        FALLBACK_RATE
-    })
+    RATES.into_iter().find(|r| fits(*r))
+}
+
+/// Each bone's tracks sampled at every frame `0..=frames` at `rate` (every key on a frame).
+fn sample(tracks: &[Keys], rate: u32, frames: u32) -> BTreeMap<String, IxBoneSamples> {
+    let mut bones: BTreeMap<String, IxBoneSamples> = BTreeMap::new();
+    for t in tracks {
+        let samples = (0..=frames).map(|f| value_at(t, f64::from(f) / f64::from(rate)));
+        let bone = bones.entry(t.bone.clone()).or_default();
+        match t.part {
+            Part::Position => bone.translation = samples.map(vec3).collect(),
+            Part::Scale => bone.scale = samples.map(vec3).collect(),
+            Part::Rotation => bone.rotation = samples.map(quat).collect(),
+        }
+    }
+    bones
+}
+
+/// Each bone's tracks at their source keys and interpolation (Unreal keeps no such curve; the
+/// engine plays them as keyed channels, Godot's own timing).
+fn keep_keys(tracks: &[Keys]) -> BTreeMap<String, IxKeyedBone> {
+    let mut bones: BTreeMap<String, IxKeyedBone> = BTreeMap::new();
+    for t in tracks {
+        let bone = bones.entry(t.bone.clone()).or_default();
+        let (times, values) = distinct(&t.times, &t.values);
+        let keys = IxPartKeys {
+            times,
+            step: t.nearest,
+        };
+        let values = values.into_iter();
+        match t.part {
+            Part::Position => {
+                bone.values.translation = values.map(vec3).collect();
+                bone.translation = keys;
+            }
+            Part::Scale => {
+                bone.values.scale = values.map(vec3).collect();
+                bone.scale = keys;
+            }
+            Part::Rotation => {
+                bone.values.rotation = values.map(quat).collect();
+                bone.rotation = keys;
+            }
+        }
+    }
+    bones
+}
+
+/// How far before a later key at the same time the first of them moves, at most, in seconds.
+const STACKED: f64 = 1e-4;
+
+/// Keys at strictly increasing times: where several share a time (Godot plays the first while
+/// approaching it and the last from it on), the first moves just before it and the middle ones
+/// go.
+fn distinct(times: &[f64], values: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let mut out_t: Vec<f64> = Vec::with_capacity(times.len());
+    let mut out_v: Vec<Vec<f64>> = Vec::with_capacity(values.len());
+    let mut i = 0;
+    while i < times.len() {
+        let run = times[i..].iter().take_while(|t| **t == times[i]).count();
+        let before = out_t.last().copied();
+        let room = before.map_or(times[i], |b| (times[i] - b) / 2.0);
+        if run > 1 && room > 0.0 {
+            out_t.push(times[i] - room.min(STACKED));
+            out_v.push(values[i].clone());
+        }
+        out_t.push(times[i]);
+        out_v.push(values[i + run - 1].clone());
+        i += run;
+    }
+    (out_t, out_v)
 }
 
 /// The track's value at `t`, holding the ends (linear, or the key before for nearest).

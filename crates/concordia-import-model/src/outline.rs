@@ -2,7 +2,7 @@
 //! without decoding meshes or images, so scene importers (Godot's instanced `.glb`) can place
 //! a model's nodes the way its own importer does.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::prefab::ModelTree;
@@ -16,6 +16,9 @@ pub struct ModelOutline {
     pub joints: BTreeSet<usize>,
     /// Clip names, in file order.
     pub clips: Vec<String>,
+    /// Clip lengths in seconds (the last key's time, as the importer plays it), by name, where
+    /// the outline knows them.
+    pub clip_lengths: BTreeMap<String, f64>,
 }
 
 /// Reads model outlines; implemented by each model importer.

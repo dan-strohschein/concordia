@@ -217,7 +217,8 @@ fn terrains(doc: &mut IxDocument) -> impl Iterator<Item = &mut IxTerrain> {
 /// Every sampled bone transform in engine space (the skeleton's rest converts the same way), and
 /// every property track that has a direction; the ones that can't convert are reported.
 fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip, report: &mut ImportReport) {
-    for bone in clip.bones.values_mut() {
+    let keyed = clip.keyed.values_mut().map(|k| &mut k.values);
+    for bone in clip.bones.values_mut().chain(keyed) {
         bone.translation.iter_mut().for_each(|t| *t = b.point(*t));
         bone.rotation.iter_mut().for_each(|r| *r = b.rotation(*r));
         bone.scale.iter_mut().for_each(|s| *s = b.sizes(*s));

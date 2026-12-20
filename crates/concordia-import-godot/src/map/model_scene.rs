@@ -77,9 +77,13 @@ fn write_library(text: &mut String, outline: &ModelOutline, loops: &BTreeMap<Str
         let loop_mode = loops
             .get(clip)
             .map_or_else(String::new, |m| format!("loop_mode = {m}\n"));
+        let length = outline
+            .clip_lengths
+            .get(clip)
+            .map_or_else(String::new, |l| format!("length = {l}\n"));
         let _ = writeln!(
             text,
-            "[sub_resource type=\"Animation\" id={sub:?}]\nresource_name = {name}\n{loop_mode}{MODEL_CLIP} = {}\n",
+            "[sub_resource type=\"Animation\" id={sub:?}]\nresource_name = {name}\n{length}{loop_mode}{MODEL_CLIP} = {}\n",
             emit_variant(&GodotVariant::String(sub.clone()), Format::V4)
         );
         entries.push(format!("&{name}: SubResource({sub:?})"));

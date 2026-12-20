@@ -825,7 +825,8 @@ fn close(a: f64, b: f64, what: &str) {
 /// Track sampling as Godot's `Animation` interpolates (measured, 4.7): linear by default (a new
 /// track's interpolation is LINEAR), `length` defaulting to 1 s, nearest holding the key before,
 /// rotations slerped between normalized keys, a later key at the same time winning, the rate the
-/// first that puts every key on a frame; cubic is sampled linearly (reported).
+/// first that puts every key on a frame (nearest tracks kept at their keys); cubic plays linearly
+/// (reported).
 #[test]
 fn tracks_sample_as_godot_interpolates() {
     let subs = one_shot("").replace("&\"wave\"", "&\"looped\"");
@@ -841,11 +842,11 @@ fn tracks_sample_as_godot_interpolates() {
         2.0,
         "linear by default, halfway",
     );
-    close(
-        tip_x(&doc, "nearest", 22),
-        0.0,
-        "nearest holds the key before (Godot: 0 at 0.75 s)",
-    );
+    // Nearest holds the key before (Godot: 0 at 0.75 s): kept at its keys, stepped (21.88).
+    let nearest = &sampled_clip(&doc, "nearest").keyed["tip"];
+    assert!(nearest.translation.step);
+    assert_eq!(nearest.translation.times, [0.0, 1.0]);
+    assert_eq!(nearest.values.translation, [[0.0; 3], [4.0, 0.0, 0.0]]);
     close(
         tip_x(&doc, "long", 15),
         1.0,
@@ -867,7 +868,7 @@ fn tracks_sample_as_godot_interpolates() {
         0.4,
         "before the stacked keys, the first segment",
     );
-    close(tip_x(&doc, "cubic", 6), 0.8, "cubic is sampled linearly");
+    close(tip_x(&doc, "cubic", 6), 0.8, "cubic plays linearly");
 
     let turn = &sampled_clip(&doc, "turn").bones["tip"].rotation;
     let half = 4.5f64.to_radians();
@@ -1612,4 +1613,104 @@ fn node_tracks_become_property_tracks() {
         doc.report.entries
     );
     assert!(text.contains("Hidden") && text.contains("Euler("), "{text}");
+}
+
+/// 21.88: a fast curve with keys off every frame, a stepped track, and a length off a frame.
+const OFF_FRAME: &str = r#"[gd_resource type="AnimationLibrary" format=3]
+
+[sub_resource type="Animation" id="Animation_fast"]
+resource_name = "fast"
+length = 0.2537
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/interp = 1
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 0.0123, 1, 1, 0, 0, 0.0371, 1, -1, 0, 0, 0.25, 1, 0, 0, 0)
+tracks/1/type = "scale_3d"
+tracks/1/path = NodePath("Hero/Skeleton3D:base")
+tracks/1/interp = 0
+tracks/1/keys = PackedFloat32Array(0, 1, 1, 1, 1, 0.1111, 1, 2, 2, 2)
+
+[resource]
+_data = {
+&"fast": SubResource("Animation_fast")
+}
+"#;
+
+/// The fast curve's keys (time, x).
+const FAST: [(f32, f32); 4] = [(0.0, 0.0), (0.0123, 1.0), (0.0371, -1.0), (0.25, 0.0)];
+
+/// Godot's value of [`FAST`] at `t`: linear between keys, the ends held.
+fn godot_fast(t: f32) -> f32 {
+    let after = FAST.partition_point(|k| k.0 <= t);
+    match after {
+        0 => FAST[0].1,
+        n if n == FAST.len() => FAST[n - 1].1,
+        n => {
+            let ((t0, a), (t1, b)) = (FAST[n - 1], FAST[n]);
+            a + (b - a) * (t - t0) / (t1 - t0)
+        }
+    }
+}
+
+/// Fidelity check (21.88). Godot plays an `Animation`'s keys where they are, linear between them
+/// (a nearest track holding each key until the next), for `length` seconds (class reference:
+/// `Animation`, `InterpolationType`, `length`). Before, a clip whose keys no rate puts on frames
+/// was resampled at 60/s: the 0.0123 s peak read 0.738 of 1 (worst error 0.36 over the clip), the
+/// 0.1111 s step ramped over a frame, and the 0.2537 s clip ran 0.2667 s. Now its keys, their
+/// interpolation and its length are kept, and the engine's channels match Godot at every
+/// millisecond.
+#[test]
+fn off_frame_keys_play_at_their_times() {
+    let subs = one_shot("").replace("&\"wave\"", "&\"fast\"");
+    let p = library_project_with(&subs, OFF_FRAME);
+    let doc = p.read();
+    let notes: Vec<_> = doc
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "sample_rate")
+        .collect();
+    assert!(
+        notes.is_empty(),
+        "the keys are kept, not resampled: {notes:#?}"
+    );
+    let plan = p.lower(&doc);
+    let clip = concordia_anim::read_clip(file(&plan, "fast.clip.ron")).unwrap();
+    let target = "018bcfe5-6800-7000-a424-6c55076b137f".parse().unwrap();
+    let data = clip.bone_clip("fast", target).unwrap();
+    assert!((data.duration - 0.2537).abs() < 1e-6, "{}", data.duration);
+    let channel = |bone: &str| {
+        data.channels
+            .iter()
+            .find(|c| c.target_name == bone)
+            .unwrap_or_else(|| panic!("{bone}: {:?}", data.channels))
+    };
+    let x = |s: &concordia_anim::PartSample| match s {
+        concordia_anim::PartSample::Vec3(v) => v[0],
+        other => panic!("{other:?}"),
+    };
+    let times: Vec<f32> = (0..=253).map(|ms| ms as f32 / 1000.0).collect();
+    let after = concordia_anim::sample_channel(channel("tip"), &times);
+    let worst = |f: &dyn Fn(f32) -> f32| {
+        times
+            .iter()
+            .map(|t| (f(*t) - godot_fast(*t)).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let engine = |t: f32| x(&after[(t * 1000.0).round() as usize]);
+    assert!(worst(&engine) < 1e-5, "after: {}", worst(&engine));
+    // The gap before, measured the old way: frames at 60/s, linear between them.
+    let resampled = |t: f32| {
+        let f = t * 60.0;
+        let (a, b) = (godot_fast(f.floor() / 60.0), godot_fast(f.ceil() / 60.0));
+        a + (b - a) * f.fract()
+    };
+    assert!(worst(&resampled) > 0.3, "before: {}", worst(&resampled));
+    let peak = concordia_anim::sample_channel(channel("tip"), &[0.0123]);
+    assert!((x(&peak[0]) - 1.0).abs() < 1e-5, "the peak");
+
+    // The step lands on its key: Godot's nearest holds 1 until 0.1111 s, then 2.
+    let base = concordia_anim::sample_channel(channel("base"), &[0.111, 0.1111, 0.112]);
+    let got: Vec<f32> = base.iter().map(x).collect();
+    assert_eq!(got, [1.0, 2.0, 2.0]);
 }

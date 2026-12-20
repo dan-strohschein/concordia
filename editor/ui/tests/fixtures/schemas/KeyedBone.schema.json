@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "BoneTrack": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": [],
+        "scale": [],
+        "translation": []
+      },
+      "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
+      "properties": {
+        "rotation": {
+          "description": "Rotations (quaternions `x, y, z, w`), one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "scale": {
+          "description": "Scales, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "translation": {
+          "description": "Translations, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "title": "BoneTrack",
+      "type": "object",
+      "x-concordia-type": "BoneTrack"
+    },
+    "PartKeys": {
+      "additionalProperties": false,
+      "default": {
+        "step": false,
+        "times": []
+      },
+      "description": "One bone part's key times and how values between them are found.",
+      "properties": {
+        "step": {
+          "description": "Holds each key until the next (a stepped track); otherwise linear.",
+          "type": "boolean"
+        },
+        "times": {
+          "description": "Key times in seconds, strictly increasing, one per value.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "title": "PartKeys",
+      "type": "object",
+      "x-concordia-type": "PartKeys"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "rotation": {
+      "step": false,
+      "times": []
+    },
+    "scale": {
+      "step": false,
+      "times": []
+    },
+    "translation": {
+      "step": false,
+      "times": []
+    },
+    "values": {
+      "rotation": [],
+      "scale": [],
+      "translation": []
+    }
+  },
+  "description": "One bone at its source keys: `values` holds one value per key of each part (an empty part is\nleft at rest), and each part's times and interpolation sit beside them.",
+  "properties": {
+    "rotation": {
+      "$ref": "#/$defs/PartKeys",
+      "description": "The rotation keys' times."
+    },
+    "scale": {
+      "$ref": "#/$defs/PartKeys",
+      "description": "The scale keys' times."
+    },
+    "translation": {
+      "$ref": "#/$defs/PartKeys",
+      "description": "The translation keys' times."
+    },
+    "values": {
+      "$ref": "#/$defs/BoneTrack",
+      "description": "The key values, part by part."
+    }
+  },
+  "title": "KeyedBone",
+  "type": "object",
+  "x-concordia-type": "KeyedBone"
+}

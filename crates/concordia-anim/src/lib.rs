@@ -50,7 +50,8 @@ pub use clip_lengths::{CLIP_LENGTHS, add_clip_lengths};
 pub use clip_text::{
     Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
     ClipDiagnosticKind, ClipEdit, ControlField, EditError, FIRST_TRACK, Firing, Key, KeyGroup,
-    LayerChannel, Notifies, describe as describe_clip, put_key, read_clip, write_clip,
+    KeyedBone, LayerChannel, Notifies, PartKeys, describe as describe_clip, put_key, read_clip,
+    write_clip,
 };
 pub use concordia_script_protocol::anim::ClipLibrary;
 pub use concordia_script_protocol::tween::{

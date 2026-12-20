@@ -104,6 +104,8 @@ pub fn bake_bones(bound: &BoundRig, clip: &Clip) -> Result<Clip, BakeError> {
         source: clip.source.clone(),
         layers: BTreeMap::new(),
         properties: clip.properties.clone(),
+        keyed: BTreeMap::new(),
+        length: clip.length,
     };
     Ok(baked)
 }

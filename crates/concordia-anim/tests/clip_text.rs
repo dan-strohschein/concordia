@@ -656,3 +656,64 @@ fn clip_curves_keep_each_keys_tangent_and_hold_non_finite_times_at_frame_0() {
         vec!["hip.translation.y"]
     );
 }
+
+/// 21.88: a bone kept at its source keys (stepped rotation, linear translation) and an exact
+/// length round-trip, play as keyed channels for that length, and are validated.
+#[test]
+fn keyed_bones_and_an_exact_length_roundtrip_play_and_validate() {
+    use concordia_anim::{KeyedBone, PartKeys};
+    use concordia_assets::Interpolation;
+    let mut clip = Clip::new(60, 1);
+    clip.looping = false;
+    clip.length = Some(0.001);
+    clip.keyed.insert(
+        "hand".to_owned(),
+        KeyedBone {
+            values: BoneTrack {
+                translation: vec![[0.0; 3], [1.0, 0.0, 0.0]],
+                rotation: vec![[0.0, 0.0, 0.0, 1.0]],
+                scale: Vec::new(),
+            },
+            translation: PartKeys {
+                times: vec![0.0, 0.0123],
+                step: false,
+            },
+            rotation: PartKeys {
+                times: vec![0.0005],
+                step: true,
+            },
+            scale: PartKeys::default(),
+        },
+    );
+    let text = write_clip(&clip).unwrap();
+    assert_eq!(read_clip(&text).unwrap(), clip);
+    assert_eq!(clip.duration(), 0.001);
+    let target = "018bcfe5-6800-7000-a424-6c55076b137f".parse().unwrap();
+    let data = clip.bone_clip("hit", target).unwrap();
+    assert_eq!(data.duration, 0.001);
+    let parts: Vec<_> = data
+        .channels
+        .iter()
+        .map(|c| (c.interpolation, c.times.clone(), c.values.len()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (Interpolation::Linear, vec![0.0, 0.0123], 6),
+            (Interpolation::Step, vec![0.0005], 4),
+        ]
+    );
+
+    let mut bad = clip.clone();
+    bad.length = Some(0.02);
+    bad.keyed.get_mut("hand").unwrap().translation.times = vec![0.0123, 0.0];
+    bad.bones.insert("hand".to_owned(), BoneTrack::default());
+    assert_eq!(
+        kinds(&bad.validate()),
+        vec![
+            (ClipDiagnosticKind::Bones, "/keyed/hand"),
+            (ClipDiagnosticKind::Bones, "/keyed/hand/translation/times"),
+            (ClipDiagnosticKind::Header, "/length"),
+        ]
+    );
+}

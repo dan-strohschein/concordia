@@ -126,6 +126,10 @@ pub(super) fn clip(clip: &Clip) -> Vec<ClipDiagnostic> {
     for (name, track) in &clip.bones {
         bone(clip.frames, name, track, &mut out);
     }
+    for (name, keyed) in &clip.keyed {
+        let sampled = clip.bones.contains_key(name);
+        super::keyed::validate(name, keyed, sampled, &mut out);
+    }
     for (name, frames) in &clip.events {
         event(clip.frames, name, frames, &mut out);
     }
@@ -218,6 +222,22 @@ fn header(clip: &Clip, out: &mut Vec<ClipDiagnostic>) {
             "control curves need the rig whose controls they key".to_owned(),
             Some("Some(\"asset:<the rig's id>\")".to_owned()),
         );
+    }
+    if let Some(length) = clip.length
+        && clip.rate > 0
+    {
+        let (rate, frames) = (clip.rate as f32, clip.frames as f32);
+        if !(length.is_finite() && length > (frames - 1.0) / rate && length <= frames / rate) {
+            add(
+                "/length",
+                format!(
+                    "length {length} s must lie in the last frame, after {} s and at most {} s",
+                    (frames - 1.0) / rate,
+                    frames / rate
+                ),
+                None,
+            );
+        }
     }
 }
 
@@ -346,6 +366,17 @@ fn samples_of(
             ),
         ));
     }
+    bad_samples(&["bones", bone, part], part, samples, out);
+}
+
+/// A diagnostic at `at`/<index> for each sample of `part` that isn't finite, or is a zero
+/// rotation.
+pub(super) fn bad_samples(
+    at: &[&str],
+    part: &str,
+    samples: &[&[f32]],
+    out: &mut Vec<ClipDiagnostic>,
+) {
     for (i, sample) in samples.iter().enumerate() {
         let problem = if sample.iter().any(|v| !v.is_finite()) {
             Some("a sample is not finite")
@@ -356,9 +387,10 @@ fn samples_of(
         };
         if let Some(problem) = problem {
             let index = i.to_string();
+            let path: Vec<&str> = at.iter().copied().chain([index.as_str()]).collect();
             out.push(ClipDiagnostic::new(
                 ClipDiagnosticKind::Bones,
-                pointer(&["bones", bone, part, &index]),
+                pointer(&path),
                 problem,
             ));
         }

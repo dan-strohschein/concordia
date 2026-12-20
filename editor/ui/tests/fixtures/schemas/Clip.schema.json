@@ -152,6 +152,50 @@
       "type": "object",
       "x-concordia-type": "Key"
     },
+    "KeyedBone": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": {
+          "step": false,
+          "times": []
+        },
+        "scale": {
+          "step": false,
+          "times": []
+        },
+        "translation": {
+          "step": false,
+          "times": []
+        },
+        "values": {
+          "rotation": [],
+          "scale": [],
+          "translation": []
+        }
+      },
+      "description": "One bone at its source keys: `values` holds one value per key of each part (an empty part is\nleft at rest), and each part's times and interpolation sit beside them.",
+      "properties": {
+        "rotation": {
+          "$ref": "#/$defs/PartKeys",
+          "description": "The rotation keys' times."
+        },
+        "scale": {
+          "$ref": "#/$defs/PartKeys",
+          "description": "The scale keys' times."
+        },
+        "translation": {
+          "$ref": "#/$defs/PartKeys",
+          "description": "The translation keys' times."
+        },
+        "values": {
+          "$ref": "#/$defs/BoneTrack",
+          "description": "The key values, part by part."
+        }
+      },
+      "title": "KeyedBone",
+      "type": "object",
+      "x-concordia-type": "KeyedBone"
+    },
     "NotifyLayout": {
       "additionalProperties": false,
       "default": {
@@ -181,6 +225,30 @@
       "title": "NotifyLayout",
       "type": "object",
       "x-concordia-type": "NotifyLayout"
+    },
+    "PartKeys": {
+      "additionalProperties": false,
+      "default": {
+        "step": false,
+        "times": []
+      },
+      "description": "One bone part's key times and how values between them are found.",
+      "properties": {
+        "step": {
+          "description": "Holds each key until the next (a stepped track); otherwise linear.",
+          "type": "boolean"
+        },
+        "times": {
+          "description": "Key times in seconds, strictly increasing, one per value.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "title": "PartKeys",
+      "type": "object",
+      "x-concordia-type": "PartKeys"
     },
     "PropertyKey": {
       "additionalProperties": false,
@@ -447,6 +515,14 @@
       "minimum": 0,
       "type": "integer"
     },
+    "keyed": {
+      "additionalProperties": {
+        "$ref": "#/$defs/KeyedBone"
+      },
+      "default": {},
+      "description": "Bone tracks at their source keys, in seconds (an imported clip whose keys no frame rate\nholds, or that steps; ADR-0524); a bone is keyed here or sampled in `bones`.",
+      "type": "object"
+    },
     "layers": {
       "additionalProperties": {
         "items": {
@@ -457,6 +533,17 @@
       "default": {},
       "description": "Additive bone channels (`\"<bone>.<translation|rotation|scale>.<x|y|z>\"`, rotations in\ndegrees) laid over the bone tracks.",
       "type": "object"
+    },
+    "length": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The exact length in seconds when it isn't a whole number of frames (an imported clip's\nown; ADR-0524): in the last frame, `(frames - 1) / rate < length <= frames / rate`."
     },
     "looping": {
       "description": "Whether it loops; a looping clip's last frame is its frame 0.",

@@ -12,7 +12,7 @@ use super::property::TrackRoot;
 use super::track::{bone_track_nodes, sampled, written_loop};
 use crate::instance::FlatProperty;
 use crate::map::model_scene::MODEL_CLIP;
-use crate::map::value::file_id;
+use crate::map::value::{file_id, number};
 use crate::map::view::{MappedNode, NodeView};
 use crate::map::world::res::Res;
 use crate::text::GodotVariant;
@@ -192,7 +192,8 @@ fn clip(
                 asset,
                 sub_path: sub.to_owned(),
             }),
-            duration_s: 0.0,
+            // The model file's own length (Godot's importer: the last key), 0 when unknown.
+            duration_s: anim.get("length").and_then(number).unwrap_or(0.0).max(0.0),
             looping,
             sampled: None,
         });
