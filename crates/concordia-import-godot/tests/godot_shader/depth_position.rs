@@ -286,3 +286,75 @@ fn an_unbounded_offset_keeps_the_fallback() {
         assert!(moved[0].message.contains("10 m"), "{notes:#?}");
     }
 }
+
+/// A wall's relief behind a uniform that is 0 by default (M21 21.82).
+const RELIEF: &str = "shader_type spatial;\n\
+uniform float relief : hint_range(0.0, 0.2) = 0.0;\n\
+uniform float face : hint_range(0.0, 1.0) = 0.0;\n\
+void vertex() {\n\
+    if (face < 0.5 && relief > 0.0) {\n\
+        VERTEX += NORMAL * (UV.x - 0.5) * relief * UV2.y;\n\
+    }\n\
+}\n";
+
+fn relief(
+    set: Option<&[&str]>,
+) -> (
+    concordia_import_godot::shader::translate::SlangShader,
+    Vec<Note>,
+) {
+    use concordia_import_godot::shader::translate::{Nearest, Outcome, translate_with};
+    let set: Option<std::collections::BTreeSet<String>> =
+        set.map(|s| s.iter().map(|n| (*n).to_owned()).collect());
+    let t = translate_with(
+        RELIEF,
+        "res://wall.gdshader",
+        &|_| None,
+        &Nearest::default(),
+        set.as_ref(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => (*s, t.notes),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// M21 21.82: an offset in a branch a uniform's default switches off moves nothing when no
+/// material, scene or script of the project sets that uniform (Unreal's static switch, compiled
+/// out): the bound is the least, reported Info; set anywhere, or unknown, it keeps the fallback.
+#[test]
+fn an_offset_a_default_switches_off_moves_nothing() {
+    use std::collections::BTreeMap;
+    let (open, notes) = relief(None);
+    assert_eq!(
+        open.header.max_world_position_offset,
+        Some(10.0),
+        "not known: kept"
+    );
+    assert_eq!(notes_of(&notes, NoteKind::Approximated, "VERTEX").len(), 1);
+
+    for set in [&[][..], &["face"][..], &["other", "face"][..]] {
+        let (off, notes) = relief(Some(set));
+        assert_eq!(off.header.max_world_position_offset, Some(0.01), "{set:?}");
+        let info = notes_of(&notes, NoteKind::Info, "VERTEX");
+        assert_eq!(info.len(), 1, "{notes:#?}");
+        assert!(info[0].message.contains("0.01 m"), "{}", info[0].message);
+        assert!(notes_of(&notes, NoteKind::Approximated, "VERTEX").is_empty());
+    }
+
+    let (set, notes) = relief(Some(&["relief"]));
+    assert_eq!(
+        set.header.max_world_position_offset,
+        Some(10.0),
+        "set somewhere: kept"
+    );
+    assert_eq!(notes_of(&notes, NoteKind::Approximated, "VERTEX").len(), 1);
+    // A material's own 0 doesn't switch it off: a script may still raise it.
+    let values = |v: f64| BTreeMap::from([("relief".to_owned(), vec![v])]);
+    assert_eq!(set.material_bound(&values(0.0)), None);
+    assert_eq!(
+        set.material_bound(&values(0.1)),
+        None,
+        "unbounded: the header's"
+    );
+}

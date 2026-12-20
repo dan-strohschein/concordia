@@ -19,7 +19,7 @@ mod stmt;
 mod types;
 mod verify;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_material_graph::{ShaderGraph, SlangHeader, StandIn};
 
@@ -126,6 +126,19 @@ pub fn translate(
     load: &dyn Fn(&str) -> Option<String>,
     nearest: &Nearest,
 ) -> Translation {
+    translate_with(code, file, load, nearest, None)
+}
+
+/// [`translate`] knowing `set`, the uniform names a material, scene or script of the project
+/// sets (M21 21.82): a uniform outside it keeps its default, so a branch it switches off moves
+/// no vertex.
+pub fn translate_with(
+    code: &str,
+    file: &str,
+    load: &dyn Fn(&str) -> Option<String>,
+    nearest: &Nearest,
+    set: Option<&BTreeSet<String>>,
+) -> Translation {
     let (source, shader) = match read(code, file, load) {
         Ok(read) => read,
         Err((source, problem)) => {
@@ -141,7 +154,7 @@ pub fn translate(
     let mut notes = Vec::new();
     let outcome = match scaffold(&shader, &mut notes) {
         Err(u) => Outcome::Untranslated(u),
-        Ok(kind) => module::build(&shader, kind, nearest, &mut notes)
+        Ok(kind) => module::build(&shader, kind, nearest, set, &mut notes)
             .and_then(verify::verify)
             .unwrap_or_else(Outcome::Untranslated),
     };

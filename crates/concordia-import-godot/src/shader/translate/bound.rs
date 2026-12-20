@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::consts::ConstEnv;
 use super::params::range;
-use crate::shader::ast::{Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind};
+use crate::shader::ast::{
+    Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind, UniformScope,
+};
 
 /// The deepest chain of the shader's own functions followed.
 const MAX_DEPTH: usize = 16;
@@ -120,9 +122,26 @@ struct Out {
     offset: Option<f64>,
 }
 
-/// The longest offset `vertex()` adds to `VERTEX` (model units), if it can be bounded.
-pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
-    vertex_offset_in(shader, None)
+/// The shader's material uniforms the project never sets (M21 21.82): those not in `set` (the
+/// names a material, scene or script of the project sets); none when `set` isn't known.
+pub(super) fn fixed_uniforms(shader: &Shader, set: Option<&BTreeSet<String>>) -> BTreeSet<String> {
+    let Some(set) = set else {
+        return BTreeSet::new();
+    };
+    shader
+        .uniforms
+        .iter()
+        .filter(|u| u.scope == UniformScope::Material && u.default.is_some())
+        .filter(|u| !set.contains(&u.name))
+        .map(|u| u.name.clone())
+        .collect()
+}
+
+/// The longest offset `vertex()` adds to `VERTEX` (model units), if it can be bounded. A branch
+/// whose condition the `fixed` uniforms' defaults keep false adds nothing (M21 21.82; Unreal's
+/// static switch, compiled out).
+pub(super) fn vertex_offset(shader: &Shader, fixed: &BTreeSet<String>) -> Option<f64> {
+    vertex_offset_in(shader, None, fixed)
 }
 
 /// [`vertex_offset`] for one material (M21 21.81): a uniform it sets is exactly its value (by
@@ -130,11 +149,16 @@ pub(super) fn vertex_offset(shader: &Shader) -> Option<f64> {
 pub(crate) fn vertex_offset_with(
     shader: &Shader,
     values: &BTreeMap<String, Vec<f64>>,
+    fixed: &BTreeSet<String>,
 ) -> Option<f64> {
-    vertex_offset_in(shader, Some(values))
+    vertex_offset_in(shader, Some(values), fixed)
 }
 
-fn vertex_offset_in(shader: &Shader, values: Option<&BTreeMap<String, Vec<f64>>>) -> Option<f64> {
+fn vertex_offset_in(
+    shader: &Shader,
+    values: Option<&BTreeMap<String, Vec<f64>>>,
+    fixed: &BTreeSet<String>,
+) -> Option<f64> {
     let vertex = shader.function("vertex")?;
     // Only the stage function may move VERTEX; a helper doing so isn't followed.
     let helpers_write = shader
@@ -146,12 +170,37 @@ fn vertex_offset_in(shader: &Shader, values: Option<&BTreeMap<String, Vec<f64>>>
         return None;
     }
     let consts = ConstEnv::new(&shader.consts);
-    let uniforms = shader
+    let switches = match fixed.is_empty() {
+        true => Switches::Off,
+        false => Switches::Use(dead_branches(shader, &consts, fixed)),
+    };
+    let a = Analysis {
+        shader,
+        consts: &consts,
+        uniforms: uniform_bounds(shader, &consts, values),
+        switches,
+    };
+    let mut out = Out {
+        ret: None,
+        offset: Some(0.0),
+    };
+    a.block(&vertex.body, &mut Env::new(), &mut out, true, 0);
+    out.offset.filter(|o| o.is_finite())
+}
+
+/// The uniforms' bounds: a material's set value exactly, else the `hint_range`, else (in a
+/// material only) the declared default.
+fn uniform_bounds<'a>(
+    shader: &'a Shader,
+    consts: &ConstEnv,
+    values: Option<&BTreeMap<String, Vec<f64>>>,
+) -> BTreeMap<&'a str, B> {
+    shader
         .uniforms
         .iter()
         .filter_map(|u| {
             let set = values.and_then(|v| v.get(&u.name));
-            let b = match (set, range(u, &consts)) {
+            let b = match (set, range(u, consts)) {
                 (Some(v), _) => B::exactly(v),
                 (None, (Some(lo), Some(hi))) => B::scalar(f64::from(lo), f64::from(hi)),
                 // An unset uniform is its default in a material (never in the shader's bound).
@@ -162,24 +211,58 @@ fn vertex_offset_in(shader: &Shader, values: Option<&BTreeMap<String, Vec<f64>>>
             };
             Some((u.name.as_str(), b?))
         })
-        .collect();
+        .collect()
+}
+
+/// The branches whose condition is false whatever runs (M21 21.82), by condition address: read
+/// with the `fixed` uniforms at their defaults and every other one within its `hint_range` (or
+/// unknown), as no material's or script's value can change them. A branch false in one call of
+/// a helper and not in another stays.
+fn dead_branches(shader: &Shader, consts: &ConstEnv, fixed: &BTreeSet<String>) -> BTreeSet<usize> {
+    let Some(vertex) = shader.function("vertex") else {
+        return BTreeSet::new();
+    };
+    let mut uniforms = uniform_bounds(shader, consts, None);
+    for u in shader.uniforms.iter().filter(|u| fixed.contains(&u.name)) {
+        let default = u.default.as_ref().and_then(|d| consts.eval(d));
+        match default.and_then(|v| B::exactly(&v.flatten())) {
+            Some(b) => uniforms.insert(u.name.as_str(), b),
+            None => uniforms.remove(u.name.as_str()),
+        };
+    }
     let a = Analysis {
         shader,
         consts,
         uniforms,
+        switches: Switches::Record(Default::default()),
     };
     let mut out = Out {
         ret: None,
         offset: Some(0.0),
     };
     a.block(&vertex.body, &mut Env::new(), &mut out, true, 0);
-    out.offset.filter(|o| o.is_finite())
+    let Switches::Record(seen) = a.switches else {
+        return BTreeSet::new();
+    };
+    let (dead, live) = seen.into_inner();
+    dead.difference(&live).copied().collect()
+}
+
+/// How branches are switched off (M21 21.82).
+enum Switches {
+    /// Every branch may run.
+    Off,
+    /// Finding them: the conditions seen false, and those seen otherwise.
+    Record(std::cell::RefCell<(BTreeSet<usize>, BTreeSet<usize>)>),
+    /// These (by condition address) never run.
+    Use(BTreeSet<usize>),
 }
 
 struct Analysis<'a> {
     shader: &'a Shader,
-    consts: ConstEnv,
+    consts: &'a ConstEnv,
     uniforms: BTreeMap<&'a str, B>,
+    switches: Switches,
 }
 
 impl Analysis<'_> {
@@ -202,15 +285,17 @@ impl Analysis<'_> {
                 }
             }
             StmtKind::Expr(e) => self.effect(e, env, out, vertex, depth),
-            StmtKind::If(_, then, other) => {
+            StmtKind::If(cond, then, other) => {
                 let mut a = env.clone();
-                self.scoped(
-                    std::slice::from_ref(then.as_ref()),
-                    &mut a,
-                    out,
-                    vertex,
-                    depth,
-                );
+                if !self.switched_off(cond, env, depth) {
+                    self.scoped(
+                        std::slice::from_ref(then.as_ref()),
+                        &mut a,
+                        out,
+                        vertex,
+                        depth,
+                    );
+                }
                 let mut b = env.clone();
                 if let Some(other) = other {
                     self.scoped(
@@ -255,6 +340,52 @@ impl Analysis<'_> {
                 }
             }
             StmtKind::Break | StmtKind::Continue | StmtKind::Discard | StmtKind::Empty => {}
+        }
+    }
+
+    /// Whether the branch under condition `c` never runs (M21 21.82).
+    fn switched_off(&self, c: &Expr, env: &Env, depth: usize) -> bool {
+        let key = std::ptr::from_ref(c) as usize;
+        match &self.switches {
+            Switches::Off => false,
+            Switches::Use(dead) => dead.contains(&key),
+            Switches::Record(seen) => {
+                let off = self.is_false(c, env, depth);
+                let mut seen = seen.borrow_mut();
+                match off {
+                    true => seen.0.insert(key),
+                    false => seen.1.insert(key),
+                };
+                off
+            }
+        }
+    }
+
+    /// Whether `c` is false for every value its bounds allow.
+    fn is_false(&self, c: &Expr, env: &Env, depth: usize) -> bool {
+        let range = |e: &Expr| self.eval(e, env, depth).and_then(|b| b.range);
+        match &c.kind {
+            ExprKind::Lit(Lit::Bool(b)) => !b,
+            ExprKind::Binary("&&", a, b) => {
+                self.is_false(a, env, depth) || self.is_false(b, env, depth)
+            }
+            ExprKind::Binary("||", a, b) => {
+                self.is_false(a, env, depth) && self.is_false(b, env, depth)
+            }
+            ExprKind::Binary(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) => {
+                let (Some(x), Some(y)) = (range(a), range(b)) else {
+                    return false;
+                };
+                match *op {
+                    ">" => x.1 <= y.0,
+                    ">=" => x.1 < y.0,
+                    "<" => x.0 >= y.1,
+                    "<=" => x.0 > y.1,
+                    "==" => x.1 < y.0 || x.0 > y.1,
+                    _ => x.0 == x.1 && y.0 == y.1 && x.0 == y.0,
+                }
+            }
+            _ => range(c) == Some((0.0, 0.0)),
         }
     }
 
