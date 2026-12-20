@@ -1,7 +1,7 @@
 name: ci
 
-# Fast automatic checks on every PR and push to main (ADR-0071): formatting, clippy, supply chain
-# and the WASM fixture, on Linux only. The full regression suite (tests on macOS GPU and Linux,
+# Fast automatic checks on every PR and push to main (ADR-0071): formatting, clippy, supply chain,
+# the WASM fixture and the guest mirror drift checks (ADR-0510), on Linux only. The full regression suite (tests on macOS GPU and Linux,
 # doc tests, gates, editor e2e) is the manual `regression` workflow.
 on:
   push:
@@ -37,6 +37,24 @@ jobs:
         run: just lint
       - name: Build WASM fixtures
         run: just wasm
+
+  mirrors:
+    # M21 21.83 (ADR-0510): guest copies of engine types match the engine's; no GPU, Slang or WASM.
+    name: mirror drift (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # PR caches would evict main's (the repository cache limit is 10 GB).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just
+      - name: Mirror drift checks
+        run: just mirrors
 
   tools:
     # M5 5.10: the Python tool tests (the Unreal exporter against a stub `unreal` module).

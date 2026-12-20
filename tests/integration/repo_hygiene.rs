@@ -599,6 +599,8 @@ fn ci_workflow_runs_the_fast_checks_on_every_pr() {
             // M5 5.10: the Python tool tests, with a pinned pytest.
             "just test-tools",
             "pytest==",
+            // M21 21.83 (ADR-0510): the guest mirror drift checks, the one test crate CI runs.
+            "just mirrors",
         ],
     );
     let ci = std::fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();

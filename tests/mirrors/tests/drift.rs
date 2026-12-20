@@ -2,9 +2,87 @@
 //! `concordia-script-guest`'s components) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
 //! `PointLight.shadows`) makes every read of that component fail inside the module.
 
-use concordia_reflect::{Reflect, ShapeDesc, TypeInfo};
+use concordia_reflect::{Reflect, ShapeDesc, TypeInfo, TypeRegistry};
 use lamplight_types::engine as mirror;
 use serde_json::Value;
+
+/// The engine types the guests mirror, with every named type they refer to (no running engine).
+fn engine_types() -> TypeRegistry {
+    use concordia_script_protocol::{audio, input, tween, ui};
+    let mut registry = TypeRegistry::new();
+    macro_rules! register {
+        ($($ty:ty),* $(,)?) => {
+            $(registry.register::<$ty>().expect(stringify!($ty));)*
+        };
+    }
+    register!(
+        concordia_scene::builtin::Transform,
+        concordia_scene::builtin::Name,
+        concordia_scene::builtin::Parent,
+        input::ActionValue,
+        input::ActionState,
+        input::InputActions,
+        concordia_anim::AnimGraphPlayer,
+        concordia_anim::AnimEvent,
+        concordia_anim::Tweens,
+        tween::Transition,
+        tween::Ease,
+        tween::PropertyTween,
+        concordia_physics::CharacterMotion,
+        concordia_physics::ContactBegan,
+        concordia_physics::ContactEnded,
+        concordia_physics::BodyKind,
+        concordia_physics::RigidBody,
+        concordia_physics::AxisLocks,
+        concordia_physics::Collider,
+        concordia_physics::ColliderShape,
+        concordia_physics::PhysicsLayer,
+        concordia_nav::NavAgent,
+        concordia_nav::NavArrived,
+        concordia_ai::AiCast,
+        concordia_render_types::PointLight,
+        concordia_render_types::LightScales,
+        concordia_render_types::LocalShadowSettings,
+        concordia_render_types::PcfKernel,
+        audio::PlayCue,
+        audio::AudioEmitter,
+        audio::SetBusGain,
+        ui::TextAlign,
+        ui::VAlign,
+        ui::Wrap,
+        ui::Overflow,
+        ui::TextRun,
+        ui::TextEffect,
+        ui::UiText,
+        ui::Background,
+        ui::GradientStop,
+        ui::FillMode,
+        ui::RadialFill,
+        ui::UiProgress,
+        ui::UiNode,
+        ui::RenderTransform,
+        ui::Length,
+        ui::Edges,
+        ui::Direction,
+        ui::Align,
+        ui::Justify,
+        ui::Track,
+        ui::Flex,
+        ui::Grid,
+        ui::Layout,
+        ui::Grow,
+        ui::Anchored,
+        ui::Position,
+        ui::PointerFilter,
+        concordia_terra_crowd::VehicleStatus,
+        concordia_terra_crowd::VehicleState,
+        concordia_terra::SimLod,
+        concordia_assets::Mobility,
+        concordia_assets::MeshRenderer,
+        concordia_assets::Skinned,
+    );
+    registry
+}
 
 /// Every mirrored engine type.
 fn mirrors() -> Vec<&'static TypeInfo> {
@@ -117,10 +195,7 @@ fn referenced(shape: &ShapeDesc, out: &mut Vec<String>) {
 
 /// How `mirrors` differ from the engine types they copy (empty: in step).
 fn drift(mirrors: &[&'static TypeInfo]) -> Vec<String> {
-    let root = concordia_tests::repo_root();
-    let project = concordia_app::Project::load(&root.join("examples/m2-lamplight")).unwrap();
-    let engine = concordia_api::Engine::new(project.engine_config().unwrap()).unwrap();
-    let registry = engine.registry();
+    let registry = engine_types();
     let mut drift = Vec::new();
     for info in mirrors {
         let ours = info.to_desc();

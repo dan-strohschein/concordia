@@ -1452,6 +1452,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-mirror-tests"
+version = "0.0.0"
+dependencies = [
+ "concordia-ai",
+ "concordia-anim",
+ "concordia-assets",
+ "concordia-nav",
+ "concordia-physics",
+ "concordia-reflect",
+ "concordia-render-types",
+ "concordia-scene",
+ "concordia-script-guest",
+ "concordia-script-protocol",
+ "concordia-terra",
+ "concordia-terra-crowd",
+ "lamplight-types",
+ "serde_json",
+]
+
+[[package]]
 name = "concordia-nav"
 version = "0.0.0"
 dependencies = [

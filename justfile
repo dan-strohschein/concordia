@@ -184,6 +184,10 @@ unreal-bundle:
     python3 -I -B tools/fixtures/unreal/make_bundle.py
     cargo run -q -p concordia-tests --bin unreal_bundle_build -- lock --date "$(date -u +%F)"
 
+# The guest mirror drift checks (M21 21.83, ADR-0510): no engine, GPU or WASM build; CI runs them.
+mirrors:
+    cargo test -p concordia-mirror-tests
+
 # The Python tool tests (M5 5.10): the Unreal exporter's pytest suite against a stub `unreal`
 # module. Needs pytest (CI pins it; locally `python3 -m pip install pytest` in a venv).
 test-tools:

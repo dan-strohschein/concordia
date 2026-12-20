@@ -18,7 +18,6 @@ mod graph_library;
 #[path = "../gates/support/import_gate.rs"]
 mod import_gate;
 mod lamplight_content;
-mod lamplight_mirrors;
 mod lamplight_night;
 mod lamplight_showcase;
 mod lamplight_snuffer;
