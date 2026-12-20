@@ -14,7 +14,9 @@ use concordia_interchange::{
 
 use super::animated_params;
 use super::format_settings::GodotSettings;
-use super::import_params::{ModelSettings, model_settings, report_unmatched_materials};
+use super::import_params::{
+    ModelSettings, model_settings, report_bake_fps, report_unmatched_materials,
+};
 use super::inventory::inventory;
 use super::material::Materials;
 use super::model_scene::{model_scene, unmatched_materials};
@@ -272,6 +274,7 @@ impl GodotFormat {
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
             let unmatched = unmatched_materials(&outline, &settings.external_materials);
             report_unmatched_materials(&path, &unmatched, report);
+            report_bake_fps(&path, &outline, &settings, report);
             let scene = model_scene(
                 stem,
                 &outline,

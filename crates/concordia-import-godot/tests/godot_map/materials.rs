@@ -383,6 +383,63 @@ fn shader_material_becomes_a_slang_material() {
     assert_eq!(files.len(), 1, "{files:?}");
 }
 
+/// M21 21.90: Godot bakes a model's clips at `animation/fps`; the import measures the bake on the
+/// model's keys. Keys on the frame grid bake unchanged (Info with the bound); 48 fps keys baked
+/// at 24 lose every other key (Approximated with the bound); Godot's default rate is quiet.
+#[test]
+fn animation_fps_is_measured_against_the_model_keys() {
+    use concordia_assets::{ChannelPath, Interpolation};
+    use concordia_gen::glb::{GlbChannel, GlbClip};
+    let p = project();
+    let import =
+        |fps: u32| format!("[remap]\n\nimporter=\"scene\"\n\n[params]\n\nanimation/fps={fps}\n");
+    p.skinned_glb("models/rig.glb");
+    p.write("models/rig.glb.import", &import(24));
+    let zigzag: Vec<f32> = (0..=12)
+        .flat_map(|k| [0.0, 1.0 + 0.1 * (k % 2) as f32, 0.0])
+        .collect();
+    p.skinned_glb_with(
+        "models/jitter.glb",
+        GlbClip {
+            name: "shake".to_owned(),
+            channels: vec![GlbChannel {
+                joint: 1,
+                path: ChannelPath::Translation,
+                interpolation: Interpolation::Linear,
+                times: (0..=12).map(|k| k as f32 / 48.0).collect(),
+                values: zigzag,
+            }],
+        },
+    );
+    p.write("models/jitter.glb.import", &import(24));
+    let doc = p.read();
+    let fps = |model: &str| {
+        let about = entries(
+            &doc.report.entries,
+            &format!("res://models/{model}.glb.import"),
+        );
+        about
+            .into_iter()
+            .find(|e| e.source_ref.property_path == "animation/fps")
+            .unwrap_or_else(|| panic!("no animation/fps entry for {model}"))
+            .clone()
+    };
+    let rig = fps("rig");
+    assert_eq!(rig.severity, Severity::Info, "{rig:#?}");
+    assert!(
+        rig.message.contains("below anything a render shows"),
+        "{}",
+        rig.message
+    );
+    let jitter = fps("jitter");
+    assert_eq!(jitter.severity, Severity::Approximated, "{jitter:#?}");
+    assert!(
+        jitter.message.contains("at most 1.0e-1 m"),
+        "{}",
+        jitter.message
+    );
+}
+
 #[test]
 fn model_import_params_become_model_settings() {
     let p = project();

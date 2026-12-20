@@ -2,11 +2,13 @@
 //! model's root, `meshes/generate_lods` becomes the asset's LOD setting, Static Lightmaps
 //! (`meshes/light_baking = 2`) becomes `uv1: generate`, each animation's loop mode loops its
 //! clip (M21 21.25), each external material (`use_external`) replaces its glTF material on the
-//! surfaces drawing it (M21 21.64), and other changes from Godot's defaults are reported.
+//! surfaces drawing it (M21 21.64), `animation/fps` is measured against the model's keys
+//! (M21 21.90), and other changes from Godot's defaults are reported.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use concordia_import_model::ModelOutline;
 use concordia_interchange::{ReportCategory, ReportEntry, Severity, SourceRef};
 
 use super::import_overrides::{
@@ -112,6 +114,9 @@ pub(crate) struct ModelSettings {
     /// Each glTF material an external `.tres` replaces (`use_external/path`), by its name in the
     /// model (M21 21.64; Unreal's material slot remapping on import).
     pub external_materials: BTreeMap<String, ResPath>,
+    /// `animation/fps` other than Godot's default: the rate Godot bakes the clips at, reported
+    /// once the model's keys are read (M21 21.90).
+    pub bake_fps: Option<f64>,
 }
 
 impl Default for ModelSettings {
@@ -122,6 +127,7 @@ impl Default for ModelSettings {
             generate_uv1: false,
             loop_modes: BTreeMap::new(),
             external_materials: BTreeMap::new(),
+            bake_fps: None,
         }
     }
 }
@@ -168,6 +174,17 @@ pub(crate) fn model_settings(
                 ),
             },
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
+            (key @ "animation/fps", v) if !is_default(defaults, key, v) => {
+                match number(v).filter(|f| f.is_finite() && *f > 0.0) {
+                    Some(fps) => out.bake_fps = Some(fps),
+                    None => report(
+                        Severity::Dropped,
+                        key,
+                        "animation/fps is not a positive number; the engine plays the source keys"
+                            .into(),
+                    ),
+                }
+            }
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
             (key @ "meshes/lightmap_texel_size", v) => {
                 texel_size_set = !is_default(defaults, key, v);
@@ -225,6 +242,25 @@ fn import_entry(import: &str, severity: Severity, property: &str, message: Strin
         "import_params",
         message,
     )
+}
+
+/// Reports how Godot's bake of `model`'s clips at its `animation/fps` differs from the source
+/// keys the engine plays (M21 21.90; measured on the model's keys in `outline`).
+pub(crate) fn report_bake_fps(
+    model: &ResPath,
+    outline: &ModelOutline,
+    settings: &ModelSettings,
+    entries: &mut Vec<ReportEntry>,
+) {
+    if let Some(fps) = settings.bake_fps {
+        let (severity, message) = super::bake_fps::report(outline, fps);
+        entries.push(import_entry(
+            &format!("{model}.import"),
+            severity,
+            "animation/fps",
+            message,
+        ));
+    }
 }
 
 /// Reports each of `model`'s external materials whose glTF material (`unmatched`) no surface draws.

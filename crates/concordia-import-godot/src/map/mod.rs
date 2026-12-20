@@ -6,6 +6,7 @@
 pub mod anim;
 pub mod animated_params;
 pub mod array_mesh;
+mod bake_fps;
 mod connections;
 mod format;
 mod format_settings;

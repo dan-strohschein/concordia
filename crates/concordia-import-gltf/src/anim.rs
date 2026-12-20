@@ -51,11 +51,9 @@ pub(crate) fn skins_and_clips(
             },
         );
     }
+    let target = |node: usize| entity(entities, node);
     for anim in doc.animations() {
-        let channels = anim
-            .channels()
-            .map(|c| channel(&c, get, names, entities))
-            .collect::<Result<Vec<_>, String>>()?;
+        let channels = clip_channels(&anim, get, names, &target)?;
         let duration = channels
             .iter()
             .flat_map(|c| c.times.last().copied())
@@ -81,11 +79,26 @@ pub(crate) fn skins_and_clips(
     Ok(())
 }
 
+/// `anim`'s channels with their source keys; `target` gives each node's entity.
+pub(crate) fn clip_channels<'a, 's, F>(
+    anim: &gltf::Animation<'a>,
+    get: F,
+    names: &Names,
+    target: &dyn Fn(usize) -> Result<EntityId, String>,
+) -> Result<Vec<Channel>, String>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    anim.channels()
+        .map(|c| channel(&c, get.clone(), names, target))
+        .collect()
+}
+
 fn channel<'a, 's, F>(
     c: &gltf::animation::Channel<'a>,
     get: F,
     names: &Names,
-    entities: &[EntityId],
+    target: &dyn Fn(usize) -> Result<EntityId, String>,
 ) -> Result<Channel, String>
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
@@ -111,9 +124,8 @@ where
         gltf::animation::Interpolation::CubicSpline => Interpolation::CubicSpline,
     };
     let node = c.target().node().index();
-    let target = entity(entities, node)?;
     Ok(Channel {
-        target,
+        target: target(node)?,
         target_name: names.nodes[node].clone(),
         path,
         interpolation,
