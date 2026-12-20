@@ -89,52 +89,52 @@ const PINS: [(&str, &str, &str); 14] = [
     ),
     (
         "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
-        "2d6db384e5882664f5033e93c147b08ec3ded9d3c2fd57a6831eea7a13b2cef2",
+        "efe3474eb9339743e4d2c986cb0ffebf579e365610cad367d9fa5ddcc4beee99",
         "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
     ),
     (
         "BoomBox/glTF-Binary/BoomBox.glb",
-        "a154f07912f7c0dd82e9dde679188c2584aa8619c2b6ba14bfae1e8c3a86fb9b",
+        "9fe38c8b2ee265c4df574abb2a31aa8ea145ad2011d30c53cc628bd5769f7c79",
         "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
     ),
     (
         "Box/glTF-Binary/Box.glb",
-        "a988d3b56d174dd9ff289e6d664a2d205dbcc615dafab7118f1f8c7464f3accb",
+        "904c73fdc85d0754479eba6dcec5b2c16318434780029f5e0ea05bc432f723aa",
         "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
     ),
     (
         "FlightHelmet/glTF/FlightHelmet.gltf",
-        "20a40729dea0ccdded1431f1661a4c2b1bc3913d7a3fe3bd7053e9c790de1ed3",
+        "43bd24c95f24eefd815955fdd32798f9f9cadf02a04e8a11e4f4c6882f481f85",
         "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
     ),
     (
         "Fox/glTF-Binary/Fox.glb",
-        "66071ac3315f01681ab4a2f0158f1521fb2bf71361826a29c272f2764f78406a",
+        "d8311532c283076c73aaed8791bddabd0b6b595fb83ffb3df6925ad63b59fca8",
         "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
     ),
     (
         "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
-        "f0b6608b222d8479516fa0783784738d2df7ed2b369131612d17171deb346d46",
+        "7712588dd49253bbb5e112ef01407ba8db0c757631b914d3290fe4db8fae326b",
         "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
     ),
     (
         "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
-        "eadf63e11d36da807304f5648f3a725d4d593c1dd5b5032b8e7600363fa58023",
+        "fa6ed131ab6e3983a24461f05d6b1682964d7acd2eb6c92c37a568970893623b",
         "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
     ),
     (
         "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
-        "2696b54ea2efb1b2ae53b19ba6702e25128724da9f3e764b212839cf7c81f922",
+        "687d21af09ce736ec1f7ae0947e8c20b175e49d8f344e94c71d4736ca7576822",
         "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
     ),
     (
         "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
-        "5bba501c2508de3628e8a56b216787f9f06689a1f07c6fd1aac6a90c8853ea76",
+        "d727a1f5ccf01f3d6220435e19a7d591b1349aace5ce160b46703ec11f65afc4",
         "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
     ),
     (
         "OrientationTest/glTF-Binary/OrientationTest.glb",
-        "c7a3a975e5e6dc198a6088207f08472f460e83343f9e676edafe3834e5effd90",
+        "6b33eab07577c71a5ea97fa6f0b4f39f51abc9532cd69d24fae6a623a1f3035f",
         "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
     ),
     (

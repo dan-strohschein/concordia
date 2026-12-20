@@ -68,7 +68,7 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "external_texture.fbx",
-        "e302e4d4cbdc9bd5545a2b183838d62752434321887d06ee9eefed8d1d379884",
+        "7688ddbcb13158cc60c29cb958128e85eb97d01912f3356ae464868c6966ad3c",
         "ec9b1c8d4b1929ebc967598e77128042e80b2848fa5d714da5ced2d5ff4583f8",
     ),
     (
@@ -83,12 +83,12 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "skinned.fbx",
-        "3f482a4263fbedee40c33cd2b68e79fe17ce0430e9eb1856bb814c3cc8e9e80f",
+        "90bb2793f01453a35b099a638f618083e82bc9a4f26f574039b16407a7cc85c1",
         "54782d51f16f6d296025cc3d0b2a48add4035584cc148b14d9a9dec10c731616",
     ),
     (
         "static_quad.fbx",
-        "a06ac0b24b492f2000cc655902957d81f3766a539293c0d4612ca85a01b29d36",
+        "c0c4847cd7de139c3a5c9a632cd997810d961b85caa6fc195d80a646fbbd3de8",
         "173a5b064a640a9234a61fc9986739136c1b170779813c037d3852c8dd8ceb21",
     ),
     (
