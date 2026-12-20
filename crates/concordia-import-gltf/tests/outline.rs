@@ -88,3 +88,30 @@ fn gltf_outline_clip_lengths_are_the_imported_clips_durations() {
         );
     }
 }
+
+/// M21 21.90: the outline's clip keys are the imported clips' keys (a scene importer measures its
+/// own resampling on them).
+#[test]
+fn gltf_outline_clip_channels_are_the_imported_clips_keys() {
+    let mut p = Project::new();
+    let report = p.sample("Fox", "glTF-Binary", "Fox.glb");
+    let bytes = std::fs::read(common::samples().join("Fox/glTF-Binary/Fox.glb")).unwrap();
+    let outline = GltfImporter.outline(&bytes).unwrap();
+    assert_eq!(outline.clip_channels.len(), 3, "{:?}", outline.clips);
+    for (name, channels) in &outline.clip_channels {
+        let clip: concordia_assets::ClipData =
+            p.db.load(
+                &Project::sub(&report, &format!("clip/{name}")),
+                AssetKind::Clip,
+            )
+            .unwrap();
+        assert_eq!(channels.len(), clip.channels.len(), "{name}");
+        for (a, b) in channels.iter().zip(&clip.channels) {
+            assert_eq!(
+                (&a.target_name, a.path, a.interpolation, &a.times, &a.values),
+                (&b.target_name, b.path, b.interpolation, &b.times, &b.values),
+                "{name}"
+            );
+        }
+    }
+}

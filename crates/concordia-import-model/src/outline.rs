@@ -1,9 +1,11 @@
-//! A model's outline: its node tree, the nodes skins use as joints and its clip names, read
-//! without decoding meshes or images, so scene importers (Godot's instanced `.glb`) can place
+//! A model's outline: its node tree, the nodes skins use as joints, its clip names and (where
+//! readable) the clips' keys, read without decoding meshes or images, so scene importers (Godot's instanced `.glb`) can place
 //! a model's nodes the way its own importer does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+use concordia_assets::Channel;
 
 use crate::prefab::ModelTree;
 
@@ -19,6 +21,10 @@ pub struct ModelOutline {
     /// Clip lengths in seconds (the last key's time, as the importer plays it), by name, where
     /// the outline knows them.
     pub clip_lengths: BTreeMap<String, f64>,
+    /// Each clip's channels with their source keys, by name, where the outline can decode them
+    /// (a scene importer measures what its own resampling would change); channel targets are
+    /// placeholders, `target_name` names the node.
+    pub clip_channels: BTreeMap<String, Vec<Channel>>,
 }
 
 /// Reads model outlines; implemented by each model importer.

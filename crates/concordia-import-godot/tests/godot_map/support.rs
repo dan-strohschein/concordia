@@ -54,6 +54,23 @@ impl Project {
 
     /// A skinned model: joints `base` and `tip`, the `mesh` node skinned to them, a clip `wave`.
     pub fn skinned_glb(&self, rel: &str) {
+        self.skinned_glb_with(
+            rel,
+            GlbClip {
+                name: "wave".to_owned(),
+                channels: vec![GlbChannel {
+                    joint: 1,
+                    path: ChannelPath::Translation,
+                    interpolation: Interpolation::Linear,
+                    times: vec![0.0, 1.0],
+                    values: vec![0.0, 1.0, 0.0, 0.0, 1.5, 0.0],
+                }],
+            },
+        );
+    }
+
+    /// The [`Project::skinned_glb`] model with `clip` instead of `wave`.
+    pub fn skinned_glb_with(&self, rel: &str, clip: GlbClip) {
         let skin = GlbSkin::with_rest_inverse_binds(vec![
             GlbJoint::new("base", None, [0.0, 0.5, 0.0]),
             GlbJoint::new("tip", Some(0), [0.0, 1.0, 0.0]),
@@ -63,16 +80,6 @@ impl Project {
         let n = mesh.positions.len();
         mesh.joints = (0..n).map(|v| [(v % 2) as u16, 0, 0, 0]).collect();
         mesh.weights = vec![[1.0, 0.0, 0.0, 0.0]; n];
-        let clip = GlbClip {
-            name: "wave".to_owned(),
-            channels: vec![GlbChannel {
-                joint: 1,
-                path: ChannelPath::Translation,
-                interpolation: Interpolation::Linear,
-                times: vec![0.0, 1.0],
-                values: vec![0.0, 1.0, 0.0, 0.0, 1.5, 0.0],
-            }],
-        };
         let model = GlbModel {
             mesh: &mesh,
             skin: Some(&skin),
