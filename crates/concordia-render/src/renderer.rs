@@ -1822,8 +1822,8 @@ impl Renderer {
             &self.motion,
         );
         crate::cloth::place(&mut skinning.placements, &garments.deformed);
-        crate::skinning::pad_displaced(&mut skinning.placements, world, &|r| {
-            self.programs.displacement(r)
+        crate::skinning::pad_displaced(&mut skinning.placements, world, &|r, scale, radius| {
+            self.programs.offset_reach(r, scale, radius)
         });
         self.report_unskinnable(&skinning.refused);
         let device = self.device.clone();
@@ -3777,10 +3777,17 @@ impl Renderer {
         let views = crate::instanced::InstanceViews { camera, sun, lamps };
         let mut out = world.clone();
         let meshes = &self.assets.meshes;
-        self.instances =
-            crate::instanced::expand(&mut out, &views, &|r| meshes.get(r).map(|m| m.aabb), &|r| {
-                self.programs.displacement(r).unwrap_or(0.0).max(0.0)
-            });
+        self.instances = crate::instanced::expand(
+            &mut out,
+            &views,
+            &|r| meshes.get(r).map(|m| m.aabb),
+            &|r, scale, radius| {
+                self.programs
+                    .offset_reach(r, scale, radius)
+                    .unwrap_or(0.0)
+                    .max(0.0)
+            },
+        );
         out
     }
 

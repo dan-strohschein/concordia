@@ -18,7 +18,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use concordia_assets::MaterialDomain;
-use concordia_material_graph::{PIXEL_DEPTH_OFFSET, PIXEL_FOG, SlangHeader, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{
+    OffsetScaling, OffsetSpace, PIXEL_DEPTH_OFFSET, PIXEL_FOG, SlangHeader, WORLD_POSITION_OFFSET,
+};
 
 use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
@@ -119,11 +121,13 @@ pub fn build(
     }
     depth_note(shader, &drives, notes);
     fog_note(shader, &drives, notes);
+    let (max_world_position_offset, offset_scaling) = offset_bound(shader, &lowered, world, &fixed);
     let header = SlangHeader {
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
         per_frame: lowered.all.time,
-        max_world_position_offset: offset_bound(shader, &lowered, world, &fixed),
+        max_world_position_offset,
+        offset_scaling,
     };
     let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
@@ -147,7 +151,7 @@ pub fn build(
         instance,
         instance_custom: lowered.all.instance_custom,
         domain: domain_of(kind, &lowered.all, notes),
-        moved: moved_vertex(shader, &lowered, world, fixed),
+        moved: moved_vertex(shader, &lowered, offset_scaling, fixed),
     })))
 }
 
@@ -441,9 +445,10 @@ fn function(
     Ok((out, l.used))
 }
 
-/// The World Position Offset bound of a material whose `vertex()` replaces the model-view matrix
-/// (M21 21.52): a billboard turns a vertex at most twice its distance from the pivot.
-pub const BILLBOARD_WPO_BOUND: f32 = 4.0;
+/// The World Position Offset reach of a material whose `vertex()` replaces the model-view matrix,
+/// per unit of the mesh's radius (M21 21.52, 21.84): a billboard turns a vertex at most twice its
+/// distance from the pivot, so each instance's bound is twice its mesh's radius times its scale.
+pub const BILLBOARD_PER_RADIUS: f32 = 2.0;
 
 /// The World Position Offset bound of a material whose `vertex()` writes a clip-space `POSITION`
 /// (M21 21.71): the largest, as the vertex may land anywhere in view (so the mesh is culled as if
@@ -458,81 +463,120 @@ pub const VERTEX_WPO_BOUND: f32 = 10.0;
 /// The least bound a derived one is given, so rounding never clamps a real offset.
 const MIN_WPO_BOUND: f32 = 0.01;
 
-/// The header's World Position Offset bound: a clip-space position's, a moved vertex's, a
-/// billboard's, or none (the material's default).
+/// The most reach per unit of the mesh's radius a derived bound keeps (else the fallback).
+const MAX_PER_RADIUS: f64 = 10.0;
+
+/// The header's World Position Offset bound and how it follows each instance (M21 21.84): a
+/// clip-space position's (world units); a billboard's (its mesh's radius, per instance); a moved
+/// vertex's (the mesh's own units, or world units under `world_vertex_coords`); or none (the
+/// material's default).
 fn offset_bound(
     shader: &Shader,
     lowered: &Lowered,
     world: bool,
     fixed: &BTreeSet<String>,
-) -> Option<f32> {
+) -> (Option<f32>, OffsetScaling) {
     if vertex_writes(lowered, "POSITION") {
-        return Some(CLIP_WPO_BOUND);
+        return (Some(CLIP_WPO_BOUND), OffsetScaling::default());
     }
-    if vertex_writes(lowered, "VERTEX") {
-        let (moved, _) = moved_bound(shader, fixed);
-        return Some(match billboard(lowered, world) {
-            true => moved.max(BILLBOARD_WPO_BOUND),
-            false => moved,
+    let moved = vertex_writes(lowered, "VERTEX").then(|| moved_bound(shader, fixed));
+    if billboard(lowered, world) {
+        let m = moved.unwrap_or(Moved {
+            len: MIN_WPO_BOUND,
+            per_radius: 0.0,
+            derived: true,
         });
+        let scaling = OffsetScaling {
+            space: OffsetSpace::Billboard,
+            per_radius: BILLBOARD_PER_RADIUS + m.per_radius,
+        };
+        return (Some(m.len), scaling);
     }
-    billboard(lowered, world).then_some(BILLBOARD_WPO_BOUND)
+    match moved {
+        Some(m) => {
+            let space = match world {
+                true => OffsetSpace::World,
+                false => OffsetSpace::Object,
+            };
+            let scaling = OffsetScaling {
+                space,
+                per_radius: m.per_radius,
+            };
+            (Some(m.len), scaling)
+        }
+        None => (None, OffsetScaling::default()),
+    }
 }
 
-/// A moved vertex's bound and whether it was derived: the longest offset `vertex()` can add to
-/// `VERTEX` within its uniforms' `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which
-/// stands in when the offset can't be bounded; a branch the `fixed` uniforms switch off adds
-/// nothing (M21 21.82).
-fn moved_bound(shader: &Shader, fixed: &BTreeSet<String>) -> (f32, bool) {
+/// A moved vertex's bound (M21 21.76, 21.84): `len` plus `per_radius` per unit of the mesh's
+/// radius, and whether it was derived.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Moved {
+    len: f32,
+    per_radius: f32,
+    derived: bool,
+}
+
+/// A moved vertex's bound: the longest offset `vertex()` can add to `VERTEX` within its uniforms'
+/// `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which stands in when the offset can't
+/// be bounded; a branch the `fixed` uniforms switch off adds nothing (M21 21.82).
+fn moved_bound(shader: &Shader, fixed: &BTreeSet<String>) -> Moved {
     padded_bound(super::bound::vertex_offset(shader, fixed))
 }
 
 /// An offset's bound padded (×1.001, at least [`MIN_WPO_BOUND`]) when below
-/// [`VERTEX_WPO_BOUND`], else the fallback; and whether it was derived.
-fn padded_bound(offset: Option<f64>) -> (f32, bool) {
+/// [`VERTEX_WPO_BOUND`], else the fallback.
+fn padded_bound(offset: Option<super::bound::Offset>) -> Moved {
     match offset {
-        Some(b) if (b as f32) < VERTEX_WPO_BOUND => (
-            (b as f32 * 1.001).clamp(MIN_WPO_BOUND, VERTEX_WPO_BOUND),
-            true,
-        ),
-        _ => (VERTEX_WPO_BOUND, false),
+        Some(o) if (o.len as f32) < VERTEX_WPO_BOUND && o.per_radius <= MAX_PER_RADIUS => Moved {
+            len: (o.len as f32 * 1.001).clamp(MIN_WPO_BOUND, VERTEX_WPO_BOUND),
+            per_radius: o.per_radius as f32 * 1.001,
+            derived: true,
+        },
+        _ => Moved {
+            len: VERTEX_WPO_BOUND,
+            per_radius: 0.0,
+            derived: false,
+        },
     }
 }
 
-/// How a material's own values bound a moved vertex (M21 21.81): the shader, and whether a
-/// billboard's bound is its floor.
+/// How a material's own values bound a moved vertex (M21 21.81): the shader, and the header's
+/// reach per unit of the mesh's radius (M21 21.84), which a material's own bound may not exceed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MovedVertex {
     shader: std::sync::Arc<Shader>,
-    billboard: bool,
+    /// The header's per-radius reach beyond a billboard's own.
+    per_radius: f32,
     /// The uniforms the project never sets (M21 21.82).
     fixed: BTreeSet<String>,
 }
 
 impl MovedVertex {
     /// The bound `values` (a material's uniforms by Godot name, as components) give, when
-    /// derived (the header's bound stays the ceiling).
+    /// derived within the header's per-radius reach (the header's bound stays the ceiling).
     pub fn bound(&self, values: &std::collections::BTreeMap<String, Vec<f64>>) -> Option<f32> {
         let offset = super::bound::vertex_offset_with(&self.shader, values, &self.fixed);
-        let (moved, derived) = padded_bound(offset);
-        derived.then(|| match self.billboard {
-            true => moved.max(BILLBOARD_WPO_BOUND),
-            false => moved,
-        })
+        let m = padded_bound(offset);
+        (m.derived && m.per_radius <= self.per_radius).then_some(m.len)
     }
 }
 
 /// The moved vertex a material's values can bound, when `vertex()` moves `VERTEX` (not
-/// `POSITION`).
+/// `POSITION`), under the header's `scaling`.
 fn moved_vertex(
     shader: &Shader,
     lowered: &Lowered,
-    world: bool,
+    scaling: OffsetScaling,
     fixed: BTreeSet<String>,
 ) -> Option<MovedVertex> {
+    let own = match scaling.space {
+        OffsetSpace::Billboard => BILLBOARD_PER_RADIUS,
+        _ => 0.0,
+    };
     (!vertex_writes(lowered, "POSITION") && vertex_writes(lowered, "VERTEX")).then(|| MovedVertex {
         shader: std::sync::Arc::new(shader.clone()),
-        billboard: billboard(lowered, world),
+        per_radius: scaling.per_radius - own,
         fixed,
     })
 }
@@ -581,8 +625,8 @@ fn depth_note(shader: &Shader, drives: &[(String, String)], notes: &mut Vec<Note
 /// (M21 21.82), where without them it moves vertices.
 fn switched_off(shader: &Shader, fixed: &BTreeSet<String>) -> bool {
     !fixed.is_empty()
-        && super::bound::vertex_offset(shader, fixed) == Some(0.0)
-        && super::bound::vertex_offset(shader, &BTreeSet::new()) != Some(0.0)
+        && super::bound::vertex_offset(shader, fixed) == Some(super::bound::Offset::NONE)
+        && super::bound::vertex_offset(shader, &BTreeSet::new()) != Some(super::bound::Offset::NONE)
 }
 
 /// Whether `vertex()` replaces `MODELVIEW_MATRIX` (a billboard, M21 21.52) and the offset places
@@ -670,16 +714,7 @@ fn offset(
             true
         }
         None if billboard(lowered, world) => {
-            notes.push(Note::new(
-                at,
-                NoteKind::Approximated,
-                "MODELVIEW_MATRIX",
-                format!(
-                    "MODELVIEW_MATRIX: the replaced model-view matrix (a billboard) places the \
-                     mesh through a World Position Offset bounded by {BILLBOARD_WPO_BOUND} m; \
-                     normals aren't turned with it"
-                ),
-            ));
+            notes.push(billboard_note(shader, at));
             true
         }
         None if switched_off(shader, fixed) => {
@@ -697,22 +732,70 @@ fn offset(
             true
         }
         None => {
-            let message = match moved_bound(shader, fixed) {
-                (bound, true) => format!(
-                    "vertex() moves vertices through a World Position Offset bounded by {:.3} m, \
-                     the most its offset reaches within its uniforms' hint_range limits (in the \
-                     mesh's own units; a node scaled up may clip the largest values)",
-                    bound
-                ),
-                (bound, false) => format!(
-                    "vertex() moves vertices through a World Position Offset bounded by {bound} m \
-                     (its offset isn't bounded by literals or hint_range uniforms), so the mesh is \
-                     culled as if it could move that far"
-                ),
-            };
-            notes.push(Note::new(at, NoteKind::Approximated, "VERTEX", message));
+            notes.push(moved_note(moved_bound(shader, fixed), world, at));
             true
         }
+    }
+}
+
+/// The note on a billboard (M21 21.84): its bound follows each instance's mesh and scale; its
+/// normals aren't turned, which only a lit material reads.
+fn billboard_note(shader: &Shader, at: At) -> Note {
+    let unshaded = shader.render_modes.iter().any(|(m, _)| m == "unshaded");
+    let (kind, normals) = match unshaded {
+        true => (
+            NoteKind::Info,
+            "its normals aren't turned with it, which an unshaded material never reads",
+        ),
+        false => (NoteKind::Approximated, "normals aren't turned with it"),
+    };
+    Note::new(
+        at,
+        kind,
+        "MODELVIEW_MATRIX",
+        format!(
+            "MODELVIEW_MATRIX: the replaced model-view matrix (a billboard) places the mesh \
+             through a World Position Offset bounded per instance by {BILLBOARD_PER_RADIUS} \
+             times its mesh's radius times its node's scale (Unreal's per-component bounds), so \
+             no instance is culled early; {normals}"
+        ),
+    )
+}
+
+/// The note on a moved vertex (M21 21.84): a derived bound follows each instance's scale (or is
+/// in world units) and is Info; the fallback stays approximate.
+fn moved_note(m: Moved, world: bool, at: At) -> Note {
+    let units = match world {
+        true => "in world units (world_vertex_coords)",
+        false => "in the mesh's own units, so each instance's bound follows its node's scale",
+    };
+    let sized = match m.per_radius > 0.0 {
+        true => format!(" plus {:.3} times the mesh's radius", m.per_radius),
+        false => String::new(),
+    };
+    match m.derived {
+        true => Note::new(
+            at,
+            NoteKind::Info,
+            "VERTEX",
+            format!(
+                "vertex() moves vertices through a World Position Offset bounded by {:.3} m{sized}, \
+                 the most its offset reaches within its uniforms' hint_range limits (a material's \
+                 own values tighten it), {units}",
+                m.len
+            ),
+        ),
+        false => Note::new(
+            at,
+            NoteKind::Approximated,
+            "VERTEX",
+            format!(
+                "vertex() moves vertices through a World Position Offset bounded by {} m, {units} \
+                 (its offset isn't bounded by literals or hint_range uniforms): the mesh is culled \
+                 as if it could move that far",
+                m.len
+            ),
+        ),
     }
 }
 

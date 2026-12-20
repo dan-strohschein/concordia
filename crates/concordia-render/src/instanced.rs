@@ -341,15 +341,17 @@ impl InstanceCluster {
     }
 
     /// The world box holding its instances of a mesh whose local bounds are `lo..hi`, padded by
-    /// `pad` world units.
-    fn world_box(&self, (lo, hi): (Vec3, Vec3), pad: f32) -> (Vec3, Vec3) {
-        let reach = lo.abs().max(hi.abs()).length() * self.scale + pad;
+    /// `pad` (an instance's World Position Offset reach for its largest axis scale and the
+    /// mesh's radius, in world units; M21 21.84).
+    fn world_box(&self, bounds: (Vec3, Vec3), pad: &dyn Fn(f32, f32) -> f32) -> (Vec3, Vec3) {
+        let radius = crate::cull::radius(bounds);
+        let reach = radius * self.scale + pad(self.scale, radius);
         (self.lo - Vec3::splat(reach), self.hi + Vec3::splat(reach))
     }
 
     /// Where its instances of a mesh whose local bounds are `lo..hi` lie against `frustum`.
     pub(crate) fn coverage(&self, frustum: &Frustum, bounds: (Vec3, Vec3)) -> Coverage {
-        let (lo, hi) = self.world_box(bounds, 0.0);
+        let (lo, hi) = self.world_box(bounds, &|_, _| 0.0);
         frustum.classify(lo, hi)
     }
 }
@@ -399,12 +401,13 @@ pub(crate) struct Expanded {
 
 /// Appends to `world` a draw for each instance of each cluster `views` need, with the clusters
 /// in `world.instance_clusters`; `bounds` gives a mesh's local bounds and `pad` a material's
-/// World Position Offset reach (an unknown mesh draws nothing).
+/// World Position Offset reach for an instance's largest axis scale and its mesh's radius (an
+/// unknown mesh draws nothing; M21 21.84).
 pub(crate) fn expand(
     world: &mut crate::RenderWorld,
     views: &InstanceViews,
     bounds: &dyn Fn(&concordia_assets::AssetRef) -> Option<(Vec3, Vec3)>,
-    pad: &dyn Fn(&concordia_assets::AssetRef) -> f32,
+    pad: &dyn Fn(&concordia_assets::AssetRef, f32, f32) -> f32,
 ) -> Expanded {
     let mut out = Expanded::default();
     let sets = std::mem::take(&mut world.instanced);
@@ -417,18 +420,19 @@ pub(crate) fn expand(
         let Some(local) = bounds(&set.draw.mesh) else {
             continue;
         };
-        let reach = pad(&set.draw.material);
+        let material = &set.draw.material;
+        let reach = |scale: f32, radius: f32| pad(material, scale, radius);
         let casts = set.draw.cast_shadows;
         for (g, group) in placed.groups.iter().enumerate() {
             let range = g * GROUP_SIZE..((g + 1) * GROUP_SIZE).min(placed.clusters.len());
-            if views.needs(group.world_box(local, reach), casts).is_none() {
+            if views.needs(group.world_box(local, &reach), casts).is_none() {
                 out.clusters_culled += range.len() as u64;
                 continue;
             }
             for c in range {
                 let cluster = &placed.clusters[c];
                 if views
-                    .needs(cluster.world_box(local, reach), casts)
+                    .needs(cluster.world_box(local, &reach), casts)
                     .is_none()
                 {
                     out.clusters_culled += 1;

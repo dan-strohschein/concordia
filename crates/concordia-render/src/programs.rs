@@ -148,6 +148,20 @@ impl Programs {
         self.fitted.get(reference)?.program.displacement()
     }
 
+    /// How far `reference`'s World Position Offset may move a vertex of an instance whose
+    /// largest axis scale is `scale`, of a mesh of `radius`, in world units (M21 21.84).
+    pub(crate) fn offset_reach(
+        &self,
+        reference: &AssetRef,
+        scale: f32,
+        radius: f32,
+    ) -> Option<f32> {
+        self.fitted
+            .get(reference)?
+            .program
+            .offset_reach(scale, radius)
+    }
+
     /// Whether `reference`'s graph pushes its pixels' depth (Pixel Depth Offset, M21 21.71).
     pub(crate) fn offsets_depth(&self, reference: &AssetRef) -> bool {
         self.fitted

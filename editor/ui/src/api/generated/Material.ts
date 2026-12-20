@@ -211,6 +211,10 @@ export type Literal =
       Vec4: [number, number, number, number];
     };
 /**
+ * What the bound is measured in.
+ */
+export type OffsetSpace = "World" | "Object" | "Billboard";
+/**
  * The kind and default value.
  */
 export type SlangParamValue =
@@ -800,6 +804,7 @@ export interface SlangHeader {
    * The longest World Position Offset in metres (the material's own bound when absent).
    */
   max_world_position_offset?: null | number;
+  offset_scaling?: OffsetScaling;
   /**
    * Parameters by name (a Slang identifier); their values are material data.
    */
@@ -811,6 +816,16 @@ export interface SlangHeader {
    * `cx.i.time`, `cx.i.camera` and `cx.i.view`).
    */
   per_frame?: boolean;
+}
+/**
+ * How the bound follows each instance (M21 21.84; world units by default).
+ */
+export interface OffsetScaling {
+  /**
+   * Reach per unit of the mesh's radius (its farthest bounds corner from its origin).
+   */
+  per_radius?: number;
+  space?: OffsetSpace;
 }
 /**
  * A declared parameter: its default and how the editor shows it.

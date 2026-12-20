@@ -22,11 +22,17 @@ Material(
                 scale: (4.0, 4.0),
                 set: Uv1,
             ),
-            fuzz: Some((
-                color: (1.0, 0.60702056, 0.5254381),
-                roughness: 0.6,
-            )),
+            fuzz: None,
             haze: None,
+            light: Some((
+                diffuse: Lambert,
+                rim: Some((
+                    power: 3.9999998,
+                    strength: 1.0,
+                    tint: 0.5,
+                )),
+                specular: Ggx,
+            )),
             metallic: 0.4,
             metallic_roughness_texture: Some("asset:16c10d5a-c651-5820-9677-4dbaa7de8a9b"),
             metallic_roughness_uv: (

@@ -457,6 +457,82 @@ fn a_translated_billboard_faces_the_camera() {
     );
 }
 
+/// Godot's scale-keeping billboard (as the reference port's bars and particles): the camera's
+/// axes times the node's scale, at the node.
+const SCALED_BILLBOARD: &str = "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n\
+    void vertex() {\nMODELVIEW_MATRIX = VIEW_MATRIX * mat4(\
+    INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz), INV_VIEW_MATRIX[1] * length(MODEL_MATRIX[1].xyz), \
+    INV_VIEW_MATRIX[2] * length(MODEL_MATRIX[2].xyz), MODEL_MATRIX[3]);\n}\n\
+    void fragment() {\nALBEDO = vec3(1.0, 0.0, 0.0);\n}\n";
+
+/// The red pixels a quad of `material` scaled 7 (the reference port's largest hit capsule) covers,
+/// seen from straight above, turned by `rotation`.
+fn red_coverage(
+    r: &mut concordia_render::Renderer,
+    name: &str,
+    material: Material,
+    rotation: Quat,
+) -> usize {
+    let red: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] < 40;
+    let mut s = common::Scene::new();
+    let m = s.material(name, material);
+    let quad = s.assets.insert_mesh("quad", common::grid(2));
+    let id = s.entity(Vec3::ZERO, rotation, Vec3::splat(7.0));
+    let renderer = MeshRenderer {
+        mesh: quad,
+        material: m,
+        cast_shadows: false,
+        ..Default::default()
+    };
+    s.world.insert(id, renderer).unwrap();
+    common::slang::at_time(&mut s, 0.0);
+    common::slang::look(&mut s, Vec3::new(0.0, 24.0, 0.01));
+    let image = render(r, s);
+    screenshot("21.84", name, &image);
+    (0..image.height)
+        .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+        .filter(|&(x, y)| red(common::pixel(&image, x, y)))
+        .count()
+}
+
+/// M21 21.84 fidelity: Godot draws a billboard at its full size, however large. A 7 m quad
+/// edge-on to the camera turns its corners about 5 m; 21.52's 4 m world-unit bound clamped them,
+/// shrinking the square, where the per-instance bound (twice the mesh's radius times the node's
+/// scale, Unreal's per-component bounds) leaves the offset unclamped. The reference: the same
+/// quad laid facing the camera with no billboard.
+#[test]
+fn a_large_billboard_draws_at_its_full_size() {
+    let Some(mut r) = renderer() else { return };
+    let flat = translated_code(&SCALED_BILLBOARD.replace("MODELVIEW_MATRIX = ", "mat4 unused = "));
+    let facing = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    let want = red_coverage(&mut r, "reference", material("flat", &flat, true), facing);
+    let shader = translated_code(SCALED_BILLBOARD);
+    let after = red_coverage(
+        &mut r,
+        "after",
+        material("billboard", &shader, true),
+        Quat::IDENTITY,
+    );
+    // Before: the 21.52 header, a 4 m bound in world units.
+    let mut old = material("billboard_4m", &shader, true);
+    let header = &mut old.slang.as_mut().unwrap().module.as_mut().unwrap().header;
+    header.max_world_position_offset = Some(4.0);
+    header.offset_scaling = Default::default();
+    let before = red_coverage(&mut r, "before", old, Quat::IDENTITY);
+    let gap = |n: usize| (n as f64 - want as f64).abs() / want as f64;
+    eprintln!(
+        "21.84 billboard coverage: reference {want}, before {before} (gap {:.1}%), after {after} (gap {:.1}%)",
+        gap(before) * 100.0,
+        gap(after) * 100.0
+    );
+    assert!(want > 1000, "the reference covers its square: {want}");
+    assert!(
+        gap(before) > 0.05,
+        "the 4 m clamp shrank it: {before} vs {want}"
+    );
+    assert!(gap(after) < 0.02, "full size: {after} vs {want}");
+}
+
 /// M21 21.64: `textureSize` and `texelFetch` map to the texture's `GetDimensions` and `Load`, and
 /// `FRONT_FACING` to the fragment's `SV_IsFrontFace`; none is a stand-in, and all compile.
 #[test]

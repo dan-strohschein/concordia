@@ -93,7 +93,7 @@ fn a_vertex_normal_beside_an_offset_shades_the_surface() {
     assert!(run < set && set < frag, "{p}");
     assert!(p.contains("gd_frame_normal(cx.i, gd_f.NORMAL"), "{p}");
     // The offset is still bounded; nothing says normals are left behind.
-    let vertex = notes_of(&notes, NoteKind::Approximated, "VERTEX");
+    let vertex = notes_of(&notes, NoteKind::Info, "VERTEX");
     assert!(
         vertex.len() == 1 && !vertex[0].message.contains("normals"),
         "{notes:#?}"

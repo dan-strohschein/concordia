@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a World Position Offset's bound is measured in (M21 21.84).",
+  "oneOf": [
+    {
+      "const": "World",
+      "description": "World units: the offset is clamped to the bound (Unreal's Max World Position Offset\nDisplacement)."
+    },
+    {
+      "const": "Object",
+      "description": "The mesh's own units, turned and scaled into the world by the instance's transform."
+    },
+    {
+      "const": "Billboard",
+      "description": "A billboard turning the mesh about its pivot, with or without the instance's scale."
+    }
+  ],
+  "title": "OffsetSpace",
+  "x-concordia-type": "OffsetSpace"
+}

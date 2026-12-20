@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_material_graph::{ShaderGraph, SlangHeader, StandIn};
 
 pub use domains::ShaderKind;
-pub use module::{BILLBOARD_WPO_BOUND, VERTEX_WPO_BOUND};
+pub use module::{BILLBOARD_PER_RADIUS, VERTEX_WPO_BOUND};
 pub use notes::{Note, NoteKind, Unsupported, step};
 pub use params::{
     InstanceParam, Params, SceneTex, TexUsage, UniformInfo, UniformKind, material_values,

@@ -169,6 +169,8 @@ pub struct SlangHeader {
     pub per_frame: bool,
     /// The longest World Position Offset in metres (the material's own bound when absent).
     pub max_world_position_offset: Option<f32>,
+    /// How the bound follows each instance (M21 21.84; world units by default).
+    pub offset_scaling: crate::OffsetScaling,
 }
 
 /// A Slang material's source as imported: its file, its text and its header.

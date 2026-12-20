@@ -207,3 +207,69 @@ pub fn clamp_length(v: [f32; 3], bound: f32) -> [f32; 3] {
         false => v,
     }
 }
+
+/// What a World Position Offset's bound is measured in (M21 21.84).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    concordia_reflect::Reflect,
+)]
+pub enum OffsetSpace {
+    /// World units: the offset is clamped to the bound (Unreal's Max World Position Offset
+    /// Displacement).
+    #[default]
+    World,
+    /// The mesh's own units, turned and scaled into the world by the instance's transform.
+    Object,
+    /// A billboard turning the mesh about its pivot, with or without the instance's scale.
+    Billboard,
+}
+
+/// How a World Position Offset's reach follows each instance (M21 21.84; Unreal's per-component
+/// bounds): culling grows an instance's bounds by its own reach, so a scaled or large instance
+/// is never culled early.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    concordia_reflect::Reflect,
+)]
+#[serde(default, deny_unknown_fields)]
+pub struct OffsetScaling {
+    /// What the bound is measured in.
+    pub space: OffsetSpace,
+    /// Reach per unit of the mesh's radius (its farthest bounds corner from its origin).
+    pub per_radius: f32,
+}
+
+impl OffsetScaling {
+    /// Whether the offset is clamped to the bound (world units, no mesh-relative part); else the
+    /// bound only sizes culling and the offset moves as the code says (Godot never clamps).
+    pub fn clamps(&self) -> bool {
+        self.space == OffsetSpace::World && self.per_radius == 0.0
+    }
+
+    /// The world reach of an instance whose largest axis scale is `scale`, of a mesh whose
+    /// radius is `radius` (its own units), for a material bound of `bound`.
+    pub fn reach(&self, bound: f32, scale: f32, radius: f32) -> f32 {
+        let finite = |x: f32| if x.is_finite() { x.max(0.0) } else { 0.0 };
+        let (bound, scale, radius) = (finite(bound), finite(scale), finite(radius));
+        let relative = finite(self.per_radius) * radius;
+        match self.space {
+            OffsetSpace::World => bound + relative * scale,
+            OffsetSpace::Object => (bound + relative) * scale,
+            // A billboard may drop the instance's scale (drawn at the mesh's own size) or keep it.
+            OffsetSpace::Billboard => (bound + relative) * scale.max(1.0),
+        }
+    }
+}

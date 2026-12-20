@@ -198,7 +198,7 @@ fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<
     );
     rows.extend(shader.slots().iter().map(|s| bits(*s)));
     // The World Position Offset's bound, the slot after the literals (`SHADER_WPO_BOUND`).
-    if let Some(bound) = program.displacement() {
+    if let Some(bound) = program.offset_clamp() {
         rows.push(bits([bound, 0.0, 0.0, 0.0]));
     }
     rows

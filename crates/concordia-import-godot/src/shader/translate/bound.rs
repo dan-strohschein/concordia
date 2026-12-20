@@ -2,6 +2,8 @@
 //! Displacement): the summed length of everything added to `VERTEX`, from literals, constants,
 //! the uniforms' `hint_range`s and the built-ins whose results are bounded (`sin`, `clamp`,
 //! `normalize`...), through the shader's own functions. `None` when any part is unbounded.
+//! A part that follows the mesh's own size (`VERTEX` itself, M21 21.84) is kept apart, per unit
+//! of the mesh's radius, so the renderer sizes it per instance.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,11 +18,29 @@ const MAX_DEPTH: usize = 16;
 /// The widest vector (or matrix column count) a scalar can be broadcast to.
 const WIDEST: f64 = 4.0;
 
-/// A bound on a value: its length (a matrix's Frobenius norm) and, for a scalar, its range.
+/// A bound on a value: its length (a matrix's Frobenius norm) plus `rel` per unit of the mesh's
+/// radius (a vector only, M21 21.84) and, for a scalar, its range.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct B {
     len: f64,
+    rel: f64,
     range: Option<(f64, f64)>,
+}
+
+/// The longest offset `vertex()` adds to `VERTEX` (M21 21.84): `len` model units plus
+/// `per_radius` per unit of the mesh's radius.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Offset {
+    pub(crate) len: f64,
+    pub(crate) per_radius: f64,
+}
+
+impl Offset {
+    /// No offset at all.
+    pub(crate) const NONE: Self = Self {
+        len: 0.0,
+        per_radius: 0.0,
+    };
 }
 
 impl B {
@@ -28,18 +48,43 @@ impl B {
     /// constructor refuses its infinite range, so arithmetic on it stays unbounded.
     const ANY_SCALAR: Self = Self {
         len: f64::INFINITY,
+        rel: 0.0,
         range: Some((f64::NEG_INFINITY, f64::INFINITY)),
     };
 
     fn scalar(lo: f64, hi: f64) -> Option<Self> {
         (lo.is_finite() && hi.is_finite() && lo <= hi).then_some(Self {
             len: lo.abs().max(hi.abs()),
+            rel: 0.0,
             range: Some((lo, hi)),
         })
     }
 
     fn vector(len: f64) -> Option<Self> {
-        (len.is_finite() && len >= 0.0).then_some(Self { len, range: None })
+        Self::relative(len, 0.0)
+    }
+
+    /// A vector `len` long plus `rel` per unit of the mesh's radius.
+    fn relative(len: f64, rel: f64) -> Option<Self> {
+        (len.is_finite() && len >= 0.0 && rel.is_finite() && rel >= 0.0).then_some(Self {
+            len,
+            rel,
+            range: None,
+        })
+    }
+
+    /// As a vector broadcast to the widest (a scalar) or kept (a vector).
+    fn as_vector(self) -> Self {
+        Self {
+            len: self.wide(),
+            rel: self.rel,
+            range: None,
+        }
+    }
+
+    /// Whether part of it follows the mesh's size.
+    fn sized(self) -> bool {
+        self.rel > 0.0
     }
 
     /// Exactly `v`'s components: a scalar's value, a vector's length.
@@ -54,6 +99,7 @@ impl B {
     fn union(self, o: Self) -> Self {
         Self {
             len: self.len.max(o.len),
+            rel: self.rel.max(o.rel),
             range: self
                 .range
                 .zip(o.range)
@@ -72,6 +118,7 @@ impl B {
     fn neg(self) -> Self {
         Self {
             len: self.len,
+            rel: self.rel,
             range: self.range.map(|(lo, hi)| (-hi, -lo)),
         }
     }
@@ -79,7 +126,7 @@ impl B {
     fn add(self, o: Self) -> Option<Self> {
         match (self.range, o.range) {
             (Some(a), Some(b)) => Self::scalar(a.0 + b.0, a.1 + b.1),
-            _ => Self::vector(self.wide() + o.wide()),
+            _ => Self::relative(self.wide() + o.wide(), self.rel + o.rel),
         }
     }
 
@@ -92,7 +139,16 @@ impl B {
                     p.into_iter().fold(f64::MIN, f64::max),
                 )
             }
-            _ => Self::vector(self.len * o.len),
+            _ => self.product(o),
+        }
+    }
+
+    /// The longest product of two lengths (`(a + bR)(c + dR)`, refused when both follow the
+    /// mesh's size).
+    fn product(self, o: Self) -> Option<Self> {
+        match self.sized() && o.sized() {
+            true => None,
+            false => Self::relative(self.len * o.len, self.rel * o.len + self.len * o.rel),
         }
     }
 
@@ -118,8 +174,40 @@ type Env = BTreeMap<String, Option<B>>;
 struct Out {
     /// `None`: no `return` yet; `Some(None)`: an unbounded one.
     ret: Option<Option<B>>,
-    /// The offset's length so far (`None`: unbounded).
-    offset: Option<f64>,
+    /// The offset's length so far, a vector (`None`: unbounded).
+    offset: Option<B>,
+}
+
+impl Out {
+    /// Nothing returned or moved yet.
+    const START: Self = Self {
+        ret: None,
+        offset: Some(B {
+            len: 0.0,
+            rel: 0.0,
+            range: None,
+        }),
+    };
+}
+
+/// What `vertex()` of `shader` starts from (M21 21.84): `VERTEX` as long as the mesh's radius
+/// (a world position under `world_vertex_coords`: unbounded), and the unit `NORMAL`, `TANGENT`
+/// and `BINORMAL` (Godot's mesh format stores them octahedrally, unit length).
+fn stage_inputs(shader: &Shader) -> Env {
+    let world = shader
+        .render_modes
+        .iter()
+        .any(|(m, _)| m == "world_vertex_coords");
+    let unit = B::vector(1.0);
+    [
+        ("VERTEX", B::relative(0.0, 1.0).filter(|_| !world)),
+        ("NORMAL", unit),
+        ("TANGENT", unit),
+        ("BINORMAL", unit),
+    ]
+    .into_iter()
+    .map(|(n, b)| (n.to_owned(), b))
+    .collect()
 }
 
 /// The shader's material uniforms the project never sets (M21 21.82): those not in `set` (the
@@ -140,17 +228,18 @@ pub(super) fn fixed_uniforms(shader: &Shader, set: Option<&BTreeSet<String>>) ->
 /// The longest offset `vertex()` adds to `VERTEX` (model units), if it can be bounded. A branch
 /// whose condition the `fixed` uniforms' defaults keep false adds nothing (M21 21.82; Unreal's
 /// static switch, compiled out).
-pub(super) fn vertex_offset(shader: &Shader, fixed: &BTreeSet<String>) -> Option<f64> {
+pub(super) fn vertex_offset(shader: &Shader, fixed: &BTreeSet<String>) -> Option<Offset> {
     vertex_offset_in(shader, None, fixed)
 }
 
 /// [`vertex_offset`] for one material (M21 21.81): a uniform it sets is exactly its value (by
-/// Godot name, as components), one it leaves is its `hint_range`, else its declared default.
+/// Godot name, as components), one it leaves is its `hint_range`, else its declared default
+/// when the project never sets it (M21 21.84: one a script sets has no bound).
 pub(crate) fn vertex_offset_with(
     shader: &Shader,
     values: &BTreeMap<String, Vec<f64>>,
     fixed: &BTreeSet<String>,
-) -> Option<f64> {
+) -> Option<Offset> {
     vertex_offset_in(shader, Some(values), fixed)
 }
 
@@ -158,7 +247,7 @@ fn vertex_offset_in(
     shader: &Shader,
     values: Option<&BTreeMap<String, Vec<f64>>>,
     fixed: &BTreeSet<String>,
-) -> Option<f64> {
+) -> Option<Offset> {
     let vertex = shader.function("vertex")?;
     // Only the stage function may move VERTEX; a helper doing so isn't followed.
     let helpers_write = shader
@@ -177,23 +266,26 @@ fn vertex_offset_in(
     let a = Analysis {
         shader,
         consts: &consts,
-        uniforms: uniform_bounds(shader, &consts, values),
+        uniforms: uniform_bounds(shader, &consts, values, fixed),
         switches,
     };
-    let mut out = Out {
-        ret: None,
-        offset: Some(0.0),
-    };
-    a.block(&vertex.body, &mut Env::new(), &mut out, true, 0);
-    out.offset.filter(|o| o.is_finite())
+    let mut out = Out::START;
+    a.block(&vertex.body, &mut stage_inputs(shader), &mut out, true, 0);
+    out.offset
+        .filter(|o| o.len.is_finite() && o.rel.is_finite())
+        .map(|o| Offset {
+            len: o.len,
+            per_radius: o.rel,
+        })
 }
 
 /// The uniforms' bounds: a material's set value exactly, else the `hint_range`, else (in a
-/// material only) the declared default.
+/// material only) the declared default of one the project never sets (`fixed`).
 fn uniform_bounds<'a>(
     shader: &'a Shader,
     consts: &ConstEnv,
     values: Option<&BTreeMap<String, Vec<f64>>>,
+    fixed: &BTreeSet<String>,
 ) -> BTreeMap<&'a str, B> {
     shader
         .uniforms
@@ -203,8 +295,10 @@ fn uniform_bounds<'a>(
             let b = match (set, range(u, consts)) {
                 (Some(v), _) => B::exactly(v),
                 (None, (Some(lo), Some(hi))) => B::scalar(f64::from(lo), f64::from(hi)),
-                // An unset uniform is its default in a material (never in the shader's bound).
+                // An unset uniform is its default in a material (never in the shader's bound),
+                // unless a script may set it.
                 (None, _) => values
+                    .filter(|_| fixed.contains(&u.name))
                     .and(u.default.as_ref())
                     .and_then(|d| consts.eval(d))
                     .and_then(|v| B::exactly(&v.flatten())),
@@ -222,7 +316,7 @@ fn dead_branches(shader: &Shader, consts: &ConstEnv, fixed: &BTreeSet<String>) -
     let Some(vertex) = shader.function("vertex") else {
         return BTreeSet::new();
     };
-    let mut uniforms = uniform_bounds(shader, consts, None);
+    let mut uniforms = uniform_bounds(shader, consts, None, fixed);
     for u in shader.uniforms.iter().filter(|u| fixed.contains(&u.name)) {
         let default = u.default.as_ref().and_then(|d| consts.eval(d));
         match default.and_then(|v| B::exactly(&v.flatten())) {
@@ -236,11 +330,8 @@ fn dead_branches(shader: &Shader, consts: &ConstEnv, fixed: &BTreeSet<String>) -
         uniforms,
         switches: Switches::Record(Default::default()),
     };
-    let mut out = Out {
-        ret: None,
-        offset: Some(0.0),
-    };
-    a.block(&vertex.body, &mut Env::new(), &mut out, true, 0);
+    let mut out = Out::START;
+    a.block(&vertex.body, &mut stage_inputs(shader), &mut out, true, 0);
     let Switches::Record(seen) = a.switches else {
         return BTreeSet::new();
     };
@@ -423,22 +514,31 @@ impl Analysis<'_> {
         };
         // A change of one component is a scalar's own length; of more, a broadcast's.
         let length = |b: B| match field {
-            Some(1) => b.len,
-            _ => b.wide(),
+            Some(1) => B { range: None, ..b },
+            _ => b.as_vector(),
         };
         if vertex && root == "VERTEX" {
-            let added = match (*op, field) {
-                ("+=" | "-=", _) => self.eval(value, env, depth),
-                ("=", None) => self.moved(value, env, depth),
-                _ => None,
-            };
-            out.offset = out.offset.zip(added).map(|(o, a)| o + length(a));
+            let step = self.vertex_step(op, field.is_some(), value, env, depth);
+            let step = step.map(length);
+            out.offset = out.offset.zip(step).and_then(|(o, s)| o.add(s));
+            let now = env.get("VERTEX").copied().flatten();
+            env.insert(
+                "VERTEX".to_owned(),
+                now.zip(step).and_then(|(v, s)| v.add(s)),
+            );
             return;
         }
+        let new = self.eval(value, env, depth);
         let Some(old) = env.get(root).copied() else {
+            // A varying (M21 21.84): wholly set, it holds the value, as its type.
+            if let Some(v) = self.shader.varyings.iter().find(|v| v.name == root) {
+                let set = (*op == "=" && field.is_none())
+                    .then(|| typed(&v.ty.name, new))
+                    .flatten();
+                env.insert(root.to_owned(), set);
+            }
             return;
         };
-        let new = self.eval(value, env, depth);
         let b = match (*op, field) {
             ("=", None) => new,
             ("+=", None) => old.zip(new).and_then(|(a, b)| a.add(b)),
@@ -446,9 +546,9 @@ impl Analysis<'_> {
             ("*=", None) => old.zip(new).and_then(|(a, b)| a.mul(b)),
             ("/=", None) => old.zip(new).and_then(|(a, b)| a.div(b)),
             // A field replaced: the old length plus at most the new value's.
-            ("=" | "+=" | "-=", Some(_)) => {
-                old.zip(new).and_then(|(a, b)| B::vector(a.len + length(b)))
-            }
+            ("=" | "+=" | "-=", Some(_)) => old
+                .zip(new)
+                .and_then(|(a, b)| B { range: None, ..a }.add(length(b))),
             _ => None,
         };
         env.insert(root.to_owned(), b);
@@ -463,6 +563,38 @@ impl Analysis<'_> {
             if env.contains_key(root) {
                 env.insert(root.to_owned(), None);
             }
+        }
+    }
+
+    /// How far one assignment to `VERTEX` (or its components, `field`) moves it (M21 21.84): `x`
+    /// added; a value replacing it, at most its own length plus the current one's; scaled by
+    /// `k`, the current length times `|k - 1|`.
+    fn vertex_step(
+        &self,
+        op: &str,
+        field: bool,
+        value: &Expr,
+        env: &Env,
+        depth: usize,
+    ) -> Option<B> {
+        let now = env.get("VERTEX").copied().flatten();
+        match op {
+            "+=" | "-=" => self.eval(value, env, depth),
+            "=" => match field {
+                false => self.moved(value, env, depth),
+                true => None,
+            }
+            .or_else(|| self.eval(value, env, depth)?.as_vector().add(now?)),
+            "*=" | "/=" => {
+                let k = self.eval(value, env, depth)?;
+                let (lo, hi) = match op {
+                    "*=" => k.range?,
+                    _ => B::scalar(1.0, 1.0)?.div(k)?.range?,
+                };
+                let change = (lo - 1.0).abs().max((hi - 1.0).abs());
+                now?.mul(B::scalar(change, change)?)
+            }
+            _ => None,
         }
     }
 
@@ -580,17 +712,21 @@ impl Analysis<'_> {
                 Some((_, hi)) if hi <= 0.0 => x.neg(),
                 Some(_) => B {
                     len: x.len,
+                    rel: 0.0,
                     range: Some((0.0, x.len)),
                 },
                 None => x,
             }),
-            ("length", 1) => B::scalar(0.0, arg(0)?.wide()),
-            ("distance", 2) => B::scalar(0.0, arg(0)?.wide() + arg(1)?.wide()),
-            ("dot", 2) => {
-                let l = arg(0)?.wide() * arg(1)?.wide();
-                B::scalar(-l, l)
+            // A length that follows the mesh's size is a scalar of any value.
+            ("length", 1) => sized_scalar(arg(0)?, |a| B::scalar(0.0, a.wide())),
+            ("distance", 2) => {
+                let (a, b) = (arg(0)?, arg(1)?);
+                sized_scalar(a.add(b)?, |s| B::scalar(0.0, s.len))
             }
-            ("cross", 2) => B::vector(arg(0)?.len * arg(1)?.len),
+            ("dot", 2) => sized_scalar(arg(0)?.as_vector().product(arg(1)?.as_vector())?, |p| {
+                B::scalar(-p.len, p.len)
+            }),
+            ("cross", 2) => arg(0)?.as_vector().product(arg(1)?.as_vector()),
             ("clamp", 3) => clamp(arg(0), scalar(0), arg(1)?, arg(2)?),
             ("min" | "max", 2) => extreme(name == "max", arg(0)?, arg(1)?),
             ("mix", 3) => mix(arg(0)?, arg(1)?, arg(2)?),
@@ -611,6 +747,14 @@ impl Analysis<'_> {
         }
         match &e.kind {
             ExprKind::Lit(_) => true,
+            // A scalar uniform or varying, bounded or not (M21 21.84).
+            ExprKind::Ident(n) if !env.contains_key(n) => {
+                let uniform = self.shader.uniforms.iter().map(|u| (&u.name, &u.ty));
+                let varying = self.shader.varyings.iter().map(|v| (&v.name, &v.ty));
+                uniform
+                    .chain(varying)
+                    .any(|(name, ty)| name == n && width(&ty.name) == Some(1))
+            }
             ExprKind::Field(_, s) => s.chars().count() == 1,
             ExprKind::Unary(_, x) => self.scalar(x, env, depth),
             ExprKind::Binary(op, a, b) => {
@@ -647,12 +791,17 @@ impl Analysis<'_> {
             .zip(args)
             .map(|(p, a)| (p.name.clone(), typed(&p.ty.name, a)))
             .collect();
-        let mut out = Out {
-            ret: None,
-            offset: Some(0.0),
-        };
+        let mut out = Out::START;
         self.block(&f.body, &mut env, &mut out, false, depth);
         typed(&f.ret.name, out.ret.flatten())
+    }
+}
+
+/// A scalar read from `b` by `f`, or one of any value when `b` follows the mesh's size.
+fn sized_scalar(b: B, f: impl Fn(B) -> Option<B>) -> Option<B> {
+    match b.sized() {
+        true => Some(B::ANY_SCALAR),
+        false => f(b),
     }
 }
 
@@ -660,6 +809,7 @@ impl Analysis<'_> {
 fn typed(ty: &str, b: Option<B>) -> Option<B> {
     match (width(ty), b) {
         (Some(1), None) => Some(B::ANY_SCALAR),
+        (Some(1), Some(b)) if b.sized() => Some(B::ANY_SCALAR),
         (Some(1), Some(b)) if b.range.is_none() => B::scalar(-b.len, b.len),
         (_, b) => b,
     }
@@ -686,6 +836,12 @@ fn width(name: &str) -> Option<usize> {
 fn construct(n: usize, args: Vec<Option<B>>) -> Option<B> {
     let args: Vec<B> = args.into_iter().collect::<Option<_>>()?;
     match (n, args.as_slice()) {
+        (1, [x]) if x.sized() => Some(B::ANY_SCALAR),
+        (_, [x]) if x.sized() => Some(*x),
+        _ if args.iter().any(|a| a.sized()) => {
+            let rel = args.iter().map(|a| a.rel).sum();
+            B::relative(args.iter().map(|a| a.len).sum(), rel)
+        }
         (1, [x]) => x
             .range
             .map_or(B::scalar(-x.len, x.len), |(lo, hi)| B::scalar(lo, hi)),
@@ -700,6 +856,15 @@ fn field(b: B, swizzle: &str) -> Option<B> {
         return None;
     }
     let n = swizzle.chars().count();
+    if b.sized() {
+        // A part of the mesh's own size: a component is any scalar, a swizzle no longer.
+        let repeats = swizzle.chars().collect::<BTreeSet<_>>().len() < n;
+        return match (n, repeats) {
+            (1, _) => Some(B::ANY_SCALAR),
+            (_, false) => Some(b),
+            _ => B::relative(b.len * (n as f64).sqrt(), b.rel * (n as f64).sqrt()),
+        };
+    }
     if n == 1 {
         return b
             .range
@@ -719,7 +884,7 @@ fn clamp(x: Option<B>, scalar: bool, lo: B, hi: B) -> Option<B> {
         // Per component: at most the larger limit's.
         let limits = B::vector(lo.wide().hypot(hi.wide()))?;
         return Some(match x {
-            Some(x) if x.wide() < limits.len => B::vector(x.wide())?,
+            Some(x) if !x.sized() && x.wide() < limits.len => B::vector(x.wide())?,
             _ => limits,
         });
     };
@@ -735,7 +900,7 @@ fn extreme(max: bool, a: B, b: B) -> Option<B> {
     match (a.range, b.range) {
         (Some(x), Some(y)) if max => B::scalar(x.0.max(y.0), x.1.max(y.1)),
         (Some(x), Some(y)) => B::scalar(x.0.min(y.0), x.1.min(y.1)),
-        _ => B::vector(a.wide().hypot(b.wide())),
+        _ => B::relative(a.wide().hypot(b.wide()), a.rel.hypot(b.rel)),
     }
 }
 
@@ -744,7 +909,7 @@ fn mix(a: B, b: B, t: B) -> Option<B> {
     if t.unit() {
         return match (a.range, b.range) {
             (Some(x), Some(y)) => B::scalar(x.0.min(y.0), x.1.max(y.1)),
-            _ => B::vector(a.wide().max(b.wide())),
+            _ => Some(a.as_vector().union(b.as_vector())),
         };
     }
     a.add(t.mul(b.add(a.neg())?)?)

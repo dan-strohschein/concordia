@@ -492,6 +492,11 @@ pub(crate) fn cone_space(world: &Mat4, eye: Vec3) -> Option<Vec3> {
     })
 }
 
+/// The radius of local bounds `lo..hi`: their farthest corner from the origin (M21 21.84).
+pub(crate) fn radius((lo, hi): (Vec3, Vec3)) -> f32 {
+    lo.abs().max(hi.abs()).length()
+}
+
 /// The largest scale of `world`'s axes (a local radius times this bounds the world radius).
 pub(crate) fn max_scale(world: &Mat4) -> f32 {
     [world.x_axis, world.y_axis, world.z_axis]
