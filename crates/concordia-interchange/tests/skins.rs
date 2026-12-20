@@ -641,3 +641,77 @@ fn model_meshes_with_several_surfaces_draw_every_surface() {
         plan.report.entries
     );
 }
+
+/// M21 21.87 (ADR-0514): an animator that starts nothing on a skeleton a graph drives applies
+/// nothing, as in Godot (a tree's own player); it is mapped, and its clips join the skinned
+/// entity's library after the driver's. A name the driver already holds for another clip is
+/// reported.
+#[test]
+fn an_animator_that_starts_nothing_lends_its_clips_to_the_driven_entity() {
+    let mut d = doc();
+    model(&mut d);
+    let mut nod = d.animations[0].clone();
+    nod.id = id("clip:nod");
+    nod.name = "nod".into();
+    nod.source = Some(IxMeshRef {
+        asset: id("model:hero"),
+        sub_path: "clip/nod".into(),
+    });
+    d.animations.push(nod);
+    d.anim_graphs.push(IxAnimGraph {
+        id: id("graph:moves"),
+        name: "moves".into(),
+        graph: one_clip_graph(),
+        animations: vec![id("clip:wave")],
+    });
+    let library = |clips: &[(&str, &str)]| {
+        IxComponent::Animator(IxAnimatorRef {
+            clips: clips
+                .iter()
+                .map(|(name, clip)| ((*name).to_owned(), id(clip)))
+                .collect(),
+            ..IxAnimatorRef::new(None, Some(id(SKELETON)))
+        })
+    };
+    let IxComponent::Animator(mut tree) = animator(Some("graph:moves"), None) else {
+        unreachable!()
+    };
+    tree.clips = BTreeMap::from([("wave".to_owned(), id("clip:wave"))]);
+    d.scenes.push(level(vec![
+        node("root", None),
+        with(node("root/body", Some("root")), model_mesh()),
+        with(
+            node("root/player", Some("root")),
+            library(&[("wave", "clip:wave"), ("nod", "clip:nod")]),
+        ),
+        with(node("root/tree", Some("root")), IxComponent::Animator(tree)),
+        with(
+            node("root/other", Some("root")),
+            library(&[("wave", "clip:nod")]),
+        ),
+    ]));
+    let plan = lowered(&d);
+    testing::assert_no_silent_drop(&d, &plan);
+    let body = entity(&plan, "body");
+    assert!(body["AnimGraphPlayer"]["graph"].is_string(), "{body}");
+    let clips = &body["ClipLibrary"]["clips"];
+    assert!(
+        clips["wave"].as_str().unwrap().ends_with("#clip/wave"),
+        "{body}"
+    );
+    assert!(
+        clips["nod"].as_str().unwrap().ends_with("#clip/nod"),
+        "{body}"
+    );
+    for severity in [Severity::Approximated, Severity::NeedsAgent] {
+        let player = on(&plan, "root/player", severity);
+        assert!(player.is_empty(), "{player:?}");
+    }
+    let other = on(&plan, "root/other", Severity::Approximated);
+    assert_eq!(other.len(), 1, "{:?}", plan.report.entries);
+    assert!(
+        other[0].message.contains("\"wave\""),
+        "{}",
+        other[0].message
+    );
+}

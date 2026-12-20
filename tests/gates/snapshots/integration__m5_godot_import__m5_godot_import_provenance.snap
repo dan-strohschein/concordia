@@ -382,22 +382,7 @@ ImportProvenance(
             ],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Player/Character/AnimationPlayer",
-            unmapped: [
-                (
-                    feature: "Animator",
-                    report_key: "3c54ad5e05ef1c3c",
-                    value: {
-                        "Animator": {
-                            "clips": {
-                                "idle": "godot:res://assets/mannequin.glb::clip/idle",
-                                "walk": "godot:res://assets/mannequin.glb::clip/walk",
-                            },
-                            "controller": None,
-                            "skeleton": "godot:res://scenes/grove.tscn#Player/Character/Skeleton3D",
-                        },
-                    },
-                ),
-            ],
+            unmapped: [],
         ),
         (
             entity: Some("76ddfe2a-e8cb-5383-b2f0-c9a429605f16"),

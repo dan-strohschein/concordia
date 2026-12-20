@@ -1194,20 +1194,33 @@ fn expressions_type_from_the_base_node() {
     assert_eq!(g.parameters["q"], Parameter::Bool(false));
 }
 
-/// Godot's tree processes in idle frames by default (measured, 4.7); only the physics mode
-/// matches the engine's fixed step, so the others are reported.
+/// Godot's tree processes in idle frames by default (measured, 4.7). The physics mode is the
+/// engine's fixed step; the idle mode is Info, since the engine draws once per tick (M21 21.87,
+/// ADR-0514); only the manual mode is Approximated.
 #[test]
 fn tree_callback_mode_defaults_to_idle() {
     let subs = format!(
         "{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\n\n{MACHINE}"
     );
-    let count = |params: &str| {
+    let severities = |params: &str| {
         let doc = project(&subs, params, "").read();
-        reported(&doc.report.entries, "callback_mode_process").len()
+        reported(&doc.report.entries, "callback_mode_process")
+            .iter()
+            .map(|e| e.severity)
+            .collect::<Vec<_>>()
     };
-    assert_eq!(count(""), 1, "idle by default");
-    assert_eq!(count("callback_mode_process = 1"), 1);
-    assert_eq!(count("callback_mode_process = 0"), 0, "physics");
+    assert_eq!(severities(""), [Severity::Info], "idle by default");
+    assert_eq!(severities("callback_mode_process = 1"), [Severity::Info]);
+    assert_eq!(
+        severities("callback_mode_process = 0"),
+        Vec::<Severity>::new(),
+        "physics"
+    );
+    assert_eq!(
+        severities("callback_mode_process = 2"),
+        [Severity::Approximated],
+        "manual"
+    );
 }
 
 /// SkeletonIK3D and LookAtModifier3D settings at Godot's defaults and units (class reference;

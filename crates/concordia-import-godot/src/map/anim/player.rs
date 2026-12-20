@@ -81,13 +81,23 @@ fn starting(
 }
 
 /// An animator that starts nothing but holds the player's clips for scripts (M21 21.39), on the
-/// skeleton its tracks name; `None` without clips or a skeleton.
+/// skeleton its tracks name, or on its own node when they key no bones but node properties
+/// (M21 21.87); `None` without clips or a skeleton.
 fn library_only(node: &NodeView<'_>, found: &PlayerClips) -> Option<IxAnimatorRef> {
     if found.clips.is_empty() {
         return None;
     }
+    if keys_no_bones(found) && found.clips.values().any(keys_properties) {
+        return Some(IxAnimatorRef::new(None, None));
+    }
     let path = driven_skeleton(node, &found.track_nodes).ok()?;
     Some(IxAnimatorRef::new(None, Some(skeleton_id(node, &path))))
+}
+
+/// Whether no clip of the player keys a bone: all are resource clips (a model's clips are its
+/// skeleton's) and none has a bone track.
+fn keys_no_bones(found: &PlayerClips) -> bool {
+    found.track_nodes.is_empty() && found.clips.values().all(|c| c.source.is_none())
 }
 
 /// `speed_scale` (Godot's default 1); a value that isn't finite is reported and plays at 1.
