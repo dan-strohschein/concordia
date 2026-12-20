@@ -29,7 +29,8 @@ pub struct IxFogVolume {
     /// The fog material; none: the engine's built-in white fog.
     #[serde(default)]
     pub material: Option<IxId>,
-    /// Extinction per metre multiplying the material's density (≥ 0).
+    /// Extinction per metre multiplying the material's density; negative removes fog (since
+    /// 1.59).
     #[serde(default = "one")]
     pub density: f64,
     /// Share of the smallest half-extent over which the density fades in from the surface (0..=1).

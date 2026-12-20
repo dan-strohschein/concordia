@@ -255,14 +255,8 @@ pub fn fog(name: &str) -> Option<Builtin> {
         "SIZE" => value("vec3", "gd_cx.i.domain[1].xyz"),
         "SDF" => value("float", "gd_cx.i.domain[2].x"),
         "ALBEDO" | "EMISSION" => output("vec3"),
-        "DENSITY" => Builtin {
-            on_write: Some(Report {
-                kind: NoteKind::Approximated,
-                message: "a negative density (fog removed) is clamped to 0",
-                step: None,
-            }),
-            ..output("float")
-        },
+        // Signed (M21 21.86): a negative density subtracts fog, the sum clamped at zero.
+        "DENSITY" => output("float"),
         _ => return kept_global(name),
     };
     Some(b)

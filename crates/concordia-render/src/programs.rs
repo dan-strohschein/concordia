@@ -105,6 +105,17 @@ impl Programs {
         self.fitted.get(reference).map(|f| &f.program)
     }
 
+    /// Where `reference` runs when it is a post-process material (M21 21.86).
+    pub(crate) fn blendable_location(
+        &self,
+        reference: &AssetRef,
+    ) -> concordia_assets::BlendableLocation {
+        self.fitted
+            .get(reference)
+            .map(|f| f.material.blendable_location)
+            .unwrap_or_default()
+    }
+
     /// `reference`'s compiled shader graph, if it has one.
     pub(crate) fn shader(
         &self,

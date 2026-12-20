@@ -11,7 +11,9 @@ export type FogShape = "Box" | "Ellipsoid";
  */
 export interface FogVolume {
   /**
-   * Multiplies the material's density (extinction per metre).
+   * Multiplies the material's density (extinction per metre). Negative removes fog: it is
+   * subtracted from the world's fog and the other volumes, the sum clamped at zero (M21 21.86;
+   * Godot's `FogMaterial.density`).
    */
   density?: number;
   /**

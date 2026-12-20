@@ -78,11 +78,12 @@ fn a_fog_shader_becomes_a_fog_material() {
         "gd_cx.i.domain[2].x",
         "gd_cx.i.world",
         "gd_cx.i.model[3].xyz",
-        "max(",
     ] {
         assert!(s.code.contains(want), "{want}:\n{}", s.code);
     }
-    assert_eq!(notes_of(&notes, NoteKind::Approximated, "DENSITY").len(), 1);
+    // A negative DENSITY subtracts fog, as Godot's does (M21 21.86): not clamped, no note.
+    assert!(!s.code.contains("max(gd_f.DENSITY"), "{}", s.code);
+    assert!(notes_of(&notes, NoteKind::Approximated, "DENSITY").is_empty());
 }
 
 #[test]

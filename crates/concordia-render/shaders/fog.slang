@@ -113,12 +113,15 @@ void fog_integrate(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
         float3 light = g_textures.tex3d[f.tex.x].Load(int4(int3(id.xy, s), 0)).rgb;
         float4 media = media_on(f) ? media_at(f, uint3(id.xy, s)) : float4(0.0);
         float3 emission = media_on(f) ? emission_at(f, uint3(id.xy, s)) : float3(0.0);
-        if (media.a > 0.0 || any(emission > 0.0)) {
+        if (media.a != 0.0 || any(emission > 0.0)) {
             // Fog volumes (M21 21.17): their extinction joins the slice's, and each scattering
             // or emitting share of the slice integrates in closed form, (1 − e^−τ) / τ per unit.
-            float total = tau + media.a * len;
+            // A negative volume (M21 21.86, Godot's) subtracts: the sums are clamped at zero, and
+            // scattering at the extinction left.
+            float total = max(tau + media.a * len, 0.0);
             float through = exp(-total);
-            float3 source = (f.albedo.rgb * tau + media.rgb * len) * light + emission * len;
+            float3 scatter = clamp(f.albedo.rgb * tau + media.rgb * len, float3(0.0), float3(total));
+            float3 source = scatter * light + emission * len;
             scattered += transmittance * source * (total > 1e-6 ? (1.0 - through) / total : 1.0);
             transmittance *= through;
         } else {

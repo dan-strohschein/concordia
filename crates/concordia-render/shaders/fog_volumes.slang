@@ -118,7 +118,9 @@ void fog_volume_media(uint3 tid : SV_DispatchThreadID, uniform VolumePush push) 
         }
     }
 #ifdef FOG_DENSITY_DRIVE
-    density = drive_positive(d[FOG_DENSITY_DRIVE].x);
+    // Signed (M21 21.86): a negative density removes fog; `fog_integrate` clamps the sum.
+    float driven = d[FOG_DENSITY_DRIVE].x;
+    density = isfinite(driven) ? driven : 0.0;
 #endif
 #endif
     float sigma = density * v.density_fade.x * fade;

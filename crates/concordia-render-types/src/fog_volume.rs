@@ -36,8 +36,10 @@ pub struct FogVolume {
     pub shape: FogShape,
     /// The size along the entity's X, Y and Z, in metres.
     pub size: [f32; 3],
-    /// Multiplies the material's density (extinction per metre).
-    #[reflect(range(min = 0.0, max = 1000.0))]
+    /// Multiplies the material's density (extinction per metre). Negative removes fog: it is
+    /// subtracted from the world's fog and the other volumes, the sum clamped at zero (M21 21.86;
+    /// Godot's `FogMaterial.density`).
+    #[reflect(range(min = -1000.0, max = 1000.0))]
     pub density: f32,
     /// The share of the volume's smallest half-size over which density fades in from its
     /// surface (0: a hard edge).
@@ -74,9 +76,9 @@ impl FogVolume {
                 self.size
             ));
         }
-        if !within(self.density, 0.0, 1000.0) {
+        if !within(self.density, -1000.0, 1000.0) {
             return Err(format!(
-                "fog volume density {} must be in 0..=1000",
+                "fog volume density {} must be in -1000..=1000",
                 self.density
             ));
         }

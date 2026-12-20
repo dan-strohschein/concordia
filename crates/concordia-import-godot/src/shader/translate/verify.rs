@@ -114,6 +114,10 @@ pub(super) fn material(shader: &SlangShader) -> Result<Material, String> {
     let mut material = slab_material(Some(shader.graph.clone()));
     material.alpha_mode = alpha_mode(shader.alpha);
     material.domain = shader.domain;
+    // Godot's 2D canvas reads and writes the tonemapped screen (M21 21.86).
+    if shader.domain == concordia_assets::MaterialDomain::PostProcess {
+        material.blendable_location = concordia_assets::BlendableLocation::AfterTonemapping;
+    }
     let problems = module.check(&material.shader_targets());
     if !problems.is_empty() {
         let text: Vec<String> = problems.iter().map(ToString::to_string).collect();

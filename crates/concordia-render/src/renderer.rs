@@ -3422,6 +3422,7 @@ impl Renderer {
                 rows: (materials, *row),
                 base,
                 fill: fill.clone(),
+                location: self.programs.blendable_location(&material),
             });
         }
         Ok(out)
@@ -4585,12 +4586,12 @@ impl Renderer {
             ),
             _ => hdr,
         };
-        // Post-process materials (M21 21.61; Unreal's Before Tonemapping blendables), in order.
-        let post_input = post_draws.into_iter().fold(post_input, |color, d| {
-            let size = graph.texture_desc(color);
-            let size = [size.width.get(), size.height.get()];
-            crate::render_targets::add_post_pass(&mut graph, self.device.clone(), color, d.at(size))
-        });
+        // Post-process materials (M21 21.61; Unreal's Before Tonemapping blendables), in order;
+        // After Tonemapping ones (M21 21.86) run between the tone mapper and the UI.
+        let (after_tonemapping, before): (Vec<_>, Vec<_>) = post_draws
+            .into_iter()
+            .partition(crate::render_targets::PostDraw::after_tonemapping);
+        let post_input = add_post_passes(&mut graph, &self.device, post_input, before);
         let bloom = match bloom {
             Some((settings, shown)) => self
                 .add_bloom(&mut graph, frame, post_input, size, settings)?
@@ -4648,14 +4649,49 @@ impl Renderer {
                 vertices: u.count * 6,
             }),
         };
-        add_tonemap(
-            &mut graph,
-            (post_input, bloom, grade, lens),
-            out,
-            (tonemap, ui, overlay),
-            tonemap_mode,
-            self.device.clone(),
-        );
+        let mode = crate::components::tonemap_shader_mode(tonemap_mode);
+        match after_tonemapping.is_empty() {
+            true => add_tonemap(
+                &mut graph,
+                (post_input, bloom, grade, lens),
+                out,
+                (tonemap, ui, overlay),
+                mode,
+                self.device.clone(),
+            ),
+            false => {
+                // The tone mapper writes display-encoded colour for the materials to read and
+                // write; a plain pass decodes it into the output under the UI (M21 21.86).
+                let mut desc = graph.texture_desc(post_input).clone();
+                desc.usage =
+                    TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
+                desc.label = "tonemapped".into();
+                let encoded = graph.create_texture(desc);
+                let hdr_tonemap =
+                    self.pipelines
+                        .tonemap(device, crate::pipelines::HDR, features)?;
+                add_tonemap(
+                    &mut graph,
+                    (post_input, bloom, grade, lens),
+                    encoded,
+                    (hdr_tonemap, None, None),
+                    mode | TONEMAP_ENCODED,
+                    self.device.clone(),
+                );
+                let shown = add_post_passes(&mut graph, &self.device, encoded, after_tonemapping);
+                let plain = self
+                    .pipelines
+                    .tonemap(device, format, TonemapFeatures::default())?;
+                add_tonemap(
+                    &mut graph,
+                    (shown, None, None, None),
+                    out,
+                    (plain, ui, overlay),
+                    TONEMAP_DECODE,
+                    self.device.clone(),
+                );
+            }
+        }
         let readback = match output {
             Output::Readback => Some(add_readback(
                 &mut graph,
@@ -5569,7 +5605,25 @@ fn meshlet_counts(
     }
 }
 
-/// Tonemap pass: HDR (read by bindless index) → sRGB output.
+/// `tonemap.slang`'s mode bit writing sRGB-encoded display colour (M21 21.86).
+const TONEMAP_ENCODED: u32 = 0x100;
+/// `tonemap.slang`'s mode reading sRGB-encoded display colour and showing it (M21 21.86).
+const TONEMAP_DECODE: u32 = 0x200;
+
+/// Adds `draws`' post-process material passes over `color` in order; returns the last output.
+fn add_post_passes(
+    graph: &mut RenderGraph,
+    device: &Arc<dyn Device>,
+    color: GraphTexture,
+    draws: Vec<crate::render_targets::PostDraw>,
+) -> GraphTexture {
+    draws.into_iter().fold(color, |color, d| {
+        let size = graph.texture_desc(color);
+        let size = [size.width.get(), size.height.get()];
+        crate::render_targets::add_post_pass(graph, device.clone(), color, d.at(size))
+    })
+}
+
 /// Editor overlay triangles uploaded for one frame.
 struct OverlayDraw {
     pipeline: Pipeline,
@@ -5581,7 +5635,8 @@ struct OverlayDraw {
 /// With `bloom` it reads the chain (its pass runs before, being added before this one):
 /// composited, or alone under the `bloom` view (M16 16.7a); with `grade` (the grade buffer's
 /// index) it grades and with `lens` adds the lens effects; without any, the push constants and
-/// output are today's (`tonemap_post`'s family, M16 16.3b).
+/// output are today's (`tonemap_post`'s family, M16 16.3b). `mode` is the tonemapper's shader
+/// mode with `TONEMAP_ENCODED`, or `TONEMAP_DECODE` (M21 21.86).
 fn add_tonemap(
     graph: &mut RenderGraph,
     (hdr, bloom, grade, lens): (
@@ -5592,10 +5647,9 @@ fn add_tonemap(
     ),
     out: GraphTexture,
     (pipeline, ui, overlay): (Pipeline, Option<UiDraw>, Option<OverlayDraw>),
-    tonemap: Tonemap,
+    mode: u32,
     device: Arc<dyn Device>,
 ) {
-    let mode = crate::components::tonemap_shader_mode(tonemap);
     graph.add_pass_recorded(
         "tonemap",
         |p| {

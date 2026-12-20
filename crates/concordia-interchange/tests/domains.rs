@@ -140,7 +140,7 @@ fn fog_volume_values_out_of_range_are_clamped_and_reported() {
         shape: IxFogShape::Box,
         size: [0.0, 1.0, 1.0],
         material: Some(id("mat:missing")),
-        density: -1.0,
+        density: -2000.0,
         edge_fade: 3.0,
     };
     let plan = lowered(&level(IxComponent::FogVolume(volume), &[]));
@@ -151,7 +151,8 @@ fn fog_volume_values_out_of_range_are_clamped_and_reported() {
         FogVolume::default().material,
         "the built-in fog"
     );
-    assert_eq!((out.density, out.edge_fade), (0.0, 1.0));
+    // A negative density removes fog (since 1.59), down to -1000.
+    assert_eq!((out.density, out.edge_fade), (-1000.0, 1.0));
     let features: Vec<_> = plan
         .report
         .entries

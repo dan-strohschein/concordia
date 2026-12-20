@@ -143,7 +143,7 @@ pub(crate) fn fog_volume(
     out.size = std::array::from_fn(|i| {
         ctx.clamp(c, at, &format!("size[{i}]"), v.size[i], (1e-4, size_max))
     });
-    out.density = ctx.clamp(c, at, "density", v.density, (0.0, 1000.0));
+    out.density = ctx.clamp(c, at, "density", v.density, (-1000.0, 1000.0));
     out.edge_fade = ctx.clamp(c, at, "edge_fade", v.edge_fade, (0.0, 1.0));
     Lowered::Mapped(vec![named(out)])
 }

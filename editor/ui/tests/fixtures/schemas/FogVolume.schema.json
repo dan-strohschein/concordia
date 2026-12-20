@@ -32,9 +32,9 @@
   "description": "A volume of fog: a `shape` of `size` metres centred on the entity (scaled by it) filled with\n`material`'s medium (a fog-domain material), its density times `density`.",
   "properties": {
     "density": {
-      "description": "Multiplies the material's density (extinction per metre).",
+      "description": "Multiplies the material's density (extinction per metre). Negative removes fog: it is\nsubtracted from the world's fog and the other volumes, the sum clamped at zero (M21 21.86;\nGodot's `FogMaterial.density`).",
       "maximum": 1000.0,
-      "minimum": 0.0,
+      "minimum": -1000.0,
       "type": "number"
     },
     "edge_fade": {

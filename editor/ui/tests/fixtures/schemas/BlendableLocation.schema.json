@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where a post-process material runs (M21 21.86; Unreal's Blendable Location).",
+  "oneOf": [
+    {
+      "const": "BeforeTonemapping",
+      "description": "Over the scene's HDR colour, before tone mapping (after motion blur, before bloom)."
+    },
+    {
+      "const": "AfterTonemapping",
+      "description": "Over the tonemapped, display-encoded (sRGB) colour, under the UI (Unreal's After\nTonemapping; Godot's 2D canvas reading `hint_screen_texture`)."
+    }
+  ],
+  "title": "BlendableLocation",
+  "x-concordia-type": "BlendableLocation"
+}

@@ -152,19 +152,19 @@ pub fn build(
 }
 
 /// The domain the material lowers in: `kind`'s, except that a canvas item reading the screen
-/// is a full-screen overlay, lowered to a post-process material (M21 21.61; Unreal: a UI material
-/// can't read the scene, a post-process one reads `PostProcessInput0`).
+/// is lowered to a post-process material drawn in its box after tone mapping (M21 21.61, 21.86;
+/// Unreal: a UI material can't read the scene, a post-process one reads `PostProcessInput0`).
 fn domain_of(kind: ShaderKind, all: &Used, notes: &mut Vec<Note>) -> MaterialDomain {
     if kind != ShaderKind::CanvasItem || !all.scene {
         return kind.domain();
     }
     notes.push(Note::new(
         At::default(),
-        NoteKind::Approximated,
+        NoteKind::Info,
         "hint_screen_texture",
-        "a canvas item reading the screen is drawn as a post-process material over the whole \
-         scene before tone mapping, under the UI (Unreal's post-process material reading \
-         PostProcessInput0); its widget's box only switches it on"
+        "a canvas item reading the screen is drawn in its box as a post-process material after \
+         tone mapping, under the UI (Unreal's After Tonemapping post-process material reading \
+         PostProcessInput0, display-encoded as Godot's 2D canvas sees it)"
             .to_owned(),
     ));
     MaterialDomain::PostProcess
@@ -907,8 +907,6 @@ fn drive_value(output: &str, used: &Used, alpha: AlphaUse, normal: bool) -> Stri
         "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
         // A canvas item's discarded pixel is transparent (M21 21.59).
         "COLOR" if used.discard => "(gd_f.discarded ? float4(0.0) : gd_f.COLOR)".to_owned(),
-        // A fog's negative density (fog removed) is clamped (M21 21.17).
-        "DENSITY" => "max(gd_f.DENSITY, 0.0)".to_owned(),
         other => format!("gd_f.{other}"),
     }
 }
