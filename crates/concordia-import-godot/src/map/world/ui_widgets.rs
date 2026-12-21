@@ -471,6 +471,7 @@ impl NodeMapper for Sprite2dInUi {
             widget: IxUiWidget::Image {
                 image: Some(image),
                 mode: concordia_interchange::IxUiImageMode::Scale,
+                expand: concordia_interchange::IxUiImageExpand::Ignore,
             },
             style: None,
             theme: None,
@@ -480,6 +481,7 @@ impl NodeMapper for Sprite2dInUi {
             self_modulate: None,
             focus: None,
             material: canvas_material(node, out),
+            blend: concordia_interchange::IxUiBlend::Mix,
         };
         out.components.push(IxComponent::Ui(element));
     }
@@ -505,6 +507,7 @@ fn sprite_box(node: &NodeView<'_>, out: &mut MappedNode, size: [f64; 2]) -> IxUi
         offsets: [x, y, x + size[0] * scale[0], y + size[1] * scale[1]],
         grow_h: concordia_interchange::IxUiGrow::End,
         grow_v: concordia_interchange::IxUiGrow::End,
+        min_size: [0.0; 2],
     }
 }
 

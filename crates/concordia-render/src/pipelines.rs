@@ -421,7 +421,7 @@ pub(crate) struct Pipelines {
     overlay: (ShaderSource, ShaderSource),
     overlays: BTreeMap<u8, Pipeline>,
     ui: (ShaderSource, ShaderSource),
-    uis: BTreeMap<u8, Pipeline>,
+    uis: BTreeMap<(u8, u8), Pipeline>,
     shadow: Pipeline,
     /// Cut-out casters' depth and blended casters' optical depth (M10 10.3).
     shadow_layers: (Pipeline, Pipeline),
@@ -740,13 +740,15 @@ impl Pipelines {
         Ok(pipeline)
     }
 
-    /// The in-game UI pipeline writing `format` (premultiplied alpha over the image).
+    /// The in-game UI pipeline writing `format`, blending as `blend` says (premultiplied alpha
+    /// over the image for a mix; M21 21.93 adds add and subtract).
     pub(crate) fn ui(
         &mut self,
         device: &dyn Device,
         format: Format,
+        blend: concordia_api::UiBlend,
     ) -> Result<Pipeline, RenderError> {
-        let key = format as u8;
+        let key = (format as u8, blend as u8);
         if let Some(p) = self.uis.get(&key) {
             return Ok(*p);
         }
@@ -757,9 +759,9 @@ impl Pipelines {
             depth: None,
             samples: SampleCount::X1,
             cull: CullMode::None,
-            blend: BlendMode::PremultipliedAlpha,
+            blend: crate::ui_pass::blend_mode(blend),
             color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("ui {format:?}"),
+            label: format!("ui {format:?} {blend:?}"),
         })?;
         self.uis.insert(key, pipeline);
         Ok(pipeline)

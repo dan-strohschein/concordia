@@ -78,9 +78,11 @@ pub fn draw_list(
                     d.canvas(canvas, &layout.nodes[id], texts, &base, &px);
                 }
                 d.controls(el, &layout.nodes[id], layout.parts.get(id), &base, &px);
-                d.list.quads[start..]
-                    .iter_mut()
-                    .for_each(|q| look_through(q, &layout.nodes[id], &base, &px));
+                let blend = el.node.blend;
+                d.list.quads[start..].iter_mut().for_each(|q| {
+                    look_through(q, &layout.nodes[id], &base, &px);
+                    q.blend = blend;
+                });
             }
         }
         d.bars(layout, &elements, root.entity, &px);

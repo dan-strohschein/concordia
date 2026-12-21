@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a picture's texture adds to its box's minimum size (M21 21.93; Godot's `TextureRect`\n`expand_mode`, Unreal's brush image size as the widget's desired size). In flow the box is\nmeasured at it; an anchored box never gets smaller than it, as Godot's controls don't.",
+  "oneOf": [
+    {
+      "const": "Keep",
+      "description": "The texture's size."
+    },
+    {
+      "const": "Ignore",
+      "description": "Nothing: the box may shrink past the texture."
+    },
+    {
+      "const": "FitWidth",
+      "description": "Width at least the box's height; no least height."
+    },
+    {
+      "const": "FitWidthProportional",
+      "description": "Width at least the box's height times the texture's aspect; no least height."
+    },
+    {
+      "const": "FitHeight",
+      "description": "Height at least the box's width; no least width."
+    },
+    {
+      "const": "FitHeightProportional",
+      "description": "Height at least the box's width over the texture's aspect; no least width."
+    }
+  ],
+  "title": "ImageExpand",
+  "x-concordia-type": "ImageExpand"
+}

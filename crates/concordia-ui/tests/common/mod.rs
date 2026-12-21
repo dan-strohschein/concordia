@@ -320,6 +320,7 @@ pub fn hud_fixture(fill: f32) -> (Tree, MemoryAssets) {
                 image: icon,
                 region: None,
                 mode: ImageMode::Scale,
+                expand: Default::default(),
                 tint: [1.0; 4],
                 flip_h: false,
                 flip_v: false,

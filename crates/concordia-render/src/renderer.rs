@@ -420,18 +420,18 @@ struct FramePlan<'a> {
 }
 
 /// The UI's quads and stops uploaded for one frame.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct UiPrepared {
     quads: u32,
     stops: u32,
-    count: u32,
+    /// Runs of quads drawn with one blend (M21 21.93).
+    runs: Vec<(concordia_api::UiBlend, std::ops::Range<u32>)>,
 }
 
-/// How the tonemap pass draws the UI.
+/// How the tonemap pass draws the UI: one draw per blend run (its pipeline, push constants
+/// naming its first quad, and six vertices a quad).
 struct UiDraw {
-    pipeline: Pipeline,
-    push: Vec<u8>,
-    vertices: u32,
+    runs: Vec<(Pipeline, Vec<u8>, u32)>,
 }
 
 /// The size and destination of one frame.
@@ -4676,15 +4676,21 @@ impl Renderer {
         let ui = match ui {
             None => None,
             Some(u) => Some(UiDraw {
-                pipeline: self.pipelines.ui(device, format)?,
-                push: crate::ui_pass::UiPush {
-                    quads: u.quads,
-                    stops: u.stops,
-                    width: w as f32,
-                    height: h as f32,
-                }
-                .bytes(),
-                vertices: u.count * 6,
+                runs: u
+                    .runs
+                    .iter()
+                    .map(|(blend, r)| {
+                        let pipeline = self.pipelines.ui(device, format, *blend)?;
+                        let push = crate::ui_pass::UiPush {
+                            quads: u.quads,
+                            stops: u.stops,
+                            width: w as f32,
+                            height: h as f32,
+                            first: r.start,
+                        };
+                        Ok((pipeline, push.bytes(), (r.end - r.start) * 6))
+                    })
+                    .collect::<Result<_, RenderError>>()?,
             }),
         };
         let mode = crate::components::tonemap_shader_mode(tonemap_mode);
@@ -5095,7 +5101,7 @@ impl Renderer {
         let prepared = UiPrepared {
             quads: quads_i,
             stops: stops_i,
-            count: list.quads.len() as u32,
+            runs: crate::ui_pass::blend_runs(list),
         };
         Ok((Some(prepared), fills))
     }
@@ -5731,12 +5737,14 @@ fn add_tonemap(
             });
             // The in-game UI in the same pass, in display space, under the editor overlays.
             if let Some(u) = &ui {
-                ctx.commands.push(Command::SetPipeline(u.pipeline));
-                ctx.commands.push(Command::PushConstants(u.push.clone()));
-                ctx.commands.push(Command::Draw {
-                    vertices: 0..u.vertices,
-                    instances: 0..1,
-                });
+                for (pipeline, push, vertices) in &u.runs {
+                    ctx.commands.push(Command::SetPipeline(*pipeline));
+                    ctx.commands.push(Command::PushConstants(push.clone()));
+                    ctx.commands.push(Command::Draw {
+                        vertices: 0..*vertices,
+                        instances: 0..1,
+                    });
+                }
             }
             // Editor overlays in the same pass, over the tonemapped image.
             if let Some(o) = &overlay {

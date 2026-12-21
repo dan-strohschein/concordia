@@ -10068,10 +10068,34 @@
       "title": "IxUiAlign",
       "x-concordia-type": "IxUiAlign"
     },
+    "IxUiBlend": {
+      "description": "How a box's own drawing combines with what is under it (since 1.64).",
+      "oneOf": [
+        {
+          "const": "Mix",
+          "description": "Over it by its alpha."
+        },
+        {
+          "const": "Add",
+          "description": "Adds its colour times its alpha."
+        },
+        {
+          "const": "Subtract",
+          "description": "Subtracts its colour times its alpha."
+        }
+      ],
+      "title": "IxUiBlend",
+      "x-concordia-type": "IxUiBlend"
+    },
     "IxUiElement": {
       "additionalProperties": false,
       "description": "One UI node: its box, how it lays out its children and what it shows.",
       "properties": {
+        "blend": {
+          "$ref": "#/$defs/IxUiBlend",
+          "default": "Mix",
+          "description": "How the box's own drawing combines with what is under it (Godot's\n`CanvasItemMaterial.blend_mode`; since 1.64)."
+        },
         "class": {
           "default": "",
           "description": "The class its theme look comes from (e.g. \"Button\").",
@@ -10308,6 +10332,37 @@
       ],
       "title": "IxUiGrow",
       "x-concordia-type": "IxUiGrow"
+    },
+    "IxUiImageExpand": {
+      "description": "What a picture's texture adds to its box's minimum size (since 1.64; Godot's `expand_mode`).",
+      "oneOf": [
+        {
+          "const": "Keep",
+          "description": "The texture's size."
+        },
+        {
+          "const": "Ignore",
+          "description": "Nothing."
+        },
+        {
+          "const": "FitWidth",
+          "description": "Width at least the box's height."
+        },
+        {
+          "const": "FitWidthProportional",
+          "description": "Width at least the box's height times the texture's aspect."
+        },
+        {
+          "const": "FitHeight",
+          "description": "Height at least the box's width."
+        },
+        {
+          "const": "FitHeightProportional",
+          "description": "Height at least the box's width over the texture's aspect."
+        }
+      ],
+      "title": "IxUiImageExpand",
+      "x-concordia-type": "IxUiImageExpand"
     },
     "IxUiImageMode": {
       "description": "How a picture fills its box.",
@@ -10601,6 +10656,19 @@
                 "grow_v": {
                   "$ref": "#/$defs/IxUiGrow",
                   "description": "Which side moves when too short."
+                },
+                "min_size": {
+                  "default": [
+                    0.0,
+                    0.0
+                  ],
+                  "description": "The least `[width, height]` the box keeps whatever its anchors and offsets give\n(Godot's `custom_minimum_size`; since 1.64).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
                 },
                 "offsets": {
                   "description": "Pixel offsets `[left, top, right, bottom]`.",
@@ -11644,6 +11712,11 @@
             "Image": {
               "additionalProperties": false,
               "properties": {
+                "expand": {
+                  "$ref": "#/$defs/IxUiImageExpand",
+                  "default": "Keep",
+                  "description": "What its texture adds to the box's minimum size (since 1.64)."
+                },
                 "image": {
                   "anyOf": [
                     {
@@ -15023,7 +15096,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.63",
+        "schema_version": "1.64",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15118,6 +15191,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.63",
+  "x-concordia-schema-version": "1.64",
   "x-concordia-type": "IxDocument"
 }

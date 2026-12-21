@@ -50,11 +50,12 @@ pub use textbox::{
     UiTextBox, UiTextChanged, UiTextSubmitted, edit,
 };
 pub use transform::{
-    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, RenderTransform, WHITE, check_modulate,
+    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, RenderTransform, UiBlend, WHITE, check_modulate,
 };
 pub use widgets::{
-    AxisStretch, FillMode, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation, Overflow, RadialFill,
-    TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator, UiText, VAlign, Wrap,
+    AxisStretch, FillMode, ImageExpand, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation,
+    Overflow, RadialFill, TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator,
+    UiText, VAlign, Wrap,
 };
 
 /// A UI component a widget is built from, checked before it is sent (M21 21.37).

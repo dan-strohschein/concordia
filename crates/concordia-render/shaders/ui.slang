@@ -3,13 +3,14 @@
 // tonemapping. Quads are 48 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
 // Floats 40-45 map the quad's pixels to where they are drawn (M21 21.49, a widget's render
 // transform); paint, radii and borders are evaluated before it, the clip after it.
+// `first` is the draw's first quad (M21 21.93: one draw per blend run).
 // Float 39 holds flags: 1 the angular mask, 2 a border that fades into the fill.
 // Paint kind 6 is a triangle of custom vertices (M21 21.31, Slate's custom verts): its six
 // vertices are the three corners (8-13) and a degenerate repeat; colors (14-25) and uvs (26-31)
 // are interpolated, times the texture (36) when float 37 is set.
 import bindless;
 
-struct UiPush { uint quads; uint stops; float width; float height; };
+struct UiPush { uint quads; uint stops; float width; float height; uint first; };
 struct UiOut {
     float4 position : SV_Position;
     float2 px : PIXEL;
@@ -31,7 +32,7 @@ float* quad_at(UiPush push, uint i) { return ((float*)g_buffers.ptr[push.quads])
 
 [shader("vertex")]
 UiOut ui_vs(uint vid : SV_VertexID, uniform UiPush push) {
-    uint qi = vid / 6;
+    uint qi = push.first + vid / 6;
     uint c = vid % 6;
     float* q = quad_at(push, qi);
     float2 corner = float2((c == 1 || c == 3 || c == 4) ? 1.0 : 0.0, (c == 2 || c == 4 || c == 5) ? 1.0 : 0.0);

@@ -194,6 +194,7 @@ fn images_share_textures_and_sample_their_region() {
         image: image.clone(),
         region,
         mode: ImageMode::Scale,
+        expand: Default::default(),
         tint: [1.0; 4],
         flip_h: false,
         flip_v: false,

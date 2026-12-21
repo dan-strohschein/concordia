@@ -198,6 +198,7 @@ fn ui_nodes_map_onto_existing_widgets() {
             offsets: [84.0, 42.0, 116.0, 58.0],
             grow_h: IxUiGrow::End,
             grow_v: IxUiGrow::End,
+            min_size: [0.0; 2],
         },
         "a centred 16×8 sprite at (100, 50) scaled 2×"
     );

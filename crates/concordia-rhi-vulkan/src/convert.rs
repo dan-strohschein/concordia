@@ -174,6 +174,14 @@ fn blend_factor(f: concordia_rhi::BlendFactor) -> vk::BlendFactor {
     }
 }
 
+/// A graphics-layer blend operation as Vulkan's.
+fn blend_op(op: concordia_rhi::BlendOp) -> vk::BlendOp {
+    match op {
+        concordia_rhi::BlendOp::Add => vk::BlendOp::ADD,
+        concordia_rhi::BlendOp::ReverseSubtract => vk::BlendOp::REVERSE_SUBTRACT,
+    }
+}
+
 /// One color target's blend state.
 pub(crate) fn blend(mode: BlendMode) -> vk::PipelineColorBlendAttachmentState {
     let state = vk::PipelineColorBlendAttachmentState::default()
@@ -185,10 +193,10 @@ pub(crate) fn blend(mode: BlendMode) -> vk::PipelineColorBlendAttachmentState {
         .blend_enable(true)
         .src_color_blend_factor(blend_factor(f.src_color))
         .dst_color_blend_factor(blend_factor(f.dst_color))
-        .color_blend_op(vk::BlendOp::ADD)
+        .color_blend_op(blend_op(f.color_op))
         .src_alpha_blend_factor(blend_factor(f.src_alpha))
         .dst_alpha_blend_factor(blend_factor(f.dst_alpha))
-        .alpha_blend_op(vk::BlendOp::ADD)
+        .alpha_blend_op(blend_op(f.alpha_op))
 }
 
 /// A static sampler (`anisotropy`: the device's sampler anisotropy feature).
@@ -376,6 +384,18 @@ mod tests {
         assert_eq!(
             (add.src_alpha_blend_factor, add.dst_alpha_blend_factor),
             (vk::BlendFactor::ONE, vk::BlendFactor::ONE)
+        );
+        let subtract = blend(BlendMode::Subtract);
+        assert_eq!(
+            (subtract.color_blend_op, subtract.alpha_blend_op),
+            (vk::BlendOp::REVERSE_SUBTRACT, vk::BlendOp::ADD)
+        );
+        assert_eq!(
+            (
+                subtract.src_alpha_blend_factor,
+                subtract.dst_alpha_blend_factor
+            ),
+            (vk::BlendFactor::ZERO, vk::BlendFactor::ONE)
         );
         let multiply = blend(BlendMode::Multiply);
         assert_eq!(

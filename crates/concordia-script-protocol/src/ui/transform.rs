@@ -114,6 +114,26 @@ impl RenderTransform {
     }
 }
 
+/// How a node's own drawing combines with what is under it (M21 21.93; Godot's
+/// `CanvasItemMaterial.blend_mode`). The UI blends in linear colour; children blend their own way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum UiBlend {
+    /// Over what is under it by its alpha (Unreal's and Godot's default).
+    #[default]
+    Mix,
+    /// Adds its colour times its alpha (`dst + c·a`).
+    Add,
+    /// Subtracts its colour times its alpha (`dst − c·a`), keeping the target's alpha.
+    Subtract,
+}
+
+impl UiBlend {
+    /// Whether this is the default, [`Mix`](Self::Mix).
+    pub fn is_mix(&self) -> bool {
+        *self == Self::Mix
+    }
+}
+
 /// Multiplies colours: linear RGBA, each in 0..=`MAX_MODULATE` (1 leaves them).
 pub type Modulate = [f32; 4];
 

@@ -7,14 +7,14 @@ use concordia_assets::AssetRef;
 use concordia_core::id::AssetId;
 use concordia_ui::{
     Align, Anchored, AxisStretch, Background, Border, Direction, Edges, FillMode, Flex, Grid, Grow,
-    ImageMode, Justify, Layout, Length, PointerFilter, Position, RadialFill, ScrollBar, TextAlign,
-    TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress,
-    UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
+    ImageExpand, ImageMode, Justify, Layout, Length, PointerFilter, Position, RadialFill,
+    ScrollBar, TextAlign, TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch,
+    UiNode, UiProgress, UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 use concordia_ui::{
     FocusMode, ImageStates, MAX_AFFIX, MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TabLook,
-    TabStyles, TextEffect, TextOutline, TextShadow, UiDropdown, UiFocus, UiSpinBox, UiTextBox,
-    WHITE,
+    TabStyles, TextEffect, TextOutline, TextShadow, UiBlend, UiDropdown, UiFocus, UiSpinBox,
+    UiTextBox, WHITE,
 };
 
 use super::super::assets::Assets;
@@ -24,10 +24,11 @@ use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiAlign, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow, IxUiImageMode,
-    IxUiImageStates, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender,
-    IxUiScrollBar, IxUiStyle, IxUiTabLook, IxUiText, IxUiTextAlign, IxUiTextEffect, IxUiTextRun,
-    IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxDocument, IxUiAlign, IxUiBlend, IxUiElement, IxUiFill, IxUiFocusMode, IxUiGrow,
+    IxUiImageExpand, IxUiImageMode, IxUiImageStates, IxUiLayout, IxUiNinePatch, IxUiPlacement,
+    IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiTabLook, IxUiText, IxUiTextAlign,
+    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
+    IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -275,6 +276,11 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
         render: e.render.map(render).unwrap_or_default(),
         modulate: e.modulate.map_or(WHITE, multiply),
         self_modulate: e.self_modulate.map_or(WHITE, multiply),
+        blend: match e.blend {
+            IxUiBlend::Mix => UiBlend::Mix,
+            IxUiBlend::Add => UiBlend::Add,
+            IxUiBlend::Subtract => UiBlend::Subtract,
+        },
         ..UiNode::default()
     };
     match &e.placement {
@@ -283,7 +289,11 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
             offsets,
             grow_h,
             grow_v,
-        } => n.position = Position::Anchored(anchored(*anchors, *offsets, *grow_h, *grow_v)),
+            min_size,
+        } => {
+            n.position = Position::Anchored(anchored(*anchors, *offsets, *grow_h, *grow_v));
+            (n.min_width, n.min_height) = (min_px(min_size[0]), min_px(min_size[1]));
+        }
         IxUiPlacement::InFlow {
             min_size,
             expand_h,
@@ -293,12 +303,7 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
         } => {
             n.align_h = slot_align(*align_h);
             n.align_v = slot_align(*align_v);
-            let px = |v: f64| match v > 0.0 {
-                true => Length::Px(v as f32),
-                false => Length::Auto,
-            };
-            n.min_width = px(min_size[0]);
-            n.min_height = px(min_size[1]);
+            (n.min_width, n.min_height) = (min_px(min_size[0]), min_px(min_size[1]));
             n.grow = match scope.parent_layout {
                 Some(IxUiLayout::Row { .. }) if *expand_h => 1.0,
                 Some(IxUiLayout::Column { .. }) if *expand_v => 1.0,
@@ -307,6 +312,14 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
         }
     }
     n
+}
+
+/// A minimum length: pixels when positive, else none.
+fn min_px(v: f64) -> Length {
+    match v > 0.0 {
+        true => Length::Px(v as f32),
+        false => Length::Auto,
+    }
 }
 
 /// A slot alignment: `Fill` is the parent's placement.
@@ -395,7 +408,15 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
         IxUiWidget::None => Vec::new(),
         IxUiWidget::Text(t) => vec![named(text(t, at, ctx))],
         IxUiWidget::Button(t) => vec![named(UiButton::default()), named(text(t, at, ctx))],
-        IxUiWidget::Image { image, mode } => image_widget(image.as_ref(), *mode, assets, at, ctx)
+        IxUiWidget::Image {
+            image,
+            mode,
+            expand,
+        } => image_widget(image.as_ref(), *mode, assets, at, ctx)
+            .map(|i| UiImage {
+                expand: image_expand(*expand),
+                ..i
+            })
             .map(named)
             .into_iter()
             .collect(),
@@ -481,6 +502,17 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
     }
 }
 
+fn image_expand(e: IxUiImageExpand) -> ImageExpand {
+    match e {
+        IxUiImageExpand::Keep => ImageExpand::Keep,
+        IxUiImageExpand::Ignore => ImageExpand::Ignore,
+        IxUiImageExpand::FitWidth => ImageExpand::FitWidth,
+        IxUiImageExpand::FitWidthProportional => ImageExpand::FitWidthProportional,
+        IxUiImageExpand::FitHeight => ImageExpand::FitHeight,
+        IxUiImageExpand::FitHeightProportional => ImageExpand::FitHeightProportional,
+    }
+}
+
 /// A picture box (none: no picture, or one that isn't an asset).
 fn image_widget(
     image: Option<&IxId>,
@@ -494,6 +526,7 @@ fn image_widget(
         image: AssetRef::Asset { id, sub: None },
         region: None,
         mode: image_mode(mode),
+        expand: ImageExpand::Keep,
         tint: [1.0; 4],
         flip_h: false,
         flip_v: false,

@@ -84,6 +84,18 @@ pub enum BlendMode {
     Additive,
     /// Multiply the destination's color by the source's; the destination's alpha is kept.
     Multiply,
+    /// Subtract the (premultiplied) source color from the destination's; the destination's
+    /// alpha is kept (M21 21.93, Godot's subtract canvas blend).
+    Subtract,
+}
+
+/// How the scaled source and destination combine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BlendOp {
+    /// `src · s + dst · d`.
+    Add,
+    /// `dst · d − src · s`.
+    ReverseSubtract,
 }
 
 /// A blend factor: what a source or destination value is scaled by before they are added.
@@ -99,7 +111,7 @@ pub enum BlendFactor {
     DstColor,
 }
 
-/// The factors of a blend mode, for color and for alpha (`out = src · s + dst · d`).
+/// The factors and operations of a blend mode, for color and for alpha.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BlendFactors {
     /// Source color factor.
@@ -110,11 +122,15 @@ pub struct BlendFactors {
     pub src_alpha: BlendFactor,
     /// Destination alpha factor.
     pub dst_alpha: BlendFactor,
+    /// The color operation.
+    pub color_op: BlendOp,
+    /// The alpha operation.
+    pub alpha_op: BlendOp,
 }
 
 impl BlendMode {
-    /// The mode's factors (every back end blends with the add operation), or `None` for
-    /// [`Opaque`](Self::Opaque), which doesn't blend.
+    /// The mode's factors and operations, or `None` for [`Opaque`](Self::Opaque), which
+    /// doesn't blend.
     pub fn factors(self) -> Option<BlendFactors> {
         use BlendFactor::{DstColor, One, OneMinusSrcAlpha, Zero};
         let same = |src, dst| BlendFactors {
@@ -122,6 +138,8 @@ impl BlendMode {
             dst_color: dst,
             src_alpha: src,
             dst_alpha: dst,
+            color_op: BlendOp::Add,
+            alpha_op: BlendOp::Add,
         };
         match self {
             Self::Opaque => None,
@@ -132,6 +150,16 @@ impl BlendMode {
                 dst_color: Zero,
                 src_alpha: Zero,
                 dst_alpha: One,
+                color_op: BlendOp::Add,
+                alpha_op: BlendOp::Add,
+            }),
+            Self::Subtract => Some(BlendFactors {
+                src_color: One,
+                dst_color: One,
+                src_alpha: Zero,
+                dst_alpha: One,
+                color_op: BlendOp::ReverseSubtract,
+                alpha_op: BlendOp::Add,
             }),
         }
     }

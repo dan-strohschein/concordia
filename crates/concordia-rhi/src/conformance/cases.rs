@@ -852,6 +852,42 @@ pub fn multiply_blend_scales_the_target_and_keeps_its_alpha(device: &dyn Device,
     }
 }
 
+/// Subtract blending takes the (premultiplied) draw's color from the target's and keeps the
+/// target's alpha (M21 21.93): 0.6 − 0.5, 0.8 − 0.25, 0.4 − 1 clamped to 0; alpha 0.4.
+pub fn subtract_blend_takes_the_source_from_the_target_and_keeps_its_alpha(
+    device: &dyn Device,
+    h: &Harness<'_>,
+) {
+    let pipeline = graphics_blended(
+        device,
+        h,
+        "triangle",
+        ("vs", "fs"),
+        (SampleCount::X1, None),
+        BlendMode::Subtract,
+    );
+    let color = target(device, SIZE, SampleCount::X1);
+    let vb = upload(device, &vertices(&triangle(0.5, [0.5, 0.25, 1.0, 0.0])));
+    let mut list = CommandList::new("subtract");
+    list.push(pass(color, clear([0.6, 0.8, 0.4, 0.4]), None, None))
+        .push(Command::SetPipeline(pipeline))
+        .push(push(
+            &[device.buffer_index(vb).unwrap().0, 0, 0, 0],
+            &[1.0; 4],
+        ))
+        .push(Command::Draw {
+            vertices: 0..3,
+            instances: 0..1,
+        })
+        .push(Command::EndRenderPass);
+    run(device, &list);
+    let got = pixel(&read_texture(device, color, SIZE), SIZE / 2, SIZE / 2);
+    for (g, want) in got.iter().zip([0.1f32, 0.55, 0.0, 0.4]) {
+        let want = (want * 255.0).round() as u8;
+        assert!(g.abs_diff(want) <= 1, "{got:?}: channel {g} vs {want}");
+    }
+}
+
 /// `submit_timed` calls back exactly once after the work: a finite, non-negative total in ms, or
 /// `None` when the backend cannot measure it.
 pub fn submit_timed_reports_the_gpu_time_once(device: &dyn Device, _: &Harness<'_>) {

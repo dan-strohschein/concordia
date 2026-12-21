@@ -332,6 +332,7 @@ fn text_progress_root_and_theme_rules_name_their_field() {
         image: "builtin:texture/x".parse().unwrap(),
         region: Some([0, 0, 0, 4]),
         mode: ImageMode::Scale,
+        expand: Default::default(),
         tint: [1.0; 4],
         flip_h: false,
         flip_v: false,
