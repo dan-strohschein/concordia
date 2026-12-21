@@ -127,4 +127,3 @@ fn walk(ctx: &mut RunCtx<'_>) -> Result<(), String> {
 }
 
 export_module!(Player);
-

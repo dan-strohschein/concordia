@@ -1,9 +1,15 @@
 //! Guest copies of engine types (Lamplight's `lamplight-types/src/engine.rs`,
-//! `concordia-script-guest`'s components and the procgen test module's) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
+//! `concordia-script-guest`'s components, and the test and example modules' own copies) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
 //! `PointLight.shadows`) makes every read of that component fail inside the module.
 
 use concordia_reflect::{Reflect, ShapeDesc, TypeInfo, TypeRegistry};
 use lamplight_types::engine as mirror;
+
+/// The M3 gate fixture's module is its own workspace (the gate copies it out), so its source is
+/// compiled here as a module.
+#[allow(dead_code)]
+#[path = "../../fixtures/m3-studio-game/scripts/player_controller/src/lib.rs"]
+mod player_controller;
 use serde_json::Value;
 
 /// The engine types the guests mirror, with every named type they refer to (no running engine).
@@ -83,6 +89,7 @@ fn engine_types() -> TypeRegistry {
         concordia_render_types::LodBias,
         concordia_render_types::Decal,
         concordia_render_types::DecalDistanceFade,
+        concordia_script_protocol::vfx::VfxBurst,
     );
     registry
 }
@@ -265,23 +272,104 @@ fn script_guest_mirrors_match_the_engine_types() {
     );
 }
 
+/// Fails with `what`'s drift when `mirrors` differ from the engine types.
+fn assert_in_step(what: &str, mirrors: &[&'static TypeInfo]) {
+    let drift = drift(mirrors);
+    assert!(
+        drift.is_empty(),
+        "{what} mirrors out of date:\n{}",
+        drift.join("\n")
+    );
+}
+
 /// The procgen test module's own copies (M21 21.9): a stale `PointLight` (M21 21.78) failed its
 /// `procgen.build` processor, so the module made no run-time assets.
 #[test]
 fn procgen_guest_mirrors_match_the_engine_types() {
-    let drift = drift(&[
-        procgen_guest::PointLight::type_info(),
-        procgen_guest::LightScales::type_info(),
-        procgen_guest::LocalShadowSettings::type_info(),
-        procgen_guest::PcfKernel::type_info(),
-        procgen_guest::Decal::type_info(),
-        procgen_guest::DecalDistanceFade::type_info(),
-    ]);
-    assert!(
-        drift.is_empty(),
-        "procgen-guest mirrors out of date:\n{}",
-        drift.join("\n")
+    assert_in_step(
+        "procgen-guest",
+        &[
+            procgen_guest::PointLight::type_info(),
+            procgen_guest::LightScales::type_info(),
+            procgen_guest::LocalShadowSettings::type_info(),
+            procgen_guest::PcfKernel::type_info(),
+            procgen_guest::Decal::type_info(),
+            procgen_guest::DecalDistanceFade::type_info(),
+        ],
     );
+}
+
+/// The nav test module's copies (2.5b.1).
+#[test]
+fn nav_guest_mirrors_match_the_engine_types() {
+    assert_in_step(
+        "nav-guest",
+        &[
+            nav_guest::AnimEvent::type_info(),
+            nav_guest::NavArrived::type_info(),
+            nav_guest::NavAgent::type_info(),
+        ],
+    );
+}
+
+/// The input test module's copies (2.10a).
+#[test]
+fn input_guest_mirrors_match_the_engine_types() {
+    assert_in_step(
+        "input-guest",
+        &[
+            input_guest::ActionValue::type_info(),
+            input_guest::ActionState::type_info(),
+            input_guest::InputActions::type_info(),
+            input_guest::CharacterMotion::type_info(),
+        ],
+    );
+}
+
+/// The audio test module's copy (2.7a.2).
+#[test]
+fn audio_guest_mirrors_match_the_engine_types() {
+    assert_in_step("audio-guest", &[audio_guest::PlayCue::type_info()]);
+}
+
+/// The M3 studio game's player controller copies.
+#[test]
+fn player_controller_mirrors_match_the_engine_types() {
+    assert_in_step(
+        "player-controller",
+        &[
+            player_controller::ActionValue::type_info(),
+            player_controller::ActionState::type_info(),
+            player_controller::InputActions::type_info(),
+            player_controller::Transform::type_info(),
+        ],
+    );
+}
+
+/// The Godot sample port's script copies.
+#[test]
+fn grove_port_mirrors_match_the_engine_types() {
+    use grove_port::engine;
+    assert_in_step(
+        "grove-port",
+        &[
+            engine::Transform::type_info(),
+            engine::ActionValue::type_info(),
+            engine::ActionState::type_info(),
+            engine::InputActions::type_info(),
+            engine::CharacterMotion::type_info(),
+            engine::Mobility::type_info(),
+            engine::MeshRenderer::type_info(),
+            engine::AudioEmitter::type_info(),
+            engine::ContactBegan::type_info(),
+        ],
+    );
+}
+
+/// The Sparx example's shard timer copy (M11).
+#[test]
+fn shard_timer_mirrors_match_the_engine_types() {
+    assert_in_step("shard-timer", &[shard_timer::VfxBurst::type_info()]);
 }
 
 /// Named types the guest gets from `concordia-core` and `concordia-script-guest`, or holds as a

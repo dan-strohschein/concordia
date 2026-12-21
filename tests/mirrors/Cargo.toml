@@ -11,6 +11,7 @@ publish.workspace = true
 # Only the crates that define the mirrored types: CI builds and runs this crate on every PR.
 [dev-dependencies]
 concordia-ai.workspace = true
+concordia-core.workspace = true
 concordia-anim.workspace = true
 concordia-assets.workspace = true
 concordia-nav.workspace = true
@@ -23,7 +24,13 @@ concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 concordia-terra-crowd.workspace = true
 lamplight-types = { path = "../../examples/m2-lamplight/scripts/lamplight-types" }
+audio-guest = { path = "../fixtures/script/audio-guest" }
+grove-port = { path = "../../examples/godot-sample-port/scripts/grove-port" }
+input-guest = { path = "../fixtures/script/input-guest" }
+nav-guest = { path = "../fixtures/script/nav-guest" }
 procgen-guest = { path = "../fixtures/script/procgen-guest" }
+shard-timer = { path = "../../examples/m11-sparx/scripts/shard-timer" }
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]
