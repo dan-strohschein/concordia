@@ -23,6 +23,7 @@ concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 concordia-terra-crowd.workspace = true
 lamplight-types = { path = "../../examples/m2-lamplight/scripts/lamplight-types" }
+procgen-guest = { path = "../fixtures/script/procgen-guest" }
 serde_json.workspace = true
 
 [lints]

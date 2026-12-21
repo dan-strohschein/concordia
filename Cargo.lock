@@ -1468,6 +1468,7 @@ dependencies = [
  "concordia-terra",
  "concordia-terra-crowd",
  "lamplight-types",
+ "procgen-guest",
  "serde_json",
 ]
 

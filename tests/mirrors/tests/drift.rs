@@ -1,5 +1,5 @@
-//! Guest copies of engine types (Lamplight's `lamplight-types/src/engine.rs` and
-//! `concordia-script-guest`'s components) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
+//! Guest copies of engine types (Lamplight's `lamplight-types/src/engine.rs`,
+//! `concordia-script-guest`'s components and the procgen test module's) match the engine's types field for field: the wire layout is positional, so a field the engine adds (M4 4.7c's
 //! `PointLight.shadows`) makes every read of that component fail inside the module.
 
 use concordia_reflect::{Reflect, ShapeDesc, TypeInfo, TypeRegistry};
@@ -81,6 +81,8 @@ fn engine_types() -> TypeRegistry {
         concordia_assets::MeshRenderer,
         concordia_assets::Skinned,
         concordia_render_types::LodBias,
+        concordia_render_types::Decal,
+        concordia_render_types::DecalDistanceFade,
     );
     registry
 }
@@ -259,6 +261,25 @@ fn script_guest_mirrors_match_the_engine_types() {
     assert!(
         drift.is_empty(),
         "script-guest mirrors out of date:\n{}",
+        drift.join("\n")
+    );
+}
+
+/// The procgen test module's own copies (M21 21.9): a stale `PointLight` (M21 21.78) failed its
+/// `procgen.build` processor, so the module made no run-time assets.
+#[test]
+fn procgen_guest_mirrors_match_the_engine_types() {
+    let drift = drift(&[
+        procgen_guest::PointLight::type_info(),
+        procgen_guest::LightScales::type_info(),
+        procgen_guest::LocalShadowSettings::type_info(),
+        procgen_guest::PcfKernel::type_info(),
+        procgen_guest::Decal::type_info(),
+        procgen_guest::DecalDistanceFade::type_info(),
+    ]);
+    assert!(
+        drift.is_empty(),
+        "procgen-guest mirrors out of date:\n{}",
         drift.join("\n")
     );
 }
