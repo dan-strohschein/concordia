@@ -28,6 +28,11 @@ fn body(
         shape,
         dims,
         offset: [0.0; 3],
+        groups: j::CjGroups {
+            grouped: false,
+            member: 0,
+            mask: 0,
+        },
         position,
         rotation: [0.0, 0.0, 0.0, 1.0],
         linear_velocity: [0.0; 3],

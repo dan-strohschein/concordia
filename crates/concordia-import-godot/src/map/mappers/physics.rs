@@ -11,7 +11,8 @@ use crate::map::view::{CollisionBits, MappedNode, NodeView};
 /// `RigidBody3D.linear_damp_mode`: `DAMP_MODE_REPLACE`.
 const DAMP_REPLACE: i64 = 1;
 
-/// `CollisionObject3D`: `collision_layer` and `collision_mask`.
+/// `CollisionObject3D`: `collision_layer` and `collision_mask` (the collider's per-object groups;
+/// M21 21.95) and `input_ray_pickable`.
 pub(crate) struct CollisionObject;
 
 impl NodeMapper for CollisionObject {
@@ -31,6 +32,7 @@ impl NodeMapper for CollisionObject {
         let layer = bits("collision_layer");
         let mask = bits("collision_mask");
         out.collision = Some(CollisionBits { layer, mask });
+        out.pickable = Some(boolean(node, out, c, "input_ray_pickable", true));
     }
 }
 

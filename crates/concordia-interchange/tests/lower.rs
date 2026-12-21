@@ -503,8 +503,8 @@ fn character() -> IxComponent {
     })
 }
 
-/// A character body with a capsule becomes a `CharacterController` (feet at the origin) on
-/// the capsule's layer; the capsule is the controller's, so no separate collider or body.
+/// A character body with a capsule becomes a `CharacterController` (its feet where the capsule's
+/// are) on the capsule's layer; the capsule is the controller's, so no separate collider or body.
 #[test]
 fn character_body_lowers_to_character_controller() {
     let mut d = doc();
@@ -542,11 +542,21 @@ fn character_body_lowers_to_character_controller() {
         "a capsule centred {{0.9}} above the feet stands on the origin: {:?}",
         entries("Player")
     );
-    // A capsule not standing on the origin is approximated: the controller's feet are there.
+    // M21 21.95: a capsule not standing on the origin keeps its place through the controller's
+    // offset (its feet 0.6 above the origin), so nothing is reported.
+    assert_eq!(
+        component(p, "CharacterController")["offset"],
+        json!([0.0, 0.0, 0.0])
+    );
+    let lifted = component(entity_named(&s, "Lifted"), "CharacterController");
     assert!(
-        entries("Lifted")
+        (lifted["offset"][1].as_f64().unwrap() - 0.6).abs() < 1e-5,
+        "{lifted}"
+    );
+    assert!(
+        !entries("Lifted")
             .iter()
-            .any(|e| e.feature == "character_offset" && e.severity == Severity::Approximated),
+            .any(|e| e.feature == "character_offset"),
         "{:?}",
         entries("Lifted")
     );
@@ -876,6 +886,57 @@ fn bodies_hoisted_from_the_scene_root_are_info() {
         .expect("the hoist is reported");
     assert_eq!(hoist.severity, Severity::Info, "{hoist:#?}");
     assert!(hoist.message.contains("child of the scene's root"));
+}
+
+/// M21 21.95 (ADR-0528): static and kinematic bodies (areas) stay under their parent and follow
+/// it in the engine, so they aren't lifted or reported; a node's collision bits become its
+/// collider's groups and an unpickable node gets `NotPickable`.
+#[test]
+fn attached_bodies_keep_their_parent_with_groups_and_pickability() {
+    let mut d = doc();
+    let mut area = with(
+        with(
+            at(node("Vision", Some("Cart")), [1.0, 0.0, 0.0]),
+            body(IxBodyKind::Kinematic),
+        ),
+        shaped(IxShape::Sphere { radius: 0.5 }),
+    );
+    area.collision = Some(concordia_interchange::IxCollisionBits {
+        layers: 0,
+        mask: 0b10,
+    });
+    area.pickable = false;
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            node("World", None),
+            at(node("Cart", Some("World")), [10.0, 0.0, 0.0]),
+            area,
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let vision = entity_named(&s, "Vision");
+    assert_eq!(
+        component(vision, "Parent"),
+        json!(entity_named(&s, "Cart").id)
+    );
+    assert_eq!(component(vision, "Transform")["translation"][0], 1.0);
+    assert_eq!(
+        component(vision, "Collider")["groups"],
+        json!({"member": 0, "mask": 2})
+    );
+    assert!(vision.components.contains_key("NotPickable"));
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "hoisted_body"),
+        "{:?}",
+        plan.report.entries
+    );
 }
 
 /// M21 21.74: a type's leftover properties name their keys and leave out those another entry

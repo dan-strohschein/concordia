@@ -6,7 +6,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::error::MeshError;
-use crate::layers::PhysicsLayer;
+use crate::layers::{CollisionGroups, PhysicsLayer};
 
 /// How a body moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
@@ -310,6 +310,9 @@ pub struct Collider {
     /// element rotation; M21 21.78).
     #[serde(default)]
     pub rotation: Quat,
+    /// Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
+    #[serde(default)]
+    pub groups: Option<CollisionGroups>,
 }
 
 impl Default for Collider {
@@ -336,11 +339,13 @@ impl Collider {
             is_sensor: false,
             offset: Vec3::ZERO,
             rotation: Quat::IDENTITY,
+            groups: None,
         }
     }
 }
 
-/// A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at `Transform.translation`.
+/// A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at
+/// `Transform.translation` plus `offset`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Physics", default)]
 #[serde(default, deny_unknown_fields)]
@@ -360,6 +365,12 @@ pub struct CharacterController {
     /// Collision layer (0..=15).
     #[reflect(range(min = 0.0, max = 15.0))]
     pub layer: PhysicsLayer,
+    /// Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's
+    /// capsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the
+    /// origin.
+    pub offset: Vec3,
+    /// Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
+    pub groups: Option<CollisionGroups>,
 }
 
 impl Default for CharacterController {
@@ -370,6 +381,8 @@ impl Default for CharacterController {
             max_slope_deg: 45.0,
             step_height: 0.3,
             layer: PhysicsLayer(0),
+            offset: Vec3::ZERO,
+            groups: None,
         }
     }
 }

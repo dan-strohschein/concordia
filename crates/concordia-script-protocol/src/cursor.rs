@@ -61,6 +61,13 @@ impl CursorOverEvents {
     }
 }
 
+/// On a physics object: the cursor trace passes through it to what is behind (M21 21.95; Godot's
+/// `input_ray_pickable = false`, Unreal's primitive ignoring the cursor's trace channel).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct NotPickable {}
+
 /// Signal: the cursor began pointing at this object (Unreal's `OnBeginCursorOver`; Godot's
 /// `mouse_entered`). Delivered the tick after the step that saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]

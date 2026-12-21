@@ -305,20 +305,6 @@ ImportReport(
         ),
         (
             agent_hint: None,
-            category: Physics,
-            fallback_applied: None,
-            feature: "hoisted_body",
-            key: "dad945def3301f75",
-            message: "the body is under unreal:/Game/Courtyard.Courtyard:PersistentLevel.BP_Door_C_1 in the source; engine bodies are roots, so it imports as one at the same world transform and no longer follows unreal:/Game/Courtyard.Courtyard:PersistentLevel.BP_Door_C_1",
-            severity: Approximated,
-            source_ref: (
-                file: "unreal:/Game/Courtyard.Courtyard",
-                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.BP_Door_C_1/DoorMesh",
-                property_path: "parent",
-            ),
-        ),
-        (
-            agent_hint: None,
             category: Component,
             fallback_applied: None,
             feature: "Unknown:SceneComponent:properties",
@@ -501,10 +487,10 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.61",
+    schema_version: "1.62",
     source: "Unreal 5.4",
     summary: (
-        approximated: 15,
+        approximated: 14,
         blocked: 0,
         dropped: 11,
         info: 5,

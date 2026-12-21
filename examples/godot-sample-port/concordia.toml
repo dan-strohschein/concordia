@@ -1,6 +1,6 @@
 # Concordia project manifest: the Godot sample's port (M5 5.8, README.md). Import the sample
 # first (`concordia import godot <abs>/examples/godot-sample --dest imported/sample`; it sets
-# `[input] map` and `[physics] layer_pairs` here), then add the `[audio] buses` line the import
+# `[input] map` here; Godot's layers and masks go on each collider), then add the `[audio] buses` line the import
 # report asks for.
 [project]
 name = "godot-sample-port"

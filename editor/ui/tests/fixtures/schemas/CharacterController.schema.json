@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "CollisionGroups": {
+      "additionalProperties": false,
+      "default": {
+        "mask": 0,
+        "member": 0
+      },
+      "description": "Per-object collision groups (M21 21.95, ADR-0528): the 32 groups an object is in and the 32\nit scans. Two objects with groups interact when either's `mask` has a group of the other's\n`member` (Godot's `CollisionObject3D` `collision_layer`/`collision_mask`; Unreal's one object\nchannel can't hold several). Applied on top of the layer pairs; no groups interacts with all.",
+      "properties": {
+        "mask": {
+          "description": "The groups it scans.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "member": {
+          "description": "The groups the object is in, bit `n` for group `n`.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "title": "CollisionGroups",
+      "type": "object",
+      "x-concordia-category": "Physics",
+      "x-concordia-type": "CollisionGroups"
+    },
     "PhysicsLayer": {
       "description": "A collision layer, 0..=15 (validated by [`PhysicsLayer::new`] and by the runtime).",
       "maximum": 255,
@@ -12,14 +38,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "groups": null,
     "height": 1.7999999523162842,
     "layer": 0,
     "max_slope_deg": 45.0,
+    "offset": [
+      0.0,
+      0.0,
+      0.0
+    ],
     "radius": 0.30000001192092896,
     "step_height": 0.30000001192092896
   },
-  "description": "A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at `Transform.translation`.",
+  "description": "A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at\n`Transform.translation` plus `offset`.",
   "properties": {
+    "groups": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/CollisionGroups"
+        }
+      ],
+      "description": "Per-object collision groups on top of the layer pairs (M21 21.95; none: every group)."
+    },
     "height": {
       "description": "Total capsule height in meters.",
       "maximum": 100.0,
@@ -37,6 +80,16 @@
       "maximum": 89.0,
       "minimum": 1.0,
       "type": "number"
+    },
+    "offset": {
+      "description": "Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's\ncapsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the\norigin.\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
     },
     "radius": {
       "description": "Capsule radius in meters.",

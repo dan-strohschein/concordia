@@ -365,10 +365,11 @@ fn project_settings_go_to_concordia_toml() {
     assert!(keys.iter().any(|k| k.table == "input"
         && k.key == "map"
         && k.value.as_str() == Some(&format!("{DEST}/project.input.ron"))));
+    // M21 21.95: Godot's layers and masks go on each collider, so no layer pairs are set.
     assert!(
-        keys.iter().any(|k| k.table == "physics"
-            && k.key == "layer_pairs"
-            && k.value.to_string() == "[[0, 0], [0, 1]]"),
+        !keys
+            .iter()
+            .any(|k| k.table == "physics" && k.key == "layer_pairs"),
         "{keys:?}"
     );
     let e = &plan.report.entries;

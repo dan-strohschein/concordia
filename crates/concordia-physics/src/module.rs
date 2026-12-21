@@ -123,6 +123,7 @@ impl EngineModule for PhysicsModule {
         register_component::<crate::CursorOverEvents>(registry)?;
         register_component::<crate::CursorOver>(registry)?;
         register_component::<crate::CursorOut>(registry)?;
+        register_component::<crate::NotPickable>(registry)?;
         register_component::<ContactEnded>(registry)
     }
 

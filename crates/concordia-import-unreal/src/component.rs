@@ -208,6 +208,8 @@ fn glb_node(c: &Component<'_>, component: IxComponent, cx: &Cx<'_>) -> IxNode {
         visible: true,
         tags: Vec::new(),
         layer: None,
+        collision: None,
+        pickable: true,
         components: vec![component],
         prefab_instance: None,
         instance_of: Vec::new(),

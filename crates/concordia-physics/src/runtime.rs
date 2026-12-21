@@ -6,7 +6,7 @@ use std::num::NonZeroUsize;
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Ray, Vec3};
-use concordia_scene::builtin::{Transform, Velocity};
+use concordia_scene::builtin::{Parent, Transform, Velocity, world_transform};
 use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
 use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
@@ -21,7 +21,7 @@ use crate::events::{ContactBegan, ContactEnded, ContactImpact};
 use crate::jolt::{
     BodyId, CharacterContacts, Hit, JoltCharacter, JoltWorld, QueryFilter as RawFilter,
 };
-use crate::layers::LayerMask;
+use crate::layers::{CollisionGroups, LayerMask};
 use crate::query::{QueryFilter, QueryShape, Trace, ignored_users};
 use crate::settings::PhysicsSettings;
 
@@ -493,7 +493,7 @@ impl PhysicsRuntime {
                 let t = world.get::<Transform>(id)?;
                 let c = world.get::<CharacterController>(id)?;
                 let teleport = world.get::<Teleport>(id).copied();
-                Some((id, (t.translation, c.clone(), teleport)))
+                Some((id, (t.translation + c.offset, c.clone(), teleport)))
             })
             .collect();
         self.characters.retain(|id, _| wanted.contains_key(id));
@@ -532,6 +532,7 @@ impl PhysicsRuntime {
             position: at.to_array(),
             layer: c.layer.index()?,
             user: self.next_user,
+            groups: raw_groups(c.groups),
         };
         let character = self.jolt.character(&desc)?;
         self.users.insert(self.next_user, entity);
@@ -590,8 +591,11 @@ impl PhysicsRuntime {
             }
         }
         for (entity, character) in &self.characters {
+            let offset = world
+                .get::<CharacterController>(*entity)
+                .map_or(Vec3::ZERO, |c| c.offset);
             if let Some(t) = world.get_mut::<Transform>(*entity) {
-                t.translation = character.position();
+                t.translation = character.position() - offset;
             }
             let state = self.character_state(character.contacts());
             match world.get_mut::<CharacterState>(*entity) {
@@ -690,8 +694,12 @@ pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Sourc
     if !in_physics(world, id) {
         return None;
     }
-    let t = *world.get::<Transform>(id)?;
+    let local = *world.get::<Transform>(id)?;
     let body = world.get::<RigidBody>(id)?.clone();
+    let t = match body.kind != BodyKind::Dynamic && world.get::<Parent>(id).is_some() {
+        true => world_pose(world, id).unwrap_or(local),
+        false => local,
+    };
     let collider = world.get::<Collider>(id)?.clone();
     let fixed_at = (body.kind == BodyKind::Static).then_some((t.translation, t.rotation));
     Some((
@@ -702,6 +710,28 @@ pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Sourc
             fixed_at,
         },
     ))
+}
+
+/// A child's pose in the world (M21 21.95): a static or kinematic body under a parent follows it,
+/// as Unreal's attached components and Godot's bodies under a moving node do.
+fn world_pose(world: &World, id: EntityId) -> Option<Transform> {
+    let (scale, rotation, translation) =
+        world_transform(world, id)?.to_scale_rotation_translation();
+    Some(Transform {
+        translation,
+        rotation: rotation.normalize(),
+        scale,
+    })
+}
+
+/// The shim's groups of `groups` (none: ungrouped).
+fn raw_groups(groups: Option<CollisionGroups>) -> j::CjGroups {
+    let g = groups.unwrap_or(CollisionGroups::ALL);
+    j::CjGroups {
+        grouped: groups.is_some(),
+        member: g.member,
+        mask: g.mask,
+    }
 }
 
 /// Points that can make a hull: at least 4, all finite (Jolt rejects flat ones).
@@ -907,6 +937,7 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         offset_rotation: s.collider.rotation.to_array(),
         inertia: s.body.inertia.map_or([0.0; 3], |i| i.to_array()),
         locked_dofs: s.body.locks.bits(),
+        groups: raw_groups(s.collider.groups),
     }
 }
 

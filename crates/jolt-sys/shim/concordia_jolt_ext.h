@@ -50,6 +50,14 @@ typedef enum CjMotion {
     CJ_MOTION_DYNAMIC = 2,
 } CjMotion;
 
+/* Per-object collision groups (M21 21.95): two grouped objects interact when either's mask has a
+   bit of the other's member; an ungrouped object interacts with every group. */
+typedef struct CjGroups {
+    bool grouped;
+    uint32_t member;
+    uint32_t mask;
+} CjGroups;
+
 typedef struct CjBodyDesc {
     uint64_t user;
     CjShapeKind shape;
@@ -79,6 +87,7 @@ typedef struct CjBodyDesc {
                                  shape */
     uint8_t locked_dofs;      /* bits 0-2: translation x, y, z; bits 3-5: rotation x, y, z
                                  (0: every axis free) */
+    CjGroups groups;          /* per-object collision groups (M21 21.95) */
 } CjBodyDesc;
 
 typedef struct CjBodyState {
@@ -155,6 +164,7 @@ typedef struct CjCharacterDesc {
     float position[3]; /* feet */
     uint8_t layer;
     uint64_t user; /* user data of its inner body, which only sensors see */
+    CjGroups groups; /* its moves' and inner body's collision groups (M21 21.95) */
 } CjCharacterDesc;
 
 #define CJ_NO_BODY 0xffffffffu
