@@ -23,7 +23,7 @@ use crate::validate::{
     ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect, read_effect_with,
 };
 
-/// The effect importer: `*.vfx.ron`, version 2 (M10 10.3b added sprites' `cast_shadows` to the
+/// The effect importer: `*.vfx.ron`, version 4 (M21 21.94 added the rate's `jitter` to the
 /// artifact), no settings, one main `VfxEffect` artifact.
 ///
 /// Its dependencies ([`effect_assets`]) are the imported assets the effect names, so editing a
@@ -60,7 +60,7 @@ impl Importer for EffectImporter {
     }
 
     fn version(&self) -> u32 {
-        3
+        4
     }
 
     fn extensions(&self) -> &'static [&'static str] {

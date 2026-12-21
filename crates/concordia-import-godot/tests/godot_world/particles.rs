@@ -182,6 +182,7 @@ fn gpu_particles_map_to_vfx_effect() {
     let [
         SpawnRule::Rate {
             per_second: ParamValue::Lit(Value::F32(rate)),
+            jitter: 0.0,
         },
     ] = e.spawn.as_slice()
     else {
@@ -458,18 +459,20 @@ fn ring_emission_curves_and_render_flags_map() {
     let IxComponent::Particles(ring) = component(node(fx, "Ring"), "Particles") else {
         unreachable!()
     };
-    // The shape scale grows the ring evenly.
+    // The shape scale is the emitter's, per axis about the shape's centre (M21 21.94).
     assert_eq!(
         ring.emission,
         IxEmission::Ring {
             offset: [0.0, 1.0, 0.0],
             axis: [0.0, 1.0, 0.0],
-            radius: 3.0,
-            inner_radius: 1.0,
-            height: 0.4,
+            radius: 1.5,
+            inner_radius: 0.5,
+            height: 0.2,
             arc: None,
         }
     );
+    assert_eq!(ring.emission_scale, Some([2.0; 3]));
+    assert_eq!(ring.randomness, 0.5, "the emission-time randomness");
     // The scale curve is the Hermite through its points: 0.5 → 1.5 with slope 1 at both ends
     // and 0 between, sampled; its ends are exact.
     let first = ring.scale_curve.first().unwrap();
@@ -505,6 +508,8 @@ fn ring_emission_curves_and_render_flags_map() {
     assert_eq!(ring.angle_deg, [-45.0, 90.0]);
     let t = ring.turbulence.as_ref().expect("turbulence");
     assert_eq!((t.strength, t.scale, t.speed), (2.0, 4.0, [0.0, 0.5, 0.0]));
+    assert_eq!(t.influence, [0.1, 0.1], "Godot's default influence range");
+    assert!(t.steer, "Godot's turbulence steers, starting no motion");
     let IxComponent::Particles(plain) = component(node(fx, "Plain"), "Particles") else {
         unreachable!()
     };
@@ -522,12 +527,17 @@ fn ring_emission_curves_and_render_flags_map() {
     assert!(matches!(shrink.emission, IxEmission::Ring { radius, .. } if radius == 1.0));
 
     let entries = &doc.report.entries;
-    assert_reported(entries, "Ring", "randomness", Severity::Approximated);
+    assert!(!reported(
+        entries,
+        "Ring",
+        "randomness",
+        Severity::Approximated
+    ));
     assert_reported(
         entries,
         "Ring",
         "process_material/turbulence_enabled",
-        Severity::Approximated,
+        Severity::Info,
     );
     for mapped in [
         "process_material/scale_curve",
@@ -549,14 +559,26 @@ fn ring_emission_curves_and_render_flags_map() {
     let (_, effect) = effect_of(&plan, &s, "Ring");
     let e = &effect.emitters["main"];
     let spawn = module(&e.spawn_stack, "spawn_ring");
-    assert_eq!(lit(spawn, "radius"), Value::F32(3.0));
-    assert_eq!(lit(spawn, "inner_radius"), Value::F32(1.0));
+    assert_eq!(lit(spawn, "radius"), Value::F32(1.5));
+    assert_eq!(lit(spawn, "inner_radius"), Value::F32(0.5));
+    assert_eq!(lit(spawn, "scale"), Value::Float3([2.0; 3]));
+    assert!(
+        matches!(e.spawn[0], SpawnRule::Rate { jitter, .. } if jitter == 0.5),
+        "{:?}",
+        e.spawn
+    );
     assert_eq!(lit(spawn, "axis"), Value::Float3([0.0, 1.0, 0.0]));
     let rotation = module(&e.spawn_stack, "init_rotation");
     assert_eq!(lit(rotation, "smallest"), Value::F32((-45f32).to_radians()));
     let noise = module(&e.update_stack, "curl_noise_force");
     assert_eq!(lit(noise, "frequency"), Value::F32(0.25));
     assert_eq!(lit(noise, "scroll"), Value::Float3([0.0, 0.125, 0.0]));
+    assert_eq!(
+        lit(noise, "strength"),
+        Value::F32(0.2),
+        "strength × influence"
+    );
+    assert_eq!(lit(noise, "by_speed"), Value::U32(1));
     let color = module(&e.update_stack, "color_over_life");
     assert_eq!(curve_arg(color, "start"), curve_arg(color, "end"));
     assert!(curve_arg(color, "start").starts_with("0.0: (1.0, 0.0, 0.0, 1.0)"));
@@ -679,6 +701,7 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     let [
         SpawnRule::Rate {
             per_second: ParamValue::Lit(Value::F32(rate)),
+            jitter: 0.0,
         },
     ] = e.spawn.as_slice()
     else {
@@ -710,7 +733,8 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     let limit = concordia_sparx::interface::parse_curve(curve_arg(limit, "limit")).unwrap();
     assert!((limit.eval(0.0)[0] - 8.0).abs() < 1e-5);
     assert!((limit.eval(1.0)[0] - 2.0).abs() < 1e-5);
-    // An additive, unshaded material draws additive, unlit sprites, which cast no shadow.
+    // An additive, unshaded material draws additive, unlit sprites; alpha transparency
+    // disables Godot's shadow casting, so they cast none, unreported (M21 21.94).
     let RendererDesc::Sprite {
         blend,
         lighting,
@@ -723,7 +747,6 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     assert_eq!(*blend, concordia_sparx::format::Blend::Additive);
     assert_eq!(*lighting, concordia_sparx::format::Lighting::Unlit);
     assert!(!cast_shadows);
-    assert_reported(lowered, "Shaped", "cast_shadows", Severity::Approximated);
 
     // A constant inward speed in a local emitter: a literal, the pivot in the node's space; a
     // looping emitter's explosiveness repeats its cycle's bursts (M21 21.75); an alpha-scissor,
@@ -1139,4 +1162,102 @@ fn sub_emitters_merge_into_their_parents_effect_as_event_spawned_emitters() {
     assert_eq!(on("Shell", "Flash"), (SourceEvent::Collision, 5));
     assert_eq!(on("Spark", "Pop"), (SourceEvent::Death, 3));
     assert_eq!(on("Comet", "Tail"), (SourceEvent::Location, 1));
+}
+
+/// M21 21.94: an additive sprite (`blend_mode` Add, transparency off) casts its quad as Godot
+/// casts it; an alpha-blended one casts nothing (Godot: `TRANSPARENCY_ALPHA` "disables shadow
+/// casting"); a sphere scaled per axis keeps its scale; `randomness` slips the emission times
+/// and has no effect on a fully explosive emitter.
+#[test]
+fn additive_shadows_shape_scale_and_emission_randomness_map() {
+    let p = Project::new();
+    p.write(
+        "scenes/glow.tscn",
+        r#"[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_p"]
+emission_shape = 1
+emission_sphere_radius = 0.5
+emission_shape_scale = Vector3(0.5, 1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_add"]
+blend_mode = 1
+shading_mode = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_alpha"]
+transparency = 1
+shading_mode = 0
+
+[sub_resource type="QuadMesh" id="QuadMesh_q"]
+
+[node name="Fx" type="Node3D"]
+
+[node name="Glow" type="GPUParticles3D" parent="."]
+randomness = 0.7
+material_override = SubResource("StandardMaterial3D_add")
+process_material = SubResource("ParticleProcessMaterial_p")
+draw_pass_1 = SubResource("QuadMesh_q")
+
+[node name="Mist" type="GPUParticles3D" parent="."]
+explosiveness = 1.0
+one_shot = true
+randomness = 1.0
+material_override = SubResource("StandardMaterial3D_alpha")
+process_material = SubResource("ParticleProcessMaterial_p")
+draw_pass_1 = SubResource("QuadMesh_q")
+"#,
+    );
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/glow.tscn");
+    let particles = |name: &str| match component(node(fx, name), "Particles") {
+        IxComponent::Particles(p) => p.clone(),
+        _ => unreachable!(),
+    };
+    let (glow, mist) = (particles("Glow"), particles("Mist"));
+    assert!(
+        glow.cast_shadows,
+        "an additive material with transparency off casts"
+    );
+    assert!(
+        !mist.cast_shadows,
+        "an alpha-blended material casts nothing"
+    );
+    assert_eq!(glow.emission_scale, Some([0.5, 1.0, 0.5]));
+    assert!(matches!(glow.emission, IxEmission::Sphere { radius, .. } if radius == 0.5));
+    assert_eq!((glow.randomness, mist.randomness), (0.7, 0.0));
+    let entries = &doc.report.entries;
+    assert_reported(entries, "Mist", "randomness", Severity::Info);
+    for feature in ["randomness", "emission_shape_scale", "cast_shadows"] {
+        assert!(
+            !entries
+                .iter()
+                .any(|e| e.feature == feature && e.severity == Severity::Approximated),
+            "{feature} is exact: {entries:#?}"
+        );
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "cast_shadows"),
+        "additive sprites cast"
+    );
+    let s = read_scene(&plan, "glow");
+    let (_, effect) = effect_of(&plan, &s, "Glow");
+    let e = effect.emitters.values().next().unwrap();
+    assert!(matches!(e.spawn[0], SpawnRule::Rate { jitter, .. } if (jitter - 0.7).abs() < 1e-6));
+    let spawn = module(&e.spawn_stack, "spawn_sphere");
+    assert_eq!(lit(spawn, "scale"), Value::Float3([0.5, 1.0, 0.5]));
+    assert!(matches!(
+        e.renderers[0],
+        RendererDesc::Sprite {
+            cast_shadows: true,
+            blend: concordia_sparx::format::Blend::Additive,
+            ..
+        }
+    ));
 }

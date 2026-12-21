@@ -30,6 +30,7 @@ Effect(
             sim_space: World,
             spawn: [
                 Rate(
+                    jitter: 0.0,
                     per_second: Lit(F32(60.0)),
                 ),
             ],

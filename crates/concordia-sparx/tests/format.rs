@@ -85,6 +85,7 @@ fn apply(effect: &mut Effect, edit: &Edit) {
         Edit::Capacity(n) => emitter.capacity = *n,
         Edit::Rate(r) => emitter.spawn.push(SpawnRule::Rate {
             per_second: ParamValue::Lit(Value::F32(*r)),
+            jitter: 0.0,
         }),
         Edit::Param(name, v) => {
             effect.params.insert(name.clone(), Value::F32(*v));

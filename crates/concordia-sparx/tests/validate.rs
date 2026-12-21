@@ -653,10 +653,10 @@ fn sprite_renderer_settings_are_checked() {
     );
 }
 
-/// Sprites cast shadows only when asked (M10 10.3b): `cast_shadows` is off by default, and an
-/// additive sprite, which adds light and absorbs none, can't turn it on.
+/// Sprites cast shadows only when asked (M10 10.3b): `cast_shadows` is off by default; an additive
+/// sprite may turn it on too (M21 21.94: Godot casts an additive material with transparency off).
 #[test]
-fn sprite_cast_shadows_is_opt_in_and_refused_on_additive() {
+fn sprite_cast_shadows_is_opt_in_and_allowed_on_additive() {
     let sprite = |blend: &str, fields: &str| {
         effect(
             "",
@@ -674,15 +674,9 @@ fn sprite_cast_shadows_is_opt_in_and_refused_on_additive() {
     assert!(casts(&sprite("PremultipliedAlpha", ", cast_shadows: true")));
     assert!(casts(&sprite("AlphaClip", ", cast_shadows: true")));
     assert!(!casts(&sprite("Additive", ", cast_shadows: false")));
-    let additive = errors(&sprite("Additive", ", cast_shadows: true"));
-    assert_eq!(
-        paths(&additive),
-        ["/emitters/e/renderers/0/Sprite/cast_shadows"]
-    );
     assert!(
-        additive[0].message.contains("additive"),
-        "{:?}",
-        additive[0].message
+        casts(&sprite("Additive", ", cast_shadows: true")),
+        "valid and casting"
     );
 }
 

@@ -82,7 +82,7 @@ fn check_with(
 
 #[test]
 fn descriptor_roundtrips_canonically() {
-    assert_eq!(BUILTIN_MODULES.len(), 38);
+    assert_eq!(BUILTIN_MODULES.len(), 39);
     for module in BUILTIN_MODULES {
         let parsed = descriptor(module);
         let text = write_module(&parsed).expect("writes");

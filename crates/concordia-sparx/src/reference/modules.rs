@@ -352,6 +352,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: spawn_sphere,
     },
     ModuleMirror {
+        name: "spawn_torus",
+        run: spawn_torus,
+    },
+    ModuleMirror {
         name: "vortex_force",
         run: vortex_force,
     },
@@ -568,10 +572,8 @@ fn spawn_sphere(
             [a.cos() * ring, h, a.sin() * ring]
         }
     };
-    w.set(
-        "position",
-        Value::Float3(add(p.float3("center")?, scale(direction, reach))),
-    )
+    let offset = mul(scale(direction, reach), p.float3("scale")?);
+    w.set("position", Value::Float3(add(p.float3("center")?, offset)))
 }
 
 fn spawn_ring(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
@@ -585,6 +587,24 @@ fn spawn_ring(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<()
     let along = (ctx.random(2) - 0.5) * p.f32("height")?;
     let around = add(scale(t1, phi.cos()), scale(t2, phi.sin()));
     let offset = add(scale(around, reach), scale(n, along));
+    let offset = mul(offset, p.float3("scale")?);
+    w.set("position", Value::Float3(add(p.float3("center")?, offset)))
+}
+
+/// `spawn_torus` (M21 21.94).
+fn spawn_torus(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let n = unit_or(p.float3("axis")?, [0.0, 0.0, 1.0]);
+    let (t1, t2) = basis(n);
+    let [start, end] = p.float2("arc")?;
+    let phi = TWO_PI * lerp(start, end, ctx.random(0));
+    let tube = TWO_PI * ctx.random(1);
+    let reach = p.f32("tube_radius")? * ctx.random(2).sqrt();
+    let radial = add(scale(t1, phi.cos()), scale(t2, phi.sin()));
+    let offset = add(
+        scale(radial, p.f32("radius")? + tube.cos() * reach),
+        scale(n, tube.sin() * reach),
+    );
+    let offset = mul(offset, p.float3("scale")?);
     w.set("position", Value::Float3(add(p.float3("center")?, offset)))
 }
 
@@ -742,7 +762,32 @@ fn curl_noise_force(
     let gy = wave_gradient(q, [0.79, 0.0, 1.21], 2.1, [2.58, 1.34, 0.0], 0.4);
     let gz = wave_gradient(q, [1.07, 0.89, 0.0], 4.3, [0.0, 2.82, 1.18], 3.1);
     let curl = [gz[1] - gy[2], gx[2] - gz[0], gy[0] - gx[1]];
-    accelerate(r, w, scale(curl, p.f32("strength")?), ctx)
+    let speed = match p.u32("by_speed")? != 0 {
+        true => length(r.float3("velocity")?),
+        false => 1.0,
+    };
+    let push = p.f32("strength")? * p.f32("life_scale")? * speed;
+    accelerate(r, w, scale(curl, push), ctx)
+}
+
+/// `at` through the emitter's transform when the module's `follow` is set.
+fn followed(p: &Slots, ctx: &MirrorCtx, at: [f32; 3]) -> Result<[f32; 3], ReferenceError> {
+    match p.u32("follow")? != 0 {
+        true => Ok(ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .point(at)),
+        false => Ok(at),
+    }
+}
+
+/// `v` through the emitter's transform when the module's `follow` is set.
+fn followed_vector(p: &Slots, ctx: &MirrorCtx, v: [f32; 3]) -> Result<[f32; 3], ReferenceError> {
+    match p.u32("follow")? != 0 {
+        true => Ok(ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .vector(v)),
+        false => Ok(v),
+    }
 }
 
 fn vortex_force(
@@ -751,8 +796,9 @@ fn vortex_force(
     p: &Slots,
     ctx: &MirrorCtx,
 ) -> Result<(), ReferenceError> {
-    let axis = unit_or_up(p.float3("axis")?);
-    let offset = sub(r.float3("position")?, p.float3("center")?);
+    let axis = unit_or_up(followed_vector(p, ctx, p.float3("axis")?)?);
+    let center = followed(p, ctx, p.float3("center")?)?;
+    let offset = sub(r.float3("position")?, center);
     let radial = sub(offset, scale(axis, dot(offset, axis)));
     let d = length(radial);
     let accel = match d > 1e-6 {
@@ -774,7 +820,10 @@ fn point_attractor(
     p: &Slots,
     ctx: &MirrorCtx,
 ) -> Result<(), ReferenceError> {
-    let to = sub(p.float3("target")?, r.float3("position")?);
+    let to = sub(
+        followed(p, ctx, p.float3("target")?)?,
+        r.float3("position")?,
+    );
     let d = length(to);
     let radius = p.f32("radius")?;
     let falloff = if radius > 0.0 {
@@ -870,12 +919,18 @@ fn kill_in_box(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(),
     Ok(())
 }
 
-fn collide_plane(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), ReferenceError> {
-    let n = unit_or_up(p.float3("normal")?);
+fn collide_plane(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let n = unit_or_up(followed_vector(p, ctx, p.float3("normal")?)?);
+    let origin = followed(p, ctx, p.float3("origin")?)?;
     let position = r.float3("position")?;
     let size = r.float2("size")?;
     let reach = p.f32("size_reach")? * size[0].max(size[1]);
-    let depth = dot(sub(position, p.float3("origin")?), n) - reach;
+    let depth = dot(sub(position, origin), n) - reach;
     if depth >= 0.0 || killed(w, p)? {
         return Ok(());
     }
@@ -898,8 +953,12 @@ fn flipbook_frame(
     let frame = if rate > 0.0 {
         ((r.f32("age")? * rate).floor() as u32) % frames
     } else {
-        let t = life_fraction(r)?;
-        ((t * frames as f32).floor() as u32).min(frames - 1)
+        let passes = p.f32("passes")?;
+        let f = (life_fraction(r)? * passes * frames as f32).floor() as u32;
+        match passes > 1.0 {
+            true => f % frames,
+            false => f.min(frames - 1),
+        }
     };
     w.set("frame", Value::U32(frame))
 }

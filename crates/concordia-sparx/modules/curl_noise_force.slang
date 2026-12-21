@@ -1,7 +1,8 @@
 // Curl noise (Bridson, Hourihan and Nordenstam, SIGGRAPH 2007): the flow is the curl of a vector
 // potential, so it is divergence-free and particles swirl without bunching up. Each component of
 // the potential is two plane waves, sin(a . q + phase) + 0.5 sin(b . q + chi), differentiated
-// analytically; q = position * frequency + scroll * emitter age.
+// analytically; q = position * frequency + scroll * emitter age. The push is strength times
+// `life_scale`, times the particle's speed with `by_speed` (it steers, starting no motion).
 void curl_noise_force(in CurlNoiseForceReads r, inout CurlNoiseForceWrites w, CurlNoiseForceParams p, SparxCtx ctx)
 {
     float3 q = r.position * p.frequency + p.scroll * ctx.emitter_age;
@@ -15,5 +16,6 @@ void curl_noise_force(in CurlNoiseForceReads r, inout CurlNoiseForceWrites w, Cu
     float3 gy = ay * cos(dot(ay, q) + 2.1) + 0.5 * by * cos(dot(by, q) + 0.4);
     float3 gz = az * cos(dot(az, q) + 4.3) + 0.5 * bz * cos(dot(bz, q) + 3.1);
     float3 curl = float3(gz.y - gy.z, gx.z - gz.x, gy.x - gx.y);
-    w.velocity = r.velocity + p.strength * curl * ctx.dt;
+    float push = p.strength * p.life_scale * (p.by_speed != 0u ? length(r.velocity) : 1.0);
+    w.velocity = r.velocity + push * curl * ctx.dt;
 }

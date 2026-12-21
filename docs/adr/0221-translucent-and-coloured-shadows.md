@@ -1,5 +1,5 @@
 # ADR-0221: Translucent and coloured shadows (transmittance layers)
-- Status: Accepted (M10 10.3, 2026-12-01)
+- Status: Accepted (M10 10.3, 2026-12-01); amended by ADR-0529 (M21 21.94): additive sprites may cast, as whole quads
 - Date: 2026-12-01
 - Builds on: ADR-0091 (shadows: VSM for every light, CSM the sun's fallback), M9 9.8a1 (the sorted translucent pass and the path tracer's coverage oracle), M9 9.8a2 (the froxel fog)
 

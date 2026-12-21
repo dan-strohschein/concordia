@@ -244,6 +244,7 @@ pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
     "spawn_point",
     "spawn_ring",
     "spawn_sphere",
+    "spawn_torus",
     "vortex_force",
 ];
 

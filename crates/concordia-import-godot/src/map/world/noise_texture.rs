@@ -202,8 +202,10 @@ fn unread_notes(res: &Res<'_>, notes: &mut Notes<'_>) {
         notes.add(
             Severity::Approximated,
             "seamless",
-            "seamless noise is cross-faded over the blend skirt near each far edge; the tiling \
-             matches Godot's, the texels near the edges differ"
+            "seamless noise follows Godot's documented method (sampled longer by the blend skirt, \
+             its halves swapped so the old edges meet in the middle, the extra strip blended over \
+             those seams); Godot documents no blend weights, so texels within the skirt of the \
+             middle seams may differ"
                 .to_owned(),
         );
     }

@@ -257,3 +257,58 @@ fn a_terrain_field_samples_quickly() {
         "65536 samples took {took:?}"
     );
 }
+
+/// M21 21.94 fidelity check (Godot's `Noise` class reference: the default seamless image
+/// "requests an oversized image", "reverses the quadrants of the image, then uses the strips of
+/// extra width to blend over the seams"). Expected for 64 × 32 at skirt 0.1 (strips of 6 and 3):
+/// away from the middle seams every texel is the plain image's texel half a size away, the
+/// image wraps with no bigger step than inside it, and the strip meets the middle seam smoothly.
+/// Godot documents no blend weights, so the strip's texels are the open bound. Before: the far
+/// edges were cross-faded in place (texels unmoved, seams at the edges).
+#[test]
+fn seamless_images_follow_the_documented_method() {
+    let noise = FastNoiseLite::new(NoiseSettings {
+        seed: 3,
+        frequency: 0.05,
+        ..NoiseSettings::default()
+    });
+    let (w, h) = (64u32, 32u32);
+    let plain = noise.get_image(w + 6, h + 3, false, false, false).unwrap();
+    let seamless = noise
+        .get_seamless_image([w, h], false, false, 0.1, false)
+        .unwrap();
+    let at = |img: &concordia_script_guest::image::Image, x: u32, y: u32| {
+        i32::from(img.data()[(y * img.width() + x) as usize])
+    };
+    let mut moved = 0;
+    for y in 0..h {
+        for x in 0..w {
+            let (sx, sy) = ((x + w / 2) % w, (y + h / 2) % h);
+            if sx >= 6 && sy >= 3 {
+                assert_eq!(at(&seamless, x, y), at(&plain, sx, sy), "({x}, {y})");
+                moved += 1;
+            }
+        }
+    }
+    assert!(moved > (w * h) as usize * 3 / 4);
+    let step =
+        |a: (u32, u32), b: (u32, u32)| (at(&seamless, a.0, a.1) - at(&seamless, b.0, b.1)).abs();
+    let inside = (0..h)
+        .flat_map(|y| (1..w).map(move |x| (x, y)))
+        .map(|(x, y)| step((x, y), (x - 1, y)))
+        .max()
+        .unwrap();
+    let wrap = (0..h).map(|y| step((0, y), (w - 1, y))).max().unwrap();
+    let seam = (0..h)
+        .map(|y| step((w / 2, y), (w / 2 - 1, y)))
+        .max()
+        .unwrap();
+    eprintln!(
+        "seamless 64x32: largest step inside {inside}, across the wrap {wrap}, the middle seam {seam}"
+    );
+    assert!(wrap <= inside, "it tiles: {wrap} > {inside}");
+    assert!(
+        seam <= inside,
+        "the strip hides the middle seam: {seam} > {inside}"
+    );
+}

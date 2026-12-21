@@ -382,6 +382,7 @@ fn effect_duration_matches_its_emitters() {
     let mut rate = emitter(
         vec![SpawnRule::Rate {
             per_second: lit(10.0),
+            jitter: 0.0,
         }],
         vec![ModuleUse {
             module: "builtin:vfx-module/init_lifetime".into(),

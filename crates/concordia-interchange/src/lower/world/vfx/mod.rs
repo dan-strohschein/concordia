@@ -21,7 +21,7 @@ use super::super::ctx::{Ctx, entry, source};
 use super::super::entity::{Lowered, Refs, named, not_mapped};
 use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxEffect, IxParticleForce, IxParticles, IxSpawn, IxSpawnEvent};
+use crate::model::{IxEffect, IxParticles, IxSpawn, IxSpawnEvent};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Effects;
@@ -125,10 +125,7 @@ fn effect_of(
         Some(IxSpawn::FromEmitter { emitter, .. }) => sources.get(emitter.as_str()).copied(),
         _ => None,
     };
-    let mut spaces = Vec::new();
-    for p in emitters {
-        spaces.push(sim_space(p, at, ctx));
-    }
+    let spaces: Vec<SimSpace> = emitters.iter().map(sim_space).collect();
     let mut lowered = BTreeMap::new();
     for (index, p) in emitters.iter().enumerate() {
         // Spawning at another emitter's particles: in that emitter's space.
@@ -247,7 +244,7 @@ fn emitter(
         spawn,
         attributes: stacks::attributes(p),
         spawn_stack: stacks::spawn_stack(p, lifetime, sim_space),
-        update_stack: stacks::update_stack(p, sim_space, at, ctx),
+        update_stack: stacks::update_stack(p, sim_space),
         renderers: vec![draw::renderer(p, refs, at, ctx)],
         duration,
         delay: (p.delay > 0.0).then(|| ctx.clamp(C, at, "delay", p.delay, (0.0, 3600.0))),
@@ -259,24 +256,13 @@ fn emitter(
     }
 }
 
-/// Local when the particles move with the node; world particles under forces placed relative
-/// to the node simulate locally too (Sparx places them in the simulation space), reported.
-fn sim_space(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> SimSpace {
-    if p.local_coords {
-        return SimSpace::Local;
+/// Local when the particles move with the node, else the world (Niagara's Local Space off):
+/// forces placed relative to the node then follow its transform (M21 21.94).
+fn sim_space(p: &IxParticles) -> SimSpace {
+    match p.local_coords {
+        true => SimSpace::Local,
+        false => SimSpace::World,
     }
-    if p.forces.iter().any(IxParticleForce::is_placed) {
-        ctx.report(entry(
-            Severity::Approximated,
-            C,
-            at.clone(),
-            "local_coords",
-            "world-space particles under forces placed relative to the emitter simulate in its \
-             space, so they move with it",
-        ));
-        return SimSpace::Local;
-    }
-    SimSpace::World
 }
 
 /// The most bursts a looping explosive emitter's cycle becomes.
@@ -298,18 +284,53 @@ fn spawn(
     if p.one_shot && p.explosiveness >= 1.0 {
         return (vec![burst(p.amount)], None);
     }
+    let jitter = p.randomness.clamp(0.0, 1.0) as f32;
     if p.one_shot && p.explosiveness > 0.0 {
         // One cycle's particles spawn evenly over its first (1 - explosiveness).
         let window = lifetime * (1.0 - p.explosiveness as f32);
-        return (vec![rate(p.amount as f32 / window)], Some(window));
+        return (
+            vec![jittered(p.amount as f32 / window, jitter)],
+            Some(window),
+        );
     }
     if p.explosiveness > 0.0 {
+        if jitter > 0.0 {
+            burst_slip(p, lifetime, jitter, at, ctx);
+        }
         return (cycle_bursts(p, lifetime, at, ctx), None);
     }
     (
-        vec![rate(p.amount as f32 / lifetime)],
+        vec![jittered(p.amount as f32 / lifetime, jitter)],
         p.one_shot.then_some(lifetime),
     )
+}
+
+/// A looping explosive emitter's emission randomness, which its bursts don't apply: each
+/// particle's slip is at most `jitter` of its slot (the spawning window over `amount`). Info when
+/// that is within the 60 Hz frame the bursts already group particles by, else Approximated; both
+/// give the bound.
+fn burst_slip(p: &IxParticles, lifetime: f32, jitter: f32, at: &SourceRef, ctx: &mut Ctx<'_>) {
+    let window = lifetime * (1.0 - p.explosiveness.clamp(0.0, 1.0) as f32);
+    let slip = jitter * window / p.amount.max(1) as f32;
+    let within = slip <= 1.0 / BURSTS_PER_SECOND;
+    let (severity, why) = match within {
+        true => (Severity::Info, "within the 60 Hz frame its burst spawns in"),
+        false => (
+            Severity::Approximated,
+            "past the frame; the bursts spawn on time",
+        ),
+    };
+    ctx.report(entry(
+        severity,
+        C,
+        at.clone(),
+        "randomness",
+        format!(
+            "a looping explosive emitter's emission randomness slips each particle by at most \
+             {:.2} ms, {why}",
+            slip * 1000.0
+        ),
+    ));
 }
 
 /// A looping explosive emitter's cycle (one lifetime): its `amount` particles spawn evenly over
@@ -415,8 +436,14 @@ fn burst(count: u32) -> SpawnRule {
 }
 
 fn rate(per_second: f32) -> SpawnRule {
+    jittered(per_second, 0.0)
+}
+
+/// A rate whose particles' spawn times slip later by up to `jitter` of the interval.
+fn jittered(per_second: f32, jitter: f32) -> SpawnRule {
     SpawnRule::Rate {
         per_second: ParamValue::Lit(Value::F32(per_second)),
+        jitter,
     }
 }
 

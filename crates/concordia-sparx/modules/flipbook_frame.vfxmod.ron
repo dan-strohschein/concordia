@@ -11,6 +11,15 @@ ModuleDescriptor(
             )),
             ty: U32,
         ),
+        "passes": (
+            default: F32(1.0),
+            doc: "Times the flipbook plays over each particle's own life when rate is 0: up to 1 it holds the last frame, more loops (Niagara's SubUV play rate by normalized age; Godot's anim_speed; M21 21.94).",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
         "rate": (
             default: F32(0.0),
             doc: "Frames per second, looping (0: play once over the particle's life).",

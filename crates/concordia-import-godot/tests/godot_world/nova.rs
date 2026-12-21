@@ -630,12 +630,24 @@ fn nova_effect_lowers_and_simulates() {
     );
     assert_eq!(
         debris.sim_space,
-        SimSpace::Local,
-        "placed forces simulate locally"
+        SimSpace::World,
+        "world particles stay in the world (M21 21.94)"
     );
     has_module(&debris.spawn_stack, "init_velocity_from_point");
     for m in ["point_attractor", "collide_plane"] {
         has_module(&debris.update_stack, m);
+        let used = debris
+            .update_stack
+            .iter()
+            .find(|u| u.module.ends_with(m))
+            .unwrap();
+        assert_eq!(
+            used.args.get("follow"),
+            Some(&concordia_sparx::format::ParamValue::Lit(
+                concordia_sparx::format::Value::U32(1)
+            )),
+            "{m} follows the emitter's transform"
+        );
     }
     // M21 21.75: an opaque mesh renderer draws opaque (`AlphaClip`).
     assert!(matches!(
@@ -645,12 +657,14 @@ fn nova_effect_lowers_and_simulates() {
             ..
         }
     ));
-    // Reported once, on the system's own file (M21 21.76).
-    assert_reported(
-        &plan.report.entries,
-        "godot:res://vfx/burst.tres",
-        "local_coords",
-        Severity::Approximated,
+    // M21 21.94: no longer reported (world particles, followed forces).
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "local_coords"),
+        "local_coords is exact"
     );
 
     // A third of a second in: the sparks burst, the smoke waits for its delay, the first debris.
@@ -1356,7 +1370,15 @@ fn a_preloaded_system_resource_brings_its_materials() {
 /// it adds no entries of its own about the emitters, and plays the resource's effect.
 #[test]
 fn a_shared_system_is_reported_once_on_its_resource() {
-    let p = nova_project();
+    // Something to report: since 21.94 the system maps with no entries of its own.
+    let p = Project::new();
+    p.write("scenes/burst.tscn", SCENE);
+    let trail = "emitter_name = \"Trail\"";
+    assert_eq!(SYSTEM.matches(trail).count(), 1);
+    p.write(
+        "vfx/burst.tres",
+        &SYSTEM.replace(trail, &format!("{trail}\nspeed_scale = 0.0")),
+    );
     let doc = p.read();
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);

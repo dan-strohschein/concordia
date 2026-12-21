@@ -425,7 +425,7 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     return o;
 }
 
-// Particle shadows (M10 10.3b, ADR-0221): a casting sprite's quad faces the light (the sun, or a
+// Particle shadows (M10 10.3b, ADR-0221; additive sprites cast whole quads, M21 21.94): a casting sprite's quad faces the light (the sun, or a
 // local light's position), so its whole area shades what lies behind it, and writes its coverage
 // into the light's transmittance layer as a blended caster does: the nearest depth and its optical
 // depth, hue × (1 − alpha) under `blended_transmittance`. Never opaque depth. Both draw six vertices
@@ -514,8 +514,13 @@ SparxShadowOut sparx_page_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, u
 }
 
 // What particle fragment `i` of the material at `rows` lets through (`t`); false where it covers
-// nothing (alpha 0, or below one half when it clips).
+// nothing (alpha 0, or below one half when it clips). An additive sprite covers its whole quad and
+// lets nothing through, as Godot's additive material with transparency off casts (M21 21.94).
 bool particle_transmittance(SpriteRow r, uint4* rows, SparxShadowOut i, out float3 t) {
+    if ((r.shape.w & SPRITE_ADDITIVE) != 0u) {
+        t = float3(0.0);
+        return true;
+    }
     // Shadow quads carry no position: a projected particle material reads its first projection.
     UvPoint at = flat_point(i.uv, float3(0.0), float3(1.0, 0.0, 0.0));
     float alpha = saturate(program_alpha(rows, at) * i.tint.a);

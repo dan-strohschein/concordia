@@ -30,6 +30,7 @@ Effect(
             sim_space: World,
             spawn: [
                 Rate(
+                    jitter: 0.0,
                     per_second: Param(
                         name: "heat",
                         scale: 0.025,
@@ -140,6 +141,7 @@ Effect(
             sim_space: World,
             spawn: [
                 Rate(
+                    jitter: 0.0,
                     per_second: Param(
                         name: "heat",
                         scale: 0.08,
@@ -244,6 +246,7 @@ Effect(
             sim_space: World,
             spawn: [
                 Rate(
+                    jitter: 0.0,
                     per_second: Param(
                         name: "heat",
                         scale: 0.015,

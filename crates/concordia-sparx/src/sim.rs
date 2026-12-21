@@ -91,7 +91,8 @@ pub const RATE_DRAW: u32 = u32::MAX;
 
 /// Particles the emitter's rules ask to spawn during one step (before clamping to free slots).
 ///
-/// `Rate`: `floor(rate * t)` particles by emitter time `t` (capped at the emitter's `duration`),
+/// `Rate`: `floor(rate * t)` particles by emitter time `t` (capped at the emitter's `duration`; with
+/// `jitter`, each particle's time slipped within its slot),
 /// so a step spawns the difference between its end and start. `Burst { at, count, every }`:
 /// `count` on the step whose window holds `at` (`start <= at < end`), and again every `every`
 /// seconds, while inside the duration.
@@ -104,9 +105,16 @@ pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimEr
     let mut total = 0u32;
     for (rule, spawn) in emitter.spawn.iter().enumerate() {
         let count = match spawn {
-            SpawnRule::Rate { per_second } => {
+            SpawnRule::Rate { per_second, jitter } => {
                 let rate = rate(per_second, rule, inputs)?;
-                between(rate, cap(inputs.window.start), cap(inputs.window.end))
+                let (from, to) = (cap(inputs.window.start), cap(inputs.window.end));
+                match *jitter > 0.0 {
+                    true => {
+                        let spawned = |t| jittered(rate, t, *jitter, rule, inputs.instance_seed);
+                        spawned(to).saturating_sub(spawned(from))
+                    }
+                    false => between(rate, from, to),
+                }
             }
             SpawnRule::PerDistance { per_metre } => {
                 let open = is_open(window, inputs.window);
@@ -204,6 +212,31 @@ fn delayed<'a>(emitter: &Emitter, inputs: &SpawnInputs<'a>) -> SpawnInputs<'a> {
 /// Whether a distance rule spawns in `step` (emitter time): started, and before `duration` ends.
 fn is_open(duration: Option<f64>, step: StepWindow) -> bool {
     step.end > 0.0 && duration.is_none_or(|w| step.start < w)
+}
+
+/// Particles spawned by emitter time `t` when particle n (from 1) spawns at
+/// `(n + jitter * u_n) / rate`, `u_n` a uniform draw from the instance seed, the rule and n
+/// (jitter 0 is `floor(rate * t)`): every particle before `floor(rate * t)` has spawned, and that
+/// one once its slipped time has passed. Each slips less than one interval, so the times never
+/// go backwards and counts only grow.
+fn jittered(rate: f64, t: f64, jitter: f32, rule: usize, instance_seed: u64) -> u32 {
+    let x = rate * t.max(0.0);
+    if !x.is_finite() || x < 1.0 {
+        return 0;
+    }
+    let last = x.floor();
+    if last >= f64::from(u32::MAX) {
+        return u32::MAX;
+    }
+    let key = RandomKey {
+        instance_seed,
+        id: last as u32,
+        module: RATE_DRAW - 2,
+        tick: 0,
+    };
+    let draw = f64::from(sparx_argument_random(&key, rule as u32));
+    let slip = f64::from(jitter.clamp(0.0, 1.0)) * draw;
+    last as u32 - 1 + u32::from(x - last >= slip)
 }
 
 /// `floor(rate * to) - floor(rate * from)`, at least 0, saturating.
