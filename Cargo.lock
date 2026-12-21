@@ -1455,9 +1455,11 @@ dependencies = [
 name = "concordia-mirror-tests"
 version = "0.0.0"
 dependencies = [
+ "audio-guest",
  "concordia-ai",
  "concordia-anim",
  "concordia-assets",
+ "concordia-core",
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
@@ -1467,8 +1469,14 @@ dependencies = [
  "concordia-script-protocol",
  "concordia-terra",
  "concordia-terra-crowd",
+ "grove-port",
+ "input-guest",
  "lamplight-types",
+ "nav-guest",
+ "procgen-guest",
+ "serde",
  "serde_json",
+ "shard-timer",
 ]
 
 [[package]]

@@ -124,3 +124,24 @@ fn any_restarting_play_restarts_the_cue() {
         )]
     );
 }
+
+/// The engine's own `AudioEmitter` column goes through `grove.sound` whole: the mirror reads it
+/// (a stale copy without M21 21.60's `pitch` and `bus` fails the processor) and writes its pitch
+/// and bus back unchanged.
+#[test]
+fn the_engines_audio_emitter_round_trips_through_the_sound_processor() {
+    let [emitter_id] = ids(1).try_into().unwrap();
+    let mut engine = concordia_script_guest::protocol::audio::AudioEmitter::playing(
+        "builtin:cue/chime".parse().unwrap(),
+    );
+    engine.playing = false;
+    engine.pitch = 0.5;
+    engine.bus = Some("sfx".into());
+    let plays = [(emitter_id, Play { from_start: false })];
+    let (after, _) = run::<concordia_script_guest::protocol::audio::AudioEmitter>(
+        "grove.sound",
+        &batch(emitter_id, &engine, &plays),
+    );
+    assert!(after.playing, "the play started it: {after:?}");
+    assert_eq!((after.pitch, after.bus.as_deref()), (0.5, Some("sfx")));
+}

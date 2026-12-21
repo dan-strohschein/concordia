@@ -128,7 +128,7 @@ pub struct MeshRenderer {
 }
 
 /// The engine's `AudioEmitter`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "AudioEmitter", default)]
 pub struct AudioEmitter {
     /// The cue (an asset reference).
@@ -137,6 +137,22 @@ pub struct AudioEmitter {
     pub playing: bool,
     /// Extra volume in decibels.
     pub volume_db: f32,
+    /// Pitch multiplier (1: as authored).
+    pub pitch: f32,
+    /// The bus it plays on instead of the cue's (none: the cue's).
+    pub bus: Option<String>,
+}
+
+impl Default for AudioEmitter {
+    fn default() -> Self {
+        Self {
+            cue: String::new(),
+            playing: false,
+            volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
+        }
+    }
 }
 
 /// The engine's `ContactBegan` signal.

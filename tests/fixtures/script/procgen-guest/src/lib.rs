@@ -80,6 +80,22 @@ pub struct PointLight {
     pub shadows: Option<LocalShadowSettings>,
     /// Source radius.
     pub source_radius: f32,
+    /// Distance falloff power (2: inverse square).
+    pub falloff_exponent: f32,
+    /// Shares reaching GI, the specular highlights and the fog.
+    pub scales: LightScales,
+}
+
+/// The engine's `LightScales`, mirrored.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "LightScales")]
+pub struct LightScales {
+    /// GI share.
+    pub indirect: f32,
+    /// Specular share.
+    pub specular: f32,
+    /// Fog share.
+    pub volumetric: f32,
 }
 
 /// The engine's `DecalDistanceFade`, mirrored.
@@ -183,6 +199,12 @@ fn build(ctx: &mut RunCtx<'_>) -> Result<(), String> {
                 range: 6.0,
                 shadows: None,
                 source_radius: 0.0,
+                falloff_exponent: 2.0,
+                scales: LightScales {
+                    indirect: 1.0,
+                    specular: 1.0,
+                    volumetric: 1.0,
+                },
             };
             ctx.spawn(vec![value(&at(p))?, value(&light)?]);
         }
