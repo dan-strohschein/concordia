@@ -88,3 +88,13 @@ pub struct Skinned {
     /// The skin sub-asset (`asset:<id>#skin/<index>`).
     pub skin: concordia_script_protocol::AssetRef,
 }
+
+/// The engine's `LodBias` (M21 21.89): how long an entity's meshes keep detail with distance
+/// (Godot's `lod_bias`): above 1 keeps it farther, below 1 drops it sooner, 0 the coarsest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "LodBias")]
+#[serde(deny_unknown_fields)]
+pub struct LodBias {
+    /// The bias (0 or more; 1 is neutral).
+    pub bias: f32,
+}

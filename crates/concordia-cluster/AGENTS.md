@@ -11,6 +11,7 @@ Offline meshlet building for GPU culling (M4 4.2, ADR-0100): splits a static tri
 - `cache_key(&ClusterInput, &MeshletBuildSettings)`: the DDC key of a build
 - `MeshletStats::of(&MeshletMesh, encoded_bytes)`, `Spread`
 - `ClusterError`
+- `build_lods(&ClusterInput) -> Vec<LodLevel>` (M21 21.89, ADR-0525): discrete levels of detail, each `meshopt_simplify` of the full mesh toward half the last level's triangles; `LodLevel.error` is object-space (meshoptimizer's relative error × the largest bounding-box side), never falling; stops when a level keeps over 90 % of the last, below 4 triangles, strays over half the extent, or at `MAX_LODS` (7)
 
 ## Invariants
 - Every source triangle appears in exactly one meshlet with its winding kept (corners may rotate), degenerate triangles included.
@@ -35,6 +36,7 @@ Offline meshlet building for GPU culling (M4 4.2, ADR-0100): splits a static tri
 
 ## References
 - meshoptimizer (MIT): README, header docs and source on meshlets and cluster bounds (Kapoulkine); its cone test formulas, with the derivation in Akenine-Möller et al., *Real-Time Rendering* 4th ed., §19.3.
+- meshoptimizer (MIT) README on `meshopt_simplify` (errors relative to the mesh extent, `meshopt_simplifyScale`) for the LOD chain (21.89).
 - Morton codes for spatial ordering: Karras, "Maximizing Parallelism in the Construction of BVHs, Octrees, and k-d Trees" (HPG 2012).
 - Kubisch, "Introduction to Turing Mesh Shaders" (NVIDIA 2018); Apple, "Transform your geometry with Metal mesh shaders" (WWDC22); Wihlidal, "Optimizing the Graphics Pipeline with Compute" (GDC 2016).
 - No Unreal Engine (Nanite) or other non-open-source engine code was consulted.

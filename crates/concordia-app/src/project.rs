@@ -574,6 +574,14 @@ impl Project {
                     .with_draw_replay(self.manifest.render.as_ref().is_some_and(|r| r.draw_replay))
                     .with_meshlets(self.manifest.render.as_ref().is_none_or(|r| r.meshlets))
                     .with_culling(self.manifest.render.as_ref().is_none_or(|r| r.culling))
+                    .with_lod_threshold(
+                        self.manifest
+                            .render
+                            .as_ref()
+                            .map_or(concordia_render::DEFAULT_LOD_THRESHOLD, |r| {
+                                r.mesh_lod_threshold
+                            }),
+                    )
                     .with_temporal(self.manifest.render.as_ref().map_or_else(
                         Default::default,
                         |r| concordia_render::temporal::Temporal {

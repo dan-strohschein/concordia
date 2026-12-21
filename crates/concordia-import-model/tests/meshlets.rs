@@ -63,6 +63,7 @@ fn strip(triangles: usize, skinned: bool) -> MeshData {
 fn attach(parts: &mut [MeshData], mode: MeshletMode, cache: &Counting) -> Result<(), String> {
     let ctx = MeshletContext {
         mode,
+        lods: false,
         jobs: import_jobs().unwrap(),
         cache,
     };

@@ -772,3 +772,42 @@ fn shadow_meshes_are_info() {
     assert_eq!(shadow[0].severity, Severity::Info);
     assert!(shadow[0].message.contains("shadows with the mesh itself"));
 }
+
+/// M21 21.89 (ADR-0525): a surface Godot drew with coarser levels (`lods`) asks the engine for its
+/// own levels (its generated file imports with `lods: true`); nothing is reported.
+#[test]
+fn an_array_mesh_with_lods_imports_with_generated_levels() {
+    let p = Project::new();
+    let scene = array_scene().replacen(
+        "\"attribute_data\": ",
+        "\"lods\": [0.0123, PackedByteArray(\"AAABAAIA\")],\n\"attribute_data\": ",
+        1,
+    );
+    p.write("scenes/arrays.tscn", &scene);
+    let doc = p.read();
+    assert_eq!(doc.meshes.len(), 1);
+    let IxMeshGeometry::Surfaces(surfaces) = geometry(&doc, doc.meshes[0].id.as_str()) else {
+        panic!("surfaces")
+    };
+    let flags: Vec<bool> = surfaces.iter().map(|s| s.generate_lods).collect();
+    assert_eq!(flags, [true, false]);
+    let lods: Vec<_> = doc
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "mesh/lods")
+        .collect();
+    assert!(lods.is_empty(), "{lods:?}");
+    let plan = p.lower(&doc);
+    let settings: Vec<_> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with(&format!("{DEST}/meshes/")))
+        .map(|f| f.asset.as_ref().and_then(|a| a.settings.clone()))
+        .collect();
+    assert_eq!(settings.len(), 2);
+    assert_eq!(
+        settings.iter().flatten().collect::<Vec<_>>(),
+        [&serde_json::json!({ "lods": true })]
+    );
+}

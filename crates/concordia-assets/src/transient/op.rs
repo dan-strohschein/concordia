@@ -35,7 +35,7 @@ pub enum TransientAsset {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TransientUpdate {
     /// Replace a mesh whole.
-    Mesh(MeshData),
+    Mesh(Box<MeshData>),
     /// Replace part of a mesh's streams and indices.
     MeshRange(MeshRange),
     /// Merge parameter overrides into a material instance (`null` removes one).
@@ -118,7 +118,7 @@ fn update_one(
     parents: &mut dyn AssetSource,
 ) -> Result<(), TransientError> {
     match update {
-        TransientUpdate::Mesh(mesh) => assets.replace_mesh(id, mesh.clone()),
+        TransientUpdate::Mesh(mesh) => assets.replace_mesh(id, (**mesh).clone()),
         TransientUpdate::MeshRange(range) => assets.update_mesh(id, range),
         TransientUpdate::Material(changes) => assets.update_material(id, changes, parents),
         TransientUpdate::Texture(texture) => assets.replace_texture(id, texture.clone()),

@@ -31,6 +31,7 @@ mod lighting;
 #[cfg(test)]
 mod lut_check;
 mod material_rows;
+mod mesh_lod;
 mod meshlet;
 mod meshlet_pass;
 mod module;
@@ -93,11 +94,12 @@ pub use components::FogVolume as FogVolumeComponent;
 pub use components::{
     AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
     DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
-    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, LightScales, Metering,
-    MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight,
-    TextRender, Tonemap,
+    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, LightScales, LodBias,
+    Metering, MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor,
+    SpotLight, TextRender, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
+pub use concordia_render_types::{DEFAULT_LOD_THRESHOLD, LodView};
 pub use cull::{CullCode, CullView, Culling};
 pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;

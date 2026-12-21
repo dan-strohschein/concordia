@@ -5612,6 +5612,11 @@
           },
           "type": "array"
         },
+        "generate_lods": {
+          "default": false,
+          "description": "Give it levels of detail (the source drew coarser levels with distance; since 1.61).",
+          "type": "boolean"
+        },
         "indices": {
           "description": "Triangle list.",
           "items": {
@@ -14857,7 +14862,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.60",
+        "schema_version": "1.61",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14952,6 +14957,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.60",
+  "x-concordia-schema-version": "1.61",
   "x-concordia-type": "IxDocument"
 }

@@ -373,7 +373,7 @@ pub(crate) fn methods() -> Vec<MethodInfo> {
 
 fn update_of(update: TransientUpdateDesc) -> Result<TransientUpdate, TransientError> {
     Ok(match update {
-        TransientUpdateDesc::Mesh(streams) => TransientUpdate::Mesh(streams.into_mesh()),
+        TransientUpdateDesc::Mesh(streams) => TransientUpdate::Mesh(Box::new(streams.into_mesh())),
         TransientUpdateDesc::MeshRange(range) => TransientUpdate::MeshRange(range),
         TransientUpdateDesc::Material { parameters } => TransientUpdate::Material(parameters),
         TransientUpdateDesc::Texture(bytes) => TransientUpdate::Texture(bytes.into_texture()?),

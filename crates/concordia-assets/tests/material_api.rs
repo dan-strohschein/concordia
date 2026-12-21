@@ -454,7 +454,7 @@ fn material_get_and_set_carry_uv_settings_and_triplanar() {
     let mut edited = fx.ok("material.get", json!({"path": PATH}))["material"].clone();
     assert_eq!(
         edited["nodes"]["base"]["Slab"]["base_color_uv"],
-        json!({"set": "Uv0", "offset": [0.0, 0.0], "rotation": 0.0, "scale": [1.0, 1.0]}),
+        json!({"set": "Uv0", "offset": [0.0, 0.0], "rotation": 0.0, "scale": [1.0, 1.0], "filter": "Default"}),
         "get shows every slot's UV settings"
     );
     edited["nodes"]["base"]["Slab"]["base_color_uv"] = json!({"set": "Uv1", "scale": [2.0, 2.0]});

@@ -237,3 +237,10 @@ Found on 2026-12-08 by importing a large Godot 4 action RPG. These are generic e
 > Two more points:
 > - **Shader source built at run time:** when a script embeds constant shader source and builds the shader at run time, the importer extracts it so it can be precompiled. Neither Unreal nor M19's player compiles shaders on the player's machine.
 > - **An exact Godot look is a non-goal:** Photon, physical light units and the M16 post stack aim past Godot's look. A "Godot look" compatibility mode (screen-space AO and reflections, Godot's fog and falloff) is built only if the author asks for it.
+
+## 16. Checks that need Godot or the Mac (author, from M21 21.82–21.90)
+Each needs the Godot editor or Metal, which the Linux build machine lacks; details in `private/`.
+- **Godot `animation/fps` baking of a linear glTF track keyed above the import rate.** A reference-port model is keyed at 60 fps and left at Godot's default 30. If Godot bakes linear tracks at 30, the engine (which keeps source keys) differs visibly; if Godot keeps the keys, it matches. Check in the editor, then let 21.90's import-time measurement resample or report it. Start after: M21.
+- **Light intensity unit.** Local lights may be about 1250× too dim relative to the sun; confirm with a side-by-side screenshot before changing the conversion (also Godot's default `omni_attenuation`). Start after: M21.
+- **Subtract-blend UI slots (21.82).** Confirm the luminance-scaled darkening on screen. Start after: M21.
+- **m5 Unreal courtyard golden.** Re-bless on Metal (it fails on this Linux machine by FLIP 0.081). Start after: M21.

@@ -4,7 +4,7 @@ pub use concordia_render_types::{
     AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
     DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
     FogFalloff, FogShape, FogVolume, Grading, HeightFog, HorizontalAlign, Lens, LightScales,
-    Metering, MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor,
+    LodBias, Metering, MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor,
     SpotLight, TextRender, Tonemap,
 };
 

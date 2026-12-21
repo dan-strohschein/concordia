@@ -18,6 +18,7 @@ pub mod generated;
 pub mod grading;
 mod height_fog;
 pub mod lens;
+pub mod mesh_lod;
 pub mod motion_blur;
 mod shadow_settings;
 pub mod sprite;
@@ -46,6 +47,7 @@ pub use fog_volume::{
 pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
 pub use height_fog::{FogFalloff, FogSample, HeightFog, volumetric_fog};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
+pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView};
 pub use motion_blur::{MotionBlur, MotionBlurError};
 pub use shadow_settings::{
     CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
@@ -69,5 +71,6 @@ pub fn register_components(
     concordia_terra::register_component::<Billboard>(registry)?;
     concordia_terra::register_component::<TextRender>(registry)?;
     concordia_terra::register_component::<Decal>(registry)?;
-    concordia_terra::register_component::<NoDecals>(registry)
+    concordia_terra::register_component::<NoDecals>(registry)?;
+    concordia_terra::register_component::<LodBias>(registry)
 }

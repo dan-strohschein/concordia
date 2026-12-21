@@ -200,7 +200,7 @@ impl GodotFormat {
         );
         let parts = project_parts(&settings);
         let mut doc = document(&settings, ix_scenes, extras, report);
-        add_parts(&mut doc, parts, materials, &models, inventory);
+        add_parts(&mut doc, parts, materials, inventory);
         let project = ProjectView {
             root: source,
             settings: &settings,
@@ -210,6 +210,8 @@ impl GodotFormat {
         for mapper in &self.projects {
             mapper.map(&project, &mut doc);
         }
+        // After the mappers: models they add (a script's preload) get their settings too.
+        apply_model_settings(&mut doc, &models);
         doc.report.finish();
         Ok(doc)
     }
@@ -548,12 +550,11 @@ fn exported_resources(scenes: &[IxScene]) -> Vec<concordia_interchange::IxId> {
         .collect()
 }
 
-/// Adds what isn't per-scene: project settings, materials, model settings and the inventory.
+/// Adds what isn't per-scene: project settings, materials and the inventory.
 fn add_parts(
     doc: &mut IxDocument,
     parts: ProjectParts,
     materials: Materials,
-    models: &BTreeMap<ResPath, ModelSettings>,
     inventory: Vec<concordia_interchange::IxInventoryItem>,
 ) {
     doc.input = parts.input;
@@ -571,15 +572,6 @@ fn add_parts(
     doc.scripts = scripts;
     doc.physics.layer_names = parts.layer_names;
     doc.physics.fixed_timestep = parts.fixed_timestep;
-    for a in &mut doc.assets {
-        let settings = ResPath::from_relative(&a.path)
-            .ok()
-            .and_then(|p| models.get(&p));
-        if let Some(s) = settings {
-            a.generate_lods = s.generate_lods;
-            a.generate_uv1 = s.generate_uv1.then_some(true);
-        }
-    }
     doc.assets.extend(materials.assets);
     doc.assets.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     doc.assets.dedup_by(|a, b| a.id == b.id);
@@ -591,6 +583,19 @@ fn add_parts(
     }
     doc.report.finish();
     doc.inventory = inventory;
+}
+
+/// Gives every model asset its `.import` settings (LODs, UV1).
+fn apply_model_settings(doc: &mut IxDocument, models: &BTreeMap<ResPath, ModelSettings>) {
+    for a in &mut doc.assets {
+        let settings = ResPath::from_relative(&a.path)
+            .ok()
+            .and_then(|p| models.get(&p));
+        if let Some(s) = settings {
+            a.generate_lods = s.generate_lods;
+            a.generate_uv1 = s.generate_uv1.then_some(true);
+        }
+    }
 }
 
 fn physics_defaults(settings: &ProjectSettings) -> PhysicsDefaults {

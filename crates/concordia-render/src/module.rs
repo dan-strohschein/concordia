@@ -44,6 +44,8 @@ pub struct RenderModule {
     meshlets: bool,
     /// The meshlet path's GPU culling (M4 4.4).
     culling: crate::Culling,
+    /// Pixels of error a mesh's level of detail may show (`[render] mesh_lod_threshold`; 21.89).
+    lod_threshold: f32,
     /// The temporal resolve (M4 4.6; `[render] temporal`, `upscale`).
     temporal: crate::temporal::Temporal,
     /// The sun's shadows (M4 4.7; `[render] shadows`, `[render.vsm]`).
@@ -78,6 +80,7 @@ impl RenderModule {
             draw_replay: false,
             meshlets: true,
             culling: crate::Culling::default(),
+            lod_threshold: concordia_render_types::DEFAULT_LOD_THRESHOLD,
             temporal: Default::default(),
             shadows: Default::default(),
             gi: Default::default(),
@@ -156,6 +159,15 @@ impl RenderModule {
         Self { culling, ..self }
     }
 
+    /// Sets the pixels of error a mesh's level of detail may show at bias 1 (`[render]
+    /// mesh_lod_threshold`; 1 by default, 0 draws every mesh in full; M21 21.89).
+    pub fn with_lod_threshold(self, lod_threshold: f32) -> Self {
+        Self {
+            lod_threshold,
+            ..self
+        }
+    }
+
     /// Turns the meshlet path on (the default) or off (`[render] meshlets`).
     pub fn with_meshlets(self, meshlets: bool) -> Self {
         Self { meshlets, ..self }
@@ -193,6 +205,7 @@ pub(crate) struct RenderState {
     draw_replay: bool,
     meshlets: bool,
     culling: crate::Culling,
+    lod_threshold: f32,
     /// The temporal resolve, as set by the project or `render.set_temporal`.
     temporal: crate::temporal::Temporal,
     /// The player's resolution scale, as applied (M21 21.33).
@@ -346,6 +359,7 @@ impl EngineModule for RenderModule {
             draw_replay: self.draw_replay,
             meshlets: self.meshlets,
             culling: self.culling,
+            lod_threshold: self.lod_threshold,
             temporal: self.temporal,
             resolution_scale: Default::default(),
             pacer: Default::default(),
@@ -827,6 +841,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
         let draw_replay = state.draw_replay;
+        let lod_threshold = state.lod_threshold;
         let resolution_scale = state.resolution_scale;
         let text_layout = state.text_layout.clone();
         state.thread = Some(
@@ -834,6 +849,8 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
                 move || {
                     let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
                     renderer.set_draw_replay(draw_replay);
+                    renderer.set_lod_threshold(lod_threshold)?;
+
                     renderer.set_resolution_scale(resolution_scale);
                     if let Some(t) = telemetry {
                         renderer.set_vfx_telemetry(t);

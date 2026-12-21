@@ -416,6 +416,9 @@ pub struct RenderSection {
     pub meshlets: bool,
     /// Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default.
     pub culling: bool,
+    /// Pixels of error a mesh's level of detail may show at bias 1 (M21 21.89; Godot's
+    /// `threshold_pixels`): 1 by default, 0 draws every mesh in full.
+    pub mesh_lod_threshold: f32,
     /// The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
     pub temporal: concordia_render::temporal::TemporalBackend,
     /// Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
@@ -446,6 +449,8 @@ impl Default for RenderSection {
             backend: Default::default(),
             meshlets: true,
             culling: true,
+            mesh_lod_threshold: concordia_render::DEFAULT_LOD_THRESHOLD,
+
             temporal: concordia_render::temporal::TemporalBackend::own,
             upscale: Default::default(),
             shadows: concordia_render::vsm::ShadowTechnique::vsm,

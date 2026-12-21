@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 
 use concordia_assets::{AssetRef, LutData, MeshData, TextureData, TextureFormat};
+use concordia_cluster::MAX_LODS;
 use concordia_core::math::Vec3;
 use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, Format, MemoryLocation,
@@ -435,7 +436,20 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
+    /// Coarser levels of detail, finest first; the first `lod_count` are real (M21 21.89).
+    pub(crate) lods: [GpuLod; MAX_LODS],
+    /// How many of `lods` the mesh has.
+    pub(crate) lod_count: u8,
     buffers: [Option<Buffer>; 14],
+    lod_buffers: [Option<Buffer>; MAX_LODS],
+}
+
+/// One coarser level on the GPU: its index buffer and count, and its object-space error.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct GpuLod {
+    pub(crate) indices: u32,
+    pub(crate) count: u32,
+    pub(crate) error: f32,
 }
 
 impl GpuMesh {
@@ -494,6 +508,21 @@ impl GpuMesh {
             Some(info) => Some((up.buffer(device, &mesh.meshlets, label)?, info)),
             None => None,
         };
+        let mut lods = [GpuLod::default(); MAX_LODS];
+        let mut lod_buffers = [None; MAX_LODS];
+        // Meshlet-path meshes are culled by cluster and draw in full (ADR-0525).
+        if blob.is_none() {
+            for (k, lod) in mesh.lods.iter().take(MAX_LODS).enumerate() {
+                let words: Vec<u8> = lod.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+                let buffer = up.buffer_with(device, &words, label, BufferUsage::INDEX)?;
+                lod_buffers[k] = Some(buffer);
+                lods[k] = GpuLod {
+                    indices: index(buffer)?,
+                    count: lod.indices.len() as u32,
+                    error: lod.error,
+                };
+            }
+        }
         let joint_count = match skin {
             Some(_) => mesh
                 .joints
@@ -544,7 +573,28 @@ impl GpuMesh {
                 custom[2],
                 custom[3],
             ],
+            lods,
+            lod_count: lod_buffers.iter().flatten().count() as u8,
+            lod_buffers,
         })
+    }
+
+    /// The mesh drawn at level `lod` (0: in full; past the last level, the coarsest).
+    pub(crate) fn at_lod(mut self, lod: usize) -> Self {
+        if let Some(l) = lod
+            .checked_sub(1)
+            .map(|k| self.lods[k.min(usize::from(self.lod_count).saturating_sub(1))])
+            .filter(|_| self.lod_count > 0)
+        {
+            self.indices = l.indices;
+            self.count = l.count;
+        }
+        self
+    }
+
+    /// Each coarser level's object-space error, finest first.
+    pub(crate) fn lod_errors(&self) -> &[GpuLod] {
+        &self.lods[..usize::from(self.lod_count)]
     }
 
     /// Copies a transient mesh's range update into its buffers (only the changed bytes) and
@@ -596,7 +646,11 @@ impl GpuMesh {
 
     /// The mesh's buffers.
     pub(crate) fn buffers(&self) -> impl Iterator<Item = Buffer> + '_ {
-        self.buffers.iter().flatten().copied()
+        self.buffers
+            .iter()
+            .chain(&self.lod_buffers)
+            .flatten()
+            .copied()
     }
 }
 

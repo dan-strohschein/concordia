@@ -235,9 +235,17 @@ fn imported_shaders_become_slang_materials_with_precise_hints() {
     assert!(canvas.contains("domain: Ui"), "{canvas}");
     let custom = entries_with(&stage.report, "feature: \"custom_shader\"");
     assert!(custom.is_empty(), "no shader is a stand-in: {custom:#?}");
-    // The sway is approximated (model-space offset applied in world space), not left out.
+    // The sway is a bounded model-space offset since 21.84: mapped (Info), scaled per instance.
     let sway = entries_with(&stage.report, "wind_sway.gdshader");
-    assert!(sway.iter().any(|e| e.contains("Approximated")), "{sway:#?}");
+    assert!(
+        sway.iter()
+            .any(|e| e.contains("severity: Info") && e.contains("World Position Offset bounded")),
+        "{sway:#?}"
+    );
+    assert!(
+        !sway.iter().any(|e| e.contains("Approximated")),
+        "{sway:#?}"
+    );
 }
 
 fn shots_dir() -> PathBuf {

@@ -163,6 +163,8 @@ pub struct Renderer {
     meshlets: bool,
     /// The meshlet path's GPU culling tests (M4 4.4).
     culling: crate::Culling,
+    /// Pixels of error a mesh's level of detail may show at bias 1 (0: always in full; 21.89).
+    lod_threshold: f32,
     /// A fixed sub-pixel offset and mip bias instead of the temporal sequence (M4 4.6).
     subpixel: Option<crate::temporal::SubpixelOverride>,
     /// The temporal resolve and its ratio (`[render] temporal`, `upscale`).
@@ -601,6 +603,7 @@ impl Renderer {
             last_prepass: None,
             meshlets: true,
             culling: crate::Culling::default(),
+            lod_threshold: concordia_render_types::DEFAULT_LOD_THRESHOLD,
             subpixel: None,
             temporal: Default::default(),
             resolution_scale: Default::default(),
@@ -1441,6 +1444,20 @@ impl Renderer {
     /// comparisons).
     pub fn set_culling(&mut self, culling: crate::Culling) {
         self.culling = culling;
+    }
+
+    /// Sets the pixels of error a mesh's level of detail may show at bias 1 (`[render]
+    /// mesh_lod_threshold`, 1 by default; 0 draws every mesh in full; M21 21.89, ADR-0525).
+    pub fn set_lod_threshold(&mut self, pixels: f32) -> Result<(), RenderError> {
+        match pixels.is_finite() && pixels >= 0.0 {
+            true => {
+                self.lod_threshold = pixels;
+                Ok(())
+            }
+            false => Err(RenderError::InvalidSettings(format!(
+                "mesh_lod_threshold {pixels} must be finite and 0 or more"
+            ))),
+        }
     }
 
     /// Chooses the temporal resolve and its ratio (off by default; M4 4.6).
@@ -2339,6 +2356,12 @@ impl Renderer {
         // The surface cache captures any drawn instance's cards, seen or culled (M9 9.3b).
         let capturing = self.gi.surface_cache().is_some();
         let mut capture_sources: Vec<Option<CaptureSource>> = vec![None; world.draws.len()];
+        let lod_view = concordia_render_types::LodView::new(
+            eye(&view.world),
+            &view.camera.projection,
+            height.get(),
+            self.lod_threshold,
+        );
         for (
             instance,
             DrawOrder {
@@ -2352,11 +2375,19 @@ impl Renderer {
         ) in order.into_iter().enumerate()
         {
             let instance = instance as u32;
-            let mesh = crate::cloth::streams(
-                self.assets.meshes[&world.draws[item].mesh],
-                garments.deformed[item],
-            );
             let placed = &skinning.placements[item];
+            let full = self.assets.meshes[&world.draws[item].mesh];
+            // The M1 path draws the coarsest level within the view's pixel error (21.89).
+            let lod = match (meshlet_row, &world.draws[item].cloth) {
+                (None, None) => crate::mesh_lod::pick(
+                    &lod_view,
+                    &full,
+                    placed.world,
+                    world.draws[item].lod_bias,
+                ),
+                _ => 0,
+            };
+            let mesh = crate::cloth::streams(full.at_lod(lod), garments.deformed[item]);
             // Additive surfaces cast nothing (M21 21.12).
             let casts = world.draws[item].cast_shadows && kind.is_some();
             let shape = self.programs.shape(&world.draws[item].material).cloned();
