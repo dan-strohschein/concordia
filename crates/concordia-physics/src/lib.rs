@@ -5,6 +5,7 @@
 //! ([`PhysicsRuntime`]) lives beside the play world and is rebuilt for every play session (ADR-0032).
 
 mod components;
+mod cursor;
 mod error;
 mod events;
 mod jolt;
@@ -22,8 +23,12 @@ pub use components::{
     Collider, ColliderShape, ContactReports, GroundState, HEIGHT_FIELD_MAX, Impulse,
     PhysicsDisabled, RigidBody, Sleep, check_height_field, check_triangle_mesh, height_field_mesh,
 };
-pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
+pub use concordia_script_protocol::body::{
+    BodyOp, BodyQueue, CollisionExceptions, SleepChanged, Teleport,
+};
+pub use concordia_script_protocol::cursor::{CursorOut, CursorOver, CursorOverEvents};
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
+pub use cursor::{CURSOR_OVER, cursor_over};
 pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;

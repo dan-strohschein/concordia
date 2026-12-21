@@ -13,8 +13,9 @@ use concordia_script_protocol::ui::UiFocusRequest;
 use concordia_terra::{Component, World};
 
 use crate::controls::{
-    ActionOn, Grab, UiDropdown, UiFocusChanged, UiPressed, UiScroll, UiSelected, UiSlider,
-    UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiValueChanged,
+    ActionOn, Grab, UiDropdown, UiFocusChanged, UiHoverChanged, UiPointerInput, UiPressed,
+    UiScroll, UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiValueChanged,
+    UiVisibilityChanged,
 };
 use crate::focus::{Dir, arrow, focusable, opts_in, step};
 use crate::hit::{Hit, HitPart, Index, hit_with};
@@ -24,7 +25,9 @@ use crate::scene::{UiElement, UiScene};
 use crate::textbox::{UiClipboard, UiList, UiSpinBox, UiTextBox, UiTextChanged, UiTextSubmitted};
 
 mod entry;
+mod notify;
 use crate::widgets::Orientation;
+pub use notify::UiSeen;
 
 /// The pointer position action (Axis2d, logical pixels).
 pub const POINTER: &str = "ui_pointer";
@@ -177,6 +180,9 @@ enum Signal {
     Cue(AssetRef),
     TextChanged(String),
     Submitted(String),
+    Hover(bool),
+    Visible(bool),
+    Pointer(UiPointerInput),
 }
 
 /// The tick's working copy of widget values and states.
@@ -232,6 +238,11 @@ pub fn interact(
     tick.sync_spins();
     pointer |= tick.states.values().any(|s| s.pressed);
     let keys = tick.typing();
+    let mut seen = world.resource::<UiSeen>().cloned().unwrap_or_default();
+    let nodes = ui_nodes(world);
+    let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes);
+    tick.signals.extend(notes);
+    world.insert_resource(seen);
     let clipboard = tick.clipboard.clone();
     tick.apply(world);
     if world.resource::<UiClipboard>() != Some(&clipboard) {
@@ -778,6 +789,9 @@ impl<'s> Tick<'s> {
                 Signal::TextChanged(text) => world.signal(id, UiTextChanged { text }),
                 Signal::Submitted(text) => world.signal(id, UiTextSubmitted { text }),
                 Signal::Cue(cue) => world.signal(id, PlayCue::new(cue)),
+                Signal::Hover(hovered) => world.signal(id, UiHoverChanged { hovered }),
+                Signal::Visible(visible) => world.signal(id, UiVisibilityChanged { visible }),
+                Signal::Pointer(event) => world.signal(id, event),
             }
         }
     }
@@ -809,6 +823,17 @@ fn write<C: Component + Clone + PartialEq>(
     {
         let _ = world.insert(id, now.clone());
     }
+}
+
+/// Every UI node and root in `world`, shown or not, by id.
+fn ui_nodes(world: &World) -> Vec<EntityId> {
+    world
+        .entity_ids_sorted()
+        .into_iter()
+        .filter(|id| {
+            world.get::<crate::UiNode>(*id).is_some() || world.get::<crate::UiRoot>(*id).is_some()
+        })
+        .collect()
 }
 
 /// The tick's `UiFocusRequest` signals as (widget, focus), by entity (the last request of a

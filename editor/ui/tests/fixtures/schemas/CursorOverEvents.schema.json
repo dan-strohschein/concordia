@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "layers": 65535,
+    "max_distance": 1000.0,
+    "over": null,
+    "sensors": true
+  },
+  "description": "On an entity with a `ScreenView` (the player's view): every physics step traces the pointer\nray and raises [`CursorOver`] on the nearest object it newly hits and [`CursorOut`] on the one\nit left. Unreal's `bEnableMouseOverEvents`; Godot's `physics_object_picking`.",
+  "properties": {
+    "layers": {
+      "description": "Physics layers the trace sees, bit `n` for layer `n` (Unreal's click trace channel;\nGodot picks any object with a collision layer).",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_distance": {
+      "description": "The longest trace, in metres (Unreal's `HitResultTraceDistance`, 100000 cm by default).",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "over": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The object under the cursor now (written by the physics step)."
+    },
+    "sensors": {
+      "description": "Sensors (areas) are picked too (Godot picks `Area3D`s; default true).",
+      "type": "boolean"
+    }
+  },
+  "title": "CursorOverEvents",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CursorOverEvents"
+}

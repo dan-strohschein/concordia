@@ -601,6 +601,7 @@ bool cj_body_state(CjWorld* world, uint32_t body, CjBodyState* out) {
     store(rotation, out->rotation);
     store(bodies.GetLinearVelocity(id), out->linear_velocity);
     store(bodies.GetAngularVelocity(id), out->angular_velocity);
+    out->active = bodies.IsActive(id);
     return true;
 }
 

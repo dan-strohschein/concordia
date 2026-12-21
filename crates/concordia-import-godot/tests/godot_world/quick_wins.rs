@@ -320,10 +320,19 @@ fn connections_become_signal_links() {
         .filter(|e| e.feature == "connection")
         .collect();
     assert_eq!(wired.len(), 3, "{wired:#?}");
-    assert!(
-        wired.iter().all(|e| e.severity == Severity::Approximated),
-        "{wired:#?}"
-    );
+    // M21 21.91: `pressed` is one tick later than Godot (Approximated); the timers' `timeout`
+    // fires on Godot's tick (Info).
+    let severity = |signal: &str| {
+        let at = format!("signal:{signal}");
+        let of: Vec<_> = wired
+            .iter()
+            .filter(|e| e.source_ref.property_path == at)
+            .map(|e| e.severity)
+            .collect();
+        of
+    };
+    assert_eq!(severity("pressed"), vec![Severity::Approximated]);
+    assert_eq!(severity("timeout"), vec![Severity::Info, Severity::Info]);
     assert!(wired.iter().any(|e| e.message.contains("UiPressed")));
 
     let plan = p.lower(&doc);

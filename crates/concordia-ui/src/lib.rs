@@ -78,8 +78,8 @@ pub use context::UiContext;
 pub use controls::{
     ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
     ScrollBar, TabLook, TabStyles, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged,
-    UiPressed, UiScroll, UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled,
-    UiTooltip, UiValueChanged,
+    UiHoverChanged, UiPointerInput, UiPointerKind, UiPressed, UiScroll, UiSelected, UiSlider,
+    UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged, UiVisibilityChanged,
 };
 pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
