@@ -2467,6 +2467,31 @@
       "type": "object",
       "x-concordia-type": "IxCollider"
     },
+    "IxCollisionBits": {
+      "additionalProperties": false,
+      "description": "A physics object's per-object layer and mask bits (since 1.62).",
+      "properties": {
+        "layers": {
+          "description": "The layers it is on, bit `n` for layer `n`.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mask": {
+          "description": "The layers it scans.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "layers",
+        "mask"
+      ],
+      "title": "IxCollisionBits",
+      "type": "object",
+      "x-concordia-type": "IxCollisionBits"
+    },
     "IxColorCorrection": {
       "additionalProperties": false,
       "description": "One correction set: RGB plus a luminance channel (`w`).",
@@ -6071,6 +6096,17 @@
           "description": "Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it).",
           "type": "boolean"
         },
+        "collision": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxCollisionBits"
+            }
+          ],
+          "description": "Per-object collision layer and mask bits (Godot's `collision_layer`/`collision_mask`;\nsince 1.62): the engine collider's collision groups."
+        },
         "components": {
           "default": [],
           "description": "Components, in source order.",
@@ -6118,6 +6154,11 @@
             }
           ],
           "description": "Parent node (none: a root)."
+        },
+        "pickable": {
+          "default": true,
+          "description": "Whether the cursor picks the node's physics object (Godot's `input_ray_pickable`; since\n1.62): false lowers to `NotPickable`.",
+          "type": "boolean"
         },
         "prefab_instance": {
           "anyOf": [
@@ -14862,7 +14903,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.61",
+        "schema_version": "1.62",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14957,6 +14998,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.61",
+  "x-concordia-schema-version": "1.62",
   "x-concordia-type": "IxDocument"
 }

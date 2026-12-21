@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {},
+  "description": "On a physics object: the cursor trace passes through it to what is behind (M21 21.95; Godot's\n`input_ray_pickable = false`, Unreal's primitive ignoring the cursor's trace channel).",
+  "properties": {},
+  "title": "NotPickable",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "NotPickable"
+}

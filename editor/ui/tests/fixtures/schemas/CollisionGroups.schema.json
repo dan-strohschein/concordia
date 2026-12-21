@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "mask": 0,
+    "member": 0
+  },
+  "description": "Per-object collision groups (M21 21.95, ADR-0528): the 32 groups an object is in and the 32\nit scans. Two objects with groups interact when either's `mask` has a group of the other's\n`member` (Godot's `CollisionObject3D` `collision_layer`/`collision_mask`; Unreal's one object\nchannel can't hold several). Applied on top of the layer pairs; no groups interacts with all.",
+  "properties": {
+    "mask": {
+      "description": "The groups it scans.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "member": {
+      "description": "The groups the object is in, bit `n` for group `n`.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "title": "CollisionGroups",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CollisionGroups"
+}

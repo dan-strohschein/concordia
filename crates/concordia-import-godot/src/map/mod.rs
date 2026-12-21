@@ -18,7 +18,6 @@ mod license;
 mod mappers;
 mod material;
 mod model_scene;
-mod physics_layers;
 pub mod project_mapper;
 pub mod registry;
 mod render_mode;

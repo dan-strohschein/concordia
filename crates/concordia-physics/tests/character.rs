@@ -114,3 +114,34 @@ fn character_controller_does_not_walk_up_slope_steeper_than_max() {
         sim.pos(id)
     );
 }
+
+/// Where a character with `offset` settles on the ground at y = 0 (its entity origin's height).
+fn standing_height(height: f32, radius: f32, offset: Vec3) -> f32 {
+    let mut sim = Sim::new();
+    sim.ground();
+    let id = character(&mut sim, Vec3::new(0.0, 0.5, 0.0));
+    *sim.world.get_mut::<CharacterController>(id).unwrap() = CharacterController {
+        height,
+        radius,
+        offset,
+        ..CharacterController::default()
+    };
+    sim.step(120);
+    sim.pos(id).y
+}
+
+/// M21 21.95: the capsule's place from the body origin (Godot's `CollisionShape3D` position under a
+/// `CharacterBody3D`). The reference port's player: a capsule 2 x 1.36216 tall centred 1.30926
+/// above the origin, so Godot stands the origin 1.36216 - 1.30926 = 0.0529 above the floor (it
+/// stood at 0 before, with the feet at the origin); its enemy: a 2 m capsule centred on the origin,
+/// so the origin stands 1 m up (0 before).
+#[test]
+fn a_controllers_offset_places_the_capsule_from_the_origin() {
+    let feet = 1.36216_f32;
+    let player = standing_height(2.0 * feet, 0.5 * feet, Vec3::new(0.0, 1.30926 - feet, 0.0));
+    assert!((player - 0.0529).abs() < 0.02, "player origin at {player}");
+    let enemy = standing_height(2.0, 0.5, Vec3::new(0.0, -1.0, 0.0));
+    assert!((enemy - 1.0).abs() < 0.02, "enemy origin at {enemy}");
+    let plain = standing_height(2.0, 0.5, Vec3::ZERO);
+    assert!(plain.abs() < 0.02, "no offset: origin at {plain}");
+}

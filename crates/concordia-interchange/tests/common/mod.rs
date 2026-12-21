@@ -51,6 +51,8 @@ pub fn node(node_id: &str, parent: Option<&str>) -> IxNode {
         visible: true,
         tags: Vec::new(),
         layer: None,
+        collision: None,
+        pickable: true,
         components: Vec::new(),
         prefab_instance: None,
         instance_of: Vec::new(),

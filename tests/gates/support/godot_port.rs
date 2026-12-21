@@ -26,9 +26,6 @@ const EXAMPLE: &str = "godot-sample-port";
 /// The input map the import sets in the manifest, and the bus layout the report asks for.
 const INPUT_MAP: &str = "imported/sample/project.input.ron";
 const BUSES: &str = "imported/sample/audio/default_bus_layout.buses.ron";
-/// The import report, under [`DEST`], and the collision layer pairs it says it set.
-const REPORT: &str = "import-report.ron";
-const LAYER_PAIRS: &str = "[physics] layer_pairs = ";
 
 /// A copy of the port with the sample imported and the manifest wired: ready to play.
 pub async fn project() -> tempfile::TempDir {
@@ -80,8 +77,9 @@ pub async fn import(root: &Path) -> Value {
     result
 }
 
-/// Checks the import wired `[input] map` and the reported `[physics] layer_pairs` into the
-/// manifest itself (M21 21.25), then sets what the report still asks for: `[audio] buses`.
+/// Checks the import wired `[input] map` into the manifest itself (M21 21.25) and set no
+/// `[physics] layer_pairs` (Godot's layers and masks travel per object since 21.95), then sets
+/// what the report still asks for: `[audio] buses`.
 fn wire(root: &Path) {
     let path = root.join("concordia.toml");
     let text = std::fs::read_to_string(&path).unwrap();
@@ -91,14 +89,12 @@ fn wire(root: &Path) {
         Some(INPUT_MAP),
         "the import sets the input map: {text}"
     );
-    let pairs: toml::Value = format!("v = {}", reported_layer_pairs(root))
-        .parse::<toml::Table>()
-        .unwrap()["v"]
-        .clone();
-    assert_eq!(
-        manifest["physics"].get("layer_pairs"),
-        Some(&pairs),
-        "the import sets the reported layer pairs: {text}"
+    assert!(
+        manifest
+            .get("physics")
+            .and_then(|p| p.get("layer_pairs"))
+            .is_none(),
+        "the colliders carry their own groups: {text}"
     );
     assert!(
         manifest["audio"].get("buses").is_none(),
@@ -106,17 +102,6 @@ fn wire(root: &Path) {
     );
     let text = text.replace("[audio]\n", &format!("[audio]\nbuses = \"{BUSES}\"\n"));
     std::fs::write(path, text).unwrap();
-}
-
-/// The `[physics] layer_pairs = …` value the import report says it set.
-fn reported_layer_pairs(root: &Path) -> String {
-    let report = std::fs::read_to_string(root.join(DEST).join(REPORT)).unwrap();
-    let start = report
-        .find(LAYER_PAIRS)
-        .unwrap_or_else(|| panic!("the report names {LAYER_PAIRS}"))
-        + LAYER_PAIRS.len();
-    let rest = &report[start..];
-    rest[..rest.find('`').expect("the value ends at its backtick")].to_owned()
 }
 
 /// A server on the imported port at `threads`, the level open.

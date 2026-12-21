@@ -631,6 +631,8 @@ impl SurfaceParent {
             visible: true,
             tags: Vec::new(),
             layer: self.layer,
+            collision: None,
+            pickable: true,
             components: vec![component],
             prefab_instance: None,
             instance_of: Vec::new(),

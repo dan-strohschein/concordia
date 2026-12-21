@@ -125,7 +125,6 @@ ImportProvenance(
         ),
         (
             entity: Some("4f01a9e5-6d99-5f6a-855b-bada41d8f45b"),
-            hoisted_from: Some("Door"),
             instance_of: [],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Door/Trigger",
@@ -140,7 +139,6 @@ ImportProvenance(
         ),
         (
             entity: Some("1c33250a-bead-59cf-a1af-e516aad774a5"),
-            hoisted_from: Some("."),
             instance_of: [],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Floor",
@@ -173,7 +171,6 @@ ImportProvenance(
         ),
         (
             entity: Some("fccab37d-919f-539a-8297-1076579f5d21"),
-            hoisted_from: Some("."),
             instance_of: [
                 "godot:res://scenes/pickup.tscn",
             ],
@@ -418,7 +415,6 @@ ImportProvenance(
         ),
         (
             entity: Some("11e8ceba-82d4-5c89-81db-b8ee3581a42d"),
-            hoisted_from: Some("."),
             instance_of: [],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Wall",
@@ -521,6 +517,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.61",
+    schema_version: "1.62",
     source: "Godot 4.7",
 )

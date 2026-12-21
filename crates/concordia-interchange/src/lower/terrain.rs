@@ -376,6 +376,8 @@ fn chunk_node(node: &str, gen_id: &str, cx: u32, cz: u32, material: &IxId) -> Ix
         visible: true,
         tags: Vec::new(),
         layer: None,
+        collision: None,
+        pickable: true,
         components: vec![IxComponent::MeshRenderer {
             mesh: IxMeshRef {
                 asset: IxId::new(gen_id),

@@ -107,6 +107,10 @@ export type ColliderShape =
  */
 export interface Collider {
   /**
+   * Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
+   */
+  groups?: null | CollisionGroups;
+  /**
    * Detects overlaps (contact signals) without pushing anything.
    */
   is_sensor?: boolean;
@@ -131,4 +135,20 @@ export interface Collider {
    */
   rotation?: [number, number, number, number];
   shape: ColliderShape;
+}
+/**
+ * Per-object collision groups (M21 21.95, ADR-0528): the 32 groups an object is in and the 32
+ * it scans. Two objects with groups interact when either's `mask` has a group of the other's
+ * `member` (Godot's `CollisionObject3D` `collision_layer`/`collision_mask`; Unreal's one object
+ * channel can't hold several). Applied on top of the layer pairs; no groups interacts with all.
+ */
+export interface CollisionGroups {
+  /**
+   * The groups it scans.
+   */
+  mask?: number;
+  /**
+   * The groups the object is in, bit `n` for group `n`.
+   */
+  member?: number;
 }

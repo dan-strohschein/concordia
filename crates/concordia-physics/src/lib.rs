@@ -26,13 +26,13 @@ pub use components::{
 pub use concordia_script_protocol::body::{
     BodyOp, BodyQueue, CollisionExceptions, SleepChanged, Teleport,
 };
-pub use concordia_script_protocol::cursor::{CursorOut, CursorOver, CursorOverEvents};
+pub use concordia_script_protocol::cursor::{CursorOut, CursorOver, CursorOverEvents, NotPickable};
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use cursor::{CURSOR_OVER, cursor_over};
 pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;
-pub use layers::{LayerMask, PhysicsLayer};
+pub use layers::{CollisionGroups, LayerMask, PhysicsLayer};
 pub use module::{
     PhysicsModule, PhysicsQueries, PhysicsRaycast, RaycastHit, RaycastParams, RaycastResult,
 };

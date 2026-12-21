@@ -27,8 +27,8 @@ ports a game: `import.run` lowers the scenes, and the four GDScripts are transla
 1. `just native-fixtures`, then copy `target/native-fixtures/out/grove_port.<so|dylib|dll>` to
    `build/`.
 2. `concordia import godot <abs>/examples/godot-sample --dest imported/sample --project .`
-3. The import sets `[input] map` and `[physics] layer_pairs` (Godot's collision masks) in
-   `concordia.toml` itself; set what the report still asks for,
+3. The import sets `[input] map` in `concordia.toml` itself (Godot's collision layers and masks
+   go on each collider as its groups); set what the report still asks for,
    `[audio] buses = "imported/sample/audio/default_bus_layout.buses.ron"`, and import again (the
    mover's `InputActions` exists once the input map is loaded).
 4. Open `imported/sample/scenes/grove.scene.ron`; `translate_verify {"playtest":

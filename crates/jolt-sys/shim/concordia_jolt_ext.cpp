@@ -27,6 +27,7 @@
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CompoundShape.h>
@@ -137,6 +138,16 @@ public:
 
 private:
     uint16_t mMask;
+};
+
+/// Per-object collision groups (M21 21.95): the group id holds the member bits and the sub-group
+/// id the mask bits; two objects interact when either's mask has a bit of the other's member. An
+/// ungrouped object's ids are all ones (Jolt's invalid group), so it interacts with every group.
+class MaskGroups final : public GroupFilter {
+public:
+    bool CanCollide(const CollisionGroup& a, const CollisionGroup& b) const override {
+        return (a.GetSubGroupID() & b.GetGroupID()) != 0 || (b.GetSubGroupID() & a.GetGroupID()) != 0;
+    }
 };
 
 // ---- contact events: one begin/end per body pair, collected under a lock ----
@@ -392,15 +403,19 @@ EMotionType motion(CjMotion m) {
 /// surfaces) in queries.
 class NotInner final : public BodyFilter {
 public:
-    explicit NotInner(const ContactLog& contacts, BodyID self = BodyID()) : mContacts(contacts), mSelf(self) {}
+    explicit NotInner(const ContactLog& contacts, BodyID self = BodyID(), CollisionGroup group = {})
+        : mContacts(contacts), mSelf(self), mGroup(std::move(group)) {}
     bool ShouldCollide(const BodyID& id) const override {
         return !mContacts.IsInner(id) && (mSelf.IsInvalid() || !mContacts.IsIgnored(mSelf, id));
     }
-    bool ShouldCollideLocked(const Body& body) const override { return !body.IsSensor(); }
+    bool ShouldCollideLocked(const Body& body) const override {
+        return !body.IsSensor() && mGroup.CanCollide(body.GetCollisionGroup());
+    }
 
 private:
     const ContactLog& mContacts;
     BodyID mSelf;
+    CollisionGroup mGroup;  // the mover's groups (a character's)
 };
 
 /// What a scene query sees (CjQueryFilter): body kinds, and user ids it never hits.
@@ -429,6 +444,7 @@ struct CjWorld {
     BroadPhaseLayers broad;
     ObjectVsBroad object_vs_broad;
     LayerPairs pairs;
+    Ref<MaskGroups> groups = new MaskGroups();
     ContactLog contacts;
     TempAllocatorImpl temp{16 * 1024 * 1024};
     JobSystemThreadPool jobs;
@@ -445,6 +461,7 @@ struct CjWorld {
 struct CjCharacter {
     Ref<CharacterVirtual> inner;
     CjWorld* world;
+    CollisionGroup group;
     uint8_t layer;
     float step_height;
     float cos_max_slope;
@@ -485,6 +502,11 @@ Vec3 ray_normal(CjWorld* world, const RayCastResult& hit, RVec3Arg point) {
     BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID);
     if (!lock.Succeeded()) return Vec3::sZero();
     return lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point);
+}
+
+/// The Jolt collision group of `g` in `world` (no filter when ungrouped).
+CollisionGroup collision_group(const CjWorld& world, const CjGroups& g) {
+    return g.grouped ? CollisionGroup(world.groups, g.member, g.mask) : CollisionGroup();
 }
 
 /// Whether `v` is finite and under 1e6 on every axis.
@@ -547,6 +569,7 @@ uint32_t cj_body_add(CjWorld* world, const CjBodyDesc* d) {
     BodyCreationSettings s(shape, vec3(d->position), quat(d->rotation), motion(d->motion),
                            object_layer(d->layer, moving));
     s.mUserData = d->user;
+    s.mCollisionGroup = collision_group(*world, d->groups);
     s.mIsSensor = d->sensor;
     s.mCollideKinematicVsNonDynamic = d->sensor;
     s.mMotionQuality = d->ccd ? EMotionQuality::LinearCast : EMotionQuality::Discrete;
@@ -836,10 +859,12 @@ size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filte
     RefConst<Shape> shape;
     RMat44 pose;
     uint64_t self = 0;
+    CollisionGroup group;
     {
         BodyLockRead lock(world->system.GetBodyLockInterface(), BodyID(body));
         if (!lock.Succeeded()) return 0;
         const Body& b = lock.GetBody();
+        group = b.GetCollisionGroup();
         shape = b.GetShape();
         pose = b.GetCenterOfMassTransform();
         self = b.GetUserData();
@@ -854,6 +879,7 @@ size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filte
         if (hit.mBodyID2 == BodyID(body)) continue;
         BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID2);
         if (!lock.Succeeded() || lock.GetBody().GetUserData() == self) continue;
+        if (!group.CanCollide(lock.GetBody().GetCollisionGroup())) continue;
         const uint64_t user = lock.GetBody().GetUserData();
         const std::pair<uint32_t, uint32_t> parts{
             shape_part(lock.GetBody().GetShape(), hit.mSubShapeID2), shape_part(shape.GetPtr(), hit.mSubShapeID1)};
@@ -921,6 +947,11 @@ CjCharacter* cj_character_create(CjWorld* world, const CjCharacterDesc* d) {
     auto* character = new CjCharacter();
     character->inner = new CharacterVirtual(settings, vec3(d->position), Quat::sIdentity(), d->user, &world->system);
     character->world = world;
+    character->group = collision_group(*world, d->groups);
+    {
+        BodyLockWrite lock(world->system.GetBodyLockInterface(), character->inner->GetInnerBodyID());
+        if (lock.Succeeded()) lock.GetBody().SetCollisionGroup(character->group);
+    }
     world->contacts.AddInner(character->inner->GetInnerBodyID());
     character->layer = d->layer;
     character->step_height = d->step_height;
@@ -951,7 +982,7 @@ void cj_character_move(CjWorld* world, CjCharacter* c, const float velocity[3], 
     DefaultBroadPhaseLayerFilter broad(world->object_vs_broad, layer);
     DefaultObjectLayerFilter objects(world->pairs, layer);
     // Characters never collide with each other's inner bodies, nor with bodies they ignore.
-    NotInner bodies(world->contacts, c->inner->GetInnerBodyID());
+    NotInner bodies(world->contacts, c->inner->GetInnerBodyID(), c->group);
     c->inner->ExtendedUpdate(dt, gravity, settings, broad, objects, bodies, {}, world->temp);
 }
 

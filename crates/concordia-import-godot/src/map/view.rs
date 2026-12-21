@@ -330,6 +330,8 @@ pub struct MappedNode {
     pub parent_components: Vec<IxComponent>,
     /// Layer and mask bits, for physics objects.
     pub collision: Option<CollisionBits>,
+    /// `input_ray_pickable` (none: yes; M21 21.95).
+    pub pickable: Option<bool>,
     /// Model files the components use.
     pub assets: Vec<IxAsset>,
     /// Meshes held as data (`ArrayMesh`, primitives) the components draw (M21 21.4).

@@ -473,7 +473,7 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
             post: None
         })
     );
-    check_physics(doc, level);
+    check_physics(level);
 }
 
 fn body(n: &IxNode) -> &IxBody {
@@ -490,7 +490,7 @@ fn collider(n: &IxNode) -> &IxCollider {
     }
 }
 
-fn check_physics(doc: &IxDocument, level: &IxScene) {
+fn check_physics(level: &IxScene) {
     let ground = node(level, "Ground");
     assert_eq!(body(ground).kind, IxBodyKind::Static);
     assert_eq!(
@@ -541,29 +541,27 @@ fn check_physics(doc: &IxDocument, level: &IxScene) {
     assert_eq!(body(zone).kind, IxBodyKind::Kinematic);
     assert!(collider(zone).is_sensor, "area shapes are sensors");
     assert_eq!(zone.layer, None);
-    assert!(
-        entries(&doc.report.entries, "Zone")
-            .iter()
-            .any(|e| e.feature == "collision_layer" && e.severity == Severity::Approximated)
-    );
 }
 
-/// Masks become engine layer pairs; per-object masks that differ on one layer are reported.
+/// M21 21.95: every object keeps its own layer and mask bits (the collider's collision groups,
+/// Godot's either-mask rule), so no layer pairs are written and nothing is reported.
 #[test]
-fn collision_layers_and_masks_map_to_layers_and_pairs() {
+fn collision_layers_and_masks_map_to_per_object_groups() {
     let doc = level_project().read();
-    assert_eq!(
-        doc.physics.layer_pairs,
-        [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]]
-    );
+    assert!(doc.physics.layer_pairs.is_empty());
+    let level = scene(&doc, "scenes/level.tscn");
+    let bits = |name: &str| node(level, name).collision.map(|b| (b.layers, b.mask));
+    assert_eq!(bits("Rock"), Some((4, 7)));
+    assert_eq!(bits("Hero"), Some((2, 5)));
+    assert_eq!(bits("Zone"), Some((0, 2)));
+    assert_eq!(bits("Ground"), Some((1, 1)));
     assert!(
-        doc.report
+        !doc.report
             .entries
             .iter()
-            .any(|e| e.feature == "collision_mask"
-                && e.severity == Severity::Approximated
-                && e.source_ref.object == "Zone"),
-        "Zone shares engine layer 0 with Ground but not its mask"
+            .any(|e| e.feature == "collision_mask" || e.feature == "collision_layer"),
+        "{:?}",
+        doc.report.entries
     );
 }
 

@@ -6,9 +6,14 @@
 export type PhysicsLayer = number;
 
 /**
- * A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at `Transform.translation`.
+ * A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at
+ * `Transform.translation` plus `offset`.
  */
 export interface CharacterController {
+  /**
+   * Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
+   */
+  groups?: null | CollisionGroups;
   /**
    * Total capsule height in meters.
    */
@@ -19,6 +24,17 @@ export interface CharacterController {
    */
   max_slope_deg?: number;
   /**
+   * Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's
+   * capsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the
+   * origin.
+   *
+   * 3D vector as [x, y, z].
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  offset?: [number, number, number];
+  /**
    * Capsule radius in meters.
    */
   radius?: number;
@@ -26,4 +42,20 @@ export interface CharacterController {
    * Tallest step it climbs, in meters.
    */
   step_height?: number;
+}
+/**
+ * Per-object collision groups (M21 21.95, ADR-0528): the 32 groups an object is in and the 32
+ * it scans. Two objects with groups interact when either's `mask` has a group of the other's
+ * `member` (Godot's `CollisionObject3D` `collision_layer`/`collision_mask`; Unreal's one object
+ * channel can't hold several). Applied on top of the layer pairs; no groups interacts with all.
+ */
+export interface CollisionGroups {
+  /**
+   * The groups it scans.
+   */
+  mask?: number;
+  /**
+   * The groups the object is in, bit `n` for group `n`.
+   */
+  member?: number;
 }

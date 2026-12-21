@@ -20,7 +20,6 @@ use super::import_params::{
 use super::inventory::inventory;
 use super::material::Materials;
 use super::model_scene::{model_scene, unmatched_materials};
-use super::physics_layers::layer_pairs;
 use super::project_mapper::{ProjectMapper, ProjectView};
 use super::registry::{MapperRegistry, NodeMapper};
 use super::scene::{SceneExtras, entry, map_scene};
@@ -630,7 +629,7 @@ fn document(
     settings: &ProjectSettings,
     scenes: Vec<IxScene>,
     extras: SceneExtras,
-    mut entries: Vec<ReportEntry>,
+    entries: Vec<ReportEntry>,
 ) -> IxDocument {
     let mut assets: BTreeMap<String, _> = BTreeMap::new();
     for a in extras.assets {
@@ -639,8 +638,6 @@ fn document(
     let mut scripts = extras.scripts;
     scripts.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
     scripts.dedup_by(|a, b| a.unit_id == b.unit_id);
-    let (layer_pairs, pair_entries) = layer_pairs(&extras.collision);
-    entries.extend(pair_entries);
     let mut report = ImportReport::default();
     for e in entries {
         report.push(e);
@@ -663,10 +660,7 @@ fn document(
         rigs: unique(extras.rigs, |r| r.id.to_string()),
         prefabs: Vec::new(),
         scenes,
-        physics: IxPhysicsSettings {
-            layer_pairs,
-            ..IxPhysicsSettings::default()
-        },
+        physics: IxPhysicsSettings::default(),
         scripts,
         traces: Vec::new(),
         input: Vec::new(),

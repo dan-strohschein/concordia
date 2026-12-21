@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxNode, IxRig, IxScene,
-    IxScriptLanguage, IxScriptRef, IxSkeleton, IxTrs, ReportCategory, ReportEntry, Severity,
-    SourceRef,
+    IxAnimGraph, IxAnimation, IxAsset, IxCollisionBits, IxComponent, IxId, IxMesh, IxNode, IxRig,
+    IxScene, IxScriptLanguage, IxScriptRef, IxSkeleton, IxTrs, ReportCategory, ReportEntry,
+    Severity, SourceRef,
 };
 
 use super::registry::MapperRegistry;
@@ -28,8 +28,6 @@ pub(crate) struct SceneExtras {
     pub scripts: Vec<IxScriptRef>,
     /// Report entries.
     pub entries: Vec<ReportEntry>,
-    /// Physics objects' layer and mask bits, by node.
-    pub collision: Vec<(SourceRef, CollisionBits)>,
     /// Clips players and trees use (5.5).
     pub animations: Vec<IxAnimation>,
     /// Animation graphs (5.5).
@@ -280,9 +278,6 @@ fn map_node(
                     param,
                 }),
         );
-    if let Some(bits) = out.collision {
-        extras.collision.push((at(""), bits));
-    }
     let rejected: BTreeSet<&str> = out.rejected.iter().map(String::as_str).collect();
     let leftovers: Vec<(&str, &GodotVariant)> = n
         .properties
@@ -347,7 +342,12 @@ fn map_node(
         active: out.active.unwrap_or(true),
         visible: out.visible.unwrap_or(true),
         tags: n.groups.clone(),
-        layer: out.collision.and_then(|b| layer(b, at, extras)),
+        layer: out.collision.and_then(layer),
+        collision: out.collision.map(|b| IxCollisionBits {
+            layers: b.layer,
+            mask: b.mask,
+        }),
+        pickable: out.pickable.unwrap_or(true),
         components,
         prefab_instance: None,
         instance_of: Vec::new(),
@@ -497,43 +497,10 @@ fn script(
     Some(unit)
 }
 
-/// The engine layer of a physics object: the lowest set bit (Godot layer n is engine n − 1).
-fn layer(
-    bits: CollisionBits,
-    at: &dyn Fn(&str) -> SourceRef,
-    extras: &mut SceneExtras,
-) -> Option<u32> {
-    let c = ReportCategory::Physics;
-    match bits.layer.count_ones() {
-        0 => {
-            extras.entries.push(entry(
-                Severity::Approximated,
-                c,
-                at("collision_layer"),
-                "collision_layer",
-                "the object is on no layer (it only detects others); engine colliders need one, \
-                 so it is on engine layer 0",
-            ));
-            None
-        }
-        1 => Some(bits.layer.trailing_zeros()),
-        _ => {
-            let l = bits.layer.trailing_zeros();
-            extras.entries.push(entry(
-                Severity::Approximated,
-                c,
-                at("collision_layer"),
-                "collision_layer",
-                format!(
-                    "collision_layer {:#b} sets several layers; an engine collider has one, so the \
-                     lowest (Godot layer {}, engine layer {l}) is used",
-                    bits.layer,
-                    l + 1
-                ),
-            ));
-            Some(l)
-        }
-    }
+/// The engine layer of a physics object: its lowest set bit (Godot layer n is engine n - 1; none
+/// when it is on no layer). Its collider's groups carry every bit (M21 21.95).
+fn layer(bits: CollisionBits) -> Option<u32> {
+    (bits.layer != 0).then(|| bits.layer.trailing_zeros())
 }
 
 /// Each node's instance origins (instanced scenes it came from, outermost first).

@@ -98,15 +98,8 @@ fn disabled_shapes_and_far_layers_are_reported_not_kept() {
         kinds(node(s, "Gate"))
     );
     assert!(has_entry(&doc, "Gate/Shape", "shape", Severity::Dropped));
-    assert!(
-        doc.physics.layer_pairs.iter().flatten().all(|&l| l < 16),
-        "{:?}",
-        doc.physics.layer_pairs
-    );
-    assert!(has_entry(
-        &doc,
-        "Far",
-        "collision_mask",
-        Severity::Approximated
-    ));
+    // Godot layer 21 is beyond the engine's 16 layers, but its groups keep every bit (21.95).
+    assert!(doc.physics.layer_pairs.is_empty());
+    let far = node(s, "Far").collision.unwrap();
+    assert_eq!((far.layers, far.mask), (1 << 20, 1));
 }

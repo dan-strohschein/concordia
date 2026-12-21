@@ -184,8 +184,9 @@
             mapper: Some("collision_object"),
             components: [],
             property_map: {
-                "collision_layer": "IxNode.layer: the lowest set bit (layer n → engine layer n − 1); more bits are reported",
-                "collision_mask": "IxPhysicsSettings.layer_pairs (per-object masks merge per layer, reported)",
+                "collision_layer": "IxNode.collision.layers (the collider's CollisionGroups.member); IxNode.layer: the lowest set bit (layer n → engine layer n − 1)",
+                "collision_mask": "IxNode.collision.mask (the collider's CollisionGroups.mask: Godot's either-mask rule)",
+                "input_ray_pickable": "IxNode.pickable (false: NotPickable, the cursor trace passes through)",
             },
             status: Mapped,
             notes: "",

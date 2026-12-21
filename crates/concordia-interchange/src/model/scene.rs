@@ -17,6 +17,16 @@ use super::terrain::IxTerrain;
 use super::ui::IxUiElement;
 use crate::id::IxId;
 
+/// A physics object's per-object layer and mask bits (since 1.62).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxCollisionBits {
+    /// The layers it is on, bit `n` for layer `n`.
+    pub layers: u32,
+    /// The layers it scans.
+    pub mask: u32,
+}
+
 /// A level: a flat list of nodes linked by `parent`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +67,14 @@ pub struct IxNode {
     /// Physics layer index.
     #[serde(default)]
     pub layer: Option<u32>,
+    /// Per-object collision layer and mask bits (Godot's `collision_layer`/`collision_mask`;
+    /// since 1.62): the engine collider's collision groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collision: Option<IxCollisionBits>,
+    /// Whether the cursor picks the node's physics object (Godot's `input_ray_pickable`; since
+    /// 1.62): false lowers to `NotPickable`.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub pickable: bool,
     /// Components, in source order.
     #[serde(default)]
     pub components: Vec<IxComponent>,

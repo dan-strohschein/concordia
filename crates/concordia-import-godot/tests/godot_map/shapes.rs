@@ -152,6 +152,76 @@ shape = SubResource("Box")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 "#;
 
+/// M21 21.95: an area under a moving node stays under it; its bits and pickability carry over.
+const ATTACHED: &str = r#"[gd_scene format=3]
+
+[sub_resource type="BoxShape3D" id="Box"]
+
+[node name="Yard" type="Node3D"]
+
+[node name="Cart" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+
+[node name="Sight" type="Area3D" parent="Cart"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+collision_layer = 0
+collision_mask = 2
+input_ray_pickable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Cart/Sight"]
+shape = SubResource("Box")
+"#;
+
+#[test]
+fn an_area_under_a_node_follows_it_with_its_bits_and_pickability() {
+    let p = Project::new();
+    p.write("scenes/yard.tscn", ATTACHED);
+    let doc = p.read();
+    let sight = node(scene(&doc, "scenes/yard.tscn"), "Cart/Sight");
+    assert!(!sight.pickable);
+    assert_eq!(sight.collision.map(|b| (b.layers, b.mask)), Some((0, 2)));
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "hoisted_body" || e.message.contains("input_ray_pickable")),
+        "{:?}",
+        plan.report.entries
+    );
+    let file = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("yard.scene.ron"))
+        .unwrap();
+    let concordia_interchange::lower::PlannedContent::Text(text) = &file.content else {
+        panic!("text")
+    };
+    let scene = concordia_scene::read_scene(text, &registry()).unwrap();
+    let named = |name: &str| {
+        scene
+            .entities
+            .iter()
+            .find(|e| {
+                e.components.get("Name").and_then(|c| c.to_json().ok())
+                    == Some(serde_json::json!(name))
+            })
+            .unwrap()
+    };
+    let sight = named("Sight");
+    assert_eq!(
+        sight.components["Parent"].to_json().unwrap(),
+        serde_json::json!(named("Cart").id.to_string())
+    );
+    assert!(sight.components.contains_key("NotPickable"));
+    assert_eq!(
+        sight.components["Collider"].to_json().unwrap()["groups"],
+        serde_json::json!({"member": 0, "mask": 2})
+    );
+}
+
 #[test]
 fn nested_bodies_are_hoisted_with_world_transform() {
     let p = Project::new();

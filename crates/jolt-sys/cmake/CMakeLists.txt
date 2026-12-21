@@ -22,5 +22,12 @@ add_subdirectory(${JOLT_PHYSICS_ROOT}/Build jolt)
 
 add_library(concordia_jolt_ext STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../shim/concordia_jolt_ext.cpp)
 target_link_libraries(concordia_jolt_ext PRIVATE Jolt)
+# Jolt is built without RTTI; the shim matches so it can subclass Jolt's out-of-line
+# polymorphic classes (GroupFilter, M21 21.95).
+if(MSVC)
+    target_compile_options(concordia_jolt_ext PRIVATE /GR-)
+else()
+    target_compile_options(concordia_jolt_ext PRIVATE -fno-rtti)
+endif()
 
 install(TARGETS concordia_jolt_ext Jolt ARCHIVE DESTINATION lib)

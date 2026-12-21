@@ -7,8 +7,8 @@ use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::{
-    AxisLocks, BodyKind, CharacterController, Collider, ColliderShape, OverlapEvents, PhysicsLayer,
-    RigidBody,
+    AxisLocks, BodyKind, CharacterController, Collider, ColliderShape, CollisionGroups,
+    NotPickable, OverlapEvents, PhysicsLayer, RigidBody,
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
@@ -259,6 +259,10 @@ fn node_components(
         let (k, v) = named(Hidden {});
         out.insert(k, v);
     }
+    if !n.node.pickable {
+        let (k, v) = named(NotPickable {});
+        out.insert(k, v);
+    }
     let has_collider = n
         .node
         .components
@@ -308,6 +312,13 @@ fn component_list(
 ) {
     let mut first_collider = true;
     let capsule = character_capsule(&n.node);
+    let slot = Slot {
+        layer: n.node.layer,
+        groups: n.node.collision.map(|b| CollisionGroups {
+            member: b.layers,
+            mask: b.mask,
+        }),
+    };
     for (i, c) in n.node.components.iter().enumerate() {
         let at = source(target.container, &n.id, &format!("components[{i}]"));
         let lowered = match c {
@@ -318,10 +329,10 @@ fn component_list(
             }
             IxComponent::Collider(col) => {
                 first_collider = false;
-                collider(col, n.node.layer, moves(&n.node), &at, ctx)
+                collider(col, slot, moves(&n.node), &at, ctx)
             }
             IxComponent::RigidBody(body) if body.kind == IxBodyKind::Character => {
-                character(capsule, n.node.layer, &at, ctx)
+                character(capsule, slot, &at, ctx)
             }
             IxComponent::Script(s) => script::lower(s, n, scope.scripts, &at, ctx),
             IxComponent::Meta(values) => script::meta(values, scope.scripts, &at, ctx),
@@ -793,9 +804,16 @@ fn triangle_shape(
     ColliderShape::ConvexHull { points }
 }
 
+/// A node's place in the collision filter: its layer and its per-object groups (M21 21.95).
+#[derive(Clone, Copy)]
+struct Slot {
+    layer: Option<u32>,
+    groups: Option<CollisionGroups>,
+}
+
 fn collider(
     col: &IxCollider,
-    layer: Option<u32>,
+    slot: Slot,
     moving: bool,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
@@ -850,10 +868,11 @@ fn collider(
     };
     Lowered::Mapped(vec![named(Collider {
         shape,
-        layer: engine_layer(layer, at, ctx),
+        layer: engine_layer(slot.layer, at, ctx),
         is_sensor: col.is_sensor,
         offset: Vec3::from_array(col.offset.map(f)),
         rotation: shape_rotation(col, at, ctx) * turn,
+        groups: slot.groups,
     })])
 }
 
@@ -981,10 +1000,11 @@ fn character_capsule(node: &crate::model::IxNode) -> Option<&IxCollider> {
     (is_character && upright).then_some(first)
 }
 
-/// A character body: a `CharacterController` from its capsule, feet at the entity's origin.
+/// A character body: a `CharacterController` from its capsule, its feet where the capsule's are
+/// from the body's origin (M21 21.95).
 fn character(
     capsule: Option<&IxCollider>,
-    layer: Option<u32>,
+    slot: Slot,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -1007,19 +1027,20 @@ fn character(
         unreachable!("character_capsule returns capsules only");
     };
     let feet = half_height + radius;
-    if (col.offset[0].abs() + col.offset[2].abs() + (col.offset[1] - feet).abs()) > 1e-4 {
+    if col.offset[0].abs() + col.offset[2].abs() > 1e-4 {
         ctx.report(entry(
             Severity::Approximated,
             ReportCategory::Physics,
             at.clone(),
             "character_offset",
             format!(
-                "the capsule's centre is at {:?}; a CharacterController's feet are at the \
-                 entity's origin, so it stands {feet} below its centre",
+                "the capsule's centre is at {:?}; a CharacterController's offset is in world axes, \
+                 so its sideways part doesn't turn with the body",
                 col.offset
             ),
         ));
     }
+    let offset = [col.offset[0], col.offset[1] - feet, col.offset[2]].map(|v| v as f32);
     let controller = CharacterController {
         height: ctx.clamp(
             ReportCategory::Physics,
@@ -1029,7 +1050,9 @@ fn character(
             (0.1, 100.0),
         ),
         radius: ctx.clamp(ReportCategory::Physics, at, "radius", radius, (0.01, 50.0)),
-        layer: engine_layer(layer, at, ctx),
+        layer: engine_layer(slot.layer, at, ctx),
+        offset: Vec3::from_array(offset),
+        groups: slot.groups,
         ..CharacterController::default()
     };
     Lowered::Mapped(vec![named(controller)])

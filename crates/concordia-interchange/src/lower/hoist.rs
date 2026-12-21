@@ -1,6 +1,8 @@
-//! Bodies become root entities: the engine simulates them in world space, as Unreal does with
-//! its root actors, so a body nested under other nodes is lifted to the root at its world
-//! transform. Its own children stay under it; the source parent goes to provenance.
+//! Simulated bodies (dynamic and character) become root entities: the engine simulates them in
+//! world space, as Unreal detaches simulating components, so one nested under other nodes is
+//! lifted to the root at its world transform. Its own children stay under it; the source parent
+//! goes to provenance. Static and kinematic bodies (areas too) stay under their parent and follow
+//! it, as Unreal's attached components and Godot's bodies under a moving node do (M21 21.95).
 
 use std::collections::BTreeMap;
 
@@ -8,10 +10,10 @@ use glam::{DAffine3, DQuat, DVec3};
 
 use super::ctx::{Ctx, entry, source};
 use super::flatten::FlatNode;
-use crate::model::{IxComponent, IxTrs};
+use crate::model::{IxBodyKind, IxComponent, IxTrs};
 use crate::report::{ReportCategory, Severity};
 
-/// Lifts every nested body in `nodes` (one container's, parents first) to the root.
+/// Lifts every nested simulated body in `nodes` (one container's, parents first) to the root.
 pub(crate) fn hoist_bodies(container: &str, nodes: &mut [FlatNode], ctx: &mut Ctx<'_>) {
     let root = scene_root(nodes);
     let mut world: BTreeMap<String, DAffine3> = BTreeMap::new();
@@ -19,7 +21,7 @@ pub(crate) fn hoist_bodies(container: &str, nodes: &mut [FlatNode], ctx: &mut Ct
         let parent = n.parent.as_ref().and_then(|p| world.get(p).copied());
         let here = parent.unwrap_or(DAffine3::IDENTITY) * affine(&n.node.transform);
         world.insert(n.id.clone(), here);
-        let (Some(parent_id), true) = (n.parent.clone(), is_body(n)) else {
+        let (Some(parent_id), true) = (n.parent.clone(), is_simulated(n)) else {
             continue;
         };
         if parent.is_some() {
@@ -74,6 +76,14 @@ fn hoist_entry(
         "hoisted_body",
         message,
     )
+}
+
+/// A dynamic or character body: it moves itself, so it can't follow a parent.
+fn is_simulated(n: &FlatNode) -> bool {
+    n.node.components.iter().any(|c| {
+        matches!(c, IxComponent::RigidBody(b)
+            if matches!(b.kind, IxBodyKind::Dynamic | IxBodyKind::Character))
+    })
 }
 
 fn is_body(n: &FlatNode) -> bool {

@@ -100,6 +100,16 @@ impl RigidBody {
 #[serde(transparent)]
 pub struct PhysicsLayer(pub u8);
 
+/// The engine's `CollisionGroups` (M21 21.95): the groups an object is in and the groups it scans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "CollisionGroups")]
+pub struct CollisionGroups {
+    /// The groups it is in, bit `n` for group `n`.
+    pub member: u32,
+    /// The groups it scans.
+    pub mask: u32,
+}
+
 /// The engine's `ColliderShape`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "ColliderShape")]
@@ -251,6 +261,8 @@ pub struct Collider {
     pub offset: Vec3,
     /// The shape's rotation about its offset.
     pub rotation: Quat,
+    /// Per-object collision groups (none: every group).
+    pub groups: Option<CollisionGroups>,
 }
 
 impl Collider {
@@ -262,6 +274,7 @@ impl Collider {
             is_sensor: false,
             offset: Vec3::ZERO,
             rotation: Quat::IDENTITY,
+            groups: None,
         }
     }
 }

@@ -461,6 +461,8 @@ fn map_actor(n: &IxNode, scale: DVec3, attached: bool, cx: &mut Cx<'_>) -> Vec<I
                     visible: !mapped.hidden,
                     tags: Vec::new(),
                     layer: mapped.layer,
+                    collision: None,
+                    pickable: true,
                     components,
                     prefab_instance: None,
                     instance_of: Vec::new(),

@@ -31,8 +31,8 @@ use concordia_core::math::camera::rh::{proj::directx, view::look_at_mat4};
 use concordia_core::math::{Vec2, Vec3};
 use concordia_core::time::TickRate;
 use concordia_physics::{
-    Collider, ColliderShape, CursorOut, CursorOver, CursorOverEvents, Impulse, OverlapBegan,
-    OverlapEvents, RigidBody, SleepChanged, cursor_over,
+    Collider, ColliderShape, CursorOut, CursorOver, CursorOverEvents, Impulse, NotPickable,
+    OverlapBegan, OverlapEvents, RigidBody, SleepChanged, cursor_over,
 };
 use concordia_script_protocol::input::ScreenView;
 use concordia_terra::{Phase, Schedule, SimLoop, SystemCtx, View, World, processor, system};
@@ -289,4 +289,38 @@ fn ids() -> concordia_core::id::DeterministicIdGen {
 
 fn ids_from(seed: u64) -> concordia_core::id::DeterministicIdGen {
     concordia_core::id::DeterministicIdGen::new(seed)
+}
+
+/// M21 21.95. Godot: an object with `input_ray_pickable = false` is skipped and the pick goes to
+/// the object behind it; a control with `MOUSE_FILTER_STOP` under the pointer takes the event, so
+/// nothing is picked (the object under the cursor gets `mouse_exited`). Before 21.95 the engine
+/// picked the front box (the flag was dropped on import) and picked through the UI.
+#[test]
+fn the_cursor_skips_unpickable_objects_and_sees_nothing_while_the_ui_has_the_pointer() {
+    let mut sim = Sim::new();
+    let front = sim.cube(Vec3::new(0.0, 0.0, 3.0));
+    let back = sim.cube(Vec3::ZERO);
+    for id in [front, back] {
+        sim.world.insert(id, RigidBody::fixed()).unwrap();
+    }
+    sim.world.insert(front, NotPickable {}).unwrap();
+    let watcher = sim.world.spawn(&mut ids()).unwrap();
+    sim.world
+        .insert(watcher, view(Vec2::new(100.0, 100.0)))
+        .unwrap();
+    sim.world
+        .insert(watcher, CursorOverEvents::default())
+        .unwrap();
+    sim.step(1);
+    let Sim { world, physics, .. } = &mut sim;
+    cursor_over(world, |t| physics.trace(t).ok());
+    assert_eq!(
+        world.get::<CursorOverEvents>(watcher).unwrap().over,
+        Some(back)
+    );
+    let mut consumed = concordia_input::ConsumedActions::default();
+    consumed.consume_pointer();
+    world.insert_resource(consumed);
+    cursor_over(world, |t| physics.trace(t).ok());
+    assert_eq!(world.get::<CursorOverEvents>(watcher).unwrap().over, None);
 }
