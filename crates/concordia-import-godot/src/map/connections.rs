@@ -17,36 +17,171 @@ use crate::text::{Format, emit_variant};
 const DEFERRED: i64 = 1;
 const ONE_SHOT: i64 = 4;
 
-/// Godot signals the engine raises itself, with what translated handlers receive instead.
-const ENGINE_SIGNALS: &[(&str, &str)] = &[
-    ("pressed", "the UiPressed signal on the emitter"),
-    ("toggled", "the UiToggled signal on the emitter"),
-    ("value_changed", "the UiValueChanged signal on the emitter"),
-    ("tab_changed", "the UiSelected signal on the emitter"),
-    ("focus_entered", "the UiFocusChanged signal on the emitter"),
-    ("focus_exited", "the UiFocusChanged signal on the emitter"),
-    ("timeout", "the emitter's Timer firing (Timer::fired)"),
-    (
-        "body_entered",
-        "the OverlapBegan signal on an area emitter (ContactBegan on a body)",
-    ),
-    (
-        "body_shape_entered",
-        "the OverlapBegan signal on the emitter",
-    ),
-    (
-        "area_entered",
-        "the OverlapBegan signal on the emitter (other_sensor)",
-    ),
-    (
-        "body_exited",
-        "the OverlapEnded signal on an area emitter (ContactEnded on a body)",
-    ),
-    (
-        "area_exited",
-        "the OverlapEnded signal on the emitter (other_sensor)",
-    ),
+/// One tick at 60 Hz: Godot runs the handler in the frame of the change, the engine on the next.
+const NEXT_TICK: &str = "delivered at the start of the next tick, at most one tick (16.7 ms at \
+                         60 Hz) after Godot's handler runs";
+
+/// A Godot signal the engine raises itself (M21 21.91): what translated handlers bind to, how
+/// close it is, and how it differs from Godot.
+#[derive(Clone, Copy)]
+struct EngineSignal {
+    signal: &'static str,
+    receives: &'static str,
+    /// Approximated with this bound, or Info with this evidence.
+    note: Fidelity,
+}
+
+/// Info with this evidence, or Approximated with this measured difference.
+#[derive(Clone, Copy)]
+enum Fidelity {
+    Same(&'static str),
+    Bound(&'static str),
+}
+
+use Fidelity::{Bound, Same};
+
+/// The engine signal for each Godot signal, measured in `concordia-physics` `pointer_sleep`,
+/// `concordia-ui` `node_signals`, `concordia-nav` and `concordia-terra` timer tests.
+const ENGINE_SIGNALS: &[EngineSignal] = &[
+    EngineSignal {
+        signal: "pressed",
+        receives: "the UiPressed signal on the emitter (on release over it, Godot's default \
+                   action_mode)",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "toggled",
+        receives: "the UiToggled signal on the emitter",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "value_changed",
+        receives: "the UiValueChanged signal on the emitter",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "tab_changed",
+        receives: "the UiSelected signal on the emitter",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "focus_entered",
+        receives: "the UiFocusChanged signal on the emitter",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "focus_exited",
+        receives: "the UiFocusChanged signal on the emitter",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "gui_input",
+        receives: "the UiPointerInput signal (motion, button down/up, wheel; from the topmost \
+                   node up through pass-through ancestors as mouse_filter does)",
+        note: Bound(
+            "delivered at the start of the next tick (at most one tick after Godot); \
+                     mouse events of the click button only, no keyboard events",
+        ),
+    },
+    EngineSignal {
+        signal: "visibility_changed",
+        receives: "the UiVisibilityChanged signal on a control (its visibility in the tree)",
+        note: Bound(NEXT_TICK),
+    },
+    EngineSignal {
+        signal: "timeout",
+        receives: "the emitter's Timer firing (Timer::fired)",
+        note: Same(
+            "it fires on the tick its wait time runs out, as Godot's timer does at a \
+                    fixed frame rate (a 0.5 s timer at 60 Hz: tick 30 in both)",
+        ),
+    },
+    EngineSignal {
+        signal: "body_entered",
+        receives: "the OverlapBegan signal on an area emitter (ContactBegan on a body)",
+        note: Same(
+            "raised by the physics step that sees the overlap, once, with the body that \
+                    entered, and handled before the next physics frame's scripts, as Godot's is",
+        ),
+    },
+    EngineSignal {
+        signal: "body_shape_entered",
+        receives: "the OverlapBegan signal on the emitter",
+        note: Bound("the body is passed but not its RID or the two shape indices"),
+    },
+    EngineSignal {
+        signal: "area_entered",
+        receives: "the OverlapBegan signal on the emitter (other_sensor)",
+        note: Same(
+            "raised by the physics step that sees the overlap, once, with the area that \
+                    entered, and handled before the next physics frame's scripts, as Godot's is",
+        ),
+    },
+    EngineSignal {
+        signal: "body_exited",
+        receives: "the OverlapEnded signal on an area emitter (ContactEnded on a body)",
+        note: Same(
+            "raised by the physics step that sees the body leave, once, and handled \
+                    before the next physics frame's scripts, as Godot's is",
+        ),
+    },
+    EngineSignal {
+        signal: "area_exited",
+        receives: "the OverlapEnded signal on the emitter (other_sensor)",
+        note: Same(
+            "raised by the physics step that sees the area leave, once, and handled \
+                    before the next physics frame's scripts, as Godot's is",
+        ),
+    },
+    EngineSignal {
+        signal: "sleeping_state_changed",
+        receives: "the SleepChanged signal on the body (Unreal's OnComponentSleep/Wake)",
+        note: Same(
+            "raised by the step whose simulation put the body to sleep (after 0.5 s at \
+                    rest, Godot's default) or woke it, once each, and handled before the next \
+                    physics frame's scripts, as Godot's is",
+        ),
+    },
+    EngineSignal {
+        signal: "target_reached",
+        receives: "the NavArrived signal on the agent when partial is false (Unreal's \
+                   move-completed)",
+        note: Bound(
+            "raised by the follow step that comes within target_desired_distance, at \
+                     most one tick after Godot's get_next_path_position raises it",
+        ),
+    },
 ];
+
+/// `mouse_entered`/`mouse_exited` on a control (hover along the hit path) or a physics object
+/// (the cursor trace).
+fn pointer_signal(c: &FlatConnection, control: bool) -> Option<EngineSignal> {
+    let entered = match c.signal.as_str() {
+        "mouse_entered" => true,
+        "mouse_exited" => false,
+        _ => return None,
+    };
+    Some(match (control, entered) {
+        (true, _) => EngineSignal {
+            signal: "",
+            receives: "the UiHoverChanged signal on the control (hovered true on entering it or \
+                       a child, false on leaving them all)",
+            note: Bound(NEXT_TICK),
+        },
+        (false, true) => EngineSignal {
+            signal: "",
+            receives: "the CursorOver signal on the object (Unreal's OnBeginCursorOver; the \
+                       view needs CursorOverEvents, Godot's physics picking)",
+            note: Bound(NEXT_TICK),
+        },
+        (false, false) => EngineSignal {
+            signal: "",
+            receives: "the CursorOut signal on the object (Unreal's OnEndCursorOver; the view \
+                       needs CursorOverEvents, Godot's physics picking)",
+            note: Bound(NEXT_TICK),
+        },
+    })
+}
 
 /// Adds each connection to its emitter's `SignalLinks` (`nodes` by flattened path in `index`),
 /// with one entry each; a connection from a node the scene lacks is reported Dropped.
@@ -77,13 +212,18 @@ pub(crate) fn link_signals(
             ));
             continue;
         };
+        let control = nodes[i]
+            .components
+            .iter()
+            .any(|k| matches!(k, IxComponent::Ui(_)));
         add_link(&mut nodes[i], link(c));
+        let (severity, why) = message(c, control);
         entries.push(entry(
-            Severity::Approximated,
+            severity,
             ReportCategory::Script,
             at,
             "connection",
-            message(c),
+            why,
         ));
     }
 }
@@ -117,21 +257,42 @@ fn add_link(node: &mut IxNode, link: IxSignalLink) {
     }
 }
 
-/// Why the connection is Approximated: what is wired and what the handler binds to.
-fn message(c: &FlatConnection) -> String {
-    let receives = ENGINE_SIGNALS
-        .iter()
-        .find(|(s, _)| *s == c.signal)
-        .map_or("a signal its translation emits", |(_, e)| e);
+/// How close the connection is and why: what is wired, what the handler binds to, and the
+/// measured difference (Info when there is none).
+fn message(c: &FlatConnection, control: bool) -> (Severity, String) {
+    let known = pointer_signal(c, control).or_else(|| {
+        ENGINE_SIGNALS
+            .iter()
+            .find(|s| s.signal == c.signal)
+            .copied()
+    });
+    let (severity, receives, note) = match known {
+        Some(EngineSignal {
+            receives,
+            note: Same(why),
+            ..
+        }) => (Severity::Info, receives, why),
+        Some(EngineSignal {
+            receives,
+            note: Bound(why),
+            ..
+        }) => (Severity::Approximated, receives, why),
+        None => (
+            Severity::Approximated,
+            "a signal its translation emits",
+            "the engine raises nothing for it",
+        ),
+    };
     let unbinds = match c.unbinds {
         Some(n) if n > 0 => format!("; it drops the last {n} arguments"),
         _ => String::new(),
     };
-    format!(
+    let why = format!(
         "signal {} is linked to {}.{}() in the emitter's SignalLinks; the translated handler \
-         binds to {receives}{unbinds}",
+         binds to {receives}{unbinds}; {note}",
         c.signal, c.to, c.method
-    )
+    );
+    (severity, why)
 }
 
 /// The path of node names from `from` to `to` (both flattened paths, `.` the root).

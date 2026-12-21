@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "maximum": 65535,
+  "minimum": 0,
+  "title": "u16",
+  "type": "integer",
+  "x-concordia-type": "u16"
+}

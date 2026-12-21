@@ -85,6 +85,7 @@ struct Tracked {
 }
 
 mod overlaps;
+mod sleep;
 mod teleport;
 
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
@@ -104,6 +105,8 @@ pub struct PhysicsRuntime {
     collide: [u16; crate::layers::PhysicsLayer::COUNT as usize],
     threads: NonZeroUsize,
     jolt: JoltWorld,
+    /// Each dynamic body's sleeping state after the last step (M21 21.91).
+    asleep: BTreeMap<EntityId, bool>,
 }
 
 impl PhysicsRuntime {
@@ -120,6 +123,7 @@ impl PhysicsRuntime {
             collide: settings.matrix(),
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
+            asleep: BTreeMap::new(),
         })
     }
 
@@ -150,6 +154,7 @@ impl PhysicsRuntime {
         self.write_back(world);
         self.raise_contacts(world);
         self.raise_overlaps(world);
+        self.raise_sleep(world);
         Ok(TickReport { rejected })
     }
 

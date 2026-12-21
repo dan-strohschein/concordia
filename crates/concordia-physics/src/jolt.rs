@@ -19,6 +19,8 @@ pub(crate) struct BodyState {
     pub(crate) rotation: Quat,
     pub(crate) linear: Vec3,
     pub(crate) angular: Vec3,
+    /// Awake (Jolt's `IsActive`).
+    pub(crate) active: bool,
 }
 
 /// A raycast hit.
@@ -166,6 +168,7 @@ impl JoltWorld {
             rotation: [0.0; 4],
             linear_velocity: [0.0; 3],
             angular_velocity: [0.0; 3],
+            active: false,
         };
         // SAFETY: valid world and out pointer.
         let found = unsafe { j::cj_body_state(self.0, body.0, &mut out) };
@@ -174,6 +177,7 @@ impl JoltWorld {
             rotation: Quat::from_array(out.rotation),
             linear: Vec3::from_array(out.linear_velocity),
             angular: Vec3::from_array(out.angular_velocity),
+            active: out.active,
         })
     }
 

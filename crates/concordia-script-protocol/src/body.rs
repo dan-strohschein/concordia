@@ -146,6 +146,17 @@ impl CollisionExceptions {
     }
 }
 
+/// Signal: the physics step put this dynamic body to sleep or woke it (M21 21.91, ADR-0526;
+/// Unreal's `OnComponentSleep` / `OnComponentWake`, Godot's `sleeping_state_changed`). Raised
+/// only on a change the simulation made; delivered the tick after the step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "Physics")]
+#[serde(deny_unknown_fields)]
+pub struct SleepChanged {
+    /// It is asleep now (Godot's `sleeping`).
+    pub sleeping: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

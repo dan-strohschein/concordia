@@ -601,6 +601,54 @@ pub struct UiFocusChanged {
     pub focused: bool,
 }
 
+/// The pointer entered or left this node's box or a child's (signal, next tick; M21 21.91).
+/// Unreal's `OnMouseEnter`/`OnMouseLeave`, Godot's `Control` `mouse_entered`/`mouse_exited`:
+/// every node on the path to the topmost hit that doesn't ignore the pointer is hovered.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "UI")]
+pub struct UiHoverChanged {
+    /// Whether the pointer is over it now.
+    pub hovered: bool,
+}
+
+/// Its visibility in the tree changed: its own `visible` or an ancestor's (signal, next tick;
+/// M21 21.91). Unreal's `OnVisibilityChanged`, Godot's `visibility_changed`.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "UI")]
+pub struct UiVisibilityChanged {
+    /// Whether it and every ancestor are visible now.
+    pub visible: bool,
+}
+
+/// What a pointer event was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum UiPointerKind {
+    /// The pointer moved.
+    #[default]
+    Motion,
+    /// The click button went down.
+    ButtonDown,
+    /// The click button went up.
+    ButtonUp,
+    /// The wheel turned (`delta` in lines).
+    Wheel,
+}
+
+/// A pointer event over this node (signal, next tick; M21 21.91). Unreal's widget
+/// `OnMouseMove`/`OnMouseButtonDown`/`OnMouseButtonUp`/`OnMouseWheel`, Godot's `gui_input` with
+/// a mouse event: the topmost node under the pointer gets it, then each ancestor up to and
+/// including the first that stops the pointer, skipping ones that ignore it.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "UI")]
+pub struct UiPointerInput {
+    /// What happened.
+    pub kind: UiPointerKind,
+    /// The pointer in this node's box, from its top-left corner, in UI units.
+    pub position: [f32; 2],
+    /// Motion since the last event (viewport pixels), or wheel lines.
+    pub delta: [f32; 2],
+}
+
 /// Checks at most `most` labels of at most 256 bytes each.
 fn labels(
     component: &'static str,

@@ -11,6 +11,7 @@ pub mod asset;
 pub mod audio;
 pub mod body;
 pub mod codec;
+pub mod cursor;
 pub mod data;
 pub mod date;
 pub mod edit;
@@ -41,7 +42,8 @@ pub use anim::{
     ClipLibrary, MontageEnded, QueuedClip,
 };
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
-pub use body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
+pub use body::{BodyOp, BodyQueue, CollisionExceptions, SleepChanged, Teleport};
+pub use cursor::{CursorOut, CursorOver, CursorOverEvents};
 pub use date::{CivilTime, DateTime, WallClock};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};

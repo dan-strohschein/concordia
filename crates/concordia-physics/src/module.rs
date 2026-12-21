@@ -119,6 +119,10 @@ impl EngineModule for PhysicsModule {
         register_component::<crate::OverlapEvents>(registry)?;
         register_component::<crate::OverlapBegan>(registry)?;
         register_component::<crate::OverlapEnded>(registry)?;
+        register_component::<crate::SleepChanged>(registry)?;
+        register_component::<crate::CursorOverEvents>(registry)?;
+        register_component::<crate::CursorOver>(registry)?;
+        register_component::<crate::CursorOut>(registry)?;
         register_component::<ContactEnded>(registry)
     }
 
@@ -143,6 +147,7 @@ impl PhysicsModule {
         crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
+        schedule.add_in(Phase::Physics, crate::cursor::cursor_system());
         Ok(PlaySetup {
             schedule,
             state: Some(Box::new(shared)),

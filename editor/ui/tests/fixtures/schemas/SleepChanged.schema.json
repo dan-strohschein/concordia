@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Signal: the physics step put this dynamic body to sleep or woke it (M21 21.91, ADR-0526;\nUnreal's `OnComponentSleep` / `OnComponentWake`, Godot's `sleeping_state_changed`). Raised\nonly on a change the simulation made; delivered the tick after the step.",
+  "properties": {
+    "sleeping": {
+      "description": "It is asleep now (Godot's `sleeping`).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "sleeping"
+  ],
+  "title": "SleepChanged",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "SleepChanged"
+}

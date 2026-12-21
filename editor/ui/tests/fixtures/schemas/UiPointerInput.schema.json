@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "UiPointerKind": {
+      "description": "What a pointer event was.",
+      "oneOf": [
+        {
+          "const": "Motion",
+          "description": "The pointer moved."
+        },
+        {
+          "const": "ButtonDown",
+          "description": "The click button went down."
+        },
+        {
+          "const": "ButtonUp",
+          "description": "The click button went up."
+        },
+        {
+          "const": "Wheel",
+          "description": "The wheel turned (`delta` in lines)."
+        }
+      ],
+      "title": "UiPointerKind",
+      "x-concordia-type": "UiPointerKind"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A pointer event over this node (signal, next tick; M21 21.91). Unreal's widget\n`OnMouseMove`/`OnMouseButtonDown`/`OnMouseButtonUp`/`OnMouseWheel`, Godot's `gui_input` with\na mouse event: the topmost node under the pointer gets it, then each ancestor up to and\nincluding the first that stops the pointer, skipping ones that ignore it.",
+  "properties": {
+    "delta": {
+      "description": "Motion since the last event (viewport pixels), or wheel lines.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/UiPointerKind",
+      "description": "What happened."
+    },
+    "position": {
+      "description": "The pointer in this node's box, from its top-left corner, in UI units.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "position",
+    "delta"
+  ],
+  "title": "UiPointerInput",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiPointerInput"
+}

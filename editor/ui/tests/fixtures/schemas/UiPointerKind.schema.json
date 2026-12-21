@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a pointer event was.",
+  "oneOf": [
+    {
+      "const": "Motion",
+      "description": "The pointer moved."
+    },
+    {
+      "const": "ButtonDown",
+      "description": "The click button went down."
+    },
+    {
+      "const": "ButtonUp",
+      "description": "The click button went up."
+    },
+    {
+      "const": "Wheel",
+      "description": "The wheel turned (`delta` in lines)."
+    }
+  ],
+  "title": "UiPointerKind",
+  "x-concordia-type": "UiPointerKind"
+}

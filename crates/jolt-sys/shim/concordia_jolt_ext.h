@@ -86,6 +86,7 @@ typedef struct CjBodyState {
     float rotation[4];
     float linear_velocity[3];
     float angular_velocity[3];
+    bool active; /* awake: Jolt's IsActive (M21 21.91) */
 } CjBodyState;
 
 typedef struct CjContactEvent {

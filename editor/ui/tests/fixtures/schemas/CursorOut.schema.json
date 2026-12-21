@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Signal: the cursor stopped pointing at this object (Unreal's `OnEndCursorOver`; Godot's\n`mouse_exited`). Delivered the tick after the step that saw it.",
+  "properties": {
+    "view": {
+      "description": "The view entity whose cursor it is.\n\nStable entity id (UUID string).",
+      "format": "uuid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "view"
+  ],
+  "title": "CursorOut",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CursorOut"
+}
