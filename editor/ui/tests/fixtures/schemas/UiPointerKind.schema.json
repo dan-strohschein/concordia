@@ -8,11 +8,11 @@
     },
     {
       "const": "ButtonDown",
-      "description": "The click button went down."
+      "description": "A mouse button went down (`button` says which)."
     },
     {
       "const": "ButtonUp",
-      "description": "The click button went up."
+      "description": "A mouse button went up (`button` says which)."
     },
     {
       "const": "Wheel",

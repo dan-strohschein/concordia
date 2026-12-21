@@ -1,7 +1,10 @@
 //! Overlap events (M21 21.38, ADR-0453): after each step, every monitoring sensor with
 //! `OverlapEvents` collides its own shape with the world, and what entered or left since the last
 //! step is raised as `OverlapBegan`/`OverlapEnded`: sensors in id order, each sensor's ends before
-//! its begins, both by the other entity's id.
+//! its begins, both by the other entity's id. A begin carries the lowest pair of touching shape
+//! parts (M21 21.92).
+
+use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
 use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
@@ -9,6 +12,9 @@ use concordia_terra::World;
 
 use super::PhysicsRuntime;
 use crate::jolt::QueryFilter as RawFilter;
+
+/// What a sensor overlaps: each entity with its (sensor part, other's part).
+type Overlaps = BTreeMap<EntityId, (u32, u32)>;
 
 impl PhysicsRuntime {
     /// Updates every `OverlapEvents` list and raises the changes as signals.
@@ -18,11 +24,11 @@ impl PhysicsRuntime {
             .map(|(e, o)| (e, o.monitoring))
             .collect();
         sensors.sort_unstable();
-        let changes: Vec<(EntityId, Vec<EntityId>)> = sensors
+        let changes: Vec<(EntityId, Overlaps)> = sensors
             .iter()
             .map(|&(sensor, monitoring)| match monitoring {
                 true => (sensor, self.overlapping(world, sensor)),
-                false => (sensor, Vec::new()),
+                false => (sensor, Overlaps::new()),
             })
             .collect();
         for (sensor, now) in changes {
@@ -32,12 +38,12 @@ impl PhysicsRuntime {
 
     /// What `sensor`'s shape overlaps now: solid bodies, characters and monitorable sensors on
     /// the layers its layer collides with (nothing when it has no sensor body).
-    fn overlapping(&self, world: &World, sensor: EntityId) -> Vec<EntityId> {
+    fn overlapping(&self, world: &World, sensor: EntityId) -> Overlaps {
         let Some(tracked) = self.bodies.get(&sensor) else {
-            return Vec::new();
+            return Overlaps::new();
         };
         if !tracked.source.collider.is_sensor {
-            return Vec::new();
+            return Overlaps::new();
         }
         let mask = tracked
             .source
@@ -54,15 +60,17 @@ impl PhysicsRuntime {
             characters: true,
             ignore: &ignore,
         };
-        let mut found: Vec<EntityId> = self
-            .jolt
-            .collide_body(tracked.id, &filter)
-            .into_iter()
-            .filter_map(|user| self.users.get(&user).copied())
-            .filter(|e| *e != sensor && self.seen_by_sensors(world, *e))
-            .collect();
-        found.sort_unstable();
-        found.dedup();
+        let mut found = Overlaps::new();
+        for hit in self.jolt.collide_body(tracked.id, &filter) {
+            let Some(e) = self.users.get(&hit.user).copied() else {
+                continue;
+            };
+            if e != sensor && self.seen_by_sensors(world, e) {
+                let parts = (hit.part, hit.other_part);
+                let at = found.entry(e).or_insert(parts);
+                *at = (*at).min(parts);
+            }
+        }
         found
     }
 
@@ -82,7 +90,8 @@ impl PhysicsRuntime {
     }
 
     /// Stores `now` as `sensor`'s list and raises what left, then what entered.
-    fn apply_change(&self, world: &mut World, sensor: EntityId, now: Vec<EntityId>) {
+    fn apply_change(&self, world: &mut World, sensor: EntityId, parts: Overlaps) {
+        let now: Vec<EntityId> = parts.keys().copied().collect();
         let unchanged = world
             .get::<OverlapEvents>(sensor)
             .is_none_or(|e| e.overlapping == now);
@@ -105,11 +114,14 @@ impl PhysicsRuntime {
         }
         for other in entered {
             let other_sensor = self.is_sensor(other);
+            let (shape, other_shape) = parts.get(&other).copied().unwrap_or_default();
             world.signal(
                 sensor,
                 OverlapBegan {
                     other,
                     other_sensor,
+                    other_shape,
+                    shape,
                 },
             );
         }

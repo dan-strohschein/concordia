@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The pointer entered or left this node's box or a child's (signal, next tick; M21 21.91).\nUnreal's `OnMouseEnter`/`OnMouseLeave`, Godot's `Control` `mouse_entered`/`mouse_exited`:\nevery node on the path to the topmost hit that doesn't ignore the pointer is hovered.",
+  "description": "The pointer entered or left this node's box or a child's (signal, this tick; M21 21.91).\nUnreal's `OnMouseEnter`/`OnMouseLeave`, Godot's `Control` `mouse_entered`/`mouse_exited`:\nevery node on the path to the topmost hit that doesn't ignore the pointer is hovered.",
   "properties": {
     "hovered": {
       "description": "Whether the pointer is over it now.",

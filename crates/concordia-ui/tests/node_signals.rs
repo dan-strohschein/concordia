@@ -1,6 +1,8 @@
-//! Node-level signals (M21 21.91, ADR-0526) against Godot's `Control` documentation. Every
-//! signal is raised in the tick that sees the change (pending once the step returns) and handled
-//! at the start of the next: one tick after Godot, which runs the handler in that frame.
+//! Node-level signals (M21 21.91, ADR-0526; 21.92, ADR-0527) against Godot's `Control`
+//! documentation. Since 21.92 (the author's decision of 2026-12-20: input is processed at the
+//! start of the frame, before gameplay, as in Unreal) `ui.interact` raises every signal for the
+//! tick that sees the input, so handlers run on it, as Godot's do: what a test reads after a step
+//! is that tick's deliveries, and nothing is left pending (21.91 delivered them a tick later).
 //!
 //! Layout: a 400 × 300 root; panel P (100, 100)–(300, 200) stops the pointer; inside it C
 //! (120, 120)–(180, 160) stops it and B (200, 120)–(260, 160) is a button that passes it on
@@ -15,10 +17,16 @@
 //!   A move from (150, 140) to (152, 141) is one motion of (2, 1) to C.
 //! - **Visibility** (`visibility_changed`: its own `visible` or its tree's): hiding P raises
 //!   false on P, C, B and I; showing it raises true on each; an unchanged tick raises nothing.
+//! - **Buttons and capture** (21.92; Godot's `InputEventMouseButton.button_index` and its press
+//!   grab, Unreal's mouse capture): a right press at (150, 140) reaches C as `Right`; dragged to
+//!   (10, 10), outside every node, C still gets the motion at C-local (−110, −110) and the
+//!   release; after that a move there reaches nobody.
+//! - **Keys** (21.92; Godot's `gui_input` with `InputEventKey`, Unreal's `OnKeyDown`/`OnKeyUp`):
+//!   with nothing focused a key reaches nobody; once a click focuses B, `A` down and up reach B.
 
 mod common;
 
-use common::play::{Play, at, mouse};
+use common::play::{Play, at, click, key, mouse};
 use concordia_ui::*;
 use serde_json::{Value, json};
 
@@ -81,6 +89,18 @@ fn inputs(play: &mut Play) -> Vec<(String, UiPointerInput)> {
     play.signals::<UiPointerInput>()
 }
 
+/// Asserts the input tick left nothing for the next one.
+fn nothing_pending(play: &mut Play) {
+    let world = play.engine.play_world_mut().unwrap();
+    assert!(world.pending_signals::<UiPointerInput>().is_empty());
+    assert!(world.pending_signals::<UiHoverChanged>().is_empty());
+    assert!(world.pending_signals::<UiKeyInput>().is_empty());
+}
+
+fn button(name: &str, pressed: bool) -> Value {
+    json!({"MouseButton": {"button": name, "pressed": pressed}})
+}
+
 #[test]
 fn hover_enters_the_node_and_its_ancestors_and_leaves_each_on_its_own() {
     let Rig {
@@ -88,6 +108,7 @@ fn hover_enters_the_node_and_its_ancestors_and_leaves_each_on_its_own() {
     } = rig();
     play.tick(vec![at(150.0, 140.0)]);
     let got = hovers(&mut play);
+    nothing_pending(&mut play);
     assert!(
         got.contains(&(p.clone(), true)) && got.contains(&(c.clone(), true)),
         "{got:?}"
@@ -118,6 +139,8 @@ fn pointer_events_reach_the_topmost_node_and_bubble_through_pass_nodes() {
         (downs[0].0.as_str(), downs[0].1.position),
         (c.as_str(), [30.0, 20.0])
     );
+    assert_eq!(downs[0].1.button, Some(concordia_input::MouseButton::Left));
+    nothing_pending(&mut play);
     play.tick(vec![mouse(false)]);
     play.tick(vec![at(152.0, 141.0)]);
     let got = inputs(&mut play);
@@ -128,7 +151,7 @@ fn pointer_events_reach_the_topmost_node_and_bubble_through_pass_nodes() {
     );
     assert_eq!(got[0].1.delta, [2.0, 1.0]);
     play.tick(vec![at(230.0, 140.0), mouse(true)]);
-    // Pending signals read back by entity; each receiver gets it once.
+    // The tick's signals read back by entity; each receiver gets it once.
     let mut downs: Vec<(String, [f32; 2])> = inputs(&mut play)
         .into_iter()
         .filter(|(_, e)| e.kind == UiPointerKind::ButtonDown)
@@ -183,5 +206,75 @@ fn hiding_a_node_changes_its_visibility_and_its_subtrees() {
     assert_eq!(
         shown,
         all.iter().map(|e| (e.clone(), true)).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn every_button_reaches_the_node_and_a_press_captures_the_pointer() {
+    use concordia_input::MouseButton;
+    let Rig { mut play, c, .. } = rig();
+    play.tick(vec![at(150.0, 140.0), button("Right", true)]);
+    let got = inputs(&mut play);
+    let downs: Vec<_> = got
+        .iter()
+        .filter(|(_, e)| e.kind == UiPointerKind::ButtonDown)
+        .map(|(id, e)| (id.clone(), e.button))
+        .collect();
+    assert_eq!(downs, vec![(c.clone(), Some(MouseButton::Right))]);
+    // Dragged off every node: the capture keeps C as the receiver.
+    play.tick(vec![at(10.0, 10.0)]);
+    let got = inputs(&mut play);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (got[0].0.as_str(), got[0].1.kind, got[0].1.position),
+        (c.as_str(), UiPointerKind::Motion, [-110.0, -110.0])
+    );
+    play.tick(vec![button("Right", false)]);
+    let got = inputs(&mut play);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (got[0].0.as_str(), got[0].1.kind, got[0].1.button),
+        (
+            c.as_str(),
+            UiPointerKind::ButtonUp,
+            Some(MouseButton::Right)
+        )
+    );
+    // Released: over nothing, nothing hears the pointer.
+    play.tick(vec![at(12.0, 12.0)]);
+    assert!(inputs(&mut play).is_empty());
+}
+
+#[test]
+fn keys_reach_the_focused_node() {
+    let Rig { mut play, b, .. } = rig();
+    play.tick(vec![key("A", true)]);
+    assert!(play.signals::<UiKeyInput>().is_empty(), "nothing has focus");
+    play.tick(vec![key("A", false)]);
+    click(&mut play, 230.0, 140.0);
+    play.tick(vec![key("A", true)]);
+    let down = play.signals::<UiKeyInput>();
+    nothing_pending(&mut play);
+    play.tick(vec![key("A", false)]);
+    let up = play.signals::<UiKeyInput>();
+    let a = concordia_input::KeyCode::A;
+    assert_eq!(
+        (down, up),
+        (
+            vec![(
+                b.clone(),
+                UiKeyInput {
+                    key: a,
+                    pressed: true
+                }
+            )],
+            vec![(
+                b,
+                UiKeyInput {
+                    key: a,
+                    pressed: false
+                }
+            )]
+        )
     );
 }

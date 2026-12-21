@@ -9,7 +9,8 @@ use concordia_assets::AssetRef;
 use concordia_audio::PlayCue;
 use concordia_core::id::EntityId;
 use concordia_input::{ActionStates, ActionValue, TextInput};
-use concordia_script_protocol::ui::UiFocusRequest;
+use concordia_script_protocol::input::{InputEvent, KeyCode, MouseButton};
+use concordia_script_protocol::ui::{UiFocusRequest, UiKeyInput};
 use concordia_terra::{Component, World};
 
 use crate::controls::{
@@ -110,6 +111,10 @@ pub struct UiInput {
     pub ctrl: bool,
     /// Text typed this tick, in order.
     pub text: Vec<TextInput>,
+    /// Mouse buttons other than the click's left that went down (true) or up this tick, in order.
+    pub buttons: Vec<(MouseButton, bool)>,
+    /// Keys that went down (true) or up this tick, in order (for the focused node's key events).
+    pub key_events: Vec<(KeyCode, bool)>,
 }
 
 /// What a tick of interaction took from gameplay.
@@ -158,6 +163,22 @@ impl UiInput {
             shift: press(SHIFT).pressed,
             ctrl: press(CTRL).pressed,
             text: Vec::new(),
+            buttons: Vec::new(),
+            key_events: Vec::new(),
+        }
+    }
+
+    /// Takes the tick's raw key and mouse-button edges from its device events (the left button
+    /// comes from the click action).
+    pub fn read_devices(&mut self, events: &[InputEvent]) {
+        for event in events {
+            match *event {
+                InputEvent::Key { key, pressed } => self.key_events.push((key, pressed)),
+                InputEvent::MouseButton { button, pressed } if button != MouseButton::Left => {
+                    self.buttons.push((button, pressed));
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -183,6 +204,7 @@ enum Signal {
     Hover(bool),
     Visible(bool),
     Pointer(UiPointerInput),
+    Key(UiKeyInput),
 }
 
 /// The tick's working copy of widget values and states.
@@ -233,6 +255,7 @@ pub fn interact(
     {
         tick.wheel(hit, input.scroll);
     }
+    let focused = tick.focused();
     tick.keys(&input.keys);
     tick.type_text(&input.text);
     tick.sync_spins();
@@ -240,7 +263,7 @@ pub fn interact(
     let keys = tick.typing();
     let mut seen = world.resource::<UiSeen>().cloned().unwrap_or_default();
     let nodes = ui_nodes(world);
-    let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes);
+    let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes, focused);
     tick.signals.extend(notes);
     world.insert_resource(seen);
     let clipboard = tick.clipboard.clone();
@@ -781,17 +804,18 @@ impl<'s> Tick<'s> {
         }
         for (id, signal) in self.signals {
             match signal {
-                Signal::Pressed => world.signal(id, UiPressed),
-                Signal::Toggled(on) => world.signal(id, UiToggled { on }),
-                Signal::Value(value) => world.signal(id, UiValueChanged { value }),
-                Signal::Selected(index) => world.signal(id, UiSelected { index }),
-                Signal::Focus(focused) => world.signal(id, UiFocusChanged { focused }),
-                Signal::TextChanged(text) => world.signal(id, UiTextChanged { text }),
-                Signal::Submitted(text) => world.signal(id, UiTextSubmitted { text }),
-                Signal::Cue(cue) => world.signal(id, PlayCue::new(cue)),
-                Signal::Hover(hovered) => world.signal(id, UiHoverChanged { hovered }),
-                Signal::Visible(visible) => world.signal(id, UiVisibilityChanged { visible }),
-                Signal::Pointer(event) => world.signal(id, event),
+                Signal::Pressed => world.signal_now(id, UiPressed),
+                Signal::Toggled(on) => world.signal_now(id, UiToggled { on }),
+                Signal::Value(value) => world.signal_now(id, UiValueChanged { value }),
+                Signal::Selected(index) => world.signal_now(id, UiSelected { index }),
+                Signal::Focus(focused) => world.signal_now(id, UiFocusChanged { focused }),
+                Signal::TextChanged(text) => world.signal_now(id, UiTextChanged { text }),
+                Signal::Submitted(text) => world.signal_now(id, UiTextSubmitted { text }),
+                Signal::Cue(cue) => world.signal_now(id, PlayCue::new(cue)),
+                Signal::Hover(hovered) => world.signal_now(id, UiHoverChanged { hovered }),
+                Signal::Visible(visible) => world.signal_now(id, UiVisibilityChanged { visible }),
+                Signal::Pointer(event) => world.signal_now(id, event),
+                Signal::Key(event) => world.signal_now(id, event),
             }
         }
     }

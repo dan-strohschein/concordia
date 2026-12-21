@@ -15,4 +15,14 @@ export interface OverlapBegan {
    * It is a sensor (an area), not a body or character.
    */
   other_sensor: boolean;
+  /**
+   * The part of `other`'s shape that overlaps first (0 unless it is a compound; M21 21.92):
+   * Unreal's `OtherBodyIndex`, Godot's `body_shape_index`.
+   */
+  other_shape?: number;
+  /**
+   * The part of this sensor's shape that overlaps first (0 unless it is a compound): Godot's
+   * `local_shape_index`.
+   */
+  shape?: number;
 }

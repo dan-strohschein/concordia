@@ -1,7 +1,7 @@
 //! Lamplight's menus and HUD in the engine (M2 phase 2.10c.3), driven by real input: pointer
 //! clicks at a widget's centre (from `ui.inspect`), typed text and keys.
 //!
-//! By hand (60 Hz; a widget's signal raised on tick t is heard on t + 1, and the night hears the
+//! By hand (60 Hz; a widget's signal raised on tick t is heard on t, M21 21.92; the night hears the
 //! controls' settings a tick after that):
 //! - The town opens on the title screen: the title shown, the HUD, pause menu and end screen
 //!   hidden.

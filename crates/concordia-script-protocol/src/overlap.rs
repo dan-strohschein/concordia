@@ -75,6 +75,14 @@ pub struct OverlapBegan {
     pub other: EntityId,
     /// It is a sensor (an area), not a body or character.
     pub other_sensor: bool,
+    /// The part of `other`'s shape that overlaps first (0 unless it is a compound; M21 21.92):
+    /// Unreal's `OtherBodyIndex`, Godot's `body_shape_index`.
+    #[serde(default)]
+    pub other_shape: u32,
+    /// The part of this sensor's shape that overlaps first (0 unless it is a compound): Godot's
+    /// `local_shape_index`.
+    #[serde(default)]
+    pub shape: u32,
 }
 
 /// Signal: `other` stopped overlapping this sensor, or is gone (Unreal's

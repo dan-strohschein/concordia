@@ -1,6 +1,8 @@
-//! `physics.cursor_over` (M21 21.91, ADR-0526): after each step, every view with
-//! [`CursorOverEvents`] traces its pointer ray and raises [`CursorOver`]/[`CursorOut`] when the
-//! nearest object under it changes (Unreal's mouse-over events, Godot's physics picking).
+//! `physics.cursor_over` (M21 21.91, ADR-0526; same tick since 21.92, ADR-0527): an input system
+//! in `PrePhysics` where every view with [`CursorOverEvents`] traces its pointer ray against the
+//! last step's poses and raises [`CursorOver`]/[`CursorOut`] for this tick when the nearest object
+//! under it changes (Unreal's mouse-over events at the start of the frame, Godot's physics
+//! picking).
 
 use concordia_core::id::EntityId;
 use concordia_script_protocol::cursor::{CursorOut, CursorOver, CursorOverEvents};
@@ -15,7 +17,8 @@ use crate::runtime::RayHit;
 /// The system's name.
 pub const CURSOR_OVER: &str = "physics.cursor_over";
 
-/// The cursor-over system; it runs after `physics.step`, so it sees this step's poses.
+/// The cursor-over input system: after `input.actions` publishes the view, before the phase's
+/// processors.
 pub(crate) fn cursor_system() -> impl concordia_terra::System {
     system(CURSOR_OVER, |world: &mut World, _: &SystemCtx<'_>| {
         let Some(queries) = world.resource::<PhysicsQueries>().cloned() else {
@@ -23,11 +26,12 @@ pub(crate) fn cursor_system() -> impl concordia_terra::System {
         };
         cursor_over(world, |trace| queries.trace(trace).ok());
     })
-    .after_if_present("physics.step")
+    .after_if_present("input.actions")
+    .input()
 }
 
 /// Updates every view with [`CursorOverEvents`] in id order through `trace` (a physics trace's
-/// hits, nearest first), raising each change: the out before the over.
+/// hits, nearest first), raising each change for this tick: the out before the over.
 pub fn cursor_over(world: &mut World, trace: impl Fn(&Trace) -> Option<Vec<RayHit>>) {
     let views: Vec<EntityId> = world
         .entity_ids_sorted()
@@ -50,10 +54,10 @@ pub fn cursor_over(world: &mut World, trace: impl Fn(&Trace) -> Option<Vec<RayHi
             continue;
         };
         if let Some(left) = left {
-            world.signal(left, CursorOut { view });
+            world.signal_now(left, CursorOut { view });
         }
         if let Some(entered) = entered {
-            world.signal(entered, CursorOver { view });
+            world.signal_now(entered, CursorOver { view });
         }
     }
 }

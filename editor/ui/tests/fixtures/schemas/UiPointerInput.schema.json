@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "MouseButton": {
+      "description": "A mouse button.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Primary button."
+        },
+        {
+          "const": "Right",
+          "description": "Secondary button."
+        },
+        {
+          "const": "Middle",
+          "description": "Wheel button."
+        },
+        {
+          "const": "Back",
+          "description": "Back side button."
+        },
+        {
+          "const": "Forward",
+          "description": "Forward side button."
+        }
+      ],
+      "title": "MouseButton",
+      "x-concordia-type": "MouseButton"
+    },
     "UiPointerKind": {
       "description": "What a pointer event was.",
       "oneOf": [
@@ -9,11 +36,11 @@
         },
         {
           "const": "ButtonDown",
-          "description": "The click button went down."
+          "description": "A mouse button went down (`button` says which)."
         },
         {
           "const": "ButtonUp",
-          "description": "The click button went up."
+          "description": "A mouse button went up (`button` says which)."
         },
         {
           "const": "Wheel",
@@ -26,8 +53,19 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A pointer event over this node (signal, next tick; M21 21.91). Unreal's widget\n`OnMouseMove`/`OnMouseButtonDown`/`OnMouseButtonUp`/`OnMouseWheel`, Godot's `gui_input` with\na mouse event: the topmost node under the pointer gets it, then each ancestor up to and\nincluding the first that stops the pointer, skipping ones that ignore it.",
+  "description": "A pointer event over this node (signal, this tick; M21 21.91, 21.92). Unreal's widget\n`OnMouseMove`/`OnMouseButtonDown`/`OnMouseButtonUp`/`OnMouseWheel`, Godot's `gui_input` with\na mouse event: the topmost node under the pointer gets it, then each ancestor up to and\nincluding the first that stops the pointer, skipping ones that ignore it. A button press\ncaptures the pointer (Unreal's mouse capture, Godot's press grab): until every button is up,\nevents go to the node that got the press, wherever the pointer is.",
   "properties": {
+    "button": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/MouseButton"
+        }
+      ],
+      "description": "The button that went down or up (`None` for motion and wheel)."
+    },
     "delta": {
       "description": "Motion since the last event (viewport pixels), or wheel lines.",
       "items": {

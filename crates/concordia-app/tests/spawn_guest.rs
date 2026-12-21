@@ -352,7 +352,7 @@ fn an_imported_godot_button_takes_a_click_with_no_ui_actions_in_the_map() {
     s.step(1);
     s.ok("input.inject", json!({"events": [press(false)]}));
     s.step(1);
-    let pressed = s.world().pending_signals::<concordia_ui::UiPressed>().len();
+    let pressed = s.world().signals::<concordia_ui::UiPressed>().len();
     assert_eq!(pressed, 1, "the button was pressed");
 }
 

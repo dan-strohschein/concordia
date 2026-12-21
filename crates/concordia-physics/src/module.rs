@@ -147,7 +147,7 @@ impl PhysicsModule {
         crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
-        schedule.add_in(Phase::Physics, crate::cursor::cursor_system());
+        schedule.add_in(Phase::PrePhysics, crate::cursor::cursor_system());
         Ok(PlaySetup {
             schedule,
             state: Some(Box::new(shared)),

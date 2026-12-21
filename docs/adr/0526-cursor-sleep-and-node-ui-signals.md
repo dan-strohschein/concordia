@@ -1,5 +1,5 @@
 # ADR-0526: The engine raises cursor-over, sleep and node-level UI signals
-- Status: Proposed (M21 21.91, 2026-12-20)
+- Status: Proposed (M21 21.91, 2026-12-20); amended by ADR-0527 (21.92): input-driven signals reach handlers on the input tick
 - Date: 2026-12-20
 - Builds on: ADR-0069 (contact signals), ADR-0453 (overlap events)
 

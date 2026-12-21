@@ -293,11 +293,20 @@ impl JoltWorld {
 
     /// The user ids of the bodies `body`'s own shape overlaps where it is now, itself left out,
     /// ascending (M21 21.38).
-    pub(crate) fn collide_body(&self, body: BodyId, filter: &QueryFilter<'_>) -> Vec<u64> {
+    pub(crate) fn collide_body(
+        &self,
+        body: BodyId,
+        filter: &QueryFilter<'_>,
+    ) -> Vec<j::CjBodyOverlap> {
         let f = filter.raw();
         // SAFETY: valid world and filter; a null `out` with no room only counts.
         let n = unsafe { j::cj_collide_body(self.0, body.0, &f, std::ptr::null_mut(), 0) };
-        let mut out = vec![0u64; n];
+        let empty = j::CjBodyOverlap {
+            user: 0,
+            part: 0,
+            other_part: 0,
+        };
+        let mut out = vec![empty; n];
         // SAFETY: `out` has room for `n` ids.
         let written = unsafe { j::cj_collide_body(self.0, body.0, &f, out.as_mut_ptr(), n) };
         out.truncate(written.min(n));

@@ -159,55 +159,84 @@ impl SignalQueue {
     /// Raises a Rust-typed signal. A list raised dynamically first becomes typed, so typed
     /// readers see every raise.
     fn raise<S: Component>(&mut self, target: EntityId, signal: S) {
+        raise_typed(&mut self.pending, target, signal);
+    }
+
+    /// Raises a Rust-typed signal into this tick's deliveries, kept in entity order (nothing for
+    /// a dead `target`). An exported type is raised as usual, so it still leaves by the outbox.
+    fn raise_now<S: Component>(&mut self, target: EntityId, signal: S, entities: &EntityTable) {
         let name = S::type_info().name;
-        let typed = self.pending.get(name).map(|l| l.as_any().is::<Typed<S>>());
-        if typed == Some(false) {
-            let converted: Option<Vec<(EntityId, S)>> = self.pending[name]
-                .entries()
-                .into_iter()
-                .map(|(id, v)| concrete::<S>(v).map(|s| (id, s)))
-                .collect();
-            if let Some(items) = converted {
-                self.pending.insert(
-                    name,
-                    Box::new(Typed {
-                        items,
-                        from_dyn: concrete::<S>,
-                    }),
-                );
-            }
+        if self.exports.contains_key(name) {
+            self.raise(target, signal);
+            return;
         }
-        self.raise_value(name, target, signal, concrete::<S>);
+        raise_typed(&mut self.delivered, target, signal);
+        if let Some(list) = self.delivered.get_mut(name) {
+            list.prepare(entities);
+        }
     }
 
     /// Raises a dynamic (script or API) signal.
     fn raise_dynamic(&mut self, target: EntityId, signal: DynamicValue) {
-        self.raise_value(signal.info().name, target, signal, dynamic);
+        raise_value(
+            &mut self.pending,
+            signal.info().name,
+            target,
+            signal,
+            dynamic,
+        );
     }
+}
 
-    fn raise_value<S: DynReflect + Clone>(
-        &mut self,
-        name: &'static str,
-        target: EntityId,
-        signal: S,
-        from_dyn: fn(&dyn DynReflect) -> Option<S>,
-    ) {
-        let list = self.pending.entry(name).or_insert_with(|| {
-            Box::new(Typed::<S> {
-                items: Vec::new(),
-                from_dyn,
-            })
-        });
-        match list.as_any_mut().downcast_mut::<Typed<S>>() {
-            Some(typed) => typed.items.push((target, signal)),
-            None => {
-                // Types sharing a stable name are one type (the component index forbids others).
-                let pushed = list.push_dyn(target, &signal);
-                debug_assert!(pushed, "signal {name} raised as an incompatible Rust type");
-            }
+/// Raises a Rust-typed signal into `lists`. A list raised dynamically first becomes typed, so
+/// typed readers see every raise.
+fn raise_typed<S: Component>(lists: &mut Lists, target: EntityId, signal: S) {
+    let name = S::type_info().name;
+    let typed = lists.get(name).map(|l| l.as_any().is::<Typed<S>>());
+    if typed == Some(false) {
+        let converted: Option<Vec<(EntityId, S)>> = lists[name]
+            .entries()
+            .into_iter()
+            .map(|(id, v)| concrete::<S>(v).map(|s| (id, s)))
+            .collect();
+        if let Some(items) = converted {
+            lists.insert(
+                name,
+                Box::new(Typed {
+                    items,
+                    from_dyn: concrete::<S>,
+                }),
+            );
         }
     }
+    raise_value(lists, name, target, signal, concrete::<S>);
+}
 
+/// Appends one raise to `name`'s list in `lists`.
+fn raise_value<S: DynReflect + Clone>(
+    lists: &mut Lists,
+    name: &'static str,
+    target: EntityId,
+    signal: S,
+    from_dyn: fn(&dyn DynReflect) -> Option<S>,
+) {
+    let list = lists.entry(name).or_insert_with(|| {
+        Box::new(Typed::<S> {
+            items: Vec::new(),
+            from_dyn,
+        })
+    });
+    match list.as_any_mut().downcast_mut::<Typed<S>>() {
+        Some(typed) => typed.items.push((target, signal)),
+        None => {
+            // Types sharing a stable name are one type (the component index forbids others).
+            let pushed = list.push_dyn(target, &signal);
+            debug_assert!(pushed, "signal {name} raised as an incompatible Rust type");
+        }
+    }
+}
+
+impl SignalQueue {
     /// The pending and delivered signals named `name` with payloads converted by `convert`
     /// (`None` where there is no such list of dynamic values); changes nothing.
     pub(crate) fn converted<E>(
@@ -377,6 +406,13 @@ impl World {
     /// is still alive.
     pub fn signal<S: Component>(&mut self, target: EntityId, signal: S) {
         self.signals.raise(target, signal);
+    }
+
+    /// Raises `signal` on `target` for this tick (an input event; ADR-0527): readers later in
+    /// the tick see it in entity order, and the next tick's start clears it. Raise it from an
+    /// input system ([`crate::FnSystem::input`]), which runs before its phase's processors.
+    pub fn signal_now<S: Component>(&mut self, target: EntityId, signal: S) {
+        self.signals.raise_now(target, signal, &self.entities);
     }
 
     /// Raises a signal of a runtime-described (script) type; delivered like [`World::signal`].
