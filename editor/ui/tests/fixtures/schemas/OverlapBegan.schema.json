@@ -11,6 +11,20 @@
     "other_sensor": {
       "description": "It is a sensor (an area), not a body or character.",
       "type": "boolean"
+    },
+    "other_shape": {
+      "default": 0,
+      "description": "The part of `other`'s shape that overlaps first (0 unless it is a compound; M21 21.92):\nUnreal's `OtherBodyIndex`, Godot's `body_shape_index`.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "shape": {
+      "default": 0,
+      "description": "The part of this sensor's shape that overlaps first (0 unless it is a compound): Godot's\n`local_shape_index`.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [

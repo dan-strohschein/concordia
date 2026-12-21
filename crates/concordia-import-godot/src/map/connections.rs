@@ -17,9 +17,21 @@ use crate::text::{Format, emit_variant};
 const DEFERRED: i64 = 1;
 const ONE_SHOT: i64 = 4;
 
-/// One tick at 60 Hz: Godot runs the handler in the frame of the change, the engine on the next.
-const NEXT_TICK: &str = "delivered at the start of the next tick, at most one tick (16.7 ms at \
-                         60 Hz) after Godot's handler runs";
+/// Input-driven signals (M21 21.92, ADR-0527): raised from the input at the tick's start.
+const INPUT_TICK: &str = "raised by ui.interact at the start of the tick that reads the input, \
+                          before the tick's scripts, so handlers run in the input's frame as \
+                          Godot's do";
+
+/// The cursor trace (M21 21.92, ADR-0527): an input system before the tick's scripts.
+const CURSOR_TICK: &str = "raised by physics.cursor_over at the start of the tick that reads the \
+                           pointer, against the last step's poses, before the tick's scripts, \
+                           so handlers run in the input's frame as Godot's do";
+
+/// Physics-step signals (M21 21.92, ADR-0527): Godot emits them while flushing the physics
+/// frame's results; their handlers run before the next physics frame's `_physics_process`.
+const STEP: &str = "handled on the tick after the step that raised it, before that tick's \
+                    scripts and step: where Godot runs its handler, before the next physics \
+                    frame's _physics_process";
 
 /// A Godot signal the engine raises itself (M21 21.91): what translated handlers bind to, how
 /// close it is, and how it differs from Godot.
@@ -47,46 +59,48 @@ const ENGINE_SIGNALS: &[EngineSignal] = &[
         signal: "pressed",
         receives: "the UiPressed signal on the emitter (on release over it, Godot's default \
                    action_mode)",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "toggled",
         receives: "the UiToggled signal on the emitter",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "value_changed",
         receives: "the UiValueChanged signal on the emitter",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "tab_changed",
         receives: "the UiSelected signal on the emitter",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "focus_entered",
         receives: "the UiFocusChanged signal on the emitter",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "focus_exited",
         receives: "the UiFocusChanged signal on the emitter",
-        note: Bound(NEXT_TICK),
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "gui_input",
-        receives: "the UiPointerInput signal (motion, button down/up, wheel; from the topmost \
-                   node up through pass-through ancestors as mouse_filter does)",
-        note: Bound(
-            "delivered at the start of the next tick (at most one tick after Godot); \
-                     mouse events of the click button only, no keyboard events",
-        ),
+        receives: "the UiPointerInput signal (motion, every mouse button down/up, wheel; from \
+                   the topmost node up through pass-through ancestors as mouse_filter does, and \
+                   from the pressed node until the last button is up) and the UiKeyInput \
+                   signal (keys, to the focused control)",
+        note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "visibility_changed",
         receives: "the UiVisibilityChanged signal on a control (its visibility in the tree)",
-        note: Bound(NEXT_TICK),
+        note: Bound(
+            "raised by ui.interact at the start of the tick after visible changes, one tick \
+             (16.7 ms at 60 Hz) after Godot, which emits it inside the change",
+        ),
     },
     EngineSignal {
         signal: "timeout",
@@ -99,56 +113,43 @@ const ENGINE_SIGNALS: &[EngineSignal] = &[
     EngineSignal {
         signal: "body_entered",
         receives: "the OverlapBegan signal on an area emitter (ContactBegan on a body)",
-        note: Same(
-            "raised by the physics step that sees the overlap, once, with the body that \
-                    entered, and handled before the next physics frame's scripts, as Godot's is",
-        ),
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "body_shape_entered",
-        receives: "the OverlapBegan signal on the emitter",
-        note: Bound("the body is passed but not its RID or the two shape indices"),
+        receives: "the OverlapBegan signal on the emitter: other is the body (its entity id \
+                   stands for the RID), other_shape its shape index and shape the area's",
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "area_entered",
         receives: "the OverlapBegan signal on the emitter (other_sensor)",
-        note: Same(
-            "raised by the physics step that sees the overlap, once, with the area that \
-                    entered, and handled before the next physics frame's scripts, as Godot's is",
-        ),
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "body_exited",
         receives: "the OverlapEnded signal on an area emitter (ContactEnded on a body)",
-        note: Same(
-            "raised by the physics step that sees the body leave, once, and handled \
-                    before the next physics frame's scripts, as Godot's is",
-        ),
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "area_exited",
         receives: "the OverlapEnded signal on the emitter (other_sensor)",
-        note: Same(
-            "raised by the physics step that sees the area leave, once, and handled \
-                    before the next physics frame's scripts, as Godot's is",
-        ),
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "sleeping_state_changed",
-        receives: "the SleepChanged signal on the body (Unreal's OnComponentSleep/Wake)",
-        note: Same(
-            "raised by the step whose simulation put the body to sleep (after 0.5 s at \
-                    rest, Godot's default) or woke it, once each, and handled before the next \
-                    physics frame's scripts, as Godot's is",
-        ),
+        receives: "the SleepChanged signal on the body (Unreal's OnComponentSleep/Wake; \
+                   after 0.5 s at rest, Godot's default, or on waking)",
+        note: Same(STEP),
     },
     EngineSignal {
         signal: "target_reached",
         receives: "the NavArrived signal on the agent when partial is false (Unreal's \
                    move-completed)",
-        note: Bound(
-            "raised by the follow step that comes within target_desired_distance, at \
-                     most one tick after Godot's get_next_path_position raises it",
+        note: Same(
+            "raised by the follow step that comes within target_desired_distance and \
+             handled on the next tick before its scripts; Godot raises it in the next physics \
+             frame's get_next_path_position, before the script moves on",
         ),
     },
 ];
@@ -166,19 +167,19 @@ fn pointer_signal(c: &FlatConnection, control: bool) -> Option<EngineSignal> {
             signal: "",
             receives: "the UiHoverChanged signal on the control (hovered true on entering it or \
                        a child, false on leaving them all)",
-            note: Bound(NEXT_TICK),
+            note: Same(INPUT_TICK),
         },
         (false, true) => EngineSignal {
             signal: "",
             receives: "the CursorOver signal on the object (Unreal's OnBeginCursorOver; the \
                        view needs CursorOverEvents, Godot's physics picking)",
-            note: Bound(NEXT_TICK),
+            note: Same(CURSOR_TICK),
         },
         (false, false) => EngineSignal {
             signal: "",
             receives: "the CursorOut signal on the object (Unreal's OnEndCursorOver; the view \
                        needs CursorOverEvents, Godot's physics picking)",
-            note: Bound(NEXT_TICK),
+            note: Same(CURSOR_TICK),
         },
     })
 }

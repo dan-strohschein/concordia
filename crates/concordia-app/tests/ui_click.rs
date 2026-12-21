@@ -85,7 +85,7 @@ impl Stage {
 
     fn pressed(&mut self) -> usize {
         let world = self.engine.play_world_mut().unwrap();
-        world.pending_signals::<UiPressed>().len()
+        world.signals::<UiPressed>().len()
     }
 }
 

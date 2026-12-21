@@ -29,6 +29,8 @@
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CompoundShape.h>
+#include <Jolt/Physics/Collision/Shape/DecoratedShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
@@ -815,7 +817,21 @@ size_t cj_collide_shape(CjWorld* world, const CjQueryShape* q, const CjQueryFilt
     return users.size();
 }
 
-size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filter, uint64_t* out, size_t cap) {
+// The top-level part of `shape` that `id` names: a compound's child index, else 0 (decorators
+// such as rotated-translated shapes pass sub-shape ids through unchanged).
+static uint32_t shape_part(const Shape* shape, const SubShapeID& id) {
+    while (shape != nullptr) {
+        if (shape->GetType() == EShapeType::Compound) {
+            SubShapeID rest;
+            return static_cast<const CompoundShape*>(shape)->GetSubShapeIndexFromID(id, rest);
+        }
+        if (shape->GetType() != EShapeType::Decorated) return 0;
+        shape = static_cast<const DecoratedShape*>(shape)->GetInnerShape();
+    }
+    return 0;
+}
+
+size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filter, CjBodyOverlap* out, size_t cap) {
     if (world == nullptr || filter == nullptr || body == CJ_NO_BODY) return 0;
     RefConst<Shape> shape;
     RMat44 pose;
@@ -833,16 +849,25 @@ size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filte
     MaskFilter layers(filter->layer_mask);
     QueryBodies bodies(world->contacts, *filter);
     world->system.GetNarrowPhaseQuery().CollideShape(shape, Vec3::sOne(), pose, settings, RVec3::sZero(), collector, {}, layers, bodies);
-    std::vector<uint64_t> users;
+    std::map<uint64_t, std::pair<uint32_t, uint32_t>> found;  // user -> lowest (other_part, part)
     for (const CollideShapeResult& hit : collector.mHits) {
         if (hit.mBodyID2 == BodyID(body)) continue;
         BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID2);
-        if (lock.Succeeded() && lock.GetBody().GetUserData() != self) users.push_back(lock.GetBody().GetUserData());
+        if (!lock.Succeeded() || lock.GetBody().GetUserData() == self) continue;
+        const uint64_t user = lock.GetBody().GetUserData();
+        const std::pair<uint32_t, uint32_t> parts{
+            shape_part(lock.GetBody().GetShape(), hit.mSubShapeID2), shape_part(shape.GetPtr(), hit.mSubShapeID1)};
+        auto [at, fresh] = found.emplace(user, parts);
+        if (!fresh && parts < at->second) at->second = parts;
     }
-    std::sort(users.begin(), users.end());
-    users.erase(std::unique(users.begin(), users.end()), users.end());
-    if (out != nullptr) std::copy_n(users.begin(), std::min(cap, users.size()), out);
-    return users.size();
+    if (out != nullptr) {
+        size_t i = 0;
+        for (const auto& [user, parts] : found) {
+            if (i == cap) break;
+            out[i++] = CjBodyOverlap{user, parts.second, parts.first};
+        }
+    }
+    return found.size();
 }
 
 size_t cj_overlap_box(CjWorld* world, const float min[3], const float max[3], uint16_t layer_mask, uint64_t* out, size_t cap) {

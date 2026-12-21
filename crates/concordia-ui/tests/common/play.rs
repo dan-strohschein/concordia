@@ -115,15 +115,16 @@ impl Play {
         .unwrap_or(Value::Null)
     }
 
-    /// Signals of type `S` raised last tick, as (entity id string, signal).
+    /// The `S` signals delivered on the tick just run (`ui.interact` raises them for that tick), as
+    /// (entity id string, signal).
     pub fn signals<S: Component + Clone>(&mut self) -> Vec<(String, S)> {
         let world = self.engine.play_world_mut().unwrap();
         world
-            .pending_signals::<S>()
-            .into_iter()
-            .map(|(id, s): (EntityId, &S)| {
+            .signals::<S>()
+            .iter()
+            .map(|(id, s): &(EntityId, S)| {
                 (
-                    serde_json::to_value(id)
+                    serde_json::to_value(*id)
                         .unwrap()
                         .as_str()
                         .unwrap()

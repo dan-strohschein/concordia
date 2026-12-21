@@ -383,3 +383,76 @@ fn typed_and_dynamic_raises_of_one_signal_both_arrive() {
         assert_eq!(got, want, "dynamic first: {dynamic_first}");
     }
 }
+
+/// An input system raises `Hit` for this tick on entities in reverse id order at tick 2, one
+/// on a despawned entity; a processor registered before it, and one ordered before it, log what
+/// they see (ADR-0527).
+fn input_schedule(log: Log, early: Log, gone: EntityId) -> Schedule {
+    let mut schedule = Schedule::new();
+    schedule.add_processor(
+        processor("receive", Phase::PrePhysics)
+            .receives::<Hit>()
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                for (id, hit) in view.signals::<Hit>().unwrap() {
+                    log.lock().unwrap().push((ctx.tick.0, *id, hit.0));
+                }
+            }),
+    );
+    schedule.add_processor(
+        processor("before_input", Phase::PrePhysics)
+            .receives::<Hit>()
+            .before("input")
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                for (id, hit) in view.signals::<Hit>().unwrap() {
+                    early.lock().unwrap().push((ctx.tick.0, *id, hit.0));
+                }
+            }),
+    );
+    schedule.add_in(
+        Phase::PrePhysics,
+        system("input", move |world: &mut World, ctx: &SystemCtx<'_>| {
+            if ctx.tick.0 != 2 {
+                return;
+            }
+            let mut targets = world.entity_ids_sorted();
+            targets.retain(|id| *id != gone && world.get::<Pos>(*id).is_some());
+            world.despawn(gone).unwrap();
+            world.signal_now(gone, Hit(99));
+            for (k, id) in targets.into_iter().rev().enumerate() {
+                world.signal_now(id, Hit(k as u32));
+            }
+            assert!(world.pending_signals::<Hit>().is_empty(), "nothing waits");
+        })
+        .input(),
+    );
+    schedule
+}
+
+#[test]
+fn an_input_systems_signals_reach_its_phases_processors_on_the_same_tick() {
+    let run = |threads: usize| {
+        let (log, early): (Log, Log) = (Arc::default(), Arc::default());
+        let mut world = moving_world(5);
+        let gone = ids(5)[0];
+        let schedule = input_schedule(log.clone(), early.clone(), gone);
+        let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+        sim.step(&mut world, &jobs(threads), 4);
+        let out = log.lock().unwrap().clone();
+        let early = early.lock().unwrap().clone();
+        (out, early, world.state_hash().unwrap())
+    };
+    let (log, early, hash) = run(1);
+    let ids = ids(5);
+    // Tick 2 only, sorted by entity; the despawned entity gets nothing.
+    let expected: Vec<(u64, EntityId, u32)> = ids[1..]
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| (2, id, (3 - i) as u32))
+        .collect();
+    assert_eq!(log, expected);
+    assert!(
+        early.is_empty(),
+        "explicitly earlier readers run first: {early:?}"
+    );
+    assert_eq!(run(8), (log, early, hash));
+}

@@ -52,6 +52,11 @@ pub trait System: Send {
     fn net_side(&self) -> NetSide {
         NetSide::Both
     }
+    /// An input system (ADR-0527): it runs before every processor of its phase that isn't
+    /// ordered before it, so the events it raises with [`World::signal_now`] reach them.
+    fn is_input(&self) -> bool {
+        false
+    }
 }
 
 /// A system made from a closure; see [`system`].
@@ -61,6 +66,7 @@ pub struct FnSystem<F> {
     after: Vec<String>,
     before: Vec<String>,
     side: NetSide,
+    input: bool,
 }
 
 impl<F> FnSystem<F> {
@@ -75,6 +81,14 @@ impl<F> FnSystem<F> {
     #[must_use]
     pub fn client_only(mut self) -> Self {
         self.side = NetSide::Client;
+        self
+    }
+
+    /// Makes it an input system: it runs before every processor of its phase that isn't ordered
+    /// before it (Unreal processes input at the start of the frame; ADR-0527).
+    #[must_use]
+    pub fn input(mut self) -> Self {
+        self.input = true;
         self
     }
 
@@ -102,6 +116,7 @@ where
         after: Vec::new(),
         before: Vec::new(),
         side: NetSide::Both,
+        input: false,
     }
 }
 
@@ -123,6 +138,10 @@ where
 
     fn net_side(&self) -> NetSide {
         self.side
+    }
+
+    fn is_input(&self) -> bool {
+        self.input
     }
 }
 
@@ -201,6 +220,10 @@ impl Node {
             (Some(a), Some(b)) => a.conflicts(b),
             _ => true,
         }
+    }
+
+    fn is_input(&self) -> bool {
+        matches!(self, Node::System { system, .. } if system.is_input())
     }
 
     fn is_observer(&self) -> bool {
@@ -657,7 +680,25 @@ impl Schedule {
                 edges.extend(find(m, name, required)?.map(|t| (m, t)));
             }
         }
+        let input = self.input_edges(members, &edges);
+        edges.extend(input);
         Ok(edges)
+    }
+
+    /// `(input system, processor)` pairs: each input system before every processor of the
+    /// phase that the explicit `edges` don't already order before it.
+    fn input_edges(&self, members: &[usize], edges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for &i in members.iter().filter(|&&m| self.nodes[m].is_input()) {
+            let earlier = ancestors(i, edges);
+            out.extend(
+                members
+                    .iter()
+                    .filter(|&&p| self.nodes[p].access().is_some() && !earlier.contains(&p))
+                    .map(|&p| (i, p)),
+            );
+        }
+        out
     }
 
     /// A topological order of `members` under the constraints, ties broken by registration order.
@@ -995,4 +1036,18 @@ fn apply_touches(world: &mut World, touched: Vec<Vec<Vec<usize>>>) {
             world.archetypes.list[arch].changed = tick;
         }
     }
+}
+
+/// Every node with a path to `node` through `edges` (`(earlier, later)` pairs).
+fn ancestors(node: usize, edges: &[(usize, usize)]) -> std::collections::BTreeSet<usize> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        for &(a, _) in edges.iter().filter(|(_, b)| *b == n) {
+            if found.insert(a) {
+                stack.push(a);
+            }
+        }
+    }
+    found
 }

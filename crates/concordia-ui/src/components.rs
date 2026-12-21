@@ -44,6 +44,7 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<crate::UiHoverChanged>(registry)?;
     register_component::<crate::UiVisibilityChanged>(registry)?;
     register_component::<crate::UiPointerInput>(registry)?;
+    register_component::<crate::UiKeyInput>(registry)?;
     register_component::<UiTextBox>(registry)?;
     register_component::<UiSpinBox>(registry)?;
     register_component::<UiList>(registry)?;

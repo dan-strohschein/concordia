@@ -3,6 +3,7 @@
 //! signals gameplay hears. Godot's `BaseButton`, `CheckBox`, `CheckButton`, `HSlider`,
 //! `OptionButton`, `TabContainer`, `ScrollContainer` and WAI-ARIA's patterns, for semantics.
 
+use crate::input::{KeyCode, MouseButton};
 use crate::reference::AssetRef;
 use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
@@ -601,7 +602,7 @@ pub struct UiFocusChanged {
     pub focused: bool,
 }
 
-/// The pointer entered or left this node's box or a child's (signal, next tick; M21 21.91).
+/// The pointer entered or left this node's box or a child's (signal, this tick; M21 21.91).
 /// Unreal's `OnMouseEnter`/`OnMouseLeave`, Godot's `Control` `mouse_entered`/`mouse_exited`:
 /// every node on the path to the topmost hit that doesn't ignore the pointer is hovered.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
@@ -611,8 +612,8 @@ pub struct UiHoverChanged {
     pub hovered: bool,
 }
 
-/// Its visibility in the tree changed: its own `visible` or an ancestor's (signal, next tick;
-/// M21 21.91). Unreal's `OnVisibilityChanged`, Godot's `visibility_changed`.
+/// Its visibility in the tree changed: its own `visible` or an ancestor's (signal, the tick
+/// `ui.interact` sees it; M21 21.91). Unreal's `OnVisibilityChanged`, Godot's `visibility_changed`.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(signal, category = "UI")]
 pub struct UiVisibilityChanged {
@@ -626,18 +627,20 @@ pub enum UiPointerKind {
     /// The pointer moved.
     #[default]
     Motion,
-    /// The click button went down.
+    /// A mouse button went down (`button` says which).
     ButtonDown,
-    /// The click button went up.
+    /// A mouse button went up (`button` says which).
     ButtonUp,
     /// The wheel turned (`delta` in lines).
     Wheel,
 }
 
-/// A pointer event over this node (signal, next tick; M21 21.91). Unreal's widget
+/// A pointer event over this node (signal, this tick; M21 21.91, 21.92). Unreal's widget
 /// `OnMouseMove`/`OnMouseButtonDown`/`OnMouseButtonUp`/`OnMouseWheel`, Godot's `gui_input` with
 /// a mouse event: the topmost node under the pointer gets it, then each ancestor up to and
-/// including the first that stops the pointer, skipping ones that ignore it.
+/// including the first that stops the pointer, skipping ones that ignore it. A button press
+/// captures the pointer (Unreal's mouse capture, Godot's press grab): until every button is up,
+/// events go to the node that got the press, wherever the pointer is.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(signal, category = "UI")]
 pub struct UiPointerInput {
@@ -647,6 +650,21 @@ pub struct UiPointerInput {
     pub position: [f32; 2],
     /// Motion since the last event (viewport pixels), or wheel lines.
     pub delta: [f32; 2],
+    /// The button that went down or up (`None` for motion and wheel).
+    #[serde(default)]
+    pub button: Option<MouseButton>,
+}
+
+/// A key went down or up while this node had focus (signal, this tick; M21 21.92). Unreal's
+/// widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the focused node
+/// gets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "UI")]
+pub struct UiKeyInput {
+    /// The key.
+    pub key: KeyCode,
+    /// Down (true) or up.
+    pub pressed: bool,
 }
 
 /// Checks at most `most` labels of at most 256 bytes each.

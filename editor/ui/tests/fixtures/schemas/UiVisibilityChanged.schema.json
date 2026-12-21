@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Its visibility in the tree changed: its own `visible` or an ancestor's (signal, next tick;\nM21 21.91). Unreal's `OnVisibilityChanged`, Godot's `visibility_changed`.",
+  "description": "Its visibility in the tree changed: its own `visible` or an ancestor's (signal, the tick\n`ui.interact` sees it; M21 21.91). Unreal's `OnVisibilityChanged`, Godot's `visibility_changed`.",
   "properties": {
     "visible": {
       "description": "Whether it and every ancestor are visible now.",

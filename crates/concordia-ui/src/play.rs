@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
-use concordia_input::{ActionStates, ConsumedActions, TypedText};
+use concordia_input::{ActionStates, ConsumedActions, DeviceEvents, TypedText};
 use concordia_terra::{FnSystem, Phase, Schedule, SystemCtx, World, system};
 use serde_json::Value;
 
@@ -107,8 +107,8 @@ fn preload_parts(parts: UiParts<'_>, assets: &mut dyn UiAssets) {
     }
 }
 
-/// Adds `ui.interact` to `PrePhysics`: after `input.sample`, before `nav.click` (each when
-/// scheduled), with `cache` as its asset snapshot and world roots seen through `lens`.
+/// Adds `ui.interact` to `PrePhysics` as an input system (its signals reach this tick's
+/// processors; ADR-0527): after `input.sample`, before `nav.click` (each when scheduled), with `cache` as its asset snapshot and world roots seen through `lens`.
 pub fn add_interact(schedule: &mut Schedule, cache: AssetCache, lens: Option<UiLens>) {
     schedule.add_in(Phase::PrePhysics, interact_system(cache, lens));
 }
@@ -134,6 +134,9 @@ fn interact_system(
             .resource::<TypedText>()
             .map(|t| t.0.clone())
             .unwrap_or_default();
+        if let Some(events) = world.resource::<DeviceEvents>() {
+            input.read_devices(&events.0);
+        }
         let scene = UiScene::gather(world);
         let mut assets = DbAssets {
             db: None,
@@ -157,4 +160,5 @@ fn interact_system(
     })
     .after_if_present("input.sample")
     .before_if_present("nav.click")
+    .input()
 }

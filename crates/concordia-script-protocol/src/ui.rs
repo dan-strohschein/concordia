@@ -26,8 +26,8 @@ pub use canvas::{
 pub use controls::{
     ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
     ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiHoverChanged,
-    UiPointerInput, UiPointerKind, UiPressed, UiScroll, UiSelected, UiSlider, UiSounds, UiState,
-    UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged, UiVisibilityChanged,
+    UiKeyInput, UiPointerInput, UiPointerKind, UiPressed, UiScroll, UiSelected, UiSlider, UiSounds,
+    UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged, UiVisibilityChanged,
 };
 pub use error::UiError;
 pub use geom::{Edges, Rect};
