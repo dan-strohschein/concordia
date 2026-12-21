@@ -36,6 +36,7 @@ Effect(
                     most: None,
                 ),
                 Rate(
+                    jitter: 0.0,
                     per_second: Lit(F32(130000.0)),
                 ),
             ],

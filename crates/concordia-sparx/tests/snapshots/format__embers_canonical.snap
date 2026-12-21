@@ -1,5 +1,6 @@
 ---
 source: crates/concordia-sparx/tests/format.rs
+assertion_line: 17
 expression: text
 ---
 Effect(
@@ -36,6 +37,7 @@ Effect(
             sim_space: World,
             spawn: [
                 Rate(
+                    jitter: 0.0,
                     per_second: Param(
                         name: "intensity",
                         scale: 200.0,

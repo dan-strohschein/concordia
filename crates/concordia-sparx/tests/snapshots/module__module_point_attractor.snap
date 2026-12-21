@@ -4,8 +4,19 @@ expression: text
 ---
 ModuleDescriptor(
     doc: "Accelerates particles towards a point, fading out linearly to a radius.",
-    interfaces: [],
+    interfaces: [
+        "transform",
+    ],
     params: {
+        "follow": (
+            default: U32(0),
+            doc: "1: the target goes through the emitter's transform (World emitters, M21 21.94); 0: it is in simulation space.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
         "radius": (
             default: F32(0.0),
             doc: "The distance at which the pull fades to nothing, in metres (0: no limit).",

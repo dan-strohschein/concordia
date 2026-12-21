@@ -178,6 +178,14 @@ pub struct IxParticles {
     /// projectile's tail; since 1.44).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<IxFollow>,
+    /// How far each particle's emission time may slip later within its slot, as a share of the
+    /// spawn interval (0..1; Godot's emission `randomness`; 0: evenly spaced; since 1.63).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub randomness: f64,
+    /// The emission shape's scale per axis about its centre (Godot's `emission_shape_scale`,
+    /// Niagara's shape scale; none: 1; since 1.63).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emission_scale: Option<[f64; 3]>,
 }
 
 /// Particles pulled towards their emitter (since 1.44).
@@ -330,6 +338,8 @@ impl Default for IxParticles {
             time_scale: None,
             trail: None,
             follow: None,
+            randomness: 0.0,
+            emission_scale: None,
         }
     }
 }
@@ -532,6 +542,22 @@ pub struct IxTurbulence {
     /// How fast the pattern moves, in lengths per second.
     #[serde(default)]
     pub speed: [f64; 3],
+    /// Each particle's share of the push `[min, max]`, drawn once per particle (Godot's
+    /// `turbulence_influence_min`/`max`; since 1.63).
+    #[serde(default = "unit_range", skip_serializing_if = "is_unit_range")]
+    pub influence: [f64; 2],
+    /// The influence's factor over normalized age, `(age, factor)` keys (empty: 1; Godot's
+    /// `turbulence_influence_over_life`; since 1.63).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub influence_curve: Vec<[f64; 2]>,
+    /// The push scales with each particle's own speed, so it steers motion and starts none
+    /// (Godot's turbulence; `strength` is then per second; since 1.63).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steer: bool,
+}
+
+fn is_unit_range(r: &[f64; 2]) -> bool {
+    *r == [1.0, 1.0]
 }
 
 fn yes() -> bool {
@@ -595,6 +621,23 @@ pub enum IxEmission {
         height: f64,
         /// The part of a turn it covers, `[start, end]` as shares of a turn (none: all the way
         /// round; since 1.52).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arc: Option<[f64; 2]>,
+    },
+    /// Inside a torus round `axis`: uniform in angle round the ring, uniform over the tube's
+    /// circular cross-section (Niagara's torus Shape Location; since 1.63).
+    Torus {
+        /// Its centre.
+        #[serde(default)]
+        offset: [f64; 3],
+        /// The axis it turns around.
+        axis: [f64; 3],
+        /// The ring's radius, to the middle of the tube.
+        radius: f64,
+        /// The tube's radius.
+        tube_radius: f64,
+        /// The part of a turn it covers, `[start, end]` as shares of a turn (none: all the way
+        /// round).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         arc: Option<[f64; 2]>,
     },

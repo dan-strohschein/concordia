@@ -4,13 +4,10 @@ use std::collections::BTreeMap;
 
 use concordia_sparx::format::{AttrType, ModuleUse, PARAM_ATTR, ParamValue, SimSpace, Value};
 
-use super::super::super::ctx::{Ctx, entry};
-use super::C;
 use crate::model::{
     IxEmission, IxFollow, IxFrames, IxMaterialParams, IxOrbit, IxParticleForce, IxParticles,
-    IxVelocityScale,
+    IxTurbulence, IxVelocityScale,
 };
-use crate::report::{Severity, SourceRef};
 
 /// The attributes the stacks write beyond Sparx's built-ins.
 pub(super) fn attributes(p: &IxParticles) -> BTreeMap<String, AttrType> {
@@ -37,7 +34,7 @@ pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32, space: SimSpace) -> Ve
     let shortest = lifetime * (1.0 - p.lifetime_randomness.clamp(0.0, 1.0) as f32);
     let speed = |v: f64| Value::F32(v.clamp(0.0, 1000.0) as f32);
     let mut stack = vec![
-        position(&p.emission),
+        position(&p.emission, p.emission_scale),
         module(
             "init_lifetime",
             &[
@@ -108,7 +105,20 @@ pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32, space: SimSpace) -> Ve
     stack
 }
 
-fn position(emission: &IxEmission) -> ModuleUse {
+/// The spawn shape's module, its offsets from the centre scaled per axis by `scale` (a point
+/// has none).
+fn position(emission: &IxEmission, scale: Option<[f64; 3]>) -> ModuleUse {
+    let mut used = shape(emission);
+    if let Some(s) = scale.filter(|s| *s != [1.0; 3])
+        && !matches!(emission, IxEmission::Point { .. } | IxEmission::Box { .. })
+    {
+        let s = Value::Float3(s.map(|c| c.clamp(0.0, 1000.0) as f32));
+        used.args.insert("scale".to_owned(), lit(s));
+    }
+    used
+}
+
+fn shape(emission: &IxEmission) -> ModuleUse {
     match emission {
         IxEmission::Point { offset } => module("spawn_point", &[("location", f3(*offset))]),
         IxEmission::Sphere {
@@ -157,13 +167,31 @@ fn position(emission: &IxEmission) -> ModuleUse {
                 ("radius", length(*radius)),
                 ("inner_radius", length(*inner_radius)),
                 ("height", length(*height)),
-                (
-                    "arc",
-                    Value::Float2(arc.unwrap_or([0.0, 1.0]).map(|c| c.clamp(0.0, 1.0) as f32)),
-                ),
+                ("arc", arc_value(*arc)),
+            ],
+        ),
+        IxEmission::Torus {
+            offset,
+            axis,
+            radius,
+            tube_radius,
+            arc,
+        } => module(
+            "spawn_torus",
+            &[
+                ("center", f3(*offset)),
+                ("axis", f3(*axis)),
+                ("radius", length(*radius)),
+                ("tube_radius", length(*tube_radius)),
+                ("arc", arc_value(*arc)),
             ],
         ),
     }
+}
+
+/// A shape's `arc` argument (none: the whole turn).
+fn arc_value(arc: Option<[f64; 2]>) -> Value {
+    Value::Float2(arc.unwrap_or([0.0, 1.0]).map(|c| c.clamp(0.0, 1.0) as f32))
 }
 
 /// The per-axis scale factors: the particles' own, else 1 when only the scale curve is per axis
@@ -191,12 +219,7 @@ fn init_size(p: &IxParticles, [low, high]: [[f64; 3]; 2]) -> ModuleUse {
     )
 }
 
-pub(super) fn update_stack(
-    p: &IxParticles,
-    space: SimSpace,
-    at: &SourceRef,
-    ctx: &mut Ctx<'_>,
-) -> Vec<ModuleUse> {
+pub(super) fn update_stack(p: &IxParticles, space: SimSpace) -> Vec<ModuleUse> {
     let mut out = Vec::new();
     // First: it sets the velocity from the spawn velocity, which this tick's forces then add to.
     if let Some(v) = &p.velocity_scale {
@@ -204,20 +227,9 @@ pub(super) fn update_stack(
     }
     out.push(module("gravity", &[("acceleration", f3(p.gravity))]));
     if let Some(t) = &p.turbulence {
-        let frequency = 1.0 / t.scale.max(1e-3);
-        out.push(module(
-            "curl_noise_force",
-            &[
-                ("strength", length(t.strength)),
-                ("frequency", Value::F32(frequency.clamp(0.0, 1000.0) as f32)),
-                (
-                    "scroll",
-                    f3(t.speed.map(|v| (v * frequency).clamp(-1000.0, 1000.0))),
-                ),
-            ],
-        ));
+        out.push(turbulence(t));
     }
-    out.extend(p.forces.iter().map(force));
+    out.extend(p.forces.iter().map(|f| force(f, space)));
     let damping = (p.damping[0] + p.damping[1]) / 2.0;
     if damping > 0.0 {
         out.push(module(
@@ -243,12 +255,52 @@ pub(super) fn update_stack(
     }
     out.extend(color(p));
     out.extend(size(p));
-    out.extend(flipbook_frame(p, at, ctx));
+    out.extend(flipbook_frame(p));
     if let Some(m) = &p.material_params {
         out.push(material_params(m));
     }
     out.push(module("kill_by_age", &[]));
     out
+}
+
+/// `curl_noise_force`: the strength times each particle's influence drawn from its range, times
+/// the influence curve over life, steering by the particle's speed when asked (M21 21.94).
+fn turbulence(t: &IxTurbulence) -> ModuleUse {
+    let frequency = 1.0 / t.scale.max(1e-3);
+    let [lo, hi] = [
+        t.influence[0].min(t.influence[1]),
+        t.influence[0].max(t.influence[1]),
+    ];
+    let strength = match lo == hi {
+        true => lit(length(t.strength * lo)),
+        false => ParamValue::Random {
+            min: length(t.strength * lo),
+            max: length(t.strength * hi),
+        },
+    };
+    let curve: Vec<(f64, Value)> = t
+        .influence_curve
+        .iter()
+        .map(|[a, f]| (*a, length(*f)))
+        .collect();
+    let mut args = vec![
+        ("strength", strength),
+        (
+            "frequency",
+            lit(Value::F32(frequency.clamp(0.0, 1000.0) as f32)),
+        ),
+        (
+            "scroll",
+            lit(f3(t.speed.map(|v| (v * frequency).clamp(-1000.0, 1000.0)))),
+        ),
+    ];
+    if !curve.is_empty() {
+        args.push(("life_scale", keyed(&curve)));
+    }
+    if t.steer {
+        args.push(("by_speed", lit(Value::U32(1))));
+    }
+    keyed_module("curl_noise_force", args)
 }
 
 /// `scale_velocity` by the per-axis factor times the curve.
@@ -331,7 +383,17 @@ fn sample(keys: &[[f64; 2]], t: f64) -> f64 {
     last[1]
 }
 
-fn force(f: &IxParticleForce) -> ModuleUse {
+/// A force or collider; one placed relative to the node follows its transform when particles
+/// are in the world (M21 21.94).
+fn force(f: &IxParticleForce, space: SimSpace) -> ModuleUse {
+    let mut used = placed_force(f);
+    if f.is_placed() && space == SimSpace::World {
+        used.args.insert("follow".to_owned(), lit(Value::U32(1)));
+    }
+    used
+}
+
+fn placed_force(f: &IxParticleForce) -> ModuleUse {
     match f {
         IxParticleForce::Vortex {
             center,
@@ -448,36 +510,25 @@ fn size(p: &IxParticles) -> Option<ModuleUse> {
     (!keys.is_empty()).then(|| keyed_module("scale_size", vec![("factor", keyed(&keys))]))
 }
 
-/// `flipbook_frame` for cells that advance: once over life, or looping at a rate (several
-/// passes over life become a rate over the longest lifetime, reported).
-fn flipbook_frame(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> Option<ModuleUse> {
+/// `flipbook_frame` for cells that advance: some passes over each particle's own life
+/// (Niagara's SubUV by normalized age), or looping at a rate.
+fn flipbook_frame(p: &IxParticles) -> Option<ModuleUse> {
     let f = p.flipbook.as_ref()?;
     let count = f.columns.max(1).saturating_mul(f.rows.max(1)).min(4096);
-    let rate = match f.frames {
+    let mut args = vec![("frames", Value::U32(count))];
+    match f.frames {
         IxFrames::Random | IxFrames::First => return None,
-        IxFrames::OverLife(passes) if (passes - 1.0).abs() < 1e-6 => 0.0,
         IxFrames::OverLife(passes) => {
-            ctx.report(entry(
-                Severity::Approximated,
-                C,
-                at.clone(),
-                "flipbook",
-                format!(
-                    "{passes} flipbook passes over each life play at a fixed rate over the \
-                     longest lifetime"
-                ),
-            ));
-            passes * f64::from(count) / p.lifetime.max(1e-3)
+            args.push(("rate", Value::F32(0.0)));
+            if (passes - 1.0).abs() >= 1e-6 {
+                args.push(("passes", Value::F32(passes.clamp(0.0, 1000.0) as f32)));
+            }
         }
-        IxFrames::PerSecond(rate) => rate,
-    };
-    Some(module(
-        "flipbook_frame",
-        &[
-            ("frames", Value::U32(count)),
-            ("rate", Value::F32(rate.clamp(0.0, 1000.0) as f32)),
-        ],
-    ))
+        IxFrames::PerSecond(rate) => {
+            args.push(("rate", Value::F32(rate.clamp(0.0, 1000.0) as f32)));
+        }
+    }
+    Some(module("flipbook_frame", &args))
 }
 
 fn frames(columns: u32, rows: u32) -> Value {
@@ -643,5 +694,74 @@ fn size_keys(p: &IxParticles) -> Vec<(f64, Value)> {
     match p.scale_curve.is_empty() {
         true => vec![(0.0, size(1.0))],
         false => p.scale_curve.iter().map(|[t, f]| (*t, size(*f))).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::IxFlipbook;
+
+    fn arg<'m>(m: &'m ModuleUse, name: &str) -> Option<&'m ParamValue> {
+        m.args.get(name)
+    }
+
+    /// M21 21.94: a torus lowers to `spawn_torus` with its scale; several flipbook passes over
+    /// life play by each particle's own age (`passes`), not a fixed rate.
+    #[test]
+    fn torus_and_flipbook_passes_lower_to_their_modules() {
+        let p = IxParticles {
+            emission: IxEmission::Torus {
+                offset: [0.0, 1.0, 0.0],
+                axis: [0.0, 1.0, 0.0],
+                radius: 0.6,
+                tube_radius: 0.1,
+                arc: Some([0.0, 0.5]),
+            },
+            emission_scale: Some([2.0, 1.0, 1.0]),
+            flipbook: Some(IxFlipbook {
+                columns: 4,
+                rows: 2,
+                frames: IxFrames::OverLife(0.7346),
+            }),
+            ..IxParticles::default()
+        };
+        let spawn = spawn_stack(&p, 1.0, SimSpace::World);
+        assert_eq!(spawn[0].module, "builtin:vfx-module/spawn_torus");
+        assert_eq!(arg(&spawn[0], "tube_radius"), Some(&lit(Value::F32(0.1))));
+        assert_eq!(arg(&spawn[0], "arc"), Some(&lit(Value::Float2([0.0, 0.5]))));
+        assert_eq!(
+            arg(&spawn[0], "scale"),
+            Some(&lit(Value::Float3([2.0, 1.0, 1.0])))
+        );
+        let update = update_stack(&p, SimSpace::World);
+        let flip = update
+            .iter()
+            .find(|m| m.module.ends_with("flipbook_frame"))
+            .unwrap();
+        assert_eq!(arg(flip, "rate"), Some(&lit(Value::F32(0.0))));
+        assert_eq!(arg(flip, "passes"), Some(&lit(Value::F32(0.7346))));
+        assert_eq!(arg(flip, "frames"), Some(&lit(Value::U32(8))));
+    }
+
+    /// M21 21.94: placed forces follow the emitter in a World emitter, not in a Local one.
+    #[test]
+    fn placed_forces_follow_the_emitter_only_in_the_world() {
+        let p = IxParticles {
+            forces: vec![IxParticleForce::Attractor {
+                target: [0.0; 3],
+                strength: 1.0,
+                radius: 0.0,
+            }],
+            ..IxParticles::default()
+        };
+        let follow = |space| {
+            update_stack(&p, space)
+                .into_iter()
+                .find(|m| m.module.ends_with("point_attractor"))
+                .and_then(|m| m.args.get("follow").cloned())
+        };
+        assert_eq!(follow(SimSpace::World), Some(lit(Value::U32(1))));
+        assert_eq!(follow(SimSpace::Local), None);
     }
 }

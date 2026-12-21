@@ -307,10 +307,10 @@ impl FastNoiseLite {
         self.images_3d(size, None, invert, normalize)
     }
 
-    /// [`get_image_3d`](Self::get_image_3d) tiling in every axis (Godot's
-    /// `Noise.get_seamless_image` for volumes): near each far edge, over `skirt` of the size
-    /// (0.1 in Godot), the noise is cross-faded with the noise one size back, so the far edge
-    /// meets the near one.
+    /// [`get_image_3d`](Self::get_image_3d) tiling in every axis (Godot's documented default
+    /// `Noise.get_seamless_image_3d`): the noise is sampled `skirt` of the size (0.1 in Godot)
+    /// longer on each axis, its halves swap places so the old edges meet in the middle, and the
+    /// extra strip is blended over that seam.
     pub fn get_seamless_image_3d(
         &self,
         size: [u32; 3],
@@ -322,7 +322,7 @@ impl FastNoiseLite {
     }
 
     /// [`get_image`](Self::get_image) tiling in both axes (Godot's `Noise.get_seamless_image`),
-    /// cross-faded as [`get_seamless_image_3d`](Self::get_seamless_image_3d) is.
+    /// made seamless as [`get_seamless_image_3d`](Self::get_seamless_image_3d) is.
     pub fn get_seamless_image(
         &self,
         [width, height]: [u32; 2],
@@ -359,48 +359,78 @@ impl FastNoiseLite {
     }
 }
 
-/// `sample` over a w × h × d grid (x fastest), cross-faded toward tiling when `skirt` is given.
+/// `sample` over a w × h × d grid (x fastest), made to tile when `skirt` is given.
 fn grid(size: [u32; 3], skirt: Option<f32>, sample: &dyn Fn([f32; 3]) -> f32) -> Vec<f32> {
-    let [w, h, d] = size;
+    let Some(skirt) = skirt else {
+        return sampled(size, sample);
+    };
+    let strips = size.map(|n| strip(n, skirt));
+    let mut dims: [usize; 3] = std::array::from_fn(|a| (size[a] + strips[a]) as usize);
+    let mut values = sampled(dims.map(|d| d as u32), sample);
+    for axis in 0..3 {
+        values = fold(
+            &values,
+            &mut dims,
+            axis,
+            size[axis] as usize,
+            strips[axis] as usize,
+        );
+    }
+    values
+}
+
+/// `sample` at every texel of a grid (x fastest).
+fn sampled([w, h, d]: [u32; 3], sample: &dyn Fn([f32; 3]) -> f32) -> Vec<f32> {
     let mut out = Vec::with_capacity(w as usize * h as usize * d as usize);
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
-                let p = [x, y, z].map(|v| v as f32);
-                out.push(match skirt {
-                    Some(s) => tiled(p, size, s, sample, 0),
-                    None => sample(p),
-                });
+                out.push(sample([x, y, z].map(|v| v as f32)));
             }
         }
     }
     out
 }
 
-/// The noise at `p` cross-faded, from axis `axis` on, with the noise one size back near the far
-/// edge (axes of size 1 stay as they are).
-fn tiled(
-    p: [f32; 3],
-    size: [u32; 3],
-    skirt: f32,
-    sample: &dyn Fn([f32; 3]) -> f32,
-    axis: usize,
-) -> f32 {
-    if axis == 3 {
-        return sample(p);
+/// The extra texels sampled past an axis of `n` for its seam: `skirt` of it (at most half, at
+/// least one), none for an axis of one texel.
+fn strip(n: u32, skirt: f32) -> u32 {
+    match n > 1 {
+        true => ((skirt.clamp(0.0, 0.5) * n as f32) as u32).clamp(1, n / 2),
+        false => 0,
     }
-    let here = tiled(p, size, skirt, sample, axis + 1);
-    let n = size[axis] as f32;
-    let band = (skirt.clamp(0.0, 0.5) * n).max(1.0);
-    let into = p[axis] - (n - band);
-    if size[axis] <= 1 || into < 0.0 {
-        return here;
+}
+
+/// Godot's documented default `Noise.get_seamless_image` along one axis: of an image sampled
+/// `extra` texels longer than `n`, the two halves of the first `n` swap places, so the old edges
+/// meet in the middle and the new edges are neighbours in the noise (it tiles); the extra strip,
+/// which continues the noise past the old far edge, is blended over the texels after that seam,
+/// whole at the seam and fading linearly to none at the strip's end.
+fn fold(values: &[f32], dims: &mut [usize; 3], axis: usize, n: usize, extra: usize) -> Vec<f32> {
+    let stride: usize = dims[..axis].iter().product();
+    let outer: usize = dims[axis + 1..].iter().product();
+    let long = dims[axis];
+    debug_assert_eq!(long, n + extra);
+    let half = n / 2;
+    let mut out = Vec::with_capacity(stride * n * outer);
+    for o in 0..outer {
+        for i in 0..n {
+            let j = (i + half) % n;
+            for s in 0..stride {
+                let at = |k: usize| values[(o * long + k) * stride + s];
+                let here = at(j);
+                out.push(match j < extra {
+                    true => {
+                        let strip = (extra - j) as f32 / extra as f32;
+                        here + (at(n + j) - here) * strip
+                    }
+                    false => here,
+                });
+            }
+        }
     }
-    let mut back = p;
-    back[axis] -= n;
-    let w = (into + 1.0) / (band + 1.0);
-    let w = w * w * (3.0 - 2.0 * w);
-    here + (tiled(back, size, skirt, sample, axis + 1) - here) * w
+    dims[axis] = n;
+    out
 }
 
 fn inverted(levels: Vec<u8>, invert: bool) -> Vec<u8> {

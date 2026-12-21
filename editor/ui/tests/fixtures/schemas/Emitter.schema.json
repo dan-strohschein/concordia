@@ -401,7 +401,7 @@
                 },
                 "cast_shadows": {
                   "default": false,
-                  "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
+                  "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default). An `Additive` sprite casts its\nwhole quad, as an opaque caster does (M21 21.94).",
                   "type": "boolean"
                 },
                 "color_attr": {
@@ -791,6 +791,11 @@
             "Rate": {
               "additionalProperties": false,
               "properties": {
+                "jitter": {
+                  "default": 0.0,
+                  "description": "How far each particle's spawn time may slip later, as a share of the spawn interval\n(0..=1; Godot's emission `randomness`; 0: evenly spaced). Each particle's draw comes\nfrom the instance seed, so the GPU and the reference agree (M21 21.94).",
+                  "type": "number"
+                },
                 "per_second": {
                   "$ref": "#/$defs/ParamValue",
                   "description": "Particles per second (finite, ≥ 0)."

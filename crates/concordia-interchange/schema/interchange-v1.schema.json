@@ -3976,6 +3976,74 @@
             "Ring"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Inside a torus round `axis`: uniform in angle round the ring, uniform over the tube's\ncircular cross-section (Niagara's torus Shape Location; since 1.63).",
+          "properties": {
+            "Torus": {
+              "additionalProperties": false,
+              "properties": {
+                "arc": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    }
+                  ],
+                  "description": "The part of a turn it covers, `[start, end]` as shares of a turn (none: all the way\nround)."
+                },
+                "axis": {
+                  "description": "The axis it turns around.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "offset": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "description": "Its centre.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "radius": {
+                  "description": "The ring's radius, to the middle of the tube.",
+                  "type": "number"
+                },
+                "tube_radius": {
+                  "description": "The tube's radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "axis",
+                "radius",
+                "tube_radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Torus"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxEmission",
@@ -6703,6 +6771,22 @@
           "$ref": "#/$defs/IxEmission",
           "description": "Where particles spawn, relative to the node."
         },
+        "emission_scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "The emission shape's scale per axis about its centre (Godot's `emission_shape_scale`,\nNiagara's shape scale; none: 1; since 1.63)."
+        },
         "emitting": {
           "default": true,
           "description": "Emitting when the scene starts.",
@@ -6909,6 +6993,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "randomness": {
+          "default": 0.0,
+          "description": "How far each particle's emission time may slip later within its slot, as a share of the\nspawn interval (0..1; Godot's emission `randomness`; 0: evenly spaced; since 1.63).",
+          "type": "number"
         },
         "scale": {
           "default": [
@@ -9894,6 +9983,32 @@
       "additionalProperties": false,
       "description": "A noise flow pushing particles (since 1.21).",
       "properties": {
+        "influence": {
+          "default": [
+            1.0,
+            1.0
+          ],
+          "description": "Each particle's share of the push `[min, max]`, drawn once per particle (Godot's\n`turbulence_influence_min`/`max`; since 1.63).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "influence_curve": {
+          "default": [],
+          "description": "The influence's factor over normalized age, `(age, factor)` keys (empty: 1; Godot's\n`turbulence_influence_over_life`; since 1.63).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
         "scale": {
           "description": "The size of its swirls, in lengths.",
           "type": "number"
@@ -9911,6 +10026,11 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "steer": {
+          "default": false,
+          "description": "The push scales with each particle's own speed, so it steers motion and starts none\n(Godot's turbulence; `strength` is then per second; since 1.63).",
+          "type": "boolean"
         },
         "strength": {
           "description": "Its push, in lengths per second squared.",
@@ -14903,7 +15023,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.62",
+        "schema_version": "1.63",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14998,6 +15118,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.62",
+  "x-concordia-schema-version": "1.63",
   "x-concordia-type": "IxDocument"
 }

@@ -593,6 +593,19 @@ fn worst_of_emitter(
     inputs: &InstanceInputs,
     ticks: u64,
 ) -> f64 {
+    worst_of_emitter_with(rig, file, emitter, inputs, ticks, 1e-2)
+}
+
+/// [`worst_of_emitter`], each difference relative to the reference value or `floor`, whichever
+/// is larger.
+fn worst_of_emitter_with(
+    rig: &mut Rig,
+    file: &concordia_sparx::Effect,
+    emitter: &str,
+    inputs: &InstanceInputs,
+    ticks: u64,
+    floor: f64,
+) -> f64 {
     let def = rig.define_emitter(file, emitter, &KernelInputs::builtins());
     let mut cpu = concordia_sparx::reference::ReferenceSim::new(
         file,
@@ -630,7 +643,7 @@ fn worst_of_emitter(
             cpu.step(&BTreeMap::new()).unwrap();
         }
         tick += 4;
-        let err = compare_emitter(&rig.read(def)[0], &cpu, emitter, 1e-2);
+        let err = compare_emitter(&rig.read(def)[0], &cpu, emitter, floor);
         worst = worst.max(err.relative);
     }
     worst
@@ -677,6 +690,68 @@ fn gpu_matches_cpu_reference_for_radial_velocity_and_speed_limits() {
     };
     let worst = worst_with_interfaces(&mut rig, &file, &inputs, 120);
     eprintln!("radial velocity and speed limits: worst relative error {worst:.2e}");
+    assert!(worst <= 1e-4, "{worst}");
+}
+
+/// M21 21.94: a jittered rate, a scaled torus, a steering curl noise with a drawn strength and a
+/// life curve, followed forces (a moving World emitter through `transform`) and a flipbook
+/// playing passes over each life on the GPU match their CPU mirrors.
+#[test]
+fn gpu_matches_cpu_reference_for_particle_fidelity_modules() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 1024, sim_space: World,
+           bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)),
+           spawn: [Rate(per_second: Lit(F32(240.0)), jitter: 0.8)],
+           attributes: {{ "frame": U32 }},
+           spawn_stack: [{}, {}, {}],
+           update_stack: [{}, {}, {}, {}, {}, {}]) }})"#,
+        module(
+            "spawn_torus",
+            "\"axis\": Lit(Float3((0.2, 1.0, 0.1))), \"radius\": Lit(F32(0.8)), \"tube_radius\": Lit(F32(0.2)), \"arc\": Lit(Float2((0.1, 0.9))), \"scale\": Lit(Float3((1.5, 1.0, 0.5)))"
+        ),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.6)), \"longest\": Lit(F32(1.2))"
+        ),
+        module(
+            "init_velocity_cone",
+            "\"slowest\": Lit(F32(1.0)), \"fastest\": Lit(F32(3.0)), \"angle\": Lit(F32(0.8))"
+        ),
+        module(
+            "curl_noise_force",
+            "\"strength\": Random(min: F32(0.5), max: F32(2.0)), \"frequency\": Lit(F32(0.7)), \"by_speed\": Lit(U32(1)), \"life_scale\": Curve(\"0.0: (1.0), 1.0: (0.2)\")"
+        ),
+        module(
+            "point_attractor",
+            "\"target\": Lit(Float3((0.0, 4.0, 0.0))), \"strength\": Lit(F32(2.0)), \"follow\": Lit(U32(1))"
+        ),
+        module(
+            "vortex_force",
+            "\"strength\": Lit(F32(1.5)), \"pull\": Lit(F32(0.3)), \"follow\": Lit(U32(1))"
+        ),
+        module(
+            "collide_plane",
+            "\"origin\": Lit(Float3((0.0, -0.5, 0.0))), \"restitution\": Lit(F32(0.5)), \"follow\": Lit(U32(1))"
+        ),
+        module(
+            "flipbook_frame",
+            "\"frames\": Lit(U32(8)), \"passes\": Lit(F32(2.5))"
+        ),
+        module("kill_by_age", ""),
+    ));
+    let inputs = InstanceInputs {
+        world: Mat4::from_rotation_y(0.4) * Mat4::from_translation(Vec3::new(1.0, 0.5, -0.5)),
+        previous_world: Mat4::from_translation(Vec3::new(0.97, 0.5, -0.5)),
+        tick_dt: DT,
+        ..InstanceInputs::default()
+    };
+    // Relative to 1 m below a metre, as the ring emission is: the torus's sin/cos on the GPU
+    // differ from Rust's in the last bits (about 2e-6 m with no forces at all).
+    let worst = worst_of_emitter_with(&mut rig, &file, "e", &inputs, 120, 1.0);
+    eprintln!("particle fidelity modules: worst relative error {worst:.2e}");
     assert!(worst <= 1e-4, "{worst}");
 }
 

@@ -13,7 +13,8 @@ export type RendererDesc =
         blend: Blend;
         /**
          * Writes its coverage into the lights' transmittance layers, so it shades what lies
-         * behind it from a light (M10 10.3b; off by default; never with `Additive`).
+         * behind it from a light (M10 10.3b; off by default). An `Additive` sprite casts its
+         * whole quad, as an opaque caster does (M21 21.94).
          */
         cast_shadows?: boolean;
         /**
@@ -236,6 +237,12 @@ export type SimSpace = "World" | "Local";
 export type SpawnRule =
   | {
       Rate: {
+        /**
+         * How far each particle's spawn time may slip later, as a share of the spawn interval
+         * (0..=1; Godot's emission `randomness`; 0: evenly spaced). Each particle's draw comes
+         * from the instance seed, so the GPU and the reference agree (M21 21.94).
+         */
+        jitter?: number;
         per_second: ParamValue;
       };
     }

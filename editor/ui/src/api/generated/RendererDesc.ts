@@ -9,7 +9,8 @@ export type RendererDesc =
         blend: Blend;
         /**
          * Writes its coverage into the lights' transmittance layers, so it shades what lies
-         * behind it from a light (M10 10.3b; off by default; never with `Additive`).
+         * behind it from a light (M10 10.3b; off by default). An `Additive` sprite casts its
+         * whole quad, as an opaque caster does (M21 21.94).
          */
         cast_shadows?: boolean;
         /**

@@ -350,8 +350,9 @@ fn interchange_version_is_1_46() {
     // material's ambient flag, diffuse model and rim; 1.59 (M21 21.86) a post-process shader
     // after tone mapping and negative fog volume densities; 1.60 (M21 21.88) bones kept at their
     // source keys; 1.61 (M21 21.89) a surface's `generate_lods`; 1.62 (M21 21.95) a node's
-    // `collision` bits and `pickable`.
-    assert_eq!(CURRENT_VERSION, "1.62");
-    assert_eq!(version::CURRENT_MINOR, 62);
-    assert_eq!(doc().schema_version, "1.62");
+    // `collision` bits and `pickable`; 1.63 (M21 21.94) emission randomness, shape scale, the
+    // torus and steering turbulence.
+    assert_eq!(CURRENT_VERSION, "1.63");
+    assert_eq!(version::CURRENT_MINOR, 63);
+    assert_eq!(doc().schema_version, "1.63");
 }

@@ -30,6 +30,12 @@ ModuleDescriptor(
             )),
             ty: F32,
         ),
+        "scale": (
+            default: Float3((1.0, 1.0, 1.0)),
+            doc: "The shape's scale per axis in emitter space, applied about its centre (Godot's emission_shape_scale; Niagara's shape scale; M21 21.94).",
+            range: None,
+            ty: Float3,
+        ),
         "surface": (
             default: U32(0),
             doc: "1: on the surface only; 0: through the volume.",

@@ -1,4 +1,5 @@
-//! Particle shadows (M10 10.3b, ADR-0221): casting sprites (`cast_shadows`, never additive) write
+//! Particle shadows (M10 10.3b, ADR-0221): casting sprites (`cast_shadows`; additive ones cast their
+//! whole quad, M21 21.94) write
 //! their coverage into the lights' transmittance layers as blended casters do, never into opaque
 //! depth. Each casting draw's world sphere joins the layer planning, so a light gets a layer when
 //! particles are in its range. The draws run after `sparx.sort` (they read this frame's
@@ -20,7 +21,7 @@ use concordia_rhi::{
 use concordia_shaders::{ShaderCompiler, Stage};
 use concordia_sparx::Effect;
 use concordia_sparx::engine::EffectInstance;
-use concordia_sparx::format::{Blend, RendererDesc};
+use concordia_sparx::format::RendererDesc;
 
 use crate::RenderError;
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
@@ -30,12 +31,15 @@ use crate::shadow_layer::OPTICAL;
 /// The graph pass drawing particles into the VSM layer.
 pub const VSM_PASS: &str = "vsm.particles";
 
-/// Whether a sprite renderer casts: `cast_shadows` on and not additive (validation refuses that;
-/// a hand-built effect is checked here too).
+/// Whether a sprite renderer casts: `cast_shadows` on (an additive sprite casts its whole quad,
+/// M21 21.94).
 pub(crate) fn casts(renderer: &RendererDesc) -> bool {
     matches!(
         renderer,
-        RendererDesc::Sprite { cast_shadows: true, blend, .. } if *blend != Blend::Additive
+        RendererDesc::Sprite {
+            cast_shadows: true,
+            ..
+        }
     )
 }
 
@@ -450,6 +454,7 @@ impl ParticleShadows {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use concordia_sparx::format::Blend;
 
     fn sprite(blend: Blend, cast_shadows: bool) -> RendererDesc {
         RendererDesc::Sprite {
@@ -470,11 +475,12 @@ mod tests {
     }
 
     #[test]
-    fn only_casting_non_additive_sprites_cast() {
+    fn only_casting_sprites_cast() {
         assert!(casts(&sprite(Blend::PremultipliedAlpha, true)));
         assert!(casts(&sprite(Blend::AlphaClip, true)));
         assert!(!casts(&sprite(Blend::PremultipliedAlpha, false)));
-        assert!(!casts(&sprite(Blend::Additive, true)));
+        assert!(casts(&sprite(Blend::Additive, true)));
+        assert!(!casts(&sprite(Blend::Additive, false)));
     }
 
     #[test]

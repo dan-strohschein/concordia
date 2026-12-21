@@ -27,7 +27,7 @@ const DEFAULT_AABB: [f64; 6] = [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0];
 
 /// Process parameters the emitter reads, shared by both node types (CPU names its scale range
 /// `scale_amount_*` and its scale curve `scale_amount_curve`).
-const PROCESS_KEYS: [&str; 42] = [
+const PROCESS_KEYS: [&str; 45] = [
     "emission_shape",
     "emission_shape_offset",
     "emission_sphere_radius",
@@ -46,6 +46,9 @@ const PROCESS_KEYS: [&str; 42] = [
     "turbulence_noise_strength",
     "turbulence_noise_scale",
     "turbulence_noise_speed",
+    "turbulence_influence_min",
+    "turbulence_influence_max",
+    "turbulence_influence_over_life",
     "emission_shape_scale",
     "lifetime_randomness",
     "color_ramp",
@@ -271,15 +274,10 @@ fn emitter(
             "Sparx steps particles with the engine's frame, not at a fixed rate",
         );
     }
-    if gpu && node.get("randomness").is_some() {
-        out.note(
-            Severity::Approximated,
-            C,
-            "randomness",
-            "randomness",
-            "Sparx spawns at a steady rate; Godot's emission-time randomness is not applied",
-        );
-    }
+    let randomness = match gpu {
+        true => randomness(node, out),
+        false => 0.0,
+    };
     let lifetime = float(node, out, C, "lifetime", 1.0).max(1e-3);
     let pass = draw_pass(node, gpu, out);
     let (material, shown) = match node.get("material_override") {
@@ -291,6 +289,9 @@ fn emitter(
         None => (pass.material.as_ref().map(Res::id), pass.material),
     };
     let (scale_curve, scale_curve_axes) = scale_curves(p, gpu, out);
+    let emission = emission(p, out);
+    // A box takes the shape scale into its extents.
+    let emission_scale = emission_scale(p).filter(|_| !matches!(emission, IxEmission::Box { .. }));
     IxParticles {
         amount: int(node, out, C, "amount", 8).clamp(1, 1 << 20) as u32,
         lifetime,
@@ -300,7 +301,7 @@ fn emitter(
         emitting: boolean(node, out, C, "emitting", true),
         local_coords: boolean(node, out, C, "local_coords", false),
         bounds: gpu.then(|| bounds(node)),
-        emission: emission(p, out),
+        emission,
         direction: p.vec3("direction", [1.0, 0.0, 0.0]),
         spread_deg: p.float("spread", 45.0).clamp(0.0, 180.0),
         speed: range(p, "initial_velocity"),
@@ -320,7 +321,7 @@ fn emitter(
         }),
         color_ramp: with_alpha(ramp(p, out), alpha_curve(p, out)),
         material,
-        cast_shadows: mappers::cast_shadows(node, out),
+        cast_shadows: mappers::cast_shadows(node, out) && !alpha_blended(shown.as_ref()),
         align_velocity: p
             .get("particle_flag_align_y")
             .and_then(GodotVariant::as_bool)
@@ -336,8 +337,51 @@ fn emitter(
             .filter(|s| s.is_finite() && *s > 0.0 && (s - 1.0).abs() > 1e-9),
         forces: collision(p, out).into_iter().collect(),
         soft_fade: shown.as_ref().map_or(0.0, proximity_fade),
+        randomness,
+        emission_scale,
         ..IxParticles::default()
     }
+}
+
+/// Godot's `TRANSPARENCY_ALPHA` (`BaseMaterial3D`), which "disables shadow casting".
+const TRANSPARENCY_ALPHA: i64 = 1;
+
+/// Whether the drawn material is alpha-blended (`transparency` Alpha), so Godot casts no shadow
+/// from it; an additive material with transparency off still casts (M21 21.94).
+fn alpha_blended(material: Option<&Res<'_>>) -> bool {
+    material.is_some_and(|m| {
+        matches!(m.type_name, "StandardMaterial3D" | "ORMMaterial3D")
+            && m.get("transparency").and_then(GodotVariant::as_int) == Some(TRANSPARENCY_ALPHA)
+    })
+}
+
+/// The node's emission-time `randomness` (0..1): each particle's emission slips within its slot
+/// (Godot: "a value of 1 makes the interval completely random"); it has no effect on a fully
+/// explosive emitter (M21 21.94).
+fn randomness(node: &NodeView<'_>, out: &mut MappedNode) -> f64 {
+    let Some(r) = node.get("randomness").and_then(number) else {
+        return 0.0;
+    };
+    let explosive = node.get("explosiveness").and_then(number).unwrap_or(0.0) >= 1.0;
+    if explosive {
+        out.note(
+            Severity::Info,
+            C,
+            "randomness",
+            "randomness",
+            "emission randomness has no effect when every particle is emitted at once \
+             (explosiveness 1)",
+        );
+        return 0.0;
+    }
+    r.clamp(0.0, 1.0)
+}
+
+/// `emission_shape_scale` per axis for a sphere or ring, scaled about its centre (a box takes
+/// it into its extents; none: 1).
+fn emission_scale(p: &Params<'_, '_>) -> Option<[f64; 3]> {
+    let scale = p.vec3("emission_shape_scale", [1.0; 3]).map(f64::abs);
+    (scale != [1.0; 3]).then_some(scale)
 }
 
 /// A `StandardMaterial3D`'s proximity fade distance (0: off; M21 21.73), which Sparx's soft fade
@@ -384,24 +428,33 @@ fn collision(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxParticleForce
     })
 }
 
-/// Godot's turbulence as a noise flow (its influence and the noise's octaves are not modelled).
+/// Godot's turbulence as a curl-noise flow steering each particle by its own speed: its noise
+/// scale, strength and scroll, each particle's influence drawn from its range and the influence
+/// over life (M21 21.94).
 fn turbulence(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxTurbulence> {
     let on = p.get("turbulence_enabled").and_then(GodotVariant::as_bool) == Some(true);
-    if on {
-        let at = p.at("turbulence_enabled");
-        out.note(
-            Severity::Approximated,
-            C,
-            "turbulence",
-            &at,
-            "turbulence becomes Sparx's curl-noise flow (noise strength, scale and speed); its \
-             influence range and noise octaves are not modelled",
-        );
+    if !on {
+        return None;
     }
-    on.then(|| IxTurbulence {
+    let at = p.at("turbulence_enabled");
+    out.note(
+        Severity::Info,
+        C,
+        "turbulence",
+        &at,
+        "turbulence steers each particle by its own speed through Sparx's curl-noise flow, with \
+         Godot's noise scale, strength, scroll, per-particle influence range and influence over \
+         life; Godot documents no noise function or octave count, so the swirl pattern is Sparx's",
+    );
+    let lo = p.float("turbulence_influence_min", 0.1).max(0.0);
+    let hi = p.float("turbulence_influence_max", 0.1).max(0.0);
+    Some(IxTurbulence {
         strength: p.float("turbulence_noise_strength", 1.0).max(0.0),
         scale: p.float("turbulence_noise_scale", 9.0).max(1e-3),
         speed: p.vec3("turbulence_noise_speed", [0.0; 3]),
+        influence: [lo.min(hi), lo.max(hi)],
+        influence_curve: curve_param(p, "turbulence_influence_over_life", out),
+        steer: true,
     })
 }
 
@@ -566,70 +619,20 @@ fn bounds(node: &NodeView<'_>) -> [f64; 6] {
     [lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)]
 }
 
-/// Where particles start, scaled by `emission_shape_scale`.
+/// Where particles start; a box takes `emission_shape_scale` into its extents, a sphere or ring
+/// is scaled per axis by the emitter's `emission_scale` (M21 21.94).
 fn emission(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
-    let scale = p.vec3("emission_shape_scale", [1.0; 3]).map(f64::abs);
-    let shape = unscaled(p, out);
-    if scale == [1.0; 3] {
-        return shape;
-    }
-    let mean = (scale[0] + scale[1] + scale[2]) / 3.0;
-    let uniform = scale
-        .iter()
-        .all(|s| (s - mean).abs() <= 1e-6 * mean.max(1.0));
-    match shape {
+    match unscaled(p, out) {
         IxEmission::Box {
             offset,
             half_extents,
-        } => IxEmission::Box {
-            offset,
-            half_extents: std::array::from_fn(|i| half_extents[i] * scale[i]),
-        },
-        other => {
-            if !uniform {
-                let at = p.at("emission_shape_scale");
-                out.note(
-                    Severity::Approximated,
-                    C,
-                    "emission_shape_scale",
-                    &at,
-                    format!("a sphere or ring scales evenly in Sparx, by the mean {mean}"),
-                );
+        } => {
+            let scale = emission_scale(p).unwrap_or([1.0; 3]);
+            IxEmission::Box {
+                offset,
+                half_extents: std::array::from_fn(|i| half_extents[i] * scale[i]),
             }
-            scale_shape(other, mean)
         }
-    }
-}
-
-/// A point, sphere or ring grown evenly by `s`.
-fn scale_shape(shape: IxEmission, s: f64) -> IxEmission {
-    match shape {
-        IxEmission::Sphere {
-            offset,
-            radius,
-            surface,
-            coverage,
-        } => IxEmission::Sphere {
-            offset,
-            radius: radius * s,
-            surface,
-            coverage,
-        },
-        IxEmission::Ring {
-            offset,
-            axis,
-            radius,
-            inner_radius,
-            height,
-            arc,
-        } => IxEmission::Ring {
-            offset,
-            axis,
-            radius: radius * s,
-            inner_radius: inner_radius * s,
-            height: height * s,
-            arc,
-        },
         other => other,
     }
 }

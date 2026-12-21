@@ -219,7 +219,7 @@ struct Look {
 
 impl Look {
     /// The particles' own blend and shading, else their material's (none: premultiplied and
-    /// unlit); additive sprites cast no shadow in Sparx, reported.
+    /// unlit); additive sprites that cast shadows cast their whole quad (M21 21.94).
     fn of(p: &IxParticles, pbr: Option<&IxPbr>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Self {
         let mode = p.blend.as_ref().or(pbr.map(|m| &m.alpha_mode));
         let blend = mode.map_or(Blend::PremultipliedAlpha, |m| sprite_blend(m, at, ctx));
@@ -227,16 +227,7 @@ impl Look {
             mode,
             None | Some(IxAlphaMode::Opaque | IxAlphaMode::Mask { .. })
         );
-        let cast_shadows = p.cast_shadows && blend != Blend::Additive;
-        if p.cast_shadows && !cast_shadows {
-            ctx.report(entry(
-                Severity::Approximated,
-                C,
-                at.clone(),
-                "cast_shadows",
-                "additive sprites cast no shadow in Sparx",
-            ));
-        }
+        let cast_shadows = p.cast_shadows;
         let unlit = p.unlit.unwrap_or_else(|| pbr.is_none_or(|m| m.unlit));
         let lighting = match unlit {
             true => Lighting::Unlit,

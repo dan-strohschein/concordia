@@ -1345,3 +1345,241 @@ fn dynamic_parameter_writes_the_materials_custom_data() {
     );
     assert_eq!(f4(&p, "dynamic_param"), [0.7, 0.25, 3.0, 4.0]);
 }
+
+/// Many spawns of a spawn-stage module, one per particle id.
+fn spawned(name: &str, a: &[(&str, Value)], n: u32) -> Vec<[f32; 3]> {
+    (0..n)
+        .map(|id| {
+            let mut c = ctx(0.0);
+            c.random.id = id;
+            let mut p = particle(&[]);
+            run(name, &mut p, a, &c);
+            f3(&p, "position")
+        })
+        .collect()
+}
+
+/// M21 21.94 fidelity check (the reference port's torus: an angle uniform round the ring, a point
+/// uniform over the tube's circular cross-section, `r = tube * sqrt(u)`). Expected for ring 2,
+/// tube 0.5 about +Y: every point within 0.5 of the ring circle, the mean of (d / tube)² 0.5,
+/// the mean height 0 and the points spread evenly round the ring. Before: a ring band 1.5..2.5
+/// wide and 1 tall (corners outside the tube). After: measured below.
+#[test]
+fn spawn_torus_fills_its_tube_round_the_ring() {
+    let a = [
+        ("center", Value::Float3([1.0, 2.0, 3.0])),
+        ("axis", Value::Float3([0.0, 1.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("tube_radius", Value::F32(0.5)),
+    ];
+    let points = spawned("spawn_torus", &a, 4000);
+    let mut d2 = 0.0;
+    let mut height = 0.0;
+    let mut around = [0.0f64; 2];
+    let mut worst = 0.0f32;
+    for q in &points {
+        let (x, y, z) = (q[0] - 1.0, q[1] - 2.0, q[2] - 3.0);
+        let ring = (x * x + z * z).sqrt();
+        let d = ((ring - 2.0).powi(2) + y * y).sqrt();
+        worst = worst.max(d);
+        d2 += f64::from((d / 0.5).powi(2));
+        height += f64::from(y);
+        around[0] += f64::from(x / ring);
+        around[1] += f64::from(z / ring);
+    }
+    let n = points.len() as f64;
+    eprintln!(
+        "torus: farthest from the ring {worst:.4}, mean (d/tube)^2 {:.4}, mean height {:.4}, \
+         mean direction ({:.4}, {:.4})",
+        d2 / n,
+        height / n,
+        around[0] / n,
+        around[1] / n
+    );
+    assert!(worst <= 0.5 + 1e-5, "inside the tube: {worst}");
+    assert!(
+        (d2 / n - 0.5).abs() < 0.02,
+        "uniform over the cross-section"
+    );
+    assert!((height / n).abs() < 0.02, "centred on the ring's plane");
+    assert!(
+        around.iter().all(|m| (m / n).abs() < 0.04),
+        "even round the ring"
+    );
+}
+
+/// M21 21.94 fidelity check (Godot's `emission_shape_scale`: "the scale of the emission_shape,
+/// in local space"). Expected for a sphere surface of radius 1 scaled (2, 1, 0.5): every point on
+/// the ellipsoid (x/2)² + y² + (z/0.5)² = 1, and a ring scaled (1, 1, 3) along its axis 3× as tall.
+/// Before: the mean scale 1.1667 on every axis (a sphere of radius 1.1667). After: exact.
+#[test]
+fn spawn_shapes_scale_per_axis_about_their_centre() {
+    let sphere = [
+        ("center", Value::Float3([0.0, 1.0, 0.0])),
+        ("radius", Value::F32(1.0)),
+        ("surface", Value::U32(1)),
+        ("scale", Value::Float3([2.0, 1.0, 0.5])),
+    ];
+    let mut worst = 0.0f32;
+    for q in spawned("spawn_sphere", &sphere, 500) {
+        let e = (q[0] / 2.0).powi(2) + (q[1] - 1.0).powi(2) + (q[2] / 0.5).powi(2);
+        worst = worst.max((e - 1.0).abs());
+    }
+    assert!(worst < 1e-4, "on the ellipsoid: {worst}");
+    let ring = |scale: [f32; 3]| {
+        let a = [
+            ("axis", Value::Float3([0.0, 0.0, 1.0])),
+            ("radius", Value::F32(1.0)),
+            ("height", Value::F32(1.0)),
+            ("scale", Value::Float3(scale)),
+        ];
+        spawned("spawn_ring", &a, 500)
+            .iter()
+            .map(|q| q[2].abs())
+            .fold(0.0f32, f32::max)
+    };
+    let (plain, tall) = (ring([1.0; 3]), ring([1.0, 1.0, 3.0]));
+    assert!(close(tall, 3.0 * plain), "{tall} vs 3 × {plain}");
+    let torus = [
+        ("axis", Value::Float3([0.0, 1.0, 0.0])),
+        ("radius", Value::F32(1.0)),
+        ("tube_radius", Value::F32(0.1)),
+        ("scale", Value::Float3([3.0, 1.0, 1.0])),
+    ];
+    let widest = spawned("spawn_torus", &torus, 500)
+        .iter()
+        .map(|q| q[0].abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        widest > 3.0 && widest <= 3.3 + 1e-4,
+        "torus stretched along x: {widest}"
+    );
+}
+
+/// M21 21.94 fidelity check (Godot's `anim_speed`: "1 means that the particles will make full 0
+/// to 1 offset cycle during lifetime, 2 means 2 cycles etc.", looping above 1; per particle, over
+/// its own lifetime). Expected, 4 frames, 2.5 passes: at 5% of life frame 0, at 50% frame 1
+/// (5 frames in), at 95% frame 1 (9.5 in); one pass ends on the last frame; half a pass holds
+/// frame 2 at the end. Before: a fixed rate over the longest lifetime, so a particle living half
+/// as long stopped half way. After: by each particle's own life, as expected.
+#[test]
+fn flipbook_passes_play_over_each_particles_own_life() {
+    let frame = |age: f32, lifetime: f32, passes: f32| {
+        let mut p = particle(&[("age", Value::F32(age)), ("lifetime", Value::F32(lifetime))]);
+        let a = [
+            ("frames", Value::U32(4)),
+            ("rate", Value::F32(0.0)),
+            ("passes", Value::F32(passes)),
+        ];
+        run("flipbook_frame", &mut p, &a, &ctx(0.0));
+        u1(&p, "frame")
+    };
+    assert_eq!(
+        [0.05, 0.5, 0.95].map(|t| frame(t, 1.0, 2.5)),
+        [0, 1, 1],
+        "2.5 passes"
+    );
+    assert_eq!(
+        [0.1, 0.25, 0.475].map(|t| frame(t, 0.5, 2.5)),
+        [0.2, 0.5, 0.95].map(|t| frame(t, 1.0, 2.5)),
+        "the same share of a shorter life is the same frame"
+    );
+    assert_eq!(frame(1.0, 1.0, 1.0), 3, "one pass ends on the last frame");
+    assert_eq!(frame(1.0, 1.0, 0.5), 2, "half a pass holds where it got to");
+}
+
+/// M21 21.94 fidelity check (Godot's turbulence "modifies a particle's movement direction and
+/// speed, but it doesn't create any"; each particle's influence is drawn between
+/// `turbulence_influence_min` and `max`, times `turbulence_influence_over_life`). Expected: a
+/// particle at rest stays at rest; the push doubles with the speed; `life_scale` 0 stops it.
+/// Before: the flow accelerated resting particles by its strength. After: as expected.
+#[test]
+fn curl_noise_steers_by_speed_and_its_life_scale() {
+    let push = |v: [f32; 3], by_speed: u32, life: f32| {
+        let mut p = particle(&[
+            ("position", Value::Float3([0.3, 0.7, -0.2])),
+            ("velocity", Value::Float3(v)),
+        ]);
+        let a = [
+            ("strength", Value::F32(2.0)),
+            ("frequency", Value::F32(0.5)),
+            ("by_speed", Value::U32(by_speed)),
+            ("life_scale", Value::F32(life)),
+        ];
+        run("curl_noise_force", &mut p, &a, &ctx(0.1));
+        let w = f3(&p, "velocity");
+        [w[0] - v[0], w[1] - v[1], w[2] - v[2]]
+    };
+    let len = |d: [f32; 3]| (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    assert!(
+        len(push([0.0; 3], 0, 1.0)) > 0.0,
+        "an acceleration moves resting particles"
+    );
+    assert_eq!(
+        push([0.0; 3], 1, 1.0),
+        [0.0; 3],
+        "steering starts no motion"
+    );
+    let (slow, fast) = (push([1.0, 0.0, 0.0], 1, 1.0), push([2.0, 0.0, 0.0], 1, 1.0));
+    assert!(
+        close(len(fast), 2.0 * len(slow)),
+        "{fast:?} vs 2 × {slow:?}"
+    );
+    assert_eq!(push([1.0, 0.0, 0.0], 1, 0.0), [0.0; 3], "life scale 0");
+}
+
+/// M21 21.94 fidelity check (Godot's `local_coords` off: particles "use world space and stay put
+/// when the node moves"; attractors and colliders placed under the node move with it). Expected,
+/// emitter moved up 5: the attractor pulls towards (0, 5, 0), the vortex spins round x = 0, z = 0
+/// at y 5's line, and the plane at y 0 stops particles at y 5. Before: the effect simulated in
+/// the emitter's space, so its old particles moved with it. After: world particles, followed
+/// forces.
+#[test]
+fn followed_forces_are_placed_by_the_emitters_transform() {
+    let set = moved_by(Mat4::from_translation(Vec3::new(0.0, 5.0, 0.0)));
+    let mut c = ctx(1.0);
+    c.interfaces = Some(&set);
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 5.0, 3.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    let attract = [
+        ("target", Value::Float3([0.0; 3])),
+        ("strength", Value::F32(1.0)),
+        ("follow", Value::U32(1)),
+    ];
+    run("point_attractor", &mut p, &attract, &c);
+    assert_close3(
+        f3(&p, "velocity"),
+        [0.0, 0.0, -1.0],
+        "pulled to the moved target",
+    );
+    let mut p = particle(&[
+        ("position", Value::Float3([1.0, 9.0, 0.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    let vortex = [
+        ("center", Value::Float3([0.0; 3])),
+        ("axis", Value::Float3([0.0, 1.0, 0.0])),
+        ("strength", Value::F32(1.0)),
+        ("follow", Value::U32(1)),
+    ];
+    run("vortex_force", &mut p, &vortex, &c);
+    assert_close3(f3(&p, "velocity"), [0.0, 0.0, -1.0], "spun round the axis");
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 4.5, 0.0])),
+        ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.0, 0.0])),
+    ]);
+    let plane = [
+        ("origin", Value::Float3([0.0; 3])),
+        ("normal", Value::Float3([0.0, 1.0, 0.0])),
+        ("follow", Value::U32(1)),
+    ];
+    run("collide_plane", &mut p, &plane, &c);
+    assert_close3(
+        f3(&p, "position"),
+        [0.0, 5.0, 0.0],
+        "pushed onto the moved plane",
+    );
+}

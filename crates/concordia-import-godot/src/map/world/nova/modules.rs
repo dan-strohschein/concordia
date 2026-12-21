@@ -281,24 +281,13 @@ fn shape(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
             arc: None,
         },
         4 => ring(m, offset, axis, radius),
-        5 => {
-            let tube = m.f("handle_radius", 0.05).max(0.0);
-            let arc = arc(m);
-            m.note(
-                out,
-                Severity::Approximated,
-                "shape",
-                "a torus spawns through the ring-shaped band around its tube",
-            );
-            IxEmission::Ring {
-                offset,
-                axis,
-                radius: radius + tube,
-                inner_radius: (radius - tube).max(0.0),
-                height: 2.0 * tube,
-                arc,
-            }
-        }
+        5 => IxEmission::Torus {
+            offset,
+            axis,
+            radius,
+            tube_radius: m.f("handle_radius", 0.05).max(0.0),
+            arc: arc(m),
+        },
         _ => {
             let coverage = m.v2("sphere_coverage", [1.0; 2]);
             IxEmission::Sphere {
@@ -426,6 +415,9 @@ fn curl(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
         strength: m.f("strength", 1.0).abs(),
         scale: 1.0 / frequency,
         speed: pan.map(|v| v / frequency),
+        influence: [1.0; 2],
+        influence_curve: Vec::new(),
+        steer: false,
     });
 }
 

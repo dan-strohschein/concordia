@@ -6,6 +6,12 @@
 export type SpawnRule =
   | {
       Rate: {
+        /**
+         * How far each particle's spawn time may slip later, as a share of the spawn interval
+         * (0..=1; Godot's emission `randomness`; 0: evenly spaced). Each particle's draw comes
+         * from the instance seed, so the GPU and the reference agree (M21 21.94).
+         */
+        jitter?: number;
         per_second: ParamValue;
       };
     }

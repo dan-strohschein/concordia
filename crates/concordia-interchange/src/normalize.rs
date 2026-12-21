@@ -476,6 +476,21 @@ fn particles(b: &Basis, p: &mut IxParticles) {
             *inner_radius = b.length(*inner_radius);
             *height = b.length(*height);
         }
+        IxEmission::Torus {
+            offset,
+            axis,
+            radius,
+            tube_radius,
+            ..
+        } => {
+            *offset = b.point(*offset);
+            *axis = direction(b, *axis);
+            *radius = b.length(*radius);
+            *tube_radius = b.length(*tube_radius);
+        }
+    }
+    if let Some(s) = &mut p.emission_scale {
+        *s = direction(b, *s).map(f64::abs);
     }
     p.direction = direction(b, p.direction);
     p.speed = p.speed.map(|s| b.length(s));
@@ -483,7 +498,10 @@ fn particles(b: &Basis, p: &mut IxParticles) {
     p.damping = p.damping.map(|d| b.length(d));
     p.size = p.size.map(|s| b.length(s));
     if let Some(t) = &mut p.turbulence {
-        t.strength = b.length(t.strength);
+        // A steering push is per second: no length in it.
+        if !t.steer {
+            t.strength = b.length(t.strength);
+        }
         t.scale = b.length(t.scale);
         t.speed = b.point(t.speed);
     }

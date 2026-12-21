@@ -1,5 +1,6 @@
 ---
 source: crates/concordia-sparx/tests/format.rs
+assertion_line: 55
 expression: "schema_for(Effect::type_info())"
 ---
 {
@@ -517,7 +518,7 @@ expression: "schema_for(Effect::type_info())"
                 },
                 "cast_shadows": {
                   "default": false,
-                  "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
+                  "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default). An `Additive` sprite casts its\nwhole quad, as an opaque caster does (M21 21.94).",
                   "type": "boolean"
                 },
                 "color_attr": {
@@ -690,6 +691,11 @@ expression: "schema_for(Effect::type_info())"
             "Mesh": {
               "additionalProperties": false,
               "properties": {
+                "blend": {
+                  "$ref": "#/$defs/Blend",
+                  "default": "AlphaClip",
+                  "description": "How it blends: `AlphaClip` draws it opaque, writing depth; the others draw it among\nthe blended draws, as Niagara's Mesh Renderer does a translucent material (default\n`AlphaClip`; M21 21.75)."
+                },
                 "lighting": {
                   "$ref": "#/$defs/Lighting",
                   "description": "Lit by the scene's lights or unlit (no default: every emitter chooses)."
@@ -742,9 +748,20 @@ expression: "schema_for(Effect::type_info())"
                   "minItems": 3,
                   "type": "array"
                 },
+                "soft_fade": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Metres over which a blended mesh fades out in front of opaque surfaces (none: no\nfade; M21 21.75)."
+                },
                 "sort": {
                   "$ref": "#/$defs/SortMode",
-                  "description": "How particles are ordered within the emitter."
+                  "description": "How particles are ordered within the emitter (`ViewDepth` sorts `PremultipliedAlpha`\nmeshes back to front)."
                 },
                 "spin_axis": {
                   "default": [
@@ -891,6 +908,11 @@ expression: "schema_for(Effect::type_info())"
             "Rate": {
               "additionalProperties": false,
               "properties": {
+                "jitter": {
+                  "default": 0.0,
+                  "description": "How far each particle's spawn time may slip later, as a share of the spawn interval\n(0..=1; Godot's emission `randomness`; 0: evenly spaced). Each particle's draw comes\nfrom the instance seed, so the GPU and the reference agree (M21 21.94).",
+                  "type": "number"
+                },
                 "per_second": {
                   "$ref": "#/$defs/ParamValue",
                   "description": "Particles per second (finite, ≥ 0)."

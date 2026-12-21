@@ -1047,3 +1047,73 @@ fn follow_emitter_pulls_particles_to_the_emitter_by_its_strength() {
         "{at:?}"
     );
 }
+
+/// Spawn times by `spawn_count` over fine steps: the time of the step each particle spawns in.
+fn spawn_times(spawn: &str, seed: u64, seconds: f64) -> Vec<f64> {
+    let emitter = effect(4096, spawn, "", "").emitters["e"].clone();
+    let dt = 1e-4;
+    let mut times = Vec::new();
+    let steps = (seconds / dt) as u32;
+    for i in 0..steps {
+        let window = StepWindow {
+            start: f64::from(i) * dt,
+            end: f64::from(i + 1) * dt,
+        };
+        let n = spawn_count(
+            &emitter,
+            &SpawnInputs {
+                window,
+                instance_seed: seed,
+                ..SpawnInputs::default()
+            },
+        )
+        .unwrap();
+        times.extend(std::iter::repeat_n(window.start, n as usize));
+    }
+    times
+}
+
+/// M21 21.94 fidelity check (Godot's `GPUParticles3D.randomness`: "adds some randomness to the
+/// particle emission timing"; 0 spaces particles evenly, 1 "makes the interval completely
+/// random"). Expected at 10/s: particle n inside its slot [n/10, (n+1)/10), slipping by
+/// randomness × U(0, 1) of the interval, the rate kept. Before: every slip 0. After: the mean
+/// slip is half the randomness (0.5 → 0.25, 1 → 0.5 of the interval), each within its slot.
+#[test]
+fn rate_jitter_slips_each_spawn_within_its_slot_by_the_randomness() {
+    let slips = |jitter: f32, seed: u64| -> Vec<f64> {
+        let spawn = format!("Rate(per_second: Lit(F32(10.0)), jitter: {jitter:?})");
+        let times = spawn_times(&spawn, seed, 100.0);
+        assert!(
+            (999..=1000).contains(&times.len()),
+            "rate kept: {}",
+            times.len()
+        );
+        times
+            .iter()
+            .enumerate()
+            .map(|(k, t)| t * 10.0 - (k + 1) as f64)
+            .collect()
+    };
+    let mean = |s: &[f64]| s.iter().sum::<f64>() / s.len() as f64;
+    let even = slips(0.0, 1);
+    assert!(even.iter().all(|s| s.abs() < 2e-3), "evenly spaced at 0");
+    for (jitter, want) in [(0.5f32, 0.25), (1.0, 0.5)] {
+        let s = slips(jitter, 7);
+        let (lo, hi) = s
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+        assert!(
+            lo > -2e-3 && hi < f64::from(jitter) + 2e-3,
+            "{jitter}: in [{lo}, {hi}]"
+        );
+        let m = mean(&s);
+        eprintln!("jitter {jitter}: mean slip {m:.4} of the interval (want {want})");
+        assert!((m - want).abs() < 0.03, "{jitter}: mean slip {m}");
+    }
+    assert_ne!(
+        slips(1.0, 7),
+        slips(1.0, 8),
+        "each instance seed draws its own slips"
+    );
+    assert_eq!(slips(1.0, 7), slips(1.0, 7), "and the same seed the same");
+}

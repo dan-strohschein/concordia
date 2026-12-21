@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::contract::{ALIVE, COLLIDED, StackModule, Stacks, check_stacks};
 use crate::format::{
-    AttrType, Blend, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing,
-    RibbonUv, SpawnRule, Value,
+    AttrType, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing, RibbonUv,
+    SpawnRule, Value,
 };
 use crate::interface::{InterfaceRegistry, Requirement, Unavailable};
 use crate::layout::Builtin;
@@ -692,8 +692,6 @@ fn check_renderer(
             size_attr,
             color_attr,
             soft_fade,
-            blend,
-            cast_shadows,
             pivot,
             param_attr,
             ..
@@ -710,12 +708,6 @@ fn check_renderer(
             {
                 let here = format!("{at}/param_attr");
                 check_drawn_attribute(emitter, param_attr, &[AttrType::Float4], &here, out);
-            }
-            if *cast_shadows && *blend == Blend::Additive {
-                out.push(VfxDiagnostic::schema(
-                    format!("{at}/cast_shadows"),
-                    "an additive sprite adds light and absorbs none, so it can't cast shadows",
-                ));
             }
             let size = format!("{at}/size_attr");
             check_drawn_attribute(emitter, size_attr, &[AttrType::Float2], &size, out);
@@ -870,8 +862,14 @@ fn check_positive(value: f32, at: &str, what: &str, out: &mut Vec<VfxDiagnostic>
 
 fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDiagnostic>) {
     match rule {
-        SpawnRule::Rate { per_second } => {
+        SpawnRule::Rate { per_second, jitter } => {
             check_rate(effect, per_second, &format!("{at}/Rate/per_second"), out);
+            if !(0.0..=1.0).contains(jitter) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/Rate/jitter"),
+                    format!("a spawn jitter must be between 0 and 1, found {jitter}"),
+                ));
+            }
         }
         SpawnRule::PerDistance { per_metre } => {
             check_rate(

@@ -6,9 +6,27 @@ ModuleDescriptor(
     doc: "Pushes particles along a divergence-free curl-noise flow (Bridson et al. 2007).",
     interfaces: [],
     params: {
+        "by_speed": (
+            default: U32(0),
+            doc: "1: the push scales with the particle's own speed, so it steers motion and starts none (Godot's turbulence; M21 21.94); 0: an acceleration.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
         "frequency": (
             default: F32(1.0),
             doc: "The noise's spatial frequency, in cycles per metre.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "life_scale": (
+            default: F32(1.0),
+            doc: "A factor on the strength over each particle's life (key it as a curve; Godot's turbulence_influence_over_life; M21 21.94).",
             range: Some((
                 max: 1000.0,
                 min: 0.0,
