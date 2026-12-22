@@ -200,12 +200,12 @@ fn unread_notes(res: &Res<'_>, notes: &mut Notes<'_>) {
     }
     if res.boolean("seamless", false) {
         notes.add(
-            Severity::Approximated,
+            Severity::Info,
             "seamless",
-            "seamless noise follows Godot's documented method (sampled longer by the blend skirt, \
-             its halves swapped so the old edges meet in the middle, the extra strip blended over \
-             those seams); Godot documents no blend weights, so texels within the skirt of the \
-             middle seams may differ"
+            "seamless noise is baked as Godot makes it (sampled longer by the blend skirt, its \
+             halves swapped so the old edges meet in the middle, the extra strip blended over \
+             those seams along a smootherstep, fitted to Godot's images within one grey level); \
+             a volume's depth axis is blended the same way"
                 .to_owned(),
         );
     }

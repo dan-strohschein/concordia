@@ -263,7 +263,7 @@ fn a_terrain_field_samples_quickly() {
 /// extra width to blend over the seams"). Expected for 64 × 32 at skirt 0.1 (strips of 6 and 3):
 /// away from the middle seams every texel is the plain image's texel half a size away, the
 /// image wraps with no bigger step than inside it, and the strip meets the middle seam smoothly.
-/// Godot documents no blend weights, so the strip's texels are the open bound. Before: the far
+/// The strip's weights are checked against Godot's own images below (21.104). Before: the far
 /// edges were cross-faded in place (texels unmoved, seams at the edges).
 #[test]
 fn seamless_images_follow_the_documented_method() {
@@ -311,4 +311,53 @@ fn seamless_images_follow_the_documented_method() {
         seam <= inside,
         "the strip hides the middle seam: {seam} > {inside}"
     );
+}
+
+/// Godot's own 64 × 32 L8 images (`tests/fixtures/seamless_noise.txt`, normalize off), by name.
+fn measured(name: &str) -> Vec<u8> {
+    let text = include_str!("fixtures/seamless_noise.txt");
+    let header = format!("## {name} ");
+    let mut lines = text.lines().skip_while(|l| !l.starts_with(&header));
+    lines.next().unwrap_or_else(|| panic!("no {name} image"));
+    let bytes: Vec<u8> = lines
+        .take_while(|l| !l.starts_with('#'))
+        .flat_map(|l| l.split_whitespace().map(|v| v.parse::<u8>().unwrap()))
+        .collect();
+    assert_eq!(bytes.len(), 64 * 32, "{name}");
+    bytes
+}
+
+/// M21 21.104 fidelity check against Godot's NoiseTexture2D (Perlin, frequency 0.03, 3 octaves,
+/// the rest default). The seamless-off image is equal byte for byte. Seamless at skirt 0.1 and
+/// 0.5: before (a linear blend over the strip) at most 9 and 12 levels off, 90.9% and 51.2% of
+/// texels within one; after (a smootherstep) at most 1 and 2, 100% and 99.9% within one.
+#[test]
+fn seamless_images_match_godots_within_a_grey_level() {
+    let noise = FastNoiseLite::new(NoiseSettings {
+        noise_type: NoiseType::Perlin,
+        frequency: 0.03,
+        fractal_octaves: 3,
+        ..NoiseSettings::default()
+    });
+    let off = noise.get_image(64, 32, false, false, false).unwrap();
+    assert_eq!(off.data(), measured("off").as_slice(), "seamless off");
+    for (skirt, name, worst) in [(0.1, "skirt0.1", 1), (0.5, "skirt0.5", 2)] {
+        let ours = noise
+            .get_seamless_image([64, 32], false, false, skirt, false)
+            .unwrap();
+        let errors: Vec<i32> = ours
+            .data()
+            .iter()
+            .zip(measured(name))
+            .map(|(a, b)| (i32::from(*a) - i32::from(b)).abs())
+            .collect();
+        let max = *errors.iter().max().unwrap();
+        let within = errors.iter().filter(|e| **e <= 1).count() as f64 / errors.len() as f64;
+        eprintln!(
+            "{name}: largest error {max}, {:.2}% within one level",
+            within * 100.0
+        );
+        assert!(max <= worst, "{name}: largest error {max}");
+        assert!(within >= 0.99, "{name}: {within} within one level");
+    }
 }

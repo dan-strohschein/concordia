@@ -310,7 +310,7 @@ impl FastNoiseLite {
     /// [`get_image_3d`](Self::get_image_3d) tiling in every axis (Godot's documented default
     /// `Noise.get_seamless_image_3d`): the noise is sampled `skirt` of the size (0.1 in Godot)
     /// longer on each axis, its halves swap places so the old edges meet in the middle, and the
-    /// extra strip is blended over that seam.
+    /// extra strip is blended over that seam along a smootherstep.
     pub fn get_seamless_image_3d(
         &self,
         size: [u32; 3],
@@ -405,7 +405,8 @@ fn strip(n: u32, skirt: f32) -> u32 {
 /// `extra` texels longer than `n`, the two halves of the first `n` swap places, so the old edges
 /// meet in the middle and the new edges are neighbours in the noise (it tiles); the extra strip,
 /// which continues the noise past the old far edge, is blended over the texels after that seam,
-/// whole at the seam and fading linearly to none at the strip's end.
+/// whole at the seam and fading to none at the strip's end along a smootherstep (fitted to
+/// Godot's own images within one grey level, M21 21.104).
 fn fold(values: &[f32], dims: &mut [usize; 3], axis: usize, n: usize, extra: usize) -> Vec<f32> {
     let stride: usize = dims[..axis].iter().product();
     let outer: usize = dims[axis + 1..].iter().product();
@@ -421,7 +422,7 @@ fn fold(values: &[f32], dims: &mut [usize; 3], axis: usize, n: usize, extra: usi
                 let here = at(j);
                 out.push(match j < extra {
                     true => {
-                        let strip = (extra - j) as f32 / extra as f32;
+                        let strip = 1.0 - smootherstep(j as f32 / extra as f32);
                         here + (at(n + j) - here) * strip
                     }
                     false => here,
@@ -431,6 +432,12 @@ fn fold(values: &[f32], dims: &mut [usize; 3], axis: usize, n: usize, extra: usi
     }
     dims[axis] = n;
     out
+}
+
+/// Perlin's smootherstep, 6t⁵ − 15t⁴ + 10t³, of `t` in 0..=1.
+fn smootherstep(t: f32) -> f32 {
+    debug_assert!((0.0..=1.0).contains(&t));
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
 fn inverted(levels: Vec<u8>, invert: bool) -> Vec<u8> {

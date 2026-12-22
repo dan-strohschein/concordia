@@ -92,6 +92,7 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - M21 21.50 (ADR-0485): `get_meta`/`set_meta`, `create_effect`, `mesh_skin`/`skin_pose` and `material::depth_prepass` after Godot's class reference and Epic's public `UAssetUserData`, Niagara and skeletal mesh docs. Docs only (clean room).
 - M21 21.53 (ADR-0488): `ctx.mesh_info` returns a model's nodes and surface slot names (WIT `mesh-node`, `mesh-surface.name`). Docs only (clean room).
 - M21 21.94: `get_seamless_image`/`_3d` follow `Noise`'s documented default ("requests an oversized image", "reverses the quadrants", "uses the strips of extra width to blend over the seams"): sampled `skirt` longer per axis, halves swapped, the strip blended linearly over the middle seam. Godot documents no blend weights; no oracle binary was available to measure them.
+- M21 21.104 (ADR-0539): the strip's weight is 1 − smootherstep(j / strip), fitted to three of Godot's own 64 × 32 `NoiseTexture2D` images (`tests/fixtures/seamless_noise.txt`): seamless off equals byte for byte; skirts 0.1 and 0.5 within one grey level on 100% and 99.9% of texels (largest errors 1 and 2; linear gave 9 and 12).
 
 ## Status
 M21 21.29: `noise`, `image`, texture reads, `regex`. M21 21.26: saves and `json`. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).

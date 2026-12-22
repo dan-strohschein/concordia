@@ -115,8 +115,11 @@ fn noise_textures_are_baked_and_registered_by_path() {
         doc.report
             .entries
             .iter()
-            .any(|e| e.feature == "noise_texture" && e.severity == Severity::Approximated),
-        "seamless baking is reported as approximated"
+            .any(|e| e.feature == "noise_texture"
+                && e.source_ref.property_path == "seamless"
+                && e.severity == Severity::Info),
+        "seamless baking is as Godot's: {:?}",
+        doc.report.entries
     );
 }
 
