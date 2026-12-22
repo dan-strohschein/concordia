@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxAmbientOcclusion, IxAssetKind, IxBloomBlend, IxExposureMode, IxPhysicalCamera, IxPost,
-    IxTonemap, ReportCategory, Severity,
+    IxAmbientOcclusion, IxAssetKind, IxBloomBlend, IxExposure, IxExposureMode, IxPhysicalCamera,
+    IxPost, IxTonemap, ReportCategory, Severity,
 };
 
 use super::res::Res;
@@ -79,17 +79,36 @@ pub(crate) struct EnvPost {
     pub read: BTreeSet<&'static str>,
 }
 
+/// Godot's exposure without camera attributes: Manual, so the engine's auto default never
+/// applies (M16 16.8), at the unit EV100 that shows a white surface under a unit sun as 1.0
+/// (M21 21.101).
+fn unit_exposure() -> IxExposure {
+    IxExposure {
+        mode: Some(IxExposureMode::Manual),
+        ev100: Some(concordia_interchange::unitless_ev100()),
+        ..IxExposure::default()
+    }
+}
+
+/// What a Godot camera shows with no `WorldEnvironment` in its scene (M21 21.101): the unit
+/// exposure, the Linear tonemapper and no glow, Godot's defaults.
+pub(crate) fn no_environment() -> IxPost {
+    let mut post = IxPost {
+        exposure: unit_exposure(),
+        tonemap: Some(IxTonemap::Linear),
+        ..IxPost::default()
+    };
+    post.bloom.intensity = Some(0.0);
+    post
+}
+
 /// The environment's glow, tonemapping and adjustments.
 pub(crate) fn environment(env: &Res<'_>, out: &mut MappedNode) -> EnvPost {
     let mut r = EnvPost {
         post: IxPost::default(),
         read: BTreeSet::new(),
     };
-    // Godot has no auto-exposure unless `camera_attributes` turns it on: the source look is
-    // Manual, written out so the engine's auto default never applies (M16 16.8).
-    r.post.exposure.mode = Some(IxExposureMode::Manual);
-    // With no camera attributes Godot shows a white surface under a unit sun as 1.0 (21.101).
-    r.post.exposure.ev100 = Some(concordia_interchange::unitless_ev100());
+    r.post.exposure = unit_exposure();
     glow(env, &mut r, out);
     tonemap(env, &mut r, out);
     adjustments(env, &mut r, out);

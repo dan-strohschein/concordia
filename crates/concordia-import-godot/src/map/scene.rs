@@ -88,6 +88,7 @@ pub(crate) fn map_scene(
         nodes.push(node);
     }
     add_instance_origins(flat, &mut nodes);
+    default_camera_post(&mut nodes);
     super::connections::link_signals(
         &id,
         &flat.connections,
@@ -100,6 +101,25 @@ pub(crate) fn map_scene(
         id: id.clone(),
         name: stem(path),
         nodes,
+    }
+}
+
+/// Cameras of a scene with no `WorldEnvironment` view it as Godot does with none (M21 21.101);
+/// an environment's post goes onto them at lowering instead.
+fn default_camera_post(nodes: &mut [IxNode]) {
+    let has_environment = nodes
+        .iter()
+        .flat_map(|n| &n.components)
+        .any(|c| matches!(c, IxComponent::Environment(e) if e.post.is_some()));
+    if has_environment {
+        return;
+    }
+    for c in nodes.iter_mut().flat_map(|n| &mut n.components) {
+        if let IxComponent::Camera(cam) = c
+            && cam.post.is_none()
+        {
+            cam.post = Some(super::world::no_environment());
+        }
     }
 }
 
