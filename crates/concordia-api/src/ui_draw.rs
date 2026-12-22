@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+pub use concordia_script_protocol::ui::UiBlend;
+
 /// The debug layer that outlines every UI node (drawn by the UI module, not as geometry).
 pub const UI_BOUNDS_LAYER: &str = "ui_bounds";
 
@@ -113,6 +115,9 @@ pub struct UiQuad {
     /// of target pixels, columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`. Paint, radii,
     /// border and mask are evaluated before it; `clip` after it (in drawn pixels).
     pub transform: [f32; 6],
+    /// How the quad combines with the target (M21 21.93; the renderer draws each run of quads
+    /// with one blend state).
+    pub blend: UiBlend,
 }
 
 /// The identity of [`UiQuad::transform`].
@@ -132,6 +137,7 @@ impl UiQuad {
             mask: UiMask::None,
             opacity: 1.0,
             transform: UI_IDENTITY,
+            blend: UiBlend::Mix,
         }
     }
 }

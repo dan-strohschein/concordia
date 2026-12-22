@@ -49,8 +49,8 @@ pub use handle::{
     Timeline,
 };
 pub use pipeline::{
-    BlendFactor, BlendFactors, BlendMode, ColorWrites, CompareOp, ComputePipelineDesc, CullMode,
-    DepthState, GraphicsPipelineDesc, MAX_MESH_PAYLOAD_BYTES, MAX_MESH_STAGE_THREADS,
+    BlendFactor, BlendFactors, BlendMode, BlendOp, ColorWrites, CompareOp, ComputePipelineDesc,
+    CullMode, DepthState, GraphicsPipelineDesc, MAX_MESH_PAYLOAD_BYTES, MAX_MESH_STAGE_THREADS,
     MeshPipelineDesc, MeshStage, ObjectStage, ShaderSource, StaticSampler, pipeline_targets,
 };
 pub use resource::{

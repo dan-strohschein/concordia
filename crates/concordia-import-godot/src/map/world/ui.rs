@@ -3,10 +3,10 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAsset, IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiAlign, IxUiElement,
-    IxUiFocusMode, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
-    IxUiRender, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory,
-    Severity,
+    IxAsset, IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiAlign, IxUiBlend,
+    IxUiElement, IxUiFocusMode, IxUiGrow, IxUiImageExpand, IxUiImageMode, IxUiLayout,
+    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiStyle, IxUiText, IxUiTextAlign,
+    IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
 };
 
 use super::bbcode;
@@ -66,11 +66,7 @@ impl NodeMapper for Control {
             nine_patch,
             padding,
         } = overrides(node, out);
-        let blend = canvas_blend(
-            node,
-            box_colour(node, style.as_ref().and_then(|s| s.background)),
-            out,
-        );
+        let blend = canvas_blend(node, out);
         let element = IxUiElement {
             root: is_root,
             placement: match in_container {
@@ -89,9 +85,10 @@ impl NodeMapper for Control {
             class: node.type_name.to_owned(),
             render: render(node, out),
             modulate: modulate(node, "modulate"),
-            self_modulate: tinted(modulate(node, "self_modulate"), blend),
+            self_modulate: modulate(node, "self_modulate"),
             focus: focus_mode(node, out),
             material: canvas_material(node, out),
+            blend,
         };
         out.components.push(IxComponent::Ui(element));
     }
@@ -112,75 +109,42 @@ fn canvas_item_material<'a>(node: &NodeView<'a>) -> Option<Res<'a>> {
     Res::of_node(node, "material").filter(|r| r.type_name == "CanvasItemMaterial")
 }
 
-/// `CanvasItemMaterial.blend_mode`'s subtract.
-const BLEND_SUB: i64 = 2;
-
-/// Godot's default panel colour (sRGB), which an unstyled `Panel` or `PanelContainer` draws: a
-/// 0.1 grey at 0.6 opacity (M21 21.82, review D).
-const DEFAULT_PANEL: [f64; 4] = [0.1, 0.1, 0.1, 0.6];
-
-/// The box's own colour (linear) where it is known: its style's background, else Godot's default
-/// panel for a panel; times its `self_modulate`.
-fn box_colour(node: &NodeView<'_>, background: Option<[f64; 4]>) -> Option<[f64; 4]> {
-    let panel = ["PanelContainer", "Panel"]
-        .iter()
-        .any(|t| node.ctx.is_a(node.type_name, t));
-    let colour = background.or(panel.then(|| linear(DEFAULT_PANEL)))?;
-    tinted(Some(colour), modulate(node, "self_modulate"))
-}
-
-/// The opacity scale of the black a subtract blend draws (M21 21.82): the luminance of the
-/// colour subtracted (linear `colour`, sRGB-encoded as Godot's 2D blend sees it), so black at
-/// `a × L` darkens white exactly as `dst − c·a` does; 1 when the colour isn't known.
-pub(super) fn subtract_scale(colour: Option<[f64; 4]>) -> f64 {
-    let Some(c) = colour else {
-        return 1.0;
+/// A `CanvasItemMaterial`'s blend as the box's own blend (M21 21.93): mix, add (`dst + c·a`)
+/// and subtract (`dst − c·a`) are the engine's UI blends; multiply and premultiplied draw as a
+/// mix (reported Approximated).
+fn canvas_blend(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiBlend {
+    let Some(r) = canvas_item_material(node) else {
+        return IxUiBlend::Mix;
     };
-    let luma = concordia_render_types::grading::luma([c[0] as f32, c[1] as f32, c[2] as f32]);
-    f64::from(concordia_render_types::tonemap::srgb_encode(luma))
-}
-
-/// A `CanvasItemMaterial`'s blend as a colour multiply on the box's own colour (M21 21.77).
-/// Subtract (`dst - c*a`) has no engine or Unreal UI blend: the box draws black at its opacity
-/// scaled by the colour's luminance (M21 21.82), darkening what is under it to
-/// `dst * (1 - a * L)` (reported Approximated).
-fn canvas_blend(
-    node: &NodeView<'_>,
-    colour: Option<[f64; 4]>,
-    out: &mut MappedNode,
-) -> Option<[f64; 4]> {
-    let r = canvas_item_material(node)?;
-    let (severity, tint, message) = match r.int("blend_mode", 0) {
+    let (severity, blend, message) = match r.int("blend_mode", 0) {
         0 => (
             Severity::Info,
-            None,
-            "a mix-blended canvas item material draws as the box does".to_owned(),
+            IxUiBlend::Mix,
+            "a mix-blended canvas item material draws as the box does",
         ),
-        BLEND_SUB => {
-            let scale = subtract_scale(colour);
-            let from = match colour {
-                Some(_) => format!("its colour's luminance L = {scale:.3}"),
-                None => "L = 1 (the box's colour isn't known at import)".to_owned(),
-            };
-            (
-                Severity::Approximated,
-                Some([0.0, 0.0, 0.0, scale]),
-                format!(
-                    "the engine's UI has no subtract blend (neither has Unreal's): the box draws \
-                     black at its opacity times {from}, darkening what is under it to \
-                     dst × (1 − a·L) where Godot subtracts its colour (dst − c·a): exact over \
-                     white, lighter over dark backgrounds"
-                ),
-            )
-        }
+        1 => (
+            Severity::Approximated,
+            IxUiBlend::Add,
+            "an add-blended canvas item material adds the box's colour times its opacity \
+             (dst + c·a) as Godot's does, but in the engine's linear UI blend where Godot's \
+             non-HDR 2D canvas adds sRGB-encoded colour",
+        ),
+        2 => (
+            Severity::Approximated,
+            IxUiBlend::Subtract,
+            "a subtract-blended canvas item material subtracts the box's colour times its \
+             opacity (dst − c·a) as Godot's does, but in the engine's linear UI blend where \
+             Godot's non-HDR 2D canvas subtracts sRGB-encoded colour: Godot's default panel \
+             (sRGB 0.1 at 0.6) takes 15 of 255 off white, sRGB 0.5 and 0.2 backdrops in \
+             Godot and 1, 2 and 5 in the engine (measured on the GPU)",
+        ),
         _ => (
             Severity::Approximated,
-            None,
-            "add, multiply and premultiplied blends draw as a mix blend in the engine's UI"
-                .to_owned(),
+            IxUiBlend::Mix,
+            "multiply and premultiplied blends draw as a mix blend in the engine's UI",
         ),
     };
-    out.note(severity, C, "material", "ui_material", &message);
+    out.note(severity, C, "material", "ui_material", message);
     for p in r.properties {
         if !matches!(p.key.as_str(), "blend_mode" | "light_mode") {
             let at = format!("material/{}", p.key);
@@ -188,15 +152,7 @@ fn canvas_blend(
             out.note(Severity::Dropped, C, "material", &at, why);
         }
     }
-    tint
-}
-
-/// A colour multiply and a blend's tint together.
-fn tinted(own: Option<[f64; 4]>, blend: Option<[f64; 4]>) -> Option<[f64; 4]> {
-    match (own, blend) {
-        (Some(a), Some(b)) => Some([0, 1, 2, 3].map(|i| a[i] * b[i])),
-        (a, b) => a.or(b),
-    }
+    blend
 }
 
 /// The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the
@@ -254,13 +210,15 @@ fn anchored(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiPlacement {
         ["left", "top", "right", "bottom"]
             .map(|s| float(node, out, C, &format!("{prefix}_{s}"), 0.0))
     };
-    if vec2(node, "custom_minimum_size") != [0.0; 2] {
+    let min_size = vec2(node, "custom_minimum_size");
+    if min_size != [0.0; 2] {
         out.note(
-            Severity::Approximated,
+            Severity::Info,
             C,
             "custom_minimum_size",
             "custom_minimum_size",
-            "an anchored box's size comes from its anchors and offsets in the engine",
+            "the anchored box keeps its minimum size whatever its anchors and offsets give, \
+             as the parent resizes, growing as its grow directions say",
         );
     }
     IxUiPlacement::Anchored {
@@ -268,6 +226,7 @@ fn anchored(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiPlacement {
         offsets: sides("offset", out),
         grow_h: grow(node, out, "grow_horizontal"),
         grow_v: grow(node, out, "grow_vertical"),
+        min_size: min_size.map(|v| v.max(0.0)),
     }
 }
 
@@ -678,21 +637,15 @@ fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     }
 }
 
-/// Godot's `expand_mode`: KEEP_SIZE (the picture's size is the minimum) is the engine's;
-/// the others are reported.
-fn expand_mode(node: &NodeView<'_>, out: &mut MappedNode) {
-    let mode = int(node, out, C, "expand_mode", 0);
-    if mode != 0 {
-        out.note(
-            Severity::Approximated,
-            C,
-            "expand_mode",
-            "expand_mode",
-            format!(
-                "expand mode {mode}: the engine measures a picture at its texture's size \
-                 (KEEP_SIZE); the box's own size still stretches it"
-            ),
-        );
+/// Godot's `expand_mode` as what the texture adds to the box's minimum size (M21 21.93).
+fn expand_mode(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiImageExpand {
+    match int(node, out, C, "expand_mode", 0) {
+        1 => IxUiImageExpand::Ignore,
+        2 => IxUiImageExpand::FitWidth,
+        3 => IxUiImageExpand::FitWidthProportional,
+        4 => IxUiImageExpand::FitHeight,
+        5 => IxUiImageExpand::FitHeightProportional,
+        _ => IxUiImageExpand::Keep,
     }
 }
 
@@ -789,8 +742,15 @@ impl NodeMapper for TextureRect {
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let image = image(node, out, "texture");
         let mode = image_mode(node, out, 0);
-        expand_mode(node, out);
-        show(out, IxUiWidget::Image { image, mode });
+        let expand = expand_mode(node, out);
+        show(
+            out,
+            IxUiWidget::Image {
+                image,
+                mode,
+                expand,
+            },
+        );
     }
 }
 

@@ -644,7 +644,12 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
         "scale",
         Severity::Approximated
     ));
-    assert_reported(entries, "Root/Pic", "expand_mode", Severity::Approximated);
+    // M21 21.93: expand mode 1 (IGNORE_SIZE) is the picture's expand, unreported.
+    let IxUiWidget::Image { expand, .. } = ui(level, "Root/Pic").widget else {
+        panic!("{:?}", ui(level, "Root/Pic").widget)
+    };
+    assert_eq!(expand, IxUiImageExpand::Ignore);
+    assert!(!entries.iter().any(|e| e.feature == "expand_mode"));
 
     // Marker3D is a plain point; editor metadata is not reported.
     let spot = node(level, "Spot");

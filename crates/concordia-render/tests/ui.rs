@@ -458,3 +458,67 @@ fn ui_render_transforms_move_the_drawn_quad() {
     assert_rgb(&image, 41, 9, [0, 1, 0]);
     assert_rgb(&image, 58, 9, [0, 0, 0]);
 }
+
+/// GPU acceptance (M21 21.93, Godot's subtract canvas blend): over backdrops of white, sRGB 0.5
+/// and sRGB 0.2, a box of linear colour c at opacity a leaves `dst − c·a` (linear, the engine's
+/// UI blend space), checked within 2 of 255 on the readback; a mixed box after them mixes
+/// again (its own blend run). Godot's non-HDR 2D canvas subtracts in sRGB (`dst_s − c_s·a`):
+/// the measured gap for its default panel (c_s 0.1, a 0.6) is printed for the record.
+#[test]
+fn ui_subtract_blend_takes_its_colour_from_the_backdrop() {
+    use concordia_api::UiBlend;
+    use concordia_render_types::tonemap::{srgb_decode as decode, srgb_encode as encode};
+    let backdrops = [1.0f32, 0.5, 0.2];
+    let boxes = [(decode(0.1), 0.6f32), (0.5, 0.5)];
+    let mut quads = Vec::new();
+    for (i, b) in backdrops.iter().enumerate() {
+        let x = i as f32 * 20.0;
+        let lin = decode(*b);
+        quads.push(UiQuad::new(
+            [x, 0.0, 20.0, 64.0],
+            UiPaint::Solid([lin, lin, lin, 1.0]),
+        ));
+        for (j, (c, a)) in boxes.iter().enumerate() {
+            let mut q = UiQuad::new(
+                [x, 8.0 + j as f32 * 24.0, 20.0, 16.0],
+                UiPaint::Solid([*c, *c, *c, *a]),
+            );
+            q.blend = UiBlend::Subtract;
+            quads.push(q);
+        }
+    }
+    quads.push(UiQuad::new(
+        [60.0, 0.0, 4.0, 4.0],
+        UiPaint::Solid([1.0, 0.0, 0.0, 1.0]),
+    ));
+    let list = UiDrawList {
+        quads,
+        textures: Vec::new(),
+        post: Vec::new(),
+    };
+    // Mix, subtract × 2, alternating three times, then the red box's mix.
+    assert_eq!(concordia_render::blend_runs(&list).len(), 7);
+    let Some(image) = draw(list) else {
+        return;
+    };
+    for (i, b) in backdrops.iter().enumerate() {
+        let x = i as u32 * 20 + 10;
+        for (j, (c, a)) in boxes.iter().enumerate() {
+            let y = 16 + j as u32 * 24;
+            let want = encode((decode(*b) - c * a).max(0.0)) * 255.0;
+            let got = common::pixel(&image, x, y);
+            assert!(
+                (f32::from(got[0]) - want).abs() <= 2.0 && got[0] == got[1] && got[1] == got[2],
+                "backdrop {b}, box ({c}, {a}): got {got:?}, want {want}"
+            );
+            if j == 0 {
+                let godot = (b - 0.1 * a).max(0.0) * 255.0;
+                eprintln!(
+                    "subtract over sRGB {b}: engine {} (formula {want:.1}), Godot {godot:.1}",
+                    got[0]
+                );
+            }
+        }
+    }
+    assert_rgb(&image, 61, 1, [1, 0, 0]);
+}

@@ -7,9 +7,11 @@
 //! columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`); 46 and 47 pad.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use concordia_api::{
-    UiDrawList, UiMask, UiMaterialFill, UiPaint, UiQuad, UiStop, UiTexture, UiTextureFormat,
+    UiBlend, UiDrawList, UiMask, UiMaterialFill, UiPaint, UiQuad, UiStop, UiTexture,
+    UiTextureFormat,
 };
 use concordia_assets::{TextureData, TextureFormat};
 use concordia_rhi::{Device, Texture, TextureUsage};
@@ -37,13 +39,16 @@ pub struct UiPush {
     pub width: f32,
     /// Target height in pixels.
     pub height: f32,
+    /// The draw's first quad (M21 21.93: one draw per blend run).
+    pub first: u32,
 }
 
 concordia_shaders::shader_struct!(UiPush {
     quads,
     stops,
     width,
-    height
+    height,
+    first
 });
 
 impl UiPush {
@@ -54,9 +59,33 @@ impl UiPush {
             self.stops.to_le_bytes(),
             self.width.to_le_bytes(),
             self.height.to_le_bytes(),
+            self.first.to_le_bytes(),
         ]
         .concat()
     }
+}
+
+/// The RHI blend a UI blend draws with: the shader writes premultiplied colour, so a mix is
+/// premultiplied over, an add `dst + c·a` and a subtract `dst − c·a` (M21 21.93).
+pub fn blend_mode(blend: UiBlend) -> concordia_rhi::BlendMode {
+    match blend {
+        UiBlend::Mix => concordia_rhi::BlendMode::PremultipliedAlpha,
+        UiBlend::Add => concordia_rhi::BlendMode::Additive,
+        UiBlend::Subtract => concordia_rhi::BlendMode::Subtract,
+    }
+}
+
+/// `list`'s quads as runs of one blend, in draw order: each run's blend and quad range.
+pub fn blend_runs(list: &UiDrawList) -> Vec<(UiBlend, Range<u32>)> {
+    let mut runs: Vec<(UiBlend, Range<u32>)> = Vec::new();
+    for (i, q) in list.quads.iter().enumerate() {
+        let i = i as u32;
+        match runs.last_mut() {
+            Some((blend, range)) if *blend == q.blend => range.end = i + 1,
+            _ => runs.push((q.blend, i..i + 1)),
+        }
+    }
+    runs
 }
 
 /// Packs `list`'s quads and stops; `textures` is each list texture's bindless index.

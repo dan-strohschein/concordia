@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
 use crate::ui::geom::Edges;
-use crate::ui::transform::{Modulate, RenderTransform, WHITE, check_modulate};
+use crate::ui::transform::{Modulate, RenderTransform, UiBlend, WHITE, check_modulate};
 
 const NAME: &str = "UiNode";
 /// The most tracks a grid may declare per axis.
@@ -244,6 +244,10 @@ pub struct UiNode {
     /// Where the box sits across its slot's height (`Stretch`: as the parent places it).
     #[serde(skip_serializing_if = "is_stretch")]
     pub align_v: Align,
+    /// How its own drawing combines with what is under it (M21 21.93; Godot's
+    /// `CanvasItemMaterial.blend_mode`; not inherited).
+    #[serde(skip_serializing_if = "UiBlend::is_mix")]
+    pub blend: UiBlend,
 }
 
 fn is_stretch(a: &Align) -> bool {
@@ -288,6 +292,7 @@ impl Default for UiNode {
             self_modulate: WHITE,
             align_h: Align::Stretch,
             align_v: Align::Stretch,
+            blend: UiBlend::Mix,
         }
     }
 }

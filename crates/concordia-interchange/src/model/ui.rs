@@ -64,6 +64,29 @@ pub struct IxUiElement {
     /// `canvas_item` shader; Unreal's widget material brush; since 1.46).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<IxId>,
+    /// How the box's own drawing combines with what is under it (Godot's
+    /// `CanvasItemMaterial.blend_mode`; since 1.64).
+    #[serde(default, skip_serializing_if = "IxUiBlend::is_mix")]
+    pub blend: IxUiBlend,
+}
+
+/// How a box's own drawing combines with what is under it (since 1.64).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiBlend {
+    /// Over it by its alpha.
+    #[default]
+    Mix,
+    /// Adds its colour times its alpha.
+    Add,
+    /// Subtracts its colour times its alpha.
+    Subtract,
+}
+
+impl IxUiBlend {
+    /// Whether this is the default, [`Mix`](Self::Mix).
+    pub fn is_mix(&self) -> bool {
+        *self == Self::Mix
+    }
 }
 
 /// How a widget takes keyboard focus (since 1.40): Godot's `focus_mode`, Unreal's
@@ -108,6 +131,10 @@ pub enum IxUiPlacement {
         grow_h: IxUiGrow,
         /// Which side moves when too short.
         grow_v: IxUiGrow,
+        /// The least `[width, height]` the box keeps whatever its anchors and offsets give
+        /// (Godot's `custom_minimum_size`; since 1.64).
+        #[serde(default, skip_serializing_if = "is_zero2")]
+        min_size: [f64; 2],
     },
     /// Laid out by the parent's layout.
     InFlow {
@@ -224,6 +251,9 @@ pub enum IxUiWidget {
         /// How it fills the box.
         #[serde(default)]
         mode: IxUiImageMode,
+        /// What its texture adds to the box's minimum size (since 1.64).
+        #[serde(default, skip_serializing_if = "IxUiImageExpand::is_keep")]
+        expand: IxUiImageExpand,
     },
     /// A picture cut into nine parts whose corners keep their size (since 1.21).
     NinePatch(IxUiNinePatch),
@@ -533,6 +563,35 @@ pub enum IxUiTextVAlign {
     Center,
     /// Bottom.
     Bottom,
+}
+
+/// What a picture's texture adds to its box's minimum size (since 1.64; Godot's `expand_mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiImageExpand {
+    /// The texture's size.
+    #[default]
+    Keep,
+    /// Nothing.
+    Ignore,
+    /// Width at least the box's height.
+    FitWidth,
+    /// Width at least the box's height times the texture's aspect.
+    FitWidthProportional,
+    /// Height at least the box's width.
+    FitHeight,
+    /// Height at least the box's width over the texture's aspect.
+    FitHeightProportional,
+}
+
+impl IxUiImageExpand {
+    /// Whether this is the default, [`Keep`](Self::Keep).
+    pub fn is_keep(&self) -> bool {
+        *self == Self::Keep
+    }
+}
+
+fn is_zero2(v: &[f64; 2]) -> bool {
+    *v == [0.0; 2]
 }
 
 /// How a picture fills its box.

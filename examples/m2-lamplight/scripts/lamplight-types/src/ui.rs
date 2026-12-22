@@ -339,6 +339,20 @@ pub struct UiNode {
     pub align_h: Align,
     /// Where it sits across its slot's height.
     pub align_v: Align,
+    /// How its own drawing combines with what is under it.
+    pub blend: UiBlend,
+}
+
+/// The engine's `UiBlend`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "UiBlend")]
+pub enum UiBlend {
+    /// Over it by its alpha.
+    Mix,
+    /// Adds its colour times its alpha.
+    Add,
+    /// Subtracts its colour times its alpha.
+    Subtract,
 }
 
 /// The engine's `RenderTransform`.

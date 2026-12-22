@@ -20,7 +20,7 @@ use crate::controls::ToggleLook;
 use crate::error::UiError;
 use crate::fonts::UiFonts;
 use crate::geom::Rect;
-use crate::node::{Align, Direction, Justify, Layout, Length, Position, Track, UiNode};
+use crate::node::{Align, Anchored, Direction, Justify, Layout, Length, Position, Track, UiNode};
 use crate::parts::{
     CARET_MARGIN, CARET_W, ICON_GAP, Label, List, Parts, ROW_PAD, ROW_TEXT_X, Row, SLIDER_SIZE,
     SPIN_W, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row, list_rect,
@@ -31,7 +31,7 @@ use crate::scene::{UiElement, UiScene, UiTree};
 use crate::style::{ResolvedStyle, UiThemed, WidgetState};
 use crate::text::{TextBlock, caret_x, shape};
 use crate::theme::{ThemeClass, resolve};
-use crate::widgets::{Orientation, Overflow, UiText, Wrap};
+use crate::widgets::{ImageExpand, Orientation, Overflow, UiText, Wrap};
 
 /// One node's results.
 #[derive(Debug, Clone, PartialEq)]
@@ -159,7 +159,8 @@ pub fn compute_layout_seen(
             rects: BTreeMap::new(),
         };
         pass.resolve(&tree.element, None);
-        pass.island(&tree.element, root_rect(&tree.element, map.size));
+        let rect = pass.root_rect(&tree.element, map.size);
+        pass.island(&tree.element, rect);
         pass.finish(&tree.element, Inherit::ROOT);
     }
     out
@@ -230,28 +231,14 @@ fn project(clip_from_world: Mat4, p: Vec3, viewport: [f32; 2]) -> Option<([f32; 
     ))
 }
 
-/// A root's box: its anchored rect in the canvas when it is anchored (a widget is hit only
-/// inside its own geometry), else the whole canvas.
-fn root_rect(el: &UiElement, canvas: [f32; 2]) -> Rect {
-    let whole = Rect::new(0.0, 0.0, canvas[0], canvas[1]);
-    match &el.node.position {
-        Position::Anchored(a) => {
-            let min = [
-                el.node.min_width.px().unwrap_or(0.0),
-                el.node.min_height.px().unwrap_or(0.0),
-            ];
-            anchored_rect(whole, a, min)
-        }
-        _ => whole,
-    }
-}
-
 /// What a taffy leaf measures.
 #[derive(Debug, Clone, Copy)]
 enum Leaf {
     /// Text, and the least height it reports (a fixed height that is only a floor).
     Text(EntityId, f32),
     Fixed([f32; 2]),
+    /// A picture of this texture size and what it adds to the box's minimum (M21 21.93).
+    Image([f32; 2], ImageExpand),
 }
 
 /// A subtree built into taffy: its node, in-flow children and anchored children.
@@ -283,6 +270,47 @@ impl Built<'_> {
 }
 
 impl Pass<'_> {
+    /// A root's box: its anchored rect in the canvas when it is anchored (a widget is hit only
+    /// inside its own geometry), else the whole canvas.
+    fn root_rect(&mut self, el: &UiElement, canvas: [f32; 2]) -> Rect {
+        let whole = Rect::new(0.0, 0.0, canvas[0], canvas[1]);
+        match &el.node.position {
+            Position::Anchored(a) => self.anchored_box(el, whole, a),
+            _ => whole,
+        }
+    }
+
+    /// The rect anchored `el` takes in `parent`: never smaller than its minimum size nor than
+    /// what its picture adds (Godot's combined minimum; M21 21.93), so it holds as `parent`
+    /// resizes.
+    fn anchored_box(&mut self, el: &UiElement, parent: Rect, a: &Anchored) -> Rect {
+        let min = [
+            el.node.min_width.px().unwrap_or(0.0),
+            el.node.min_height.px().unwrap_or(0.0),
+        ];
+        let rect = anchored_rect(parent, a, min);
+        let Some((texture, expand)) = self.picture(el) else {
+            return rect;
+        };
+        let content = expand.min_size(texture, [rect.w, rect.h]);
+        let least = [min[0].max(content[0]), min[1].max(content[1])];
+        match least == min {
+            true => rect,
+            false => anchored_rect(parent, a, least),
+        }
+    }
+
+    /// A picture widget's texture size (its region's) and expand mode.
+    fn picture(&mut self, el: &UiElement) -> Option<([f32; 2], ImageExpand)> {
+        let image = el.image.as_ref()?;
+        let data = self.assets.image(&image.image)?;
+        let size = match image.region {
+            Some([_, _, w, h]) => [w as f32, h as f32],
+            None => data.size(),
+        };
+        Some((size, image.expand))
+    }
+
     /// Resolves styles top-down (themes, then inheritance).
     fn resolve(&mut self, el: &UiElement, parent: Option<&ResolvedStyle>) {
         let class = el.themed.as_ref().and_then(|t| self.class(el.entity, t));
@@ -377,11 +405,8 @@ impl Pass<'_> {
             let Position::Anchored(a) = &child.node.position else {
                 continue;
             };
-            let min = [
-                child.node.min_width.px().unwrap_or(0.0),
-                child.node.min_height.px().unwrap_or(0.0),
-            ];
-            self.island(child, anchored_rect(rect, a, min));
+            let placed = self.anchored_box(child, rect, a);
+            self.island(child, placed);
         }
     }
 
@@ -560,13 +585,8 @@ impl Pass<'_> {
                 text_leaf_floor(el, text).unwrap_or(0.0),
             ));
         }
-        let image = el.image.as_ref()?;
-        let data = self.assets.image(&image.image)?;
-        let size = match image.region {
-            Some([_, _, w, h]) => [w as f32, h as f32],
-            None => data.size(),
-        };
-        Some(Leaf::Fixed(size))
+        self.picture(el)
+            .map(|(size, expand)| Leaf::Image(size, expand))
     }
 
     /// Space a widget adds inside its box: a toggle's box left of the label, the tab row on top.
@@ -1023,6 +1043,10 @@ fn measure(
     let natural = match leaf {
         None => [0.0, 0.0],
         Some(Leaf::Fixed(size)) => size,
+        Some(Leaf::Image(size, expand)) => {
+            let current = [known.width.unwrap_or(0.0), known.height.unwrap_or(0.0)];
+            expand.min_size(size, current)
+        }
         Some(Leaf::Text(entity, floor)) => {
             let (Some(text), Some(style)) = (texts.get(&entity), styles.get(&entity)) else {
                 return Size::ZERO;

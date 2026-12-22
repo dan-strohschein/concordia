@@ -172,6 +172,48 @@ impl UiText {
     }
 }
 
+/// What a picture's texture adds to its box's minimum size (M21 21.93; Godot's `TextureRect`
+/// `expand_mode`, Unreal's brush image size as the widget's desired size). In flow the box is
+/// measured at it; an anchored box never gets smaller than it, as Godot's controls don't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum ImageExpand {
+    /// The texture's size.
+    #[default]
+    Keep,
+    /// Nothing: the box may shrink past the texture.
+    Ignore,
+    /// Width at least the box's height; no least height.
+    FitWidth,
+    /// Width at least the box's height times the texture's aspect; no least height.
+    FitWidthProportional,
+    /// Height at least the box's width; no least width.
+    FitHeight,
+    /// Height at least the box's width over the texture's aspect; no least width.
+    FitHeightProportional,
+}
+
+impl ImageExpand {
+    /// Whether this is the default, [`Keep`](Self::Keep).
+    pub fn is_keep(&self) -> bool {
+        *self == Self::Keep
+    }
+
+    /// The least box size for a `texture`-sized picture in a box now `current` in size (Godot's
+    /// `TextureRect` minimum size). A texture without area gives the proportional modes nothing.
+    pub fn min_size(self, texture: [f32; 2], current: [f32; 2]) -> [f32; 2] {
+        let [tw, th] = texture;
+        let ratio = |num: f32, den: f32| if den > 0.0 { num / den } else { 0.0 };
+        match self {
+            Self::Keep => texture,
+            Self::Ignore => [0.0, 0.0],
+            Self::FitWidth => [current[1], 0.0],
+            Self::FitWidthProportional => [current[1] * ratio(tw, th), 0.0],
+            Self::FitHeight => [0.0, current[0]],
+            Self::FitHeightProportional => [0.0, current[0] * ratio(th, tw)],
+        }
+    }
+}
+
 /// How an image fills its box (Godot's `TextureRect` stretch modes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 pub enum ImageMode {
@@ -205,6 +247,9 @@ pub struct UiImage {
     /// How it fills the box.
     #[serde(default)]
     pub mode: ImageMode,
+    /// What its texture adds to the box's minimum size (M21 21.93).
+    #[serde(default, skip_serializing_if = "ImageExpand::is_keep")]
+    pub expand: ImageExpand,
     /// Linear RGBA multiplier.
     #[serde(default = "white")]
     #[reflect(widget = "color")]

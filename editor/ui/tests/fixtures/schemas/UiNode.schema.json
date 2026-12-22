@@ -489,6 +489,25 @@
       ],
       "title": "Track",
       "x-concordia-type": "Track"
+    },
+    "UiBlend": {
+      "description": "How a node's own drawing combines with what is under it (M21 21.93; Godot's\n`CanvasItemMaterial.blend_mode`). The UI blends in linear colour; children blend their own way.",
+      "oneOf": [
+        {
+          "const": "Mix",
+          "description": "Over what is under it by its alpha (Unreal's and Godot's default)."
+        },
+        {
+          "const": "Add",
+          "description": "Adds its colour times its alpha (`dst + c·a`)."
+        },
+        {
+          "const": "Subtract",
+          "description": "Subtracts its colour times its alpha (`dst − c·a`), keeping the target's alpha."
+        }
+      ],
+      "title": "UiBlend",
+      "x-concordia-type": "UiBlend"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -578,6 +597,10 @@
     "align_v": {
       "$ref": "#/$defs/Align",
       "description": "Where the box sits across its slot's height (`Stretch`: as the parent places it)."
+    },
+    "blend": {
+      "$ref": "#/$defs/UiBlend",
+      "description": "How its own drawing combines with what is under it (M21 21.93; Godot's\n`CanvasItemMaterial.blend_mode`; not inherited)."
     },
     "clip": {
       "description": "Clips the children to this box.",

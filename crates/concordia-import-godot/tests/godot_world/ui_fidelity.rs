@@ -7,7 +7,7 @@
 use concordia_assets::AssetRef;
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_ui::{Align, UiImage, UiNode, UiStyle, UiTabs};
+use concordia_ui::{Align, Length, UiImage, UiNode, UiStyle, UiTabs};
 
 use crate::engine::*;
 use crate::support::*;
@@ -255,25 +255,22 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     let tabs = entries(&doc, "Tabs");
     assert!(tabs.is_empty(), "{tabs:#?}");
 
-    // Subtract blend: a black self-modulate, no material, reported Approximated. M21 21.82: its
-    // opacity is scaled by the subtracted colour's luminance (Godot's default panel, 0.1 grey at
-    // 0.6), so over white it darkens by a·L = 0.06, as Godot's dst − c·a does.
+    // Subtract blend (M21 21.93): the box's own blend subtracts its colour (dst − c·a); no tint,
+    // no material.
     let slot = ui(level, "Slot");
-    let tint = slot.self_modulate.expect("a tint");
-    assert_eq!(tint[..3], [0.0; 3]);
-    assert!((tint[3] - 0.1).abs() < 1e-3, "{tint:?}");
-    let (white, a, c) = (1.0, 0.6, 0.1);
-    assert!(((white * (1.0 - a * tint[3])) - (white - c * a)).abs() < 1e-3);
+    assert_eq!(slot.blend, IxUiBlend::Subtract);
+    assert_eq!(slot.self_modulate, None);
     assert_eq!(slot.material, None);
     let blend: Vec<_> = entries(&doc, "Slot")
         .into_iter()
         .filter(|e| e.feature == "ui_material")
         .collect();
     assert_eq!(blend.len(), 1, "{blend:#?}");
+    // Approximated: the engine subtracts in linear colour, Godot's non-HDR canvas in sRGB.
     assert_eq!(blend[0].severity, Severity::Approximated);
     assert_eq!(blend[0].source_ref.property_path, "material");
     assert!(
-        blend[0].message.contains("L = 0.100"),
+        blend[0].message.contains("dst − c·a"),
         "{}",
         blend[0].message
     );
@@ -310,10 +307,119 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
     let tabs = get::<UiTabs>(entity(&s, "Tabs"), "UiTabs");
     assert!(tabs.styles.selected.image.is_some());
     assert_eq!(tabs.styles.hovered.style.color, Some([0.0, 0.0, 1.0, 1.0]));
+    // M21 21.93: the slot subtracts, and keeps its 60 × 60 custom minimum though anchored.
     let slot = get::<UiNode>(entity(&s, "Slot"), "UiNode");
-    assert!(
-        (slot.self_modulate[3] - 0.1).abs() < 1e-3,
-        "{:?}",
-        slot.self_modulate
+    assert_eq!(slot.blend, concordia_ui::UiBlend::Subtract);
+    assert_eq!(slot.self_modulate, [1.0; 4]);
+    assert_eq!(
+        (slot.min_width, slot.min_height),
+        (Length::Px(60.0), Length::Px(60.0))
     );
+}
+
+const MINIMUMS: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://ui/rest.png" id="1_r"]
+
+[sub_resource type="CanvasItemMaterial" id="CIM_add"]
+blend_mode = 1
+
+[sub_resource type="CanvasItemMaterial" id="CIM_mul"]
+blend_mode = 3
+
+[node name="Bar" type="Control"]
+
+[node name="Xp" type="Label" parent="."]
+custom_minimum_size = Vector2(100, 35)
+offset_right = 40.0
+offset_bottom = 20.0
+text = "1"
+
+[node name="Ignore" type="TextureRect" parent="."]
+texture = ExtResource("1_r")
+expand_mode = 1
+
+[node name="FitW" type="TextureRect" parent="."]
+texture = ExtResource("1_r")
+expand_mode = 2
+
+[node name="FitWP" type="TextureRect" parent="."]
+texture = ExtResource("1_r")
+expand_mode = 3
+
+[node name="FitH" type="TextureRect" parent="."]
+texture = ExtResource("1_r")
+expand_mode = 4
+
+[node name="FitHP" type="TextureRect" parent="."]
+texture = ExtResource("1_r")
+expand_mode = 5
+
+[node name="Glow" type="ColorRect" parent="."]
+material = SubResource("CIM_add")
+
+[node name="Tint" type="ColorRect" parent="."]
+material = SubResource("CIM_mul")
+"#;
+
+/// M21 21.93: an anchored box's `custom_minimum_size` is carried (and lowered to the node's
+/// minimum, Info), each `expand_mode` is the picture's expand, an add blend is the box's add and
+/// a multiply one still draws as a mix (Approximated).
+#[test]
+fn anchored_minimums_expand_modes_and_add_blends_map() {
+    let p = project();
+    p.write("ui/bar.tscn", MINIMUMS);
+    let doc = p.read();
+    let level = scene(&doc, "ui/bar.tscn");
+    let xp = ui(level, "Xp");
+    let IxUiPlacement::Anchored { min_size, .. } = xp.placement else {
+        panic!("{:?}", xp.placement)
+    };
+    assert_eq!(min_size, [100.0, 35.0]);
+    let notes = entries(&doc, "Xp");
+    let min = notes
+        .iter()
+        .find(|e| e.feature == "custom_minimum_size")
+        .expect("noted");
+    assert_eq!(min.severity, Severity::Info);
+    for (path, want) in [
+        ("Ignore", IxUiImageExpand::Ignore),
+        ("FitW", IxUiImageExpand::FitWidth),
+        ("FitWP", IxUiImageExpand::FitWidthProportional),
+        ("FitH", IxUiImageExpand::FitHeight),
+        ("FitHP", IxUiImageExpand::FitHeightProportional),
+    ] {
+        let IxUiWidget::Image { expand, .. } = ui(level, path).widget else {
+            panic!("{path}: {:?}", ui(level, path).widget)
+        };
+        assert_eq!(expand, want, "{path}");
+        assert!(
+            entries(&doc, path)
+                .iter()
+                .all(|e| e.feature != "expand_mode")
+        );
+    }
+    assert_eq!(ui(level, "Glow").blend, IxUiBlend::Add);
+    assert_eq!(ui(level, "Tint").blend, IxUiBlend::Mix);
+    let severity = |path| {
+        entries(&doc, path)
+            .into_iter()
+            .find(|e| e.feature == "ui_material")
+            .map(|e| e.severity)
+    };
+    assert_eq!(severity("Glow"), Some(Severity::Approximated));
+    assert_eq!(severity("Tint"), Some(Severity::Approximated));
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "bar");
+    let node = get::<UiNode>(entity(&s, "Xp"), "UiNode");
+    assert_eq!(
+        (node.min_width, node.min_height),
+        (Length::Px(100.0), Length::Px(35.0))
+    );
+    let fit = get::<UiImage>(entity(&s, "FitWP"), "UiImage");
+    assert_eq!(fit.expand, concordia_ui::ImageExpand::FitWidthProportional);
+    let glow = get::<UiNode>(entity(&s, "Glow"), "UiNode");
+    assert_eq!(glow.blend, concordia_ui::UiBlend::Add);
 }

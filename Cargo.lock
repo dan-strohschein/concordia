@@ -722,6 +722,7 @@ dependencies = [
  "concordia-evolve-api",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "concordia-terra-sim",
  "futures",

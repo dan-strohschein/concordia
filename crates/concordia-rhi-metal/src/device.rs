@@ -302,6 +302,8 @@ impl MetalDevice {
                 attachment.setDestinationRGBBlendFactor(convert::blend_factor(f.dst_color));
                 attachment.setSourceAlphaBlendFactor(convert::blend_factor(f.src_alpha));
                 attachment.setDestinationAlphaBlendFactor(convert::blend_factor(f.dst_alpha));
+                attachment.setRgbBlendOperation(convert::blend_op(f.color_op));
+                attachment.setAlphaBlendOperation(convert::blend_op(f.alpha_op));
             }
         }
         Ok(())

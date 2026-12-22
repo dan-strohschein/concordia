@@ -10,6 +10,11 @@ export type Align = "Stretch" | "Start" | "End" | "Center";
  */
 export type Align1 = "Stretch" | "Start" | "End" | "Center";
 /**
+ * How its own drawing combines with what is under it (M21 21.93; Godot's
+ * `CanvasItemMaterial.blend_mode`; not inherited).
+ */
+export type UiBlend = "Mix" | "Add" | "Subtract";
+/**
  * Height (ignored when anchored).
  */
 export type Length =
@@ -151,6 +156,7 @@ export type Length5 =
 export interface UiNode {
   align_h?: Align;
   align_v?: Align1;
+  blend?: UiBlend;
   /**
    * Clips the children to this box.
    */

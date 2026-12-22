@@ -2,8 +2,8 @@
 
 use concordia_rhi::{CompareOp, CullMode, Format, MemoryLocation, RhiError, TextureUsage};
 use objc2_metal::{
-    MTLBlendFactor, MTLCompareFunction, MTLCullMode, MTLPixelFormat, MTLResourceOptions,
-    MTLStorageMode, MTLTextureUsage,
+    MTLBlendFactor, MTLBlendOperation, MTLCompareFunction, MTLCullMode, MTLPixelFormat,
+    MTLResourceOptions, MTLStorageMode, MTLTextureUsage,
 };
 
 pub(crate) fn pixel_format(format: Format) -> Result<MTLPixelFormat, RhiError> {
@@ -69,6 +69,14 @@ pub(crate) fn cull(mode: CullMode) -> MTLCullMode {
         CullMode::None => MTLCullMode::None,
         CullMode::Back => MTLCullMode::Back,
         CullMode::Front => MTLCullMode::Front,
+    }
+}
+
+/// A graphics-layer blend operation as Metal's.
+pub(crate) fn blend_op(op: concordia_rhi::BlendOp) -> MTLBlendOperation {
+    match op {
+        concordia_rhi::BlendOp::Add => MTLBlendOperation::Add,
+        concordia_rhi::BlendOp::ReverseSubtract => MTLBlendOperation::ReverseSubtract,
     }
 }
 

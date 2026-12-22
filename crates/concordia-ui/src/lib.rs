@@ -71,7 +71,7 @@ pub use canvas::{
 pub use components::register_types;
 pub use concordia_script_protocol::ui::UiGeometry;
 pub use concordia_script_protocol::ui::{
-    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, NavDir, RenderTransform, UiFocusRequest,
+    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, NavDir, RenderTransform, UiBlend, UiFocusRequest,
     UiNavigation, WHITE, check_modulate,
 };
 pub use context::UiContext;
@@ -137,9 +137,9 @@ pub use textbox::{
 };
 pub use theme::{Theme, ThemeClass, ThemeImporter, read_theme, resolve, write_theme};
 pub use widgets::{
-    AxisStretch, FillMode, ImageMode, ImageStates, MAX_TEXT_BYTES, MAX_TILES, Orientation,
-    Overflow, RadialFill, TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator,
-    UiText, VAlign, Wrap,
+    AxisStretch, FillMode, ImageExpand, ImageMode, ImageStates, MAX_TEXT_BYTES, MAX_TILES,
+    Orientation, Overflow, RadialFill, TextAlign, TextRun, UiImage, UiNinePatch, UiProgress,
+    UiSeparator, UiText, VAlign, Wrap,
 };
 pub use world_text::WorldText;
 
