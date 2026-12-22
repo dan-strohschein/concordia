@@ -254,6 +254,30 @@ fn material_problems_are_refused() {
 }
 
 #[test]
+fn a_declared_zero_bound_accepts_the_materials_own() {
+    // A Slang file's 0 is no bound (M21 21.100, Unreal's 0), so any own bound tightens it.
+    let slang = fixture("wobble.slang").replace(
+        "max_world_position_offset: 0.5,",
+        "max_world_position_offset: 0.0,",
+    );
+    let mut p = wobble_project(&slang);
+    write(
+        &p,
+        "materials/wobble.material.ron",
+        &fixture("wobble.material.ron").replace(
+            "root: \"surface\",",
+            "root: \"surface\",\n    max_world_position_offset: 2.0,",
+        ),
+    );
+    let material = load(&mut p, "materials/wobble.material.ron").unwrap();
+    assert_eq!(
+        material.displacement(),
+        Some(2.0),
+        "the material's own bound"
+    );
+}
+
+#[test]
 fn a_material_without_a_stand_in_is_refused() {
     let text = r#"(nodes: {"surface": Slab(())}, root: "surface", slang: (file: "a.slang"))"#;
     let err = read_material(text).unwrap_err().to_string();
