@@ -9,6 +9,7 @@ use concordia_input::{ActionStates, ConsumedActions, DeviceEvents, TypedText};
 use concordia_terra::{FnSystem, Phase, Schedule, SystemCtx, World, system};
 use serde_json::Value;
 
+use crate::UiNode;
 use crate::assets::{AssetCache, DbAssets, UiAssets};
 use crate::fonts::UiFonts;
 use crate::interact::{UiInput, interact, sim_viewport};
@@ -105,6 +106,36 @@ fn preload_parts(parts: UiParts<'_>, assets: &mut dyn UiAssets) {
             }
         }
     }
+}
+
+/// The phase-end visibility system's name.
+pub const VISIBILITY: &str = "ui.visibility";
+
+/// Adds `ui.visibility` after each simulation phase (ADR-0533): a node shown or hidden in a phase
+/// raises `UiVisibilityChanged` for the rest of the tick. It looks only when an entity changed.
+pub fn add_visibility(schedule: &mut Schedule) {
+    let mut since: Option<u64> = None;
+    schedule.add_phase_end_system(system(
+        VISIBILITY,
+        move |world: &mut World, _: &SystemCtx<'_>| {
+            if since.is_none_or(|t| ui_changed(world, t)) {
+                crate::interact::notify_visibility(world);
+            }
+            since = Some(world.change_tick());
+        },
+    ));
+}
+
+/// Whether a UI node or root changed, or an entity was despawned, after change tick `tick`.
+fn ui_changed(world: &World, tick: u64) -> bool {
+    let Some(changes) = world.changes_since(tick) else {
+        return true;
+    };
+    !changes.despawned.is_empty()
+        || changes
+            .changed
+            .iter()
+            .any(|id| world.get::<UiNode>(*id).is_some() || world.get::<UiRoot>(*id).is_some())
 }
 
 /// Adds `ui.interact` to `PrePhysics` as an input system (its signals reach this tick's

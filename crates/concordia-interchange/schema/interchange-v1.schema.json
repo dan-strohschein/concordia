@@ -8702,6 +8702,14 @@
           "description": "Display name.",
           "type": "string"
         },
+        "pose": {
+          "default": [],
+          "description": "Each bone's saved pose relative to its parent, in `bones` order, shown until a player\ndrives the bones (empty: at rest; since 1.66).",
+          "items": {
+            "$ref": "#/$defs/IxTrs"
+          },
+          "type": "array"
+        },
         "rests": {
           "default": [],
           "description": "Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).",
@@ -15116,7 +15124,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.65",
+        "schema_version": "1.66",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15211,6 +15219,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.65",
+  "x-concordia-schema-version": "1.66",
   "x-concordia-type": "IxDocument"
 }

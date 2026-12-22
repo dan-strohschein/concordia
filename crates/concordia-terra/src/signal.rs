@@ -2,7 +2,7 @@
 //! tick, in entity order. Modeled on Mass signals (public docs only).
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
 use concordia_reflect::{DynReflect, DynamicValue, canonical_hash};
@@ -10,6 +10,7 @@ use concordia_reflect::{DynReflect, DynamicValue, canonical_hash};
 use crate::component::Component;
 use crate::entity::EntityTable;
 use crate::error::EcsError;
+use crate::processor::Phase;
 use crate::world::World;
 
 /// One signal type's list of (target, payload), in raise order until delivered.
@@ -29,6 +30,8 @@ trait SignalList: Send + Sync {
     /// Appends a payload of another Rust type with the same stable name (a typed and a dynamic
     /// raise of one signal), converted through its JSON form; false if it doesn't convert.
     fn push_dyn(&mut self, target: EntityId, value: &dyn DynReflect) -> bool;
+    /// Appends every entry of `other` (a list of the same signal type).
+    fn extend_from(&mut self, other: &dyn SignalList);
 }
 
 /// A signal type's list, with how to convert a payload raised as another Rust type into `S`.
@@ -101,9 +104,23 @@ impl<S: DynReflect + Clone> SignalList for Typed<S> {
             .map(|(id, s)| (*id, s as &dyn DynReflect))
             .collect()
     }
+    fn extend_from(&mut self, other: &dyn SignalList) {
+        match other.as_any().downcast_ref::<Typed<S>>() {
+            Some(same) => self.items.extend(same.items.iter().cloned()),
+            None => {
+                for (id, value) in other.entries() {
+                    let pushed = self.push_dyn(id, value);
+                    debug_assert!(pushed, "signal lists of one name hold one type");
+                }
+            }
+        }
+    }
 }
 
 type Lists = BTreeMap<&'static str, Box<dyn SignalList>>;
+
+/// Signals raised after a phase's commands (ADR-0533), by that phase.
+type Staged = BTreeMap<Phase, Lists>;
 
 /// Converted pending and delivered payloads of one dynamic signal type (`None`: no such list).
 pub(crate) type ConvertedSignals = [Option<Vec<(EntityId, DynamicValue)>>; 2];
@@ -128,6 +145,14 @@ pub(crate) struct SignalQueue {
     /// Exported signal types and how; empty in a world without networking.
     exports: BTreeMap<String, SignalExport>,
     outbox: Outbox,
+    /// Raised this tick after a phase's commands: the later phases see them now.
+    staged: Staged,
+    /// Raised last tick after a phase's commands: that phase and the earlier ones see them now.
+    carried: Staged,
+    /// The phase reading signals (`None`: between ticks, after every phase).
+    phase: Option<Phase>,
+    /// `delivered` with what `staged` and `carried` give `phase`, for the names they hold.
+    overlay: Lists,
 }
 
 impl Clone for SignalQueue {
@@ -138,11 +163,16 @@ impl Clone for SignalQueue {
             .iter()
             .map(|(k, v)| (*k, v.iter().map(|(id, s)| (*id, s.clone_dyn())).collect()))
             .collect();
+        let copy_staged = |staged: &Staged| staged.iter().map(|(p, l)| (*p, copy(l))).collect();
         Self {
             pending: copy(&self.pending),
             delivered: copy(&self.delivered),
             exports: self.exports.clone(),
             outbox,
+            staged: copy_staged(&self.staged),
+            carried: copy_staged(&self.carried),
+            phase: self.phase,
+            overlay: copy(&self.overlay),
         }
     }
 }
@@ -174,6 +204,75 @@ impl SignalQueue {
         if let Some(list) = self.delivered.get_mut(name) {
             list.prepare(entities);
         }
+        self.rebuild_overlay(entities);
+    }
+
+    /// Raises a Rust-typed signal after the current phase's commands (ADR-0533): the phases
+    /// after it read it this tick, it and the earlier ones next tick. Outside a phase (or for an
+    /// exported type) it is raised as usual.
+    fn raise_after_phase<S: Component>(
+        &mut self,
+        target: EntityId,
+        signal: S,
+        entities: &EntityTable,
+    ) {
+        let Some(phase) = self.phase else {
+            self.raise(target, signal);
+            return;
+        };
+        if self.exports.contains_key(S::type_info().name) {
+            self.raise(target, signal);
+            return;
+        }
+        raise_typed(self.staged.entry(phase).or_default(), target, signal);
+        self.rebuild_overlay(entities);
+    }
+
+    /// Moves readers to `phase` (`None`: after the tick).
+    pub(crate) fn enter_phase(&mut self, phase: Option<Phase>, entities: &EntityTable) {
+        self.phase = phase;
+        self.rebuild_overlay(entities);
+    }
+
+    /// Recomputes `overlay` for the current phase (nothing to do without staged signals).
+    fn rebuild_overlay(&mut self, entities: &EntityTable) {
+        self.overlay.clear();
+        if self.staged.is_empty() && self.carried.is_empty() {
+            return;
+        }
+        let phase = self.phase;
+        let carried = self
+            .carried
+            .iter()
+            .filter(|(p, _)| phase.is_some_and(|q| q <= **p));
+        let staged = self
+            .staged
+            .iter()
+            .filter(|(p, _)| phase.is_none_or(|q| q > **p));
+        let seen: Vec<&Lists> = carried.chain(staged).map(|(_, l)| l).collect();
+        let names: BTreeSet<&'static str> = seen.iter().flat_map(|l| l.keys().copied()).collect();
+        for name in names {
+            let mut merged: Option<Box<dyn SignalList>> =
+                self.delivered.get(name).map(|l| l.clone_box());
+            for list in seen.iter().filter_map(|l| l.get(name)) {
+                match merged.as_mut() {
+                    Some(m) => m.extend_from(list.as_ref()),
+                    None => merged = Some(list.clone_box()),
+                }
+            }
+            if let Some(mut m) = merged {
+                m.prepare(entities);
+                self.overlay.insert(name, m);
+            }
+        }
+    }
+
+    /// The list readers see for `name` this phase.
+    fn visible(&self, name: &str) -> Option<&dyn SignalList> {
+        self.overlay
+            .get(name)
+            .or_else(|| self.delivered.get(name))
+            .map(|l| l.as_ref())
     }
 
     /// Raises a dynamic (script or API) signal.
@@ -300,18 +399,14 @@ impl SignalQueue {
 
     /// This tick's `S` signals.
     pub(crate) fn delivered<S: Component>(&self) -> &[(EntityId, S)] {
-        self.delivered
-            .get(S::type_info().name)
+        self.visible(S::type_info().name)
             .and_then(|l| l.as_any().downcast_ref::<Typed<S>>())
             .map_or(&[], |t| &t.items)
     }
 
     /// This tick's signals of the type named `name` (static or runtime-described).
     pub(crate) fn delivered_named(&self, name: &str) -> Vec<(EntityId, &dyn DynReflect)> {
-        self.delivered
-            .get(name)
-            .map(|l| l.entries())
-            .unwrap_or_default()
+        self.visible(name).map(|l| l.entries()).unwrap_or_default()
     }
 
     /// How many signals of the type named `name` are pending.
@@ -330,6 +425,7 @@ impl SignalQueue {
 
     /// Starts a tick: last tick's raises become this tick's deliveries, in entity order.
     /// Withheld types go to the outbox instead (in raise order); copied ones go to both.
+    /// Signals staged after a phase last tick reach that phase and the earlier ones (ADR-0533).
     pub(crate) fn deliver(&mut self, entities: &EntityTable) {
         self.delivered = std::mem::take(&mut self.pending);
         self.withhold_exports();
@@ -338,6 +434,8 @@ impl SignalQueue {
             !list.is_empty()
         });
         self.copy_exports();
+        self.carried = std::mem::take(&mut self.staged);
+        self.enter_phase(Some(Phase::PrePhysics), entities);
     }
 
     /// Moves withheld types' lists from `delivered` to the outbox.
@@ -386,19 +484,29 @@ impl SignalQueue {
 
     /// Hashes pending signals; adds nothing when there are none, so quiet worlds hash as before.
     pub(crate) fn hash(&self, h: &mut blake3::Hasher) -> Result<(), EcsError> {
-        let lists: Vec<_> = self.pending.iter().filter(|(_, l)| !l.is_empty()).collect();
-        if lists.is_empty() {
-            return Ok(());
-        }
-        h.update(b"signals");
-        h.update(&(lists.len() as u64).to_le_bytes());
-        for (name, list) in lists {
-            h.update(&(name.len() as u64).to_le_bytes());
-            h.update(name.as_bytes());
-            list.hash(h)?;
+        hash_lists(&self.pending, b"signals", h)?;
+        for (phase, lists) in &self.staged {
+            let tag = format!("signals after {phase:?}");
+            hash_lists(lists, tag.as_bytes(), h)?;
         }
         Ok(())
     }
+}
+
+/// Hashes the non-empty lists of `lists` under `tag`; adds nothing when there are none.
+fn hash_lists(lists: &Lists, tag: &[u8], h: &mut blake3::Hasher) -> Result<(), EcsError> {
+    let lists: Vec<_> = lists.iter().filter(|(_, l)| !l.is_empty()).collect();
+    if lists.is_empty() {
+        return Ok(());
+    }
+    h.update(tag);
+    h.update(&(lists.len() as u64).to_le_bytes());
+    for (name, list) in lists {
+        h.update(&(name.len() as u64).to_le_bytes());
+        h.update(name.as_bytes());
+        list.hash(h)?;
+    }
+    Ok(())
 }
 
 impl World {
@@ -413,6 +521,14 @@ impl World {
     /// input system ([`crate::FnSystem::input`]), which runs before its phase's processors.
     pub fn signal_now<S: Component>(&mut self, target: EntityId, signal: S) {
         self.signals.raise_now(target, signal, &self.entities);
+    }
+
+    /// Raises `signal` on `target` from a phase-end system (ADR-0533): every reader gets it
+    /// once, at its first run after the change (this tick's later phases, then next tick's phases
+    /// up to this one). Outside a phase it is delivered next tick, like [`World::signal`].
+    pub fn signal_after_phase<S: Component>(&mut self, target: EntityId, signal: S) {
+        self.signals
+            .raise_after_phase(target, signal, &self.entities);
     }
 
     /// Raises a signal of a runtime-described (script) type; delivered like [`World::signal`].

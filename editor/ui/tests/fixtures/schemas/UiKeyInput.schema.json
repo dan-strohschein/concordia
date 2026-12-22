@@ -251,7 +251,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A key went down or up while this node had focus (signal, this tick; M21 21.92). Unreal's\nwidget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the focused node\ngets it.",
+  "description": "A key went down or up while this node or a descendant had focus (signal, this tick; M21 21.92).\nUnreal's widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the\nfocused node gets it, then each ancestor up to the first that accepts it ([`UiKeyAccept`];\nM21 21.98).",
   "properties": {
     "key": {
       "$ref": "#/$defs/KeyCode",

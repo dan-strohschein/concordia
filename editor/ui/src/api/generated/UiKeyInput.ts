@@ -85,9 +85,10 @@ export type KeyCode =
   | "NumpadEnter";
 
 /**
- * A key went down or up while this node had focus (signal, this tick; M21 21.92). Unreal's
- * widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the focused node
- * gets it.
+ * A key went down or up while this node or a descendant had focus (signal, this tick; M21 21.92).
+ * Unreal's widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the
+ * focused node gets it, then each ancestor up to the first that accepts it ([`UiKeyAccept`];
+ * M21 21.98).
  */
 export interface UiKeyInput {
   key: KeyCode;

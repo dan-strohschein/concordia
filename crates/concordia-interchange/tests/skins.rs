@@ -315,6 +315,7 @@ fn bar_skeleton() -> IxSkeleton {
         source: None,
         bones: vec!["root".into(), "tip".into()],
         rests: vec![rest(None, 0.0), rest(Some(0), 1.0)],
+        pose: Vec::new(),
     }
 }
 
@@ -714,4 +715,33 @@ fn an_animator_that_starts_nothing_lends_its_clips_to_the_driven_entity() {
         "{}",
         other[0].message
     );
+}
+
+/// M21 21.98 (ADR-0533; Godot shows a `Skeleton3D`'s saved `bones/N/*` pose until something
+/// animates it, Unreal a skeletal mesh's initial pose): a skeleton saved with `tip` bent away
+/// from its rest gives the skinned mesh an `InitialPose` naming `tip` only (`root` is at rest).
+#[test]
+fn a_saved_pose_becomes_the_skinned_meshs_initial_pose() {
+    let mut d = doc();
+    model(&mut d);
+    let mut skeleton = bar_skeleton();
+    let mut tip = skeleton.rests[1].transform;
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    tip.rotation = [0.0, 0.0, h, h];
+    skeleton.pose = vec![skeleton.rests[0].transform, tip];
+    d.skeletons.push(skeleton);
+    d.scenes.push(level(vec![
+        node("root", None),
+        with(node("root/body", Some("root")), model_mesh()),
+    ]));
+    let plan = lowered(&d);
+    testing::assert_no_silent_drop(&d, &plan);
+    let body = entity(&plan, "body");
+    let bones = body["InitialPose"]["bones"]
+        .as_array()
+        .expect("an initial pose");
+    assert_eq!(bones.len(), 1, "{body}");
+    assert_eq!(bones[0]["bone"], "tip");
+    let r = &bones[0]["transform"]["rotation"];
+    assert!((r[2].as_f64().unwrap() - h).abs() < 1e-6, "{r}");
 }

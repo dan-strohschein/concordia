@@ -23,6 +23,15 @@
 //!   release; after that a move there reaches nobody.
 //! - **Keys** (21.92; Godot's `gui_input` with `InputEventKey`, Unreal's `OnKeyDown`/`OnKeyUp`):
 //!   with nothing focused a key reaches nobody; once a click focuses B, `A` down and up reach B.
+//! - **Key bubbling** (21.98, ADR-0533; Godot propagates an unaccepted `gui_input` key to the
+//!   parent Controls until one calls `accept_event`, Unreal bubbles `OnKeyDown` until `Handled`):
+//!   with B focused and P accepting `ArrowLeft`, `ArrowLeft` reaches B then P (not the root), and
+//!   focus stays on B; `A`, which nobody accepts, reaches B, P and the root.
+//! - **Visibility on the tick of the change** (21.98, ADR-0533; Godot emits `visibility_changed`
+//!   inside the `visible` set, Unreal fires `OnVisibilityChanged` inside `SetVisibility`): a
+//!   `PostPhysics` handler hides P when B is pressed on tick N; a `FrameEnd` reader gets P's
+//!   `UiVisibilityChanged` on tick N (21.91–21.97: N + 1), a second `PostPhysics` reader (it ran
+//!   before the change) on N + 1, each once, and nothing is left pending.
 
 mod common;
 
@@ -252,11 +261,17 @@ fn keys_reach_the_focused_node() {
     assert!(play.signals::<UiKeyInput>().is_empty(), "nothing has focus");
     play.tick(vec![key("A", false)]);
     click(&mut play, 230.0, 140.0);
+    // Since 21.98 an unaccepted key also bubbles to B's ancestors (see the bubbling test).
+    let focused = |play: &mut Play, b: &str| -> Vec<(String, UiKeyInput)> {
+        let all = play.signals::<UiKeyInput>();
+        assert_eq!(all.len(), 3, "B, P and the root: {all:?}");
+        all.into_iter().filter(|(id, _)| id == b).collect()
+    };
     play.tick(vec![key("A", true)]);
-    let down = play.signals::<UiKeyInput>();
+    let down = focused(&mut play, &b);
     nothing_pending(&mut play);
     play.tick(vec![key("A", false)]);
-    let up = play.signals::<UiKeyInput>();
+    let up = focused(&mut play, &b);
     let a = concordia_input::KeyCode::A;
     assert_eq!(
         (down, up),
@@ -276,5 +291,186 @@ fn keys_reach_the_focused_node() {
                 }
             )]
         )
+    );
+}
+
+#[test]
+fn a_key_bubbles_from_the_focused_node_to_the_first_ancestor_that_accepts_it() {
+    use concordia_input::KeyCode;
+    let Rig { mut play, p, b, .. } = rig();
+    play.tick(vec![]);
+    play.ok(
+        "component.set",
+        json!({"entity": p, "component": "UiKeyAccept", "value": {"keys": ["ArrowLeft"]}, "world": "play"}),
+    );
+    click(&mut play, 230.0, 140.0);
+    let receivers = |play: &mut Play, k: KeyCode| -> Vec<String> {
+        play.signals::<UiKeyInput>()
+            .into_iter()
+            .filter(|(_, e)| e.key == k && e.pressed)
+            .map(|(id, _)| id)
+            .collect()
+    };
+    play.tick(vec![key("ArrowLeft", true)]);
+    let mut want = vec![b.clone(), p.clone()];
+    want.sort();
+    let mut got = receivers(&mut play, KeyCode::ArrowLeft);
+    got.sort();
+    assert_eq!(
+        got, want,
+        "B ignores it, P accepts it, the root never sees it"
+    );
+    let focused: UiState = serde_json::from_value(play.get(&b, "UiState")).unwrap();
+    assert!(focused.focused, "an accepted arrow doesn't move focus");
+    play.tick(vec![key("ArrowLeft", false)]);
+    play.tick(vec![key("A", true)]);
+    let got = receivers(&mut play, KeyCode::A);
+    assert_eq!(
+        got.len(),
+        3,
+        "unaccepted, A reaches B, P and the root: {got:?}"
+    );
+    assert!(got.contains(&b) && got.contains(&p));
+}
+
+mod same_tick {
+    use std::sync::{Arc, Mutex};
+
+    use concordia_api::{ApiError, EngineModule, PlaySetup};
+    use concordia_core::id::EntityId;
+    use concordia_terra::{Phase, SystemCtx, World, system};
+
+    use super::*;
+
+    /// Ticks on which each reader saw a `UiVisibilityChanged` on P, and the tick P was hidden.
+    #[derive(Default, Debug)]
+    pub struct Log {
+        pub hidden: Option<u64>,
+        pub frame_end: Vec<u64>,
+        pub post_physics: Vec<u64>,
+    }
+
+    #[derive(Debug)]
+    pub struct Hider {
+        pub log: Arc<Mutex<Log>>,
+        pub panel: Arc<Mutex<Option<EntityId>>>,
+    }
+
+    impl EngineModule for Hider {
+        fn name(&self) -> &'static str {
+            "test.hider"
+        }
+
+        fn start_play(&self, _: &mut World) -> Result<PlaySetup, ApiError> {
+            let mut setup = PlaySetup::default();
+            let seen = |log: Arc<Mutex<Log>>, panel: Arc<Mutex<Option<EntityId>>>, late: bool| {
+                move |world: &mut World, ctx: &SystemCtx<'_>| {
+                    let p = panel.lock().unwrap().unwrap();
+                    let n = world
+                        .signals::<UiVisibilityChanged>()
+                        .iter()
+                        .filter(|(id, _)| *id == p)
+                        .count();
+                    let mut log = log.lock().unwrap();
+                    let list = match late {
+                        true => &mut log.frame_end,
+                        false => &mut log.post_physics,
+                    };
+                    list.extend(std::iter::repeat_n(ctx.tick.0, n));
+                }
+            };
+            let (log, panel) = (self.log.clone(), self.panel.clone());
+            setup.schedule.add_in(
+                Phase::PostPhysics,
+                system(
+                    "test.hide",
+                    move |world: &mut World, ctx: &SystemCtx<'_>| {
+                        if world.signals::<UiPressed>().is_empty() {
+                            return;
+                        }
+                        let p = panel.lock().unwrap().unwrap();
+                        if let Some(node) = world.get_mut::<UiNode>(p) {
+                            node.visible = false;
+                            log.lock().unwrap().hidden = Some(ctx.tick.0);
+                        }
+                    },
+                ),
+            );
+            setup.schedule.add_in(
+                Phase::PostPhysics,
+                system(
+                    "test.post_physics_reader",
+                    seen(self.log.clone(), self.panel.clone(), false),
+                )
+                .after_if_present("test.hide"),
+            );
+            setup.schedule.add_in(
+                Phase::FrameEnd,
+                system(
+                    "test.frame_end_reader",
+                    seen(self.log.clone(), self.panel.clone(), true),
+                ),
+            );
+            Ok(setup)
+        }
+    }
+}
+
+#[test]
+fn hiding_a_panel_in_a_handler_raises_visibility_changed_on_that_tick() {
+    use std::sync::{Arc, Mutex};
+    let log = Arc::new(Mutex::new(same_tick::Log::default()));
+    let panel = Arc::new(Mutex::new(None));
+    let hider = same_tick::Hider {
+        log: log.clone(),
+        panel: panel.clone(),
+    };
+    let mut play = Play::with_modules(1, vec![Arc::new(hider)]);
+    let root = play.root();
+    let p = node(
+        &mut play,
+        &root,
+        [100.0, 100.0, 300.0, 200.0],
+        "Stop",
+        json!({}),
+    );
+    let _b = node(
+        &mut play,
+        &p,
+        [100.0, 20.0, 160.0, 60.0],
+        "Auto",
+        json!({"UiButton": {}}),
+    );
+    *panel.lock().unwrap() = Some(serde_json::from_value(json!(p)).unwrap());
+    play.tick(vec![]);
+    click(&mut play, 230.0, 140.0);
+    let shown_now: Vec<(String, bool)> = play
+        .signals::<UiVisibilityChanged>()
+        .into_iter()
+        .filter(|(id, _)| *id == p)
+        .map(|(id, s)| (id, s.visible))
+        .collect();
+    assert_eq!(
+        shown_now,
+        vec![(p.clone(), false)],
+        "read after the tick of the change"
+    );
+    {
+        let world = play.engine.play_world_mut().unwrap();
+        assert!(world.pending_signals::<UiVisibilityChanged>().is_empty());
+    }
+    play.tick(vec![]);
+    play.tick(vec![]);
+    let log = log.lock().unwrap();
+    let n = log.hidden.expect("the handler hid P");
+    assert_eq!(
+        log.frame_end,
+        vec![n],
+        "a later phase reads it on the tick of the change"
+    );
+    assert_eq!(
+        log.post_physics,
+        vec![n + 1],
+        "a reader that ran before the change reads it once, at its next run"
     );
 }

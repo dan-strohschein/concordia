@@ -29,6 +29,10 @@ pub struct IxSkeleton {
     /// Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rests: Vec<IxBoneRest>,
+    /// Each bone's saved pose relative to its parent, in `bones` order, shown until a player
+    /// drives the bones (empty: at rest; since 1.66).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pose: Vec<IxTrs>,
 }
 
 /// A bone's parent and rest transform relative to it (since 1.12).

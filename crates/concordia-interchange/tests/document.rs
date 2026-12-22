@@ -352,8 +352,9 @@ fn interchange_version_is_1_46() {
     // source keys; 1.61 (M21 21.89) a surface's `generate_lods`; 1.62 (M21 21.95) a node's
     // `collision` bits and `pickable`; 1.63 (M21 21.94) emission randomness, shape scale, the
     // torus and steering turbulence; 1.64 (M21 21.93) a UI box's blend, an anchored box's
-    // minimum size and a picture's expand mode; 1.65 (M21 21.96) the UI's blend space.
-    assert_eq!(CURRENT_VERSION, "1.65");
-    assert_eq!(version::CURRENT_MINOR, 65);
-    assert_eq!(doc().schema_version, "1.65");
+    // minimum size and a picture's expand mode; 1.65 (M21 21.96) the UI's blend space; 1.66
+    // (M21 21.98) a skeleton's saved pose.
+    assert_eq!(CURRENT_VERSION, "1.66");
+    assert_eq!(version::CURRENT_MINOR, 66);
+    assert_eq!(doc().schema_version, "1.66");
 }

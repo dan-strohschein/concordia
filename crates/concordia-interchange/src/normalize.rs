@@ -174,6 +174,9 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
     for rest in doc.skeletons.iter_mut().flat_map(|s| s.rests.iter_mut()) {
         rest.transform = b.trs(&rest.transform);
     }
+    for pose in doc.skeletons.iter_mut().flat_map(|s| s.pose.iter_mut()) {
+        *pose = b.trs(pose);
+    }
     for effect in &mut doc.effects {
         effect
             .system

@@ -589,8 +589,9 @@ fn weights_without_a_skeleton_and_broken_skeletons_are_reported() {
     assert_no_silent_drop(&doc, &plan);
 }
 
-/// Saved poses away from the rest are reported; a non-bone track whose keys can't be read is
-/// Dropped, naming the track (M21 21.20 maps readable ones to property tracks).
+/// Saved poses away from the rest are carried and reported as Info (M21 21.98); a non-bone
+/// track whose keys can't be read is Dropped, naming the track (M21 21.20 maps readable ones to
+/// property tracks).
 #[test]
 fn poses_and_property_tracks_are_reported() {
     let text = skeleton_scene()
@@ -606,13 +607,17 @@ fn poses_and_property_tracks_are_reported() {
     p.write("scenes/rig.tscn", &text);
     let doc = p.read();
     assert!(
-        doc.report
-            .entries
-            .iter()
-            .any(|e| e.feature == "bone_pose" && e.message.contains("tip")),
+        doc.report.entries.iter().any(|e| e.feature == "bone_pose"
+            && e.severity == Severity::Info
+            && e.message.contains("tip")),
         "{:?}",
         doc.report.entries
     );
+    // M21 21.98: the saved pose is carried (root at rest, tip at its saved 1.5 m).
+    let pose = &doc.skeletons[0].pose;
+    assert_eq!(pose.len(), 2);
+    assert_eq!(pose[0].translation, [0.0, 0.0, 0.0]);
+    assert_eq!(pose[1].translation, [0.0, 1.5, 0.0]);
     assert!(
         doc.report.entries.iter().any(|e| e.feature == "track"
             && e.severity == Severity::Dropped
