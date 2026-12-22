@@ -47,7 +47,7 @@ pub struct Material {
     /// emission stay.
     pub ambient: bool,
     /// The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
-    /// it and culling bounds grow by it.
+    /// it and culling bounds grow by it; 0 is none (unclamped, bounds not grown; Unreal's 0).
     #[reflect(range(min = 0.0, max = 1000.0))]
     pub max_world_position_offset: f32,
     /// Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in.
@@ -1003,6 +1003,8 @@ impl Material {
         let declared = self.slang.as_ref().and_then(SlangMaterial::declared_bound);
         let own = self.max_world_position_offset;
         let bound = match declared {
+            // A declared 0 is no bound (M21 21.100): the material's own, when set, is the bound.
+            Some(d) if d == 0.0 && own != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET => own,
             Some(d) if own != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET => d.min(own),
             Some(d) => d,
             None => own,

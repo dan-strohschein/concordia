@@ -27,6 +27,20 @@ pub struct IxNavVolume {
     /// Travel cost multiplier inside the volume (1: normal).
     #[serde(default = "one")]
     pub travel_cost: f64,
+    /// The navmesh's own polygons, used as they are instead of a rebuild (since 1.68).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baked: Option<IxNavBaked>,
+}
+
+/// A navmesh's baked polygons (since 1.68): vertices about the node (document units) and convex
+/// polygons of 3 or more vertex indices each.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxNavBaked {
+    /// The vertices.
+    pub vertices: Vec<[f64; 3]>,
+    /// The polygons, each its vertices' indices around its outline.
+    pub polygons: Vec<Vec<u32>>,
 }
 
 fn one() -> f64 {

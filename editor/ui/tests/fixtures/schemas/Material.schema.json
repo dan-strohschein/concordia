@@ -302,6 +302,10 @@
         {
           "const": "None",
           "description": "No diffuse light from lights."
+        },
+        {
+          "const": "Standard",
+          "description": "The slab's own diffuse: Lambert sharing energy with its specular lobe, as uncustomised\n(M21 21.100; a rim added to the standard surface, Godot's default `diffuse_burley`)."
         }
       ],
       "title": "LightDiffuse",
@@ -1828,7 +1832,7 @@
       "type": "boolean"
     },
     "max_world_position_offset": {
-      "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it.",
+      "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it; 0 is none (unclamped, bounds not grown; Unreal's 0).",
       "maximum": 1000.0,
       "minimum": 0.0,
       "type": "number"

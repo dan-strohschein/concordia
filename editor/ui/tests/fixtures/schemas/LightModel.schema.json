@@ -95,6 +95,10 @@
         {
           "const": "None",
           "description": "No diffuse light from lights."
+        },
+        {
+          "const": "Standard",
+          "description": "The slab's own diffuse: Lambert sharing energy with its specular lobe, as uncustomised\n(M21 21.100; a rim added to the standard surface, Godot's default `diffuse_burley`)."
         }
       ],
       "title": "LightDiffuse",

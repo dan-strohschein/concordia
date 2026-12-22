@@ -338,3 +338,57 @@ fn light_words_pack_the_model_for_the_gpu() {
     assert_eq!(w[10], 0);
     assert_eq!(FEATURE_LIGHT, 16);
 }
+
+/// M21 21.100 fidelity: a rim on a standard surface (Godot's default diffuse) adds to the
+/// surface's own diffuse and GGX lobe, so with the rim at 0 the custom-lit slab is the plain
+/// slab exactly. Before, the rim made the surface plain Lambert, not reduced by the specular's
+/// energy: at roughness 0.5, N·V = 0.6 and N·L = 1 its diffuse was brighter than the slab's own.
+#[test]
+fn a_rim_keeps_the_surfaces_own_diffuse() {
+    let (n, v, l) = (Vec3::Z, Vec3::new(0.8, 0.0, 0.6), Vec3::Z);
+    let plain = Slab {
+        base_color: [0.8, 0.5, 0.25, 1.0],
+        roughness: 0.5,
+        ..Slab::default()
+    };
+    let lit = |diffuse: LightDiffuse, strength: f32| {
+        let rim = Rim {
+            strength,
+            power: 5.0,
+            tint: 0.2,
+        };
+        let s = Slab {
+            light: Some(model(diffuse, LightSpecular::Ggx, Some(rim))),
+            ..plain.clone()
+        };
+        let m = s.light.clone().unwrap();
+        custom_light(&s, &m, (n, v), &light(l), &NoLightInputs)
+    };
+    let sample = light(l);
+    let own = concordia_material::eval_slab(&plain, n, v, l) * sample.color * sample.attenuation;
+    close(
+        lit(LightDiffuse::Standard, 0.0),
+        own,
+        "the slab's own response",
+    );
+    let lambert = lit(LightDiffuse::Lambert, 0.0);
+    assert!(lambert.x > own.x * 1.01, "Lambert {lambert} vs own {own}");
+    // The rim adds the same term over either diffuse.
+    let rim_term = lit(LightDiffuse::Standard, 0.7) - lit(LightDiffuse::Standard, 0.0);
+    close(
+        rim_term,
+        lit(LightDiffuse::Lambert, 0.7) - lambert,
+        "the rim term",
+    );
+    println!(
+        "red: own {:.4}, Lambert (before) {:.4}, rim {:.4}",
+        own.x, lambert.x, rim_term.x
+    );
+}
+
+/// The standard diffuse's light word (kind 6, `material.slang`'s `LIGHT_STANDARD`).
+#[test]
+fn the_standard_diffuse_has_its_own_word() {
+    let words = light_words(&model(LightDiffuse::Standard, LightSpecular::Ggx, None), 0);
+    assert_eq!(words[0] & 15, 6);
+}

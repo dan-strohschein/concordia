@@ -25,7 +25,7 @@ Material(
             fuzz: None,
             haze: None,
             light: Some((
-                diffuse: Lambert,
+                diffuse: Standard,
                 rim: Some((
                     power: 3.9999998,
                     strength: 1.0,

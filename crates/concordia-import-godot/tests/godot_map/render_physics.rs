@@ -41,7 +41,45 @@ shape = SubResource("Hull")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
 mesh = SubResource("Box")
+
+[node name="Culled" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+extra_cull_margin = 2.0
+custom_aabb = AABB(-1, 0, -1, 2, 3, 2)
 "#;
+
+/// M21 21.100: a node's `extra_cull_margin` and `custom_aabb` are its own culling bounds (as
+/// Godot culls a mesh whose shader moves its vertices); a node with neither has none.
+#[test]
+fn cull_margin_and_custom_aabb_carry_over() {
+    let p = Project::new();
+    p.write("scenes/things.tscn", SCENE);
+    let doc = p.read();
+    let level = scene(&doc, "scenes/things.tscn");
+    let cull = |name: &str| {
+        node(level, name).components.iter().find_map(|c| match c {
+            IxComponent::CullBounds(b) => Some(*b),
+            _ => None,
+        })
+    };
+    assert_eq!(cull("Mesh"), None);
+    let b = cull("Culled").expect("its culling bounds");
+    assert_eq!(b.margin, 2.0);
+    assert_eq!(b.custom, Some([[-1.0, 0.0, -1.0], [1.0, 3.0, 1.0]]));
+    let plan = p.lower(&doc);
+    let text: String = plan
+        .files
+        .iter()
+        .filter_map(|f| match &f.content {
+            concordia_interchange::lower::PlannedContent::Text(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        text.contains("CullBounds"),
+        "lowered as the engine's CullBounds"
+    );
+}
 
 fn light(n: &IxNode) -> &concordia_interchange::IxLight {
     n.components
@@ -246,7 +284,16 @@ fn a_masked_rim_lowers_to_a_mix_by_its_mask() {
     };
     let rim = |n: &str| slab(n).light.and_then(|l| l.rim);
     assert!(rim("base").is_none() && rim("rim").is_some());
-    assert!(slab("base").light.is_some(), "the base stays plain Lambert");
+    assert!(slab("base").light.is_some(), "the base stays custom-lit");
+    // M21 21.100: the rim adds to the surface's own diffuse, not plain Lambert.
+    for n in ["base", "rim"] {
+        let light = slab(n).light.expect("custom-lit");
+        assert_eq!(
+            light.diffuse,
+            concordia_assets::LightDiffuse::Standard,
+            "{n}"
+        );
+    }
     assert_eq!(
         slab("base").base_color_uv.filter,
         concordia_assets::TextureFilter::Nearest

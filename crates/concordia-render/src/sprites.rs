@@ -84,6 +84,7 @@ fn draw_item(d: SpriteDraw) -> DrawItem {
         params: None,
         receives_decals: false,
         lod_bias: 1.0,
+        cull: None,
         instance: None,
     }
 }

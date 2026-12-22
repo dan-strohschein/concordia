@@ -2,7 +2,7 @@
 //! agents.
 
 use concordia_core::math::Vec3;
-use concordia_nav::{NavAgent, NavArea, NavAreaKind, NavMeshVolume};
+use concordia_nav::{NavAgent, NavArea, NavAreaKind, NavBakedMesh, NavMeshVolume};
 
 use super::super::ctx::Ctx;
 use super::super::entity::{Lowered, named};
@@ -33,6 +33,10 @@ pub(crate) fn volume(v: &IxNavVolume, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowe
         cell_size: ctx.clamp(C, at, "cell_size", v.cell_size, (0.01, 10.0)),
         cell_height: ctx.clamp(C, at, "cell_height", v.cell_height, (0.01, 10.0)),
         edge_max_error: ctx.clamp(C, at, "edge_max_error", v.edge_max_error, (0.0, 3.0)),
+        baked: v.baked.as_ref().map(|b| NavBakedMesh {
+            vertices: b.vertices.iter().map(|p| vec3(*p)).collect(),
+            polygons: b.polygons.clone(),
+        }),
         ..NavMeshVolume::default()
     };
     let mut out = vec![named(volume)];

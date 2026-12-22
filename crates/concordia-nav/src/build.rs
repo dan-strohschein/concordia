@@ -13,6 +13,9 @@ use crate::gather::NavInput;
 
 /// Builds every tile of `input` on `threads` threads; the result is identical for any count.
 pub fn build_tiles(input: &NavInput, threads: NonZeroUsize) -> Result<NavMeshData, NavError> {
+    if let Some(baked) = &input.baked {
+        return crate::baked::data(input, baked);
+    }
     let grid = Grid::of(input);
     let buckets = grid.bucket(input);
     let pool = rayon::ThreadPoolBuilder::new()

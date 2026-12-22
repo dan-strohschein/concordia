@@ -9,7 +9,7 @@ use concordia_assets::{AssetRef, LightDiffuse, LightModel, LightSpecular, Slab};
 use concordia_core::math::Vec3;
 use concordia_material_graph::ShaderLight;
 
-use crate::bsdf::{f0, rgb, specular_lobe};
+use crate::bsdf::{f0, rgb, specular_lobe, standard_diffuse};
 
 /// One light at a shading point.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,7 +76,12 @@ pub fn custom_light(
         LightDiffuse::Toon { bands, smoothness } => c * toon_bands(x, *bands, *smoothness) / PI,
         LightDiffuse::Ramp { texture } => c * inputs.ramp(texture, x) / PI,
         LightDiffuse::Function => function()[0],
-        LightDiffuse::None => Vec3::ZERO,
+        LightDiffuse::None | LightDiffuse::Standard => Vec3::ZERO,
+    };
+    // The slab's own diffuse (M21 21.100), already holding its albedo and energy share.
+    let standard = match model.diffuse {
+        LightDiffuse::Standard => standard_diffuse(slab, n.dot(v).abs() + 1e-5) * c * x,
+        _ => Vec3::ZERO,
     };
     let specular = match &model.specular {
         LightSpecular::Ggx => specular_lobe(slab, n, v, l) * c * atten,
@@ -93,7 +98,7 @@ pub fn custom_light(
         let tint = Vec3::ONE.lerp(rgb(slab), r.tint);
         tint * c * (r.strength * edge * x / PI)
     });
-    diffuse * rgb(slab) * (1.0 - slab.metallic) + specular + rim
+    diffuse * rgb(slab) * (1.0 - slab.metallic) + standard + specular + rim
 }
 
 /// The light function's inputs for `slab` lit by `light` (unit `n` and `l`).

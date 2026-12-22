@@ -232,6 +232,14 @@ impl NavRuntime {
 /// Re-gathers `volume`'s input and its tiles' digests; a grid of other tiles (a resized volume
 /// or new settings) starts over.
 fn refresh(world: &World, volume: EntityId, state: &mut VolumeState) -> Result<(), NavError> {
+    // A baked volume is static (M21 21.100): never rebuilt from its colliders.
+    if world
+        .get::<NavMeshVolume>(volume)
+        .is_some_and(|v| v.baked.is_some())
+    {
+        *state = VolumeState::default();
+        return Ok(());
+    }
     let input = NavInput::gather(world, volume)?;
     let grid = Grid::of(&input);
     let buckets = grid.bucket(&input);

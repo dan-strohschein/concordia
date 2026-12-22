@@ -23,6 +23,9 @@ cell_height = 0.1
 edge_max_error = 1.0
 region_min_size = 4.0
 
+[sub_resource type="NavigationMesh" id="NavigationMesh_2"]
+agent_radius = 0.4
+
 [node name="Level" type="Node3D"]
 
 [node name="Navigation" type="NavigationRegion3D" parent="."]
@@ -35,6 +38,9 @@ enter_cost = 3.0
 navigation_mesh = SubResource("NavigationMesh_1")
 
 [node name="Empty" type="NavigationRegion3D" parent="."]
+
+[node name="Unbaked" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_2")
 
 [node name="Rock" type="NavigationObstacle3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
@@ -92,18 +98,34 @@ fn nav_region_and_agent_map() {
         (0.2, 0.1, 1.0)
     );
     assert_eq!(v.travel_cost, 2.0);
-    assert_reported(
-        entries,
-        "Navigation",
-        "navmesh_bounds",
-        Severity::Approximated,
+    // M21 21.100: baked, its polygons are the navmesh as they are (a static navmesh), so the
+    // volume's box and a rebuild don't apply.
+    let baked = v.baked.as_ref().expect("the baked polygons");
+    assert_eq!(baked.vertices.len(), 4);
+    assert_eq!(baked.vertices[2], [6.0, 0.5, 4.0]);
+    assert_eq!(baked.polygons, vec![vec![3, 2, 1, 0]]);
+    assert_reported(entries, "Navigation", "navigation_mesh", Severity::Info);
+    let bounds = |at: &str| {
+        entries
+            .iter()
+            .any(|e| e.feature == "navmesh_bounds" && e.source_ref.object.contains(at))
+    };
+    assert!(!bounds("Navigation"), "a baked region's box isn't reported");
+    // Unbaked: Recast rebuilds it in the engine's default box, as before.
+    let IxComponent::NavVolume(u) = component(node(level, "Unbaked"), "NavVolume") else {
+        unreachable!()
+    };
+    assert_eq!(
+        (u.baked.as_ref(), u.half_extents),
+        (None, [50.0, 10.0, 50.0])
     );
     assert_reported(
         entries,
-        "Navigation",
+        "Unbaked",
         "navigation_mesh",
         Severity::Approximated,
     );
+    assert_reported(entries, "Unbaked", "navmesh_bounds", Severity::Approximated);
     assert_reported(
         entries,
         "Navigation",
@@ -180,6 +202,7 @@ fn nav_region_and_agent_map() {
         (0.4, 1.6, 0.2)
     );
     assert_eq!(volume.agent_max_slope_deg, 40.0);
+    assert_eq!(volume.baked.as_ref().map(|b| b.polygons.len()), Some(1));
     let cost: NavArea = get(region, "NavArea");
     assert_eq!(cost.kind, NavAreaKind::Cost { cost: 2.0 });
     assert_eq!(cost.half_extents, volume.half_extents);

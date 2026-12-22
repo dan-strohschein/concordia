@@ -10,6 +10,7 @@ use super::document::IxMeshRef;
 use super::effects::IxParticles;
 use super::environment::IxEnvironment;
 use super::light::{IxCamera, IxLight};
+use super::mesh::IxCullBounds;
 use super::nav::{IxNavAgent, IxNavArea, IxNavVolume};
 use super::physics::{IxBody, IxCollider};
 use super::script::IxScriptRef;
@@ -209,6 +210,8 @@ pub enum IxComponent {
     NavArea(IxNavArea),
     /// A navigation agent (since 1.3).
     NavAgent(IxNavAgent),
+    /// The node's own culling bounds (since 1.68).
+    CullBounds(IxCullBounds),
     /// A UI node (since 1.3).
     Ui(IxUiElement),
     /// A particle emitter (since 1.3).
@@ -307,6 +310,7 @@ impl IxComponent {
             Self::NavVolume(_) => "NavVolume",
             Self::NavArea(_) => "NavArea",
             Self::NavAgent(_) => "NavAgent",
+            Self::CullBounds(_) => "CullBounds",
             Self::Ui(_) => "Ui",
             Self::Particles(_) => "Particles",
             Self::Environment(_) => "Environment",

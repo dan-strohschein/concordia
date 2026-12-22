@@ -8,6 +8,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::IxId;
 
+/// A node's own culling bounds (since 1.68; Godot's `extra_cull_margin` and `custom_aabb`):
+/// `custom`'s min and max corners (about the node, document units) replace its meshes' bounds,
+/// then `margin` grows them.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxCullBounds {
+    /// Added to every side of the bounds.
+    #[serde(default)]
+    pub margin: f64,
+    /// The bounds' min and max corners, replacing the meshes' own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<[[f64; 3]; 2]>,
+}
+
 /// A mesh in the document; components name it by `id` in `IxMeshRef.asset`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

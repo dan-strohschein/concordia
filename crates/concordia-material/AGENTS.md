@@ -43,6 +43,7 @@ Evaluates Substrate-style materials (ADR-0068): compiles a `concordia_assets::Ma
 - Don't use the split-sum IBL table for energy splits: its Smith term differs from the direct lobe's.
 
 ## References
+- M21 21.100 (ADR-0535): `LightDiffuse::Standard` (light word kind 6) is the slab's own energy-sharing diffuse under custom lighting, from Godot's `BaseMaterial3D` rim docs and Standard Material 3D page; a World Position Offset bound of 0 is unclamped (Epic's public docs: Max World Position Offset Displacement 0).
 - Epic Games, public Substrate documentation (Unreal Engine 5 "Substrate Materials" overview) and Hillaire & de Rousiers, "Authoring Materials That Matter: Substrate in Unreal Engine 5" (SIGGRAPH 2023 course): slabs, operators, closure budget, parameter-blend fallback. No Unreal source consulted.
 - glTF 2.0 specification, Appendix B; Google Filament material documentation (Apache-2.0): GGX, height-correlated Smith, Schlick, sheen albedo scaling.
 - Karis, "Real Shading in Unreal Engine 4" (SIGGRAPH 2013 course notes): split sum.

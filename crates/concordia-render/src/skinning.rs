@@ -69,6 +69,8 @@ impl SkinFrame {
                     }
                 }
             })
+            .zip(&world.draws)
+            .map(|(p, d)| culled_as(p, d.cull.as_ref()))
             .collect();
         Self {
             placements,
@@ -95,6 +97,18 @@ pub(crate) fn pad_displaced(
         if let Some(reach) = reach(&draw.material, scale, radius).filter(|r| *r > 0.0) {
             placed.bounds = padded(placed.bounds, &placed.world, reach);
         }
+    }
+}
+
+/// `placed` with its bounds as its entity's `CullBounds` say (M21 21.100; Godot's
+/// `extra_cull_margin` and `custom_aabb`), else as placed.
+fn culled_as(placed: Placement, cull: Option<&concordia_render_types::CullBounds>) -> Placement {
+    match cull {
+        Some(c) => Placement {
+            bounds: c.apply(placed.bounds),
+            ..placed
+        },
+        None => placed,
     }
 }
 

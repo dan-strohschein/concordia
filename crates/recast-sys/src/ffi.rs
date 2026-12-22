@@ -1,5 +1,5 @@
 //! Hand-written bindings mirroring `shim/concordia_recast.h`.
-// header blake3: fd52a4c1998fd197c945491fb0776ddf9b96901438d24d77adc8d0361dd422ad
+// header blake3: 1c9e0fba31f4c4e36bbd3f1283e12235bce14e2341befcb9e7950b0cd1000274
 
 #![allow(non_camel_case_types, missing_docs)]
 
@@ -90,6 +90,21 @@ unsafe extern "C" {
         out_size: *mut i32,
     ) -> i32;
     pub fn cr_free(data: *mut core::ffi::c_void);
+    pub fn cr_static_tile(
+        verts: *const f32,
+        vert_count: i32,
+        polys: *const u16,
+        poly_count: i32,
+        nvp: i32,
+        bmin: *const f32,
+        bmax: *const f32,
+        quantum: f32,
+        agent_height: f32,
+        agent_radius: f32,
+        agent_max_climb: f32,
+        out_data: *mut *mut u8,
+        out_size: *mut i32,
+    ) -> i32;
     pub fn cr_navmesh_create(
         origin: *const f32,
         tile_width: f32,

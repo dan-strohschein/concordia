@@ -65,6 +65,17 @@ pub(crate) struct Target<'a> {
 pub(crate) type Named = (String, Box<dyn DynReflect>);
 
 /// `value` under its type name.
+/// A node's culling bounds (since 1.68): the margin and the custom box, as `CullBounds` holds them.
+fn cull_bounds(c: &crate::model::IxCullBounds) -> concordia_render_types::CullBounds {
+    let v = |p: [f64; 3]| concordia_core::math::Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
+    let [lo, hi] = c.custom.unwrap_or_default();
+    concordia_render_types::CullBounds {
+        margin: (c.margin as f32).max(0.0),
+        custom_min: v(lo),
+        custom_max: v(hi),
+    }
+}
+
 pub(crate) fn named<T: Reflect + DynReflect>(value: T) -> Named {
     (T::type_info().name.to_owned(), Box::new(value))
 }
@@ -496,6 +507,7 @@ fn component(
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
+        IxComponent::CullBounds(c) => Lowered::Mapped(vec![named(cull_bounds(c))]),
         IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs, at, ctx),
         IxComponent::ParticleSystem(s) => {

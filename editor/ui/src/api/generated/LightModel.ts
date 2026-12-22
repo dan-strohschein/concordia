@@ -36,7 +36,8 @@ export type LightDiffuse =
       };
     }
   | "Function"
-  | "None";
+  | "None"
+  | "Standard";
 /**
  * The highlight.
  */

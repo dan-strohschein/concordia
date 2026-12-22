@@ -60,6 +60,19 @@ fn the_offset_follows_the_graph_and_its_bound() {
     assert_eq!(still.world_position_offset(&at(0.25)), None);
 }
 
+/// M21 21.100: a bound of 0 is none (Unreal's Max World Position Offset Displacement 0): the
+/// offset moves as the graph says, unclamped, and culling bounds don't grow by it. Before, a
+/// 0 bound clamped a 5 m offset to nothing.
+#[test]
+fn a_zero_bound_is_none() {
+    let p = program(5.0, 0.0);
+    assert_eq!(p.displacement(), Some(0.0));
+    assert_eq!(p.offset_clamp(), Some(f32::MAX));
+    assert_eq!(p.offset_reach(3.0, 2.0), Some(0.0));
+    let o = p.world_position_offset(&at(0.25)).unwrap();
+    assert!((o[0] - 5.0).abs() < 1e-5, "unclamped: {o:?}");
+}
+
 /// Pixel drives apply as before; the offset changes no factor.
 #[test]
 fn pixel_drives_ignore_the_offset() {

@@ -50,6 +50,8 @@ pub struct DrawItem {
     pub lod_bias: f32,
     /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
     pub instance: Option<crate::DrawInstance>,
+    /// Its `CullBounds` (M21 21.100), if it has a valid one.
+    pub cull: Option<concordia_render_types::CullBounds>,
 }
 
 /// A decal in world space (M21 21.18).
@@ -514,6 +516,7 @@ fn piece_draw(
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
         lod_bias: lod_bias(world, entity),
+        cull: cull_bounds(world, entity),
         instance: None,
     }
 }
@@ -536,6 +539,7 @@ fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crat
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
         lod_bias: lod_bias(world, entity),
+        cull: cull_bounds(world, entity),
         instance: None,
     };
     crate::InstancedItems::of(entity, m, template)
@@ -544,6 +548,14 @@ fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crat
 /// Whether decals project onto `entity`'s meshes (M21 21.18).
 fn receives_decals(world: &World, entity: EntityId) -> bool {
     world.get::<NoDecals>(entity).is_none()
+}
+
+/// `entity`'s culling bounds (none without a valid `CullBounds`, M21 21.100).
+fn cull_bounds(world: &World, entity: EntityId) -> Option<concordia_render_types::CullBounds> {
+    world
+        .get::<concordia_render_types::CullBounds>(entity)
+        .filter(|c| c.validate().is_ok())
+        .copied()
 }
 
 /// `entity`'s LOD bias (1 without a `LodBias`; an invalid one is neutral, M21 21.89).
@@ -580,6 +592,7 @@ fn cloth_draw(
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
         lod_bias: lod_bias(world, entity),
+        cull: cull_bounds(world, entity),
         instance: None,
     })
 }
@@ -672,6 +685,7 @@ impl EntityItems {
                     params: material_params(world, entity),
                     receives_decals: receives_decals(world, entity),
                     lod_bias: lod_bias(world, entity),
+                    cull: cull_bounds(world, entity),
                     instance: None,
                 })
         });
@@ -723,6 +737,7 @@ fn overlay_draw(world: &World, draw: &DrawItem) -> Option<DrawItem> {
         cast_shadows: false,
         receives_decals: false,
         lod_bias: 1.0,
+        cull: None,
         ..draw.clone()
     })
 }

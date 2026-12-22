@@ -213,10 +213,11 @@ impl MaterialProgram {
     }
 
     /// The length the GPU clamps its World Position Offset to (M21 21.84): the bound in world
-    /// units, else unclamped (a bound that follows the instance only sizes culling).
+    /// units, else unclamped (a bound that follows the instance only sizes culling; a bound of 0
+    /// is none, as Unreal's Max World Position Offset Displacement 0, M21 21.100).
     pub fn offset_clamp(&self) -> Option<f32> {
         let bound = self.displacement?;
-        Some(match self.scaling.clamps() {
+        Some(match self.scaling.clamps() && bound > 0.0 {
             true => bound,
             false => f32::MAX,
         })

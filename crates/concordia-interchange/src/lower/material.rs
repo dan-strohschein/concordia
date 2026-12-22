@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
-    AlphaMode, AssetRef, FaceCull, Fuzz, LightModel, Material, MaterialNode, NormalBlend,
-    ProjectionSpace, Rim, Slab, SlangMaterial, Triplanar, write_material,
+    AlphaMode, AssetRef, FaceCull, Fuzz, LightDiffuse, LightModel, Material, MaterialNode,
+    NormalBlend, ProjectionSpace, Rim, Slab, SlangMaterial, Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
@@ -613,9 +613,10 @@ fn attach_slang(
     custom_lit_by(material);
 }
 
-/// Plain Lambert diffuse and rim lighting (since 1.58, M21 21.85): the slab custom-lit by Lambert,
-/// its own GGX lobe and the rim (`custom_light`: albedo / π × N·L, not reduced by the specular's
-/// energy, and the rim added per light). A sheen keeps the standard slab (a custom-lit slab has
+/// Plain Lambert diffuse and rim lighting (since 1.58, M21 21.85): the slab custom-lit by its
+/// diffuse (plain Lambert, albedo / π × N·L not reduced by the specular's energy; or with a rim on
+/// a standard surface its own energy-sharing diffuse, M21 21.100), its own GGX lobe and the rim
+/// added per light (`custom_light`). A sheen keeps the standard slab (a custom-lit slab has
 /// no fuzz), reported; a `light()` replaces the model.
 fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
     if pbr.unlit || (pbr.diffuse != IxDiffuse::Lambert && pbr.rim.is_none()) {
@@ -650,7 +651,12 @@ fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
             tint: clamp("rim.tint", r.tint, 0.0, 1.0),
         }
     });
+    let diffuse = match pbr.diffuse {
+        IxDiffuse::Lambert => LightDiffuse::Lambert,
+        IxDiffuse::Standard => LightDiffuse::Standard,
+    };
     base.light = Some(LightModel {
+        diffuse,
         rim,
         ..LightModel::default()
     });

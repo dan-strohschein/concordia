@@ -465,7 +465,7 @@ float3 triplanar_normal(float3 n, float3 tx, float3 ty, float3 tz, float3 w, boo
 // `diffuse × base × (1 − metallic) + specular + rim`, with the light's colour and attenuation in
 // each term. Kinds are `rows::LIGHT_DIFFUSE_KINDS` and `LIGHT_SPECULAR_KINDS`.
 static const uint LIGHT_LAMBERT = 0, LIGHT_WRAP = 1, LIGHT_TOON = 2, LIGHT_RAMP = 3,
-                  LIGHT_FUNCTION = 4;
+                  LIGHT_FUNCTION = 4, LIGHT_STANDARD = 6;
 static const uint SPEC_GGX = 0, SPEC_TOON = 1, SPEC_FUNCTION = 2;
 static const uint LIGHT_RIM = 256;
 
@@ -535,6 +535,8 @@ float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, Light
     else if (dk == LIGHT_TOON) { diffuse = li.color * toon_bands(x, m.bands, m.smoothness) / PI; }
     else if (dk == LIGHT_RAMP) { diffuse = li.color * ramps.ramp(m.ramp, x) / PI; }
     else if (dk == LIGHT_FUNCTION) { diffuse = li.fn_diffuse; }
+    // The closure's own diffuse (M21 21.100), already holding its albedo and energy share.
+    float3 standard = dk == LIGHT_STANDARD ? c.diffuse * li.color * x : float3(0.0);
     float3 specular = float3(0.0);
     float3 vl = v + li.l;
     if (sk == SPEC_GGX && dot(vl, vl) > 0.0) { specular = plain_specular(c, v, li.l) * li.color * atten; }
@@ -548,5 +550,5 @@ float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, Light
         float edge = pow(1.0 - saturate(dot(n, v)), m.rim_power);
         rim = lerp(float3(1.0), c.base, m.rim_tint) * li.color * (m.rim * edge * x / PI);
     }
-    return diffuse * c.base * (1.0 - c.metallic) + specular + rim;
+    return diffuse * c.base * (1.0 - c.metallic) + standard + specular + rim;
 }
