@@ -20,6 +20,8 @@ pub const MAX_OPTIONS: usize = 256;
 pub const MAX_TITLES: usize = 64;
 /// Longest option or title, in bytes.
 pub const MAX_LABEL_BYTES: usize = 256;
+/// Keys a [`UiKeyAccept`] may list.
+pub const MAX_ACCEPTED_KEYS: usize = 256;
 /// Longest tooltip, in bytes.
 pub const MAX_TOOLTIP_BYTES: usize = 4096;
 
@@ -680,6 +682,18 @@ pub struct UiKeyAccept {
 }
 
 impl UiKeyAccept {
+    /// Checks it lists at most [`MAX_ACCEPTED_KEYS`] keys.
+    pub fn check(&self) -> Result<(), UiError> {
+        if self.keys.len() > MAX_ACCEPTED_KEYS {
+            return Err(UiError::field(
+                "UiKeyAccept",
+                "keys",
+                format!("{} keys; at most {MAX_ACCEPTED_KEYS}", self.keys.len()),
+            ));
+        }
+        Ok(())
+    }
+
     /// Whether it accepts `key`.
     pub fn accepts(&self, key: KeyCode) -> bool {
         self.keys.is_empty() || self.keys.contains(&key)

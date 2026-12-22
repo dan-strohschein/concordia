@@ -409,3 +409,18 @@ mod assets {
         }
     }
 }
+
+#[test]
+fn a_widget_takes_the_keys_it_accepts_up_to_the_bound() {
+    use crate::Widget;
+    use concordia_script_protocol::ui::{MAX_ACCEPTED_KEYS, UiKeyAccept};
+    let arrows = UiKeyAccept {
+        keys: vec![crate::KeyCode::ArrowLeft, crate::KeyCode::ArrowRight],
+    };
+    assert_eq!(Widget::default().with(&arrows).expect("arrows").count(), 1);
+    let many = UiKeyAccept {
+        keys: vec![crate::KeyCode::ArrowLeft; MAX_ACCEPTED_KEYS + 1],
+    };
+    let err = Widget::default().with(&many).expect_err("too many");
+    assert!(err.contains("UiKeyAccept") && err.contains("keys"), "{err}");
+}
