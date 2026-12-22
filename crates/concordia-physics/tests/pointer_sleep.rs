@@ -324,3 +324,34 @@ fn the_cursor_skips_unpickable_objects_and_sees_nothing_while_the_ui_has_the_poi
     cursor_over(world, |t| physics.trace(t).ok());
     assert_eq!(world.get::<CursorOverEvents>(watcher).unwrap().over, None);
 }
+
+/// M21 21.97: Godot's physics picking needs an object with a collision layer
+/// (`CollisionObject3D.input_ray_pickable` "requires at least one `collision_layer` bit"). The
+/// reference port's pickup (layer 0, mask 0b1) in front of its enemy (layer 0b1): the cursor is
+/// over the enemy. Before 21.97 the trace checked only engine layers, and the pickup sat on engine
+/// layer 0 like everything else, so the cursor was over the pickup.
+#[test]
+fn the_cursor_picks_only_objects_with_a_collision_layer() {
+    let mut sim = Sim::new();
+    let pickup = sim.cube(Vec3::new(0.0, 0.0, 3.0));
+    let enemy = sim.cube(Vec3::ZERO);
+    for (id, member, mask) in [(pickup, 0, 0b1), (enemy, 0b1, 0b1)] {
+        sim.world.insert(id, RigidBody::fixed()).unwrap();
+        let groups = Some(concordia_physics::CollisionGroups { member, mask });
+        sim.world.get_mut::<Collider>(id).unwrap().groups = groups;
+    }
+    let watcher = sim.world.spawn(&mut ids()).unwrap();
+    sim.world
+        .insert(watcher, view(Vec2::new(100.0, 100.0)))
+        .unwrap();
+    sim.world
+        .insert(watcher, CursorOverEvents::default())
+        .unwrap();
+    sim.step(1);
+    let Sim { world, physics, .. } = &mut sim;
+    cursor_over(world, |t| physics.trace(t).ok());
+    assert_eq!(
+        world.get::<CursorOverEvents>(watcher).unwrap().over,
+        Some(enemy)
+    );
+}

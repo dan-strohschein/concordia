@@ -66,6 +66,7 @@ fn shape(s: ScriptShape) -> QueryShape {
 fn filter(f: &ScriptFilter) -> QueryFilter {
     QueryFilter {
         layers: LayerMask(f.layers),
+        groups: f.groups,
         ignore: f.ignore.clone(),
         solids: f.solids,
         sensors: f.sensors,

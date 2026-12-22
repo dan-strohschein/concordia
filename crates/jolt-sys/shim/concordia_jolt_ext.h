@@ -119,9 +119,11 @@ typedef struct CjRayHit {
 } CjRayHit;
 
 /* What a scene query sees (M21 21.27): bodies on `layer_mask`, of the kinds enabled, except the
- * user ids in `ignore` (sorted ascending, `ignore_count` of them). */
+ * user ids in `ignore` (sorted ascending, `ignore_count` of them). A grouped body is seen only when
+ * one of its member groups is in `groups` (M21 21.97; an ungrouped body is in every group). */
 typedef struct CjQueryFilter {
     uint16_t layer_mask;
+    uint32_t groups; /* the groups seen, bit n for group n (Godot's query collision_mask) */
     bool solids;     /* bodies that aren't sensors */
     bool sensors;    /* sensor bodies (trigger volumes) */
     bool characters; /* characters' inner bodies */

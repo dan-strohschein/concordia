@@ -345,7 +345,7 @@ impl Collider {
 }
 
 /// A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at
-/// `Transform.translation` plus `offset`.
+/// `Transform.translation` plus `offset` turned by `Transform.rotation`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Physics", default)]
 #[serde(default, deny_unknown_fields)]
@@ -365,9 +365,9 @@ pub struct CharacterController {
     /// Collision layer (0..=15).
     #[reflect(range(min = 0.0, max = 15.0))]
     pub layer: PhysicsLayer,
-    /// Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's
-    /// capsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the
-    /// origin.
+    /// Where the capsule's feet are from the entity's origin, in its local axes (M21 21.95; turns
+    /// with the body since 21.97; Unreal's capsule relative location, Godot's `CollisionShape3D`
+    /// position): zero puts the feet at the origin. The capsule itself stays upright.
     pub offset: Vec3,
     /// Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
     pub groups: Option<CollisionGroups>,

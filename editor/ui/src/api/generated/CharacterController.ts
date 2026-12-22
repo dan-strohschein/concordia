@@ -7,7 +7,7 @@ export type PhysicsLayer = number;
 
 /**
  * A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at
- * `Transform.translation` plus `offset`.
+ * `Transform.translation` plus `offset` turned by `Transform.rotation`.
  */
 export interface CharacterController {
   /**
@@ -24,9 +24,9 @@ export interface CharacterController {
    */
   max_slope_deg?: number;
   /**
-   * Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's
-   * capsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the
-   * origin.
+   * Where the capsule's feet are from the entity's origin, in its local axes (M21 21.95; turns
+   * with the body since 21.97; Unreal's capsule relative location, Godot's `CollisionShape3D`
+   * position): zero puts the feet at the origin. The capsule itself stays upright.
    *
    * 3D vector as [x, y, z].
    *

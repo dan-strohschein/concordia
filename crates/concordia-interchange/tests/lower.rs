@@ -513,8 +513,13 @@ fn character_body_lowers_to_character_controller() {
     let mut lifted = with(with(node("Lifted", None), character()), capsule(1.5));
     lifted.layer = Some(1);
     let bare = with(node("Bare", None), character());
+    let mut side = capsule(0.9);
+    if let IxComponent::Collider(c) = &mut side {
+        c.offset[0] = 0.3;
+    }
+    let side = with(with(node("Side", None), character()), side);
     d.scenes
-        .push(scene("godot:level", vec![player, lifted, bare]));
+        .push(scene("godot:level", vec![player, lifted, bare, side]));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     assert_no_silent_drop(&d, &plan);
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
@@ -564,6 +569,19 @@ fn character_body_lowers_to_character_controller() {
         entity_named(&s, "Lifted")
             .components
             .contains_key("CharacterController")
+    );
+    // M21 21.97: a sideways offset turns with the body, so it maps as it is and isn't reported.
+    let side = component(entity_named(&s, "Side"), "CharacterController");
+    assert!(
+        (side["offset"][0].as_f64().unwrap() - 0.3).abs() < 1e-5,
+        "{side}"
+    );
+    assert!(
+        entries("Side")
+            .iter()
+            .all(|e| e.feature != "character_offset"),
+        "{:?}",
+        entries("Side")
     );
     // Without a capsule there is nothing to build the controller from: reported, not guessed.
     assert!(

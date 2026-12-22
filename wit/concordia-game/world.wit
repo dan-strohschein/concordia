@@ -361,9 +361,12 @@ interface queries {
         box(vec3),
     }
 
-    /// Which bodies a query sees: layers (bit n = layer n), body kinds and ignored entities.
+    /// Which bodies a query sees: layers (bit n = layer n), per-object groups (bit n = group n,
+    /// Godot's query `collision_mask`; an object without groups is in all), body kinds and
+    /// ignored entities.
     record query-filter {
         layers: u16,
+        groups: u32,
         ignore: list<entity-id>,
         solids: bool,
         sensors: bool,

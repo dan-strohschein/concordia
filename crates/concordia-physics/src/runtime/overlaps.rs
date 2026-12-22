@@ -55,6 +55,7 @@ impl PhysicsRuntime {
         let ignore = [tracked.user];
         let filter = RawFilter {
             mask,
+            groups: u32::MAX,
             solids: true,
             sensors: true,
             characters: true,

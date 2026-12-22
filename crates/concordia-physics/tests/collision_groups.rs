@@ -192,3 +192,95 @@ fn a_characters_moves_honour_groups() {
     assert!(!walks_through(None, groups(0b11, 0b1)));
     assert!(!walks_through(groups(0b100, 0), None));
 }
+
+/// A unit box at `x` on engine layer 0 with these groups (none: ungrouped).
+fn post(sim: &mut Sim, x: f32, groups: Option<CollisionGroups>) -> EntityId {
+    sim.spawn(
+        Vec3::new(x, 0.0, 0.0),
+        RigidBody::fixed(),
+        Collider {
+            groups,
+            ..Collider::new(ColliderShape::Box {
+                half_extents: Vec3::splat(0.5),
+            })
+        },
+    )
+}
+
+/// M21 21.97: Godot's query `collision_mask` is a 32-bit set, and a ray, shape cast or overlap
+/// hits any object whose `collision_layer` has one of its bits. The reference port's chest (layer
+/// 0b101), enemy (0b1) and pickup (0) as boxes at x = 0, 3, 6, and an object without groups at 9.
+/// Godot: mask 0b100 (layer 3) hits the chest only; mask 0b1 hits the chest and the enemy; no mask
+/// hits the pickup. Before 21.97 the mask was the query's engine `layers` (the translation map),
+/// checked against each object's one engine layer (its lowest bit, 0 for all here): mask 0b100
+/// hit nothing, and every default query hit the pickup.
+#[test]
+fn queries_see_every_layer_an_object_is_in() {
+    use concordia_physics::{LayerMask, QueryFilter, QueryShape, Trace};
+    let mut sim = Sim::with(no_gravity(), 1);
+    let chest = post(&mut sim, 0.0, groups(0b101, 0));
+    let enemy = post(&mut sim, 3.0, groups(0b1, 0b1));
+    let pickup = post(&mut sim, 6.0, groups(0, 0b1));
+    let plain = post(&mut sim, 9.0, None);
+    sim.step(1);
+    let down = |x: f32, filter: QueryFilter| -> Option<EntityId> {
+        let trace = Trace {
+            filter,
+            ..Trace::line(Vec3::new(x, 10.0, 0.0), Vec3::new(x, -10.0, 0.0))
+        };
+        sim.physics.trace(&trace).unwrap().first().map(|h| h.entity)
+    };
+    let mask = |groups: u32| QueryFilter {
+        groups,
+        ..QueryFilter::default()
+    };
+    let seen = |filter: QueryFilter| -> Vec<EntityId> {
+        [(0.0, chest), (3.0, enemy), (6.0, pickup), (9.0, plain)]
+            .into_iter()
+            .filter(|(x, id)| down(*x, filter.clone()) == Some(*id))
+            .map(|(_, id)| id)
+            .collect()
+    };
+    assert_eq!(seen(mask(0b100)), [chest, plain]);
+    assert_eq!(seen(mask(0b1)), [chest, enemy, plain]);
+    assert_eq!(seen(mask(0b10)), [plain]);
+    assert_eq!(seen(QueryFilter::default()), [chest, enemy, plain]);
+    assert_eq!(seen(mask(0)), Vec::<EntityId>::new());
+    // The old route: a Godot mask given as engine layers sees only each object's lowest layer.
+    let as_layers = QueryFilter {
+        layers: LayerMask(0b100),
+        ..QueryFilter::default()
+    };
+    assert_eq!(seen(as_layers), Vec::<EntityId>::new());
+    // Shape casts and overlaps filter the same way.
+    let ball = QueryShape::Sphere { radius: 0.25 };
+    let swept = Trace {
+        shape: ball,
+        filter: mask(0b100),
+        multi: true,
+        ..Trace::line(Vec3::new(-2.0, 0.0, 0.0), Vec3::new(12.0, 0.0, 0.0))
+    };
+    let hits: Vec<EntityId> = sim
+        .physics
+        .trace(&swept)
+        .unwrap()
+        .iter()
+        .map(|h| h.entity)
+        .collect();
+    assert_eq!(hits, [chest, plain]);
+    let over = |x: f32, groups: u32| {
+        sim.physics
+            .overlap(
+                QueryShape::Box {
+                    half_extents: Vec3::splat(0.6),
+                },
+                Vec3::new(x, 0.0, 0.0),
+                concordia_core::math::Quat::IDENTITY,
+                &mask(groups),
+            )
+            .unwrap()
+    };
+    assert_eq!(over(0.0, 0b100), [chest]);
+    assert_eq!(over(3.0, 0b100), Vec::<EntityId>::new());
+    assert_eq!(over(6.0, u32::MAX), Vec::<EntityId>::new());
+}

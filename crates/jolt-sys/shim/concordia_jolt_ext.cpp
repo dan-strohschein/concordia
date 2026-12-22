@@ -418,7 +418,8 @@ private:
     CollisionGroup mGroup;  // the mover's groups (a character's)
 };
 
-/// What a scene query sees (CjQueryFilter): body kinds, and user ids it never hits.
+/// What a scene query sees (CjQueryFilter): body kinds, member groups (an ungrouped body's group
+/// id is all ones, so it is in every group), and user ids it never hits.
 class QueryBodies final : public BodyFilter {
 public:
     QueryBodies(const ContactLog& contacts, const CjQueryFilter& filter) : mContacts(contacts), mFilter(filter) {}
@@ -427,7 +428,8 @@ public:
         bool kind = mContacts.IsInner(body.GetID()) ? mFilter.characters
                     : body.IsSensor()               ? mFilter.sensors
                                                     : mFilter.solids;
-        return kind && !Ignored(body.GetUserData());
+        bool grouped = (body.GetCollisionGroup().GetGroupID() & mFilter.groups) != 0;
+        return kind && grouped && !Ignored(body.GetUserData());
     }
 
 private:

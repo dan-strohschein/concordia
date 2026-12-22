@@ -145,3 +145,37 @@ fn a_controllers_offset_places_the_capsule_from_the_origin() {
     let plain = standing_height(2.0, 0.5, Vec3::ZERO);
     assert!(plain.abs() < 0.02, "no offset: origin at {plain}");
 }
+
+/// M21 21.97: a `CollisionShape3D`'s local transform turns with its `CharacterBody3D`. A body at
+/// the origin yawed 90° (local +x is world −z) with its 1.8 m capsule's feet at local (1, 0, 0):
+/// Godot puts the capsule over (0, −1) in x, z, and nothing over (1, 0). Before 21.97 the offset
+/// was in world axes, so the capsule stood over (1, 0). The origin stays where it is.
+#[test]
+fn a_controllers_offset_turns_with_the_body() {
+    use concordia_physics::{QueryFilter, Trace};
+    let mut sim = Sim::new();
+    sim.ground();
+    let id = character(&mut sim, Vec3::new(0.0, 0.02, 0.0));
+    sim.world.get_mut::<Transform>(id).unwrap().rotation =
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    sim.world.get_mut::<CharacterController>(id).unwrap().offset = Vec3::new(1.0, 0.0, 0.0);
+    sim.step(30);
+    let over = |x: f32, z: f32| {
+        let trace = Trace {
+            filter: QueryFilter::default(),
+            ..Trace::line(Vec3::new(x, 5.0, z), Vec3::new(x, -1.0, z))
+        };
+        sim.physics.trace(&trace).unwrap().first().map(|h| h.entity)
+    };
+    assert_eq!(
+        over(0.0, -1.0),
+        Some(id),
+        "the capsule turned with the body"
+    );
+    assert_ne!(over(1.0, 0.0), Some(id), "not where world axes put it");
+    let at = sim.pos(id);
+    assert!(
+        at.x.abs() < 1e-3 && at.z.abs() < 1e-3 && at.y.abs() < 0.02,
+        "origin at {at}"
+    );
+}
