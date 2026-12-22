@@ -300,8 +300,8 @@ ImportReport(
             fallback_applied: None,
             feature: "navigation_mesh",
             key: "6d65525f7274d437",
-            message: "the baked polygons are not imported: Recast rebuilds the navmesh from the static colliders inside the volume (D9), with the same agent and cell sizes",
-            severity: Approximated,
+            message: "the 4 baked polygons are the navmesh as they are (Unreal's static navmesh, never rebuilt from the colliders), as Godot uses them",
+            severity: Info,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "Navigation",
@@ -547,10 +547,10 @@ ImportReport(
     schema_version: "1.68",
     source: "Godot 4.7",
     summary: (
-        approximated: 13,
+        approximated: 12,
         blocked: 0,
         dropped: 4,
-        info: 8,
+        info: 9,
         needs_agent: 12,
     ),
 )
