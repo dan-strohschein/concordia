@@ -711,6 +711,7 @@ fn material_box(material: &str, size: f32) -> concordia_api::UiDrawList {
             }),
         }],
         post: Vec::new(),
+        ..Default::default()
     }
 }
 

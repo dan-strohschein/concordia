@@ -51,6 +51,24 @@ pub enum RootSpace {
     },
 }
 
+/// The colour space the UI blends in (M21 21.96, ADR-0531): linear (the default), or
+/// sRGB-encoded as Unreal's Slate and Godot's 2D canvas without `use_hdr_2d` blend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum UiBlendSpace {
+    /// Blends linear colour.
+    #[default]
+    Linear,
+    /// Blends sRGB-encoded colour (gamma space).
+    Srgb,
+}
+
+impl UiBlendSpace {
+    /// Whether this is the default, [`Linear`](Self::Linear).
+    pub fn is_linear(&self) -> bool {
+        *self == Self::Linear
+    }
+}
+
 /// The top of a UI tree: its children are the entity's `Parent` children.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "UI", default)]
@@ -66,6 +84,9 @@ pub struct UiRoot {
     pub space: RootSpace,
     /// Draw order among roots (higher on top).
     pub z: i32,
+    /// The colour space the frame's UI blends in (one per frame: sRGB when any root asks).
+    #[serde(skip_serializing_if = "UiBlendSpace::is_linear")]
+    pub blend_space: UiBlendSpace,
 }
 
 impl Default for UiRoot {
@@ -76,6 +97,7 @@ impl Default for UiRoot {
             aspect: Aspect::Keep,
             space: RootSpace::Screen,
             z: 0,
+            blend_space: UiBlendSpace::Linear,
         }
     }
 }

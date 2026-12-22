@@ -63,7 +63,7 @@ pub use post::{
 };
 pub use project::{
     IxAspect, IxInputAction, IxInputBinding, IxInventoryCategory, IxInventoryItem, IxMapStatus,
-    IxModifier, IxMouseButton, IxStretch, IxUiScaling,
+    IxModifier, IxMouseButton, IxStretch, IxUiBlendSpace, IxUiScaling,
 };
 pub use scene::{
     IxBoneAttachment, IxCollisionBits, IxComponent, IxComponentRemoval, IxNode, IxOverride,

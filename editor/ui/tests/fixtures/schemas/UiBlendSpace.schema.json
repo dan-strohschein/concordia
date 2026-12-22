@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The colour space the UI blends in (M21 21.96, ADR-0531): linear (the default), or\nsRGB-encoded as Unreal's Slate and Godot's 2D canvas without `use_hdr_2d` blend.",
+  "oneOf": [
+    {
+      "const": "Linear",
+      "description": "Blends linear colour."
+    },
+    {
+      "const": "Srgb",
+      "description": "Blends sRGB-encoded colour (gamma space)."
+    }
+  ],
+  "title": "UiBlendSpace",
+  "x-concordia-type": "UiBlendSpace"
+}

@@ -3,14 +3,16 @@
 // tonemapping. Quads are 48 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
 // Floats 40-45 map the quad's pixels to where they are drawn (M21 21.49, a widget's render
 // transform); paint, radii and borders are evaluated before it, the clip after it.
-// `first` is the draw's first quad (M21 21.93: one draw per blend run).
+// `first` is the draw's first quad (M21 21.93: one draw per blend run). `flags` bit 1 writes
+// sRGB-encoded colour, premultiplied after encoding, for the UI's sRGB blend space (M21 21.96).
 // Float 39 holds flags: 1 the angular mask, 2 a border that fades into the fill.
 // Paint kind 6 is a triangle of custom vertices (M21 21.31, Slate's custom verts): its six
 // vertices are the three corners (8-13) and a degenerate repeat; colors (14-25) and uvs (26-31)
 // are interpolated, times the texture (36) when float 37 is set.
 import bindless;
+import grade;
 
-struct UiPush { uint quads; uint stops; float width; float height; uint first; };
+struct UiPush { uint quads; uint stops; float width; float height; uint first; uint flags; };
 struct UiOut {
     float4 position : SV_Position;
     float2 px : PIXEL;
@@ -25,6 +27,7 @@ static const float TAU = 6.28318530718;
 static const uint FLAG_ANGULAR_MASK = 1;
 static const uint FLAG_BORDER_BLEND = 2;
 static const uint KIND_TRIANGLE = 6;
+static const uint PUSH_SRGB = 1;
 
 bool has_flag(float* q, uint flag) { return (uint(q[39]) & flag) != 0; }
 
@@ -119,8 +122,19 @@ bool masked_out(float* q, float2 p) {
     return !(cw || ccw);
 }
 
+// Premultiplied linear `c` as written: in the sRGB blend space its colour is encoded first.
+float4 written(float4 c, uint flags) {
+    if ((flags & PUSH_SRGB) == 0 || c.a <= 0.0) { return c; }
+    return float4(grade_srgb_encode(c.rgb / c.a) * c.a, c.a);
+}
+
 [shader("fragment")]
 float4 ui_fs(UiOut i, uniform UiPush push) : SV_Target {
+    return written(ui_color(i, push), push.flags);
+}
+
+// The fragment's premultiplied linear colour (discarding where nothing is drawn).
+float4 ui_color(UiOut i, UiPush push) {
     float* q = quad_at(push, i.quad);
     float2 p = i.px;
     // The clip is in drawn pixels: the fragment's own position.

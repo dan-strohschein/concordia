@@ -92,6 +92,26 @@ pub struct IxUiScaling {
     pub stretch: IxStretch,
     /// How a scaled canvas keeps its shape.
     pub aspect: IxAspect,
+    /// The colour space the UI blends in (since 1.65).
+    #[serde(default, skip_serializing_if = "IxUiBlendSpace::is_linear")]
+    pub blend_space: IxUiBlendSpace,
+}
+
+/// The colour space a UI blends in (since 1.65).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiBlendSpace {
+    /// Linear colour.
+    #[default]
+    Linear,
+    /// sRGB-encoded colour (gamma space).
+    Srgb,
+}
+
+impl IxUiBlendSpace {
+    /// Whether this is the default, [`Linear`](Self::Linear).
+    pub fn is_linear(&self) -> bool {
+        *self == Self::Linear
+    }
 }
 
 /// Whether a UI canvas scales with the window.

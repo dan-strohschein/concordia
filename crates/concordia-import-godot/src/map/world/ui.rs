@@ -110,8 +110,8 @@ fn canvas_item_material<'a>(node: &NodeView<'a>) -> Option<Res<'a>> {
 }
 
 /// A `CanvasItemMaterial`'s blend as the box's own blend (M21 21.93): mix, add (`dst + c·a`)
-/// and subtract (`dst − c·a`) are the engine's UI blends; multiply and premultiplied draw as a
-/// mix (reported Approximated).
+/// and subtract (`dst − c·a`) are the engine's UI blends, in the blend space `hdr_2d` sets
+/// (M21 21.96); multiply and premultiplied draw as a mix (reported Approximated).
 fn canvas_blend(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiBlend {
     let Some(r) = canvas_item_material(node) else {
         return IxUiBlend::Mix;
@@ -123,20 +123,18 @@ fn canvas_blend(node: &NodeView<'_>, out: &mut MappedNode) -> IxUiBlend {
             "a mix-blended canvas item material draws as the box does",
         ),
         1 => (
-            Severity::Approximated,
+            Severity::Info,
             IxUiBlend::Add,
             "an add-blended canvas item material adds the box's colour times its opacity \
-             (dst + c·a) as Godot's does, but in the engine's linear UI blend where Godot's \
-             non-HDR 2D canvas adds sRGB-encoded colour",
+             (dst + c·a) as Godot's does, in the UI blend space hdr_2d chooses",
         ),
         2 => (
-            Severity::Approximated,
+            Severity::Info,
             IxUiBlend::Subtract,
             "a subtract-blended canvas item material subtracts the box's colour times its \
-             opacity (dst − c·a) as Godot's does, but in the engine's linear UI blend where \
-             Godot's non-HDR 2D canvas subtracts sRGB-encoded colour: Godot's default panel \
-             (sRGB 0.1 at 0.6) takes 15 of 255 off white, sRGB 0.5 and 0.2 backdrops in \
-             Godot and 1, 2 and 5 in the engine (measured on the GPU)",
+             opacity (dst − c·a) as Godot's does, in the UI blend space hdr_2d chooses \
+             (sRGB-encoded when off: Godot's default panel over white, sRGB 0.5 and 0.2 gives \
+             240, 112 and 36 in both, measured on the GPU)",
         ),
         _ => (
             Severity::Approximated,

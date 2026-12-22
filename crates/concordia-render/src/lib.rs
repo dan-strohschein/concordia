@@ -155,7 +155,9 @@ pub use stats::{
     MeshletCounts, RasterPath, RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats,
     VfxGpuTime,
 };
-pub use ui_pass::{UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, blend_mode, blend_runs, encode_ui};
+pub use ui_pass::{
+    UI_PUSH_SRGB, UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, blend_mode, blend_runs, encode_ui,
+};
 pub use view::{Landing, Pick, View, axis_delta, landing, pick, rotate_angle, scale_factor};
 pub use view_mode::ViewMode;
 

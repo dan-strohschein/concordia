@@ -5,6 +5,10 @@
  */
 export type Aspect = "Ignore" | "Keep" | "KeepWidth" | "KeepHeight" | "Expand";
 /**
+ * The colour space the frame's UI blends in (one per frame: sRGB when any root asks).
+ */
+export type UiBlendSpace = "Linear" | "Srgb";
+/**
  * Screen or world.
  */
 export type RootSpace =
@@ -34,6 +38,7 @@ export type Stretch = "Disabled" | "Scale";
  */
 export interface UiRoot {
   aspect?: Aspect;
+  blend_space?: UiBlendSpace;
   /**
    * The base canvas size in logical pixels.
    *

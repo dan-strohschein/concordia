@@ -88,10 +88,24 @@ pub fn draw_list(
         d.bars(layout, &elements, root.entity, &px);
     }
     d.top(layout, frame.scale);
+    d.list.space = blend_space(scene);
     if frame.bounds {
         d.bounds(layout, frame.scale);
     }
     d.finish()
+}
+
+/// The frame's blend space: sRGB-encoded when any root asks for it (M21 21.96).
+fn blend_space(scene: &UiScene) -> concordia_api::UiBlendSpace {
+    use concordia_api::UiBlendSpace;
+    match scene
+        .trees
+        .iter()
+        .any(|t| t.root.blend_space == UiBlendSpace::Srgb)
+    {
+        true => UiBlendSpace::Srgb,
+        false => UiBlendSpace::Linear,
+    }
 }
 
 fn index<'e>(el: &'e UiElement, out: &mut BTreeMap<EntityId, &'e UiElement>) {
