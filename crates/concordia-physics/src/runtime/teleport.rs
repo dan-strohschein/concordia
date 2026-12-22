@@ -6,10 +6,11 @@
 //! sweeps to its `Transform` unless a [`Teleport`] is present.
 
 use concordia_core::math::Vec3;
-use concordia_scene::builtin::Transform;
+use concordia_scene::builtin::{Parent, Transform};
 use concordia_script_protocol::body::Teleport;
+use concordia_terra::World;
 
-use super::{PhysicsRuntime, Source};
+use super::{PhysicsRuntime, Source, world_pose};
 use crate::components::BodyKind;
 use crate::jolt::{BodyId, JoltCharacter};
 
@@ -44,6 +45,30 @@ impl PhysicsRuntime {
             }
             BodyKind::Kinematic => self.jolt.move_kinematic(id, t.translation, t.rotation, dt),
             BodyKind::Static => {}
+        }
+    }
+
+    /// Puts static and kinematic bodies under a parent where the step's write-back left their
+    /// parent (M21 21.97): a child of a dynamic body or a character is in place on the same step,
+    /// as Unreal's attached components and Godot's `sync_to_physics` bodies are. Velocity is kept.
+    pub(super) fn carry_attached(&mut self, world: &World) {
+        let carried: Vec<(BodyId, Transform)> = self
+            .bodies
+            .iter()
+            .filter(|(entity, t)| {
+                t.source.body.kind != BodyKind::Dynamic && world.get::<Parent>(**entity).is_some()
+            })
+            .filter_map(|(entity, t)| Some((t.id, world_pose(world, *entity)?)))
+            .filter(|(id, pose)| {
+                self.jolt.state(*id).is_some_and(|s| {
+                    s.position.distance_squared(pose.translation) > 1e-12
+                        || s.rotation.dot(pose.rotation).abs() < 1.0 - 1e-7
+                })
+            })
+            .collect();
+        for (id, pose) in carried {
+            self.jolt
+                .teleport(id, pose.translation, pose.rotation, false);
         }
     }
 }

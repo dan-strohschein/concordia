@@ -50,7 +50,7 @@
     "radius": 0.30000001192092896,
     "step_height": 0.30000001192092896
   },
-  "description": "A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at\n`Transform.translation` plus `offset`.",
+  "description": "A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at\n`Transform.translation` plus `offset` turned by `Transform.rotation`.",
   "properties": {
     "groups": {
       "anyOf": [
@@ -82,7 +82,7 @@
       "type": "number"
     },
     "offset": {
-      "description": "Where the capsule's feet are from the entity's origin, in world axes (M21 21.95; Unreal's\ncapsule relative location, Godot's `CollisionShape3D` position): zero puts the feet at the\norigin.\n\n3D vector as [x, y, z].",
+      "description": "Where the capsule's feet are from the entity's origin, in its local axes (M21 21.95; turns\nwith the body since 21.97; Unreal's capsule relative location, Godot's `CollisionShape3D`\nposition): zero puts the feet at the origin. The capsule itself stays upright.\n\n3D vector as [x, y, z].",
       "items": {
         "type": "number"
       },

@@ -334,6 +334,7 @@ fn shape(s: QueryShape) -> w::QueryShape {
 fn filter(f: &QueryFilter) -> w::QueryFilter {
     w::QueryFilter {
         layers: f.layers,
+        groups: f.groups,
         ignore: f.ignore.iter().copied().map(wit_id).collect(),
         solids: f.solids,
         sensors: f.sensors,

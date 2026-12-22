@@ -283,6 +283,7 @@ fn shape(s: w::QueryShape) -> QueryShape {
 fn filter(f: w::QueryFilter) -> Result<QueryFilter, String> {
     Ok(QueryFilter {
         layers: f.layers,
+        groups: f.groups,
         ignore: f
             .ignore
             .into_iter()

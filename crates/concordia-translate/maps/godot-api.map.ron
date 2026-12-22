@@ -562,8 +562,8 @@
         (
             godot: "PhysicsRayQueryParameters3D.create",
             status: Mapped,
-            engine: [Wit("trace-query.start"), Wit("trace-query.end"), Wit("query-filter.layers")],
-            rule: "The ray's `start` and `end`; `collision_mask` is `query-filter.layers`, `exclude` is `query-filter.ignore` (entity ids).",
+            engine: [Wit("trace-query.start"), Wit("trace-query.end"), Wit("query-filter.groups")],
+            rule: "The ray's `start` and `end`; `collision_mask` is `query-filter.groups`, `exclude` is `query-filter.ignore` (entity ids).",
         ),
         (
             godot: "PhysicsRayQueryParameters3D.exclude",
@@ -576,8 +576,8 @@
             godot: "PhysicsRayQueryParameters3D.collision_mask",
             status: Mapped,
             member: Property,
-            engine: [Wit("query-filter.layers")],
-            rule: "Bit n sees layer n (the layer map the import wrote).",
+            engine: [Wit("query-filter.groups")],
+            rule: "`query-filter.groups`: bit n sees every object in Godot layer n (the per-object `CollisionGroups.member` the import wrote, all 32 bits; M21 21.97). Leave `layers` at all.",
         ),
         (
             godot: "PhysicsRayQueryParameters3D.collide_with_areas",
@@ -5367,17 +5367,17 @@
         ),
         (
             godot: "CollisionObject3D.collision_layer",
-            status: Partial,
+            status: Mapped,
             member: Property,
             engine: [Component("Collider")],
-            rule: "`Collider.layer` (0..=15, the lowest set bit). Which layers collide is the project's layer matrix, built at import from every object's layer and mask (Godot's per-object masks become per-layer pairs).",
+            rule: "`Collider.groups.member` (all 32 bits; `CharacterController.groups` on a character), with `Collider.layer` the lowest set bit (M21 21.95). Contacts follow Godot's either-mask rule, and queries see the object when their `query-filter.groups` has one of its bits (M21 21.97).",
         ),
         (
             godot: "CollisionObject3D.collision_mask",
-            status: Partial,
+            status: Mapped,
             member: Property,
             engine: [Component("Collider")],
-            rule: "Masks are per layer pair in the engine: the import merged them into `[physics]` collision pairs; a body made in code collides as its layer's pairs say. Pick a layer whose pairs match the mask.",
+            rule: "`Collider.groups.mask` (`CharacterController.groups.mask` on a character; M21 21.95): two objects touch when either's mask has a bit of the other's member, as in Godot.",
         ),
         (
             godot: "ConcavePolygonShape3D.set_faces",

@@ -313,3 +313,130 @@ fn a_nodes_blend_reaches_its_own_quads() {
     assert_eq!(blend_of([0.1, 0.1, 0.1, 0.6]), Some(UiBlend::Subtract));
     assert_eq!(blend_of([1.0, 0.0, 0.0, 1.0]), Some(UiBlend::Mix));
 }
+
+/// `text` shaped on one line (or at `width`) in the default style: Noto Sans 16 px.
+fn text_size(text: &str, width: Option<f32>) -> [f32; 2] {
+    let block = shape(
+        &mut UiFonts::new(),
+        &mut NoFonts,
+        &UiText::plain(text),
+        &ResolvedStyle::default(),
+        width,
+        None,
+    );
+    [block.width, block.height]
+}
+
+/// `text` on one line (Godot's `Label` and `Button` default: no autowrap).
+fn one_line(text: &str) -> UiText {
+    UiText {
+        wrap: Wrap::None,
+        ..UiText::plain(text)
+    }
+}
+
+/// M21 21.97: Godot clamps every control to its combined minimum, max(`custom_minimum_size`,
+/// `_get_minimum_size()`), and a `Label`, `Button` or container's own minimum is its text or its
+/// children's. Pinned 20 × 10 boxes: a one-line label "Inventory full" grows to its text,
+/// w × 21.792 (Noto Sans 16 px: (1069 + 293) / 1000 · 16); a button with 8 px padding to
+/// w + 16 × 21.792 + 16; a clipped label keeps its width and takes one line's height; a 100 px
+/// wide wrapping label keeps 100 and takes its wrapped height; a column with 5 px padding and a
+/// 4 px gap over 50 × 20 and 30 × 40 boxes takes max(50, 30) + 10 = 60 by 20 + 4 + 40 + 10 = 74;
+/// the label pinned at (370, 250)–(390, 260) growing up and left (`GROW_DIRECTION_BEGIN`) ends at
+/// (390, 260). Before 21.97 the one-line labels grew only right and down (their text floor inside
+/// the box), the clipped label stayed 10 tall, the wrapping one one line tall (21.792) and the
+/// column 20 × 10.
+#[test]
+fn anchored_labels_buttons_and_containers_keep_their_contents_minimum() {
+    let words = "Inventory full";
+    let long = "Your bag is full: drop something to pick this up";
+    let [tw, th] = text_size(words, None);
+    let wrapped = text_size(long, Some(100.0));
+    assert!((th - 21.792).abs() < 1e-3, "line height {th}");
+    let mut t = Tree::new();
+    let root = t.root(screen(400.0, 300.0), UiNode::default());
+    let mut boxed = |offsets: [f32; 4], node: UiNode, text: Option<UiText>| {
+        let id = t.child(
+            root,
+            UiNode {
+                position: Position::Anchored(pinned(offsets)),
+                ..node
+            },
+        );
+        if let Some(text) = text {
+            t.world.insert(id, text).unwrap();
+        }
+        id
+    };
+    let label = boxed(
+        [10.0, 10.0, 30.0, 20.0],
+        UiNode::default(),
+        Some(one_line(words)),
+    );
+    let button = boxed(
+        [10.0, 60.0, 30.0, 70.0],
+        UiNode {
+            padding: Edges::new(8.0, 8.0, 8.0, 8.0),
+            ..UiNode::default()
+        },
+        Some(one_line(words)),
+    );
+    let clipped = boxed(
+        [10.0, 120.0, 30.0, 130.0],
+        UiNode::default(),
+        Some(UiText {
+            overflow: Overflow::Clip,
+            ..one_line(words)
+        }),
+    );
+    let wrapping = boxed(
+        [200.0, 10.0, 300.0, 20.0],
+        UiNode::default(),
+        Some(UiText::plain(long)),
+    );
+    let column = boxed(
+        [200.0, 200.0, 220.0, 210.0],
+        UiNode {
+            layout: Layout::Flex(Flex {
+                direction: Direction::Column,
+                align_items: Align::Start,
+                ..Flex::default()
+            }),
+            padding: Edges::new(5.0, 5.0, 5.0, 5.0),
+            gap: [4.0, 4.0],
+            ..UiNode::default()
+        },
+        None,
+    );
+    for [w, h] in [[50.0, 20.0], [30.0, 40.0]] {
+        t.child(
+            column,
+            UiNode {
+                width: Length::Px(w),
+                height: Length::Px(h),
+                ..UiNode::default()
+            },
+        );
+    }
+    t.world.insert(button, UiButton::default()).unwrap();
+    let leftward = t.child(
+        root,
+        UiNode {
+            position: Position::Anchored(Anchored {
+                grow_h: Grow::Begin,
+                grow_v: Grow::Begin,
+                ..pinned([370.0, 250.0, 390.0, 260.0])
+            }),
+            ..UiNode::default()
+        },
+    );
+    t.world.insert(leftward, one_line(words)).unwrap();
+    let l = t.layout([400.0, 300.0]);
+    rect_is(&l, label, [10.0, 10.0, tw, th]);
+    rect_is(&l, button, [10.0, 60.0, tw + 16.0, th + 16.0]);
+    rect_is(&l, clipped, [10.0, 120.0, 20.0, th]);
+    rect_is(&l, wrapping, [200.0, 10.0, 100.0, wrapped[1]]);
+    assert!(wrapped[1] > 2.0 * th, "the long label wraps: {wrapped:?}");
+    rect_is(&l, column, [200.0, 200.0, 60.0, 74.0]);
+    rect_is(&l, leftward, [390.0 - tw, 260.0 - th, tw, th]);
+}

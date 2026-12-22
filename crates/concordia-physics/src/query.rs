@@ -80,12 +80,16 @@ impl QueryShape {
 }
 
 /// Which bodies a query sees: Unreal's object types (`layers`) and `FCollisionQueryParams`
-/// ignored actors; Godot's `collision_mask`, `exclude`, `collide_with_bodies` and
+/// ignored actors; Godot's `collision_mask` (`groups`), `exclude`, `collide_with_bodies` and
 /// `collide_with_areas`. Each body has one collision shape, so simple and complex traces agree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryFilter {
     /// Layers it sees.
     pub layers: LayerMask,
+    /// Per-object groups it sees (M21 21.97, Godot's 32-bit query `collision_mask`): an object
+    /// with [`CollisionGroups`](crate::CollisionGroups) is seen when one of its `member` groups is
+    /// here; one without is in every group.
+    pub groups: u32,
     /// Entities it never hits.
     pub ignore: Vec<EntityId>,
     /// Whether it sees bodies that aren't sensors.
@@ -101,6 +105,7 @@ impl Default for QueryFilter {
     fn default() -> Self {
         Self {
             layers: LayerMask::ALL,
+            groups: u32::MAX,
             ignore: Vec::new(),
             solids: true,
             sensors: false,

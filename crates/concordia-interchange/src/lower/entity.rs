@@ -1001,7 +1001,7 @@ fn character_capsule(node: &crate::model::IxNode) -> Option<&IxCollider> {
 }
 
 /// A character body: a `CharacterController` from its capsule, its feet where the capsule's are
-/// from the body's origin (M21 21.95).
+/// from the body's origin, turning with it (M21 21.95, 21.97).
 fn character(
     capsule: Option<&IxCollider>,
     slot: Slot,
@@ -1027,19 +1027,7 @@ fn character(
         unreachable!("character_capsule returns capsules only");
     };
     let feet = half_height + radius;
-    if col.offset[0].abs() + col.offset[2].abs() > 1e-4 {
-        ctx.report(entry(
-            Severity::Approximated,
-            ReportCategory::Physics,
-            at.clone(),
-            "character_offset",
-            format!(
-                "the capsule's centre is at {:?}; a CharacterController's offset is in world axes, \
-                 so its sideways part doesn't turn with the body",
-                col.offset
-            ),
-        ));
-    }
+    // In the body's axes: the controller turns it with the body (M21 21.97).
     let offset = [col.offset[0], col.offset[1] - feet, col.offset[2]].map(|v| v as f32);
     let controller = CharacterController {
         height: ctx.clamp(

@@ -51,6 +51,10 @@ pub enum QueryShape {
 pub struct QueryFilter {
     /// Bit `n` set: layer `n` is seen.
     pub layers: u16,
+    /// Bit `n` set: objects in per-object group `n` are seen (M21 21.97; Godot's query
+    /// `collision_mask`); an object without groups is in every group.
+    #[serde(default = "every_group")]
+    pub groups: u32,
     /// Entities never hit.
     pub ignore: Vec<EntityId>,
     /// Bodies that aren't sensors.
@@ -66,12 +70,18 @@ impl Default for QueryFilter {
     fn default() -> Self {
         Self {
             layers: u16::MAX,
+            groups: u32::MAX,
             ignore: Vec::new(),
             solids: true,
             sensors: false,
             characters: true,
         }
     }
+}
+
+/// Every per-object group (an old filter's groups).
+fn every_group() -> u32 {
+    u32::MAX
 }
 
 /// A trace: `shape` moved from `start` to `end`; the nearest hit, or with `multi` every body's

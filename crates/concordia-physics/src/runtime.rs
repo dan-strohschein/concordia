@@ -152,6 +152,7 @@ impl PhysicsRuntime {
         self.jolt.step(dt)?;
         self.move_characters(world, dt);
         self.write_back(world);
+        self.carry_attached(world);
         self.raise_contacts(world);
         self.raise_overlaps(world);
         self.raise_sleep(world);
@@ -493,7 +494,10 @@ impl PhysicsRuntime {
                 let t = world.get::<Transform>(id)?;
                 let c = world.get::<CharacterController>(id)?;
                 let teleport = world.get::<Teleport>(id).copied();
-                Some((id, (t.translation + c.offset, c.clone(), teleport)))
+                Some((
+                    id,
+                    (t.translation + t.rotation * c.offset, c.clone(), teleport),
+                ))
             })
             .collect();
         self.characters.retain(|id, _| wanted.contains_key(id));
@@ -595,7 +599,7 @@ impl PhysicsRuntime {
                 .get::<CharacterController>(*entity)
                 .map_or(Vec3::ZERO, |c| c.offset);
             if let Some(t) = world.get_mut::<Transform>(*entity) {
-                t.translation = character.position() - offset;
+                t.translation = character.position() - t.rotation * offset;
             }
             let state = self.character_state(character.contacts());
             match world.get_mut::<CharacterState>(*entity) {
@@ -678,6 +682,7 @@ type Contact = (EntityId, EntityId, bool, bool, f32, Vec3, Vec3);
 fn raw_filter<'a>(filter: &QueryFilter, ignore: &'a [u64]) -> RawFilter<'a> {
     RawFilter {
         mask: filter.layers.0,
+        groups: filter.groups,
         solids: filter.solids,
         sensors: filter.sensors,
         characters: filter.characters,
@@ -714,7 +719,7 @@ pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Sourc
 
 /// A child's pose in the world (M21 21.95): a static or kinematic body under a parent follows it,
 /// as Unreal's attached components and Godot's bodies under a moving node do.
-fn world_pose(world: &World, id: EntityId) -> Option<Transform> {
+pub(crate) fn world_pose(world: &World, id: EntityId) -> Option<Transform> {
     let (scale, rotation, translation) =
         world_transform(world, id)?.to_scale_rotation_translation();
     Some(Transform {

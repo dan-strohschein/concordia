@@ -36,6 +36,8 @@ pub(crate) struct Hit {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct QueryFilter<'a> {
     pub(crate) mask: u16,
+    /// Member groups it sees (ungrouped bodies are in all).
+    pub(crate) groups: u32,
     pub(crate) solids: bool,
     pub(crate) sensors: bool,
     pub(crate) characters: bool,
@@ -47,6 +49,7 @@ impl QueryFilter<'_> {
     fn raw(&self) -> j::CjQueryFilter {
         j::CjQueryFilter {
             layer_mask: self.mask,
+            groups: self.groups,
             solids: self.solids,
             sensors: self.sensors,
             characters: self.characters,

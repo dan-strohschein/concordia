@@ -281,23 +281,70 @@ impl Pass<'_> {
     }
 
     /// The rect anchored `el` takes in `parent`: never smaller than its minimum size nor than
-    /// what its picture adds (Godot's combined minimum; M21 21.93), so it holds as `parent`
-    /// resizes.
+    /// what its content needs (Godot's combined minimum; M21 21.93, 21.97), so it holds as
+    /// `parent` resizes.
     fn anchored_box(&mut self, el: &UiElement, parent: Rect, a: &Anchored) -> Rect {
         let min = [
             el.node.min_width.px().unwrap_or(0.0),
             el.node.min_height.px().unwrap_or(0.0),
         ];
         let rect = anchored_rect(parent, a, min);
-        let Some((texture, expand)) = self.picture(el) else {
-            return rect;
-        };
-        let content = expand.min_size(texture, [rect.w, rect.h]);
+        let content = self.content_min(el, rect);
         let least = [min[0].max(content[0]), min[1].max(content[1])];
         match least == min {
             true => rect,
             false => anchored_rect(parent, a, least),
         }
+    }
+
+    /// What `el`'s content needs at `rect` (Godot's `_get_minimum_size`, UMG's desired size): its
+    /// picture's expand-mode minimum, and its text, padding and in-flow children laid out at
+    /// `rect`'s size (a label's text, a button's text and padding, a container's children).
+    fn content_min(&mut self, el: &UiElement, rect: Rect) -> [f32; 2] {
+        let picture = self.picture(el).map_or([0.0; 2], |(texture, expand)| {
+            expand.min_size(texture, [rect.w, rect.h])
+        });
+        let flow = self.flow_min(el, rect).unwrap_or([0.0; 2]);
+        [picture[0].max(flow[0]), picture[1].max(flow[1])]
+    }
+
+    /// The least size of `el`'s in-flow content (none without text, a picture, a dropdown or
+    /// in-flow children): its min-content width, and its height laid out at `rect`'s width or
+    /// that width if wider. Text that clips or ellipsizes needs no width (Godot's `clip_text`
+    /// and `text_overrun_behavior`). Sliders and text fields add nothing: their leaf size is a
+    /// default size, where Godot's minimum is only the grabber or one line.
+    fn flow_min(&mut self, el: &UiElement, rect: Rect) -> Option<[f32; 2]> {
+        let in_flow = el
+            .children
+            .iter()
+            .any(|c| matches!(c.node.position, Position::InFlow));
+        let content = el.text.is_some() || el.image.is_some() || el.dropdown.is_some();
+        if el.slider.is_some() || el.text_box.is_some() || !(in_flow || content) {
+            return None;
+        }
+        let mut tree: TaffyTree<Leaf> = TaffyTree::new();
+        tree.disable_rounding();
+        let built = self.build(&mut tree, el, None, None).ok()?;
+        let mut style = tree.style(built.id).ok()?.clone();
+        style.size = Size::auto();
+        style.margin = taffy::Rect::zero();
+        tree.set_style(built.id, style).ok()?;
+        let mut space = Size {
+            width: AvailableSpace::MinContent,
+            height: AvailableSpace::MaxContent,
+        };
+        self.compute(&mut tree, &built, space).ok()?;
+        let clipped = el
+            .text
+            .as_ref()
+            .is_some_and(|t| t.overflow != Overflow::Visible && !in_flow);
+        let width = match clipped {
+            true => 0.0,
+            false => tree.layout(built.id).ok()?.size.width,
+        };
+        space.width = AvailableSpace::Definite(rect.w.max(width));
+        self.compute(&mut tree, &built, space).ok()?;
+        Some([width, tree.layout(built.id).ok()?.size.height])
     }
 
     /// A picture widget's texture size (its region's) and expand mode.
