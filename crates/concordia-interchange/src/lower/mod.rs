@@ -45,7 +45,7 @@ use crate::provenance::ImportProvenance;
 use crate::report::{ImportReport, SourceRef};
 
 pub(crate) use document::source_label;
-pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+pub use light::{UNITLESS_CANDELA, UNITLESS_LUMENS, UNITLESS_LUX, UNITLESS_NITS, unitless_ev100};
 pub use manifest::{MANIFEST, set_keys};
 pub use material::BASE_SLAB;
 pub use ui::ui_root;

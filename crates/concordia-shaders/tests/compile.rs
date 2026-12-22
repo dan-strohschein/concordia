@@ -271,3 +271,22 @@ fn missing_entry_point_and_file_are_errors() {
         Err(ShaderError::Io(_))
     ));
 }
+
+/// The shared fog shaders mark the sky with the finite `FOG_SKY` (M21 21.101): Metal compiles
+/// with fast math, where `isinf` and a division by zero are undefined, which left the sky and a
+/// colour background unfogged there.
+#[test]
+fn fog_shaders_never_rely_on_infinity() {
+    for (name, src) in [
+        ("fog_medium", include_str!("../shaders/fog_medium.slang")),
+        ("height_fog", include_str!("../shaders/height_fog.slang")),
+    ] {
+        let code = src.lines().filter(|l| !l.trim_start().starts_with("//"));
+        for line in code {
+            assert!(
+                !line.contains("isinf(") && !line.contains("/ 0.0"),
+                "{name}: `{line}` relies on an infinity"
+            );
+        }
+    }
+}

@@ -3,17 +3,31 @@
 
 use concordia_render_types::{
     CascadeDistribution, CascadeSettings, DirectionalLight, INVERSE_SQUARE, LightScales,
-    LocalShadowSettings, PointLight, Projection, SpotLight, lumens,
+    LocalShadowSettings, PointLight, Projection, SpotLight, ev100_displaying_one, lumens,
 };
 
 use super::ctx::Ctx;
 use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection, IxSunShadow};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
-/// Lux per unit of a unitless directional intensity (a unitless 1.0 is full sun).
+/// Lux per unit of unitless intensity on a surface facing the light (a unitless 1.0 is full
+/// sun; a local light's at 1 m on its axis, as Godot measures; M21 21.101).
 pub const UNITLESS_LUX: f64 = 100_000.0;
-/// Lumens per unit of a unitless point or spot intensity.
-pub const UNITLESS_LUMENS: f64 = 1_000.0;
+/// Candela per unit of a unitless point or spot intensity: [`UNITLESS_LUX`] at 1 m.
+pub const UNITLESS_CANDELA: f64 = UNITLESS_LUX;
+/// Lumens per unit of a unitless point or spot intensity: [`UNITLESS_CANDELA`] by the engine's
+/// candela convention (`lumens`: 4π, a spot's cone doesn't concentrate it).
+pub const UNITLESS_LUMENS: f64 = 4.0 * std::f64::consts::PI * UNITLESS_CANDELA;
+/// Luminance of a white Lambert surface under a unit sun (also a unit sky's radiance).
+pub const UNITLESS_NITS: f64 = UNITLESS_LUX / std::f64::consts::PI;
+/// The most lumens a lowered point or spot light takes.
+const MAX_LUMENS: f64 = 1.0e8;
+
+/// The unit exposure: the EV100 at which a white surface under a unit sun displays 1.0, as Godot
+/// shows it with no camera attributes (log2(UNITLESS_NITS / 1.2) ≈ 14.695; M21 21.101).
+pub fn unitless_ev100() -> f64 {
+    f64::from(ev100_displaying_one(UNITLESS_NITS as f32))
+}
 
 /// A lowered light: one engine component.
 pub(crate) enum EngineLight {
@@ -63,7 +77,7 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     at,
                     "intensity_lumens",
                     lm,
-                    (0.0, 1.0e6),
+                    (0.0, MAX_LUMENS),
                 ),
                 range: ctx.clamp(ReportCategory::Light, at, "range", *range, (0.01, 1000.0)),
                 shadows: l.shadows.then(LocalShadowSettings::default),
@@ -92,7 +106,7 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     at,
                     "intensity_lumens",
                     lm,
-                    (0.0, 1.0e6),
+                    (0.0, MAX_LUMENS),
                 ),
                 range: ctx.clamp(ReportCategory::Light, at, "range", *range, (0.01, 1000.0)),
                 inner_angle: ctx.clamp(
@@ -221,25 +235,26 @@ pub(crate) fn unit_scale(unit: &IxLightUnit, want: Want) -> Option<f64> {
 /// The intensity in the unit the engine light wants.
 fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 {
     let v = l.intensity.value;
-    let approximated = |message: String, fallback: String| {
+    let entry = |severity, message: String| {
         ReportEntry::new(
-            Severity::Approximated,
+            severity,
             ReportCategory::Light,
             at.clone(),
             "intensity_unit",
             message,
         )
-        .with_fallback(fallback)
     };
     match (&l.intensity.unit, unit_scale(&l.intensity.unit, want)) {
         (IxLightUnit::Unitless { source_pipeline }, Some(scale)) => {
             let unit = want.name();
-            ctx.report(approximated(
+            ctx.report(entry(
+                Severity::Info,
                 format!(
-                    "unitless intensity {v} from {source_pipeline} converted at {scale} {unit} \
-                     per unit"
+                    "unitless intensity {v} from {source_pipeline} is {:.0} {unit} ({scale:.0} \
+                     per unit): a unit light lights a surface facing it 1 m away as a unit sun \
+                     does ({UNITLESS_LUX:.0} lux), as in the source",
+                    v * scale
                 ),
-                format!("{} {unit}", v * scale),
             ));
             v * scale
         }
@@ -250,10 +265,15 @@ fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 
                 Want::Lux => (DirectionalLight::default().illuminance_lux, "lux"),
                 Want::Lumens => (PointLight::default().intensity_lumens, "lumens"),
             };
-            ctx.report(approximated(
-                format!("intensity {v} in {unit:?} can't be converted to {name} for this light"),
-                format!("the engine default, {default} {name}"),
-            ));
+            ctx.report(
+                entry(
+                    Severity::Approximated,
+                    format!(
+                        "intensity {v} in {unit:?} can't be converted to {name} for this light"
+                    ),
+                )
+                .with_fallback(format!("the engine default, {default} {name}")),
+            );
             f64::from(default)
         }
     }

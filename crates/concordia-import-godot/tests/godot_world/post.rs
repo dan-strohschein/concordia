@@ -299,11 +299,16 @@ fn camera_attributes_practical_maps_auto_exposure_and_dof() {
     let ExposureMode::Auto(auto) = cam.exposure.mode else {
         panic!("auto exposure: {:?}", cam.exposure)
     };
+    // Sensitivity stops around the unit camera (ISO 100 shows a unit sun on white as 1; 21.101).
+    let unit = concordia_interchange::lower::unitless_ev100() as f32;
     assert!(
-        (auto.min_ev100 - (-4.0)).abs() < 1e-5,
-        "ISO 1600 at f/1, 1 s: {auto:?}"
+        (auto.min_ev100 - (unit - 4.0)).abs() < 1e-4,
+        "ISO 1600: {auto:?}"
     );
-    assert!((auto.max_ev100 - 1.0).abs() < 1e-5, "ISO 50: {auto:?}");
+    assert!(
+        (auto.max_ev100 - (unit + 1.0)).abs() < 1e-4,
+        "ISO 50: {auto:?}"
+    );
     assert_eq!((auto.speed_up, auto.speed_down), (2.0, 2.0));
     cam.exposure.validate().unwrap();
     let dof = cam.depth_of_field;
@@ -581,4 +586,77 @@ fn physical_auto_exposure_range_maps_min_and_max() {
         panic!("auto: {:?}", cam.exposure)
     };
     assert_eq!((auto.min_ev100, auto.max_ev100), (-2.0, 12.0));
+}
+
+/// Godot 4.6.3 (M21 21.101, B6): with no `WorldEnvironment` at all a camera shows a white plane
+/// under a unit sun as 1.0 too: the unit exposure, Linear and no glow are Godot's defaults.
+#[test]
+fn a_camera_with_no_environment_displays_a_unit_sun_on_white_as_one() {
+    let p = project(
+        "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node3D\"]\n\n\
+         [node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ncurrent = true\n\n\
+         [node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\n\
+         transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 10, 0)\nlight_energy = 1.0\n",
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let IxComponent::Camera(own) = component(node(level, "Eye"), "Camera") else {
+        unreachable!()
+    };
+    let unit = concordia_interchange::lower::unitless_ev100();
+    assert_eq!(own.post.as_ref().and_then(|p| p.exposure.ev100), Some(unit));
+    let cam = camera(&p, &doc);
+    assert_eq!(cam.tonemap, Tonemap::Linear);
+    assert_eq!(cam.exposure.mode, ExposureMode::Manual);
+    assert!(
+        (f64::from(cam.exposure_ev100) - unit).abs() < 1e-5,
+        "{cam:?}"
+    );
+    assert_eq!(
+        cam.bloom.intensity, 0.0,
+        "Godot has no glow without an environment"
+    );
+    let plan = p.lower(&doc);
+    let sun: concordia_render_types::DirectionalLight = get(
+        entity(&read_scene(&plan, "level"), "Sun"),
+        "DirectionalLight",
+    );
+    for (albedo, godot) in [(1.0f32, 1.0f32), (0.5, 0.5)] {
+        let shown = albedo * sun.illuminance_lux / std::f32::consts::PI * cam.exposure();
+        assert!(
+            (shown / godot - 1.0).abs() < 0.005,
+            "albedo {albedo}: engine {shown}, Godot {godot}"
+        );
+    }
+}
+
+/// Godot 4.6.3 (M21 21.101): a white Lambert plane under a `DirectionalLight3D` of energy 1
+/// straight down, tonemap Linear, exposure 1 and no camera attributes, displays 1.0 (and 0.5 at
+/// albedo 0.5, so it isn't clipped). The engine gave 0.81 at its default EV100 15.
+#[test]
+fn no_camera_attributes_displays_a_unit_sun_on_white_as_one() {
+    let scene = format!(
+        "{}\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\n\
+         transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 10, 0)\nlight_energy = 1.0\n",
+        level(
+            "background_mode = 1\ntonemap_mode = 0\ntonemap_exposure = 1.0",
+            None
+        )
+    );
+    let p = project(&scene);
+    let doc = p.read();
+    let plan = p.lower(&doc);
+    let s = read_scene(&plan, "level");
+    let cam: Camera = get(entity(&s, "Eye"), "Camera");
+    assert_eq!(cam.tonemap, Tonemap::Linear);
+    assert_eq!(cam.exposure.mode, ExposureMode::Manual);
+    let sun: concordia_render_types::DirectionalLight = get(entity(&s, "Sun"), "DirectionalLight");
+    for (albedo, godot) in [(1.0f32, 1.0f32), (0.5, 0.5)] {
+        // Lambert at normal incidence: albedo · E / π, then the camera's exposure.
+        let shown = albedo * sun.illuminance_lux / std::f32::consts::PI * cam.exposure();
+        assert!(
+            (shown / godot - 1.0).abs() < 0.005,
+            "albedo {albedo}: engine {shown}, Godot {godot}"
+        );
+    }
 }

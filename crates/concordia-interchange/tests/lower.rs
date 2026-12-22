@@ -92,7 +92,7 @@ fn lower_assigns_deterministic_entity_ids() {
 }
 
 #[test]
-fn light_unitless_intensity_is_converted_and_reported_approximated() {
+fn light_unitless_intensity_is_converted_and_reported_info() {
     let mut d = level();
     let IxComponent::Light(light) = &mut d.scenes[0].nodes[1].components[0] else {
         unreachable!()
@@ -107,7 +107,11 @@ fn light_unitless_intensity_is_converted_and_reported_approximated() {
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
     let point = component(entity_named(&s, "lamp"), "PointLight");
     let lumens = point["intensity_lumens"].as_f64().unwrap();
-    assert!((lumens - 2000.0).abs() < 1e-3, "{point}");
+    // A unit lights a surface 1 m away as a unit sun (M21 21.101).
+    assert!(
+        (lumens / (2.0 * UNITLESS_LUMENS) - 1.0).abs() < 1e-6,
+        "{point}"
+    );
     assert!((point["range"].as_f64().unwrap() - 8.0).abs() < 1e-6);
     let entry = plan
         .report
@@ -115,10 +119,10 @@ fn light_unitless_intensity_is_converted_and_reported_approximated() {
         .iter()
         .find(|e| e.category == ReportCategory::Light)
         .expect("a light entry");
-    assert_eq!(entry.severity, Severity::Approximated);
+    assert_eq!(entry.severity, Severity::Info, "exact since 21.101");
     assert!(entry.message.contains("godot-energy"), "{}", entry.message);
     assert!(
-        entry.message.contains("1000"),
+        entry.message.contains("1256637"),
         "names the scale: {}",
         entry.message
     );

@@ -12,6 +12,7 @@ import sh;
 import fog_volume;
 import decal;
 import height_fog;
+import fog_medium;
 #ifdef SHAPE_SHADER
 import shader_lib;
 import shader_graph;
@@ -1425,8 +1426,7 @@ float3 sky_fogged(Frame* frame, float2 px, float3 dir, float3 sky) {
         float affect = height_fog_on(f) ? f.f.y : 1.0;
         sky = affect < 1.0 ? lerp(sky, far, affect) : far;
     }
-    float inf = 1.0 / 0.0;
-    return height_fog_apply(f, frame.eye.xyz, dir, inf, toward_sun(frame), float4(clear, 1.0), sky, 1.0);
+    return height_fog_apply(f, frame.eye.xyz, dir, FOG_SKY, toward_sun(frame), float4(clear, 1.0), sky, 1.0);
 }
 
 // The sky's light along unit `dir` that height fog's sky-colour blend reaches toward (M21 21.99,

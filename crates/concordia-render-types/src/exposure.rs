@@ -353,6 +353,14 @@ pub fn metering_weight(metering: Metering, (x, y): (u32, u32), (width, height): 
     }
 }
 
+/// The calibration constant K/S of the exposure 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014).
+pub const EXPOSURE_CALIBRATION: f32 = 1.2;
+
+/// The EV100 at which a luminance of `nits` displays 1.0: log2(nits / 1.2) (M21 21.101).
+pub fn ev100_displaying_one(nits: f32) -> f32 {
+    (nits / EXPOSURE_CALIBRATION).log2()
+}
+
 /// The EV100 of a physical camera: log2(N² / t · 100 / S) for f-number `aperture`, shutter time
 /// `shutter_s` (seconds) and sensitivity `iso` (Lagarde & de Rousiers 2014, eq. 9).
 pub fn ev100_from_camera(aperture: f32, shutter_s: f32, iso: f32) -> Result<f32, ExposureError> {

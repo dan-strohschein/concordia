@@ -12,6 +12,7 @@ mod noise_texture;
 mod nova;
 mod particles;
 mod post;
+pub(crate) use post::no_environment;
 pub(crate) mod referenced;
 pub(crate) mod res;
 mod script_refs;
