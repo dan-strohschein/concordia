@@ -911,7 +911,9 @@ impl Material {
                  builtin:texture/<name>)"
             ));
         }
+        // A declared 0 is no bound (M21 21.100), so any own bound tightens it.
         if let Some(declared) = slang.declared_bound()
+            && declared != 0.0
             && self.max_world_position_offset != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET
             && self.max_world_position_offset > declared
         {
