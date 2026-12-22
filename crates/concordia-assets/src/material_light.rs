@@ -79,13 +79,13 @@ pub enum LightSpecular {
     None,
 }
 
-/// A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the
-/// base colour by `tint`.
+/// A rim light: `strength` × (1 − N·V)^`power` × attenuation / π on the lit side (N·L > 0, not
+/// scaled by it; M21 21.103, Godot's measured rim), tinted toward the base colour by `tint`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rim {
-    /// Brightness, 0..16.
-    #[reflect(range(min = 0.0, max = 16.0))]
+    /// Brightness, 0..64.
+    #[reflect(range(min = 0.0, max = 64.0))]
     pub strength: f32,
     /// Falloff exponent (higher: thinner), 0.01..64.
     #[reflect(range(min = 0.01, max = 64.0))]
@@ -159,7 +159,7 @@ impl LightModel {
             in_range(&at("specular.smoothness"), smoothness, 0.0, 1.0)?;
         }
         if let Some(r) = &self.rim {
-            in_range(&at("rim.strength"), r.strength, 0.0, 16.0)?;
+            in_range(&at("rim.strength"), r.strength, 0.0, 64.0)?;
             in_range(&at("rim.power"), r.power, 0.01, 64.0)?;
             in_range(&at("rim.tint"), r.tint, 0.0, 1.0)?;
         }

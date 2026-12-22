@@ -44,6 +44,7 @@ concordia-gen.workspace = true
 concordia-import-gltf.workspace = true
 concordia-import-obj.workspace = true
 concordia-input.workspace = true
+concordia-material.workspace = true
 concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-render-types.workspace = true

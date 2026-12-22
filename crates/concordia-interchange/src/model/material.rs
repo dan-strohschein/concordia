@@ -347,11 +347,12 @@ pub struct IxSheen {
 }
 
 /// Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,
-/// × `strength` × (1 − N·V)^`power` × N·L / π (Unreal's Fresnel node, tied to the light).
+/// × `strength` × (1 − N·V)^`power` / π on the lit side, not scaled by N·L (since 1.72, M21
+/// 21.103; before, × N·L).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxRim {
-    /// Brightness, 0..16.
+    /// Brightness, 0..64 (since 1.72; 0..16 before).
     pub strength: f32,
     /// How much the rim takes the albedo, 0 (white) ..1.
     pub tint: f32,

@@ -71,8 +71,8 @@ export interface LightModel {
   specular?: LightSpecular;
 }
 /**
- * A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the
- * base colour by `tint`.
+ * A rim light: `strength` × (1 − N·V)^`power` × attenuation / π on the lit side (N·L > 0, not
+ * scaled by it; M21 21.103, Godot's measured rim), tinted toward the base colour by `tint`.
  */
 export interface Rim {
   /**
@@ -80,7 +80,7 @@ export interface Rim {
    */
   power?: number;
   /**
-   * Brightness, 0..16.
+   * Brightness, 0..64.
    */
   strength?: number;
   /**
