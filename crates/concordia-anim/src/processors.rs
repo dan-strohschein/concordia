@@ -1,5 +1,6 @@
-//! The play processors in `FrameEnd`: `anim.pose` gives new players a rest pose (and graph
-//! players their starting state), and `anim.sample` advances each player by its elapsed scaled
+//! The play processors in `FrameEnd`: `anim.pose` gives new players and skinned entities with
+//! an `InitialPose` their starting pose (that pose, else the rest; M21 21.98) and graph players
+//! their starting state, and `anim.sample` advances each player by its elapsed scaled
 //! time: graph players evaluate their graph, clip players sample their clip, into the entity's
 //! pose, and the clip events they cross are raised as `AnimEvent` signals (2.4.4). `anim.sample`
 //! is LOD-aware (2.4b.1, ADR-0076): a far character poses only when due, stepping over everything
@@ -18,6 +19,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, World, processo
 use crate::events::{AnimEvent, AnimFinished, crossed_events};
 use crate::graph::GraphSeed;
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState};
+use crate::initial::{InitialPose, start_pose};
 use crate::library::{AnimLibrary, unskinned};
 use crate::montage::AnimMontage;
 use crate::player::{AnimPlayer, advance, reaches_end};
@@ -31,31 +33,33 @@ pub const POSE: &str = "anim.pose";
 /// `anim.sample`: advances players, evaluating graphs and sampling clips.
 pub const SAMPLE: &str = "anim.sample";
 
-/// Gives every player entity with a known skeleton its rest `Pose` (an empty one without
+/// Gives every player entity with a known skeleton, and every skinned entity with an
+/// `InitialPose`, its starting `Pose` (the initial pose, else the rest; an empty one without
 /// `Skinned`), and every graph player with a known graph its starting `AnimGraphState`, where
 /// missing.
 pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
     let mut poses = Vec::new();
     let mut states = Vec::new();
+    let initial: BTreeMap<EntityId, InitialPose> = world
+        .iter::<InitialPose>()
+        .map(|(id, p)| (id, p.clone()))
+        .collect();
+    let start = |id: EntityId, skinned: &Skinned| {
+        let skeleton = library.skeleton(&skinned.skin)?;
+        Some((id, start_pose(skeleton, initial.get(&id))))
+    };
     if let Ok(mut query) = world.query::<(&AnimPlayer, &Skinned)>() {
-        query.for_each(world, |id, (_, skinned)| {
-            if let Some(skeleton) = library.skeleton(&skinned.skin) {
-                poses.push((id, skeleton.rest_pose()));
-            }
-        });
+        query.for_each(world, |id, (_, skinned)| poses.extend(start(id, skinned)));
     }
     if let Ok(mut query) = world.query::<(&AnimMontage, &Skinned)>() {
-        query.for_each(world, |id, (_, skinned)| {
-            if let Some(skeleton) = library.skeleton(&skinned.skin) {
-                poses.push((id, skeleton.rest_pose()));
-            }
-        });
+        query.for_each(world, |id, (_, skinned)| poses.extend(start(id, skinned)));
+    }
+    if let Ok(mut query) = world.query::<(&InitialPose, &Skinned)>() {
+        query.for_each(world, |id, (_, skinned)| poses.extend(start(id, skinned)));
     }
     if let Ok(mut query) = world.query::<(&AnimGraphPlayer, &Skinned)>() {
         query.for_each(world, |id, (player, skinned)| {
-            if let Some(skeleton) = library.skeleton(&skinned.skin) {
-                poses.push((id, skeleton.rest_pose()));
-            }
+            poses.extend(start(id, skinned));
             if let Some(graph) = library.graph(&player.graph, &skinned.skin) {
                 states.push((id, graph.initial_state()));
             }
@@ -98,6 +102,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
             .reads::<AnimMontage>()
             .reads::<Skinned>()
             .reads::<Pose>()
+            .reads::<InitialPose>()
             .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| give_rest_poses(&rest, view)),
     );
     schedule.add_processor(
@@ -126,12 +131,21 @@ fn give_rest_poses(library: &AnimLibrary, view: &mut View<'_>) {
     let stated = ids_with::<AnimGraphState>(view);
     let mut poses: BTreeMap<EntityId, Pose> = BTreeMap::new();
     let mut states: Vec<(EntityId, AnimGraphState)> = Vec::new();
+    let mut initial: BTreeMap<EntityId, InitialPose> = BTreeMap::new();
+    if let Ok(query) = view.query::<&InitialPose>() {
+        query.for_each(|id, p| {
+            initial.insert(id, p.clone());
+        });
+    }
     let mut want_pose = |id: EntityId, skinned: &Skinned| {
         let skeleton = library.skeleton(&skinned.skin);
         if let (false, Some(skeleton)) = (posed.contains(&id), skeleton) {
-            poses.insert(id, skeleton.rest_pose());
+            poses.insert(id, start_pose(skeleton, initial.get(&id)));
         }
     };
+    if let Ok(query) = view.query::<(&InitialPose, &Skinned)>() {
+        query.for_each(|id, (_, skinned)| want_pose(id, skinned));
+    }
     if let Ok(query) = view.query::<(&AnimPlayer, &Skinned)>() {
         query.for_each(|id, (_, skinned)| want_pose(id, skinned));
     }

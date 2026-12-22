@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "PosedBone": {
+      "additionalProperties": false,
+      "default": {
+        "bone": "",
+        "transform": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "translation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "description": "One bone's local transform (relative to its parent bone).",
+      "properties": {
+        "bone": {
+          "description": "The bone's name.",
+          "type": "string"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform",
+          "description": "Its local transform."
+        }
+      },
+      "title": "PosedBone",
+      "type": "object",
+      "x-concordia-type": "PosedBone"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+      "properties": {
+        "rotation": {
+          "description": "Orientation (unit quaternion).\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "quat"
+        },
+        "scale": {
+          "description": "Per-axis scale factor.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        },
+        "translation": {
+          "description": "Position in meters.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "title": "Transform",
+      "type": "object",
+      "x-concordia-category": "Core",
+      "x-concordia-type": "Transform"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "bones": []
+  },
+  "description": "Bones posed away from their rest, by name; the others stay at rest.",
+  "properties": {
+    "bones": {
+      "description": "The posed bones.",
+      "items": {
+        "$ref": "#/$defs/PosedBone"
+      },
+      "type": "array"
+    }
+  },
+  "title": "InitialPose",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "InitialPose"
+}

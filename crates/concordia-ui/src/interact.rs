@@ -10,7 +10,7 @@ use concordia_audio::PlayCue;
 use concordia_core::id::EntityId;
 use concordia_input::{ActionStates, ActionValue, TextInput};
 use concordia_script_protocol::input::{InputEvent, KeyCode, MouseButton};
-use concordia_script_protocol::ui::{UiFocusRequest, UiKeyInput};
+use concordia_script_protocol::ui::{UiFocusRequest, UiKeyAccept, UiKeyInput};
 use concordia_terra::{Component, World};
 
 use crate::controls::{
@@ -28,6 +28,7 @@ use crate::textbox::{UiClipboard, UiList, UiSpinBox, UiTextBox, UiTextChanged, U
 mod entry;
 mod notify;
 use crate::widgets::Orientation;
+use notify::KeyRoute;
 pub use notify::UiSeen;
 
 /// The pointer position action (Axis2d, logical pixels).
@@ -255,15 +256,24 @@ pub fn interact(
     {
         tick.wheel(hit, input.scroll);
     }
-    let focused = tick.focused();
-    tick.keys(&input.keys);
+    let accepts = key_accepts(world);
+    let route = KeyRoute {
+        focused: tick.focused(),
+        typing: tick.typing(),
+        accepts: &accepts,
+    };
+    let accepted = input
+        .key_events
+        .iter()
+        .any(|&(key, down)| down && route.accepted(&tick.index, key));
+    tick.keys(&input.keys, accepted);
     tick.type_text(&input.text);
     tick.sync_spins();
     pointer |= tick.states.values().any(|s| s.pressed);
     let keys = tick.typing();
     let mut seen = world.resource::<UiSeen>().cloned().unwrap_or_default();
     let nodes = ui_nodes(world);
-    let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes, focused);
+    let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes, &route);
     tick.signals.extend(notes);
     world.insert_resource(seen);
     let clipboard = tick.clipboard.clone();
@@ -679,10 +689,11 @@ impl<'s> Tick<'s> {
         }
     }
 
-    /// Tab, arrows, Accept, Cancel and Page keys.
-    fn keys(&mut self, keys: &Keys) {
+    /// Tab, arrows, Accept, Cancel and Page keys; focus doesn't move when a node on the focused
+    /// path `accepted` a key this tick (Godot navigates on keys `gui_input` left unhandled).
+    fn keys(&mut self, keys: &Keys, accepted: bool) {
         let from = self.focused();
-        if keys.next || keys.prev {
+        if (keys.next || keys.prev) && !accepted {
             let to = step(&self.index, self.layout, from, keys.prev);
             self.focus(to);
             return;
@@ -700,7 +711,7 @@ impl<'s> Tick<'s> {
         .into_iter()
         .find(|(down, _)| *down)
         .map(|(_, d)| d);
-        if let Some(dir) = dir
+        if let Some(dir) = dir.filter(|_| !accepted)
             && let Some(to) = arrow(&self.index, self.layout, f, dir)
         {
             self.focus(Some(to));
@@ -847,6 +858,31 @@ fn write<C: Component + Clone + PartialEq>(
     {
         let _ = world.insert(id, now.clone());
     }
+}
+
+/// Raises `UiVisibilityChanged` on the nodes whose visibility in the tree flipped since it or
+/// `ui.interact` last looked, each reaching every reader at its next run (ADR-0533: Unreal's
+/// `OnVisibilityChanged` and Godot's `visibility_changed` come inside the change).
+pub fn notify_visibility(world: &mut World) {
+    let scene = UiScene::gather(world);
+    let index = crate::hit::Index::new(&scene);
+    let nodes = ui_nodes(world);
+    let mut seen = world.resource::<UiSeen>().cloned().unwrap_or_default();
+    let changes = seen.visibility(&index, &nodes);
+    world.insert_resource(seen);
+    for (id, signal) in changes {
+        if let Signal::Visible(visible) = signal {
+            world.signal_after_phase(id, UiVisibilityChanged { visible });
+        }
+    }
+}
+
+/// Every node's [`UiKeyAccept`], by id.
+fn key_accepts(world: &World) -> BTreeMap<EntityId, UiKeyAccept> {
+    world
+        .iter::<UiKeyAccept>()
+        .map(|(id, a)| (id, a.clone()))
+        .collect()
 }
 
 /// Every UI node and root in `world`, shown or not, by id.

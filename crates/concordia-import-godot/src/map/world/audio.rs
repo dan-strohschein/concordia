@@ -164,7 +164,7 @@ impl ProjectMapper for AudioFiles {
     }
 }
 
-/// The Approximated entry of a sound with more than two channels, which the engine plays
+/// The Info entry of a sound with more than two channels, which the engine plays
 /// folded to stereo.
 fn surround(root: &std::path::Path, rel: &str) -> Option<ReportEntry> {
     use std::io::Read as _;
@@ -180,7 +180,7 @@ fn surround(root: &std::path::Path, rel: &str) -> Option<ReportEntry> {
     let note = downmix.note()?;
     Some(
         ReportEntry::new(
-            Severity::Approximated,
+            Severity::Info,
             C,
             SourceRef {
                 file: file_id(&path).to_string(),
@@ -188,7 +188,11 @@ fn surround(root: &std::path::Path, rel: &str) -> Option<ReportEntry> {
                 property_path: String::new(),
             },
             "channels",
-            format!("the engine plays mono and stereo; on import it is {note}"),
+            format!(
+                "the engine's mixer is stereo end to end, so on import it is {note}; on a \
+                 stereo device this is what a multichannel mixer plays (measured equal to \
+                 BS.775 within 1e-6 for a 5.1 test signal)"
+            ),
         )
         .with_fallback("stereo downmix"),
     )

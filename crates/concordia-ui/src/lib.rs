@@ -78,9 +78,9 @@ pub use context::UiContext;
 pub use controls::{
     ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
     ScrollBar, TabLook, TabStyles, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged,
-    UiHoverChanged, UiKeyInput, UiPointerInput, UiPointerKind, UiPressed, UiScroll, UiSelected,
-    UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged,
-    UiVisibilityChanged,
+    UiHoverChanged, UiKeyAccept, UiKeyInput, UiPointerInput, UiPointerKind, UiPressed, UiScroll,
+    UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip,
+    UiValueChanged, UiVisibilityChanged,
 };
 pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
@@ -121,7 +121,7 @@ pub use parts::{
     TRACK, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row, list_rect, offset_for_thumb,
     scroll_bars, slider_parts, slider_value_at, tab_padding, tab_row_height, tip_rect, toggle_knob,
 };
-pub use play::{INTERACT, add_interact, preload, preload_templates};
+pub use play::{INTERACT, VISIBILITY, add_interact, add_visibility, preload, preload_templates};
 pub use root::{
     Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiBlendSpace, UiRoot, canvas_map,
 };

@@ -4,7 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_anim::{BoneTrack, Clip, KeyedBone, PartKeys, describe_clip as describe, write_clip};
+use concordia_anim::{
+    BoneTrack, Clip, InitialPose, KeyedBone, PartKeys, PosedBone, describe_clip as describe,
+    write_clip,
+};
 use concordia_assets::{AnimNode, AssetRef, write_animgraph};
 use concordia_core::id::AssetId;
 use concordia_rig::{validate as validate_rig, write_rig};
@@ -42,6 +45,8 @@ pub(crate) struct AnimRefs {
     /// Clips and graphs (by id) that key node properties (M21 21.20): they play without a
     /// skeleton.
     pub keys_properties: BTreeSet<String>,
+    /// Each posed skeleton's saved pose, by skeleton id (M21 21.98).
+    pub initial_poses: BTreeMap<String, InitialPose>,
 }
 
 /// The files for the document's clips, graphs and rigs, and what players can name.
@@ -73,8 +78,34 @@ pub(crate) fn lower_anim(
             clips,
             graphs,
             keys_properties,
+            initial_poses: initial_poses(doc),
         },
     )
+}
+
+/// Each skeleton's saved pose as an `InitialPose` of the bones away from their rest (M21 21.98,
+/// ADR-0533); skeletons at rest, or whose pose or rests don't match their bones, have none.
+fn initial_poses(doc: &IxDocument) -> BTreeMap<String, InitialPose> {
+    doc.skeletons
+        .iter()
+        .filter(|s| s.pose.len() == s.bones.len() && s.rests.len() == s.bones.len())
+        .filter_map(|s| {
+            let bones: Vec<PosedBone> = s
+                .bones
+                .iter()
+                .zip(&s.pose)
+                .zip(&s.rests)
+                .filter(|((_, pose), rest)| **pose != rest.transform)
+                .filter_map(|((bone, pose), _)| {
+                    Some(PosedBone {
+                        bone: bone.clone(),
+                        transform: super::entity::transform(pose)?,
+                    })
+                })
+                .collect();
+            (!bones.is_empty()).then(|| (s.id.as_str().to_owned(), InitialPose { bones }))
+        })
+        .collect()
 }
 
 /// The ids of sampled clips with property tracks, and of graphs naming one.

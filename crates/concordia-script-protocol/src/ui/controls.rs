@@ -655,9 +655,10 @@ pub struct UiPointerInput {
     pub button: Option<MouseButton>,
 }
 
-/// A key went down or up while this node had focus (signal, this tick; M21 21.92). Unreal's
-/// widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the focused node
-/// gets it.
+/// A key went down or up while this node or a descendant had focus (signal, this tick; M21 21.92).
+/// Unreal's widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the
+/// focused node gets it, then each ancestor up to the first that accepts it ([`UiKeyAccept`];
+/// M21 21.98).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[reflect(signal, category = "UI")]
 pub struct UiKeyInput {
@@ -665,6 +666,24 @@ pub struct UiKeyInput {
     pub key: KeyCode,
     /// Down (true) or up.
     pub pressed: bool,
+}
+
+/// The key events a node accepts on their way up from the focused node (M21 21.98, ADR-0533):
+/// such an event stops here. Godot's `accept_event()` in `gui_input`, Unreal's
+/// `FReply::Handled()` from `OnKeyDown`/`OnKeyUp`. Empty `keys` accepts every key.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "UI", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct UiKeyAccept {
+    /// The keys it accepts (empty: all).
+    pub keys: Vec<KeyCode>,
+}
+
+impl UiKeyAccept {
+    /// Whether it accepts `key`.
+    pub fn accepts(&self, key: KeyCode) -> bool {
+        self.keys.is_empty() || self.keys.contains(&key)
+    }
 }
 
 /// Checks at most `most` labels of at most 256 bytes each.

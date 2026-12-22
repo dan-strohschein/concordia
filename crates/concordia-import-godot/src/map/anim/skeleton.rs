@@ -165,7 +165,7 @@ impl NodeMapper for Skeleton3d {
                 return;
             }
         };
-        report_poses(node, &bones, out);
+        let pose = saved_pose(node, &bones, &order, out);
         let position = |i: usize| order.iter().position(|&o| o == i);
         let rests: Option<Vec<IxBoneRest>> = order
             .iter()
@@ -192,6 +192,7 @@ impl NodeMapper for Skeleton3d {
             source: None,
             bones: order.iter().map(|&i| bones[i].name.clone()).collect(),
             rests: rests.unwrap_or_default(),
+            pose,
         });
     }
 }
@@ -225,49 +226,64 @@ fn parents_first(bones: &[Bone]) -> Result<Vec<usize>, String> {
     }
 }
 
-/// A saved bone pose away from its rest shows in Godot until something animates it; the engine
-/// starts at rest.
-fn report_poses(node: &NodeView<'_>, bones: &[Bone], out: &mut MappedNode) {
-    let moved: Vec<&str> = bones
+/// The saved pose in `order` (empty when every bone is at rest). Godot shows a pose saved away
+/// from the rest until something animates the bones; the skinned mesh starts in it (M21 21.98,
+/// ADR-0533), reported as Info.
+fn saved_pose(
+    node: &NodeView<'_>,
+    bones: &[Bone],
+    order: &[usize],
+    out: &mut MappedNode,
+) -> Vec<IxTrs> {
+    let poses: Vec<IxTrs> = bones
         .iter()
         .enumerate()
-        .filter(|(i, b)| !pose_at_rest(node, *i, b.rest.as_ref()))
-        .map(|(_, b)| b.name.as_str())
+        .map(|(i, b)| bone_pose(node, i, b.rest.as_ref()))
         .collect();
-    if !moved.is_empty() {
-        out.note(
-            Severity::Approximated,
-            ReportCategory::Animation,
-            "bones",
-            "bone_pose",
-            format!(
-                "bones {} are saved away from their rest; the engine poses them at rest until a \
-                 player animates them",
-                moved.join(", ")
-            ),
-        );
+    let moved: Vec<&str> = bones
+        .iter()
+        .zip(&poses)
+        .filter(|(b, pose)| !at_rest(pose, &b.rest.unwrap_or(IxTrs::IDENTITY)))
+        .map(|(b, _)| b.name.as_str())
+        .collect();
+    if moved.is_empty() {
+        return Vec::new();
     }
+    out.note(
+        Severity::Info,
+        ReportCategory::Animation,
+        "bones",
+        "bone_pose",
+        format!(
+            "bones {} are saved away from their rest; the skinned mesh starts in that pose \
+             (InitialPose) and keeps it until a player drives the bones, as Godot shows it",
+            moved.join(", ")
+        ),
+    );
+    order.iter().map(|&i| poses[i]).collect()
 }
 
-/// Whether bone `i`'s saved `position`, `rotation` and `scale` (each optional) match `rest`.
-fn pose_at_rest(node: &NodeView<'_>, i: usize, rest: Option<&IxTrs>) -> bool {
-    let rest = rest.cloned().unwrap_or(IxTrs::IDENTITY);
-    let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= AT_REST);
+/// Bone `i`'s saved pose: its `position`, `rotation` and `scale`, each its rest's when missing.
+fn bone_pose(node: &NodeView<'_>, i: usize, rest: Option<&IxTrs>) -> IxTrs {
+    let mut pose = rest.cloned().unwrap_or(IxTrs::IDENTITY);
     let part = |k: &str| node.get(&format!("bones/{i}/{k}"));
-    let position = match part("position") {
-        Some(GodotVariant::Vector3(v)) => close(v, &rest.translation),
-        _ => true,
-    };
-    let rotation = match part("rotation") {
-        Some(GodotVariant::Quaternion(q)) => {
-            let neg = q.map(|c| -c);
-            close(q, &rest.rotation) || close(&neg, &rest.rotation)
-        }
-        _ => true,
-    };
-    let scale = match part("scale") {
-        Some(GodotVariant::Vector3(v)) => close(v, &rest.scale),
-        _ => true,
-    };
-    position && rotation && scale
+    if let Some(GodotVariant::Vector3(v)) = part("position") {
+        pose.translation = *v;
+    }
+    if let Some(GodotVariant::Quaternion(q)) = part("rotation") {
+        pose.rotation = *q;
+    }
+    if let Some(GodotVariant::Vector3(v)) = part("scale") {
+        pose.scale = *v;
+    }
+    pose
+}
+
+/// Whether `pose` matches `rest` within [`AT_REST`] (a quaternion or its negation).
+fn at_rest(pose: &IxTrs, rest: &IxTrs) -> bool {
+    let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= AT_REST);
+    let neg = pose.rotation.map(|c| -c);
+    close(&pose.translation, &rest.translation)
+        && (close(&pose.rotation, &rest.rotation) || close(&neg, &rest.rotation))
+        && close(&pose.scale, &rest.scale)
 }

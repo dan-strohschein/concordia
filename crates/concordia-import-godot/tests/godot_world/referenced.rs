@@ -519,7 +519,7 @@ fn exported_scenes_and_sub_resources_fill_bound_component_fields() {
 }
 
 #[test]
-fn a_five_one_ogg_imports_folded_to_stereo_and_is_approximated() {
+fn a_five_one_ogg_imports_folded_to_stereo_and_is_info() {
     let p = Project::new();
     p.bytes("sfx/ambience.ogg", &silent_vorbis(6, 48_000, 9));
     let doc = p.read();
@@ -529,7 +529,8 @@ fn a_five_one_ogg_imports_folded_to_stereo_and_is_approximated() {
         .iter()
         .find(|e| e.source_ref.file == "godot:res://sfx/ambience.ogg" && e.feature == "channels")
         .expect("the downmix is reported");
-    assert_eq!(entry.severity, Severity::Approximated);
+    // M21 21.98: the fold is BS.775's (concordia-audio downmix_bs775), so Info.
+    assert_eq!(entry.severity, Severity::Info);
     assert!(
         entry.message.contains("6 channels (5.1)"),
         "{}",

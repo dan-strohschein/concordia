@@ -287,6 +287,8 @@ pub struct Schedule {
     tick_ends: Vec<Box<dyn TickEnd>>,
     /// Exclusive systems run after every tick, once the clock has advanced (M22 22.2c).
     tick_end_systems: Vec<Box<dyn System>>,
+    /// Exclusive systems run after each simulation phase's commands and observers (ADR-0533).
+    phase_end_systems: Vec<Box<dyn System>>,
     /// The network role it runs as (standalone: everything).
     role: NetRunRole,
 }
@@ -331,6 +333,7 @@ impl Schedule {
         self.nodes.extend(other.nodes);
         self.tick_ends.extend(other.tick_ends);
         self.tick_end_systems.extend(other.tick_end_systems);
+        self.phase_end_systems.extend(other.phase_end_systems);
         if self.role == NetRunRole::Standalone {
             self.role = other.role;
         }
@@ -352,7 +355,8 @@ impl Schedule {
 
     /// Every node's role tag and declared writes, in registration order (tick-end systems last).
     pub fn side_access(&self) -> Vec<SideAccess<'_>> {
-        let late = self.tick_end_systems.iter().map(|s| SideAccess {
+        let late = self.phase_end_systems.iter();
+        let late = late.chain(&self.tick_end_systems).map(|s| SideAccess {
             name: s.name(),
             side: s.net_side(),
             exclusive: true,
@@ -370,6 +374,29 @@ impl Schedule {
     pub fn add_tick_end_system(&mut self, system: impl System + 'static) -> &mut Self {
         self.tick_end_systems.push(Box::new(system));
         self
+    }
+
+    /// Appends an exclusive system run after each simulation phase's commands and observers
+    /// (ADR-0533): it sees the phase's changes, and what it raises with
+    /// [`World::signal_after_phase`] reaches every reader at its next run.
+    pub fn add_phase_end_system(&mut self, system: impl System + 'static) -> &mut Self {
+        self.phase_end_systems.push(Box::new(system));
+        self
+    }
+
+    /// Phase-end system names in registration order.
+    pub fn phase_end_system_names(&self) -> Vec<&str> {
+        self.phase_end_systems.iter().map(|s| s.name()).collect()
+    }
+
+    /// Runs the phase-end systems this role runs, in registration order.
+    fn run_phase_end_systems(&mut self, world: &mut World, ctx: &SystemCtx<'_>) {
+        let role = self.role;
+        for system in &mut self.phase_end_systems {
+            if system.net_side().runs_as(role) {
+                system.run(world, ctx);
+            }
+        }
     }
 
     /// Runs the tick-end systems this role runs, in registration order.
@@ -506,6 +533,9 @@ impl Schedule {
             return;
         };
         for (index, phase) in plan.phases.iter().enumerate() {
+            world
+                .signals
+                .enter_phase(Some(phase.phase), &world.entities);
             let mut buffers = Vec::new();
             for wave in &phase.waves {
                 self.run_wave(world, wave, ctx, &mut buffers);
@@ -521,12 +551,14 @@ impl Schedule {
             buffers.sort_by_key(|(node, _)| phase.order.iter().position(|o| o == node));
             flush(world, buffers.into_iter().map(|(_, b)| b), &mut ids);
             self.run_observers(world, &plan.observers, ctx, &mut ids);
+            self.run_phase_end_systems(world, ctx);
             if let Some(observe) = observe.as_deref_mut()
                 && !phase.waves.is_empty()
             {
                 observe(&format!("{:?} commands", phase.phase), world);
             }
         }
+        world.signals.enter_phase(None, &world.entities);
         self.plan = Some(plan);
     }
 

@@ -1,15 +1,18 @@
 //! Node-level pointer and visibility signals (M21 21.91, ADR-0526): hover enter/leave along the
 //! hit path (Unreal's `OnMouseEnter`/`OnMouseLeave`, Godot's `mouse_entered`/`mouse_exited`),
 //! pointer events bubbling from the topmost node (Unreal's `OnMouseButtonDown` and kin, Godot's
-//! `gui_input`) with every mouse button and press capture, the focused node's keys
-//! (`OnKeyDown`/`OnKeyUp`; M21 21.92), and visibility-in-tree changes (`OnVisibilityChanged`,
-//! `visibility_changed`).
+//! `gui_input`) with every mouse button and press capture, the focused node's keys bubbling up
+//! to the first ancestor that accepts them (`OnKeyDown`/`OnKeyUp`; M21 21.92, 21.98), and
+//! visibility-in-tree changes (`OnVisibilityChanged`, `visibility_changed`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
+use concordia_script_protocol::input::KeyCode;
 use concordia_script_protocol::input::MouseButton;
-use concordia_script_protocol::ui::{PointerFilter, UiKeyInput, UiPointerInput, UiPointerKind};
+use concordia_script_protocol::ui::{
+    PointerFilter, UiKeyAccept, UiKeyInput, UiPointerInput, UiPointerKind,
+};
 
 use super::{Signal, UiInput};
 use crate::hit::{Hit, Index};
@@ -30,9 +33,47 @@ pub struct UiSeen {
 /// One pointer event before it is addressed: what, which button, and its delta.
 type PointerEvent = (UiPointerKind, Option<MouseButton>, [f32; 2]);
 
+/// Where key events go: the node focused before the tick's keys, whether it is a text box being
+/// typed in (it takes every key), and each node's [`UiKeyAccept`].
+pub(super) struct KeyRoute<'a> {
+    pub focused: Option<EntityId>,
+    pub typing: bool,
+    pub accepts: &'a BTreeMap<EntityId, UiKeyAccept>,
+}
+
+impl KeyRoute<'_> {
+    /// Who gets `key`: the focused node, then its ancestors up to and including the first that
+    /// accepts it (Godot's `gui_input` propagating until `accept_event`, Unreal's bubbling until
+    /// `Handled`); a text box being typed in keeps it.
+    pub(super) fn receivers(&self, index: &Index<'_>, key: KeyCode) -> Vec<EntityId> {
+        let Some(f) = self.focused else {
+            return Vec::new();
+        };
+        if self.typing {
+            return vec![f];
+        }
+        let mut out = Vec::new();
+        for id in index.ancestry(f) {
+            out.push(id);
+            if self.accepts.get(&id).is_some_and(|a| a.accepts(key)) {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Whether a node on the focused path accepts `key`.
+    pub(super) fn accepted(&self, index: &Index<'_>, key: KeyCode) -> bool {
+        self.receivers(index, key)
+            .last()
+            .and_then(|id| self.accepts.get(id))
+            .is_some_and(|a| a.accepts(key))
+    }
+}
+
 impl UiSeen {
     /// The tick's hover, pointer, key and visibility signals, in that order; `nodes` are every
-    /// UI node in the world (shown or not), `focused` the node with focus before the keys.
+    /// UI node in the world (shown or not), `keys` where key events go.
     pub(super) fn notify(
         &mut self,
         index: &Index<'_>,
@@ -40,11 +81,11 @@ impl UiSeen {
         hit: Option<&Hit>,
         input: &UiInput,
         nodes: &[EntityId],
-        focused: Option<EntityId>,
+        keys: &KeyRoute<'_>,
     ) -> Vec<(EntityId, Signal)> {
         let mut out = self.hover(index, hit);
         out.extend(self.pointer(index, layout, hit, input));
-        out.extend(keys(focused, input));
+        out.extend(key_events(index, keys, input));
         out.extend(self.visibility(index, nodes));
         out
     }
@@ -154,7 +195,11 @@ impl UiSeen {
 
     /// Nodes whose visibility in the tree flipped since the last tick (a node seen for the first
     /// time raises nothing; a removed one is forgotten).
-    fn visibility(&mut self, index: &Index<'_>, nodes: &[EntityId]) -> Vec<(EntityId, Signal)> {
+    pub(super) fn visibility(
+        &mut self,
+        index: &Index<'_>,
+        nodes: &[EntityId],
+    ) -> Vec<(EntityId, Signal)> {
         let mut out = Vec::new();
         let mut now = BTreeMap::new();
         for &id in nodes {
@@ -201,16 +246,15 @@ fn pointer_events(was: Option<[f32; 2]>, p: [f32; 2], input: &UiInput) -> Vec<Po
     events
 }
 
-/// The focused node's key events.
-fn keys(focused: Option<EntityId>, input: &UiInput) -> Vec<(EntityId, Signal)> {
-    let Some(f) = focused else {
-        return Vec::new();
-    };
-    input
-        .key_events
-        .iter()
-        .map(|&(key, pressed)| (f, Signal::Key(UiKeyInput { key, pressed })))
-        .collect()
+/// The tick's key events, each to the focused node and up its ancestors until accepted.
+fn key_events(index: &Index<'_>, route: &KeyRoute<'_>, input: &UiInput) -> Vec<(EntityId, Signal)> {
+    let mut out = Vec::new();
+    for &(key, pressed) in &input.key_events {
+        for id in route.receivers(index, key) {
+            out.push((id, Signal::Key(UiKeyInput { key, pressed })));
+        }
+    }
+    out
 }
 
 /// The viewport point `p` in the UI space of `node`'s root.

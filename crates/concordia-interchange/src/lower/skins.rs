@@ -313,7 +313,8 @@ pub(crate) struct SkinOf<'a> {
     pub skeleton: Option<&'a str>,
 }
 
-/// `Skinned` on the skin, and the driving animator's player; `None` if the skin doesn't resolve.
+/// `Skinned` on the skin, the skeleton's saved pose (M21 21.98) and the driving animator's
+/// player; an error if the skin doesn't resolve.
 pub(crate) fn skin_components(
     of: &SkinOf<'_>,
     drivers: &Drivers<'_>,
@@ -334,6 +335,9 @@ pub(crate) fn skin_components(
         },
     };
     let mut out = vec![named(skinned)];
+    if let Some(pose) = of.skeleton.and_then(|s| anim.initial_poses.get(s)) {
+        out.push(named(pose.clone()));
+    }
     out.extend(drivers.players(of.skeleton, anim));
     Ok(out)
 }

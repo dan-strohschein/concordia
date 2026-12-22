@@ -47,6 +47,8 @@ struct EngineSignal {
 #[derive(Clone, Copy)]
 enum Fidelity {
     Same(&'static str),
+    /// No listed signal is bounded since 21.98 (`visibility_changed` became Info).
+    #[allow(dead_code)]
     Bound(&'static str),
 }
 
@@ -91,15 +93,18 @@ const ENGINE_SIGNALS: &[EngineSignal] = &[
         receives: "the UiPointerInput signal (motion, every mouse button down/up, wheel; from \
                    the topmost node up through pass-through ancestors as mouse_filter does, and \
                    from the pressed node until the last button is up) and the UiKeyInput \
-                   signal (keys, to the focused control)",
+                   signal (keys, to the focused control, then up its parents until one whose \
+                   UiKeyAccept takes the key, as accept_event stops it)",
         note: Same(INPUT_TICK),
     },
     EngineSignal {
         signal: "visibility_changed",
         receives: "the UiVisibilityChanged signal on a control (its visibility in the tree)",
-        note: Bound(
-            "raised by ui.interact at the start of the tick after visible changes, one tick \
-             (16.7 ms at 60 Hz) after Godot, which emits it inside the change",
+        note: Same(
+            "raised by ui.visibility after the phase whose commands change visible, so a \
+             handler in a later phase (FrameEnd for a PostPhysics change) runs on that tick, \
+             as Godot's runs inside the change; one that already ran this tick gets it once at \
+             its next run",
         ),
     },
     EngineSignal {

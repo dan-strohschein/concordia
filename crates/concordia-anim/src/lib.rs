@@ -21,6 +21,7 @@ mod graph_eval;
 mod graph_params;
 mod graph_player;
 mod graph_preview;
+mod initial;
 mod key_methods;
 mod library;
 mod methods;
@@ -77,6 +78,7 @@ pub use graph_preview::{
     GraphInputs, GraphSessions, GraphSource, GraphStepped, MAX_ADVANCE, PREVIEW_STEP,
     resolve_graph, step_graph,
 };
+pub use initial::{InitialPose, PosedBone};
 pub use key_methods::{
     AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,
     KeyDeleteResult, KeyGetParams, KeyGetResult, KeySample, KeySetParams, KeySetResult, KeySpec,
@@ -119,8 +121,8 @@ pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinne
 pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};
 
-/// Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`,
-/// `AnimGraphState`, `BoneAttachment`, `Tweens`, `Timelines`, `ClipLibrary`, `AnimMontage`), the
+/// Registers the animation components (`Pose`, `PresentedPose`, `InitialPose`, `AnimPlayer`,
+/// `AnimGraphPlayer`, `AnimGraphState`, `BoneAttachment`, `Tweens`, `Timelines`, `ClipLibrary`, `AnimMontage`), the
 /// `AnimEvent`, `AnimFinished`, `MontageEnded` and tween signals
 /// and the `Clip` text model.
 pub fn register_types(
@@ -128,6 +130,7 @@ pub fn register_types(
 ) -> Result<(), concordia_reflect::RegistryError> {
     concordia_terra::register_component::<Pose>(registry)?;
     concordia_terra::register_component::<PresentedPose>(registry)?;
+    concordia_terra::register_component::<InitialPose>(registry)?;
     concordia_terra::register_component::<AnimPlayer>(registry)?;
     concordia_terra::register_component::<AnimGraphPlayer>(registry)?;
     concordia_terra::register_component::<AnimGraphState>(registry)?;

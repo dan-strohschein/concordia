@@ -117,7 +117,8 @@ impl EngineModule for UiModule {
         crate::methods::all()
     }
 
-    /// Snapshots the assets the play world's UI and the templates name, and adds `ui.interact`.
+    /// Snapshots the assets the play world's UI and the templates name, and adds `ui.interact` and
+    /// `ui.visibility`.
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         let templates = template_components(engine);
         let mut cache = AssetCache::default();
@@ -130,6 +131,7 @@ impl EngineModule for UiModule {
         crate::play::preload_templates(&templates, &mut assets);
         let mut setup = PlaySetup::default();
         crate::play::add_interact(&mut setup.schedule, cache, self.shared.lens());
+        crate::play::add_visibility(&mut setup.schedule);
         world.insert_resource(concordia_assets::Painter(std::sync::Arc::new(
             crate::material::UiPainter,
         )));
