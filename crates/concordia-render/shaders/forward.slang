@@ -150,8 +150,6 @@ struct VsOut {
     float4 tangent : TANGENT;
     // Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
     float4 uv : UV;
-    // 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
-    nointerpolation uint has_uv1 : HAS_UV1;
     // The mesh's vertex colour (white without one; M21 21.13).
     float4 color : COLOR;
     // The mesh's custom vertex data, streams 0–3 (zero without any; M21 21.50, 21.56).
@@ -162,17 +160,22 @@ struct VsOut {
     // The object-space position (triplanar projection in object space).
     float3 object : OBJECT;
     float3 bary : BARY;
-    // The instance's index in the push's `instances` buffer (its normal matrix, for object space).
-    nointerpolation uint instance : INSTANCE;
-    nointerpolation uint lod : LOD;
-    // Hashed ids for the meshlets and triangles views: (meshlet or NO_ID off its path, triangle).
-    nointerpolation uint2 ids : IDS;
-    // The culling pass that drew the surface: 0 off the meshlet path, 1 pass 1 (or the only one),
-    // 2 pass 2 (the `occlusion` view, M4 4.4b).
-    nointerpolation uint pass : PASS;
     // Clip position this frame and last frame, computed alike (motion vectors; equal when still).
     float4 clip : CLIP;
     float4 prev_clip : PREV_CLIP;
+    // The flat integers last and together: Metal lays the struct out as C does (a lone `uint`
+    // before a vector pads to 16 bytes), and 128 mesh-stage vertices must fit in 32 KiB (256 bytes
+    // each; M21 21.102, `metal_mesh_output_fits` in `tests/layout.rs`).
+    // 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
+    nointerpolation uint has_uv1 : HAS_UV1;
+    // The instance's index in the push's `instances` buffer (its normal matrix, for object space).
+    nointerpolation uint instance : INSTANCE;
+    nointerpolation uint lod : LOD;
+    // The culling pass that drew the surface: 0 off the meshlet path, 1 pass 1 (or the only one),
+    // 2 pass 2 (the `occlusion` view, M4 4.4b).
+    nointerpolation uint pass : PASS;
+    // Hashed ids for the meshlets and triangles views: (meshlet or NO_ID off its path, triangle).
+    nointerpolation uint2 ids : IDS;
 };
 
 // What every forward-pass fragment shader writes: color and motion (UV units, y down).

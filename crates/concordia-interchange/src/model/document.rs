@@ -141,6 +141,10 @@ pub struct IxAsset {
     /// Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generate_uv1: Option<bool>,
+    /// Models: bake the clips at this many keys a second, from 0 through each clip's end, as
+    /// `sample_rate` (0 < rate ≤ 1000; none: the file's keys; since 1.71).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<f64>,
 }
 
 /// What an asset file holds.

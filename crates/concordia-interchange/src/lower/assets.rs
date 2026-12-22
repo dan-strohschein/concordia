@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{AssetRef, ImageSettings, TextureFilter, TextureUv, UvSet};
 use concordia_core::id::AssetId;
-use concordia_import_model::{TextureUsage, Uv1Mode};
+use concordia_import_model::{TextureUsage, Uv1Mode, check_sample_rate};
 
 use super::ctx::{Ctx, entry, source};
 use super::names::safe_relative;
@@ -41,6 +41,7 @@ impl<'d> Assets<'d> {
             match safe_relative(&asset.path) {
                 true => {
                     report_uv1_off_models(asset, ctx);
+                    report_bad_sample_rate(asset, ctx);
                     assets.push(asset);
                 }
                 false => {
@@ -227,8 +228,8 @@ impl<'d> Assets<'d> {
     }
 }
 
-/// A model's settings over its importer's defaults: `uv1: generate` (since 1.8) and `lods: true`
-/// (M21 21.89) when asked.
+/// A model's settings over its importer's defaults: `uv1: generate` (since 1.8), `lods: true`
+/// (M21 21.89) and a usable `sample_rate` (since 1.71) when asked.
 fn model_settings(asset: &IxAsset) -> Option<serde_json::Value> {
     if asset.kind != IxAssetKind::Model {
         return None;
@@ -240,7 +241,29 @@ fn model_settings(asset: &IxAsset) -> Option<serde_json::Value> {
     if asset.generate_lods == Some(true) {
         settings.insert("lods".into(), serde_json::Value::Bool(true));
     }
+    if let Some(rate) = asset.sample_rate.filter(|r| check_sample_rate(*r).is_ok()) {
+        settings.insert("sample_rate".into(), serde_json::json!(rate));
+    }
     (!settings.is_empty()).then_some(serde_json::Value::Object(settings))
+}
+
+/// A `sample_rate` off a model, or one the model importers refuse: dropped (the file's keys play).
+fn report_bad_sample_rate(asset: &IxAsset, ctx: &mut Ctx<'_>) {
+    let Some(rate) = asset.sample_rate else {
+        return;
+    };
+    let why = match (asset.kind, check_sample_rate(rate)) {
+        (IxAssetKind::Model, Ok(())) => return,
+        (IxAssetKind::Model, Err(e)) => e,
+        (kind, _) => format!("sample_rate applies to models; {} is {kind:?}", asset.path),
+    };
+    ctx.report(entry(
+        Severity::Dropped,
+        ReportCategory::Asset,
+        source("", asset.id.as_str(), "sample_rate"),
+        "sample_rate",
+        format!("{why}; the file's own keys play"),
+    ));
 }
 
 /// `generate_uv1` on an asset that isn't a model has no UV sets to generate: dropped.

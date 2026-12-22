@@ -43,6 +43,7 @@ fn write_source(dir: &Path) {
             kind: IxAssetKind::Image,
             generate_lods: None,
             generate_uv1: None,
+            sample_rate: None,
         },
         IxAsset {
             id: id("res://models/ball.glb"),
@@ -50,6 +51,7 @@ fn write_source(dir: &Path) {
             kind: IxAssetKind::Model,
             generate_lods: None,
             generate_uv1: None,
+            sample_rate: None,
         },
     ];
     d.textures.push(IxTexture {
@@ -1018,6 +1020,7 @@ fn a_failure_after_commit_is_reported() {
         kind: IxAssetKind::Other,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     });
     std::fs::write(&json_path, to_json(&d).unwrap()).unwrap();
     let run = rig.run();

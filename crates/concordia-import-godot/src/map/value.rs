@@ -19,6 +19,7 @@ pub fn file_asset(path: &ResPath, kind: IxAssetKind) -> IxAsset {
         kind,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     }
 }
 

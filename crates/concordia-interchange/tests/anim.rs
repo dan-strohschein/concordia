@@ -44,6 +44,7 @@ fn model_clip(d: &mut IxDocument) -> IxAnimation {
         kind: IxAssetKind::Model,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     });
     IxAnimation {
         id: id("clip:wave"),

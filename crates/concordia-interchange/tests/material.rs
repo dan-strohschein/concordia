@@ -21,6 +21,7 @@ fn with_texture(mut d: IxDocument) -> IxDocument {
         kind: IxAssetKind::Image,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     });
     d.textures.push(IxTexture {
         id: id("tex:normal"),

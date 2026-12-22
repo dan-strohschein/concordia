@@ -31,3 +31,21 @@ fn repeated_requests_reuse_the_compiled_module() {
     assert_eq!(first, second);
     assert_eq!(shaders.compiled_count(), 1);
 }
+
+/// The conformance suite's mesh functions fit Metal's mesh output budget (M21 21.102).
+#[test]
+fn conformance_mesh_outputs_fit_metal() {
+    let shaders = SlangShaders::new(Target::Msl);
+    for entry in ["ms_half", "ms_column"] {
+        let (ShaderSource::Msl { source, .. }, _) =
+            shaders.shader("mesh", entry, ShaderStage::Mesh)
+        else {
+            panic!("expected MSL")
+        };
+        let bytes = concordia_shaders::metal_mesh_bytes(&source).unwrap();
+        assert!(
+            bytes <= concordia_shaders::METAL_MAX_MESH_BYTES,
+            "{entry}: {bytes} bytes"
+        );
+    }
+}

@@ -22,6 +22,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - Mesh and object stages (M4 4.3b): on Metal the object stage takes the same slots (tables 0–2, push 3). A mesh stage writes each output vertex as a whole struct (Metal's rule; field-wise writes fail to compile for MSL). Don't use per-primitive outputs: Slang 2026.22 can't decorate the fragment input `PerPrimitiveEXT`, so Vulkan's interfaces wouldn't match (both pinned in `tests/compile.rs`).
 - Generated Slang marks each pasted module with `#line 1 "<module path>"`; `slangc` then reports `Diagnostic.file` and `line` at the module, on MSL and SPIR-V (`tests/line_directives.rs`, M11 11.0).
 - Rust mirrors of shader structs are `#[repr(C)]` and checked with `check_layout` (Metal `float3` is 16 bytes, 16-byte aligned).
+- A Metal mesh function's outputs fit `METAL_MAX_MESH_BYTES` (32768): `metal_mesh_bytes(msl)` is `NV · sizeof(V) + NP · sizeof(P)` in MSL's layout, indices not counted (M21 21.102, ADR-0537; measured on an M3 Pro). Keep flat integers together, after the vectors: a lone `uint` before a vector pads to 16 bytes.
 
 ## How to test
 `just slang-fetch && cargo nextest run -p concordia-shaders` (GPU hot-reload tests need Metal; they skip without a device unless `CONCORDIA_REQUIRE_GPU=1`).
@@ -39,6 +40,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 
 ## References
 - Slang user guide and reflection documentation (shader-slang.org); Metal Shading Language Specification 3.x (object and mesh functions); Apple WWDC22 "Transform your geometry with Metal mesh shaders"; the Khronos `VK_EXT_mesh_shader` specification (per-primitive interface matching).
+- M21 21.102 (ADR-0537): Apple WWDC22 "Transform your geometry with Metal mesh shaders" (the `metal::mesh` budget) and the Metal pipeline error measured on an Apple M3 Pro (34816 refused against 32768).
 - M21 21.44 (ADR-0459): `height_fog.slang` from Epic's public docs (Sky Light, Exponential Height Fog, Volumetric Fog, Directional Light cascaded shadow maps: Source Angle, Soft Source Radius, Cascade Distribution Exponent, Dynamic Shadow Distance, Cascade Transition Fraction) (Exponential Height Fog) and Godot's class reference (`Environment` depth fog and `fog_sky_affect`).
 
 ## Status

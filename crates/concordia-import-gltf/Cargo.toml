@@ -26,6 +26,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 blake3.workspace = true
+concordia-anim.workspace = true
 concordia-cluster.workspace = true
 concordia-command.workspace = true
 concordia-reflect.workspace = true

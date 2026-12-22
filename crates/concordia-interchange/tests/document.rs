@@ -358,8 +358,9 @@ fn interchange_version_is_1_46() {
     // and a mesh's own culling bounds; 1.69 (M21 21.99) height fog's ground layer, sky blend and
     // volume reach, bloom blends, level weights, cap and whole-image share, the display
     // adjustment, screen-space AO and the eased spot cone; 1.70 (M21 21.101) a unitless energy
-    // lights a surface 1 m from a local light as a unit sun does (lowering only).
-    assert_eq!(CURRENT_VERSION, "1.70");
-    assert_eq!(version::CURRENT_MINOR, 70);
-    assert_eq!(doc().schema_version, "1.70");
+    // lights a surface 1 m from a local light as a unit sun does (lowering only); 1.71
+    // (M21 21.102) a model's clip sample rate.
+    assert_eq!(CURRENT_VERSION, "1.71");
+    assert_eq!(version::CURRENT_MINOR, 71);
+    assert_eq!(doc().schema_version, "1.71");
 }

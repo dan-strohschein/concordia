@@ -1,13 +1,13 @@
-//! `animation/fps` (M21 21.90): Godot bakes a model's animation curves at this rate into keys
-//! with linear interpolation (`ResourceImporterScene` docs); the engine plays the source keys.
-//! The difference is measured on the model's own keys: each channel is baked at the rate (every
-//! frame from 0 to its last key, sampled as the engine plays it), and the bake's linear playback
-//! is compared with the source's at every source key, just before each and at each frame's middle,
-//! where a piecewise-linear difference peaks (Unreal's import "Custom Sample Rate" does the same
-//! resampling).
+//! `animation/fps` (M21 21.90, 21.102): Godot bakes a model's animation curves at this rate into
+//! keys with linear interpolation (`ResourceImporterScene` docs; measured on Godot 4.6.3: keys
+//! every frame from 0 and one at the clip's end), and so does the engine, through the model's
+//! `sample_rate` (`concordia_anim::bake_channel`; Unreal's import "Custom Sample Rate"). What the
+//! bake changes is measured on the model's own keys: the bake's playback is compared with the
+//! source's at every source key, just before each and at each frame's middle, where a
+//! piecewise-linear difference peaks.
 
-use concordia_anim::{PartSample, sample_channel};
-use concordia_assets::{Channel, ChannelPath, Interpolation};
+use concordia_anim::{PartSample, bake_channel, sample_channel};
+use concordia_assets::{Channel, ChannelPath};
 use concordia_core::math::Quat;
 use concordia_import_model::ModelOutline;
 use concordia_interchange::Severity;
@@ -57,23 +57,22 @@ impl BakeError {
 /// aren't measured.
 pub(crate) fn bake_error(channels: &[Channel], fps: f64) -> BakeError {
     debug_assert!(fps.is_finite() && fps > 0.0);
+    // The clip ends at its last key, as the model importers make it.
+    let end = channels
+        .iter()
+        .flat_map(|c| c.times.last().copied())
+        .fold(0.0f32, f32::max);
     channels
         .iter()
         .filter(|c| c.path != ChannelPath::Weights && !c.times.is_empty())
-        .map(|c| channel_error(c, fps))
+        .map(|c| channel_error(c, fps, end))
         .fold(BakeError::default(), BakeError::max)
 }
 
-/// One channel's [`bake_error`].
-fn channel_error(channel: &Channel, fps: f64) -> BakeError {
-    let frames = frames(channel, fps);
-    let baked = Channel {
-        interpolation: Interpolation::Linear,
-        times: frames.clone(),
-        values: flatten(&sample_channel(channel, &frames)),
-        ..channel.clone()
-    };
-    let probes = probes(&channel.times, &frames);
+/// One channel's [`bake_error`] for a clip ending at `end`.
+fn channel_error(channel: &Channel, fps: f64, end: f32) -> BakeError {
+    let baked = bake_channel(channel, fps, end);
+    let probes = probes(&channel.times, &baked.times);
     let source = sample_channel(channel, &probes);
     let bake = sample_channel(&baked, &probes);
     let mut out = BakeError {
@@ -102,16 +101,6 @@ fn channel_error(channel: &Channel, fps: f64) -> BakeError {
     out
 }
 
-/// The baked frames: every `1 / fps` from 0 through the last key (the last frame is the key).
-fn frames(channel: &Channel, fps: f64) -> Vec<f32> {
-    let end = f64::from(channel.times.last().copied().unwrap_or(0.0).max(0.0));
-    // A key within a millionth of a frame of a frame is on it (keys are f32).
-    let count = (end * fps - 1.0e-6).ceil().max(0.0) as usize;
-    let mut out: Vec<f32> = (0..count).map(|k| (k as f64 / fps) as f32).collect();
-    out.push(end as f32);
-    out
-}
-
 /// Where the two playbacks are compared: each source key, just before it, and each frame's middle.
 fn probes(keys: &[f32], frames: &[f32]) -> Vec<f32> {
     let mut out: Vec<f32> = keys.iter().flat_map(|&t| [t - BEFORE_KEY, t]).collect();
@@ -137,18 +126,12 @@ fn angle_between(a: Quat, b: Quat) -> f32 {
     (2.0 * (a - b).length().atan2((a + b).length())).to_degrees()
 }
 
-fn flatten(samples: &[PartSample]) -> Vec<f32> {
-    samples
-        .iter()
-        .flat_map(|s| match s {
-            PartSample::Vec3(v) => v.to_vec(),
-            PartSample::Rotation(q) => q.to_array().to_vec(),
-        })
-        .collect()
-}
+/// What Godot's importer does after baking that the engine doesn't.
+const OPTIMISER: &str = "Godot's importer then drops keys its optimiser finds redundant (lossy, \
+                         rule undocumented); the engine keeps every baked key";
 
-/// How a model's `animation/fps` of `fps` is reported: Info with the measured bound when no
-/// render shows the bake, Approximated otherwise (or when the keys can't be read).
+/// How a model's `animation/fps` of `fps` is reported: Info, as the engine bakes the clips as
+/// Godot does, with the bake's measured change from the source keys when they can be read.
 pub(crate) fn report(outline: &ModelOutline, fps: f64) -> (Severity, String) {
     if outline.clips.is_empty() {
         return (
@@ -162,12 +145,16 @@ pub(crate) fn report(outline: &ModelOutline, fps: f64) -> (Severity, String) {
         .filter(|c| !outline.clip_channels.contains_key(*c))
         .map(String::as_str)
         .collect();
+    let baked = format!(
+        "the engine bakes the clips at animation/fps {fps} as Godot does (keys every 1/{fps} s \
+         from 0 and one at the clip's end, linear)"
+    );
     if !unread.is_empty() {
         return (
-            Severity::Approximated,
+            Severity::Info,
             format!(
-                "Godot bakes the clips at animation/fps {fps}; the keys of {} can't be read to \
-                 measure the difference, and the engine plays the source keys",
+                "{baked}; the keys of {} can't be read to measure what the bake changes; \
+                 {OPTIMISER}",
                 unread.join(", ")
             ),
         );
@@ -177,32 +164,25 @@ pub(crate) fn report(outline: &ModelOutline, fps: f64) -> (Severity, String) {
         .values()
         .map(|c| bake_error(c, fps))
         .fold(BakeError::default(), BakeError::max);
-    let bound = format!(
-        "measured over every clip, the bake moves a joint by at most {:.1e} m, {:.1e}° and scale \
-         {:.1e}, and a key lies at most {:.1e} s off its frame",
-        error.translation, error.rotation, error.scale, error.key_shift
-    );
-    match error.unseen() {
-        true => (
-            Severity::Info,
-            format!(
-                "Godot bakes the clips at animation/fps {fps}; {bound}, below anything a render \
-                 shows, so the engine plays the source keys"
-            ),
+    let seen = match error.unseen() {
+        true => "below anything a render shows",
+        false => "as in Godot",
+    };
+    (
+        Severity::Info,
+        format!(
+            "{baked}; measured over every clip, the bake moves a joint from the source keys by at \
+             most {:.1e} m, {:.1e}° and scale {:.1e} ({seen}), and a source key lies at most \
+             {:.1e} s off its frame; {OPTIMISER}",
+            error.translation, error.rotation, error.scale, error.key_shift
         ),
-        false => (
-            Severity::Approximated,
-            format!(
-                "Godot bakes the clips at animation/fps {fps}; {bound}; the engine plays the \
-                 source keys"
-            ),
-        ),
-    }
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use concordia_assets::Interpolation;
     use concordia_core::id::{EntityId, Uuid, name_based};
 
     fn channel(path: ChannelPath, interpolation: Interpolation, keys: &[(f32, &[f32])]) -> Channel {
@@ -265,17 +245,26 @@ mod tests {
         assert!(!e.unseen());
     }
 
-    /// A step key's jump becomes a one-frame ramp in the bake.
+    /// A step channel bakes to step keys: a jump on a frame stays a jump (M21 21.102); one
+    /// between frames moves to the next frame.
     #[test]
-    fn a_step_jump_ramps_over_a_frame() {
-        let e = bake_error(
-            &[channel(
-                ChannelPath::Scale,
-                Interpolation::Step,
-                &[(0.0, &[1.0, 1.0, 1.0]), (1.0, &[2.0, 2.0, 2.0])],
-            )],
-            24.0,
-        );
-        assert!(e.scale > 0.99, "{e:?}");
+    fn a_step_jump_stays_a_jump() {
+        let step = |at: f32| {
+            bake_error(
+                &[channel(
+                    ChannelPath::Scale,
+                    Interpolation::Step,
+                    &[
+                        (0.0, &[1.0, 1.0, 1.0]),
+                        (at, &[2.0, 2.0, 2.0]),
+                        (2.0, &[2.0, 2.0, 2.0]),
+                    ],
+                )],
+                24.0,
+            )
+        };
+        assert!(step(1.0).unseen(), "{:?}", step(1.0));
+        let between = step(1.01);
+        assert!(between.scale > 0.99, "{between:?}");
     }
 }

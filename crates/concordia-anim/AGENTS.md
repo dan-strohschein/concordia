@@ -94,6 +94,7 @@ Animation (M2 phase 2.4, ADR-0074): skeletons built from imported skins, one has
 - Don't iterate hash maps in evaluation; parameters, states and nodes are `BTreeMap`s or sorted indices.
 
 ## References
+- M21 21.102 (ADR-0537): `bake_channel`, `bake_clip` and `bake_frames` resample a clip at a fixed rate (keys from 0 every 1/rate s, plus the end). Epic's public docs (FBX import options, Custom Sample Rate) and Godot's class reference (`ResourceImporterScene` `animation/fps`); the bake's grid measured on Godot 4.6.3. No engine source was read.
 - Khronos glTF 2.0 specification: §3.7 (skins, joint matrices, §3.7.3 skinned mesh attributes) and Appendix C (animation interpolation, cubic Hermite splines).
 - Jason Gregory, *Game Engine Architecture* (3rd ed.), ch. 12 "Animation Systems": skeletons, poses as joint arrays, local and model space, the skinning matrix palette, linear blend skinning.
 - Normals under skinning: the cofactor matrix as the inverse transpose up to scale (standard linear algebra; e.g. Eric Lengyel, *Mathematics for 3D Game Programming and Computer Graphics*, transforming normal vectors). Box bounds moved by a matrix: James Arvo, "Transforming Axis-Aligned Bounding Boxes" (Graphics Gems, 1990).
