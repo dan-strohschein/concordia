@@ -351,6 +351,45 @@ fn gltf_clip_events_come_from_the_import_settings() {
     assert_eq!(walk.frame_rate, None, "events stay in seconds");
 }
 
+/// `sample_rate` bakes every channel to keys from 0 every 1/rate s plus the clip end (M21 21.102).
+#[test]
+fn gltf_clips_bake_at_the_sample_rate() {
+    let mut p = Project::new();
+    let report = p.sample("Fox", "glTF-Binary", "Fox.glb");
+    let source: ClipData =
+        p.db.load(&Project::sub(&report, "clip/Walk"), AssetKind::Clip)
+            .unwrap();
+    let sidecar = p.dir.path().join("Fox/glTF-Binary/Fox.glb.import.ron");
+    let text = std::fs::read_to_string(&sidecar).unwrap();
+    std::fs::write(
+        &sidecar,
+        text.replace(NEW_SETTINGS, r#"settings: {"sample_rate": 30.0}"#),
+    )
+    .unwrap();
+    let again =
+        p.db.import(std::path::Path::new("Fox/glTF-Binary/Fox.glb"))
+            .unwrap();
+    let walk: ClipData =
+        p.db.load(&Project::sub(&again, "clip/Walk"), AssetKind::Clip)
+            .unwrap();
+    let frames = concordia_anim::bake_frames(source.duration, 30.0);
+    assert_eq!(walk.duration, source.duration);
+    assert_eq!(walk.frame_rate, Some(30.0));
+    for c in &walk.channels {
+        assert_eq!(c.times, frames, "{}", c.target_name);
+    }
+    std::fs::write(
+        &sidecar,
+        text.replace(NEW_SETTINGS, r#"settings: {"sample_rate": 0.0}"#),
+    )
+    .unwrap();
+    let e =
+        p.db.import(std::path::Path::new("Fox/glTF-Binary/Fox.glb"))
+            .unwrap_err()
+            .to_string();
+    assert!(e.contains("sample_rate"), "{e}");
+}
+
 #[test]
 fn notify_tracks_must_name_the_files_clips() {
     let mut p = Project::new();

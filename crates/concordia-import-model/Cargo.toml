@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+concordia-anim.workspace = true
 concordia-assets.workspace = true
 concordia-cluster.workspace = true
 concordia-core.workspace = true

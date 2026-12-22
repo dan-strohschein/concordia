@@ -1203,6 +1203,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "blake3",
+ "concordia-anim",
  "concordia-assets",
  "concordia-cluster",
  "concordia-command",
@@ -1269,6 +1270,7 @@ dependencies = [
 name = "concordia-import-model"
 version = "0.0.0"
 dependencies = [
+ "concordia-anim",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",

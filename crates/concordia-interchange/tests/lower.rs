@@ -1140,6 +1140,7 @@ fn grid_terrain(dir: &Path) -> IxDocument {
             kind: IxAssetKind::Other,
             generate_lods: None,
             generate_uv1: None,
+            sample_rate: None,
         });
     }
     let layer = |w: &str| IxTerrainLayer {
@@ -1232,6 +1233,7 @@ fn builtin_meshes_and_model_materials_lower_to_asset_refs() {
         kind: IxAssetKind::Model,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     });
     d.materials.push(IxMaterial {
         from_model: Some(IxMeshRef {
@@ -1302,6 +1304,7 @@ fn encoded_terrain(dir: &Path) -> IxDocument {
             kind,
             generate_lods: None,
             generate_uv1: None,
+            sample_rate: None,
         });
     }
     d.textures.push(IxTexture {
@@ -1545,6 +1548,7 @@ fn generate_uv1_lowers_to_the_model_uv1_setting() {
             kind,
             generate_lods: None,
             generate_uv1: uv1,
+            sample_rate: None,
         });
     }
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();

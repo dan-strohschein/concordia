@@ -383,9 +383,10 @@ fn shader_material_becomes_a_slang_material() {
     assert_eq!(files.len(), 1, "{files:?}");
 }
 
-/// M21 21.90: Godot bakes a model's clips at `animation/fps`; the import measures the bake on the
-/// model's keys. Keys on the frame grid bake unchanged (Info with the bound); 48 fps keys baked
-/// at 24 lose every other key (Approximated with the bound); Godot's default rate is quiet.
+/// M21 21.90, 21.102: Godot bakes a model's clips at `animation/fps`, and so does the engine (the
+/// asset's `sample_rate`); the import measures what the bake changes on the model's keys. Keys on
+/// the frame grid bake unchanged; 48 fps keys baked at 24 lose every other key, as in Godot. A
+/// model with clips at Godot's default bakes at 30; Godot's key optimiser is noted, not copied.
 #[test]
 fn animation_fps_is_measured_against_the_model_keys() {
     use concordia_assets::{ChannelPath, Interpolation};
@@ -412,7 +413,42 @@ fn animation_fps_is_measured_against_the_model_keys() {
         },
     );
     p.write("models/jitter.glb.import", &import(24));
+    // The measured shape: 60 fps keys from 1/60 to 1.51667 s, default animation/fps.
+    p.skinned_glb_with(
+        "models/attack.glb",
+        GlbClip {
+            name: "attack".to_owned(),
+            channels: vec![GlbChannel {
+                joint: 1,
+                path: ChannelPath::Translation,
+                interpolation: Interpolation::Linear,
+                times: (1..=91).map(|k| k as f32 / 60.0).collect(),
+                values: (1..=91).flat_map(|k| [0.0, k as f32 / 60.0, 0.0]).collect(),
+            }],
+        },
+    );
+    p.write(
+        "scenes/level.tscn",
+        "[gd_scene format=3]\n\n\
+         [ext_resource type=\"PackedScene\" path=\"res://models/rig.glb\" id=\"1\"]\n\
+         [ext_resource type=\"PackedScene\" path=\"res://models/jitter.glb\" id=\"2\"]\n\
+         [ext_resource type=\"PackedScene\" path=\"res://models/attack.glb\" id=\"3\"]\n\n\
+         [node name=\"Level\" type=\"Node3D\"]\n\n\
+         [node name=\"Rig\" parent=\".\" instance=ExtResource(\"1\")]\n\n\
+         [node name=\"Jitter\" parent=\".\" instance=ExtResource(\"2\")]\n\n\
+         [node name=\"Attack\" parent=\".\" instance=ExtResource(\"3\")]\n",
+    );
     let doc = p.read();
+    let rate = |model: &str| {
+        doc.assets
+            .iter()
+            .find(|a| a.path == format!("models/{model}.glb"))
+            .unwrap_or_else(|| panic!("no asset {model}"))
+            .sample_rate
+    };
+    assert_eq!(rate("rig"), Some(24.0));
+    assert_eq!(rate("jitter"), Some(24.0));
+    assert_eq!(rate("attack"), Some(30.0), "Godot's default rate");
     let fps = |model: &str| {
         let about = entries(
             &doc.report.entries,
@@ -432,11 +468,18 @@ fn animation_fps_is_measured_against_the_model_keys() {
         rig.message
     );
     let jitter = fps("jitter");
-    assert_eq!(jitter.severity, Severity::Approximated, "{jitter:#?}");
+    assert_eq!(jitter.severity, Severity::Info, "{jitter:#?}");
     assert!(
-        jitter.message.contains("at most 1.0e-1 m"),
+        jitter.message.contains("at most 1.0e-1 m") && jitter.message.contains("as in Godot"),
         "{}",
         jitter.message
+    );
+    let attack = fps("attack");
+    assert_eq!(attack.severity, Severity::Info, "{attack:#?}");
+    assert!(
+        attack.message.contains("animation/fps 30") && attack.message.contains("optimiser"),
+        "{}",
+        attack.message
     );
 }
 

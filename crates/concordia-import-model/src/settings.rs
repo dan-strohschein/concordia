@@ -1,5 +1,6 @@
 //! Model import settings (the sidecar's `settings`), shared by the glTF, FBX and OBJ importers:
-//! clip events by clip name (M2 phase 2.4.4), meshlets (M4 4.2) and UV generation (M15 15.2b).
+//! clip events by clip name (M2 phase 2.4.4), meshlets (M4 4.2), UV generation (M15 15.2b) and
+//! the clips' sample rate (M21 21.102).
 
 use std::collections::BTreeMap;
 
@@ -37,6 +38,23 @@ pub struct ModelSettings {
     /// The atlas resolution generated UVs are padded for (16..=16384, default 1024).
     #[serde(default)]
     pub uv_resolution: UvResolution,
+    /// Bake every clip at this many keys a second (0 < rate ≤ 1000), from 0 through the clip's
+    /// end (Unreal's "Custom Sample Rate"; M21 21.102). None: the file's own keys.
+    #[serde(default)]
+    pub sample_rate: Option<f64>,
+}
+
+/// The highest `sample_rate`.
+const MAX_SAMPLE_RATE: f64 = 1000.0;
+
+/// Fails unless `rate` is a usable `sample_rate` (finite, above 0, at most 1000 keys a second).
+pub fn check_sample_rate(rate: f64) -> Result<(), String> {
+    match rate.is_finite() && rate > 0.0 && rate <= MAX_SAMPLE_RATE {
+        true => Ok(()),
+        false => Err(format!(
+            "sample_rate {rate} is outside 0 (exclusive) to {MAX_SAMPLE_RATE}"
+        )),
+    }
 }
 
 impl ModelSettings {
@@ -47,7 +65,10 @@ impl ModelSettings {
             Some(ev) if !(-10.0..=30.0).contains(&ev) => Err(format!(
                 "import settings: emissive_reference_ev100 {ev} is outside -10..=30"
             )),
-            _ => Ok(settings),
+            _ => match settings.sample_rate.map(check_sample_rate) {
+                Some(Err(e)) => Err(format!("import settings: {e}")),
+                _ => Ok(settings),
+            },
         }
     }
 
@@ -71,8 +92,12 @@ impl ModelSettings {
         1.2 * 2f32.powf(self.emissive_reference_ev100.unwrap_or(0.0))
     }
 
-    /// Gives `clip` its events (sorted by time, ties in authored order) and validates them.
+    /// Bakes `clip` at the sample rate, if any, and gives it its events (sorted by time, ties in
+    /// authored order) and validates them.
     pub fn apply(&self, clip: &mut ClipData) -> Result<(), String> {
+        if let Some(rate) = self.sample_rate {
+            concordia_anim::bake_clip(clip, rate);
+        }
         let Some(events) = self.clip_events.get(&clip.name) else {
             return Ok(());
         };

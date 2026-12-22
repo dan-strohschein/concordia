@@ -181,6 +181,7 @@ fn clip(
             kind: IxAssetKind::Model,
             generate_lods: None,
             generate_uv1: None,
+            sample_rate: None,
         });
         let clip = sub.trim_start_matches("clip/");
         let looping =

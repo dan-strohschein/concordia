@@ -22,6 +22,7 @@ fn model(d: &mut IxDocument) {
         kind: IxAssetKind::Model,
         generate_lods: None,
         generate_uv1: None,
+        sample_rate: None,
     });
     d.animations.push(IxAnimation {
         id: id("clip:wave"),

@@ -470,8 +470,14 @@ fn animation_import_overrides_are_reported_by_name() {
         "models/hero.glb.import",
         &import("\"settings/loop_mode\": 0,\n\"slices/amount\": 0,\n\"slice_1/name\": \"\",\n\"save_to_file/enabled\": false"),
     );
+    // M21 21.102: an animated model's clips bake at Godot's default rate, reported as Info.
     let quiet = about(&p);
-    assert!(quiet.is_empty(), "defaults are quiet: {quiet:#?}");
+    assert!(
+        quiet
+            .iter()
+            .all(|e| e.source_ref.property_path == "animation/fps" && e.severity == Severity::Info),
+        "defaults are quiet: {quiet:#?}"
+    );
 }
 
 /// M21 21.74: an animation saved to a file keeping custom tracks is Info when the saved file has

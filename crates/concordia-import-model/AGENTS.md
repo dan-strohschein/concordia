@@ -34,6 +34,7 @@ Format-neutral model import shared by the glTF, FBX and OBJ importers: stable su
 - Don't change id derivation or names: they keep imported ids stable across re-imports.
 
 ## References
+- M21 21.102 (ADR-0537): `sample_rate` bakes every clip through `concordia_anim::bake_clip`. Epic's public docs (FBX import options, Custom Sample Rate) and Godot's class reference (`ResourceImporterScene` `animation/fps`); the bake's grid measured on Godot 4.6.3. No engine source was read.
 - The UV unwrap itself is `concordia-unwrap` (its references: Lévy et al. 2002, Sander et al. 2001/2003, Jylänki 2010); this crate only calls it. Unreal's public "Generate Lightmap UVs" documentation for the destination channel (ADR-0321).
 - Morten Mikkelsen, MikkTSpace (`bevy_mikktspace`, Zlib/MIT/Apache); Khronos glTF 2.0 specification (UV convention, skins).
 

@@ -114,10 +114,17 @@ pub(crate) struct ModelSettings {
     /// Each glTF material an external `.tres` replaces (`use_external/path`), by its name in the
     /// model (M21 21.64; Unreal's material slot remapping on import).
     pub external_materials: BTreeMap<String, ResPath>,
-    /// `animation/fps` other than Godot's default: the rate Godot bakes the clips at, reported
-    /// once the model's keys are read (M21 21.90).
-    pub bake_fps: Option<f64>,
+    /// `animation/fps`: the rate Godot bakes the clips at, and the engine's sample rate for them
+    /// (M21 21.90, 21.102).
+    pub bake_fps: f64,
+    /// `animation/fps` was written other than Godot's default.
+    pub bake_fps_set: bool,
+    /// The model has clips (so its asset gets the bake rate).
+    pub animated: bool,
 }
+
+/// Godot's default `animation/fps`.
+const GODOT_FPS: f64 = 30.0;
 
 impl Default for ModelSettings {
     fn default() -> Self {
@@ -127,7 +134,9 @@ impl Default for ModelSettings {
             generate_uv1: false,
             loop_modes: BTreeMap::new(),
             external_materials: BTreeMap::new(),
-            bake_fps: None,
+            bake_fps: GODOT_FPS,
+            bake_fps_set: false,
+            animated: false,
         }
     }
 }
@@ -176,12 +185,17 @@ pub(crate) fn model_settings(
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             (key @ "animation/fps", v) if !is_default(defaults, key, v) => {
                 match number(v).filter(|f| f.is_finite() && *f > 0.0) {
-                    Some(fps) => out.bake_fps = Some(fps),
-                    None => report(
+                    Some(fps) if concordia_import_model::check_sample_rate(fps).is_ok() => {
+                        out.bake_fps = fps;
+                        out.bake_fps_set = true;
+                    }
+                    _ => report(
                         Severity::Dropped,
                         key,
-                        "animation/fps is not a positive number; the engine plays the source keys"
-                            .into(),
+                        format!(
+                            "animation/fps is not a rate from 0 to 1000; the clips bake at Godot's \
+                             default {GODOT_FPS}"
+                        ),
                     ),
                 }
             }
@@ -244,16 +258,17 @@ fn import_entry(import: &str, severity: Severity, property: &str, message: Strin
     )
 }
 
-/// Reports how Godot's bake of `model`'s clips at its `animation/fps` differs from the source
-/// keys the engine plays (M21 21.90; measured on the model's keys in `outline`).
+/// Reports the bake of `model`'s clips at its `animation/fps`, which the engine makes as Godot
+/// does (M21 21.90, 21.102; measured on the model's keys in `outline`): for a model with clips,
+/// or a written rate.
 pub(crate) fn report_bake_fps(
     model: &ResPath,
     outline: &ModelOutline,
     settings: &ModelSettings,
     entries: &mut Vec<ReportEntry>,
 ) {
-    if let Some(fps) = settings.bake_fps {
-        let (severity, message) = super::bake_fps::report(outline, fps);
+    if settings.bake_fps_set || settings.animated {
+        let (severity, message) = super::bake_fps::report(outline, settings.bake_fps);
         entries.push(import_entry(
             &format!("{model}.import"),
             severity,

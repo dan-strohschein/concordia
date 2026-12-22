@@ -64,6 +64,34 @@ fn cull_pushes_match_their_shaders() {
     check_push_in::<HzbPush>("hzb.slang", "hzb_build", Stage::Compute);
 }
 
+/// Every mesh stage's outputs fit Metal's mesh budget (M21 21.102: `VsOut`'s flat integers padded
+/// it to 272 bytes, 34816 for 128 vertices, and Metal refused the forward mesh pipeline).
+#[test]
+fn metal_mesh_output_fits() {
+    let compiler = concordia_testkit::shaders::shader_compiler();
+    for entry in ["meshlet_mesh", "meshlet_shadow_mesh"] {
+        let module = compiler
+            .compile(&CompileRequest {
+                path: shader_dir().join("meshlet.slang"),
+                entry: entry.into(),
+                stage: Stage::Mesh,
+                target: Target::Msl,
+                defines: Default::default(),
+                include_dirs: concordia_render::include_dirs(),
+            })
+            .unwrap();
+        let concordia_shaders::ShaderCode::Msl(msl) = &module.code else {
+            panic!("{entry}: expected MSL");
+        };
+        let bytes = concordia_shaders::metal_mesh_bytes(msl).unwrap();
+        assert!(
+            bytes <= concordia_shaders::METAL_MAX_MESH_BYTES,
+            "{entry}: {bytes} bytes over Metal's {}",
+            concordia_shaders::METAL_MAX_MESH_BYTES
+        );
+    }
+}
+
 #[test]
 fn task_push_matches_the_mesh_stages() {
     check_push_in::<TaskPush>("meshlet.slang", "meshlet_object", Stage::Amplification);

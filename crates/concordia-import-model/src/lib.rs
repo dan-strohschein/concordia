@@ -26,7 +26,7 @@ pub use prefab::{
     EntitySummary, MeshPart, ModelNode, ModelTree, PrefabSummary, load_prefab, load_prefab_doc,
     write_prefab,
 };
-pub use settings::ModelSettings;
+pub use settings::{ModelSettings, check_sample_rate};
 pub use skin::{MAX_INFLUENCES, reduce_influences};
 pub use texture::TextureUsage;
 pub use uvs::{

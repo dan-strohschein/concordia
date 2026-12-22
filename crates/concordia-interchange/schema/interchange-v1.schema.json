@@ -1735,6 +1735,17 @@
         "path": {
           "description": "Path relative to the source root, `/`-separated (kept under the import's `assets/`).",
           "type": "string"
+        },
+        "sample_rate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Models: bake the clips at this many keys a second, from 0 through each clip's end, as\n`sample_rate` (0 < rate ≤ 1000; none: the file's keys; since 1.71)."
         }
       },
       "required": [
@@ -15427,7 +15438,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.70",
+        "schema_version": "1.71",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15522,6 +15533,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.70",
+  "x-concordia-schema-version": "1.71",
   "x-concordia-type": "IxDocument"
 }

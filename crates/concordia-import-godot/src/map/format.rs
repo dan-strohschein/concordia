@@ -270,7 +270,8 @@ impl GodotFormat {
                 ));
                 Default::default()
             });
-            let settings = model_settings(root, &library.uids, &path, report);
+            let mut settings = model_settings(root, &library.uids, &path, report);
+            settings.animated = !outline.clips.is_empty();
             bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
             let unmatched = unmatched_materials(&outline, &settings.external_materials);
@@ -584,7 +585,7 @@ fn add_parts(
     doc.inventory = inventory;
 }
 
-/// Gives every model asset its `.import` settings (LODs, UV1).
+/// Gives every model asset its `.import` settings (LODs, UV1, the clips' bake rate).
 fn apply_model_settings(doc: &mut IxDocument, models: &BTreeMap<ResPath, ModelSettings>) {
     for a in &mut doc.assets {
         let settings = ResPath::from_relative(&a.path)
@@ -593,6 +594,7 @@ fn apply_model_settings(doc: &mut IxDocument, models: &BTreeMap<ResPath, ModelSe
         if let Some(s) = settings {
             a.generate_lods = s.generate_lods;
             a.generate_uv1 = s.generate_uv1.then_some(true);
+            a.sample_rate = s.animated.then_some(s.bake_fps);
         }
     }
 }
