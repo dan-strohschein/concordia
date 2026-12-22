@@ -24,11 +24,11 @@ pub use canvas::{
     Tri, UiCanvas, arc_points, band, circle_segments, fill_polygon, hairline_width, stroke,
 };
 pub use controls::{
-    ActionOn, FocusMode, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES,
-    ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged, UiHoverChanged,
-    UiKeyAccept, UiKeyInput, UiPointerInput, UiPointerKind, UiPressed, UiScroll, UiSelected,
-    UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip, UiValueChanged,
-    UiVisibilityChanged,
+    ActionOn, FocusMode, Grab, MAX_ACCEPTED_KEYS, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES,
+    MAX_TOOLTIP_BYTES, ScrollBar, ToggleLook, UiButton, UiDropdown, UiFocus, UiFocusChanged,
+    UiHoverChanged, UiKeyAccept, UiKeyInput, UiPointerInput, UiPointerKind, UiPressed, UiScroll,
+    UiSelected, UiSlider, UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiTooltip,
+    UiValueChanged, UiVisibilityChanged,
 };
 pub use error::UiError;
 pub use geom::{Edges, Rect};
@@ -101,4 +101,5 @@ ui_components!(
     UiTextBox,
     UiSpinBox,
     UiList,
+    UiKeyAccept,
 );
