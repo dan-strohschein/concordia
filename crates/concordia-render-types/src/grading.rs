@@ -17,6 +17,10 @@
 //!   `shadows_max`, highlights fade in from `highlights_min` to 1, midtones take the rest.
 //!
 //! Luminance is Rec. 709's (the working space's primaries), as bloom's.
+//!
+//! [`DisplayAdjustment`] (M21 21.99) is Godot's `adjustment_*` stage, which Unreal has no twin
+//! of: brightness, contrast (around 0.5) and saturation on the sRGB-encoded display values,
+//! after the tonemapper and the LUT.
 
 use concordia_assets::{AssetRef, LutData};
 use concordia_reflect::Reflect;
@@ -112,6 +116,59 @@ pub struct Grading {
     /// How much of the LUT's result is used (0: none; 1: all).
     #[reflect(range(min = 0.0, max = 1.0))]
     pub lut_intensity: f32,
+    /// Brightness, contrast and saturation on the display values after the tonemapper (Godot's
+    /// adjustments; M21 21.99). The identity by default.
+    pub display: DisplayAdjustment,
+}
+
+/// Godot's post-tonemap adjustments (M21 21.99): on the sRGB-encoded display value `e`, then
+/// `e · brightness`, `0.5 + (e − 0.5) · contrast`, `y + (e − y) · saturation` (y its Rec. 709
+/// luminance), clamped to 0..=1.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(default)]
+#[serde(default, deny_unknown_fields)]
+pub struct DisplayAdjustment {
+    /// Multiplier on the encoded value (1: none).
+    #[reflect(range(min = 0.0, max = 8.0))]
+    pub brightness: f32,
+    /// Contrast around 0.5 (1: none).
+    #[reflect(range(min = 0.0, max = 8.0))]
+    pub contrast: f32,
+    /// Saturation around the luminance (1: none; 0: grey).
+    #[reflect(range(min = 0.0, max = 8.0))]
+    pub saturation: f32,
+}
+
+impl Default for DisplayAdjustment {
+    fn default() -> Self {
+        Self {
+            brightness: 1.0,
+            contrast: 1.0,
+            saturation: 1.0,
+        }
+    }
+}
+
+impl DisplayAdjustment {
+    /// Whether it changes anything.
+    pub fn adjusts(&self) -> bool {
+        *self != Self::default()
+    }
+
+    /// Refuses values out of range.
+    pub fn validate(&self) -> Result<(), GradingError> {
+        check("display.brightness", self.brightness, (0.0, 8.0))?;
+        check("display.contrast", self.contrast, (0.0, 8.0))?;
+        check("display.saturation", self.saturation, (0.0, 8.0))
+    }
+
+    /// Adjusts linear display value `display` (0..=1) as `grade.slang`'s `grade_display` does.
+    pub fn apply(&self, display: [f32; 3]) -> [f32; 3] {
+        let e = display.map(|v| crate::tonemap::srgb_encode(v.clamp(0.0, 1.0)) * self.brightness);
+        let e = e.map(|v| 0.5 + (v - 0.5) * self.contrast);
+        let y = luma(e);
+        e.map(|v| crate::tonemap::srgb_decode((y + (v - y) * self.saturation).clamp(0.0, 1.0)))
+    }
 }
 
 impl Default for Grading {
@@ -126,6 +183,7 @@ impl Default for Grading {
             highlights_min: 0.5,
             lut: None,
             lut_intensity: 1.0,
+            display: DisplayAdjustment::default(),
         }
     }
 }
@@ -215,6 +273,7 @@ impl Grading {
         check("shadows_max", self.shadows_max, (0.001, 1.0))?;
         check("highlights_min", self.highlights_min, (0.001, 0.999))?;
         check("lut_intensity", self.lut_intensity, (0.0, 1.0))?;
+        self.display.validate()?;
         match self.shadows_max <= self.highlights_min {
             true => Ok(()),
             false => Err(GradingError::Overlap {

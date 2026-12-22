@@ -961,7 +961,7 @@ fn height_fog_matches_the_cpu_oracle() {
             for x in (2..SIZE).step_by(6) {
                 let (from, dir) = pixel_ray(perspective(), x, y);
                 let want = fog
-                    .sample(from, dir, WALL / -dir.z, 0.0, None)
+                    .sample(from, dir, WALL / -dir.z, (0.0, None, Vec3::ZERO))
                     .apply(Vec3::splat(0.2));
                 let got = linear(&image, x, y);
                 for c in 0..2 {

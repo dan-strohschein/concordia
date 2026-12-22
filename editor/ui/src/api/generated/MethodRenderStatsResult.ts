@@ -14,6 +14,10 @@ export type GiTier = "low" | "medium" | "high" | "epic";
  */
 export type PassTiming = "off" | "unsupported" | "measured";
 /**
+ * How it meets the image (M21 21.99).
+ */
+export type BloomBlend = "Mix" | "Additive" | "Screen" | "Softlight" | "Replace";
+/**
  * Manual or auto.
  */
 export type PostExposureMode = "manual" | "auto";
@@ -466,14 +470,29 @@ export interface PostBloomStats {
  * The camera's bloom settings.
  */
 export interface Bloom {
+  blend?: BloomBlend;
   /**
-   * How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.
+   * How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix; with
+   * another `blend`, the bloom's multiplier (up to [`MAX_GLOW_INTENSITY`]).
    */
   intensity?: number;
   /**
    * The soft knee's width as a fraction of `threshold` (0: a hard cut).
    */
   knee?: number;
+  /**
+   * Each level's weight, the half-resolution one first (M21 21.99; Unreal's per-size tints,
+   * Godot's `glow_levels`); all 1: every level weighs the same.
+   *
+   * @minItems 6
+   * @maxItems 6
+   */
+  level_weights?: [number, number, number, number, number, number];
+  /**
+   * The brightest a pixel blooms as, by its largest channel (M21 21.99; Godot's
+   * `glow_hdr_luminance_cap`); 0: no cap.
+   */
+  luminance_cap?: number;
   /**
    * The upsample's tent radius, in texels of the smaller level.
    */
@@ -482,6 +501,11 @@ export interface Bloom {
    * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
    */
   threshold?: number;
+  /**
+   * The share of the whole image that blooms besides the light above the threshold (M21
+   * 21.99; Godot's `glow_bloom`); 0: only the light above it.
+   */
+  whole_image?: number;
 }
 /**
  * Depth of field's live settings (M16 16.4).

@@ -34,6 +34,42 @@ pub struct IxPost {
     /// Lens effects.
     #[serde(default)]
     pub lens: IxLens,
+    /// Screen-space ambient occlusion (since 1.69).
+    #[serde(default, skip_serializing_if = "IxAmbientOcclusion::is_unset")]
+    pub ambient_occlusion: IxAmbientOcclusion,
+}
+
+/// Screen-space ambient occlusion on the ambient light (since 1.69; Unreal's post-process AO,
+/// Godot's `ssao_*`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAmbientOcclusion {
+    /// How dark it gets (0: off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intensity: Option<f64>,
+    /// The reach within which surfaces occlude each other, in document units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
+    /// The exponent on the result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<f64>,
+    /// The cosine above the tangent plane below which nothing occludes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub horizon: Option<f64>,
+}
+
+impl IxAmbientOcclusion {
+    /// Whether nothing is set.
+    pub fn is_unset(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn overlay(&mut self, o: &Self) {
+        pick(&mut self.intensity, &o.intensity);
+        pick(&mut self.radius, &o.radius);
+        pick(&mut self.power, &o.power);
+        pick(&mut self.horizon, &o.horizon);
+    }
 }
 
 impl Default for IxPost {
@@ -47,6 +83,7 @@ impl Default for IxPost {
             motion_blur: IxMotionBlur::default(),
             grading: IxGrading::default(),
             lens: IxLens::default(),
+            ambient_occlusion: IxAmbientOcclusion::default(),
         }
     }
 }
@@ -68,6 +105,34 @@ pub struct IxBloom {
     /// The soft knee's width as a fraction of the threshold.
     #[serde(default)]
     pub knee: Option<f64>,
+    /// How it meets the image (since 1.69; none: the energy-conserving mix).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend: Option<IxBloomBlend>,
+    /// Each blur level's weight, the half-resolution one first (since 1.69; at most six).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_weights: Option<Vec<f64>>,
+    /// The brightest a pixel blooms as, by its largest channel (since 1.69).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub luminance_cap: Option<f64>,
+    /// The share of the whole image that blooms besides the light above the threshold (since
+    /// 1.69; Godot's `glow_bloom`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole_image: Option<f64>,
+}
+
+/// How bloom meets the image (since 1.69; Godot's glow blend modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxBloomBlend {
+    /// The energy-conserving mix (`intensity` is the bloom's share).
+    Mix,
+    /// Added (`intensity` scales the bloom).
+    Additive,
+    /// Screen on the display values.
+    Screen,
+    /// Soft light on the display values.
+    Softlight,
+    /// The bloom in place of the image.
+    Replace,
 }
 
 /// How exposure is picked.
@@ -238,6 +303,15 @@ pub struct IxGrading {
     /// How much of the LUT's result is used.
     #[serde(default)]
     pub lut_intensity: Option<f64>,
+    /// Brightness on the display values after the tonemapper (since 1.69; Godot's adjustment).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_brightness: Option<f64>,
+    /// Contrast around 0.5 on the display values (since 1.69).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_contrast: Option<f64>,
+    /// Saturation on the display values (since 1.69).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_saturation: Option<f64>,
 }
 
 /// Lens effects.
@@ -287,6 +361,7 @@ impl IxPost {
         self.motion_blur.overlay(&over.motion_blur);
         self.grading.overlay(&over.grading);
         self.lens.overlay(&over.lens);
+        self.ambient_occlusion.overlay(&over.ambient_occlusion);
     }
 }
 
@@ -295,6 +370,10 @@ impl IxBloom {
         pick(&mut self.intensity, &o.intensity);
         pick(&mut self.threshold, &o.threshold);
         pick(&mut self.knee, &o.knee);
+        pick(&mut self.blend, &o.blend);
+        pick(&mut self.level_weights, &o.level_weights);
+        pick(&mut self.luminance_cap, &o.luminance_cap);
+        pick(&mut self.whole_image, &o.whole_image);
     }
 }
 
@@ -357,6 +436,9 @@ impl IxGrading {
         pick(&mut self.highlights_min, &o.highlights_min);
         pick(&mut self.lut, &o.lut);
         pick(&mut self.lut_intensity, &o.lut_intensity);
+        pick(&mut self.display_brightness, &o.display_brightness);
+        pick(&mut self.display_contrast, &o.display_contrast);
+        pick(&mut self.display_saturation, &o.display_saturation);
     }
 }
 

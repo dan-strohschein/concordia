@@ -33,13 +33,16 @@ impl TonemapFeatures {
     /// The `bloom` view: bloom's chain alone in place of the frame (M16 16.7a; never with the
     /// others).
     pub(crate) const BLOOM_VIEW: Self = Self(16);
+    /// The display adjustment after the LUT (M21 21.99, Godot's `adjustment_*`).
+    pub(crate) const ADJUST: Self = Self(32);
     /// Each feature with its `tonemap.slang` define.
-    const DEFINES: [(Self, &'static str); 5] = [
+    const DEFINES: [(Self, &'static str); 6] = [
         (Self::BLOOM, "TONEMAP_BLOOM"),
         (Self::GRADE, "TONEMAP_GRADE"),
         (Self::LUT, "TONEMAP_LUT"),
         (Self::LENS, "TONEMAP_LENS"),
         (Self::BLOOM_VIEW, "TONEMAP_BLOOM_VIEW"),
+        (Self::ADJUST, "TONEMAP_ADJUST"),
     ];
 
     /// These features plus `feature` when `on`.
@@ -78,10 +81,13 @@ impl TonemapFeatures {
     }
 
     /// Every combination the renderer draws, the empty one first: the frame's features in any
-    /// mix, then the `bloom` view alone.
+    /// mix, then the `bloom` view alone, then the display adjustment alone and with every other
+    /// frame feature.
     #[cfg(test)]
     pub(crate) fn every() -> impl Iterator<Item = Self> {
-        (0..16).map(Self).chain([Self::BLOOM_VIEW])
+        (0..16)
+            .map(Self)
+            .chain([Self::BLOOM_VIEW, Self::ADJUST, Self(15 | Self::ADJUST.0)])
     }
 }
 
@@ -139,6 +145,12 @@ pub struct TonemapPostPush {
     pub dirt: u32,
     /// The dirt's intensity.
     pub dirt_intensity: f32,
+    /// Bloom's blend (`BloomBlend::index`; M21 21.99).
+    pub blend: u32,
+    /// Bloom's luminance cap.
+    pub cap: f32,
+    /// Bloom's whole-image share.
+    pub whole: f32,
 }
 
 concordia_shaders::shader_struct!(TonemapPostPush {
@@ -165,7 +177,10 @@ concordia_shaders::shader_struct!(TonemapPostPush {
     grain_size,
     frame,
     dirt,
-    dirt_intensity
+    dirt_intensity,
+    blend,
+    cap,
+    whole
 });
 
 impl TonemapPostPush {
@@ -203,6 +218,9 @@ impl TonemapPostPush {
             frame: lens.frame,
             dirt: lens.dirt,
             dirt_intensity: lens.dirt_intensity,
+            blend: b.blend,
+            cap: b.cap,
+            whole: b.whole,
         }
     }
 
@@ -247,6 +265,9 @@ impl TonemapPostPush {
             .chain(floats.iter().flat_map(|f| f.to_le_bytes()))
             .chain(self.grade.to_le_bytes())
             .chain(self.lens().words().iter().flat_map(|w| w.to_le_bytes()))
+            .chain(self.blend.to_le_bytes())
+            .chain(self.cap.to_le_bytes())
+            .chain(self.whole.to_le_bytes())
             .collect()
     }
 }
@@ -288,8 +309,13 @@ impl GpuLut {
 /// The grade buffer's float4s: rows 0–2 the white balance matrix; 3–17 the shadows', midtones'
 /// and highlights' saturation, contrast, gamma, gain and offset; 18 (shadows_max,
 /// highlights_min, lut_intensity, 0); 19 and 20 the LUT's domain with its index and size as the
-/// `w` bits. `grade.slang` reads the same offsets.
-pub(crate) fn grade_data(constants: &GradeConstants, lut: Option<(&GpuLut, f32)>) -> Vec<u8> {
+/// `w` bits; 21 the display adjustment (brightness, contrast, saturation, 0; M21 21.99).
+/// `grade.slang` reads the same offsets.
+pub(crate) fn grade_data(
+    constants: &GradeConstants,
+    lut: Option<(&GpuLut, f32)>,
+    display: &concordia_render_types::DisplayAdjustment,
+) -> Vec<u8> {
     let v = |xyz: [f32; 3], w: f32| [xyz[0], xyz[1], xyz[2], w];
     let mut rows: Vec<[f32; 4]> = constants.white_balance.map(|r| v(r, 0.0)).to_vec();
     for set in &constants.sets {
@@ -316,6 +342,12 @@ pub(crate) fn grade_data(constants: &GradeConstants, lut: Option<(&GpuLut, f32)>
     ]);
     rows.push(v(min, f32::from_bits(index)));
     rows.push(v(max, f32::from_bits(size)));
+    rows.push([
+        display.brightness,
+        display.contrast,
+        display.saturation,
+        0.0,
+    ]);
     debug_assert_eq!(rows.len(), GRADE_ROWS);
     rows.iter()
         .flatten()
@@ -324,7 +356,7 @@ pub(crate) fn grade_data(constants: &GradeConstants, lut: Option<(&GpuLut, f32)>
 }
 
 /// How many float4s `grade_data` writes.
-pub(crate) const GRADE_ROWS: usize = 21;
+pub(crate) const GRADE_ROWS: usize = 22;
 
 #[cfg(test)]
 mod tests {
@@ -416,7 +448,12 @@ mod tests {
         constants: &GradeConstants,
         points: &[[f32; 3]],
     ) -> Vec<[f32; 3]> {
-        gpu_run(device, "grade_check", &grade_data(constants, None), points)
+        gpu_run(
+            device,
+            "grade_check",
+            &grade_data(constants, None, &Default::default()),
+            points,
+        )
     }
 
     /// `entry` of `grade.slang` over `points` with grade buffer `data`, on the GPU.
@@ -532,7 +569,11 @@ mod tests {
             let gpu_lut = GpuLut::upload(device, &mut up, lut, name).unwrap();
             up.flush(device).unwrap();
             for intensity in [1.0, 0.5] {
-                let data = grade_data(&Grading::default().constants(), Some((&gpu_lut, intensity)));
+                let data = grade_data(
+                    &Grading::default().constants(),
+                    Some((&gpu_lut, intensity)),
+                    &Default::default(),
+                );
                 let gpu = gpu_run(device, "grade_lut_check", &data, &points);
                 let tolerance = 3.0 * step / 256.0 + 1e-4;
                 let enc = concordia_render_types::tonemap::srgb_encode;
@@ -562,7 +603,7 @@ mod tests {
             min: [-0.5, 0.0, 0.25],
             max: [1.0, 2.0, 3.0],
         };
-        let bytes = grade_data(&constants, Some((&lut, 0.75)));
+        let bytes = grade_data(&constants, Some((&lut, 0.75)), &Default::default());
         assert_eq!(bytes.len(), GRADE_ROWS * 16);
         let f: Vec<f32> = bytes
             .as_chunks::<4>()
@@ -614,8 +655,8 @@ mod tests {
         assert!(lut.contains(F::LUT) && !lut.contains(F::GRADE));
         assert_eq!(
             F::every().count(),
-            17,
-            "16 mixes and the bloom view (M16 16.7a)"
+            19,
+            "16 mixes, the bloom view (M16 16.7a) and the display adjustment alone and with all"
         );
         let view = F::default().with(F::BLOOM_VIEW, true);
         assert_eq!(view.entry(), "tonemap_post");
@@ -661,8 +702,8 @@ mod tests {
         }
         assert_eq!(
             seen.len(),
-            34,
-            "17 feature sets (16 mixes and the bloom view) × 2 formats"
+            38,
+            "19 feature sets (16 mixes, the bloom view, the adjustment twice) × 2 formats"
         );
         assert_eq!(
             pipelines

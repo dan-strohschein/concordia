@@ -126,6 +126,8 @@ pub enum PunctualKind {
         inner: f32,
         /// Zero outside.
         outer: f32,
+        /// Godot's eased cone exponent instead of the inner one (M21 21.99; `SpotLight`'s).
+        eased: Option<f32>,
     },
 }
 
@@ -656,6 +658,7 @@ impl EntityItems {
                 kind: PunctualKind::Spot {
                     inner: s.inner_angle.min(s.outer_angle),
                     outer: s.outer_angle,
+                    eased: s.angle_attenuation,
                 },
                 color: s.color,
                 intensity_lumens: s.intensity_lumens,

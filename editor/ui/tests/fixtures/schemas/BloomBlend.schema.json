@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How the bloom meets the image (M21 21.99; Godot's `glow_blend_mode`).",
+  "oneOf": [
+    {
+      "const": "Mix",
+      "description": "`lerp(hdr, bloom, intensity)` above the threshold: energy-conserving (the engine's, Unreal's)."
+    },
+    {
+      "const": "Additive",
+      "description": "`hdr + intensity · bloom`."
+    },
+    {
+      "const": "Screen",
+      "description": "Screen on the display values: `d + g − d · g`, g the tonemapped `intensity · bloom`."
+    },
+    {
+      "const": "Softlight",
+      "description": "Soft light on the display values: `(1 − 2g) · d² + 2g · d` (the Pegtop form)."
+    },
+    {
+      "const": "Replace",
+      "description": "`intensity · bloom` in place of the image."
+    }
+  ],
+  "title": "BloomBlend",
+  "x-concordia-type": "BloomBlend"
+}

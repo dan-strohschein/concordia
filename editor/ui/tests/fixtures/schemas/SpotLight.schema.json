@@ -101,6 +101,17 @@
   },
   "description": "Cone light along the entity's -Z.",
   "properties": {
+    "angle_attenuation": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "Godot's eased cone instead of the inner-to-outer one (M21 21.99): the light fades as\n1 − t^this over the whole cone, t = (1 − cos θ) / (1 − cos outer) (`spot_angle_attenuation`;\n`inner_angle` unused). `None`: Unreal's smooth cone."
+    },
     "color": {
       "description": "Linear color.",
       "items": {

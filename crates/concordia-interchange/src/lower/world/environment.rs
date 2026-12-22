@@ -128,6 +128,17 @@ fn height_fog(h: &IxHeightFog, at: &SourceRef, ctx: &mut Ctx<'_>) -> HeightFog {
         sky_affect: clamp("height_fog.sky_affect", h.sky_affect, (0.0, 1.0)),
         falloff,
         volumetric: h.volumetric,
+        ground_height: clamp("height_fog.ground_height", h.ground_height, (-1e6, 1e6)),
+        ground_density: clamp("height_fog.ground_density", h.ground_density, (-10.0, 10.0)),
+        sky_color_blend: clamp("height_fog.sky_color_blend", h.sky_color_blend, (0.0, 1.0)),
+        volumetric_distance: h
+            .volumetric_distance
+            .map(|d| clamp("height_fog.volumetric_distance", d, (0.1, 1e5))),
+        volumetric_sky_affect: clamp(
+            "height_fog.volumetric_sky_affect",
+            h.volumetric_sky_affect,
+            (0.0, 1.0),
+        ),
         ..HeightFog::default()
     }
 }
@@ -180,13 +191,17 @@ fn sky(
             (white(), luminance(s.color))
         }
     };
+    // Checked against Godot (M21 21.99): a unit sky is as bright as a white surface under a unit
+    // sun, as in Godot, where both read 1.0 at exposure 1.
     ctx.report(entry(
-        Severity::Approximated,
+        Severity::Info,
         C,
         at.clone(),
         "sky_energy",
         format!(
-            "unitless sky energy {} is {NITS_PER_ENERGY:.0} nits per unit in the engine",
+            "unitless sky energy {} is {NITS_PER_ENERGY:.0} nits per unit in the engine: a unit \
+             sky is as bright as a white surface under a unit sun ({UNITLESS_LUX:.0} lux), as in \
+             the source",
             s.energy
         ),
     ));

@@ -443,7 +443,11 @@ impl SceneBuilder {
             axis: axis.normalize_or(Vec3::NEG_Z),
             intensity: Vec3::from_array(light.color) * candela(light.intensity_lumens),
             range: light.range,
-            cone: SpotCone::new(light.inner_angle, light.outer_angle),
+            cone: SpotCone::of(
+                light.inner_angle,
+                light.outer_angle,
+                light.angle_attenuation,
+            ),
             radius: light.source_radius.max(0.0),
             falloff: light.falloff_exponent,
             scales: light.scales,

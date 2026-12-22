@@ -937,6 +937,7 @@ fn light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         angular_radius: 0.0,
         shadow: None,
         falloff_exponent: None,
+        angle_attenuation: None,
         // Indirect Lighting Intensity (M21 21.78).
         indirect_scale: c
             .props

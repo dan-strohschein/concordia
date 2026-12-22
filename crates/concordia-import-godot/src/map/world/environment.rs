@@ -53,26 +53,14 @@ const READ: [&str; 29] = [
 ];
 
 /// Of [`READ`], those mapped only approximately or not at all, with why.
-const APPROXIMATED: [(&str, &str); 5] = [
+const APPROXIMATED: [(&str, &str); 2] = [
     (
         "reflected_light_source",
         "reflections always come from the sky; the ambient light's tint and intensity scale them",
     ),
     (
-        "fog_aerial_perspective",
-        "height fog has one inscattering colour; the sky's own colour isn't blended in",
-    ),
-    (
-        "volumetric_fog_length",
-        "the froxel volume's reach is the project's `[render.fog] max_distance`",
-    ),
-    (
         "volumetric_fog_emission",
         "the global volumetric fog has no emission; a fog volume's material can emit",
-    ),
-    (
-        "volumetric_fog_sky_affect",
-        "the froxel volume always reaches the sky; height fog's `sky_affect` scales its own",
     ),
 ];
 
@@ -103,7 +91,7 @@ impl NodeMapper for WorldEnvironment {
             post: Some(settings.post),
             post_priority: 0.0,
             ambient: ambient(&env),
-            height_fog: height_fog(&env, out),
+            height_fog: height_fog(&env),
         };
         out.components.push(IxComponent::Environment(mapped));
     }
@@ -146,30 +134,20 @@ fn volumetric(env: &Res<'_>) -> Option<IxFog> {
 }
 
 /// Godot's fog (exponential or depth) as height fog (M21 21.44), which also carries whether the
-/// volumetric fog is drawn; none when neither is on.
-fn height_fog(env: &Res<'_>, out: &mut MappedNode) -> Option<IxHeightFog> {
+/// volumetric fog is drawn; none when neither is on. Its height fog is the ground layer (M21
+/// 21.99): uniform distance fog plus `fog_height_density` below `fog_height`.
+fn height_fog(env: &Res<'_>) -> Option<IxHeightFog> {
     let fog = env.boolean("fog_enabled", false);
     let volumetric = env.boolean("volumetric_fog_enabled", false);
     if !fog && !volumetric {
         return None;
     }
-    let falloff = env.float("fog_height_density", 0.0);
-    if falloff != 0.0 {
-        out.note(
-            Severity::Approximated,
-            C,
-            "environment",
-            "environment/fog_height_density",
-            "Godot thickens fog below fog_height; the engine's height fog thins exponentially \
-             above base_height at this rate",
-        );
-    }
     let density = env.float("fog_density", 0.01).max(0.0);
     let depth = env.int("fog_mode", 0) == 1;
     Some(IxHeightFog {
         density: if fog && !depth { density } else { 0.0 },
-        height_falloff: falloff.abs(),
-        base_height: env.float("fog_height", 0.0),
+        height_falloff: 0.0,
+        base_height: 0.0,
         color: rgb(env.color("fog_light_color", [0.518, 0.553, 0.608, 1.0])),
         energy: env.float("fog_light_energy", 1.0).max(0.0),
         sun_scatter: env.float("fog_sun_scatter", 0.0).max(0.0),
@@ -189,6 +167,18 @@ fn height_fog(env: &Res<'_>, out: &mut MappedNode) -> Option<IxHeightFog> {
             ]
         }),
         volumetric,
+        ground_height: env.float("fog_height", 0.0),
+        ground_density: match fog {
+            true => env.float("fog_height_density", 0.0).clamp(-10.0, 10.0),
+            false => 0.0,
+        },
+        // Godot blends only over a sky background (`background_mode` Sky).
+        sky_color_blend: match fog && env.int("background_mode", 0) == 2 {
+            true => env.float("fog_aerial_perspective", 0.0).clamp(0.0, 1.0),
+            false => 0.0,
+        },
+        volumetric_distance: volumetric.then(|| env.float("volumetric_fog_length", 64.0).max(0.1)),
+        volumetric_sky_affect: env.float("volumetric_fog_sky_affect", 1.0).clamp(0.0, 1.0),
     })
 }
 

@@ -3,17 +3,89 @@
 exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
 {
   "Camera": {
-    "bloom": {
+    "ambient_occlusion": {
       "fields": [
         {
-          "doc": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
+          "doc": "The cosine above the tangent plane below which a tap doesn't occlude (Godot's
+\`ssao_horizon\`; Unreal's Bias).",
+          "label": "Horizon",
+          "name": "horizon",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "How dark the occlusion gets (0: off; Godot's \`ssao_intensity\`, Unreal's Intensity).",
           "label": "Intensity",
           "name": "intensity",
           "optional": true,
           "widget": {
             "integer": false,
             "kind": "number",
-            "max": 1,
+            "max": 16,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The exponent on the result (Godot's \`ssao_power\`, Unreal's Power).",
+          "label": "Power",
+          "name": "power",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 16,
+            "min": 0.01,
+          },
+        },
+        {
+          "doc": "The reach in metres within which surfaces occlude each other (Godot's \`ssao_radius\`,
+Unreal's Radius).",
+          "label": "Radius",
+          "name": "radius",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 100,
+            "min": 0.01,
+          },
+        },
+      ],
+      "kind": "struct",
+    },
+    "bloom": {
+      "fields": [
+        {
+          "doc": "How it meets the image (M21 21.99).",
+          "label": "Blend",
+          "name": "blend",
+          "optional": true,
+          "widget": {
+            "kind": "enum",
+            "options": [
+              "Mix",
+              "Additive",
+              "Screen",
+              "Softlight",
+              "Replace",
+            ],
+          },
+        },
+        {
+          "doc": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix; with
+another \`blend\`, the bloom's multiplier (up to [\`MAX_GLOW_INTENSITY\`]).",
+          "label": "Intensity",
+          "name": "intensity",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 8,
             "min": 0,
           },
         },
@@ -26,6 +98,29 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
             "integer": false,
             "kind": "number",
             "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Each level's weight, the half-resolution one first (M21 21.99; Unreal's per-size tints,
+Godot's \`glow_levels\`); all 1: every level weighs the same.",
+          "label": "Level Weights",
+          "name": "level_weights",
+          "optional": true,
+          "widget": {
+            "kind": "json",
+          },
+        },
+        {
+          "doc": "The brightest a pixel blooms as, by its largest channel (M21 21.99; Godot's
+\`glow_hdr_luminance_cap\`); 0: no cap.",
+          "label": "Luminance Cap",
+          "name": "luminance_cap",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1000,
             "min": 0,
           },
         },
@@ -50,6 +145,19 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
             "integer": false,
             "kind": "number",
             "max": 64,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The share of the whole image that blooms besides the light above the threshold (M21
+21.99; Godot's \`glow_bloom\`); 0: only the light above it.",
+          "label": "Whole Image",
+          "name": "whole_image",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
             "min": 0,
           },
         },
@@ -293,6 +401,54 @@ target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0
     },
     "grading": {
       "fields": [
+        {
+          "doc": "Brightness, contrast and saturation on the display values after the tonemapper (Godot's
+adjustments; M21 21.99). The identity by default.",
+          "label": "Display",
+          "name": "display",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Multiplier on the encoded value (1: none).",
+                "label": "Brightness",
+                "name": "brightness",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 8,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "Contrast around 0.5 (1: none).",
+                "label": "Contrast",
+                "name": "contrast",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 8,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "Saturation around the luminance (1: none; 0: grey).",
+                "label": "Saturation",
+                "name": "saturation",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 8,
+                  "min": 0,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
         {
           "doc": "Applies to every tonal range.",
           "label": "Global",

@@ -219,9 +219,10 @@ fn bad_bloom_settings_are_errors_naming_the_field() {
         );
         assert!(err.to_string().contains(field), "{field}: {err}");
     }
-    // The reflected ranges refuse the same values where `component.set` checks them.
+    // The reflected ranges refuse the same values where `component.set` checks them (up to the
+    // glow blends' 8 since M21 21.99; `validate` keeps the mix's share at 1).
     use concordia_reflect::Reflect;
-    let json = serde_json::json!({ "bloom": { "intensity": 3.0 } });
+    let json = serde_json::json!({ "bloom": { "intensity": 9.0 } });
     let err = concordia_reflect::validate_json(&json, Camera::type_info()).unwrap_err();
     assert!(err.to_string().contains("intensity"), "{err}");
     // A camera written before bloom existed still loads, with bloom off.
@@ -237,6 +238,7 @@ fn bloom_setting_bounds_are_inclusive() {
         threshold: 64.0,
         knee: 1.0,
         radius: 4.0,
+        ..Bloom::default()
     };
     assert_eq!(top.validate(), Ok(()));
     let bottom = Bloom {
@@ -244,6 +246,7 @@ fn bloom_setting_bounds_are_inclusive() {
         threshold: 0.0,
         knee: 0.0,
         radius: 0.0,
+        ..Bloom::default()
     };
     assert_eq!(bottom.validate(), Ok(()));
     let past = [

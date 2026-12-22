@@ -48,6 +48,16 @@ export interface HeightFog {
   directional_inscattering?: [number, number, number];
   falloff?: FogFalloff;
   /**
+   * Its density per metre below `ground_height`: a point there is hidden by
+   * 1 − e^((y − ground_height) · this), whatever its distance; negative thickens above (Godot's
+   * `fog_height_density`). 0: no ground layer. The fog shows the larger of it and the distance fog.
+   */
+  ground_density?: number;
+  /**
+   * Godot's ground layer (M21 21.99): the height below which the fog thickens (`fog_height`).
+   */
+  ground_height?: number;
+  /**
    * Density falls by e every 1 / this many metres up (0: the same everywhere).
    */
   height_falloff?: number;
@@ -72,6 +82,11 @@ export interface HeightFog {
    */
   sky_affect?: number;
   /**
+   * How much of the inscattered colour is the sky's own along the view (Godot's
+   * `fog_aerial_perspective`; Unreal's sky-lit inscattering), 0..=1 (M21 21.99).
+   */
+  sky_color_blend?: number;
+  /**
    * No fog nearer than this, in metres from the eye.
    */
   start_distance?: number;
@@ -80,4 +95,14 @@ export interface HeightFog {
    * Godot's `volumetric_fog_enabled`); within its reach the volume replaces this fog.
    */
   volumetric?: boolean;
+  /**
+   * The froxel volume's reach in metres (Unreal's Volumetric Fog View Distance; Godot's
+   * `volumetric_fog_length`); `None`: the project's `[render.fog] max_distance` (M21 21.99).
+   */
+  volumetric_distance?: null | number;
+  /**
+   * How much of the froxel volume the sky and background take, 0..=1 (Godot's
+   * `volumetric_fog_sky_affect`; M21 21.99).
+   */
+  volumetric_sky_affect?: number;
 }

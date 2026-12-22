@@ -37,8 +37,12 @@ pub(crate) fn punctual_lights(
         // Spot attenuation is saturate(cos * scale + offset)²; points use scale 0, offset 1.
         let (scale, offset) = match light.kind {
             PunctualKind::Point => (0.0, 1.0),
-            PunctualKind::Spot { inner, outer } => {
-                let cone = concordia_render_types::SpotCone::new(inner, outer);
+            PunctualKind::Spot {
+                inner,
+                outer,
+                eased,
+            } => {
+                let cone = concordia_render_types::SpotCone::of(inner, outer, eased);
                 (cone.scale, cone.offset)
             }
         };

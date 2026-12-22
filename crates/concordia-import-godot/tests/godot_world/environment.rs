@@ -70,8 +70,9 @@ fn world_environment_fog_and_sky_map() {
     assert!(env.fog.is_none(), "no volumetric fog");
     let fog = env.height_fog.as_ref().expect("fog maps to height fog");
     assert_eq!(fog.density, 0.02);
-    assert_eq!(fog.base_height, 1.0);
-    assert_eq!(fog.height_falloff, 0.5);
+    // Godot's height fog is the ground layer (M21 21.99): uniform distance fog.
+    assert_eq!((fog.base_height, fog.height_falloff), (0.0, 0.0));
+    assert_eq!((fog.ground_height, fog.ground_density), (1.0, 0.5));
     assert!(!fog.volumetric);
     let linear = |c: f64| ((c + 0.055) / 1.055).powf(2.4);
     assert!(near(fog.color[0], linear(0.7)), "sRGB → linear: {fog:?}");
@@ -86,11 +87,11 @@ fn world_environment_fog_and_sky_map() {
     assert_eq!(ambient.energy, 0.5);
     assert!(near(ambient.color[1], linear(0.65)), "{ambient:?}");
     assert_eq!(ambient.tint, bg, "reflections show the background");
-    assert_reported(
-        entries,
-        "WorldEnvironment",
-        "environment/fog_height_density",
-        Severity::Approximated,
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.feature == "environment/fog_height_density"),
+        "the ground layer maps exactly"
     );
 
     let IxComponent::Environment(dusk) = component(node(grove, "Dusk"), "Environment") else {
@@ -129,7 +130,7 @@ fn world_environment_fog_and_sky_map() {
     let fog: HeightFog = get(world, "HeightFog");
     fog.validate().unwrap();
     assert_eq!(fog.density, 0.02);
-    assert_eq!(fog.base_height, 1.0);
+    assert_eq!((fog.ground_height, fog.ground_density), (1.0, 0.5));
     assert!(!fog.volumetric);
     let env: Environment = get(world, "Environment");
     env.validate().unwrap();
@@ -225,11 +226,15 @@ fn world_environment_depth_fog_and_disabled_ambient_map() {
     );
     let ambient = env.ambient.as_ref().expect("disabled ambient maps");
     assert_eq!(ambient.source, IxAmbientSource::Disabled);
-    assert_reported(
-        &doc.report.entries,
-        "Env",
-        "environment/fog_aerial_perspective",
-        Severity::Approximated,
+    assert_eq!(
+        fog.sky_color_blend, 0.0,
+        "Godot blends only over a sky background"
+    );
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "environment/fog_aerial_perspective")
     );
 
     let plan = p.lower(&doc);

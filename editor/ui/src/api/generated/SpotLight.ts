@@ -10,6 +10,12 @@ export type PcfKernel = "X3" | "X5";
  */
 export interface SpotLight {
   /**
+   * Godot's eased cone instead of the inner-to-outer one (M21 21.99): the light fades as
+   * 1 − t^this over the whole cone, t = (1 − cos θ) / (1 − cos outer) (`spot_angle_attenuation`;
+   * `inner_angle` unused). `None`: Unreal's smooth cone.
+   */
+  angle_attenuation?: null | number;
+  /**
    * Linear color.
    *
    * @minItems 3

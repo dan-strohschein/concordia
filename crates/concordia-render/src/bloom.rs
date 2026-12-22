@@ -113,6 +113,14 @@ pub struct BloomPush {
     pub knee: f32,
     /// The tent's radius.
     pub radius: f32,
+    /// The luminance cap on the first level's input (0: none; M21 21.99).
+    pub cap: f32,
+    /// The share of the whole image that blooms (M21 21.99).
+    pub whole: f32,
+    /// The weight of the down level an upsample adds (M21 21.99).
+    pub add_weight: f32,
+    /// The weight of the level an upsample reads (the smallest level's; else 1).
+    pub src_weight: f32,
 }
 
 concordia_shaders::shader_struct!(BloomPush {
@@ -128,7 +136,11 @@ concordia_shaders::shader_struct!(BloomPush {
     add_offset,
     threshold,
     knee,
-    radius
+    radius,
+    cap,
+    whole,
+    add_weight,
+    src_weight
 });
 
 impl BloomPush {
@@ -145,7 +157,15 @@ impl BloomPush {
             self.dst_height,
             self.add_offset,
         ];
-        let floats = [self.threshold, self.knee, self.radius];
+        let floats = [
+            self.threshold,
+            self.knee,
+            self.radius,
+            self.cap,
+            self.whole,
+            self.add_weight,
+            self.src_weight,
+        ];
         words
             .iter()
             .flat_map(|w| w.to_le_bytes())
@@ -184,8 +204,14 @@ pub struct BloomCompositePush {
     pub knee: f32,
     /// The tent's radius.
     pub radius: f32,
-    /// 1 / the level count.
+    /// 1 / the level count (times the only level's weight).
     pub inv_levels: f32,
+    /// The blend (`BloomBlend::index`; M21 21.99).
+    pub blend: u32,
+    /// The luminance cap (0: none; M21 21.99).
+    pub cap: f32,
+    /// The share of the whole image that blooms (M21 21.99).
+    pub whole: f32,
 }
 
 concordia_shaders::shader_struct!(BloomCompositePush {
@@ -202,7 +228,10 @@ concordia_shaders::shader_struct!(BloomCompositePush {
     threshold,
     knee,
     radius,
-    inv_levels
+    inv_levels,
+    blend,
+    cap,
+    whole
 });
 
 impl BloomCompositePush {
@@ -218,7 +247,10 @@ impl BloomCompositePush {
             threshold: settings.threshold,
             knee: settings.knee,
             radius: settings.radius,
-            inv_levels: 1.0 / layout.levels.len() as f32,
+            inv_levels: glow_scale(layout.levels.len(), settings),
+            blend: settings.blend.index(),
+            cap: settings.luminance_cap,
+            whole: settings.whole_image,
             ..Self::default()
         }
     }
@@ -243,10 +275,16 @@ impl BloomCompositePush {
             self.radius,
             self.inv_levels,
         ];
+        let tail = [
+            self.blend.to_le_bytes(),
+            self.cap.to_le_bytes(),
+            self.whole.to_le_bytes(),
+        ];
         words
             .iter()
             .flat_map(|w| w.to_le_bytes())
             .chain(floats.iter().flat_map(|f| f.to_le_bytes()))
+            .chain(tail.into_iter().flatten())
             .collect()
     }
 }
@@ -273,6 +311,10 @@ pub(crate) fn commands(
         threshold: settings.threshold,
         knee: settings.knee,
         radius: settings.radius,
+        cap: settings.luminance_cap,
+        whole: settings.whole_image,
+        add_weight: 1.0,
+        src_weight: 1.0,
         ..BloomPush::default()
     };
     let mut out = Vec::with_capacity(layout.levels.len() * 8 + 1);
@@ -321,6 +363,11 @@ pub(crate) fn commands(
                 dst_width: w,
                 dst_height: h,
                 add_offset: layout.down[level],
+                add_weight: settings.level_weights[level],
+                src_weight: match layout.up.get(small) {
+                    Some(_) => 1.0,
+                    None => settings.level_weights[small],
+                },
                 ..base
             },
         );
@@ -582,6 +629,44 @@ pub(crate) mod tests {
                 threshold: 1.5,
                 knee: 0.5,
                 radius: 2.0,
+                ..Bloom::default()
+            },
+            // M21 21.99: Godot's glow: blends, level weights, the cap and the whole-image share.
+            Bloom {
+                intensity: 1.5,
+                threshold: 1.0,
+                blend: BloomBlend::Additive,
+                level_weights: [0.0, 4.8, 2.4, 0.6, 0.0, 0.0],
+                luminance_cap: 12.0,
+                whole_image: 0.15,
+                ..Bloom::default()
+            },
+            Bloom {
+                intensity: 0.3,
+                threshold: 1.4,
+                blend: BloomBlend::Screen,
+                level_weights: [0.0, 4.8, 2.4, 0.6, 0.0, 0.0],
+                luminance_cap: 12.0,
+                whole_image: 0.15,
+                ..Bloom::default()
+            },
+            Bloom {
+                intensity: 0.8,
+                blend: BloomBlend::Softlight,
+                level_weights: [2.0, 1.0, 0.5, 0.0, 0.0, 3.0],
+                ..Bloom::default()
+            },
+            Bloom {
+                intensity: 0.5,
+                blend: BloomBlend::Replace,
+                ..Bloom::default()
+            },
+            Bloom {
+                intensity: 0.05,
+                level_weights: [0.0, 1.44, 0.72, 0.18, 0.0, 0.0],
+                whole_image: 0.5,
+                luminance_cap: 4.0,
+                ..Bloom::default()
             },
         ];
         for (w, h) in [(64, 48), (37, 23), (200, 120)] {

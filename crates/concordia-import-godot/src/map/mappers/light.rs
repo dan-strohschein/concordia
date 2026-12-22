@@ -40,6 +40,15 @@ impl NodeMapper for Light {
             angular_radius: 0.0,
             shadow: None,
             falloff_exponent: falloff(node, out),
+            angle_attenuation: (node.type_name == "SpotLight3D").then(|| {
+                float(
+                    node,
+                    out,
+                    ReportCategory::Light,
+                    "spot_angle_attenuation",
+                    1.0,
+                )
+            }),
             indirect_scale: float(
                 node,
                 out,
@@ -155,15 +164,8 @@ fn kind(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxLightKind> {
             range: float(node, out, c, "omni_range", 5.0),
         }),
         "SpotLight3D" => {
+            // No inner cone: `spot_angle_attenuation` eases the whole cone (M21 21.99).
             let angle = float(node, out, c, "spot_angle", 45.0);
-            out.note(
-                Severity::Approximated,
-                c,
-                "spot_angle",
-                "spot_cone",
-                "Godot's spot has no inner cone (its spot_angle_attenuation curve fades it); \
-                 the inner angle is 0",
-            );
             Some(IxLightKind::Spot {
                 range: float(node, out, c, "spot_range", 5.0),
                 inner_angle: 0.0,

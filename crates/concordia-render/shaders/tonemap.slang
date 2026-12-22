@@ -26,6 +26,9 @@ import lens;
 #ifndef TONEMAP_BLOOM_VIEW
 #define TONEMAP_BLOOM_VIEW 0
 #endif
+#ifndef TONEMAP_ADJUST
+#define TONEMAP_ADJUST 0
+#endif
 
 struct TonemapPush { uint hdr; uint mode; };
 
@@ -39,6 +42,7 @@ struct TonemapPostPush {
     float vignette; float ca_intensity; float ca_start;
     float grain_intensity; float grain_response; uint grain_size;
     uint frame; uint dirt; float dirt_intensity;
+    uint blend; float cap; float whole;
 };
 struct VsOut { float4 position : SV_Position; };
 
@@ -123,7 +127,7 @@ float4 tonemap(VsOut i, uniform TonemapPush push) : SV_Target {
 BloomCompositePush bloom_inputs(TonemapPostPush p) {
     BloomCompositePush b = { p.hdr, p.mode, p.buffer, p.offset, p.width, p.height,
                              p.out_width, p.out_height, p.out,
-                             p.intensity, p.threshold, p.knee, p.radius, p.inv_levels };
+                             p.intensity, p.threshold, p.knee, p.radius, p.inv_levels, p.blend, p.cap, p.whole };
     return b;
 }
 
@@ -153,6 +157,8 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     BloomCompositePush b = bloom_inputs(push);
     float3 glow = bloom_glow(b, pixel);
     c = bloom_mix(b, c, glow);
+    // Screen and soft light act on the display values (M21 21.99): the tonemapped glow.
+    float3 shown_glow = bloom_on_display(b.blend) ? display(glow * b.intensity, push.mode).rgb : float3(0.0);
 #if TONEMAP_LENS
     if (lens.dirt_intensity > 0.0) { c += lens_dirt(lens, glow * b.intensity, pixel, size); }
 #endif
@@ -161,8 +167,14 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     c = grade_hdr(push.grade, c);
 #endif
     float4 d = display(c, push.mode);
+#if TONEMAP_BLOOM && !TONEMAP_BLOOM_VIEW
+    if (bloom_on_display(b.blend)) { d.rgb = bloom_display_blend(b.blend, d.rgb, shown_glow); }
+#endif
 #if TONEMAP_LUT
     d.rgb = grade_lut(push.grade, d.rgb);
+#endif
+#if TONEMAP_ADJUST
+    d.rgb = grade_display(push.grade, d.rgb);
 #endif
 #if TONEMAP_LENS
     if (lens.vignette > 0.0) { d.rgb *= lens_vignette(lens.vignette, lens_radius(pixel, size)); }

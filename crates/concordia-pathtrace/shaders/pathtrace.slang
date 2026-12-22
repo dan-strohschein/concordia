@@ -909,9 +909,12 @@ bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 
     l = to / dist;
     irradiance = e.xyz * window_pow(d2, p.w, light_scales(c, i).w);
     if (kind == 1) {
-        float t = saturate(dot(-l, a.xyz) * cone.x + cone.y);
-        if (t <= 0.0) return false;
-        irradiance *= t * t;
+        // A negative scale is Godot's eased cone (M21 21.99, `SpotCone::eased`).
+        float cos_axis = dot(-l, a.xyz);
+        float t = saturate(cos_axis * cone.x + cone.y);
+        float att = cone.x < 0.0 ? 1.0 - pow(saturate((1.0 - cos_axis) * -cone.x), cone.y) : t * t;
+        if (att <= 0.0) return false;
+        irradiance *= att;
     }
     return true;
 }

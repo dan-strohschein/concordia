@@ -26,6 +26,10 @@ pub struct IxLight {
     /// inverse square; Godot's `omni_attenuation`/`spot_attenuation`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub falloff_exponent: Option<f64>,
+    /// A spot's eased cone instead of its inner one (since 1.69): it fades as 1 − t^this over the
+    /// whole cone, t = (1 − cos θ) / (1 − cos outer) (Godot's `spot_angle_attenuation`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle_attenuation: Option<f64>,
     /// Multiplier on its bounced light (since 1.54; Unreal's Indirect Lighting Intensity).
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub indirect_scale: f64,

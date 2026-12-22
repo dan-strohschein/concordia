@@ -99,10 +99,36 @@ pub struct IxHeightFog {
     /// Whether the environment's volumetric `fog` is drawn.
     #[serde(default)]
     pub volumetric: bool,
+    /// A ground layer below this height (since 1.69; Godot's `fog_height`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ground_height: f64,
+    /// Its density per unit below `ground_height`: a point there is hidden by
+    /// 1 − e^((y − ground_height) · this) whatever its distance; negative thickens above; 0: none
+    /// (since 1.69; Godot's `fog_height_density`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ground_density: f64,
+    /// How much of the inscattered colour is the sky's own along the view, 0..=1 (since 1.69;
+    /// Godot's `fog_aerial_perspective`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sky_color_blend: f64,
+    /// The volumetric fog's reach from the camera (since 1.69; none: the project's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volumetric_distance: Option<f64>,
+    /// How much of the volumetric fog the sky takes, 0..=1 (since 1.69).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub volumetric_sky_affect: f64,
 }
 
 fn one() -> f64 {
     1.0
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// Participating-media fog (lengths in document units).

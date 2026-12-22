@@ -103,6 +103,15 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     (0.0, f64::from(outer)),
                 ),
                 outer_angle: outer,
+                angle_attenuation: l.angle_attenuation.map(|e| {
+                    ctx.clamp(
+                        ReportCategory::Light,
+                        at,
+                        "angle_attenuation",
+                        e,
+                        (0.01, 16.0),
+                    )
+                }),
                 shadows: l.shadows.then(LocalShadowSettings::default),
                 falloff_exponent: falloff(l, at, ctx),
                 scales: scales(l, at, ctx),

@@ -415,7 +415,11 @@ fn height_fogged(scene: &Scene, ray: &Ray, radiance: Vec3) -> Vec3 {
         crate::scene::Light::Sun { travel, .. } => Some(-*travel),
         _ => None,
     });
-    fog.sample(ray.origin, ray.dir, distance, 0.0, to_sun)
+    let sky = scene
+        .environment
+        .as_ref()
+        .map_or(Vec3::ZERO, |env| scene.sky_radiance(env, ray.dir));
+    fog.sample(ray.origin, ray.dir, distance, (0.0, to_sun, sky))
         .apply(radiance)
 }
 

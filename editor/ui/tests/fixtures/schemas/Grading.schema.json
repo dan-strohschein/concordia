@@ -86,6 +86,38 @@
       "type": "object",
       "x-concordia-type": "ColorCorrection"
     },
+    "DisplayAdjustment": {
+      "additionalProperties": false,
+      "default": {
+        "brightness": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+      },
+      "description": "Godot's post-tonemap adjustments (M21 21.99): on the sRGB-encoded display value `e`, then\n`e · brightness`, `0.5 + (e − 0.5) · contrast`, `y + (e − y) · saturation` (y its Rec. 709\nluminance), clamped to 0..=1.",
+      "properties": {
+        "brightness": {
+          "description": "Multiplier on the encoded value (1: none).",
+          "maximum": 8.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "contrast": {
+          "description": "Contrast around 0.5 (1: none).",
+          "maximum": 8.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "saturation": {
+          "description": "Saturation around the luminance (1: none; 0: grey).",
+          "maximum": 8.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "DisplayAdjustment",
+      "type": "object",
+      "x-concordia-type": "DisplayAdjustment"
+    },
     "WhiteBalance": {
       "additionalProperties": false,
       "default": {
@@ -115,6 +147,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "display": {
+      "brightness": 1.0,
+      "contrast": 1.0,
+      "saturation": 1.0
+    },
     "global": {
       "contrast": [
         1.0,
@@ -254,6 +291,10 @@
   },
   "description": "Colour grading on a camera (the identity by default).",
   "properties": {
+    "display": {
+      "$ref": "#/$defs/DisplayAdjustment",
+      "description": "Brightness, contrast and saturation on the display values after the tonemapper (Godot's\nadjustments; M21 21.99). The identity by default."
+    },
     "global": {
       "$ref": "#/$defs/ColorCorrection",
       "description": "Applies to every tonal range."

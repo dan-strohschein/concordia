@@ -449,8 +449,8 @@ ImportReport(
             fallback_applied: None,
             feature: "sky_energy",
             key: "cb06880169cb4397",
-            message: "unitless sky energy 1 is 31831 nits per unit in the engine",
-            severity: Approximated,
+            message: "unitless sky energy 1 is 31831 nits per unit in the engine: a unit sky is as bright as a white surface under a unit sun (100000 lux), as in the source",
+            severity: Info,
             source_ref: (
                 file: "unreal:/Game/Courtyard.Courtyard",
                 object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.SkyLight_1",
@@ -487,13 +487,13 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.68",
+    schema_version: "1.69",
     source: "Unreal 5.4",
     summary: (
-        approximated: 14,
+        approximated: 13,
         blocked: 0,
         dropped: 11,
-        info: 5,
+        info: 6,
         needs_agent: 4,
     ),
 )

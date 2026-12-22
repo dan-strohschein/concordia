@@ -58,8 +58,8 @@ pub use physics::{
     IxPhysicsMaterial, IxPhysicsSettings, IxShape, IxShapeAxis,
 };
 pub use post::{
-    IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,
-    IxMotionBlur, IxPhysicalCamera, IxPost, IxTonemap,
+    IxAmbientOcclusion, IxBloom, IxBloomBlend, IxColorCorrection, IxDepthOfField, IxExposure,
+    IxExposureMode, IxGrading, IxLens, IxMotionBlur, IxPhysicalCamera, IxPost, IxTonemap,
 };
 pub use project::{
     IxAspect, IxInputAction, IxInputBinding, IxInventoryCategory, IxInventoryItem, IxMapStatus,

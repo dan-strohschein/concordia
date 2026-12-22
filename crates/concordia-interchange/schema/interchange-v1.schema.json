@@ -1099,6 +1099,59 @@
       "type": "object",
       "x-concordia-type": "IxAmbient"
     },
+    "IxAmbientOcclusion": {
+      "additionalProperties": false,
+      "description": "Screen-space ambient occlusion on the ambient light (since 1.69; Unreal's post-process AO,\nGodot's `ssao_*`).",
+      "properties": {
+        "horizon": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The cosine above the tangent plane below which nothing occludes."
+        },
+        "intensity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "How dark it gets (0: off)."
+        },
+        "power": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The exponent on the result."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The reach within which surfaces occlude each other, in document units."
+        }
+      },
+      "title": "IxAmbientOcclusion",
+      "type": "object",
+      "x-concordia-type": "IxAmbientOcclusion"
+    },
     "IxAmbientSource": {
       "description": "Where ambient light comes from (since 1.34).",
       "oneOf": [
@@ -2007,6 +2060,17 @@
       "additionalProperties": false,
       "description": "Energy-conserving bloom.",
       "properties": {
+        "blend": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxBloomBlend"
+            }
+          ],
+          "description": "How it meets the image (since 1.69; none: the energy-conserving mix)."
+        },
         "intensity": {
           "anyOf": [
             {
@@ -2029,6 +2093,31 @@
           ],
           "description": "The soft knee's width as a fraction of the threshold."
         },
+        "level_weights": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "Each blur level's weight, the half-resolution one first (since 1.69; at most six)."
+        },
+        "luminance_cap": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The brightest a pixel blooms as, by its largest channel (since 1.69)."
+        },
         "threshold": {
           "anyOf": [
             {
@@ -2039,11 +2128,49 @@
             }
           ],
           "description": "Pre-exposed brightness below which nothing blooms (0: everything blooms)."
+        },
+        "whole_image": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The share of the whole image that blooms besides the light above the threshold (since\n1.69; Godot's `glow_bloom`)."
         }
       },
       "title": "IxBloom",
       "type": "object",
       "x-concordia-type": "IxBloom"
+    },
+    "IxBloomBlend": {
+      "description": "How bloom meets the image (since 1.69; Godot's glow blend modes).",
+      "oneOf": [
+        {
+          "const": "Mix",
+          "description": "The energy-conserving mix (`intensity` is the bloom's share)."
+        },
+        {
+          "const": "Additive",
+          "description": "Added (`intensity` scales the bloom)."
+        },
+        {
+          "const": "Screen",
+          "description": "Screen on the display values."
+        },
+        {
+          "const": "Softlight",
+          "description": "Soft light on the display values."
+        },
+        {
+          "const": "Replace",
+          "description": "The bloom in place of the image."
+        }
+      ],
+      "title": "IxBloomBlend",
+      "x-concordia-type": "IxBloomBlend"
     },
     "IxBody": {
       "additionalProperties": false,
@@ -4593,6 +4720,39 @@
       "additionalProperties": false,
       "description": "Scene-referred colour grading and a display LUT.",
       "properties": {
+        "display_brightness": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Brightness on the display values after the tonemapper (since 1.69; Godot's adjustment)."
+        },
+        "display_contrast": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Contrast around 0.5 on the display values (since 1.69)."
+        },
+        "display_saturation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Saturation on the display values (since 1.69)."
+        },
         "global": {
           "$ref": "#/$defs/IxColorCorrection",
           "default": {
@@ -4750,6 +4910,16 @@
           "description": "Its brightness, unitless (the source pipeline's scale).",
           "type": "number"
         },
+        "ground_density": {
+          "default": 0.0,
+          "description": "Its density per unit below `ground_height`: a point there is hidden by\n1 − e^((y − ground_height) · this) whatever its distance; negative thickens above; 0: none\n(since 1.69; Godot's `fog_height_density`).",
+          "type": "number"
+        },
+        "ground_height": {
+          "default": 0.0,
+          "description": "A ground layer below this height (since 1.69; Godot's `fog_height`).",
+          "type": "number"
+        },
         "height_falloff": {
           "default": 0.0,
           "description": "Density falls by e every 1 / this much height (0: uniform).",
@@ -4763,6 +4933,11 @@
         "sky_affect": {
           "default": 1.0,
           "description": "How much of the fog the sky takes, 0..=1.",
+          "type": "number"
+        },
+        "sky_color_blend": {
+          "default": 0.0,
+          "description": "How much of the inscattered colour is the sky's own along the view, 0..=1 (since 1.69;\nGodot's `fog_aerial_perspective`).",
           "type": "number"
         },
         "start_distance": {
@@ -4779,6 +4954,22 @@
           "default": false,
           "description": "Whether the environment's volumetric `fog` is drawn.",
           "type": "boolean"
+        },
+        "volumetric_distance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The volumetric fog's reach from the camera (since 1.69; none: the project's)."
+        },
+        "volumetric_sky_affect": {
+          "default": 1.0,
+          "description": "How much of the volumetric fog the sky takes, 0..=1 (since 1.69).",
+          "type": "number"
         }
       },
       "required": [
@@ -5192,6 +5383,17 @@
       "additionalProperties": false,
       "description": "A light; it shines along the document's `forward` axis.",
       "properties": {
+        "angle_attenuation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "A spot's eased cone instead of its inner one (since 1.69): it fades as 1 − t^this over the\nwhole cone, t = (1 − cos θ) / (1 − cos outer) (Godot's `spot_angle_attenuation`)."
+        },
         "angular_radius": {
           "default": 0.0,
           "description": "A directional light's angular radius in radians (its disc; since 1.34).",
@@ -7782,6 +7984,11 @@
       "additionalProperties": false,
       "description": "Post-processing settings; set fields override, unset ones keep what is under them.",
       "properties": {
+        "ambient_occlusion": {
+          "$ref": "#/$defs/IxAmbientOcclusion",
+          "default": {},
+          "description": "Screen-space ambient occlusion (since 1.69)."
+        },
         "bloom": {
           "$ref": "#/$defs/IxBloom",
           "default": {
@@ -15220,7 +15427,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.68",
+        "schema_version": "1.69",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15315,6 +15522,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.68",
+  "x-concordia-schema-version": "1.69",
   "x-concordia-type": "IxDocument"
 }
