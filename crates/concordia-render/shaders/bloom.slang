@@ -11,19 +11,47 @@ import bindless;
 // hdr: the pre-exposed HDR texture; buffer: the levels; first: 1 for the first level (reads hdr,
 // prefilters, Karis-averages); src_*: the level read; dst_*: the level written; add_offset: the
 // down level an upsample adds to; threshold, knee: the prefilter; radius: the tent's.
+// cap: the luminance cap on the first level's input (0: none); add_weight / src_weight: the
+// weights of the down level an upsample adds and of the level it reads (M21 21.99).
 struct BloomPush {
     uint hdr; uint buffer; uint first; uint src_offset; uint src_width; uint src_height;
     uint dst_offset; uint dst_width; uint dst_height; uint add_offset;
-    float threshold; float knee; float radius;
+    float threshold; float knee; float radius; float cap; float whole; float add_weight; float src_weight;
 };
 
 // The composite's inputs: the chain's result (level 0's size at `offset`), the output size, and
-// the settings; `hdr`, `mode` and `out` belong to the entry point using it.
+// the settings (`blend`: `BloomBlend::index`, M21 21.99); `hdr`, `mode` and `out` belong to the
+// entry point using it.
 public struct BloomCompositePush {
     public uint hdr; public uint mode; public uint buffer; public uint offset; public uint width; public uint height;
     public uint out_width; public uint out_height; public uint out;
     public float intensity; public float threshold; public float knee; public float radius; public float inv_levels;
+    public uint blend; public float cap; public float whole;
 };
+
+// `BloomBlend`'s indices.
+public static const uint BLOOM_MIX = 0;
+public static const uint BLOOM_ADDITIVE = 1;
+public static const uint BLOOM_SCREEN = 2;
+public static const uint BLOOM_SOFTLIGHT = 3;
+public static const uint BLOOM_REPLACE = 4;
+
+// Whether `blend` acts on the display values, after the tonemapper.
+public bool bloom_on_display(uint blend) { return blend == BLOOM_SCREEN || blend == BLOOM_SOFTLIGHT; }
+
+// `c` scaled so its largest channel is at most `cap` (0: no cap; M21 21.99).
+public float3 bloom_cap(float3 c, float cap) {
+    float br = max(c.r, max(c.g, c.b));
+    return cap > 0.0 && br > cap ? c * (cap / br) : c;
+}
+
+// What pixel `c` puts into the chain (`bloom::source`): capped, the part above the threshold
+// plus `whole` of it (M21 21.99).
+public float3 bloom_source(float3 c, float cap, float whole, float threshold, float knee) {
+    c = bloom_cap(c, cap);
+    float3 above = bloom_prefilter(c, threshold, knee);
+    return whole > 0.0 ? above + c * whole : above;
+}
 
 public float bloom_luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
@@ -49,7 +77,7 @@ float3 source_at(BloomPush push, int2 p) {
     if (push.first != 0) {
         int2 q = clamp(p, int2(0, 0), int2(push.src_width, push.src_height) - 1);
         float3 c = g_textures.tex[push.hdr].Load(int3(q, 0)).rgb;
-        return bloom_prefilter(c, push.threshold, push.knee);
+        return bloom_source(c, push.cap, push.whole, push.threshold, push.knee);
     }
     return level_at(push.buffer, push.src_offset, uint2(push.src_width, push.src_height), p);
 }
@@ -142,8 +170,8 @@ void bloom_up(uint3 id : SV_DispatchThreadID, uniform BloomPush push) {
     uint2 small = uint2(push.src_width, push.src_height);
     uint2 large = uint2(push.dst_width, push.dst_height);
     float2 p = bloom_scaled(id.xy, large, small);
-    float3 up = bloom_tent(push.buffer, push.src_offset, small, p, push.radius);
-    float3 down = level_at(push.buffer, push.add_offset, large, int2(id.xy));
+    float3 up = bloom_tent(push.buffer, push.src_offset, small, p, push.radius) * push.src_weight;
+    float3 down = level_at(push.buffer, push.add_offset, large, int2(id.xy)) * push.add_weight;
     store(push.buffer, push.dst_offset + id.y * push.dst_width + id.x, down + up);
 }
 
@@ -160,10 +188,22 @@ public float3 bloom_composite(BloomCompositePush push, float3 hdr, uint2 pixel) 
     return bloom_mix(push, hdr, bloom_glow(push, pixel));
 }
 
-// `hdr` composited with the chain's `glow` at its pixel (`bloom_composite`'s arithmetic).
+// `hdr` composited with the chain's `glow` at its pixel (`bloom::hdr_blend`): the mix, additive
+// or replace; the display blends leave it for `bloom_display_blend`.
 public float3 bloom_mix(BloomCompositePush push, float3 hdr, float3 glow) {
-    float3 bright = bloom_prefilter(hdr, push.threshold, push.knee);
+    if (push.blend == BLOOM_ADDITIVE) { return hdr + glow * push.intensity; }
+    if (push.blend == BLOOM_REPLACE) { return glow * push.intensity; }
+    if (bloom_on_display(push.blend)) { return hdr; }
+    float3 bright = bloom_source(hdr, push.cap, push.whole, push.threshold, push.knee);
     return hdr + (glow - bright) * push.intensity;
+}
+
+// Display value `d` blended with the tonemapped glow `g` (`bloom::display_blend`): screen or soft
+// light (M21 21.99); else `d`.
+public float3 bloom_display_blend(uint blend, float3 d, float3 g) {
+    if (blend == BLOOM_SCREEN) { return d + g - d * g; }
+    if (blend == BLOOM_SOFTLIGHT) { return (1.0 - 2.0 * g) * d * d + 2.0 * g * d; }
+    return d;
 }
 
 // Test kernel (`bloom.rs`): the composite of every output pixel into buffer `out` (float4 each).
@@ -172,5 +212,9 @@ public float3 bloom_mix(BloomCompositePush push, float3 hdr, float3 glow) {
 void bloom_composite_check(uint3 id : SV_DispatchThreadID, uniform BloomCompositePush push) {
     if (id.x >= push.out_width || id.y >= push.out_height) { return; }
     float3 hdr = g_textures.tex[push.hdr].Load(int3(int2(id.xy), 0)).rgb;
-    store(push.out, id.y * push.out_width + id.x, bloom_composite(push, hdr, id.xy));
+    float3 glow = bloom_glow(push, id.xy);
+    float3 c = bloom_mix(push, hdr, glow);
+    // The display blends under the linear-clamp tonemapper (`bloom::composite_pixel`).
+    if (bloom_on_display(push.blend)) { c = bloom_display_blend(push.blend, saturate(c), saturate(glow * push.intensity)); }
+    store(push.out, id.y * push.out_width + id.x, c);
 }

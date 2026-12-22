@@ -959,6 +959,10 @@ impl Renderer {
             .motion_blur
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .ambient_occlusion
+            .validate()
+            .map_err(RenderError::InvalidCamera)?;
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
@@ -1905,7 +1909,10 @@ impl Renderer {
         // What visible translucent materials read of the scene (M21 21.15): their depth is the
         // prepass's, as soft particles read it; their colour a copy made only for them.
         let scene_reads = self.visible_scene_reads(world, &skinning.placements, view_proj);
-        let depth_read = soft_particles || scene_reads.depth;
+        // Screen-space AO (M21 21.99) reads the prepass's depth in the lit views.
+        let ssao = view.camera.ambient_occlusion;
+        let ssao_on = ssao.is_on() && shows_picture(view_mode);
+        let depth_read = soft_particles || scene_reads.depth || ssao_on;
         let normals_on = needs.normals
             || view_mode == crate::ViewMode::prepass_normals
             || self.prepass_readback
@@ -2281,11 +2288,19 @@ impl Renderer {
                 .as_ref()
                 .map(|(rows, c)| [*rows, c.counts_index, c.indices_index, decals.len() as u32]),
             sun_angular_radius: world.lights.first().map_or(0.0, |l| l.light.angular_radius),
+            ssao: match ssao_on {
+                true => Vec4::new(ssao.radius, ssao.intensity, ssao.power, ssao.horizon),
+                false => Vec4::ZERO,
+            },
             height_fog: crate::frame::height_fog_rows(
                 world.height_fog.as_ref(),
                 exposure,
                 match fog.as_ref().is_some_and(|f| f.fogged()) {
-                    true => self.fog_settings.max_distance,
+                    true => {
+                        self.fog_settings
+                            .for_world(world.height_fog.as_ref())
+                            .max_distance
+                    }
                     false => 0.0,
                 },
             ),
@@ -4060,7 +4075,7 @@ impl Renderer {
                 // Fog is a view effect: cards capture surfaces as they are.
                 fog: None,
                 volume_light: None,
-                height_fog: [Vec4::ZERO; 5],
+                height_fog: [Vec4::ZERO; 6],
                 // Scene reads are the camera's (M21 21.15).
                 scene: Default::default(),
                 decals: None,
@@ -4258,7 +4273,7 @@ impl Renderer {
             concordia_render_types::Projection::Orthographic { .. }
         );
         let camera = crate::fog::FroxelCamera::new(view_m, &proj, ortho);
-        let settings = self.fog_settings;
+        let settings = self.fog_settings.for_world(world.height_fog.as_ref());
         self.fog.prepare(
             (device, self.pipelines.compiler()),
             up,
@@ -4676,6 +4691,10 @@ impl Renderer {
             .with(
                 TonemapFeatures::LUT,
                 grading.as_ref().is_some_and(|g| g.applied_lut().is_some()),
+            )
+            .with(
+                TonemapFeatures::ADJUST,
+                grading.as_ref().is_some_and(|g| g.display.adjusts()),
             );
         let overlay = match overlay.is_empty() {
             true => None,
@@ -5199,7 +5218,7 @@ impl Renderer {
             )),
             None => None,
         };
-        let bytes = crate::post::grade::grade_data(&grading.constants(), lut);
+        let bytes = crate::post::grade::grade_data(&grading.constants(), lut, &grading.display);
         let buffer = frame.keep(self.recycle.buffer(
             device,
             &BufferDesc {
@@ -5611,7 +5630,7 @@ fn lens_of(camera: &crate::Camera, shown: crate::ViewMode) -> Option<crate::Lens
 
 /// `grading` when it changes the picture `shown`.
 fn grading_of(grading: &crate::Grading, shown: crate::ViewMode) -> Option<crate::Grading> {
-    let changes = grading.grades() || grading.applied_lut().is_some();
+    let changes = grading.grades() || grading.applied_lut().is_some() || grading.display.adjusts();
     (shows_picture(shown) && changes).then(|| grading.clone())
 }
 

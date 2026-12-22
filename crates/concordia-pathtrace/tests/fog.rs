@@ -494,7 +494,7 @@ fn traced_height_fog_matches_its_evaluation() {
             for y in 0..size {
                 let from = Vec3::new(0.0, row_height(y, size, height), 0.0);
                 let want = fog
-                    .sample(from, Vec3::NEG_Z, WALL, 0.0, None)
+                    .sample(from, Vec3::NEG_Z, WALL, (0.0, None, Vec3::ZERO))
                     .apply(Vec3::splat(0.5));
                 let got = pixel(&image, size / 2, y);
                 assert!(

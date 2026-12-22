@@ -154,11 +154,12 @@
             components: ["Light"],
             property_map: {
                 "spot_range": "Light.kind Spot.range",
-                "spot_angle": "Light.kind Spot.outer_angle (degrees → radians; inner 0, reported Approximated)",
+                "spot_angle": "Light.kind Spot.outer_angle (degrees → radians; inner 0)",
+                "spot_angle_attenuation": "Light.angle_attenuation (the eased cone 1 − t^e, M21 21.99)",
                 "spot_attenuation": "Light.falloff_exponent when written (M21 21.78); unwritten, the engine's inverse square stays",
             },
             status: Mapped,
-            notes: "Godot has no inner cone: its spot_angle_attenuation curve is approximated by a falloff from the axis.",
+            notes: "Godot has no inner cone: spot_angle_attenuation eases the whole cone (M21 21.99).",
         ),
         (
             godot_type: "Camera3D",

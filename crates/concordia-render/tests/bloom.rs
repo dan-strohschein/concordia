@@ -127,6 +127,7 @@ fn bloom_off_is_bitwise_unchanged() {
             threshold: 2.0,
             knee: 0.25,
             radius: 3.0,
+            ..Bloom::default()
         },
     );
     let off = scene.render(&mut r, 160, 120);

@@ -17,8 +17,10 @@ public float distance_attenuation_pow(float d2, float range, float exponent) {
     return w * w * pow(max(d2, 1e-4), -0.5 * exponent);
 }
 
-// A spot's cone: saturate(cos · scale + offset)² (points: scale 0, offset 1).
+// A spot's cone: saturate(cos · scale + offset)² (points: scale 0, offset 1); a negative scale is
+// Godot's eased cone (M21 21.99, `SpotCone::eased`): 1 − t^offset, t = (1 − cos) · −scale.
 public float spot_attenuation(float cos_angle, float scale, float offset) {
+    if (scale < 0.0) { return 1.0 - pow(saturate((1.0 - cos_angle) * -scale), offset); }
     float a = saturate(cos_angle * scale + offset);
     return a * a;
 }

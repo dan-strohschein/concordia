@@ -23,6 +23,7 @@ pub mod mesh_lod;
 pub mod motion_blur;
 mod shadow_settings;
 pub mod sprite;
+pub mod ssao;
 pub mod tonemap;
 mod units;
 
@@ -30,7 +31,7 @@ pub use ambient::{AmbientLight, AmbientSource, Sh9, lower_hemisphere_sh, uniform
 pub use billboard::{
     Billboard, Facing, HorizontalAlign, MAX_TEXT_OUTLINE_PX, TextOutline3d, TextRender,
 };
-pub use bloom::{Bloom, BloomError};
+pub use bloom::{Bloom, BloomBlend, BloomError};
 pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
     Camera, DirectionalLight, Environment, INVERSE_SQUARE, LightScales, Msaa, PointLight,
@@ -46,7 +47,7 @@ pub use fog::Fog;
 pub use fog_volume::{
     FOG_VOLUME_ROWS, FogShape, FogVolume, FogVolumePlacement, FogVolumePoint, MAX_FOG_VOLUME_SIZE,
 };
-pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
+pub use grading::{ColorCorrection, DisplayAdjustment, Grading, GradingError, WhiteBalance};
 pub use height_fog::{FogFalloff, FogSample, HeightFog, volumetric_fog};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
 pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView};
@@ -55,6 +56,7 @@ pub use shadow_settings::{
     CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
     practical_splits,
 };
+pub use ssao::AmbientOcclusion;
 pub use units::{SpotCone, candela, distance_window, distance_window_pow, lumens};
 
 /// Registers the render components (`RenderModule` does this in a project; hosts without the

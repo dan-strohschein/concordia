@@ -89,6 +89,7 @@ pub fn point_light(lumens: f64) -> IxComponent {
         angular_radius: 0.0,
         shadow: None,
         falloff_exponent: None,
+        angle_attenuation: None,
         indirect_scale: 1.0,
         specular_scale: 1.0,
         volumetric_scale: 1.0,

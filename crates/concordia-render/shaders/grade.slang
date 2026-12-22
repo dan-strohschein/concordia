@@ -2,7 +2,8 @@
 // CPU reference; a test keeps them equal). The grade buffer (`grade_data`) holds float4 rows:
 // 0–2 the white balance matrix; 3–17 the shadows', midtones' and highlights' saturation,
 // contrast, gamma, gain and offset; 18 (shadows_max, highlights_min, lut_intensity, 0); 19 and 20
-// the LUT's domain, its bindless index and size in the `w` bits.
+// the LUT's domain, its bindless index and size in the `w` bits; 21 the display adjustment
+// (brightness, contrast, saturation, 0; M21 21.99).
 module grade;
 
 import bindless;
@@ -77,6 +78,16 @@ void grade_check(uint3 id : SV_DispatchThreadID, uniform GradeCheckPush push) {
     if (id.x >= push.count) { return; }
     float3 c = ((float4*)g_buffers.ptr[push.points])[id.x].xyz;
     ((float4*)g_buffers.ptr[push.out])[id.x] = float4(grade_hdr(push.grade, c), 0.0);
+}
+
+// Godot's display adjustment (M21 21.99; `DisplayAdjustment::apply`): brightness, contrast around
+// 0.5 and saturation on the sRGB-encoded `display` (linear, 0..1), clamped.
+public float3 grade_display(uint buffer, float3 display) {
+    float4 a = grade_row(buffer, 21);
+    float3 e = grade_srgb_encode(display) * a.x;
+    e = 0.5 + (e - 0.5) * a.y;
+    float y = dot(e, GRADE_LUMA);
+    return grade_srgb_decode(y + (e - y) * a.z);
 }
 
 // Test kernel (`post/grade.rs`): `grade_lut` of each point (linear display values).

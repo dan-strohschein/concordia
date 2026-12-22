@@ -1,11 +1,13 @@
 //! `WorldEnvironment` post-processing (M16 16.7c): glow → bloom, tonemapping, adjustments →
-//! grading, `CameraAttributes` → exposure and depth of field, all onto interchange `IxPost`
-//! (lowering puts it on the scene's cameras). SSAO, SSIL, SSR and SDFGI are M9 Photon's.
+//! the display adjustment, `CameraAttributes` → exposure and depth of field, all onto
+//! interchange `IxPost` (lowering puts it on the scene's cameras). SSAO → screen-space AO
+//! (M21 21.99); SSIL, SSR and SDFGI are M9 Photon's.
 
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxAssetKind, IxExposureMode, IxPhysicalCamera, IxPost, IxTonemap, ReportCategory, Severity,
+    IxAmbientOcclusion, IxAssetKind, IxBloomBlend, IxExposureMode, IxPhysicalCamera, IxPost,
+    IxTonemap, ReportCategory, Severity,
 };
 
 use super::res::Res;
@@ -14,11 +16,20 @@ use crate::map::view::MappedNode;
 
 const C: ReportCategory = ReportCategory::Environment;
 
-/// `glow_blend_mode` values (Godot 4: Additive, Screen, Softlight, Replace, Mix).
-const ADDITIVE: i64 = 0;
-const SCREEN: i64 = 1;
-/// Godot's default blend mode.
-const DEFAULT_BLEND: i64 = SCREEN;
+/// `glow_blend_mode` values (Godot 4: Additive, Screen, Softlight, Replace, Mix) as the engine's.
+const BLENDS: [IxBloomBlend; 5] = [
+    IxBloomBlend::Additive,
+    IxBloomBlend::Screen,
+    IxBloomBlend::Softlight,
+    IxBloomBlend::Replace,
+    IxBloomBlend::Mix,
+];
+/// Godot's default blend mode (Screen).
+const DEFAULT_BLEND: i64 = 1;
+/// `glow_levels/1..=7` defaults (Godot 4's class reference).
+const GODOT_LEVELS: [f64; 7] = [0.0, 0.8, 0.4, 0.1, 0.0, 0.0, 0.0];
+/// The engine's bloom levels: its composite divides their sum by this many.
+const ENGINE_LEVELS: f64 = concordia_render_types::bloom::MAX_LEVELS as f64;
 /// The luminance the meter centres on (middle grey), for `auto_exposure_scale`.
 const MIDDLE_GREY: f64 = 0.18;
 /// Godot's default DoF blur amount, which the engine's default `max_coc` stands for.
@@ -28,7 +39,8 @@ const ENGINE_MAX_COC: f64 = 0.025;
 const RAMP_APERTURE: f64 = 2.8;
 
 /// Glow properties the mapping reads when glow maps.
-const GLOW: [&str; 15] = [
+const GLOW: [&str; 16] = [
+    "glow_mix",
     "glow_enabled",
     "glow_blend_mode",
     "glow_intensity",
@@ -53,6 +65,13 @@ const ADJUSTMENT: [&str; 4] = [
     "adjustment_saturation",
 ];
 const TONEMAP: [&str; 3] = ["tonemap_mode", "tonemap_exposure", "tonemap_white"];
+const SSAO: [&str; 5] = [
+    "ssao_enabled",
+    "ssao_intensity",
+    "ssao_radius",
+    "ssao_power",
+    "ssao_horizon",
+];
 
 /// What the environment's post mapping produced, and the properties it read.
 pub(crate) struct EnvPost {
@@ -72,7 +91,23 @@ pub(crate) fn environment(env: &Res<'_>, out: &mut MappedNode) -> EnvPost {
     glow(env, &mut r, out);
     tonemap(env, &mut r, out);
     adjustments(env, &mut r, out);
+    ssao(env, &mut r);
     r
+}
+
+/// `ssao_enabled` → the camera's screen-space AO (M21 21.99) with Godot's radius, intensity,
+/// power and horizon.
+fn ssao(env: &Res<'_>, r: &mut EnvPost) {
+    if !env.boolean("ssao_enabled", false) {
+        return;
+    }
+    r.read.extend(SSAO);
+    r.post.ambient_occlusion = IxAmbientOcclusion {
+        intensity: Some(env.float("ssao_intensity", 2.0).max(0.0)),
+        radius: Some(env.float("ssao_radius", 1.0).max(0.01)),
+        power: Some(env.float("ssao_power", 1.5).max(0.01)),
+        horizon: Some(env.float("ssao_horizon", 0.06).clamp(0.0, 1.0)),
+    };
 }
 
 fn glow(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
@@ -81,58 +116,77 @@ fn glow(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
         r.read.insert("glow_enabled");
         return;
     }
-    let mode = env.int("glow_blend_mode", DEFAULT_BLEND);
-    if mode != ADDITIVE && mode != SCREEN {
-        let name = ["softlight", "replace", "mix"]
-            .get((mode - 2).max(0) as usize)
-            .copied()
-            .unwrap_or("unknown");
-        out.note(
-            Severity::NeedsAgent,
-            C,
-            "environment/glow_blend_mode",
-            "environment/glow_blend_mode",
-            format!(
-                "Godot's {name} glow blend ({mode}) reshapes the image rather than adding light; \
-                 the engine's bloom is an energy-conserving mix, so choose bloom settings by eye \
-                 (the glow values are kept in provenance)"
-            ),
-        );
-        r.read.insert("glow_blend_mode");
-        return;
-    }
     r.read.extend(GLOW);
     r.read.insert(GLOW_LEVEL_7);
-    let added =
-        env.float("glow_intensity", 0.3).max(0.0) * env.float("glow_strength", 1.0).max(0.0);
+    let blend = usize::try_from(env.int("glow_blend_mode", DEFAULT_BLEND))
+        .ok()
+        .and_then(|i| BLENDS.get(i).copied())
+        .unwrap_or(IxBloomBlend::Screen);
+    let intensity = env.float("glow_intensity", 0.3).max(0.0);
     let threshold = env.float("glow_hdr_threshold", 1.0).max(0.0);
     let scale = env.float("glow_hdr_scale", 2.0).max(0.0);
     let b = &mut r.post.bloom;
-    b.intensity = Some(added / (1.0 + added));
-    b.threshold = Some(match env.float("glow_bloom", 0.0) > 0.0 {
-        true => 0.0,
-        false => threshold,
-    });
+    b.blend = Some(blend);
+    // Godot's glow is the sum of its weighted levels, scaled by glow_intensity before it is
+    // blended (M21 21.99); the engine's composite averages its levels, so each weight is × 6.
+    // In Mix, glow_mix is the share and glow_intensity scales the glow itself.
+    let (share, glow_scale) = match blend {
+        IxBloomBlend::Mix => (env.float("glow_mix", 0.05).clamp(0.0, 1.0), intensity),
+        _ => (intensity, 1.0),
+    };
+    b.intensity = Some(share);
+    b.level_weights = Some(level_weights(env, glow_scale * ENGINE_LEVELS));
+    b.threshold = Some(threshold);
     b.knee = Some(match threshold > 0.0 {
         true => (scale / (2.0 * threshold)).clamp(0.0, 1.0),
         false => 0.5,
     });
-    let how = match mode {
-        ADDITIVE => "adds its glow",
-        _ => "blends its glow with screen (a + g − a·g, by design softer than an add)",
+    b.luminance_cap = Some(env.float("glow_hdr_luminance_cap", 12.0).max(0.0));
+    b.whole_image = Some(env.float("glow_bloom", 0.0).clamp(0.0, 1.0));
+    if env.float("glow_strength", 1.0) != 1.0 {
+        out.note(
+            Severity::Approximated,
+            C,
+            "environment/glow_strength",
+            "environment/glow_strength",
+            "the bloom chain's spread is fixed; glow_strength other than 1 is not modelled",
+        );
+    }
+    if env.float(GLOW_LEVEL_7, 0.0) != 0.0 {
+        out.note(
+            Severity::Approximated,
+            C,
+            "environment/glow_levels/7",
+            "environment/glow_levels/7",
+            "the engine's bloom has six levels; Godot's seventh (blurriest) is left out",
+        );
+    }
+    if env.get("glow_map").is_some() {
+        r.read.extend(["glow_map", "glow_map_strength"]);
+        out.note(
+            Severity::Approximated,
+            C,
+            "environment/glow_map",
+            "environment/glow_map",
+            "the glow map (a texture tinting the glow) is not modelled",
+        );
+    }
+}
+
+/// `glow_levels/1..=6` (normalised to sum 1 when `glow_normalized`) × `scale`.
+fn level_weights(env: &Res<'_>, scale: f64) -> Vec<f64> {
+    let levels: Vec<f64> = (1..=6)
+        .map(|i| {
+            env.float(&format!("glow_levels/{i}"), GODOT_LEVELS[i - 1])
+                .max(0.0)
+        })
+        .collect();
+    let sum: f64 = levels.iter().sum();
+    let norm = match env.boolean("glow_normalized", false) && sum > 0.0 {
+        true => 1.0 / sum,
+        false => 1.0,
     };
-    out.note(
-        Severity::Approximated,
-        C,
-        "environment/glow_blend_mode",
-        "environment/glow_blend_mode",
-        format!(
-            "Godot {how}; the engine's bloom mixes {:.3} of the image (intensity·strength i \
-             as i / (1 + i)). Godot's per-level weights (glow_levels), luminance cap and glow \
-             map are not modelled: every level weighs the same",
-            added / (1.0 + added)
-        ),
-    );
+    levels.iter().map(|w| w * norm * scale).collect()
 }
 
 fn tonemap(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
@@ -176,20 +230,12 @@ fn adjustments(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
         return;
     }
     r.read.extend(ADJUSTMENT);
-    let w = |v: f64| Some([1.0, 1.0, 1.0, v]);
-    let g = &mut r.post.grading.global;
-    g.gain = w(env.float("adjustment_brightness", 1.0));
-    g.contrast = w(env.float("adjustment_contrast", 1.0));
-    g.saturation = w(env.float("adjustment_saturation", 1.0));
-    out.note(
-        Severity::Approximated,
-        C,
-        "environment/adjustment_enabled",
-        "environment/adjustment_enabled",
-        "Godot adjusts brightness, contrast and saturation after its tonemapper, on display \
-         values; the engine grades before it, in scene-referred light (Unreal's order, by \
-         design), so strong adjustments look different",
-    );
+    // Godot adjusts after its tonemapper, on display values: the engine's display adjustment
+    // (M21 21.99), not the scene-referred grade.
+    let g = &mut r.post.grading;
+    g.display_brightness = Some(env.float("adjustment_brightness", 1.0));
+    g.display_contrast = Some(env.float("adjustment_contrast", 1.0));
+    g.display_saturation = Some(env.float("adjustment_saturation", 1.0));
     lut(env, r, out);
 }
 
@@ -219,8 +265,16 @@ fn lut(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
 
 /// How an `Environment` post property no mapping read is reported, if it is one.
 pub(crate) fn judge(key: &str) -> Option<(Severity, String)> {
+    if key.starts_with("ssao_") {
+        // The screen-space AO maps (M21 21.99); its blur, detail pass and direct-light share don't.
+        return Some((
+            Severity::Dropped,
+            "the engine's screen-space AO has no blur, detail pass or direct-light share; this \
+             tuning has no equivalent"
+                .to_owned(),
+        ));
+    }
     let photon = [
-        ("ssao_", "ambient occlusion"),
         ("ssil_", "indirect light"),
         ("ssr_", "reflections"),
         ("sdfgi_", "global illumination"),

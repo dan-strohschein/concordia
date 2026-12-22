@@ -443,10 +443,12 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
             outer_angle: 30f64.to_radians()
         }
     );
+    // Godot's eased cone (M21 21.99): its default exponent, and no approximation left.
+    assert_eq!(spot.angle_attenuation, Some(1.0));
     assert!(
-        entries(&doc.report.entries, "Spot")
+        !entries(&doc.report.entries, "Spot")
             .iter()
-            .any(|e| e.feature == "spot_cone" && e.severity == Severity::Approximated)
+            .any(|e| e.feature == "spot_cone")
     );
     // Cameras.
     assert_eq!(

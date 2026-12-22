@@ -246,6 +246,11 @@ fn height_fog_lowers_with_its_depth_ramp_sun_scatter_and_volumetric_switch() {
         sky_affect: 0.25,
         depth: Some([5.0, 50.0, 2.0]),
         volumetric: true,
+        ground_height: 2.0,
+        ground_density: 0.05,
+        sky_color_blend: 0.15,
+        volumetric_distance: Some(96.0),
+        volumetric_sky_affect: 0.5,
     };
     let plan = lowered(&level(lit_environment(None, Some(fog.clone())), &[]));
     let h: HeightFog = component(&plan, "Thing", "HeightFog");
@@ -266,6 +271,11 @@ fn height_fog_lowers_with_its_depth_ramp_sun_scatter_and_volumetric_switch() {
         (h.max_opacity, h.sky_affect, h.volumetric),
         (0.8, 0.25, true)
     );
+    // Since 1.69 (M21 21.99): Godot's ground layer, sky blend and the volume's reach and sky affect.
+    assert_eq!((h.ground_height, h.ground_density), (2.0, 0.05));
+    assert_eq!(h.sky_color_blend, 0.15);
+    assert_eq!(h.volumetric_distance, Some(96.0));
+    assert_eq!(h.volumetric_sky_affect, 0.5);
     h.validate().unwrap();
 
     let wild = IxHeightFog {

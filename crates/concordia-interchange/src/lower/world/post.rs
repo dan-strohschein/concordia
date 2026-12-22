@@ -8,7 +8,9 @@ use concordia_render_types::{AutoExposure, Camera, ExposureMode, Tonemap, ev100_
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
 use super::super::flatten::FlatNode;
-use crate::model::{IxColorCorrection, IxComponent, IxExposure, IxExposureMode, IxPost, IxTonemap};
+use crate::model::{
+    IxBloomBlend, IxColorCorrection, IxComponent, IxExposure, IxExposureMode, IxPost, IxTonemap,
+};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Camera;
@@ -119,6 +121,42 @@ pub(crate) fn apply(
     motion_blur(post, cam, at, ctx);
     grading(post, cam, assets, at, ctx);
     lens(post, cam, assets, at, ctx);
+    ambient_occlusion(post, cam, at, ctx);
+}
+
+/// Screen-space AO (since 1.69), clamped to the engine's ranges.
+fn ambient_occlusion(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx<'_>) {
+    let a = &post.ambient_occlusion;
+    let out = &mut cam.ambient_occlusion;
+    let fields = [
+        (
+            "ambient_occlusion.intensity",
+            a.intensity,
+            (0.0, 16.0),
+            &mut out.intensity,
+        ),
+        (
+            "ambient_occlusion.radius",
+            a.radius,
+            (0.01, 100.0),
+            &mut out.radius,
+        ),
+        (
+            "ambient_occlusion.power",
+            a.power,
+            (0.01, 16.0),
+            &mut out.power,
+        ),
+        (
+            "ambient_occlusion.horizon",
+            a.horizon,
+            (0.0, 1.0),
+            &mut out.horizon,
+        ),
+    ];
+    for (field, v, range, out) in fields {
+        set(ctx, at, field, v, range, out);
+    }
 }
 
 /// Clamps `v` (when set) into `range`, reporting a clamp.
@@ -136,15 +174,59 @@ fn set(
 }
 
 fn bloom(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx<'_>) {
+    use concordia_render_types::bloom::{BloomBlend, MAX_GLOW_INTENSITY, MAX_LEVEL_WEIGHT};
     let b = &post.bloom;
     let out = &mut cam.bloom;
+    if let Some(blend) = b.blend {
+        out.blend = match blend {
+            IxBloomBlend::Mix => BloomBlend::Mix,
+            IxBloomBlend::Additive => BloomBlend::Additive,
+            IxBloomBlend::Screen => BloomBlend::Screen,
+            IxBloomBlend::Softlight => BloomBlend::Softlight,
+            IxBloomBlend::Replace => BloomBlend::Replace,
+        };
+    }
+    let most = match out.blend {
+        BloomBlend::Mix => 1.0,
+        _ => f64::from(MAX_GLOW_INTENSITY),
+    };
     set(
         ctx,
         at,
         "bloom.intensity",
         b.intensity,
-        (0.0, 1.0),
+        (0.0, most),
         &mut out.intensity,
+    );
+    for (i, w) in b.level_weights.iter().flatten().enumerate() {
+        match out.level_weights.get_mut(i) {
+            Some(slot) => {
+                let field = format!("bloom.level_weights[{i}]");
+                *slot = ctx.clamp(C, at, &field, *w, (0.0, f64::from(MAX_LEVEL_WEIGHT)));
+            }
+            None => inconsistent(
+                at,
+                ctx,
+                "bloom.level_weights",
+                "levels past the sixth dropped",
+            ),
+        }
+    }
+    set(
+        ctx,
+        at,
+        "bloom.luminance_cap",
+        b.luminance_cap,
+        (0.0, 1000.0),
+        &mut out.luminance_cap,
+    );
+    set(
+        ctx,
+        at,
+        "bloom.whole_image",
+        b.whole_image,
+        (0.0, 1.0),
+        &mut out.whole_image,
     );
     set(
         ctx,
@@ -433,6 +515,27 @@ fn grading(
     );
     if let Some(lut) = &g.lut {
         out.lut = asset(assets, lut.as_str(), "grading.lut", at, ctx);
+    }
+    let d = &mut out.display;
+    let display = [
+        (
+            "grading.display_brightness",
+            g.display_brightness,
+            &mut d.brightness,
+        ),
+        (
+            "grading.display_contrast",
+            g.display_contrast,
+            &mut d.contrast,
+        ),
+        (
+            "grading.display_saturation",
+            g.display_saturation,
+            &mut d.saturation,
+        ),
+    ];
+    for (field, v, out) in display {
+        set(ctx, at, field, v, (0.0, 8.0), out);
     }
 }
 

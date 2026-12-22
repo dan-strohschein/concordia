@@ -107,7 +107,10 @@ struct Frame {
     // set); shadow_soft = (filter softness, cascade transition fraction, tan of the sun's angular
     // radius, 0); height_fog = `height_fog.slang`'s rows (d.y 0: none).
     float4 ambient; float4 background; float4 shadow_soft;
-    float4 height_fog[5];
+    float4 height_fog[6];
+    // M21 21.99: screen-space AO = (radius, intensity (0: off), power, horizon); it reads the
+    // prepass depth (scene.y).
+    float4 ssao;
 };
 // Per light: position+range; direction and volumetric scale; exposed radiance and specular
 // scale; spot (scale, offset, shadow slot + 1 as bits, falloff exponent) (M21 21.78).
@@ -1405,7 +1408,7 @@ float3 toward_sun(Frame* frame) {
 
 // Height fog's rows.
 HeightFogRows height_fog_of(Frame* frame) {
-    HeightFogRows f = { frame.height_fog[0], frame.height_fog[1], frame.height_fog[2], frame.height_fog[3], frame.height_fog[4] };
+    HeightFogRows f = { frame.height_fog[0], frame.height_fog[1], frame.height_fog[2], frame.height_fog[3], frame.height_fog[4], frame.height_fog[5] };
     return f;
 }
 
@@ -1414,9 +1417,25 @@ HeightFogRows height_fog_of(Frame* frame) {
 // sky affect (M21 21.44); the lit view only.
 float3 sky_fogged(Frame* frame, float2 px, float3 dir, float3 sky) {
     if (frame.debug.x != 0) { return sky; }
-    if (frame.fog.x != 0) { sky = fog_apply_far(frame.fog.x - 1, px / frame.screen.xy, sky); }
+    HeightFogRows f = height_fog_of(frame);
+    float3 clear = sky;
+    if (frame.fog.x != 0) {
+        // The froxel volume's share over the sky (M21 21.99, `volumetric_sky_affect`).
+        float3 far = fog_apply_far(frame.fog.x - 1, px / frame.screen.xy, sky);
+        float affect = height_fog_on(f) ? f.f.y : 1.0;
+        sky = affect < 1.0 ? lerp(sky, far, affect) : far;
+    }
     float inf = 1.0 / 0.0;
-    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, inf, toward_sun(frame), sky, 1.0);
+    return height_fog_apply(f, frame.eye.xyz, dir, inf, toward_sun(frame), float4(clear, 1.0), sky, 1.0);
+}
+
+// The sky's light along unit `dir` that height fog's sky-colour blend reaches toward (M21 21.99,
+// Godot's aerial perspective): the environment's prefiltered light, blurrier nearer (sharp at the
+// far plane), exposed; w 0 without an environment.
+float4 fog_sky_light(Frame* frame, float3 dir, float dist) {
+    if (frame.ibl.w < 0.5 || height_fog_of(frame).f.x <= 0.0) { return float4(0.0); }
+    float roughness = 1.0 - saturate(dist / max(frame.cluster_depth.y, 1e-3));
+    return float4(prefiltered(frame, dir, roughness) * frame.ambient.rgb, 1.0);
 }
 
 // The sky is infinitely far: only the camera's rotation moves it.
@@ -1973,8 +1992,50 @@ float3 lobe_light(Frame* frame, uint k, float3 n, float3 r, float roughness) {
     return environment_light(frame, n, r, roughness);
 }
 
+// This pixel's screen-space AO (set once per pixel by `shade_pixel`; 1: none; M21 21.99).
+static float g_ssao = 1.0;
+
+// The prepass depth's view-space point at pixel `px` (its centre).
+float3 ssao_view_point(Frame* frame, int2 px) {
+    float d = g_textures.tex[in_table(frame.scene.y - 1)].Load(int3(px, 0)).r;
+    float2 uv = (float2(px) + 0.5) / frame.screen.xy;
+    float4 p = xform(frame.inv_proj, float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0));
+    return p.xyz / p.w;
+}
+
+// Screen-space ambient obscurance at pixel `px` of `world` with normal `n` (M21 21.99,
+// `AmbientOcclusion::visibility`; McGuire et al. 2011): 12 taps on a spiral within the radius,
+// turned per pixel, each occluding by its height above the tangent plane, faded by distance.
+float ssao_ambient(Frame* frame, float2 px, float3 world, float3 n) {
+    float4 s = frame.ssao;
+    if (s.y <= 0.0 || frame.scene.y == 0) { return 1.0; }
+    float3 c = xform(frame.view, float4(world, 1.0)).xyz;
+    float3 nv = normalize(xform(frame.view, float4(n, 0.0)).xyz);
+    float w = frame.cluster_depth.z > 0.5 ? 1.0 : max(-c.z, 1e-3);
+    float radius_px = s.x * frame.proj[1].y * 0.5 * frame.screen.y / w;
+    float rotation = float(mix_id(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u) & 1023u) / 1024.0 * 6.2831853;
+    float sum = 0.0;
+    for (uint i = 0; i < 12; i++) {
+        float alpha = (float(i) + 0.5) / 12.0;
+        float angle = alpha * 7.0 * 6.2831853 + rotation;
+        float2 at = px + float2(cos(angle), sin(angle)) * (radius_px * alpha);
+        if (any(at < 0.0) || any(at >= frame.screen.xy)) { continue; }
+        float3 v = ssao_view_point(frame, int2(at)) - c;
+        float d2 = dot(v, v);
+        if (d2 <= 1e-8) { continue; }
+        float fade = max(1.0 - d2 / (s.x * s.x), 0.0);
+        sum += max(dot(v, nv) * rsqrt(d2) - s.w, 0.0) * fade;
+    }
+    return pow(saturate(1.0 - s.y * sum / 12.0), s.z);
+}
+
 // Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
 float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
+    return ambient_unoccluded(frame, c, v, k) * g_ssao;
+}
+
+// `ambient` before screen-space AO.
+float3 ambient_unoccluded(Frame* frame, Closure c, float3 v, uint k) {
     // The screen's gathered light, or a blended pixel's lighting volume (M9 9.8b1).
     bool screen = (frame.gi.z != 0 && g_screen_gi) || g_volume_gi;
     bool gi = frame.gi.x != 0 || screen;
@@ -2417,7 +2478,7 @@ float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float cover
     float3 ray = world - frame.eye.xyz;
     float dist = length(ray);
     float3 dir = dist > 0.0 ? ray / dist : float3(0.0, 0.0, -1.0);
-    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, dist, toward_sun(frame), color, coverage);
+    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, dist, toward_sun(frame), fog_sky_light(frame, dir, dist), color, coverage);
 }
 
 // ---- UV views (M5 5.0).
@@ -2618,6 +2679,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
     g_screen_gi = !blend;
+    // Screen-space AO on opaque pixels (M21 21.99); blended ones see through to other depths.
+    g_ssao = blend ? 1.0 : ssao_ambient(frame, i.position.xy, i.world, geometric);
     // A blended pixel under Photon reads the froxel lighting volume (M9 9.8b1); under probe GI it
     // keeps its own probes' light.
     g_volume_gi = blend && frame.gi.x == 0 && frame.fog.y != 0;

@@ -30,12 +30,13 @@ pub fn distance_window_pow(d2: f32, range: f32, exponent: f32) -> f32 {
 }
 
 /// A spot light's cone: attenuation saturate(cos θ · scale + offset)², full inside the inner
-/// half-angle and zero outside the outer one.
+/// half-angle and zero outside the outer one. A negative `scale` marks Godot's eased cone (M21
+/// 21.99): 1 − t^offset with t = (1 − cos θ) · −scale, so the GPU rows keep their layout.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpotCone {
-    /// 1 / (cos inner − cos outer).
+    /// 1 / (cos inner − cos outer); eased: −1 / (1 − cos outer).
     pub scale: f32,
-    /// −cos outer · scale.
+    /// −cos outer · scale; eased: the curve's exponent.
     pub offset: f32,
 }
 
@@ -50,8 +51,29 @@ impl SpotCone {
         }
     }
 
+    /// Godot's cone out to half-angle `outer` (M21 21.99): it fades as 1 − t^`exponent` over the
+    /// whole cone, t = (1 − cos θ) / (1 − cos outer) (`spot_angle_attenuation`; no inner cone).
+    pub fn eased(outer: f32, exponent: f32) -> Self {
+        Self {
+            scale: -1.0 / (1.0 - outer.cos()).max(1e-6),
+            offset: exponent.max(1e-3),
+        }
+    }
+
+    /// The cone of a spot with half-angles `inner` and `outer` and, if set, Godot's eased fade.
+    pub fn of(inner: f32, outer: f32, eased: Option<f32>) -> Self {
+        match eased {
+            Some(e) => Self::eased(outer, e),
+            None => Self::new(inner, outer),
+        }
+    }
+
     /// The attenuation at `cos_theta` from the spot's axis.
     pub fn attenuation(&self, cos_theta: f32) -> f32 {
+        if self.scale < 0.0 {
+            let t = ((1.0 - cos_theta) * -self.scale).clamp(0.0, 1.0);
+            return 1.0 - t.powf(self.offset);
+        }
         let t = (cos_theta * self.scale + self.offset).clamp(0.0, 1.0);
         t * t
     }

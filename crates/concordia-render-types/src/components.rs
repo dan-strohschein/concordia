@@ -92,6 +92,9 @@ pub struct Camera {
     /// Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16
     /// 16.6).
     pub lens: crate::Lens,
+    /// Screen-space ambient occlusion on the sky and GI light (off by default; M21 21.99).
+    #[serde(skip_serializing_if = "crate::ssao::AmbientOcclusion::is_off")]
+    pub ambient_occlusion: crate::AmbientOcclusion,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -110,6 +113,7 @@ impl Default for Camera {
             motion_blur: crate::MotionBlur::default(),
             grading: crate::Grading::default(),
             lens: crate::Lens::default(),
+            ambient_occlusion: crate::AmbientOcclusion::default(),
             priority: 0,
         }
     }
@@ -271,6 +275,11 @@ pub struct SpotLight {
     /// Half-angle (radians) where the light reaches zero (≥ inner).
     #[reflect(range(min = 0.0, max = 1.57))]
     pub outer_angle: f32,
+    /// Godot's eased cone instead of the inner-to-outer one (M21 21.99): the light fades as
+    /// 1 − t^this over the whole cone, t = (1 − cos θ) / (1 − cos outer) (`spot_angle_attenuation`;
+    /// `inner_angle` unused). `None`: Unreal's smooth cone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub angle_attenuation: Option<f32>,
     /// Shadows on virtual shadow maps (M4 4.7c); `None`: unshadowed (the default).
     pub shadows: Option<crate::LocalShadowSettings>,
     /// Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
@@ -292,6 +301,7 @@ impl Default for SpotLight {
             range: 10.0,
             inner_angle: 0.3,
             outer_angle: 0.5,
+            angle_attenuation: None,
             shadows: None,
             source_radius: 0.0,
             falloff_exponent: INVERSE_SQUARE,

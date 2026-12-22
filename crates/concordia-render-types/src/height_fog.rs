@@ -2,8 +2,10 @@
 //! froxel medium (`Fog`). Density falls exponentially above `base_height`; the fog starts
 //! `start_distance` from the eye, its opacity is capped at `max_opacity`, and it mixes the scene
 //! toward an inscattered colour brightened toward the sun. Godot's depth fog (`fog_depth_begin`,
-//! `fog_depth_end`, `fog_depth_curve`) is the [`FogFalloff::Depth`] mode. `height_fog.slang` in
-//! `concordia-shaders` is its shader twin.
+//! `fog_depth_end`, `fog_depth_curve`) is the [`FogFalloff::Depth`] mode. M21 21.99 adds Godot's
+//! ground layer (`fog_height`, `fog_height_density`), the sky-colour blend (Godot's
+//! `fog_aerial_perspective`; Unreal's sky-lit inscattering) and the froxel volume's own reach and
+//! sky affect. `height_fog.slang` in `concordia-shaders` is its shader twin.
 
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
@@ -68,6 +70,25 @@ pub struct HeightFog {
     /// Draw the world's `Fog` medium in the froxel volume (Unreal's `bEnableVolumetricFog`;
     /// Godot's `volumetric_fog_enabled`); within its reach the volume replaces this fog.
     pub volumetric: bool,
+    /// Godot's ground layer (M21 21.99): the height below which the fog thickens (`fog_height`).
+    pub ground_height: f32,
+    /// Its density per metre below `ground_height`: a point there is hidden by
+    /// 1 − e^((y − ground_height) · this), whatever its distance; negative thickens above (Godot's
+    /// `fog_height_density`). 0: no ground layer. The fog shows the larger of it and the distance fog.
+    #[reflect(range(min = -10.0, max = 10.0))]
+    pub ground_density: f32,
+    /// How much of the inscattered colour is the sky's own along the view (Godot's
+    /// `fog_aerial_perspective`; Unreal's sky-lit inscattering), 0..=1 (M21 21.99).
+    #[reflect(range(min = 0.0, max = 1.0))]
+    pub sky_color_blend: f32,
+    /// The froxel volume's reach in metres (Unreal's Volumetric Fog View Distance; Godot's
+    /// `volumetric_fog_length`); `None`: the project's `[render.fog] max_distance` (M21 21.99).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volumetric_distance: Option<f32>,
+    /// How much of the froxel volume the sky and background take, 0..=1 (Godot's
+    /// `volumetric_fog_sky_affect`; M21 21.99).
+    #[reflect(range(min = 0.0, max = 1.0))]
+    pub volumetric_sky_affect: f32,
 }
 
 impl Default for HeightFog {
@@ -85,6 +106,11 @@ impl Default for HeightFog {
             sky_affect: 1.0,
             falloff: FogFalloff::Exponential,
             volumetric: false,
+            ground_height: 0.0,
+            ground_density: 0.0,
+            sky_color_blend: 0.0,
+            volumetric_distance: None,
+            volumetric_sky_affect: 1.0,
         }
     }
 }
@@ -117,15 +143,32 @@ impl HeightFog {
             ("start_distance", self.start_distance, 0.0, 1.0e5),
             ("max_opacity", self.max_opacity, 0.0, 1.0),
             ("sky_affect", self.sky_affect, 0.0, 1.0),
+            ("ground_density", self.ground_density, -10.0, 10.0),
+            ("sky_color_blend", self.sky_color_blend, 0.0, 1.0),
+            (
+                "volumetric_sky_affect",
+                self.volumetric_sky_affect,
+                0.0,
+                1.0,
+            ),
+            (
+                "volumetric_distance",
+                self.volumetric_distance.unwrap_or(1.0),
+                0.1,
+                1.0e5,
+            ),
         ];
         if let Some((name, v, lo, hi)) = fields.iter().find(|f| !within(f.1, f.2, f.3)) {
             return Err(format!("height fog {name} {v} must be in {lo}..={hi}"));
         }
-        if !self.base_height.is_finite() {
-            return Err(format!(
-                "height fog base_height {} must be finite",
-                self.base_height
-            ));
+        if let Some((name, v)) = [
+            ("base_height", self.base_height),
+            ("ground_height", self.ground_height),
+        ]
+        .into_iter()
+        .find(|(_, v)| !v.is_finite())
+        {
+            return Err(format!("height fog {name} {v} must be finite"));
         }
         let colors = [
             ("inscattering_color", self.inscattering_color, 1.0e3),
@@ -171,12 +214,32 @@ impl HeightFog {
     }
 
     /// [`Self::opacity`] with the fog starting `start` metres out (the froxel volume's reach
-    /// when it replaces the near fog).
+    /// when it replaces the near fog): the larger of the distance fog and, short of the sky,
+    /// the ground layer at the point seen.
     pub fn opacity_from(&self, eye: Vec3, dir: Vec3, distance: f32, start: f32) -> f32 {
         let start = start.max(self.start_distance);
         if distance <= start {
             return 0.0;
         }
+        let ground = match distance.is_finite() {
+            true => self.ground_opacity((eye + dir * distance).y),
+            false => 0.0,
+        };
+        self.distance_opacity(eye, dir, distance, start).max(ground)
+    }
+
+    /// The ground layer's opacity at a point `height` metres up (M21 21.99): 1 − e^((y − h)·ρ),
+    /// zero where that exponent is positive or the layer is off.
+    pub fn ground_opacity(&self, height: f32) -> f32 {
+        if self.ground_density == 0.0 {
+            return 0.0;
+        }
+        let exponent = ((height - self.ground_height) * self.ground_density).min(0.0);
+        (1.0 - exponent.exp()).clamp(0.0, 1.0)
+    }
+
+    /// The distance fog's opacity from `start` out (exponential or depth).
+    fn distance_opacity(&self, eye: Vec3, dir: Vec3, distance: f32, start: f32) -> f32 {
         let raw = match self.falloff {
             FogFalloff::Exponential => {
                 let depth = self
@@ -203,24 +266,31 @@ impl HeightFog {
         base + Vec3::from_array(self.directional_inscattering) * sun
     }
 
+    /// [`Self::inscattering`] with `sky_color_blend` of it the sky's radiance `sky` along the
+    /// view (nits; M21 21.99, aerial perspective).
+    pub fn inscattering_with_sky(&self, dir: Vec3, to_sun: Option<Vec3>, sky: Vec3) -> Vec3 {
+        let own = self.inscattering(dir, to_sun);
+        own + (sky - own) * self.sky_color_blend
+    }
+
     /// What a view ray from `eye` along unit `dir` sees over `distance` metres (infinite: the
-    /// sky, scaled by `sky_affect`), the fog starting at least `start` out.
+    /// sky, scaled by `sky_affect`), the fog starting at least `start` out, `to_sun` toward the
+    /// sun, and `sky` the sky's radiance along `dir` (what `sky_color_blend` blends toward).
     pub fn sample(
         &self,
         eye: Vec3,
         dir: Vec3,
         distance: f32,
-        start: f32,
-        to_sun: Option<Vec3>,
+        (start, to_sun, sky): (f32, Option<Vec3>, Vec3),
     ) -> FogSample {
-        let sky = if distance.is_finite() {
+        let share = if distance.is_finite() {
             1.0
         } else {
             self.sky_affect
         };
         FogSample {
-            opacity: self.opacity_from(eye, dir, distance, start) * sky,
-            color: self.inscattering(dir, to_sun),
+            opacity: self.opacity_from(eye, dir, distance, start) * share,
+            color: self.inscattering_with_sky(dir, to_sun, sky),
         }
     }
 

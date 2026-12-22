@@ -189,7 +189,9 @@ pub(crate) struct FrameParams<'a> {
     /// The sun's angular radius in radians (CSM penumbrae; M21 21.44).
     pub(crate) sun_angular_radius: f32,
     /// Height fog's rows (`height_fog_rows`; zeros: none; M21 21.44).
-    pub(crate) height_fog: [Vec4; 5],
+    pub(crate) height_fog: [Vec4; 6],
+    /// Screen-space AO (radius, intensity, power, horizon; zeros: off; M21 21.99).
+    pub(crate) ssao: Vec4,
 }
 
 /// The scene reads' textures (M21 21.15): the lit opaque colour copied before the translucent
@@ -347,6 +349,7 @@ fn lighting_rows(out: &mut Vec<u8>, p: &FrameParams<'_>) {
     });
     push_rows(out, &[specular.extend(0.0), background, soft]);
     push_rows(out, &p.height_fog);
+    push_rows(out, &[p.ssao]);
 }
 
 /// Height fog as the shaders read it (`height_fog.slang`'s `HeightFogRows`): its light exposed,
@@ -355,10 +358,10 @@ pub(crate) fn height_fog_rows(
     fog: Option<&concordia_render_types::HeightFog>,
     exposure: f32,
     reach: f32,
-) -> [Vec4; 5] {
+) -> [Vec4; 6] {
     use concordia_render_types::FogFalloff;
     let Some(f) = fog.filter(|f| f.validate().is_ok()) else {
-        return [Vec4::ZERO; 5];
+        return [Vec4::ZERO; 6];
     };
     let light = Vec3::from_array(f.inscattering_color) * f.intensity * exposure;
     let sun = Vec3::from_array(f.directional_inscattering) * exposure;
@@ -371,7 +374,8 @@ pub(crate) fn height_fog_rows(
         light.extend(f.max_opacity),
         sun.extend(f.directional_exponent),
         Vec4::new(f.sky_affect, mode, begin, end),
-        Vec4::new(curve, reach, 0.0, 0.0),
+        Vec4::new(curve, reach, f.ground_height, f.ground_density),
+        Vec4::new(f.sky_color_blend, f.volumetric_sky_affect, 0.0, 0.0),
     ]
 }
 
@@ -511,14 +515,14 @@ mod tests {
     #[test]
     fn height_fog_rows_expose_its_light_and_mark_its_mode() {
         use concordia_render_types::{FogFalloff, HeightFog};
-        assert_eq!(height_fog_rows(None, 1.0, 0.0), [Vec4::ZERO; 5]);
+        assert_eq!(height_fog_rows(None, 1.0, 0.0), [Vec4::ZERO; 6]);
         let bad = HeightFog {
             density: -1.0,
             ..HeightFog::default()
         };
         assert_eq!(
             height_fog_rows(Some(&bad), 1.0, 0.0),
-            [Vec4::ZERO; 5],
+            [Vec4::ZERO; 6],
             "invalid: off"
         );
         let fog = HeightFog {
@@ -545,6 +549,22 @@ mod tests {
         assert_eq!(rows[3].x, 0.5);
         assert_eq!(rows[3].y, 1.0, "exponential");
         assert_eq!(rows[4].y, 32.0, "starts at the froxel reach");
+        assert_eq!([rows[4].z, rows[4].w], [0.0, 0.0], "no ground layer");
+        assert_eq!(
+            rows[5],
+            Vec4::new(0.0, 1.0, 0.0, 0.0),
+            "no sky blend; full sky affect"
+        );
+        let godot = HeightFog {
+            ground_height: 2.0,
+            ground_density: 0.05,
+            sky_color_blend: 0.15,
+            volumetric_sky_affect: 0.5,
+            ..fog.clone()
+        };
+        let rows = height_fog_rows(Some(&godot), 1.0, 0.0);
+        assert_eq!([rows[4].z, rows[4].w], [2.0, 0.05], "the ground layer");
+        assert_eq!(rows[5], Vec4::new(0.15, 0.5, 0.0, 0.0));
         let depth = HeightFog {
             falloff: FogFalloff::Depth {
                 begin: 10.0,

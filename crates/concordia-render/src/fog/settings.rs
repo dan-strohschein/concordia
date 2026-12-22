@@ -52,6 +52,18 @@ impl FogSettings {
         }
         Ok(())
     }
+
+    /// These settings with the world's height fog's own reach (M21 21.99, Unreal's Volumetric
+    /// Fog View Distance), when it sets a valid one.
+    pub fn for_world(self, fog: Option<&concordia_render_types::HeightFog>) -> Self {
+        let reach = fog
+            .and_then(|f| f.volumetric_distance)
+            .filter(|d| d.is_finite() && (0.1..=100_000.0).contains(d));
+        Self {
+            max_distance: reach.unwrap_or(self.max_distance),
+            ..self
+        }
+    }
 }
 
 /// `[render.fog]` as written, before validation.

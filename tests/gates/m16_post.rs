@@ -92,6 +92,7 @@ fn pre_flip() -> (Bloom, Exposure) {
         threshold: 0.0,
         knee: 0.5,
         radius: 1.0,
+        ..Bloom::default()
     };
     let exposure = Exposure {
         mode: ExposureMode::Manual,

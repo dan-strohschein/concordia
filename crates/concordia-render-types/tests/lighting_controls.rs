@@ -113,8 +113,8 @@ fn sky_affect_scales_only_the_sky() {
         ..fog()
     };
     let eye = Vec3::ZERO;
-    let ground = f.sample(eye, Vec3::X, 100.0, 0.0, None);
-    let sky = f.sample(eye, Vec3::X, f32::INFINITY, 0.0, None);
+    let ground = f.sample(eye, Vec3::X, 100.0, (0.0, None, Vec3::ZERO));
+    let sky = f.sample(eye, Vec3::X, f32::INFINITY, (0.0, None, Vec3::ZERO));
     assert!(close(ground.opacity, 1.0, 1e-5));
     assert!(close(sky.opacity, 0.25, 1e-5));
     let seen = sky.apply(Vec3::ZERO);

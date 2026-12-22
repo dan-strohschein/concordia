@@ -157,6 +157,7 @@ fn arb_component() -> impl Strategy<Value = IxComponent> {
             angular_radius: 0.0,
             shadow: None,
             falloff_exponent: None,
+            angle_attenuation: None,
             indirect_scale: 1.0,
             specular_scale: 1.0,
             volumetric_scale: 1.0,
@@ -354,8 +355,10 @@ fn interchange_version_is_1_46() {
     // torus and steering turbulence; 1.64 (M21 21.93) a UI box's blend, an anchored box's
     // minimum size and a picture's expand mode; 1.65 (M21 21.96) the UI's blend space; 1.66
     // (M21 21.98) a skeleton's saved pose; 1.68 (M21 21.100) a navmesh volume's baked polygons
-    // and a mesh's own culling bounds.
-    assert_eq!(CURRENT_VERSION, "1.68");
-    assert_eq!(version::CURRENT_MINOR, 68);
-    assert_eq!(doc().schema_version, "1.68");
+    // and a mesh's own culling bounds; 1.69 (M21 21.99) height fog's ground layer, sky blend and
+    // volume reach, bloom blends, level weights, cap and whole-image share, the display
+    // adjustment, screen-space AO and the eased spot cone.
+    assert_eq!(CURRENT_VERSION, "1.69");
+    assert_eq!(version::CURRENT_MINOR, 69);
+    assert_eq!(doc().schema_version, "1.69");
 }

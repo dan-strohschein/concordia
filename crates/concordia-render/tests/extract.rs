@@ -176,7 +176,7 @@ fn point_and_spot_lights_are_extracted_in_world_space() {
         rw.punctual[1].direction
     );
     assert!(
-        matches!(rw.punctual[1].kind, PunctualKind::Spot { inner, outer } if inner == 0.2 && outer == 0.4)
+        matches!(rw.punctual[1].kind, PunctualKind::Spot { inner, outer, .. } if inner == 0.2 && outer == 0.4)
     );
 }
 

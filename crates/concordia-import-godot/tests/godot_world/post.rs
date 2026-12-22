@@ -3,7 +3,7 @@
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_render_types::{Camera, ExposureMode, Tonemap, ev100_from_camera};
+use concordia_render_types::{BloomBlend, Camera, ExposureMode, Tonemap, ev100_from_camera};
 
 use crate::engine::*;
 use crate::support::*;
@@ -69,7 +69,7 @@ fn no_entry_names_m16(entries: &[ReportEntry]) {
 
 #[test]
 fn world_environment_glow_maps_to_bloom() {
-    // Replaces M5's `NeedsAgent` assertion for glow: Additive glow is bloom now.
+    // Additive glow is bloom with the Additive blend (M21 21.99).
     let p = project(&level(
         "glow_enabled = true\nglow_blend_mode = 0\nglow_intensity = 0.5\nglow_strength = 2.0\n\
          glow_hdr_threshold = 1.5\nglow_hdr_scale = 1.5\nglow_levels/2 = 1.0",
@@ -77,20 +77,24 @@ fn world_environment_glow_maps_to_bloom() {
     ));
     let doc = p.read();
     let bloom = post(&doc).bloom;
-    assert!(
-        near(bloom.intensity.unwrap(), 0.5),
-        "Godot's add of i = 1 is i/(1+i): {bloom:?}"
-    );
+    assert!(near(bloom.intensity.unwrap(), 0.5), "{bloom:?}");
+    assert_eq!(bloom.blend, Some(IxBloomBlend::Additive));
     assert!(near(bloom.threshold.unwrap(), 1.5), "{bloom:?}");
     assert!(
         near(bloom.knee.unwrap(), 0.5),
         "scale / (2 · threshold): {bloom:?}"
     );
     let entries = &doc.report.entries;
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.feature == "environment/glow_blend_mode"),
+        "the blend is modelled: {entries:#?}"
+    );
     assert_reported(
         entries,
         "World",
-        "environment/glow_blend_mode",
+        "environment/glow_strength",
         Severity::Approximated,
     );
     assert!(
@@ -100,55 +104,76 @@ fn world_environment_glow_maps_to_bloom() {
     no_entry_names_m16(entries);
     let cam = camera(&p, &doc);
     assert!((cam.bloom.intensity - 0.5).abs() < 1e-6, "{:?}", cam.bloom);
+    assert_eq!(cam.bloom.blend, BloomBlend::Additive);
     assert!((cam.bloom.threshold - 1.5).abs() < 1e-6, "{:?}", cam.bloom);
     cam.bloom.validate().unwrap();
 
-    // glow_bloom > 0 lets everything glow: threshold 0.
+    // glow_bloom adds that share of the whole image to what glows; the threshold stays.
     let p = project(&level(
         "glow_enabled = true\nglow_blend_mode = 0\nglow_bloom = 0.2\nglow_hdr_threshold = 1.5",
         None,
     ));
     let doc = p.read();
-    assert_eq!(post(&doc).bloom.threshold, Some(0.0));
+    let bloom = post(&doc).bloom;
+    assert_eq!((bloom.threshold, bloom.whole_image), (Some(1.5), Some(0.2)));
 }
 
 #[test]
-fn screen_glow_maps_approximated() {
-    // No glow_blend_mode: Godot's default, Screen.
+fn screen_glow_maps_with_its_levels() {
+    // No glow_blend_mode: Godot's default, Screen; levels × 6 for the engine's average.
     let p = project(&level("glow_enabled = true\nglow_intensity = 0.3", None));
     let doc = p.read();
     let bloom = post(&doc).bloom;
-    assert!(near(bloom.intensity.unwrap(), 0.3 / 1.3), "{bloom:?}");
-    let e = doc
-        .report
-        .entries
-        .iter()
-        .find(|e| e.feature == "environment/glow_blend_mode")
-        .expect("screen glow is reported");
-    assert_eq!(e.severity, Severity::Approximated);
-    assert!(e.message.to_lowercase().contains("screen"), "{}", e.message);
+    assert!(near(bloom.intensity.unwrap(), 0.3), "{bloom:?}");
+    assert_eq!(bloom.blend, Some(IxBloomBlend::Screen));
+    let w = bloom.level_weights.clone().unwrap();
+    for (got, want) in w.iter().zip([0.0, 4.8, 2.4, 0.6, 0.0, 0.0]) {
+        assert!(near(*got, want), "{w:?}");
+    }
+    assert_eq!(bloom.luminance_cap, Some(12.0));
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "environment/glow_blend_mode"),
+        "screen glow is modelled"
+    );
     let cam = camera(&p, &doc);
     assert!(cam.bloom.is_on());
+    assert_eq!(cam.bloom.blend, BloomBlend::Screen);
 }
 
 #[test]
-fn softlight_glow_needs_an_agent() {
-    for mode in [2, 3, 4] {
+fn every_glow_blend_maps() {
+    for (mode, blend, share) in [
+        (2, IxBloomBlend::Softlight, 0.8),
+        (3, IxBloomBlend::Replace, 0.8),
+        (4, IxBloomBlend::Mix, 0.05),
+    ] {
         let p = project(&level(
             &format!("glow_enabled = true\nglow_blend_mode = {mode}\nglow_intensity = 0.8"),
             None,
         ));
         let doc = p.read();
-        assert_eq!(post(&doc).bloom.intensity, None, "mode {mode} is not bloom");
-        assert_reported(
-            &doc.report.entries,
-            "World",
-            "environment/glow_blend_mode",
-            Severity::NeedsAgent,
+        let bloom = post(&doc).bloom;
+        assert_eq!(bloom.blend, Some(blend), "mode {mode}");
+        assert!(
+            near(bloom.intensity.unwrap(), share),
+            "mode {mode}: {bloom:?}"
+        );
+        assert!(
+            !reported(
+                &doc.report.entries,
+                "World",
+                "environment/glow_*",
+                Severity::NeedsAgent
+            ),
+            "mode {mode}"
         );
         no_entry_names_m16(&doc.report.entries);
         let cam = camera(&p, &doc);
-        assert_eq!(cam.bloom, Camera::default().bloom, "mode {mode}");
+        cam.bloom.validate().unwrap();
+        assert!(cam.bloom.is_on(), "mode {mode}");
     }
 }
 
@@ -167,7 +192,7 @@ fn nonpositive_tonemap_exposure_imports_as_no_compensation() {
 }
 
 #[test]
-fn adjustments_map_to_grading_approximated() {
+fn adjustments_map_to_the_display_adjustment() {
     let p = project(&level(
         "tonemap_mode = 3\ntonemap_exposure = 2.0\nadjustment_enabled = true\n\
          adjustment_brightness = 1.2\nadjustment_contrast = 1.1\nadjustment_saturation = 0.8\n\
@@ -181,20 +206,21 @@ fn adjustments_map_to_grading_approximated() {
         near(settings.exposure.compensation.unwrap(), 1.0),
         "log2 of tonemap_exposure"
     );
-    let g = &settings.grading.global;
-    assert_eq!(g.gain, Some([1.0, 1.0, 1.0, 1.2]));
-    assert_eq!(g.contrast, Some([1.0, 1.0, 1.0, 1.1]));
-    assert_eq!(g.saturation, Some([1.0, 1.0, 1.0, 0.8]));
+    let g = &settings.grading;
+    assert_eq!(g.display_brightness, Some(1.2));
+    assert_eq!(g.display_contrast, Some(1.1));
+    assert_eq!(g.display_saturation, Some(0.8));
+    assert_eq!(g.global.gain, None, "after the tonemapper, not the grade");
     assert_eq!(
         settings.grading.lut.as_ref().map(IxId::as_str),
         Some("godot:res://grades/warm.cube")
     );
     let entries = &doc.report.entries;
-    assert_reported(
-        entries,
-        "World",
-        "environment/adjustment_enabled",
-        Severity::Approximated,
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.feature == "environment/adjustment_enabled"),
+        "the adjustment is modelled: {entries:#?}"
     );
     assert_reported(
         entries,
@@ -208,8 +234,9 @@ fn adjustments_map_to_grading_approximated() {
     let cam: Camera = get(entity(&read_scene(&plan, "level"), "Eye"), "Camera");
     assert_eq!(cam.tonemap, Tonemap::AcesFitted);
     assert!((cam.exposure.compensation - 1.0).abs() < 1e-6);
-    assert!((cam.grading.global.saturation[3] - 0.8).abs() < 1e-6);
-    assert!((cam.grading.global.gain[3] - 1.2).abs() < 1e-6);
+    assert!((cam.grading.display.saturation - 0.8).abs() < 1e-6);
+    assert!((cam.grading.display.brightness - 1.2).abs() < 1e-6);
+    assert!((cam.grading.display.contrast - 1.1).abs() < 1e-6);
     cam.grading.validate().unwrap();
     let lut = cam.grading.lut.as_ref().expect("the .cube is the LUT");
     assert_eq!(
@@ -326,7 +353,7 @@ fn camera_attributes_physical_maps_exposure_and_dof() {
 }
 
 #[test]
-fn ssao_ssil_ssr_sdfgi_point_to_m9() {
+fn ssao_maps_and_ssil_ssr_sdfgi_point_to_m9() {
     let p = project(&level(
         "ssao_enabled = true\nssao_radius = 2.0\nssil_enabled = true\nssr_enabled = true\n\
          sdfgi_enabled = true",
@@ -334,26 +361,36 @@ fn ssao_ssil_ssr_sdfgi_point_to_m9() {
     ));
     let doc = p.read();
     let entries = &doc.report.entries;
-    for key in [
-        "ssao_enabled",
-        "ssil_enabled",
-        "ssr_enabled",
-        "sdfgi_enabled",
-    ] {
+    for key in ["ssil_enabled", "ssr_enabled", "sdfgi_enabled"] {
         let feature = format!("environment/{key}");
         assert_reported(entries, "World", &feature, Severity::Approximated);
         let e = entries.iter().find(|e| e.feature == feature).unwrap();
         assert!(e.message.contains("M9"), "{}", e.message);
     }
-    assert_reported(
-        entries,
-        "World",
-        "environment/ssao_radius",
-        Severity::Dropped,
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.feature.starts_with("environment/ssao")),
+        "SSAO is the engine's screen-space AO now: {entries:#?}"
     );
+    let ao = post(&doc).ambient_occlusion;
+    assert_eq!((ao.intensity, ao.radius), (Some(2.0), Some(2.0)), "{ao:?}");
     no_entry_names_m16(entries);
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
+    let cam: Camera = get(entity(&read_scene(&plan, "level"), "Eye"), "Camera");
+    assert!(cam.ambient_occlusion.is_on());
+    assert!((cam.ambient_occlusion.radius - 2.0).abs() < 1e-6);
+
+    // Tuning with no equivalent is dropped, said so.
+    let p = project(&level("ssao_enabled = true\nssao_sharpness = 0.5", None));
+    let doc = p.read();
+    assert_reported(
+        &doc.report.entries,
+        "World",
+        "environment/ssao_sharpness",
+        Severity::Dropped,
+    );
 }
 
 #[test]

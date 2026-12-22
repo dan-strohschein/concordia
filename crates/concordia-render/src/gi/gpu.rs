@@ -82,8 +82,12 @@ impl GiLight {
     pub(crate) fn from_punctual(l: &crate::PunctualLight) -> Self {
         let spot = match l.kind {
             crate::PunctualKind::Point => (0.0, 1.0),
-            crate::PunctualKind::Spot { inner, outer } => {
-                let cone = concordia_render_types::SpotCone::new(inner, outer);
+            crate::PunctualKind::Spot {
+                inner,
+                outer,
+                eased,
+            } => {
+                let cone = concordia_render_types::SpotCone::of(inner, outer, eased);
                 (cone.scale, cone.offset)
             }
         };

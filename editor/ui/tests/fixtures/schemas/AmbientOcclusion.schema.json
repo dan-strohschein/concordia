@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "horizon": 0.05999999865889549,
+    "intensity": 0.0,
+    "power": 1.5,
+    "radius": 1.0
+  },
+  "description": "Screen-space ambient occlusion on a camera (off while `intensity` is 0, the default).",
+  "properties": {
+    "horizon": {
+      "description": "The cosine above the tangent plane below which a tap doesn't occlude (Godot's\n`ssao_horizon`; Unreal's Bias).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "intensity": {
+      "description": "How dark the occlusion gets (0: off; Godot's `ssao_intensity`, Unreal's Intensity).",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "power": {
+      "description": "The exponent on the result (Godot's `ssao_power`, Unreal's Power).",
+      "maximum": 16.0,
+      "minimum": 0.01,
+      "type": "number"
+    },
+    "radius": {
+      "description": "The reach in metres within which surfaces occlude each other (Godot's `ssao_radius`,\nUnreal's Radius).",
+      "maximum": 100.0,
+      "minimum": 0.01,
+      "type": "number"
+    }
+  },
+  "title": "AmbientOcclusion",
+  "type": "object",
+  "x-concordia-type": "AmbientOcclusion"
+}

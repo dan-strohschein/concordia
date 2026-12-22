@@ -4,6 +4,7 @@
  * Colour grading on a camera (the identity by default).
  */
 export interface Grading {
+  display?: DisplayAdjustment;
   global?: ColorCorrection;
   highlights?: ColorCorrection1;
   /**
@@ -25,6 +26,24 @@ export interface Grading {
    */
   shadows_max?: number;
   white_balance?: WhiteBalance;
+}
+/**
+ * Brightness, contrast and saturation on the display values after the tonemapper (Godot's
+ * adjustments; M21 21.99). The identity by default.
+ */
+export interface DisplayAdjustment {
+  /**
+   * Multiplier on the encoded value (1: none).
+   */
+  brightness?: number;
+  /**
+   * Contrast around 0.5 (1: none).
+   */
+  contrast?: number;
+  /**
+   * Saturation around the luminance (1: none; 0: grey).
+   */
+  saturation?: number;
 }
 /**
  * Applies to every tonal range.
