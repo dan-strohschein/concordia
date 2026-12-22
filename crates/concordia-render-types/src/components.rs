@@ -123,7 +123,8 @@ impl Camera {
     /// Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde
     /// & de Rousiers 2014; compensation 0 is exactly 1 / (1.2 · 2^EV100)).
     pub fn exposure(&self) -> f32 {
-        1.0 / (1.2 * 2f32.powf(self.exposure_ev100 - self.exposure.compensation))
+        1.0 / (crate::EXPOSURE_CALIBRATION
+            * 2f32.powf(self.exposure_ev100 - self.exposure.compensation))
     }
 
     /// The default camera pinned post-off (ADR-0345): what tests and scenes that compare
@@ -223,7 +224,7 @@ pub struct PointLight {
     #[reflect(widget = "color")]
     pub color: [f32; 3],
     /// Luminous power in lumens (a 60 W bulb ≈ 800).
-    #[reflect(range(min = 0.0, max = 1000000.0))]
+    #[reflect(range(min = 0.0, max = 100000000.0))]
     pub intensity_lumens: f32,
     /// Distance where the light fades to zero (also its clustering bound).
     #[reflect(range(min = 0.01, max = 1000.0))]
@@ -264,7 +265,7 @@ pub struct SpotLight {
     #[reflect(widget = "color")]
     pub color: [f32; 3],
     /// Luminous power in lumens (as if unshielded; the cone does not concentrate it).
-    #[reflect(range(min = 0.0, max = 1000000.0))]
+    #[reflect(range(min = 0.0, max = 100000000.0))]
     pub intensity_lumens: f32,
     /// Distance where the light fades to zero.
     #[reflect(range(min = 0.01, max = 1000.0))]

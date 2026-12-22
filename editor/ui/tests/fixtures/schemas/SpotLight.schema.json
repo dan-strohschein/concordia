@@ -136,7 +136,7 @@
     },
     "intensity_lumens": {
       "description": "Luminous power in lumens (as if unshielded; the cone does not concentrate it).",
-      "maximum": 1000000.0,
+      "maximum": 100000000.0,
       "minimum": 0.0,
       "type": "number"
     },

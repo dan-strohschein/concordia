@@ -11,15 +11,11 @@ use concordia_render_types::{
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry};
 use super::super::entity::{Lowered, Named, named};
-use super::super::light::UNITLESS_LUX;
+use super::super::light::{UNITLESS_LUX, UNITLESS_NITS as NITS_PER_ENERGY};
 use crate::model::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Environment;
-
-/// Nits per unit of unitless sky energy: a uniform sky of radiance L lights the ground with πL,
-/// and a unitless 1.0 is full sun.
-const NITS_PER_ENERGY: f64 = UNITLESS_LUX / std::f64::consts::PI;
 
 /// Fog and the sky light, whichever the environment has.
 pub(crate) fn environment(

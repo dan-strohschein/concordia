@@ -88,6 +88,8 @@ pub(crate) fn environment(env: &Res<'_>, out: &mut MappedNode) -> EnvPost {
     // Godot has no auto-exposure unless `camera_attributes` turns it on: the source look is
     // Manual, written out so the engine's auto default never applies (M16 16.8).
     r.post.exposure.mode = Some(IxExposureMode::Manual);
+    // With no camera attributes Godot shows a white surface under a unit sun as 1.0 (21.101).
+    r.post.exposure.ev100 = Some(concordia_interchange::unitless_ev100());
     glow(env, &mut r, out);
     tonemap(env, &mut r, out);
     adjustments(env, &mut r, out);
@@ -375,9 +377,10 @@ fn exposure_common(attr: &Res<'_>, physical: bool, post: &mut IxPost, out: &mut 
     e.compensation = Some(stops);
 }
 
-/// EV100 of ISO `iso` on the unit camera (f/1, 1 s): Practical has no aperture or shutter.
+/// EV100 of ISO `iso` on the unit camera, which shows a unit sun on white as 1.0 at ISO 100:
+/// Practical has no aperture or shutter (M21 21.101).
 fn unit_camera_ev100(iso: f64) -> f64 {
-    (100.0 / iso).log2()
+    concordia_interchange::unitless_ev100() + (100.0 / iso).log2()
 }
 
 fn practical_attributes(

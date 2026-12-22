@@ -283,11 +283,11 @@ ImportReport(
         (
             agent_hint: None,
             category: Light,
-            fallback_applied: Some("2000 lumens"),
+            fallback_applied: None,
             feature: "intensity_unit",
             key: "f0e1f0f260184277",
-            message: "unitless intensity 2 from godot-energy converted at 1000 lumens per unit",
-            severity: Approximated,
+            message: "unitless intensity 2 from godot-energy is 2513274 lumens (1256637 per unit): a unit light lights a surface facing it 1 m away as a unit sun does (100000 lux), as in the source",
+            severity: Info,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "Lantern",
@@ -386,11 +386,11 @@ ImportReport(
         (
             agent_hint: None,
             category: Light,
-            fallback_applied: Some("120000 lux"),
+            fallback_applied: None,
             feature: "intensity_unit",
             key: "0484a44591e926e3",
-            message: "unitless intensity 1.2 from godot-energy converted at 100000 lux per unit",
-            severity: Approximated,
+            message: "unitless intensity 1.2 from godot-energy is 120000 lux (100000 per unit): a unit light lights a surface facing it 1 m away as a unit sun does (100000 lux), as in the source",
+            severity: Info,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "Sun",
@@ -530,13 +530,13 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.69",
+    schema_version: "1.70",
     source: "Godot 4.7",
     summary: (
-        approximated: 10,
+        approximated: 8,
         blocked: 0,
         dropped: 4,
-        info: 10,
+        info: 12,
         needs_agent: 12,
     ),
 )

@@ -335,3 +335,49 @@ fn directional_light_softness_and_splits_map() {
         Some(concordia_render_types::CascadeSettings::default())
     );
 }
+
+/// Godot's `fog_sky_affect` (class reference: 1 lets the fog fully obscure the sky, 0 leaves it
+/// alone) applies to a custom-colour background too (M21 21.101, the Godot sample's pale
+/// background): at infinity the exponential fog hides the whole background at sky affect 1, half
+/// of it at 0.5, so what shows is the fog's colour mixed in by that share.
+#[test]
+fn a_colour_background_is_fogged_by_its_sky_affect() {
+    for (affect, line) in [(1.0f32, ""), (0.5, "fog_sky_affect = 0.5\n")] {
+        let p = Project::new();
+        p.write(
+            "scenes/grove.tscn",
+            &format!(
+                "[gd_scene format=3]\n\n[sub_resource type=\"Environment\" id=\"Env\"]\n\
+                 background_mode = 1\nbackground_color = Color(0.55, 0.68, 0.8, 1)\n\
+                 fog_enabled = true\nfog_light_color = Color(0.7, 0.75, 0.8, 1)\n\
+                 fog_density = 0.02\n{line}\n[node name=\"Grove\" type=\"Node3D\"]\n\n\
+                 [node name=\"World\" type=\"WorldEnvironment\" parent=\".\"]\n\
+                 environment = SubResource(\"Env\")\n"
+            ),
+        );
+        let doc = p.read();
+        let plan = p.lower(&doc);
+        let s = read_scene(&plan, "grove");
+        let world = entity(&s, "World");
+        let fog: HeightFog = get(world, "HeightFog");
+        let env: Environment = get(world, "Environment");
+        let background = glam::Vec3::from_array(env.background.expect("the colour is drawn"));
+        let dir = glam::Vec3::new(0.0, 0.2, -1.0).normalize();
+        let f = fog.sample(
+            glam::Vec3::new(0.0, 1.7, 0.0),
+            dir,
+            f32::INFINITY,
+            (0.0, None, glam::Vec3::ZERO),
+        );
+        assert!((f.opacity - affect).abs() < 1e-5, "{affect}: {f:?}");
+        let seen = background * (1.0 - f.opacity) + f.color * f.opacity;
+        let fog_nits = glam::Vec3::from_array(fog.inscattering_color) * fog.intensity;
+        let want = background.lerp(fog_nits, affect);
+        assert!(
+            (seen - want).abs().max_element() < 1e-3 * want.max_element(),
+            "{affect}: {seen} vs {want}"
+        );
+        // The fog is paler than the background: its red share rises.
+        assert!(seen.x / seen.z > background.x / background.z);
+    }
+}

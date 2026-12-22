@@ -29,12 +29,12 @@ public float height_fog_ground(HeightFogRows f, float height) {
     return saturate(1.0 - exp(min((height - f.e.z) * f.e.w, 0.0)));
 }
 
-// The fraction hidden at `dist` metres from `eye` along unit `dir` (infinite: the sky), the fog
+// The fraction hidden at `dist` metres from `eye` along unit `dir` (FOG_SKY: the sky), the fog
 // starting at least `start` out: the larger of the distance fog and the ground layer's.
 public float height_fog_opacity(HeightFogRows f, float3 eye, float3 dir, float dist, float start) {
     float from = max(start, f.a.w);
     if (dist <= from) { return 0.0; }
-    float ground = isinf(dist) ? 0.0 : height_fog_ground(f, eye.y + dir.y * dist);
+    float ground = fog_is_sky(dist) ? 0.0 : height_fog_ground(f, eye.y + dir.y * dist);
     return max(height_fog_distance(f, eye, dir, dist, from), ground);
 }
 
@@ -60,7 +60,7 @@ public float3 height_fog_color(HeightFogRows f, float3 dir, float3 to_sun) {
 // reach (the volume replaces it nearer, as Unreal's volumetric fog does).
 public float3 height_fog_apply(HeightFogRows f, float3 eye, float3 dir, float dist, float3 to_sun, float4 sky_light, float3 color, float coverage) {
     if (!height_fog_on(f)) { return color; }
-    float sky = isinf(dist) ? f.d.x : 1.0;
+    float sky = fog_is_sky(dist) ? f.d.x : 1.0;
     float a = height_fog_opacity(f, eye, dir, dist, f.e.y) * sky;
     float3 own = height_fog_color(f, dir, to_sun);
     if (sky_light.w > 0.0 && f.f.x > 0.0) { own = own + (sky_light.rgb - own) * f.f.x; }

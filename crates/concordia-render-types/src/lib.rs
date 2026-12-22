@@ -41,7 +41,8 @@ pub use cull_bounds::CullBounds;
 pub use decal::{DECAL_ROWS, Decal, DecalDistanceFade, DecalProjector, MAX_DECAL_SIZE, NoDecals};
 pub use dof::{DepthOfField, DofError, Sensor};
 pub use exposure::{
-    AutoExposure, Exposure, ExposureError, ExposureMode, Metering, ev100_from_camera,
+    AutoExposure, EXPOSURE_CALIBRATION, Exposure, ExposureError, ExposureMode, Metering,
+    ev100_displaying_one, ev100_from_camera,
 };
 pub use fog::Fog;
 pub use fog_volume::{

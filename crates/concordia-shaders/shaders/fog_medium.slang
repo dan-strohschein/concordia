@@ -6,6 +6,12 @@ module fog_medium;
 
 static const float FOG_MAX_EXPONENT = 80.0;
 static const float FOG_STRAIGHT = 1e-4;
+// The distance that stands for the sky (M21 21.101): finite, because Metal compiles with fast math,
+// where infinities and `isinf` are undefined (the sky went unfogged there).
+public static const float FOG_SKY = 1e30;
+
+// Whether `dist` is the sky's (FOG_SKY or more, an infinity included).
+public bool fog_is_sky(float dist) { return dist >= FOG_SKY; }
 
 // density = extinction at the base height (per metre); falloff = per metre; base = metres;
 // g = Henyey–Greenstein asymmetry.
@@ -21,12 +27,12 @@ public float fog_extinction(FogMedium m, float height) {
     return m.density * exp(clamp(-m.falloff * (height - m.base), -FOG_MAX_EXPONENT, FOG_MAX_EXPONENT));
 }
 
-// Optical depth from `origin` along unit `dir` over `dist` (may be infinite).
+// Optical depth from `origin` along unit `dir` over `dist` (FOG_SKY: to the sky).
 public float fog_optical_depth(FogMedium m, float3 origin, float3 dir, float dist) {
     float a = fog_extinction(m, origin.y);
     float b = m.falloff * dir.y;
     if (a <= 0.0 || dist <= 0.0) { return 0.0; }
-    if (isinf(dist)) { return b > 0.0 ? a / b : 1.0 / 0.0; }
+    if (fog_is_sky(dist)) { return b > 0.0 ? a / b : FOG_SKY; }
     float x = b * dist;
     // -expm1(-x) / b, accurate for small x without an expm1.
     return abs(x) < FOG_STRAIGHT ? a * dist * (1.0 - 0.5 * x) : a * (1.0 - exp(-x)) / b;

@@ -32,7 +32,8 @@ pub use license::{
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
     BASE_SLAB, Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
-    ScriptAttachment, UNITLESS_LUMENS, UNITLESS_LUX, lower, ui_root,
+    ScriptAttachment, UNITLESS_CANDELA, UNITLESS_LUMENS, UNITLESS_LUX, UNITLESS_NITS, lower,
+    ui_root, unitless_ev100,
 };
 pub use model::*;
 pub use module::{ImportLicenses, ImportModule, ImportReportMethod, ImportRun, ImportScan};

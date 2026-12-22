@@ -68,6 +68,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - **Inactive and hidden nodes** (M21 21.6, v1.11): `IxNode.active = false` lowers to `Inactive`, `IxNode.visible = false` (new, written only when false) to `Hidden`, on that node only; the subtree inherits them at run time. Overrides may set `visible`. Unity's inactive GameObjects come through `active`.
 
 ## References
+- M21 21.101 (ADR-0536, interchange 1.70): one unitless convention: `UNITLESS_LUX` per unit on a surface facing the light (a local light's at 1 m), `UNITLESS_LUMENS` = 4π · `UNITLESS_CANDELA` by the engine's `lumens`, `UNITLESS_NITS` (a white surface under a unit sun) and `unitless_ev100()` (it displays 1.0). References: measurements on Godot 4.6.3 (behaviour only), Godot's class reference (`Light3D.light_energy`, `OmniLight3D.omni_attenuation`), Lagarde & de Rousiers 2014 (the 1.2 calibration). No engine source read.
 - M21 21.38 (ADR-0453): `IxOverlapEvents` (Godot's class reference: `Area3D`); imported players gain `AudioPlayback`; action renames through `concordia_input::engine_action_name`, reported Info.
 - glTF 2.0 specification (Khronos, CC-BY 4.0): PBR metallic-roughness inputs, alpha modes, `KHR_materials_clearcoat`, `KHR_texture_transform`, `KHR_lights_punctual` units.
 - RFC 4122 / RFC 9562: UUIDv5 name-based ids.
