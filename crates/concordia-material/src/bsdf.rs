@@ -126,13 +126,19 @@ fn interface(slab: &Slab, g: &Geometry) -> Vec3 {
 /// Diffuse under the interface (Lambert × N·L, or wrapped per channel for subsurface), scaled by
 /// what the interface doesn't reflect toward the viewer (albedo scaling; energy-conserving).
 fn under_interface(slab: &Slab, g: &Geometry) -> Vec3 {
-    let albedo =
-        (1.0 - slab.metallic) * rgb(slab) * (Vec3::ONE - Vec3::from_array(slab.transmittance));
     let term = match &slab.subsurface {
         Some(s) => Vec3::from_array(s.mean_free_path.map(|mfp| wrap(g.nol_raw, mfp))),
         None => Vec3::splat(g.nol()),
     };
-    (Vec3::ONE - specular_energy(slab, g.nov.min(1.0))) * albedo / PI * term
+    standard_diffuse(slab, g.nov) * term
+}
+
+/// The slab's diffuse per unit of N·L seen at view cosine `nov`: its albedo / π scaled by what
+/// the interface doesn't reflect (`material.slang`'s `Closure.diffuse`).
+pub(crate) fn standard_diffuse(slab: &Slab, nov: f32) -> Vec3 {
+    let albedo =
+        (1.0 - slab.metallic) * rgb(slab) * (Vec3::ONE - Vec3::from_array(slab.transmittance));
+    (Vec3::ONE - specular_energy(slab, nov.min(1.0))) * albedo / PI
 }
 
 /// Directional albedo of the slab's specular lobes at view cosine `mu` (direct-lobe table): the

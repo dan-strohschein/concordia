@@ -1,11 +1,12 @@
-//! Navigation → `concordia-nav` (via interchange): `NavigationRegion3D` → a build volume around
-//! its navmesh (rebuilt by Recast from the static colliders, D9), `NavigationObstacle3D` that
+//! Navigation → `concordia-nav` (via interchange): `NavigationRegion3D` → a volume holding its
+//! baked polygons as they are (M21 21.100), or, unbaked, rebuilt by Recast from the static
+//! colliders (D9), `NavigationObstacle3D` that
 //! affects the navmesh → a blocked area, `NavigationAgent3D` → an agent on the body it moves.
 
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxNavAgent, IxNavArea, IxNavVolume, ReportCategory, Severity,
+    IxComponent, IxNavAgent, IxNavArea, IxNavBaked, IxNavVolume, ReportCategory, Severity,
 };
 
 use super::res::Res;
@@ -56,15 +57,8 @@ impl NodeMapper for NavRegion {
             return;
         };
         let [r, h, climb, slope, cell, cell_h, edge] = MESH_DEFAULTS.map(|(k, d)| mesh.float(k, d));
-        let half_extents = bounds(&mesh, h, out);
-        out.note(
-            Severity::Approximated,
-            C,
-            "navigation_mesh",
-            "navigation_mesh",
-            "the baked polygons are not imported: Recast rebuilds the navmesh from the static \
-             colliders inside the volume (D9), with the same agent and cell sizes",
-        );
+        let baked = baked(&mesh, out);
+        let half_extents = bounds(&mesh, h, baked.is_some(), out);
         let read: BTreeSet<&str> = MESH_DEFAULTS
             .iter()
             .map(|(k, _)| *k)
@@ -93,16 +87,78 @@ impl NodeMapper for NavRegion {
             cell_height: cell_h,
             edge_max_error: edge,
             travel_cost,
+            baked,
         }));
     }
 }
 
+/// The navmesh's baked polygons (M21 21.100; Godot uses them as they are, Unreal's static
+/// navmesh): `None` when it has none, or when they don't hold together (reported).
+fn baked(mesh: &Res<'_>, out: &mut MappedNode) -> Option<IxNavBaked> {
+    let Some(GodotVariant::PackedVector3Array(vertices)) = mesh.get("vertices") else {
+        return None;
+    };
+    let polygons: Option<Vec<Vec<u32>>> = match mesh.get("polygons") {
+        Some(GodotVariant::Array(items)) => items.iter().map(polygon).collect(),
+        _ => None,
+    };
+    let polygons = polygons.filter(|p| {
+        !vertices.is_empty()
+            && !p.is_empty()
+            && p.iter()
+                .all(|q| q.len() >= 3 && q.iter().all(|i| (*i as usize) < vertices.len()))
+    });
+    let Some(polygons) = polygons else {
+        out.reject(
+            C,
+            "navigation_mesh/polygons",
+            "the baked polygons don't name 3 or more of its vertices each; Recast rebuilds the \
+             navmesh from the static colliders inside the volume (D9) instead",
+        );
+        return None;
+    };
+    out.note(
+        Severity::Info,
+        C,
+        "navigation_mesh",
+        "navigation_mesh",
+        format!(
+            "the {} baked polygons are the navmesh as they are (Unreal's static navmesh, never \
+             rebuilt from the colliders), as Godot uses them",
+            polygons.len()
+        ),
+    );
+    Some(IxNavBaked {
+        vertices: vertices.clone(),
+        polygons,
+    })
+}
+
+/// One `PackedInt32Array` polygon's vertex indices (`None` if any is negative).
+fn polygon(item: &GodotVariant) -> Option<Vec<u32>> {
+    match item {
+        GodotVariant::PackedInt32Array(v) => v.iter().map(|i| u32::try_from(*i).ok()).collect(),
+        _ => None,
+    }
+}
+
 /// Half extents of a box about the node holding the navmesh's vertices, plus the agent's
-/// height above them (the engine's volume is centred on its entity).
-fn bounds(mesh: &Res<'_>, agent_height: f64, out: &mut MappedNode) -> [f64; 3] {
+/// height above them (the engine's volume is centred on its entity); `baked` polygons are the
+/// navmesh whatever the box.
+fn bounds(mesh: &Res<'_>, agent_height: f64, baked: bool, out: &mut MappedNode) -> [f64; 3] {
     let vertices = match mesh.get("vertices") {
         Some(GodotVariant::PackedVector3Array(v)) if !v.is_empty() => v.as_slice(),
         _ => {
+            out.note(
+                Severity::Approximated,
+                C,
+                "navigation_mesh",
+                "navigation_mesh",
+                "the navigation mesh is not baked (Godot has none until a script bakes or sets \
+                 one; a script may set its polygons as NavMeshVolume.baked): Recast builds it \
+                 from the static colliders inside the volume (D9), with the same agent and cell \
+                 sizes",
+            );
             out.note(
                 Severity::Approximated,
                 C,
@@ -122,7 +178,7 @@ fn bounds(mesh: &Res<'_>, agent_height: f64, out: &mut MappedNode) -> [f64; 3] {
     }
     let reach = |i: usize| lo[i].abs().max(hi[i].abs());
     let half = [reach(0), reach(1) + agent_height, reach(2)];
-    if (0..3).any(|i| (lo[i] + hi[i]).abs() > 1e-9) {
+    if !baked && (0..3).any(|i| (lo[i] + hi[i]).abs() > 1e-9) {
         out.note(
             Severity::Approximated,
             C,

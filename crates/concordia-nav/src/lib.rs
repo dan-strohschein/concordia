@@ -7,6 +7,7 @@
 
 mod agent;
 mod agents;
+mod baked;
 mod build;
 mod cache;
 mod click;
@@ -34,7 +35,9 @@ pub use agents::{AgentConfig, FOLLOW, PLAN, add_agent_processors, insert_agent_s
 pub use build::build_tiles;
 pub use cache::{Loaded, NavCache};
 pub use click::{CLICK, ClickToMove, add_click_processor};
-pub use components::{NavArea, NavAreaGrid, NavAreaKind, NavMeshVolume, register_types};
+pub use components::{
+    NavArea, NavAreaGrid, NavAreaKind, NavBakedMesh, NavMeshVolume, register_types,
+};
 pub use crowd_agent::{CrowdAgent, CrowdAvoidance};
 pub use data::NavMeshData;
 pub use error::NavError;

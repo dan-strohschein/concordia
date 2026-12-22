@@ -40,6 +40,7 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 - Don't put GPU data layouts, shader indices or pipeline details here (`tonemap_shader_mode` stays in `concordia-render`).
 
 ## References
+- M21 21.100 (ADR-0535): `CullBounds` from Godot's class reference (`GeometryInstance3D.extra_cull_margin`, `custom_aabb`) and Epic's public docs (primitive bounds scale and bounds extension). No engine source was read.
 - Mesh LOD (21.89): Godot's class reference (`GeometryInstance3D.lod_bias`, `Viewport.mesh_lod_threshold`, `rendering/mesh_lod/lod_change/threshold_pixels`, `ArrayMesh.add_surface_from_arrays` `lods`) and its "Mesh level of detail (LOD)" manual page; Epic's public docs on static mesh LOD screen sizes and Nanite's pixel-error target. No engine source.
 - Lagarde & de Rousiers, "Moving Frostbite to PBR" (SIGGRAPH 2014): EV100 exposure and photometric units.
 - Grading (M16 16.3b): Epic's public "Color Grading and the Filmic Tonemapper" documentation (behaviour only: scene-referred grading before the tonemapper, the LUT after it in LDR, White Balance temperature semantics, the per-range sets and their bounds); Kim, Kim, Lee, Ko, Kang & Kim, "Design of Advanced Color Temperature Control System for HDTV Applications" (2002; the Planckian locus cubic fit); Lam (1985) / Bradford chromatic adaptation and the sRGB matrices (IEC 61966-2-1); CIE 1960 UCS for the tint's Duv. No engine code read.

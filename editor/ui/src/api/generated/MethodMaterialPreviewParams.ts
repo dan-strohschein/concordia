@@ -139,7 +139,8 @@ export type LightDiffuse =
       };
     }
   | "Function"
-  | "None";
+  | "None"
+  | "Standard";
 /**
  * The highlight.
  */
@@ -389,7 +390,7 @@ export interface Material {
   fog?: boolean;
   /**
    * The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
-   * it and culling bounds grow by it.
+   * it and culling bounds grow by it; 0 is none (unclamped, bounds not grown; Unreal's 0).
    */
   max_world_position_offset?: number;
   /**

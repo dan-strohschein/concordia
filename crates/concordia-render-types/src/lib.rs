@@ -8,6 +8,7 @@ pub mod billboard;
 pub mod bloom;
 mod camera;
 mod components;
+mod cull_bounds;
 mod decal;
 pub mod dof;
 pub mod equirect;
@@ -35,6 +36,7 @@ pub use components::{
     Camera, DirectionalLight, Environment, INVERSE_SQUARE, LightScales, Msaa, PointLight,
     Projection, SpotLight, Tonemap,
 };
+pub use cull_bounds::CullBounds;
 pub use decal::{DECAL_ROWS, Decal, DecalDistanceFade, DecalProjector, MAX_DECAL_SIZE, NoDecals};
 pub use dof::{DepthOfField, DofError, Sensor};
 pub use exposure::{
@@ -72,5 +74,6 @@ pub fn register_components(
     concordia_terra::register_component::<TextRender>(registry)?;
     concordia_terra::register_component::<Decal>(registry)?;
     concordia_terra::register_component::<NoDecals>(registry)?;
-    concordia_terra::register_component::<LodBias>(registry)
+    concordia_terra::register_component::<LodBias>(registry)?;
+    concordia_terra::register_component::<CullBounds>(registry)
 }

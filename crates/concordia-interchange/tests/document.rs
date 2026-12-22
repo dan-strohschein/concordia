@@ -353,8 +353,9 @@ fn interchange_version_is_1_46() {
     // `collision` bits and `pickable`; 1.63 (M21 21.94) emission randomness, shape scale, the
     // torus and steering turbulence; 1.64 (M21 21.93) a UI box's blend, an anchored box's
     // minimum size and a picture's expand mode; 1.65 (M21 21.96) the UI's blend space; 1.66
-    // (M21 21.98) a skeleton's saved pose.
-    assert_eq!(CURRENT_VERSION, "1.66");
-    assert_eq!(version::CURRENT_MINOR, 66);
-    assert_eq!(doc().schema_version, "1.66");
+    // (M21 21.98) a skeleton's saved pose; 1.68 (M21 21.100) a navmesh volume's baked polygons
+    // and a mesh's own culling bounds.
+    assert_eq!(CURRENT_VERSION, "1.68");
+    assert_eq!(version::CURRENT_MINOR, 68);
+    assert_eq!(doc().schema_version, "1.68");
 }

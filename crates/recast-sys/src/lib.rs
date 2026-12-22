@@ -5,11 +5,13 @@ mod error;
 mod ffi;
 mod navmesh;
 mod query;
+mod static_tile;
 mod tile;
 
 pub use error::{BuildStage, RecastError};
 pub use navmesh::{DtNavMesh, NavMeshParams, Poly, PolyRef, TileInfo};
 pub use query::{AreaCosts, Corridor, DtQuery, RayPath, RayResult, SurfaceMove};
+pub use static_tile::{MAX_POLY_VERTS, static_tile, winding};
 pub use tile::{Area, BoxMark, BuildConfig, TileData, TileInput, build_tile};
 
 /// The vendored recastnavigation release.

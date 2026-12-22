@@ -82,7 +82,9 @@ impl SlangShader {
     /// components; M21 21.81), when tighter than the header's (the ceiling).
     pub fn material_bound(&self, values: &BTreeMap<String, Vec<f64>>) -> Option<f32> {
         let ceiling = self.header.max_world_position_offset?;
-        self.moved.as_ref()?.bound(values).filter(|b| *b < ceiling)
+        // A header bound of 0 is none (M21 21.100): any derived bound tightens it.
+        let below = |b: &f32| ceiling == 0.0 || *b < ceiling;
+        self.moved.as_ref()?.bound(values).filter(below)
     }
 }
 

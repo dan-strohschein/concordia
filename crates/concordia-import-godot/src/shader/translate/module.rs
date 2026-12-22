@@ -455,10 +455,16 @@ pub const BILLBOARD_PER_RADIUS: f32 = 2.0;
 /// it could).
 pub const CLIP_WPO_BOUND: f32 = concordia_assets::Material::MAX_WORLD_POSITION_OFFSET;
 
-/// The World Position Offset bound of a material whose `vertex()` moves `VERTEX` (M21 21.73;
-/// Unreal's Max World Position Offset Displacement): room for an offset toward a point a script
-/// sets, e.g. a body poured into a sink, which the material's 1 m default cut short.
+/// The largest World Position Offset bound derived for a material whose `vertex()` moves `VERTEX`
+/// (M21 21.73, 21.76; Unreal's Max World Position Offset Displacement); a longer or underivable
+/// offset takes [`UNBOUNDED_WPO`].
 pub const VERTEX_WPO_BOUND: f32 = 10.0;
+
+/// The bound of a moved vertex whose offset can't be bounded (M21 21.100): none, as Unreal's Max
+/// World Position Offset Displacement 0, so the offset isn't clamped and the mesh is culled by
+/// its own bounds, grown by its node's `extra_cull_margin` or replaced by its `custom_aabb`
+/// (`CullBounds`), as Godot culls it.
+pub const UNBOUNDED_WPO: f32 = 0.0;
 
 /// The least bound a derived one is given, so rounding never clamps a real offset.
 const MIN_WPO_BOUND: f32 = 0.01;
@@ -518,14 +524,14 @@ struct Moved {
 }
 
 /// A moved vertex's bound: the longest offset `vertex()` can add to `VERTEX` within its uniforms'
-/// `hint_range`s (M21 21.76), at most [`VERTEX_WPO_BOUND`], which stands in when the offset can't
-/// be bounded; a branch the `fixed` uniforms switch off adds nothing (M21 21.82).
+/// `hint_range`s (M21 21.76), below [`VERTEX_WPO_BOUND`], else [`UNBOUNDED_WPO`] (M21 21.100); a
+/// branch the `fixed` uniforms switch off adds nothing (M21 21.82).
 fn moved_bound(shader: &Shader, fixed: &BTreeSet<String>) -> Moved {
     padded_bound(super::bound::vertex_offset(shader, fixed))
 }
 
 /// An offset's bound padded (×1.001, at least [`MIN_WPO_BOUND`]) when below
-/// [`VERTEX_WPO_BOUND`], else the fallback.
+/// [`VERTEX_WPO_BOUND`], else [`UNBOUNDED_WPO`].
 fn padded_bound(offset: Option<super::bound::Offset>) -> Moved {
     match offset {
         Some(o) if (o.len as f32) < VERTEX_WPO_BOUND && o.per_radius <= MAX_PER_RADIUS => Moved {
@@ -534,7 +540,7 @@ fn padded_bound(offset: Option<super::bound::Offset>) -> Moved {
             derived: true,
         },
         _ => Moved {
-            len: VERTEX_WPO_BOUND,
+            len: UNBOUNDED_WPO,
             per_radius: 0.0,
             derived: false,
         },
@@ -787,13 +793,14 @@ fn moved_note(m: Moved, world: bool, at: At) -> Note {
         ),
         false => Note::new(
             at,
-            NoteKind::Approximated,
+            NoteKind::Info,
             "VERTEX",
             format!(
-                "vertex() moves vertices through a World Position Offset bounded by {} m, {units} \
-                 (its offset isn't bounded by literals or hint_range uniforms): the mesh is culled \
-                 as if it could move that far",
-                m.len
+                "vertex() moves vertices through a World Position Offset {units}, unclamped (its \
+                 offset isn't bounded by literals or hint_range uniforms; Unreal's Max World \
+                 Position Offset Displacement 0): as Godot culls it, the mesh is culled by its own \
+                 bounds, grown by its node's extra_cull_margin or replaced by its custom_aabb \
+                 (CullBounds)"
             ),
         ),
     }

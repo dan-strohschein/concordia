@@ -149,6 +149,16 @@ int32_t cr_straight_path(cr_query* query, const float start[3], const float end[
 int32_t cr_raycast(cr_query* query, const cr_filter* filter, uint64_t start_ref, const float start[3],
                    const float end[3], float* t, float normal[3]);
 
+/* A static tile (M21 21.100): Detour data for polygons given as they are (a baked navmesh used
+ * as is, Unreal's static navmesh), with no Recast build. verts are vert_count * 3 world floats;
+ * polys are poly_count * 2 * nvp u16s in rcPolyMesh layout (nvp vertex indices padded with
+ * 0xffff, then nvp neighbour indices, 0xffff for none); bmin/bmax bound the verts; quantum is the
+ * grid the verts are stored on (Detour's cs and ch). Every polygon is walkable (area 63, flag 1). */
+int32_t cr_static_tile(const float* verts, int32_t vert_count, const uint16_t* polys, int32_t poly_count,
+                       int32_t nvp, const float bmin[3], const float bmax[3], float quantum,
+                       float agent_height, float agent_radius, float agent_max_climb, uint8_t** out_data,
+                       int32_t* out_size);
+
 /* Crowd queries (M2 phase 2.5c.1). */
 
 /* Moves from start (on start_ref) toward end along the surface, sliding along walls. Writes the

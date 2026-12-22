@@ -89,6 +89,21 @@ pub struct Skinned {
     pub skin: concordia_script_protocol::AssetRef,
 }
 
+/// The engine's `CullBounds` (M21 21.100): an entity's own culling bounds (Godot's
+/// `extra_cull_margin` and `custom_aabb`): `custom_min`..`custom_max` replaces each mesh's bounds
+/// unless both are zero, then `margin` grows them.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "CullBounds")]
+#[serde(default, deny_unknown_fields)]
+pub struct CullBounds {
+    /// Added to every side of the bounds, in the mesh's own units (0 or more).
+    pub margin: f32,
+    /// The custom bounds' least corner.
+    pub custom_min: Vec3,
+    /// The custom bounds' greatest corner.
+    pub custom_max: Vec3,
+}
+
 /// The engine's `LodBias` (M21 21.89): how long an entity's meshes keep detail with distance
 /// (Godot's `lod_bias`): above 1 keeps it farther, below 1 drops it sooner, 0 the coarsest.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]

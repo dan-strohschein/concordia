@@ -73,7 +73,9 @@ pub const FEATURE_LIGHT: u32 = 16;
 
 /// Custom-lit diffuse kinds (`light_words`' first word, low four bits; `material.slang`'s
 /// `LIGHT_*`): Lambert, Wrap, Toon, Ramp, Function, None.
-pub const LIGHT_DIFFUSE_KINDS: [&str; 6] = ["Lambert", "Wrap", "Toon", "Ramp", "Function", "None"];
+pub const LIGHT_DIFFUSE_KINDS: [&str; 7] = [
+    "Lambert", "Wrap", "Toon", "Ramp", "Function", "None", "Standard",
+];
 /// Custom-lit specular kinds (the first word's bits 4–7): Ggx, Toon, Function, None.
 pub const LIGHT_SPECULAR_KINDS: [&str; 4] = ["Ggx", "Toon", "Function", "None"];
 /// The first word's flag: the light model has a rim term.
@@ -455,6 +457,7 @@ pub fn light_words(model: &LightModel, ramp: u32) -> [u32; 11] {
         LightDiffuse::Ramp { .. } => (3, 0.0, 0.0, 0.0),
         LightDiffuse::Function => (4, 0.0, 0.0, 0.0),
         LightDiffuse::None => (5, 0.0, 0.0, 0.0),
+        LightDiffuse::Standard => (6, 0.0, 0.0, 0.0),
     };
     let (specular, size, highlight) = match &model.specular {
         LightSpecular::Ggx => (0, 0.0, 0.0),

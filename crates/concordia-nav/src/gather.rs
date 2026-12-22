@@ -36,6 +36,17 @@ pub struct NavInput {
     pub marks: Vec<BoxMark>,
     /// Travel cost of each cost area id.
     pub costs: Vec<(u8, f32)>,
+    /// The volume's baked polygons, placed in the world (M21 21.100): loaded as they are.
+    pub baked: Option<BakedInput>,
+}
+
+/// A baked navmesh's polygons in world space (M21 21.100).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BakedInput {
+    /// The vertices, placed by the volume's transform.
+    pub vertices: Vec<[f32; 3]>,
+    /// The polygons (3 to [`recast_sys::MAX_POLY_VERTS`] vertices; longer ones fanned).
+    pub polygons: Vec<Vec<u32>>,
 }
 
 impl NavInput {
@@ -61,7 +72,12 @@ impl NavInput {
             triangles: Vec::new(),
             marks: Vec::new(),
             costs: Vec::new(),
+            baked: None,
         };
+        if let Some(b) = &v.baked {
+            input.baked = Some(crate::baked::placed(volume, b, t)?);
+            return Ok(input);
+        }
         input.add_solids(world);
         let areas = areas(world)?;
         input.costs = cost_ids(&areas)?;
@@ -104,6 +120,7 @@ impl NavInput {
             .iter()
             .flat_map(|(id, cost)| [vec![*id], cost.to_le_bytes().to_vec()].concat())
             .collect();
+        let baked = self.baked.as_ref().map(crate::baked::key_bytes);
         DdcKey::of(&[
             b"concordia-nav/1",
             RECAST_VERSION.as_bytes(),
@@ -113,6 +130,7 @@ impl NavInput {
             &triangles,
             &marks,
             &costs,
+            baked.as_deref().unwrap_or_default(),
         ])
     }
 

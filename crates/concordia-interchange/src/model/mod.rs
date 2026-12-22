@@ -51,8 +51,8 @@ pub use material::{
     IxMaterial, IxParamTexture, IxPbr, IxPbrInput, IxRim, IxSheen, IxSlang, IxTexture,
     IxTextureFilter, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
 };
-pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
-pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
+pub use mesh::{IxCullBounds, IxMesh, IxMeshGeometry, IxMeshSurface};
+pub use nav::{IxNavAgent, IxNavArea, IxNavBaked, IxNavVolume};
 pub use physics::{
     IDENTITY_ROTATION, IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents,
     IxPhysicsMaterial, IxPhysicsSettings, IxShape, IxShapeAxis,

@@ -40,6 +40,7 @@ pub fn volume_settings(half: Vec3) -> NavMeshVolume {
         cell_height: 0.2,
         tile_size: 128,
         edge_max_error: 0.5,
+        baked: None,
     }
 }
 

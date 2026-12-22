@@ -3,12 +3,13 @@
 
 use concordia_assets::MaterialParams;
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxId, IxMesh, IxMeshGeometry, IxMeshRef, ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxCullBounds, IxId, IxMesh, IxMeshGeometry, IxMeshRef,
+    ReportCategory, Severity,
 };
 
-use super::int;
 use super::mesh_data::data_mesh;
 use super::skin::{Drawn as SkinDrawn, skinning};
+use super::{float, int};
 use crate::document::SubResource;
 use crate::map::instance_uniform::{self, InstanceUniform};
 use crate::map::material::material_instance_uniforms;
@@ -61,6 +62,8 @@ impl NodeMapper for MeshInstance {
             },
         };
         out.components.push(component);
+        let cull = cull_bounds(node, out);
+        out.components.extend(cull);
         out.components
             .extend(params.map(IxComponent::MaterialParams));
         if node.get("material_overlay").is_some() {
@@ -90,6 +93,27 @@ fn meshless_override(node: &NodeView<'_>, out: &mut MappedNode) {
         materials: vec![material],
         cast_shadows,
     });
+    let cull = cull_bounds(node, out);
+    out.components.extend(cull);
+}
+
+/// `GeometryInstance3D.extra_cull_margin` and `custom_aabb` (M21 21.100): the node's own culling
+/// bounds, as Godot culls it (a zero AABB is the mesh's own); `None` when neither is set.
+pub(crate) fn cull_bounds(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxComponent> {
+    let c = ReportCategory::Component;
+    let margin = float(node, out, c, "extra_cull_margin", 0.0).max(0.0);
+    let custom = match node.get("custom_aabb") {
+        Some(GodotVariant::Aabb([x, y, z, w, h, d])) if [*w, *h, *d] != [0.0; 3] => {
+            let (p, q) = ([*x, *y, *z], [x + w, y + h, z + d]);
+            Some([
+                std::array::from_fn(|i| p[i].min(q[i])),
+                std::array::from_fn(|i| p[i].max(q[i])),
+            ])
+        }
+        _ => None,
+    };
+    (margin > 0.0 || custom.is_some())
+        .then_some(IxComponent::CullBounds(IxCullBounds { margin, custom }))
 }
 
 /// The materials `drawn` uses on `node`, by surface.

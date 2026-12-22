@@ -1073,6 +1073,19 @@ mod custom_light {
         })
     }
 
+    /// A rim over the surface's own diffuse (M21 21.100; Godot's rim on a standard material).
+    fn rim_standard() -> Material {
+        lit(LightModel {
+            diffuse: LightDiffuse::Standard,
+            specular: LightSpecular::Ggx,
+            rim: Some(Rim {
+                strength: 0.7,
+                power: 5.0,
+                tint: 0.2,
+            }),
+        })
+    }
+
     fn bands() -> Material {
         lit(LightModel {
             diffuse: LightDiffuse::Toon {
@@ -1236,6 +1249,8 @@ void material_light<D : IShaderData>(ShaderCx<D> cx, MaterialParams p, ShaderLig
         check(&mut r, "rim_wrap", rim_wrap(), Lit::Sun);
         check(&mut r, "rim_wrap", rim_wrap(), Lit::Lamp);
         check(&mut r, "bands", bands(), Lit::Sun);
+        check(&mut r, "rim_standard", rim_standard(), Lit::Sun);
+        check(&mut r, "rim_standard", rim_standard(), Lit::Lamp);
     }
 
     #[test]

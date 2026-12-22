@@ -1314,7 +1314,10 @@ fn a_uniform_nothing_sets_switches_its_offset_off() {
     );
     let doc = p.read();
     let e = relief_entry(&doc);
-    assert_eq!(e.severity, Severity::Approximated, "{e:#?}");
+    // Set somewhere, the offset can't be bounded: unclamped and culled as Godot culls it (M21
+    // 21.100; was the 10 m fallback, Approximated).
+    assert_eq!(e.severity, Severity::Info, "{e:#?}");
+    assert!(e.message.contains("unclamped"), "{e:#?}");
 }
 
 /// M21 21.85: Lambert diffuse and ambient off are kept, from a `StandardMaterial3D`'s

@@ -6,9 +6,9 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 use crate::error::IxError;
 use crate::model::{
     Axis, IxAnimProperty, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys,
-    IxDocument, IxEmission, IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface,
-    IxNavVolume, IxNode, IxOverride, IxParticleForce, IxParticles, IxProjection, IxPropertyTrack,
-    IxPropertyValue, IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    IxCullBounds, IxDocument, IxEmission, IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry,
+    IxMeshSurface, IxNavVolume, IxNode, IxOverride, IxParticleForce, IxParticles, IxProjection,
+    IxPropertyTrack, IxPropertyValue, IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
 use crate::report::{ImportReport, ReportCategory, ReportEntry, Severity, SourceRef};
 
@@ -371,6 +371,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::NavVolume(v) => nav_volume(b, v),
         IxComponent::NavArea(a) => a.half_extents = half_extents(b, a.half_extents),
+        IxComponent::CullBounds(c) => cull_bounds(b, c),
         IxComponent::NavAgent(a) => {
             for l in [
                 &mut a.radius,
@@ -427,8 +428,25 @@ fn half_extents(b: &Basis, h: [f64; 3]) -> [f64; 3] {
     b.sizes(h).map(|l| b.length(l))
 }
 
+/// A node's culling bounds: the margin a length, the custom box's corners turned and re-sorted.
+fn cull_bounds(b: &Basis, c: &mut IxCullBounds) {
+    c.margin = b.length(c.margin);
+    if let Some([lo, hi]) = c.custom {
+        let (p, q) = (
+            DVec3::from_array(b.point(lo)),
+            DVec3::from_array(b.point(hi)),
+        );
+        c.custom = Some([p.min(q).to_array(), p.max(q).to_array()]);
+    }
+}
+
 fn nav_volume(b: &Basis, v: &mut IxNavVolume) {
     v.half_extents = half_extents(b, v.half_extents);
+    if let Some(baked) = &mut v.baked {
+        for p in &mut baked.vertices {
+            *p = b.point(*p);
+        }
+    }
     for l in [
         &mut v.agent_radius,
         &mut v.agent_height,

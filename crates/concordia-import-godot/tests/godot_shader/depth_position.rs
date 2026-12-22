@@ -162,8 +162,8 @@ fn a_full_screen_quad_is_placed_at_the_near_plane() {
     assert!(info[0].message.contains("full-screen quad"), "{info:?}");
 }
 
-/// M21 21.73 (review item 5): a `vertex()` that moves `VERTEX` toward a point a script sets gets
-/// a 10 m World Position Offset bound, not the material's 1 m default.
+/// M21 21.73, 21.100 (review item 5): a `vertex()` moving `VERTEX` toward a point a script sets
+/// can't be bounded: no bound, so unclamped and culled by the mesh's own bounds, as in Godot.
 #[test]
 fn a_moved_vertex_has_room_to_reach_its_target() {
     const POUR: &str = "shader_type spatial;\n\
@@ -173,9 +173,9 @@ void vertex() {\n\
     VERTEX = mix(VERTEX, sink, amount);\n\
 }\n";
     let (s, notes) = slang(POUR);
-    assert_eq!(s.header.max_world_position_offset, Some(10.0));
-    let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
-    assert!(moved[0].message.contains("10 m"), "{notes:#?}");
+    assert_eq!(s.header.max_world_position_offset, Some(0.0));
+    let moved = notes_of(&notes, NoteKind::Info, "VERTEX");
+    assert!(moved[0].message.contains("unclamped"), "{notes:#?}");
 }
 
 /// M21 21.76: a sway whose size its uniforms' `hint_range`s limit gets that bound (through the
@@ -240,7 +240,7 @@ fn a_materials_values_tighten_its_offset_bound() {
     let (push, _) = slang(
         "shader_type spatial;\nuniform float push = 0.1;\nvoid vertex() {\n    VERTEX.y += push;\n}\n",
     );
-    assert_eq!(push.header.max_world_position_offset, Some(10.0));
+    assert_eq!(push.header.max_world_position_offset, Some(0.0));
     let set = push.material_bound(&values(&[("push", &[0.3])])).unwrap();
     assert!((0.3..0.301).contains(&set), "{set}");
     // M21 21.84: unset, its default holds only when no script may set it.
@@ -378,7 +378,7 @@ void vertex() {\n\
 }
 
 /// M21 21.76: an offset from a uniform without a `hint_range`, a scale by one, or a
-/// change in a loop can't be bounded, so it keeps the 10 m fallback.
+/// change in a loop can't be bounded: none, unclamped, Info (M21 21.100; was a 10 m fallback).
 #[test]
 fn an_unbounded_offset_keeps_the_fallback() {
     for vertex in [
@@ -388,9 +388,9 @@ fn an_unbounded_offset_keeps_the_fallback() {
         "uniform vec3 sink;\nvoid vertex() {\n    VERTEX *= length(sink);\n}\n",
     ] {
         let (s, notes) = slang(&format!("shader_type spatial;\n{vertex}"));
-        assert_eq!(s.header.max_world_position_offset, Some(10.0), "{vertex}");
-        let moved = notes_of(&notes, NoteKind::Approximated, "VERTEX");
-        assert!(moved[0].message.contains("10 m"), "{notes:#?}");
+        assert_eq!(s.header.max_world_position_offset, Some(0.0), "{vertex}");
+        let moved = notes_of(&notes, NoteKind::Info, "VERTEX");
+        assert!(moved[0].message.contains("unclamped"), "{notes:#?}");
     }
 }
 
@@ -435,10 +435,10 @@ fn an_offset_a_default_switches_off_moves_nothing() {
     let (open, notes) = relief(None);
     assert_eq!(
         open.header.max_world_position_offset,
-        Some(10.0),
+        Some(0.0),
         "not known: kept"
     );
-    assert_eq!(notes_of(&notes, NoteKind::Approximated, "VERTEX").len(), 1);
+    assert_eq!(notes_of(&notes, NoteKind::Info, "VERTEX").len(), 1);
 
     for set in [&[][..], &["face"][..], &["other", "face"][..]] {
         let (off, notes) = relief(Some(set));
@@ -452,10 +452,10 @@ fn an_offset_a_default_switches_off_moves_nothing() {
     let (set, notes) = relief(Some(&["relief"]));
     assert_eq!(
         set.header.max_world_position_offset,
-        Some(10.0),
+        Some(0.0),
         "set somewhere: kept"
     );
-    assert_eq!(notes_of(&notes, NoteKind::Approximated, "VERTEX").len(), 1);
+    assert_eq!(notes_of(&notes, NoteKind::Info, "VERTEX").len(), 1);
     // A material's own 0 doesn't switch it off: a script may still raise it.
     let values = |v: f64| BTreeMap::from([("relief".to_owned(), vec![v])]);
     assert_eq!(set.material_bound(&values(0.0)), None);

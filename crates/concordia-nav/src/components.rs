@@ -38,6 +38,21 @@ pub struct NavMeshVolume {
     /// exact to the cell).
     #[reflect(range(min = 0.0, max = 3.0))]
     pub edge_max_error: f32,
+    /// Polygons baked elsewhere, used as they are instead of a Recast build and never rebuilt
+    /// (M21 21.100; Unreal's Runtime Generation Static, a Godot `NavigationMesh`'s own polygons).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baked: Option<NavBakedMesh>,
+}
+
+/// A navmesh's polygons as baked (M21 21.100): vertices in the volume's space (its entity's
+/// transform places them) and convex polygons of 3 or more vertex indices each.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct NavBakedMesh {
+    /// The vertices.
+    pub vertices: Vec<Vec3>,
+    /// The polygons, each its vertices' indices around its outline.
+    pub polygons: Vec<Vec<u32>>,
 }
 
 impl Default for NavMeshVolume {
@@ -53,6 +68,7 @@ impl Default for NavMeshVolume {
             cell_height: 0.2,
             tile_size: 64,
             edge_max_error: 1.3,
+            baked: None,
         }
     }
 }

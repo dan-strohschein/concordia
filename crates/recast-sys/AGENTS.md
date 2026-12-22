@@ -30,6 +30,7 @@ Vendored Recast and Detour v1.6.0 (zlib) through Concordia's flat C shim (`shim/
 - Don't add `unsafe` to other navigation crates; extend this one.
 
 ## References
+- M21 21.100 (ADR-0535): `static_tile` / `cr_static_tile` fill `dtNavMeshCreateParams` from given polygons (rcPolyMesh layout, neighbours by shared edge, Recast's winding) for `dtCreateNavMeshData`, from the vendored Detour headers (zlib).
 - Recast & Detour (zlib), vendored: their headers' documentation and source, RecastDemo's `Sample_TileMesh` build steps (zlib); Mikko Mononen's talks and blog posts (digestingduck.blogspot.com). No Unreal or other non-open source was consulted.
 
 ## Status

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <vector>
 
 #include "DetourAlloc.h"
 #include "DetourNavMesh.h"
@@ -287,6 +288,55 @@ int32_t cr_build_tile(const cr_config* config, const cr_tile_input* input, uint8
     if (code == CR_OK) code = polygonize(&ctx, cfg, b);
     if (code == CR_OK) code = pack(config, cfg, input, b, out_data, out_size);
     return code;
+}
+
+int32_t cr_static_tile(const float* verts, int32_t vert_count, const uint16_t* polys, int32_t poly_count,
+                       int32_t nvp, const float bmin[3], const float bmax[3], float quantum,
+                       float agent_height, float agent_radius, float agent_max_climb, uint8_t** out_data,
+                       int32_t* out_size) {
+    install_allocators();
+    if (!out_data || !out_size || !verts || !polys || vert_count <= 0 || vert_count >= 0xffff ||
+        poly_count <= 0 || poly_count >= 0xffff || nvp < 3 || nvp > CR_MAX_VERTS_PER_POLY ||
+        !finite3(bmin) || !finite3(bmax) || !positive(quantum) || !positive(agent_height) ||
+        !(agent_radius >= 0.0f) || !(agent_max_climb >= 0.0f))
+        return CR_ERR_INPUT;
+    *out_data = nullptr;
+    *out_size = 0;
+    std::vector<unsigned short> q((size_t)vert_count * 3);
+    for (int32_t i = 0; i < vert_count * 3; ++i) {
+        const float v = (verts[i] - bmin[i % 3]) / quantum;
+        if (!std::isfinite(v) || v < -0.5f || v > 65534.5f) return CR_ERR_INPUT;
+        q[i] = (unsigned short)std::lround(v);
+    }
+    for (int32_t i = 0; i < poly_count * nvp * 2; ++i) {
+        const bool vertex = (i % (nvp * 2)) < nvp;
+        if (polys[i] != 0xffff && polys[i] >= (vertex ? vert_count : poly_count)) return CR_ERR_INPUT;
+    }
+    std::vector<unsigned char> areas((size_t)poly_count, CR_AREA_WALKABLE);
+    std::vector<unsigned short> flags((size_t)poly_count, 1);
+    dtNavMeshCreateParams p;
+    std::memset(&p, 0, sizeof(p));
+    p.verts = q.data();
+    p.vertCount = vert_count;
+    p.polys = polys;
+    p.polyAreas = areas.data();
+    p.polyFlags = flags.data();
+    p.polyCount = poly_count;
+    p.nvp = nvp;
+    p.walkableHeight = agent_height;
+    p.walkableRadius = agent_radius;
+    p.walkableClimb = agent_max_climb;
+    rcVcopy(p.bmin, bmin);
+    rcVcopy(p.bmax, bmax);
+    p.cs = quantum;
+    p.ch = quantum;
+    p.buildBvTree = true;
+    unsigned char* data = nullptr;
+    int size = 0;
+    if (!dtCreateNavMeshData(&p, &data, &size)) return CR_ERR_NAVDATA;
+    *out_data = data;
+    *out_size = size;
+    return CR_OK;
 }
 
 void cr_free(void* data) { dtFree(data); }

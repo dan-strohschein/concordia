@@ -1084,8 +1084,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     /// albedo by `rim_tint` × (1 − N·V)^power × N·L / π, the power from the roughness (Unreal's
     /// Fresnel exponent: 5, its default, at roughness 0.5; 10 when smooth, 1 when rough), so a
     /// rougher surface has a wider rim; `rim_texture`'s red channel masks its amount (M21 21.81)
-    /// and its green (the tint) isn't kept. Godot documents rim's properties, not its curve:
-    /// reported.
+    /// and its green (the tint) isn't kept. Godot documents rim's properties (lit by lights only,
+    /// sized by roughness, tint 0 the light's colour and 1 the albedo), not its curve: reported.
+    /// The surface keeps its own diffuse (M21 21.100).
     fn rim(&mut self, pbr: &IxPbr, uvs: &[IxUvTransform; 2]) -> IxRim {
         let rim = self.num("rim", 1.0).clamp(0.0, 1.0) as f32;
         let tint = self.num("rim_tint", 0.5).clamp(0.0, 1.0) as f32;
@@ -1095,9 +1096,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             "rim",
             "rim",
             format!(
-                "rim lighting is a rim term per light, of the same strength and tint, brightest at \
-                 the silhouette and wider when rougher; Godot documents no rim curve, so its \
-                 falloff may differ, and the surface takes plain Lambert diffuse{}",
+                "rim lighting is a rim term per light over the surface's own diffuse, of the same \
+                 strength and tint (0 the light's colour, 1 the albedo), lit by lights only, \
+                 brightest at the silhouette and wider when rougher, as Godot documents it; Godot \
+                 documents no rim curve, so its falloff may differ{}",
                 match texture.is_some() {
                     true =>
                         "; rim_texture's red channel masks it, its green (the tint) is not kept",
