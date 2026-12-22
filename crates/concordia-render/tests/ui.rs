@@ -94,6 +94,7 @@ fn ui_quads_encode_to_forty_eight_floats_and_stops_to_eight() {
             texture(UiTextureFormat::Rgba8Srgb),
         ],
         post: Vec::new(),
+        ..Default::default()
     };
     let (quads, stops) = encode_ui(&list, &[17, 42]);
     assert_eq!(quads.len(), 5 * UI_QUAD_FLOATS);
@@ -175,6 +176,7 @@ fn ui_triangles_encode_corners_colors_and_uvs() {
             texture(UiTextureFormat::Rgba8Srgb),
         ],
         post: Vec::new(),
+        ..Default::default()
     };
     let (quads, stops) = encode_ui(&list, &[17, 42]);
     assert!(stops.is_empty());
@@ -291,6 +293,7 @@ fn ui_triangles_draw_their_vertex_colors_clipped() {
         quads: vec![solid, shaded, clipped, textured],
         textures: vec![green],
         post: Vec::new(),
+        ..Default::default()
     };
     let Some(image) = draw(list) else {
         return;
@@ -448,6 +451,7 @@ fn ui_render_transforms_move_the_drawn_quad() {
         quads: vec![scaled, plain],
         textures: Vec::new(),
         post: Vec::new(),
+        ..Default::default()
     };
     let Some(image) = draw(list) else {
         return;
@@ -495,6 +499,7 @@ fn ui_subtract_blend_takes_its_colour_from_the_backdrop() {
         quads,
         textures: Vec::new(),
         post: Vec::new(),
+        ..Default::default()
     };
     // Mix, subtract × 2, alternating three times, then the red box's mix.
     assert_eq!(concordia_render::blend_runs(&list).len(), 7);
@@ -521,4 +526,104 @@ fn ui_subtract_blend_takes_its_colour_from_the_backdrop() {
         }
     }
     assert_rgb(&image, 61, 1, [1, 0, 0]);
+}
+
+/// GPU acceptance (M21 21.96, ADR-0531): the UI's two blend spaces, read back. Columns 0–2 are
+/// backdrops of sRGB 1, 0.5 and 0.2 under a subtract box (Godot's default panel: sRGB 0.1 at 0.6)
+/// and an add box (sRGB 0.2 at 0.5); column 3 is black under 50% white (a mix) and a texture of
+/// sRGB 128 at 50% (a nine-patch's quads). Linear (the default) blends decoded colour; sRGB
+/// blends encoded colour as Godot's 2D canvas without `use_hdr_2d` does, giving 240, 112 and 36
+/// for the subtracts (21.93 measured 254, 126 and 46 in linear) and 128 for the mix (linear 188).
+#[test]
+fn ui_blend_spaces_blend_linear_or_srgb_encoded_colour() {
+    use concordia_api::{UiBlend, UiBlendSpace};
+    use concordia_render_types::tonemap::{srgb_decode as decode, srgb_encode as encode};
+    let backdrops = [1.0f32, 0.5, 0.2];
+    let texel = 128.0 / 255.0;
+    let solid = |rect, s: f32, a| {
+        let l = decode(s);
+        UiQuad::new(rect, UiPaint::Solid([l, l, l, a]))
+    };
+    let list = |space| {
+        let mut quads = Vec::new();
+        for (i, b) in backdrops.iter().enumerate() {
+            let x = i as f32 * 16.0;
+            quads.push(solid([x, 0.0, 16.0, 64.0], *b, 1.0));
+            let mut sub = solid([x, 4.0, 16.0, 16.0], 0.1, 0.6);
+            sub.blend = UiBlend::Subtract;
+            let mut add = solid([x, 24.0, 16.0, 16.0], 0.2, 0.5);
+            add.blend = UiBlend::Add;
+            quads.extend([sub, add]);
+        }
+        quads.push(solid([48.0, 0.0, 16.0, 64.0], 0.0, 1.0));
+        quads.push(solid([48.0, 4.0, 16.0, 16.0], 1.0, 0.5));
+        quads.push(UiQuad::new(
+            [48.0, 24.0, 16.0, 16.0],
+            UiPaint::Texture {
+                texture: 0,
+                uv: [0.0, 0.0, 1.0, 1.0],
+                tint: [1.0, 1.0, 1.0, 0.5],
+            },
+        ));
+        let grey = UiTexture {
+            key: 9,
+            generation: 0,
+            width: 2,
+            height: 2,
+            format: UiTextureFormat::Rgba8Srgb,
+            pixels: [128u8, 128, 128, 255].repeat(4).into(),
+            material: None,
+        };
+        UiDrawList {
+            quads,
+            textures: vec![grey],
+            post: Vec::new(),
+            space,
+        }
+    };
+    let shown = |linear: f32| encode(linear.clamp(0.0, 1.0)) * 255.0;
+    // Expected 8-bit values per space: a subtract and an add per backdrop, the mix, the texture.
+    let expect = |space| {
+        let mut want = Vec::new();
+        for (i, b) in backdrops.iter().enumerate() {
+            let x = i as u32 * 16 + 8;
+            let (sub, add) = match space {
+                UiBlendSpace::Srgb => (
+                    (b - 0.1 * 0.6f32).max(0.0) * 255.0,
+                    (b + 0.2 * 0.5f32).min(1.0) * 255.0,
+                ),
+                UiBlendSpace::Linear => (
+                    shown(decode(*b) - decode(0.1) * 0.6),
+                    shown(decode(*b) + decode(0.2) * 0.5),
+                ),
+            };
+            want.extend([(x, 12, sub), (x, 32, add)]);
+        }
+        let (mix, tex) = match space {
+            UiBlendSpace::Srgb => (0.5 * 255.0, texel * 0.5 * 255.0),
+            UiBlendSpace::Linear => (shown(0.5), shown(decode(texel) * 0.5)),
+        };
+        want.extend([(56, 12, mix), (56, 32, tex)]);
+        want
+    };
+    for space in [UiBlendSpace::Linear, UiBlendSpace::Srgb] {
+        let Some(image) = draw(list(space)) else {
+            return;
+        };
+        // Within 1 of 255 (rounding) in sRGB; 2 in linear (its 8-bit target re-encodes).
+        let tolerance = match space {
+            UiBlendSpace::Srgb => 1.0,
+            UiBlendSpace::Linear => 2.0,
+        };
+        for (x, y, want) in expect(space) {
+            let got = common::pixel(&image, x, y);
+            eprintln!("{space:?} at ({x}, {y}): {} (want {want:.1})", got[0]);
+            assert!(
+                (f32::from(got[0]) - want).abs() <= tolerance
+                    && got[0] == got[1]
+                    && got[1] == got[2],
+                "{space:?} at ({x}, {y}): got {got:?}, want {want:.1}"
+            );
+        }
+    }
 }

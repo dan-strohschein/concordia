@@ -426,6 +426,15 @@ struct UiPrepared {
     stops: u32,
     /// Runs of quads drawn with one blend (M21 21.93).
     runs: Vec<(concordia_api::UiBlend, std::ops::Range<u32>)>,
+    /// The colour space the quads blend in (M21 21.96).
+    space: concordia_api::UiBlendSpace,
+}
+
+impl UiPrepared {
+    /// Whether quads blend sRGB-encoded, on an encoded canvas before the output (M21 21.96).
+    fn blends_encoded(&self) -> bool {
+        self.space == concordia_api::UiBlendSpace::Srgb && !self.runs.is_empty()
+    }
 }
 
 /// How the tonemap pass draws the UI: one draw per blend run (its pipeline, push constants
@@ -4668,64 +4677,68 @@ impl Renderer {
                 TonemapFeatures::LUT,
                 grading.as_ref().is_some_and(|g| g.applied_lut().is_some()),
             );
-        let tonemap = self.pipelines.tonemap(device, format, features)?;
         let overlay = match overlay.is_empty() {
             true => None,
             false => Some(self.overlay_draw(device, frame, &overlay, format, size)?),
         };
-        let ui = match ui {
-            None => None,
-            Some(u) => Some(UiDraw {
-                runs: u
-                    .runs
-                    .iter()
-                    .map(|(blend, r)| {
-                        let pipeline = self.pipelines.ui(device, format, *blend)?;
-                        let push = crate::ui_pass::UiPush {
-                            quads: u.quads,
-                            stops: u.stops,
-                            width: w as f32,
-                            height: h as f32,
-                            first: r.start,
-                        };
-                        Ok((pipeline, push.bytes(), (r.end - r.start) * 6))
-                    })
-                    .collect::<Result<_, RenderError>>()?,
-            }),
-        };
         let mode = crate::components::tonemap_shader_mode(tonemap_mode);
-        match after_tonemapping.is_empty() {
-            true => add_tonemap(
-                &mut graph,
-                (post_input, bloom, grade, lens),
-                out,
-                (tonemap, ui, overlay),
-                mode,
-                self.device.clone(),
-            ),
+        let encoded_ui = ui.as_ref().is_some_and(UiPrepared::blends_encoded);
+        match after_tonemapping.is_empty() && !encoded_ui {
+            true => {
+                let tonemap = self.pipelines.tonemap(device, format, features)?;
+                let ui = self.ui_draw(device, ui.as_ref(), format, (w, h))?;
+                add_tonemap(
+                    &mut graph,
+                    (post_input, bloom, grade, lens),
+                    out,
+                    (tonemap, ui, overlay),
+                    mode,
+                    self.device.clone(),
+                );
+            }
             false => {
-                // The tone mapper writes display-encoded colour for the materials to read and
-                // write; a plain pass decodes it into the output under the UI (M21 21.86).
+                // The tone mapper writes display-encoded colour for after-tonemapping materials
+                // (M21 21.86) and an sRGB-space UI (M21 21.96) to read and blend; a plain pass
+                // decodes it into the output, under a linear-space UI. Without materials the
+                // canvas is 8-bit UNORM, as Godot's non-HDR 2D canvas is.
+                let canvas = match after_tonemapping.is_empty() {
+                    true => concordia_rhi::Format::Rgba8Unorm,
+                    false => crate::pipelines::HDR,
+                };
                 let mut desc = graph.texture_desc(post_input).clone();
+                let size = graph.texture_desc(out);
+                debug_assert_eq!(
+                    (desc.width, desc.height),
+                    (size.width, size.height),
+                    "the tone mapper reads the image at the output's pixels"
+                );
+                desc.format = canvas;
                 desc.usage =
                     TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
                 desc.label = "tonemapped".into();
                 let encoded = graph.create_texture(desc);
-                let hdr_tonemap =
-                    self.pipelines
-                        .tonemap(device, crate::pipelines::HDR, features)?;
+                let encoded_tonemap = self.pipelines.tonemap(device, canvas, features)?;
                 add_tonemap(
                     &mut graph,
                     (post_input, bloom, grade, lens),
                     encoded,
-                    (hdr_tonemap, None, None),
+                    (encoded_tonemap, None, None),
                     mode | TONEMAP_ENCODED,
                     self.device.clone(),
                 );
                 let shown = add_post_passes(&mut graph, &self.device, encoded, after_tonemapping);
+                let (linear_ui, encoded_ui) = match encoded_ui {
+                    true => (None, ui),
+                    false => (ui, None),
+                };
+                let shown_format = graph.texture_desc(shown).format;
+                if let Some(u) = self.ui_draw(device, encoded_ui.as_ref(), shown_format, (w, h))? {
+                    add_ui_pass(&mut graph, shown, u);
+                }
                 let plain = self
                     .pipelines
                     .tonemap(device, format, TonemapFeatures::default())?;
+                let ui = self.ui_draw(device, linear_ui.as_ref(), format, (w, h))?;
                 add_tonemap(
                     &mut graph,
                     (shown, None, None, None),
@@ -5102,8 +5115,42 @@ impl Renderer {
             quads: quads_i,
             stops: stops_i,
             runs: crate::ui_pass::blend_runs(list),
+            space: list.space,
         };
         Ok((Some(prepared), fills))
+    }
+
+    /// How `ui` draws into a `format` target of `w` × `h`: one pipeline and push per blend run,
+    /// writing sRGB-encoded colour in the sRGB blend space (M21 21.96).
+    fn ui_draw(
+        &mut self,
+        device: &dyn Device,
+        ui: Option<&UiPrepared>,
+        format: concordia_rhi::Format,
+        (w, h): (u32, u32),
+    ) -> Result<Option<UiDraw>, RenderError> {
+        let Some(u) = ui else { return Ok(None) };
+        let flags = match u.space {
+            concordia_api::UiBlendSpace::Srgb => crate::ui_pass::UI_PUSH_SRGB,
+            concordia_api::UiBlendSpace::Linear => 0,
+        };
+        let runs = u
+            .runs
+            .iter()
+            .map(|(blend, r)| {
+                let pipeline = self.pipelines.ui(device, format, *blend)?;
+                let push = crate::ui_pass::UiPush {
+                    quads: u.quads,
+                    stops: u.stops,
+                    width: w as f32,
+                    height: h as f32,
+                    first: r.start,
+                    flags,
+                };
+                Ok((pipeline, push.bytes(), (r.end - r.start) * 6))
+            })
+            .collect::<Result<_, RenderError>>()?;
+        Ok(Some(UiDraw { runs }))
     }
 
     /// Uploads overlay triangles for this frame and returns how to draw them.
@@ -5737,14 +5784,7 @@ fn add_tonemap(
             });
             // The in-game UI in the same pass, in display space, under the editor overlays.
             if let Some(u) = &ui {
-                for (pipeline, push, vertices) in &u.runs {
-                    ctx.commands.push(Command::SetPipeline(*pipeline));
-                    ctx.commands.push(Command::PushConstants(push.clone()));
-                    ctx.commands.push(Command::Draw {
-                        vertices: 0..*vertices,
-                        instances: 0..1,
-                    });
-                }
+                u.record(ctx.commands);
             }
             // Editor overlays in the same pass, over the tonemapped image.
             if let Some(o) = &overlay {
@@ -5758,6 +5798,46 @@ fn add_tonemap(
                     instances: 0..1,
                 });
             }
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
+}
+
+impl UiDraw {
+    /// Records the UI's draws, one per blend run, in the open render pass.
+    fn record(&self, commands: &mut concordia_rhi::CommandList) {
+        for (pipeline, push, vertices) in &self.runs {
+            commands.push(Command::SetPipeline(*pipeline));
+            commands.push(Command::PushConstants(push.clone()));
+            commands.push(Command::Draw {
+                vertices: 0..*vertices,
+                instances: 0..1,
+            });
+        }
+    }
+}
+
+/// The UI drawn over `target`'s contents in a pass of its own: the sRGB blend space's encoded
+/// canvas (M21 21.96).
+fn add_ui_pass(graph: &mut RenderGraph, target: GraphTexture, ui: UiDraw) {
+    graph.add_pass_recorded(
+        "ui",
+        |p| {
+            p.uses(target, Use::ColorWrite);
+        },
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
+                colors: vec![ColorAttachment {
+                    texture: ctx.texture(target),
+                    resolve: None,
+                    load: LoadOp::Load,
+                    store: StoreOp::Store,
+                }],
+                depth: None,
+                extent: None,
+            }));
+            ui.record(ctx.commands);
             ctx.commands.push(Command::EndRenderPass);
             Ok(())
         })),

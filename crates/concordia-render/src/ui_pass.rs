@@ -41,14 +41,20 @@ pub struct UiPush {
     pub height: f32,
     /// The draw's first quad (M21 21.93: one draw per blend run).
     pub first: u32,
+    /// Bit [`UI_PUSH_SRGB`]: write sRGB-encoded colour (M21 21.96).
+    pub flags: u32,
 }
+
+/// `UiPush.flags`: the UI blends in sRGB-encoded colour (M21 21.96).
+pub const UI_PUSH_SRGB: u32 = 1;
 
 concordia_shaders::shader_struct!(UiPush {
     quads,
     stops,
     width,
     height,
-    first
+    first,
+    flags
 });
 
 impl UiPush {
@@ -60,6 +66,7 @@ impl UiPush {
             self.width.to_le_bytes(),
             self.height.to_le_bytes(),
             self.first.to_le_bytes(),
+            self.flags.to_le_bytes(),
         ]
         .concat()
     }

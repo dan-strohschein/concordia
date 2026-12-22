@@ -1,11 +1,11 @@
 //! UI scaling: the document's canvas size and stretch rules as a `concordia-ui` `UiRoot`, which
 //! every UI root an import makes starts from (Godot's UI nodes map in M5 5.6).
 
-use concordia_ui::{Aspect, Stretch, UiRoot};
+use concordia_ui::{Aspect, Stretch, UiBlendSpace, UiRoot};
 
 use super::ctx::{Ctx, entry, source};
 use crate::error::IxError;
-use crate::model::{IxAspect, IxDocument, IxStretch, IxUiScaling};
+use crate::model::{IxAspect, IxDocument, IxStretch, IxUiBlendSpace, IxUiScaling};
 use crate::report::{ReportCategory, Severity};
 
 /// The UI root `scaling` describes (screen space, z 0), checked.
@@ -23,6 +23,10 @@ pub fn ui_root(scaling: &IxUiScaling) -> Result<UiRoot, IxError> {
             IxAspect::KeepHeight => Aspect::KeepHeight,
             IxAspect::Expand => Aspect::Expand,
         },
+        blend_space: match scaling.blend_space {
+            IxUiBlendSpace::Linear => UiBlendSpace::Linear,
+            IxUiBlendSpace::Srgb => UiBlendSpace::Srgb,
+        },
         ..UiRoot::default()
     };
     root.check().map_err(|e| IxError::Invalid {
@@ -39,8 +43,9 @@ pub(crate) fn report_ui_scaling(doc: &IxDocument, ctx: &mut Ctx<'_>) {
         Ok(root) => (
             Severity::Info,
             format!(
-                "UI roots this import makes use a {:?} canvas, stretch {:?}, aspect {:?}",
-                root.canvas, root.stretch, root.aspect
+                "UI roots this import makes use a {:?} canvas, stretch {:?}, aspect {:?}, \
+                 blending in {:?} colour",
+                root.canvas, root.stretch, root.aspect, root.blend_space
             ),
         ),
         Err(e) => (

@@ -236,8 +236,18 @@ fn ui_scaling_converts_to_ui_roots() {
         canvas: [1280.0, 720.0],
         stretch: IxStretch::Scale,
         aspect: IxAspect::Expand,
+        blend_space: IxUiBlendSpace::Srgb,
     };
     let root = ui_root(&scaling).unwrap();
+    assert_eq!(root.blend_space, concordia_ui::UiBlendSpace::Srgb);
+    let linear = IxUiScaling {
+        blend_space: IxUiBlendSpace::Linear,
+        ..scaling
+    };
+    assert_eq!(
+        ui_root(&linear).unwrap().blend_space,
+        concordia_ui::UiBlendSpace::Linear
+    );
     assert_eq!(root.canvas, [1280.0, 720.0]);
     assert_eq!(root.stretch, concordia_ui::Stretch::Scale);
     assert_eq!(root.aspect, concordia_ui::Aspect::Expand);

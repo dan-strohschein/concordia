@@ -126,6 +126,8 @@ pub struct DisplaySettings {
     pub stretch_scale: Option<f64>,
     /// `window/stretch/scale_mode`: `fractional` or `integer`.
     pub stretch_scale_mode: Option<String>,
+    /// `[rendering]` `viewport/hdr_2d`: the 2D canvas blends linear colour (default off).
+    pub hdr_2d: Option<bool>,
 }
 
 /// One `[layer_names]` entry.
@@ -205,7 +207,7 @@ impl ProjectSettings {
         self.keys("autoload").iter().map(Autoload::read).collect()
     }
 
-    /// The `[display]` window and stretch settings.
+    /// The `[display]` window and stretch settings, and `[rendering]`'s 2D HDR switch.
     pub fn display(&self) -> Result<DisplaySettings, ParseError> {
         let k = self.keys("display");
         Ok(DisplaySettings {
@@ -217,6 +219,7 @@ impl ProjectSettings {
             stretch_aspect: typed::string(k, "window/stretch/aspect")?,
             stretch_scale: typed::float(k, "window/stretch/scale")?,
             stretch_scale_mode: typed::string(k, "window/stretch/scale_mode")?,
+            hdr_2d: typed::boolean(self.keys("rendering"), "viewport/hdr_2d")?,
         })
     }
 

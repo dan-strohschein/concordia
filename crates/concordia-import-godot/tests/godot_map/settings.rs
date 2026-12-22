@@ -199,6 +199,18 @@ fn project_display_stretch_settings_map_to_ui_scaling() {
     assert_eq!(bare.canvas, [1152.0, 648.0]);
     assert_eq!(bare.stretch, IxStretch::Disabled);
     assert_eq!(bare.aspect, IxAspect::Keep);
+    // M21 21.96: `rendering/viewport/hdr_2d` (default off) is the UI's blend space.
+    assert_eq!(bare.blend_space, IxUiBlendSpace::Srgb);
+    let hdr = Project::new();
+    hdr.write(
+        "project.godot",
+        "config_version=5\n\n[rendering]\n\nviewport/hdr_2d=true\n",
+    );
+    let doc = hdr.read();
+    assert_eq!(doc.ui.expect("UI").blend_space, IxUiBlendSpace::Linear);
+    let entry = find(&doc, "rendering", "ui_blend_space");
+    assert_eq!(entry.severity, Severity::Info);
+    assert_eq!(entry.source_ref.property_path, "viewport/hdr_2d");
 }
 
 #[test]

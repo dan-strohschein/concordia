@@ -122,7 +122,9 @@ pub use parts::{
     scroll_bars, slider_parts, slider_value_at, tab_padding, tab_row_height, tip_rect, toggle_knob,
 };
 pub use play::{INTERACT, add_interact, preload, preload_templates};
-pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};
+pub use root::{
+    Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiBlendSpace, UiRoot, canvas_map,
+};
 pub use scene::{UiElement, UiScene, UiTree};
 pub use style::{
     Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,

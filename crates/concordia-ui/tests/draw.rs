@@ -103,6 +103,42 @@ fn draw_maps_ui_space_to_pixels_with_stretch_and_dpi() {
     );
 }
 
+/// M21 21.96 (ADR-0531): the frame's blend space is linear unless a root asks for sRGB; then the
+/// whole list blends sRGB-encoded, and appending such a list makes the frame's sRGB too.
+#[test]
+fn a_roots_blend_space_reaches_the_draw_list() {
+    let mut t = Tree::new();
+    let root = keep_root(&mut t);
+    let node = t.child(root, pinned(10.0, 10.0, 100.0, 50.0));
+    t.world.insert(node, boxed(RED)).unwrap();
+    let frame = UiFrame::new(1600, 900);
+    let linear = draw(&t, &mut MemoryAssets::default(), frame);
+    assert_eq!(linear.space, UiBlendSpace::Linear);
+    let mut srgb_tree = Tree::new();
+    srgb_tree.root(
+        UiRoot {
+            blend_space: UiBlendSpace::Srgb,
+            ..UiRoot::default()
+        },
+        UiNode::default(),
+    );
+    t.root(
+        UiRoot {
+            blend_space: UiBlendSpace::Srgb,
+            z: 1,
+            ..UiRoot::default()
+        },
+        UiNode::default(),
+    );
+    assert_eq!(
+        draw(&t, &mut MemoryAssets::default(), frame).space,
+        UiBlendSpace::Srgb
+    );
+    let mut list = linear;
+    list.append(draw(&srgb_tree, &mut MemoryAssets::default(), frame));
+    assert_eq!(list.space, UiBlendSpace::Srgb);
+}
+
 /// A blended border reaches its quad; a plain one doesn't blend.
 #[test]
 fn border_blend_reaches_the_quad() {

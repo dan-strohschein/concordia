@@ -136,7 +136,7 @@ ImportReport(
             fallback_applied: None,
             feature: "ui_scaling",
             key: "4b740dd3d43d1887",
-            message: "UI roots this import makes use a [1280.0, 720.0] canvas, stretch Scale, aspect Expand",
+            message: "UI roots this import makes use a [1280.0, 720.0] canvas, stretch Scale, aspect Expand, blending in Srgb colour",
             severity: Info,
             source_ref: (
                 file: "",
@@ -156,6 +156,20 @@ ImportReport(
                 file: "godot:res://default_bus_layout.tres",
                 object: "",
                 property_path: "bus/1/effect/0/effect",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Document,
+            fallback_applied: None,
+            feature: "ui_blend_space",
+            key: "4fc42eadfdb7ffc0",
+            message: "hdr_2d is off: the UI blends sRGB-encoded colour, as Godot's 2D canvas does",
+            severity: Info,
+            source_ref: (
+                file: "godot:res://project.godot",
+                object: "rendering",
+                property_path: "viewport/hdr_2d",
             ),
         ),
         (
@@ -530,13 +544,13 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.64",
+    schema_version: "1.65",
     source: "Godot 4.7",
     summary: (
         approximated: 13,
         blocked: 0,
         dropped: 4,
-        info: 7,
+        info: 8,
         needs_agent: 12,
     ),
 )

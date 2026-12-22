@@ -37,7 +37,9 @@ pub use node::{
     Align, Anchored, Direction, Flex, Grid, Grow, Justify, Layout, Length, MAX_TRACKS,
     PointerFilter, Position, Track, UiNode,
 };
-pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};
+pub use root::{
+    Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiBlendSpace, UiRoot, canvas_map,
+};
 pub use style::{
     Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,
     MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,

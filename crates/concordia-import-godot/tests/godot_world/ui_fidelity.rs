@@ -266,8 +266,8 @@ fn ui_fonts_rotation_padding_alignment_states_tabs_and_blends_map() {
         .filter(|e| e.feature == "ui_material")
         .collect();
     assert_eq!(blend.len(), 1, "{blend:#?}");
-    // Approximated: the engine subtracts in linear colour, Godot's non-HDR canvas in sRGB.
-    assert_eq!(blend[0].severity, Severity::Approximated);
+    // Info (M21 21.96): the UI blends in the space `hdr_2d` chooses, as Godot's canvas does.
+    assert_eq!(blend[0].severity, Severity::Info);
     assert_eq!(blend[0].source_ref.property_path, "material");
     assert!(
         blend[0].message.contains("dst − c·a"),
@@ -407,7 +407,7 @@ fn anchored_minimums_expand_modes_and_add_blends_map() {
             .find(|e| e.feature == "ui_material")
             .map(|e| e.severity)
     };
-    assert_eq!(severity("Glow"), Some(Severity::Approximated));
+    assert_eq!(severity("Glow"), Some(Severity::Info));
     assert_eq!(severity("Tint"), Some(Severity::Approximated));
 
     let plan = p.lower(&doc);

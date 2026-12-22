@@ -10087,6 +10087,21 @@
       "title": "IxUiBlend",
       "x-concordia-type": "IxUiBlend"
     },
+    "IxUiBlendSpace": {
+      "description": "The colour space a UI blends in (since 1.65).",
+      "oneOf": [
+        {
+          "const": "Linear",
+          "description": "Linear colour."
+        },
+        {
+          "const": "Srgb",
+          "description": "sRGB-encoded colour (gamma space)."
+        }
+      ],
+      "title": "IxUiBlendSpace",
+      "x-concordia-type": "IxUiBlendSpace"
+    },
     "IxUiElement": {
       "additionalProperties": false,
       "description": "One UI node: its box, how it lays out its children and what it shows.",
@@ -10809,6 +10824,11 @@
         "aspect": {
           "$ref": "#/$defs/IxAspect",
           "description": "How a scaled canvas keeps its shape."
+        },
+        "blend_space": {
+          "$ref": "#/$defs/IxUiBlendSpace",
+          "default": "Linear",
+          "description": "The colour space the UI blends in (since 1.65)."
         },
         "canvas": {
           "description": "The size the UI was designed at, in pixels.",
@@ -15096,7 +15116,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.64",
+        "schema_version": "1.65",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15191,6 +15211,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.64",
+  "x-concordia-schema-version": "1.65",
   "x-concordia-type": "IxDocument"
 }

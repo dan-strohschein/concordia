@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-pub use concordia_script_protocol::ui::UiBlend;
+pub use concordia_script_protocol::ui::{UiBlend, UiBlendSpace};
 
 /// The debug layer that outlines every UI node (drawn by the UI module, not as geometry).
 pub const UI_BOUNDS_LAYER: &str = "ui_bounds";
@@ -61,6 +61,8 @@ pub struct UiDrawList {
     /// Post-process materials widgets switch on (M21 21.61; a full-screen canvas item reading the
     /// screen), drawn in order over the scene before tone mapping, under the UI.
     pub post: Vec<UiMaterialFill>,
+    /// The colour space the quads blend in (M21 21.96).
+    pub space: UiBlendSpace,
 }
 
 impl UiDrawList {
@@ -87,6 +89,9 @@ impl UiDrawList {
         self.quads.append(&mut other.quads);
         self.textures.append(&mut other.textures);
         self.post.append(&mut other.post);
+        if other.space == UiBlendSpace::Srgb {
+            self.space = UiBlendSpace::Srgb;
+        }
     }
 }
 

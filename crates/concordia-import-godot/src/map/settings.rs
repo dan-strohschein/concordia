@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use concordia_interchange::{
     IxAspect, IxInputAction, IxInputBinding, IxModifier, IxMouseButton, IxScriptLanguage,
-    IxScriptRef, IxStretch, IxUiScaling, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxScriptRef, IxStretch, IxUiBlendSpace, IxUiScaling, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
 use super::scene::entry;
@@ -316,7 +317,31 @@ fn ui_scaling(d: &DisplaySettings, entries: &mut Vec<ReportEntry>) -> IxUiScalin
         ],
         stretch,
         aspect,
+        blend_space: ui_blend_space(d.hdr_2d, entries),
     }
+}
+
+/// `rendering/viewport/hdr_2d` as the UI's blend space (M21 21.96): off (Godot's default) blends
+/// the 2D canvas in sRGB-encoded colour, on in linear.
+fn ui_blend_space(hdr_2d: Option<bool>, entries: &mut Vec<ReportEntry>) -> IxUiBlendSpace {
+    let (space, message) = match hdr_2d.unwrap_or(false) {
+        false => (
+            IxUiBlendSpace::Srgb,
+            "hdr_2d is off: the UI blends sRGB-encoded colour, as Godot's 2D canvas does",
+        ),
+        true => (
+            IxUiBlendSpace::Linear,
+            "hdr_2d is on: the UI blends linear colour, as Godot's HDR 2D canvas does",
+        ),
+    };
+    entries.push(entry(
+        Severity::Info,
+        ReportCategory::Document,
+        at("rendering", "viewport/hdr_2d"),
+        "ui_blend_space",
+        message.to_owned(),
+    ));
+    space
 }
 
 /// An autoloaded script is a translation unit marked with its global name; scenes can't be.
