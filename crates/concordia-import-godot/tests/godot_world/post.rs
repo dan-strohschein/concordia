@@ -192,6 +192,38 @@ fn nonpositive_tonemap_exposure_imports_as_no_compensation() {
 }
 
 #[test]
+fn filmic_maps_to_the_filmic_tonemapper_with_its_white() {
+    for (env, white) in [
+        ("tonemap_mode = 2", 1.0),
+        ("tonemap_mode = 2\ntonemap_white = 6.0", 6.0),
+    ] {
+        let p = project(&level(env, None));
+        let doc = p.read();
+        assert_eq!(
+            post(&doc).tonemap,
+            Some(IxTonemap::Filmic { white }),
+            "{env}"
+        );
+        let entries = &doc.report.entries;
+        assert!(
+            !entries
+                .iter()
+                .any(|e| e.feature.starts_with("environment/tonemap")),
+            "Filmic and its white are modelled exactly: {entries:#?}"
+        );
+        let plan = p.lower(&doc);
+        assert_no_silent_drop(&doc, &plan);
+        let cam: Camera = get(entity(&read_scene(&plan, "level"), "Eye"), "Camera");
+        assert_eq!(
+            cam.tonemap,
+            Tonemap::Filmic {
+                white: white as f32
+            }
+        );
+    }
+}
+
+#[test]
 fn adjustments_map_to_the_display_adjustment() {
     let p = project(&level(
         "tonemap_mode = 3\ntonemap_exposure = 2.0\nadjustment_enabled = true\n\

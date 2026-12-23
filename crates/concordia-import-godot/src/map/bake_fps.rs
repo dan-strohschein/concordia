@@ -35,6 +35,14 @@ pub(crate) struct BakeError {
 }
 
 impl BakeError {
+    /// The largest motion change no render shows (no key shift).
+    const UNSEEN: Self = Self {
+        translation: TRANSLATION_UNSEEN,
+        rotation: ROTATION_UNSEEN,
+        scale: SCALE_UNSEEN,
+        key_shift: 0.0,
+    };
+
     /// The larger of each part.
     fn max(self, other: Self) -> Self {
         Self {
@@ -163,9 +171,11 @@ pub(crate) fn report(outline: &ModelOutline, fps: f64) -> (Severity, String) {
         .values()
         .map(|c| bake_error(c, fps))
         .fold(BakeError::default(), BakeError::max);
-    let seen = match error.unseen() {
-        true => "below anything a render shows",
-        false => "as in Godot",
+    // Below the bounds the measure is rounding noise that differs between machines, so the
+    // bounds are reported in its place.
+    let (moved, seen) = match error.unseen() {
+        true => (BakeError::UNSEEN, "below anything a render shows"),
+        false => (error, "as in Godot"),
     };
     (
         Severity::Info,
@@ -173,7 +183,7 @@ pub(crate) fn report(outline: &ModelOutline, fps: f64) -> (Severity, String) {
             "{baked}; measured over every clip, the bake moves a joint from the source keys by at \
              most {:.1e} m, {:.1e}° and scale {:.1e} ({seen}), and a source key lies at most \
              {:.1e} s off its frame; {OPTIMISER}",
-            error.translation, error.rotation, error.scale, error.key_shift
+            moved.translation, moved.rotation, moved.scale, error.key_shift
         ),
     )
 }
@@ -242,6 +252,45 @@ mod tests {
         assert!((e.translation - 0.1).abs() < 1.0e-4, "{e:?}");
         assert!((e.key_shift - 1.0 / 60.0).abs() < 1.0e-5, "{e:?}");
         assert!(!e.unseen());
+    }
+
+    /// A change below the unseen bounds is reported as the bounds, so rounding noise that
+    /// differs between machines leaves the message the same (M21 21.107).
+    #[test]
+    fn an_unseen_change_reports_the_bounds_not_the_noise() {
+        let report_for = |angle: f32| {
+            let keys: Vec<(f32, Vec<f32>)> = (0..=12)
+                .map(|k| {
+                    let a = if k % 2 == 0 { 0.0 } else { angle };
+                    (
+                        k as f32 / 60.0,
+                        vec![(a / 2.0).sin(), 0.0, 0.0, (a / 2.0).cos()],
+                    )
+                })
+                .collect();
+            let keys: Vec<(f32, &[f32])> = keys.iter().map(|(t, v)| (*t, v.as_slice())).collect();
+            let rotation = channel(ChannelPath::Rotation, Interpolation::Linear, &keys);
+            let measured = bake_error(std::slice::from_ref(&rotation), 30.0);
+            assert!(measured.rotation > 0.0 && measured.unseen(), "{measured:?}");
+            let outline = ModelOutline {
+                clips: vec!["clip".into()],
+                clip_channels: [("clip".to_owned(), vec![rotation])].into(),
+                ..ModelOutline::default()
+            };
+            (measured.rotation, report(&outline, 30.0))
+        };
+        let (a, first) = report_for(2.0e-5_f32.to_radians());
+        let (b, second) = report_for(5.0e-5_f32.to_radians());
+        assert!((a - b).abs() > 1.0e-5, "the noise differs: {a} {b}");
+        assert_eq!(first, second);
+        assert_eq!(first.0, Severity::Info);
+        assert!(
+            first.1.contains(
+                "at most 1.0e-4 m, 1.0e-2° and scale 1.0e-4 (below anything a render shows)"
+            ),
+            "{}",
+            first.1
+        );
     }
 
     /// A step channel bakes to step keys: a jump on a frame stays a jump (M21 21.102); one

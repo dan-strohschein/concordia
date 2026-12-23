@@ -48,7 +48,7 @@ pub enum Msaa {
 }
 
 /// Maps HDR scene color to the display.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum Tonemap {
     /// AgX: filmic, hue-stable highlight roll-off (Godot 4.4+ offers the same curve).
     #[default]
@@ -59,6 +59,12 @@ pub enum Tonemap {
     AcesFitted,
     /// Clamp to [0, 1] (exact colors for tests and unlit UI-like scenes).
     Linear,
+    /// Hable's filmic curve (Uncharted 2), as Godot's Filmic: `white` is the input shown as 1.0.
+    Filmic {
+        /// The white point (clamped to `tonemap::FILMIC_WHITE`).
+        #[reflect(range(min = 0.01, max = 1000.0))]
+        white: f32,
+    },
 }
 
 /// A view into the world (the entity's `Transform` places it; it looks down its -Z).

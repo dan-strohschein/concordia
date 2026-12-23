@@ -1043,12 +1043,45 @@ adjustments; M21 21.99). The identity by default.",
       ],
     },
     "tonemap": {
-      "kind": "enum",
-      "options": [
-        "AgX",
-        "KhronosPbrNeutral",
-        "AcesFitted",
-        "Linear",
+      "kind": "variant",
+      "variants": [
+        {
+          "doc": "AgX: filmic, hue-stable highlight roll-off (Godot 4.4+ offers the same curve).",
+          "name": "AgX",
+        },
+        {
+          "doc": "Khronos PBR Neutral: keeps base colors faithful, compresses only highlights.",
+          "name": "KhronosPbrNeutral",
+        },
+        {
+          "doc": "ACES fitted curve (Narkowicz): punchy contrast.",
+          "name": "AcesFitted",
+        },
+        {
+          "doc": "Clamp to [0, 1] (exact colors for tests and unlit UI-like scenes).",
+          "name": "Linear",
+        },
+        {
+          "doc": "Hable's filmic curve (Uncharted 2), as Godot's Filmic: \`white\` is the input shown as 1.0.",
+          "inner": {
+            "fields": [
+              {
+                "doc": "The white point (clamped to \`tonemap::FILMIC_WHITE\`).",
+                "label": "White",
+                "name": "white",
+                "optional": false,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1000,
+                  "min": 0.01,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+          "name": "Filmic",
+        },
       ],
     },
   },

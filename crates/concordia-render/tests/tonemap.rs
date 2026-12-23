@@ -52,6 +52,47 @@ fn aces_fitted_follows_the_narkowicz_curve() {
     assert!(apply(Tonemap::AcesFitted, [100.0; 3])[0] <= 1.0);
 }
 
+/// Hable's GDC 2010 curve, `f(2x) / f(2 white)`; with Godot's default white 1, mid grey shows
+/// at 1 / 0.706 of AgX's linear value, the 0.70 Godot 4.6.3 measured on the Godot sample.
+#[test]
+fn filmic_follows_hable_with_its_white_point() {
+    let hable =
+        |x: f32| (x * (0.22 * x + 0.03) + 0.002) / (x * (0.22 * x + 0.30) + 0.06) - 0.01 / 0.30;
+    let unit = Tonemap::Filmic { white: 1.0 };
+    for x in [0.02f32, 0.18, 0.4] {
+        let want = hable(2.0 * x) / hable(2.0);
+        assert!((apply(unit, [x; 3])[0] - want).abs() < 1e-6, "{x}");
+    }
+    assert!(
+        (apply(unit, [1.0; 3])[0] - 1.0).abs() < 1e-6,
+        "white shows as 1"
+    );
+    assert!(apply(unit, [0.0; 3])[0].abs() < 1e-6, "black shows as 0");
+    let ratio = apply(Tonemap::AgX, [0.18; 3])[0] / apply(unit, [0.18; 3])[0];
+    assert!(
+        (ratio - 0.706).abs() < 0.005,
+        "AgX / Filmic at mid grey: {ratio}"
+    );
+    let wide = Tonemap::Filmic { white: 6.0 };
+    assert!(
+        apply(wide, [0.18; 3])[0] < apply(unit, [0.18; 3])[0],
+        "a higher white darkens"
+    );
+    assert!((apply(wide, [6.0; 3])[0] - 1.0).abs() < 1e-6);
+    let values: Vec<f32> = [0.01, 0.1, 0.5, 1.0, 3.0, 6.0, 20.0]
+        .iter()
+        .map(|v| apply(wide, [*v; 3])[0])
+        .collect();
+    assert!(values.windows(2).all(|w| w[1] >= w[0]), "{values:?}");
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let v = apply(Tonemap::Filmic { white: bad }, [0.5; 3])[0];
+        assert!(
+            v.is_finite() && (0.0..=1.0).contains(&v),
+            "white {bad}: {v}"
+        );
+    }
+}
+
 #[test]
 fn linear_clamps() {
     assert_eq!(apply(Tonemap::Linear, [0.25, 1.5, -1.0]), [0.25, 1.0, 0.0]);

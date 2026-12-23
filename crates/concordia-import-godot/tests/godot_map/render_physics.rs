@@ -108,8 +108,9 @@ fn lights_bodies_shapes_and_rim_carry_over() {
     assert!(close(glow.volumetric_scale, 0.0));
     let plain = light(node(s, "Plain"));
     assert_eq!(
-        plain.falloff_exponent, None,
-        "unwritten: inverse square stays"
+        plain.falloff_exponent,
+        Some(1.0),
+        "unwritten: Godot's default attenuation 1 (d^-1), as measured on Godot 4.6.3"
     );
     assert!(
         close(plain.specular_scale, 1.0),

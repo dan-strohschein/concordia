@@ -59,7 +59,19 @@ export type Projection =
 /**
  * Tone mapping.
  */
-export type Tonemap = "AgX" | "KhronosPbrNeutral" | "AcesFitted" | "Linear";
+export type Tonemap =
+  | "AgX"
+  | "KhronosPbrNeutral"
+  | "AcesFitted"
+  | "Linear"
+  | {
+      Filmic: {
+        /**
+         * The white point (clamped to `tonemap::FILMIC_WHITE`).
+         */
+        white: number;
+      };
+    };
 
 /**
  * A view into the world (the entity's `Transform` places it; it looks down its -Z).

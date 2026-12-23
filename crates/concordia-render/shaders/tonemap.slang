@@ -1,5 +1,6 @@
 // HDR → display. Mirrors concordia_render::tonemap (CPU reference; a test keeps them equal):
-// 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
+// 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp,
+// 4 Hable's filmic curve (GDC 2010), its white point a half float in the mode's top 16 bits.
 // Two entry points over `display`: `tonemap`, the plain frame (every post effect off, bit for bit),
 // and `tonemap_post`, one family specialised by `#define`s (`post/grade.rs`' `TonemapFeatures`): bloom's
 // composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b),
@@ -96,6 +97,18 @@ float3 aces(float3 x) {
     return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
 }
 
+// Hable's curve with the GDC 2010 constants; 0 at 0.
+float3 hable(float3 x) {
+    const float A = 0.22, B = 0.30, C = 0.10, D = 0.20, E = 0.01, F = 0.30;
+    return (x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F) - E / F;
+}
+
+// The filmic curve under exposure bias 2 on the colour and white point `white` (clamped on the CPU).
+float3 filmic(float3 c, float white) {
+    const float bias = 2.0;
+    return hable(bias * max(c, 0.0)) / hable(float3(bias * white)).x;
+}
+
 // Mode bits beside the tonemapper (M21 21.86, after-tonemapping post-process materials): write the
 // display colour sRGB-encoded (their input); read encoded colour and show it (their output).
 static const uint MODE_ENCODED = 0x100;
@@ -108,11 +121,13 @@ float4 shown(float4 d, uint mode) {
 
 // The display colour of pre-exposed HDR `c` under tonemapper `mode`.
 float4 display(float3 c, uint mode) {
+    float white = f16tof32(mode >> 16);
     mode = mode & 0xff;
     float3 mapped = c;
     if (mode == 0) { mapped = agx(c); }
     else if (mode == 1) { mapped = pbr_neutral(c); }
     else if (mode == 2) { mapped = aces(c); }
+    else if (mode == 4) { mapped = filmic(c, white); }
     return float4(saturate(mapped), 1.0);
 }
 

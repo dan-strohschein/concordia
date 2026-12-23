@@ -142,7 +142,7 @@
             components: ["Light"],
             property_map: {
                 "omni_range": "Light.kind Point.range",
-                "omni_attenuation": "Light.falloff_exponent when written (M21 21.78); unwritten, the engine's inverse square stays",
+                "omni_attenuation": "Light.falloff_exponent (M21 21.78); unwritten, Godot's default 1 (M21 21.107)",
             },
             status: Mapped,
             notes: "",
@@ -156,7 +156,7 @@
                 "spot_range": "Light.kind Spot.range",
                 "spot_angle": "Light.kind Spot.outer_angle (degrees → radians; inner 0)",
                 "spot_angle_attenuation": "Light.angle_attenuation (the eased cone 1 − t^e, M21 21.99)",
-                "spot_attenuation": "Light.falloff_exponent when written (M21 21.78); unwritten, the engine's inverse square stays",
+                "spot_attenuation": "Light.falloff_exponent (M21 21.78); unwritten, Godot's default 1 (M21 21.107)",
             },
             status: Mapped,
             notes: "Godot has no inner cone: spot_angle_attenuation eases the whole cone (M21 21.99).",
