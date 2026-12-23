@@ -6,7 +6,7 @@
 //! source's at every source key, just before each and at each frame's middle, where a
 //! piecewise-linear difference peaks.
 
-use concordia_anim::{PartSample, bake_channel, sample_channel};
+use concordia_anim::{PartSample, bake_channel, rotation_angle, sample_channel};
 use concordia_assets::{Channel, ChannelPath};
 use concordia_core::math::Quat;
 use concordia_import_model::ModelOutline;
@@ -118,17 +118,16 @@ fn key_shift(keys: &[f32], fps: f64) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// The rotation between `a` and `b` in degrees (the half-angle form, exact near zero where
-/// `acos` of an `f32` dot product is not).
+/// The rotation between `a` and `b` in degrees.
 fn angle_between(a: Quat, b: Quat) -> f32 {
-    let (a, b) = (a.normalize(), b.normalize());
-    let b = if a.dot(b) < 0.0 { -b } else { b };
-    (2.0 * (a - b).length().atan2((a + b).length())).to_degrees()
+    rotation_angle(a, b).to_degrees()
 }
 
-/// What Godot's importer does after baking that the engine doesn't.
+/// What Godot's importer does after baking, and how much of it the engine follows.
 const OPTIMISER: &str = "Godot's importer then drops keys its optimiser finds redundant (lossy, \
-                         rule undocumented); the engine keeps every baked key";
+                         rule undocumented); the engine drops what Godot was measured to drop \
+                         (of step keys, all but each run's ends; of cubic keys, those within \
+                         1e-3 of a line) and keeps every baked key of a linear channel";
 
 /// How a model's `animation/fps` of `fps` is reported: Info, as the engine bakes the clips as
 /// Godot does, with the bake's measured change from the source keys when they can be read.

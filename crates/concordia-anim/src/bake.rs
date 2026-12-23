@@ -1,10 +1,19 @@
 //! Resampling a clip's channels at a fixed rate (M21 21.102; Unreal's import "Custom Sample Rate",
 //! Godot's scene import `animation/fps`): keys every `1 / fps` seconds from 0, plus the clip's end
-//! when it falls between frames, each sampled as the engine plays the source.
+//! when it falls between frames, each sampled as the engine plays the source. Then, as Godot
+//! 4.6.3's import measured (M21 21.108): a step channel keeps only the first and last key of each
+//! run of equal values, and a cubic channel (baked to linear keys) drops the keys that lie within
+//! [`CUBIC_LINE_TOLERANCE`] of the line between the keys it keeps.
 
 use concordia_assets::{Channel, ChannelPath, ClipData, Interpolation};
+use concordia_core::math::Quat;
 
 use crate::clip::{PartSample, sample_channel};
+
+/// How far a cubic channel's baked key may lie from the line between its kept neighbours and be
+/// dropped: metres or scale per axis, radians for rotations (fitted to Godot 4.6.3's import, which
+/// drops one key of a 1 s curve where it is nearly straight; ADR-0543).
+pub const CUBIC_LINE_TOLERANCE: f32 = 1.0e-3;
 
 /// The baked key times: every `1 / fps` from 0 up to `end`, and `end` itself (`fps` positive and
 /// finite, `end` at least 0).
@@ -23,22 +32,81 @@ pub fn bake_frames(end: f32, fps: f64) -> Vec<f32> {
     out
 }
 
-/// `channel` baked at `fps` through `end`: linear keys (step keys stay step) at [`bake_frames`].
-/// Morph target weights and channels without keys come back unchanged.
+/// `channel` baked at `fps` through `end`: linear keys (step keys stay step) at [`bake_frames`],
+/// thinned as Godot thins them (see the module docs). Morph target weights and channels without
+/// keys come back unchanged.
 pub fn bake_channel(channel: &Channel, fps: f64, end: f32) -> Channel {
     if channel.path == ChannelPath::Weights || channel.times.is_empty() {
         return channel.clone();
     }
     let frames = bake_frames(end, fps);
+    let samples = sample_channel(channel, &frames);
+    let keep = match channel.interpolation {
+        Interpolation::Step => run_ends(&samples),
+        Interpolation::CubicSpline => line_keys(&frames, &samples, CUBIC_LINE_TOLERANCE),
+        Interpolation::Linear => (0..frames.len()).collect(),
+    };
     Channel {
         interpolation: match channel.interpolation {
             Interpolation::Step => Interpolation::Step,
             _ => Interpolation::Linear,
         },
-        values: flatten(&sample_channel(channel, &frames)),
-        times: frames,
+        values: flatten(keep.iter().map(|&k| &samples[k])),
+        times: keep.iter().map(|&k| frames[k]).collect(),
         ..channel.clone()
     }
+}
+
+/// The keys of `samples` that start or end a run of equal values.
+fn run_ends(samples: &[PartSample]) -> Vec<usize> {
+    let last = samples.len().saturating_sub(1);
+    (0..samples.len())
+        .filter(|&k| {
+            k == 0 || k == last || samples[k - 1] != samples[k] || samples[k + 1] != samples[k]
+        })
+        .collect()
+}
+
+/// The keys of `samples` (at `times`) to keep so that every dropped key lies within `tolerance`
+/// of the linear playback between the kept keys around it (first and last always kept).
+fn line_keys(times: &[f32], samples: &[PartSample], tolerance: f32) -> Vec<usize> {
+    let n = samples.len();
+    if n <= 2 {
+        return (0..n).collect();
+    }
+    let mut keep = vec![0];
+    let mut from = 0;
+    for to in 2..n {
+        let fits = (from + 1..to).all(|k| line_error(times, samples, from, to, k) <= tolerance);
+        if !fits {
+            from = to - 1;
+            keep.push(from);
+        }
+    }
+    keep.push(n - 1);
+    keep
+}
+
+/// How far key `k` lies from the linear playback between keys `a` and `b`.
+fn line_error(times: &[f32], samples: &[PartSample], a: usize, b: usize, k: usize) -> f32 {
+    let s = (times[k] - times[a]) / (times[b] - times[a]);
+    match (&samples[a], &samples[b], &samples[k]) {
+        (PartSample::Vec3(a), PartSample::Vec3(b), PartSample::Vec3(v)) => (0..3)
+            .map(|i| (a[i] + (b[i] - a[i]) * s - v[i]).abs())
+            .fold(0.0, f32::max),
+        (PartSample::Rotation(a), PartSample::Rotation(b), PartSample::Rotation(v)) => {
+            rotation_angle(a.slerp(*b, s).normalize(), *v)
+        }
+        _ => f32::INFINITY,
+    }
+}
+
+/// The rotation between `a` and `b` in radians (the half-angle form, exact near zero where `acos`
+/// of an `f32` dot product is not).
+pub fn rotation_angle(a: Quat, b: Quat) -> f32 {
+    let (a, b) = (a.normalize(), b.normalize());
+    let b = if a.dot(b) < 0.0 { -b } else { b };
+    2.0 * (a - b).length().atan2((a + b).length())
 }
 
 /// Bakes every channel of `clip` at `fps` (positive, finite) through its duration and records the
@@ -50,9 +118,8 @@ pub fn bake_clip(clip: &mut ClipData, fps: f64) {
     clip.frame_rate = Some(fps as f32);
 }
 
-fn flatten(samples: &[PartSample]) -> Vec<f32> {
+fn flatten<'a>(samples: impl Iterator<Item = &'a PartSample>) -> Vec<f32> {
     samples
-        .iter()
         .flat_map(|s| match s {
             PartSample::Vec3(v) => v.to_vec(),
             PartSample::Rotation(q) => q.to_array().to_vec(),
@@ -121,6 +188,118 @@ mod tests {
         // Before the first source key the bake holds it; on the line it reproduces it.
         assert!((baked.values[0] - 1.0 / 60.0).abs() < 1.0e-6);
         assert!((baked.values[3 * 10] - 10.0 / 30.0).abs() < 1.0e-5);
+    }
+
+    /// A 1 s channel keyed every 1/60 s from 0 (61 keys, the measured source), with `value` and,
+    /// for cubic keys, `slope` as both tangents.
+    fn keyed(
+        path: ChannelPath,
+        interpolation: Interpolation,
+        value: impl Fn(f32) -> Vec<f32>,
+        slope: impl Fn(f32) -> Vec<f32>,
+    ) -> Channel {
+        let times: Vec<f32> = (0..=60).map(|k| k as f32 / 60.0).collect();
+        let values = times
+            .iter()
+            .flat_map(|&t| match interpolation {
+                Interpolation::CubicSpline => [slope(t), value(t), slope(t)].concat(),
+                _ => value(t),
+            })
+            .collect();
+        Channel {
+            target: name_based::<EntityId>(Uuid::nil(), b"bone").unwrap(),
+            target_name: "bone".into(),
+            path,
+            interpolation,
+            values,
+            times,
+        }
+    }
+
+    /// M21 21.108, Godot 4.6.3 at 30 fps: a step that changes at 0.55 s first shows at 0.56667 s,
+    /// stays a step, and of each run of equal values only the first and last keys remain (before:
+    /// all 31 frames).
+    #[test]
+    fn a_step_bakes_to_the_ends_of_its_runs() {
+        let source = keyed(
+            ChannelPath::Translation,
+            Interpolation::Step,
+            |t| vec![if t >= 0.55 - 1.0e-4 { 1.0 } else { 0.0 }, 0.0, 0.0],
+            |_| Vec::new(),
+        );
+        let baked = bake_channel(&source, 30.0, 1.0);
+        assert_eq!(baked.interpolation, Interpolation::Step);
+        let expect = [0.0, 16.0 / 30.0, 17.0 / 30.0, 1.0];
+        assert_eq!(baked.times.len(), expect.len(), "{:?}", baked.times);
+        for (t, e) in baked.times.iter().zip(expect) {
+            assert!((t - e).abs() < 1.0e-6, "{:?}", baked.times);
+        }
+        let xs: Vec<f32> = baked.values.chunks(3).map(|v| v[0]).collect();
+        assert_eq!(xs, [0.0, 0.0, 1.0, 1.0]);
+        let at = |t: f32| match sample_channel(&baked, &[t])[0] {
+            PartSample::Vec3(v) => v[0],
+            PartSample::Rotation(_) => unreachable!(),
+        };
+        assert_eq!((at(0.55), at(17.0 / 30.0)), (0.0, 1.0));
+    }
+
+    /// M21 21.108, Godot 4.6.3 at 30 fps: a cubic curve bakes to linear keys on the grid, sampled
+    /// from the curve, and the one key where it is nearly straight (0.5 s, the inflection of a
+    /// sine) is dropped: 30 keys (before: 31). [`CUBIC_LINE_TOLERANCE`] of 1e-3 sits inside the
+    /// window that drops exactly that key (the next-straightest keys lie ~9e-3 off their line).
+    #[test]
+    fn a_cubic_curve_bakes_to_linear_keys_less_its_straight_one() {
+        use std::f32::consts::TAU;
+        let source = keyed(
+            ChannelPath::Translation,
+            Interpolation::CubicSpline,
+            |t| vec![(TAU * t).sin(), 0.0, 0.0],
+            |t| vec![TAU * (TAU * t).cos(), 0.0, 0.0],
+        );
+        let baked = bake_channel(&source, 30.0, 1.0);
+        assert_eq!(baked.interpolation, Interpolation::Linear);
+        assert_eq!(baked.times.len(), 30, "{:?}", baked.times);
+        assert_eq!(baked.values.len(), 30 * 3, "tangents dropped");
+        assert!(!baked.times.iter().any(|t| (t - 0.5).abs() < 1.0e-4));
+        let frames = bake_frames(1.0, 30.0);
+        let curve = sample_channel(&source, &frames);
+        for (t, v) in baked.times.iter().zip(baked.values.chunks(3)) {
+            let k = frames.iter().position(|f| f == t).unwrap();
+            assert_eq!(curve[k], PartSample::Vec3([v[0], v[1], v[2]]));
+        }
+        let samples = sample_channel(&source, &frames);
+        let mut errors: Vec<f32> = (1..frames.len() - 1)
+            .map(|k| line_error(&frames, &samples, k - 1, k + 1, k))
+            .collect();
+        errors.sort_by(f32::total_cmp);
+        assert!(errors[0] < CUBIC_LINE_TOLERANCE, "{errors:?}");
+        assert!(errors[1] > 4.0 * CUBIC_LINE_TOLERANCE, "{errors:?}");
+    }
+
+    /// A cubic rotation turning at a steady rate is a straight line in rotation: only its ends
+    /// remain; a linear channel keeps every frame.
+    #[test]
+    fn a_steady_cubic_turn_keeps_its_ends_and_linear_keeps_all() {
+        let turn = |t: f32| {
+            let (s, c) = (0.5 * t).sin_cos();
+            vec![0.0, s, 0.0, c]
+        };
+        let rate = |t: f32| {
+            let (s, c) = (0.5 * t).sin_cos();
+            vec![0.0, 0.5 * c, 0.0, -0.5 * s]
+        };
+        let cubic = keyed(
+            ChannelPath::Rotation,
+            Interpolation::CubicSpline,
+            turn,
+            rate,
+        );
+        let baked = bake_channel(&cubic, 30.0, 1.0);
+        assert_eq!(baked.times, [0.0, 1.0]);
+        let linear = keyed(ChannelPath::Rotation, Interpolation::Linear, turn, |_| {
+            Vec::new()
+        });
+        assert_eq!(bake_channel(&linear, 30.0, 1.0).times.len(), 31);
     }
 
     #[test]

@@ -150,7 +150,7 @@ ImportReport(
             fallback_applied: None,
             feature: "import_params",
             key: "a7fef9f6e6a8835f",
-            message: "the engine bakes the clips at animation/fps 30 as Godot does (keys every 1/30 s from 0 and one at the clip's end, linear); measured over every clip, the bake moves a joint from the source keys by at most 0.0e0 m, 3.8e-6° and scale 0.0e0 (below anything a render shows), and a source key lies at most 5.6e-8 s off its frame; Godot's importer then drops keys its optimiser finds redundant (lossy, rule undocumented); the engine keeps every baked key",
+            message: "the engine bakes the clips at animation/fps 30 as Godot does (keys every 1/30 s from 0 and one at the clip's end, linear); measured over every clip, the bake moves a joint from the source keys by at most 0.0e0 m, 3.8e-6° and scale 0.0e0 (below anything a render shows), and a source key lies at most 5.6e-8 s off its frame; Godot's importer then drops keys its optimiser finds redundant (lossy, rule undocumented); the engine drops what Godot was measured to drop (of step keys, all but each run's ends; of cubic keys, those within 1e-3 of a line) and keeps every baked key of a linear channel",
             severity: Info,
             source_ref: (
                 file: "godot:res://assets/mannequin.glb.import",
