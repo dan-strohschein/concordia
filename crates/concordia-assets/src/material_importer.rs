@@ -115,7 +115,9 @@ impl Importer for MaterialImporter {
         // 6 (M21 21.13 + 21.14a): the World Position Offset bound; the Slang material.
         // 7 (M21 21.18): the material domain (decals).
         // 8 (M21 21.48): fog and shadow receiving per material.
-        8
+        // 9 (M21 21.100 + 21.103): the vertex-offset cull margin and the rim fields; cached
+        // materials from 8 no longer decode.
+        9
     }
 
     fn extensions(&self) -> &'static [&'static str] {
