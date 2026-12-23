@@ -21,7 +21,8 @@ test("schema_to_widget_maps_vec3_number_enum_color_assetref", () => {
   expect(light["shadows"]?.kind).toBe("option");
   const camera = kinds("Camera");
   expect(camera["clear"]).toEqual({ kind: "color", alpha: true });
-  expect(camera["tonemap"]).toEqual({ kind: "enum", options: ["AgX", "KhronosPbrNeutral", "AcesFitted", "Linear"] });
+  // Tonemap has a struct variant (Filmic) since M21 21.107.
+  expect(camera["tonemap"]).toMatchObject({ kind: "variant" });
   // Struct-variant enums have their own widget since 2.3c (they fell back to raw JSON before).
   expect(camera["projection"]).toMatchObject({ kind: "variant" });
   expect(camera["priority"]).toMatchObject({ kind: "number", integer: true });

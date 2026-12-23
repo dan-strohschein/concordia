@@ -17,6 +17,31 @@
     {
       "const": "Linear",
       "description": "Clamp to [0, 1] (exact colors for tests and unlit UI-like scenes)."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Hable's filmic curve (Uncharted 2), as Godot's Filmic: `white` is the input shown as 1.0.",
+      "properties": {
+        "Filmic": {
+          "additionalProperties": false,
+          "properties": {
+            "white": {
+              "description": "The white point (clamped to `tonemap::FILMIC_WHITE`).",
+              "maximum": 1000.0,
+              "minimum": 0.01,
+              "type": "number"
+            }
+          },
+          "required": [
+            "white"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Filmic"
+      ],
+      "type": "object"
     }
   ],
   "title": "Tonemap",

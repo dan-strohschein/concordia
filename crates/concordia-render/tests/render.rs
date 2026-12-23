@@ -483,6 +483,8 @@ fn gpu_tonemappers_match_the_cpu_reference() {
         Tonemap::KhronosPbrNeutral,
         Tonemap::AcesFitted,
         Tonemap::Linear,
+        Tonemap::Filmic { white: 1.0 },
+        Tonemap::Filmic { white: 6.0 },
     ] {
         for value in [0.02f32, 0.18, 0.6, 0.95] {
             let mut s = Scene::new();

@@ -10112,6 +10112,29 @@
         {
           "const": "Linear",
           "description": "Clamp to 0..1."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hable's filmic curve with the input shown as 1.0 (since 1.73).",
+          "properties": {
+            "Filmic": {
+              "additionalProperties": false,
+              "properties": {
+                "white": {
+                  "description": "The white point.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "white"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Filmic"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxTonemap",
@@ -15438,7 +15461,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.72",
+        "schema_version": "1.73",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15533,6 +15556,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.72",
+  "x-concordia-schema-version": "1.73",
   "x-concordia-type": "IxDocument"
 }

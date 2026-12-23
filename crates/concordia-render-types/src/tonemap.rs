@@ -4,7 +4,9 @@
 //! References: Khronos PBR Neutral Tone Mapper specification; AgX after Troy Sobotka's
 //! description, as the minimal analytic fit (inset/outset matrices, log2 range
 //! [-12.47393, 4.026069], 6th-order contrast polynomial) described by Benjamin Wrensch (2023)
-//! and used by Godot 4.4 (MIT); ACES fitted curve by Krzysztof Narkowicz (2015).
+//! and used by Godot 4.4 (MIT); ACES fitted curve by Krzysztof Narkowicz (2015); the filmic
+//! curve from John Hable's GDC 2010 talk "Uncharted 2: HDR Lighting" (its constants, white
+//! point and exposure bias 2).
 
 use crate::Tonemap;
 
@@ -30,7 +32,30 @@ pub fn apply(tonemap: Tonemap, color: [f32; 3]) -> [f32; 3] {
         Tonemap::KhronosPbrNeutral => pbr_neutral(color),
         Tonemap::AcesFitted => color.map(|x| aces(x.max(0.0))),
         Tonemap::Linear => color.map(|x| x.clamp(0.0, 1.0)),
+        Tonemap::Filmic { white } => filmic(color, white),
     }
+}
+
+/// The white points the filmic curve accepts; others clamp into it (NaN takes the low end).
+pub const FILMIC_WHITE: std::ops::RangeInclusive<f32> = 0.01..=1000.0;
+/// Hable's exposure bias, applied to the colour and the white point alike.
+const FILMIC_BIAS: f32 = 2.0;
+
+/// Hable's curve with the GDC 2010 constants (shoulder, linear, angle, toe, toe numerator and
+/// denominator); 0 at 0.
+fn hable(x: f32) -> f32 {
+    let [a, b, c, d, e, f] = [0.22, 0.30, 0.10, 0.20, 0.01, 0.30];
+    (x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f) - e / f
+}
+
+/// The filmic white point `white` brings into `FILMIC_WHITE`.
+pub fn filmic_white(white: f32) -> f32 {
+    white.max(*FILMIC_WHITE.start()).min(*FILMIC_WHITE.end())
+}
+
+fn filmic(color: [f32; 3], white: f32) -> [f32; 3] {
+    let scale = 1.0 / hable(FILMIC_BIAS * filmic_white(white));
+    color.map(|x| (hable(FILMIC_BIAS * x.max(0.0)) * scale).clamp(0.0, 1.0))
 }
 
 /// The sRGB transfer function (linear → encoded), as the GPU applies when writing sRGB targets.

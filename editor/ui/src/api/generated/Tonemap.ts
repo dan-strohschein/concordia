@@ -3,4 +3,16 @@
 /**
  * Maps HDR scene color to the display.
  */
-export type Tonemap = "AgX" | "KhronosPbrNeutral" | "AcesFitted" | "Linear";
+export type Tonemap =
+  | "AgX"
+  | "KhronosPbrNeutral"
+  | "AcesFitted"
+  | "Linear"
+  | {
+      Filmic: {
+        /**
+         * The white point (clamped to `tonemap::FILMIC_WHITE`).
+         */
+        white: number;
+      };
+    };

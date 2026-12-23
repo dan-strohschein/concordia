@@ -197,7 +197,7 @@ pub struct IxExposure {
 }
 
 /// The engine's tonemappers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum IxTonemap {
     /// AgX.
     AgX,
@@ -207,6 +207,11 @@ pub enum IxTonemap {
     AcesFitted,
     /// Clamp to 0..1.
     Linear,
+    /// Hable's filmic curve with the input shown as 1.0 (since 1.73).
+    Filmic {
+        /// The white point.
+        white: f64,
+    },
 }
 
 /// Thin-lens depth of field.

@@ -212,8 +212,10 @@ fn level_weights(env: &Res<'_>, scale: f64) -> Vec<f64> {
 
 fn tonemap(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
     r.read.extend(TONEMAP);
+    let white = env.float("tonemap_white", 1.0);
     let (op, exact) = match env.int("tonemap_mode", 0) {
         0 => (IxTonemap::Linear, true),
+        2 => (IxTonemap::Filmic { white }, true),
         3 => (IxTonemap::AcesFitted, false),
         4 => (IxTonemap::AgX, true),
         1 => (IxTonemap::KhronosPbrNeutral, false),
@@ -235,13 +237,14 @@ fn tonemap(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
     let exposure = env.float("tonemap_exposure", 1.0);
     let stops = if exposure > 0.0 { exposure.log2() } else { 0.0 };
     r.post.exposure.compensation = Some(stops);
-    if env.get("tonemap_white").is_some() {
+    let filmic = matches!(op, IxTonemap::Filmic { .. });
+    if env.get("tonemap_white").is_some() && !filmic {
         out.note(
             Severity::Approximated,
             C,
             "environment/tonemap_white",
             "environment/tonemap_white",
-            "the engine's tonemappers have a fixed white point; tonemap_white is not modelled",
+            "only the engine's filmic tonemapper has a white point; tonemap_white is not modelled",
         );
     }
 }

@@ -1,0 +1,20 @@
+# ADR-0542: A filmic tonemapper for Godot's Filmic, Godot's default light attenuation, and a bake report that states its bounds
+- Status: Proposed (M21 21.107, 2026-12-23)
+- Date: 2026-12-23
+- Builds on: ADR-0536 (unitless light energy), ADR-0509 (light attenuation), M16 16.7c (Godot post mapping)
+
+## Context
+- **Tonemapper.** The Godot sample uses `tonemap_mode = 2` (Filmic) with the default `tonemap_white` 1. The importer mapped it to AgX and reported it Approximated. On the Mac the sample showed about 0.70 times Godot 4.6.3's brightness in linear light, almost evenly across the image. Godot's class reference describes Filmic as a curve that keeps bright highlights from clipping, with `tonemap_white` as the white reference. John Hable's GDC 2010 talk "Uncharted 2: HDR Lighting" gives the curve f(x) = (x(Ax + CB) + DE) / (x(Ax + B) + DF) − E/F with A 0.22, B 0.30, C 0.10, D 0.20, E 0.01 and F 0.30. Its public sample code applies an exposure bias of 2. With the bias applied to the colour and the white point alike, f(2x) / f(2·white), mid grey 0.18 shows at 0.306 under white 1. AgX shows it at 0.216, a ratio of 0.706. That matches the measured 0.70. Unreal's filmic tonemapper is ACES-based, and the engine already has it as `AcesFitted`. Godot's Filmic is a different curve, so Unreal has no twin for it.
+- **The lantern.** The sample's OmniLight3D (energy 2, range 6) writes no `omni_attenuation`. The importer carried the attenuation only when it was written, so an unwritten one kept the engine's inverse square. Godot's class reference gives `omni_attenuation` and `spot_attenuation` a default of 1. The 4.6.3 measurement (ADR-0536) fits d^−attenuation × (1 − (d/range)^4)^2. At the grass 2.5 m below the lantern, inverse square gave 0.16 of the light at 1 m, where Godot gives 0.40, so the engine's light was 2.5 times too weak there.
+- **The bake report.** The M5 Godot report snapshot stored the bake's measured joint rotation change, 3.8e-6° on Linux and 6.9e-6° on the Mac. That value is f32 rounding noise from the platform's trigonometry, far below the 0.01° bound that no render shows.
+
+## Decision
+1. **`Tonemap::Filmic { white }`.** It is Hable's curve with the GDC 2010 constants, f(2x) / f(2·white), clamped to [0, 1]. White clamps to 0.01..=1000 (`FILMIC_WHITE`, `filmic_white`), and NaN takes the low end. The CPU reference is `tonemap::apply`. In `tonemap.slang` it is mode 4, with the white point as a half float in the mode's top 16 bits, so neither push layout changes. White points that a half float holds exactly (1, 6) match the CPU to the 8-bit step. Interchange 1.73 adds `IxTonemap::Filmic { white }`. Godot's `tonemap_mode = 2` maps to it with `tonemap_white` (default 1), exactly, so neither the tonemap mode nor its white is reported. The white of the other modes is still reported Approximated. AgX stays for Godot's AgX (mode 4), and Reinhard and ACES keep their nearest curves.
+2. **Godot's attenuation default.** An `OmniLight3D` or `SpotLight3D` always carries its attenuation as `falloff_exponent`, 1 when unwritten. The engine's falloff `distance_window_pow` is already Godot's curve.
+3. **Bounds, not noise.** When the bake's change is below the bounds no render shows (1e-4 m, 0.01°, scale 1e-4), the `animation/fps` entry states those bounds instead of the measured noise. A visible change is still reported as measured. The key shift is f64 arithmetic with no trigonometry, so it is the same on every machine, and it stays as measured.
+
+## Consequences
+- With the curve change alone, the Godot sample's image is about 1/0.70 times brighter (measured on Linux in 21.107: see the plan's As built). That brings it near Godot's level. The goldens need a Metal re-bless.
+- Unwritten-attenuation Godot lights are brighter beyond 1 m: d^−1 instead of d^−2. Most of the reference port's scene lights write none (2 of its omni lights do), so they now fall off as they do in Godot.
+- The editor shows `Camera.tonemap` with the struct-variant widget.
+- Interchange 1.73. The schema adds `IxTonemap::Filmic`.

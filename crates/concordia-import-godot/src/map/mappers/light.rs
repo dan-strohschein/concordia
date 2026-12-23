@@ -85,17 +85,25 @@ impl NodeMapper for Light {
 /// The `light_specular` that gives a physical highlight (its default).
 const GODOT_SPECULAR: f64 = 0.5;
 
-/// `omni_attenuation` or `spot_attenuation` as the distance falloff power (M21 21.78), when
-/// written; unwritten, the engine's inverse square stays (see the crate's AGENTS.md).
+/// `omni_attenuation` or `spot_attenuation` as the distance falloff power (M21 21.78), Godot's
+/// default 1 (d^-1) when unwritten (M21 21.107).
 fn falloff(node: &NodeView<'_>, out: &mut MappedNode) -> Option<f64> {
     let key = match node.type_name {
         "OmniLight3D" => "omni_attenuation",
         "SpotLight3D" => "spot_attenuation",
         _ => return None,
     };
-    node.get(key)?;
-    Some(float(node, out, ReportCategory::Light, key, 1.0))
+    Some(float(
+        node,
+        out,
+        ReportCategory::Light,
+        key,
+        GODOT_ATTENUATION,
+    ))
 }
+
+/// Godot's `omni_attenuation` and `spot_attenuation` default.
+const GODOT_ATTENUATION: f64 = 1.0;
 
 /// Half of `light_angular_distance` (Godot's angular diameter in degrees), in radians.
 fn angular_radius(node: &NodeView<'_>, out: &mut MappedNode) -> f64 {

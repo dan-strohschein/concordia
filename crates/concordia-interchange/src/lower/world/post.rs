@@ -378,6 +378,9 @@ fn tonemap(t: IxTonemap) -> Tonemap {
         IxTonemap::KhronosPbrNeutral => Tonemap::KhronosPbrNeutral,
         IxTonemap::AcesFitted => Tonemap::AcesFitted,
         IxTonemap::Linear => Tonemap::Linear,
+        IxTonemap::Filmic { white } => Tonemap::Filmic {
+            white: concordia_render_types::tonemap::filmic_white(white as f32),
+        },
     }
 }
 

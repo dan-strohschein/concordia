@@ -360,8 +360,8 @@ fn interchange_version_is_1_46() {
     // adjustment, screen-space AO and the eased spot cone; 1.70 (M21 21.101) a unitless energy
     // lights a surface 1 m from a local light as a unit sun does (lowering only); 1.71
     // (M21 21.102) a model's clip sample rate; 1.72 (M21 21.103) a rim not scaled by N·L, its
-    // strength to 64.
-    assert_eq!(CURRENT_VERSION, "1.72");
-    assert_eq!(version::CURRENT_MINOR, 72);
-    assert_eq!(doc().schema_version, "1.72");
+    // strength to 64; 1.73 (M21 21.107) the filmic tonemapper.
+    assert_eq!(CURRENT_VERSION, "1.73");
+    assert_eq!(version::CURRENT_MINOR, 73);
+    assert_eq!(doc().schema_version, "1.73");
 }
