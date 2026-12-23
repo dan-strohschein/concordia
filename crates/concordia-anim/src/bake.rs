@@ -13,8 +13,13 @@ pub fn bake_frames(end: f32, fps: f64) -> Vec<f32> {
     let end = f64::from(end.max(0.0));
     // A frame within a millionth of a frame of the end is the end (keys are f32).
     let count = (end * fps - 1.0e-6).ceil().max(0.0) as usize;
-    let mut out: Vec<f32> = (0..count).map(|k| (k as f64 / fps) as f32).collect();
-    out.push(end as f32);
+    let last = end as f32;
+    // A frame that rounds to the end itself (or past it) as an f32 key is the end.
+    let mut out: Vec<f32> = (0..count)
+        .map(|k| (k as f64 / fps) as f32)
+        .take_while(|&t| t < last)
+        .collect();
+    out.push(last);
     out
 }
 
@@ -58,6 +63,23 @@ fn flatten(samples: &[PartSample]) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An end that is a frame as an f32 but just past it as an f64 keeps one key there.
+    #[test]
+    fn an_end_on_a_frame_is_one_key() {
+        for k in 1..=600u32 {
+            for fps in [24.0, 25.0, 30.0, 60.0] {
+                let end = (f64::from(k) / fps) as f32;
+                let frames = bake_frames(end, fps);
+                assert!(
+                    frames.windows(2).all(|w| w[0] < w[1]),
+                    "{k}/{fps}: {:?}",
+                    &frames[frames.len().saturating_sub(3)..]
+                );
+                assert_eq!(*frames.last().unwrap(), end);
+            }
+        }
+    }
     use concordia_core::id::{EntityId, Uuid, name_based};
 
     /// A 60 fps linear channel whose keys run from 1/60 to `end` (the measured source shape).
