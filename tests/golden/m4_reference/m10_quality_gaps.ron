@@ -1,7 +1,8 @@
 // M10's quality gate bar and its known gaps (`tests/gates/m10_quality.rs`, `concordia_tests::known_gap`):
 // each gate view's mean FLIP against its path-traced, direct-light reference (GI and TAA off, VSM).
 // A view listed here may not score worse than `measured` + `margin`, and fails once it meets `limit`
-// until it is removed. Measured on the RTX 3090 (Vulkan), 2026-12-01, after 10.3; the fixes are M7's.
+// until it is removed. Measured on the RTX 3090 (Vulkan), 2026-12-01, after 10.3, and on the M3 Pro
+// (Metal), 2026-12-23; the fixes are M7's.
 GateGaps(
     // FLIP noise between runs.
     margin: 0.01,
@@ -16,6 +17,9 @@ GateGaps(
                     // sees sunlit fog (as M9's fog hall, `m9_fog_hall_gaps.ron`).
                     "m10_glass_hall_eye": (measured: 0.2787, plan: "M7 7.0d"),
                 },
+                "metal": {
+                    "m10_glass_hall_eye": (measured: 0.2788, plan: "M7 7.0d"),
+                },
             },
         ),
         // Item 3's sized-light bar: FLIP with the rubble's 0.4 m lights over FLIP with them made
@@ -27,6 +31,9 @@ GateGaps(
                     // PCSS (10.4's radius fix) on the close-up: 0.0206 / 0.0234. SMRT is opt-in
                     // until Q2 is settled at the gate.
                     "m10_rubble_close": (measured: 0.8803, plan: "M7 7.0d"),
+                },
+                "metal": {
+                    "m10_rubble_close": (measured: 0.8646, plan: "M7 7.0d"),
                 },
             },
         ),
