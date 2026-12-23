@@ -1,7 +1,7 @@
 //! A read handle on a project's asset database that a play session's script services share,
 //! opened on first use (a session that reads no imported artifact opens none).
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::db::AssetDb;
 use crate::error::AssetError;
@@ -43,5 +43,24 @@ impl LazyDb {
             Some(db) => f(db).map_err(|e| e.to_string()),
             None => Err("the asset database is unavailable".into()),
         }
+    }
+}
+
+/// The play world's read handle on the project's database (a resource the assets module adds at
+/// play start, M21 21.105), shared with the script services: engine systems that meet an asset
+/// named during play (a UI font a script sets) load it through this. Imported content is fixed
+/// during play, so a load gives the same result at every thread count.
+#[derive(Debug, Clone)]
+pub struct PlayAssetDb(Arc<LazyDb>);
+
+impl PlayAssetDb {
+    /// A resource over the session's shared handle.
+    pub(crate) fn new(db: Arc<LazyDb>) -> Self {
+        Self(db)
+    }
+
+    /// Runs `f` on the database, opening it on first use; an error when it can't be opened.
+    pub fn with<R>(&self, f: impl FnOnce(&mut AssetDb) -> R) -> Result<R, String> {
+        self.0.with(|db| Ok(f(db)))
     }
 }

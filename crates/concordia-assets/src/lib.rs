@@ -103,6 +103,7 @@ pub use instanced::{
     instance_seed, instance_trs,
 };
 pub use key::{PLATFORM, import_key};
+pub use lazy_db::PlayAssetDb;
 pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
 pub use lut_importer::LutImporter;
 pub use material::{

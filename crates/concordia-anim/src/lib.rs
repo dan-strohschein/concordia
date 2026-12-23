@@ -11,6 +11,7 @@ mod clip;
 mod clip_import;
 mod clip_lengths;
 mod clip_text;
+mod clip_window;
 pub mod curve;
 mod edits;
 mod error;
@@ -74,7 +75,7 @@ pub use graph_edits::{
 };
 pub use graph_params::GraphParams;
 pub use graph_player::{
-    AnimGraphPlayer, AnimGraphState, ExpressionError, ExpressionResult, NodeState,
+    AnimGraphPlayer, AnimGraphState, ClipTimeline, ExpressionError, ExpressionResult, NodeState,
 };
 pub use graph_preview::{
     GraphInputs, GraphSessions, GraphSource, GraphStepped, MAX_ADVANCE, PREVIEW_STEP,

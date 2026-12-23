@@ -59,6 +59,11 @@ impl Play {
         play
     }
 
+    /// The project folder (a temporary one).
+    pub fn project(&self) -> &std::path::Path {
+        self._dir.path()
+    }
+
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, concordia_api::ApiError> {
         self.engine.call(self.session, method, params)
     }

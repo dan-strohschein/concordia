@@ -40,6 +40,7 @@ mod node {
 mod paint;
 mod parts;
 mod play;
+mod sim_assets;
 mod root {
     pub use concordia_script_protocol::ui::root::*;
 }

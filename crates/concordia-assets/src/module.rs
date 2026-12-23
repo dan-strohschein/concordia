@@ -371,6 +371,7 @@ impl AssetsModule {
         let mut reader = self.clone();
         reader.watch = None;
         let db = Arc::new(crate::lazy_db::LazyDb::new(reader));
+        world.insert_resource(crate::PlayAssetDb::new(Arc::clone(&db)));
         let data = Arc::new(crate::ScriptData::new(&self.root));
         crate::script_textures::serve(
             world,

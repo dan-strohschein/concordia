@@ -1,22 +1,24 @@
 //! The `ui.interact` system: each tick it lays out the play world's UI for the input viewport
-//! with its own fonts and a fixed asset snapshot (loaded when play starts, so every run and
-//! replay sees the same assets), then runs [`interact`] and marks the pointer consumed.
+//! with its own fonts and an asset snapshot (loaded when play starts and extended, M21 21.105,
+//! by assets named during play, loaded from the session's read handle), then runs [`interact`]
+//! and marks the pointer consumed.
 
 use std::collections::BTreeMap;
 
-use concordia_assets::AssetRef;
+use concordia_assets::{AssetRef, PlayAssetDb};
 use concordia_input::{ActionStates, ConsumedActions, DeviceEvents, TypedText};
 use concordia_terra::{FnSystem, Phase, Schedule, SystemCtx, World, system};
 use serde_json::Value;
 
 use crate::UiNode;
-use crate::assets::{AssetCache, DbAssets, UiAssets};
+use crate::assets::{AssetCache, UiAssets};
 use crate::fonts::UiFonts;
 use crate::interact::{UiInput, interact, sim_viewport};
 use crate::layout::compute_layout_seen;
 use crate::module::UiLens;
 use crate::root::UiRoot;
 use crate::scene::UiScene;
+use crate::sim_assets::SimAssets;
 use crate::style::{UiStyle, UiThemed};
 use crate::widgets::{UiImage, UiText};
 
@@ -169,10 +171,10 @@ fn interact_system(
             input.read_devices(&events.0);
         }
         let scene = UiScene::gather(world);
-        let mut assets = DbAssets {
-            db: None,
+        let play_db = world.resource::<PlayAssetDb>().cloned();
+        let mut assets = SimAssets {
             cache: &mut cache,
-            transient: None,
+            db: play_db.as_ref(),
         };
         let viewport = sim_viewport(&scene, &input);
         let seen = lens.as_ref().and_then(|lens| lens(world, viewport));

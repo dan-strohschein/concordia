@@ -122,6 +122,20 @@ pub struct AnimGraphPlayer {
     pub start: BTreeMap<String, String>,
     /// Each state machine's current state (engine-written).
     pub states: BTreeMap<String, String>,
+    /// Custom clip timelines by clip node name.
+    pub timelines: BTreeMap<String, ClipTimeline>,
+}
+
+/// The engine's `ClipTimeline`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ClipTimeline")]
+pub struct ClipTimeline {
+    /// Seconds into the clip where the window begins.
+    pub start: f32,
+    /// The window's length in seconds.
+    pub length: f32,
+    /// Wraps at the window's end.
+    pub looping: bool,
 }
 
 /// The engine's `AnimEvent` signal.

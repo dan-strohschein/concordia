@@ -58,7 +58,7 @@ pub use concordia_script_abi as abi;
 pub use concordia_core::transient::{TransientId, TransientKind};
 pub use concordia_script_protocol::anim::{
     AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
-    ClipLibrary, DEFAULT_SLOT, MontageEnded, QueuedClip,
+    ClipLibrary, ClipTimeline, DEFAULT_SLOT, MontageEnded, QueuedClip,
 };
 pub use concordia_script_protocol::asset::array::{ArrayLayout, TextureArray, layout_name};
 pub use concordia_script_protocol::asset::values::MaterialValues;

@@ -1,7 +1,7 @@
 //! `AnimGraphPlayer` (a graph and its parameters, written by gameplay) and `AnimGraphState` (the
 //! graph's playback, written only by `anim.sample`); both are hashed simulation state.
 
-pub use concordia_script_protocol::anim::AnimGraphPlayer;
+pub use concordia_script_protocol::anim::{AnimGraphPlayer, ClipTimeline};
 
 use concordia_assets::anim_graph_expr::EvalError;
 use concordia_reflect::Reflect;

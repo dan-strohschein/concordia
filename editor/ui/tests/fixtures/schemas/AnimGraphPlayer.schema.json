@@ -1,4 +1,32 @@
 {
+  "$defs": {
+    "ClipTimeline": {
+      "additionalProperties": false,
+      "description": "A clip node's custom timeline: it plays `length` seconds of its clip from `start`, looping\nwithin that window or holding its last pose (Godot's `start_offset`, `timeline_length` and\n`loop_mode` with `stretch_time_scale` off).",
+      "properties": {
+        "length": {
+          "description": "The window's length in seconds (above 0); clip time past the clip's end wraps when the\nwindow loops and holds the clip's last pose otherwise.",
+          "type": "number"
+        },
+        "looping": {
+          "default": false,
+          "description": "Wraps at the window's end; otherwise holds the window's last pose and ends.",
+          "type": "boolean"
+        },
+        "start": {
+          "description": "Seconds into the clip where the window begins (at least 0).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "length"
+      ],
+      "title": "ClipTimeline",
+      "type": "object",
+      "x-concordia-type": "ClipTimeline"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Plays an animation graph on this entity's skeleton (its `Skinned` skin), writing its `Pose`.",
@@ -48,6 +76,14 @@
       },
       "default": {},
       "description": "Written by the engine: each state machine node's current state after the last\nevaluation (Godot's `get_current_node`).",
+      "type": "object"
+    },
+    "timelines": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ClipTimeline"
+      },
+      "default": {},
+      "description": "Custom timelines by clip node name, set at run time (M21 21.105; Godot's\n`AnimationNodeAnimation.use_custom_timeline`, Unreal's sequence player start position and\na montage section's length): each replaces its node's clip window and loop flag.",
       "type": "object"
     },
     "travel": {
