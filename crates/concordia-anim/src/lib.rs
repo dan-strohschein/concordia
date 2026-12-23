@@ -46,7 +46,7 @@ mod timeline;
 mod tween;
 
 pub use attach::{ATTACH, BoneAttachment, BoneOffset};
-pub use bake::{bake_channel, bake_clip, bake_frames};
+pub use bake::{CUBIC_LINE_TOLERANCE, bake_channel, bake_clip, bake_frames, rotation_angle};
 pub use bones::{BONES, BonePoses, add_bones};
 pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};

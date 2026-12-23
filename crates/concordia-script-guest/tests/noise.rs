@@ -361,3 +361,73 @@ fn seamless_images_match_godots_within_a_grey_level() {
         assert!(within >= 0.99, "{name}: {within} within one level");
     }
 }
+
+/// M21 21.108 fidelity check against Godot 4.6.3's NoiseTexture3D (32 × 32 × 8, skirt 0.5, the
+/// 21.104 noise): depth rolls by half as x and y do, so where nothing blends (x, y < 16, z < 4)
+/// a seamless texel is exactly the plain one at (x + 16, y + 16, z + 4); depth blends in layers
+/// 4 to 7 along the same smootherstep. Godot's own levels (texels and layer sums, taken from its
+/// images) match within 2 levels, before and after alike (the fold already rolled depth).
+#[test]
+fn seamless_volumes_roll_and_blend_depth_as_godot() {
+    let noise = FastNoiseLite::new(NoiseSettings {
+        noise_type: NoiseType::Perlin,
+        frequency: 0.03,
+        fractal_octaves: 3,
+        ..NoiseSettings::default()
+    });
+    let off = noise.get_image_3d([32, 32, 8], false, false).unwrap();
+    let on = noise
+        .get_seamless_image_3d([32, 32, 8], false, 0.5, false)
+        .unwrap();
+    let at = |slices: &[concordia_script_guest::image::Image], x: usize, y: usize, z: usize| {
+        i32::from(slices[z].data()[y * 32 + x])
+    };
+    for z in 0..4 {
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    at(&on, x, y, z),
+                    at(&off, x + 16, y + 16, z + 4),
+                    "({x}, {y}, {z})"
+                );
+            }
+        }
+    }
+    // Unblended in depth, layer 4 would be plain layer 0 rolled; Godot blends it (by up to 38).
+    let unblended = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .map(|(x, y)| (at(&on, x, y, 4) - at(&off, x + 16, y + 16, 0)).abs())
+        .max()
+        .unwrap();
+    assert!(unblended > 10, "depth blends layer 4: {unblended}");
+    let texels = [
+        (0, 0),
+        (5, 27),
+        (10, 10),
+        (15, 20),
+        (16, 16),
+        (20, 3),
+        (27, 30),
+        (31, 31),
+    ];
+    let godot: [(usize, i32, [i32; 8]); 4] = [
+        (0, 132_639, [129, 120, 125, 134, 130, 115, 150, 134]),
+        (3, 135_139, [136, 132, 129, 135, 132, 126, 145, 137]),
+        (4, 136_031, [139, 136, 131, 136, 133, 126, 143, 139]),
+        (7, 132_364, [129, 120, 125, 136, 130, 110, 150, 133]),
+    ];
+    for (z, sum, levels) in godot {
+        let ours: i32 = on[z].data().iter().map(|v| i32::from(*v)).sum();
+        eprintln!("layer {z}: sum {ours} vs Godot {sum}");
+        // Measured: +26, −2, +16, +82 (layer 7 runs 0.08 level high: its best single weight is
+        // 0.076 against smootherstep's 0.104).
+        assert!((ours - sum).abs() <= 96, "layer {z}: sum {ours} vs {sum}");
+        for ((x, y), level) in texels.into_iter().zip(levels) {
+            let ours = at(&on, x, y, z);
+            assert!(
+                (ours - level).abs() <= 2,
+                "layer {z} ({x}, {y}): {ours} vs {level}"
+            );
+        }
+    }
+}

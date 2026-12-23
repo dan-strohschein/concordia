@@ -310,8 +310,8 @@ fn import_report_names_the_generated_sets() {
 }
 
 #[test]
-fn gltf_importer_version_is_10() {
-    assert_eq!(GltfImporter.version(), 11);
+fn gltf_importer_version_is_12() {
+    assert_eq!(GltfImporter.version(), 12);
 }
 
 /// What `asset.unwrap` does to a real model (M15 15.4c): the edited settings import into the DDC

@@ -50,7 +50,8 @@ impl Importer for GltfImporter {
         // 9 (M21 21.20): clips carry property tracks (`ClipData.properties`).
         // 10 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
         // 11 (M21 #623): a baked clip's end on a frame is one key (re-bakes 21.102's clips).
-        11
+        // 12 (M21 21.108): baked step keys keep their runs' ends; baked cubic keys drop straight ones.
+        12
     }
 
     fn extensions(&self) -> &'static [&'static str] {
