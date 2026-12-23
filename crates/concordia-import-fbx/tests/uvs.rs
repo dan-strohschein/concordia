@@ -131,7 +131,7 @@ fn default_settings_keep_artifacts_byte_identical() {
 
 #[test]
 fn fbx_importer_version_is_9() {
-    assert_eq!(FbxImporter.version(), 9);
+    assert_eq!(FbxImporter.version(), 10);
 }
 
 #[test]
