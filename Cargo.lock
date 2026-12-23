@@ -1240,6 +1240,7 @@ dependencies = [
  "concordia-import-obj",
  "concordia-input",
  "concordia-interchange",
+ "concordia-material",
  "concordia-material-graph",
  "concordia-nav",
  "concordia-physics",

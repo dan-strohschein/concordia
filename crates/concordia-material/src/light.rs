@@ -93,10 +93,12 @@ pub fn custom_light(
         LightSpecular::Function => function()[1],
         LightSpecular::None => Vec3::ZERO,
     };
-    let rim = model.rim.map_or(Vec3::ZERO, |r| {
+    // Lit side only, not scaled by N·L (M21 21.103: Godot's rim is the same lit from the front
+    // or 45° aside).
+    let rim = model.rim.filter(|_| nl > 0.0).map_or(Vec3::ZERO, |r| {
         let edge = (1.0 - n.dot(v).clamp(0.0, 1.0)).powf(r.power);
         let tint = Vec3::ONE.lerp(rgb(slab), r.tint);
-        tint * c * (r.strength * edge * x / PI)
+        tint * c * (r.strength * edge * atten / PI)
     });
     diffuse * rgb(slab) * (1.0 - slab.metallic) + standard + specular + rim
 }

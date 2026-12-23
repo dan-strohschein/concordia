@@ -180,7 +180,8 @@ fn standard_material_maps_to_substrate() {
     assert!(
         entries(&doc.report.entries, m.id.as_str())
             .iter()
-            .any(|e| e.source_ref.property_path == "rim" && e.severity == Severity::Approximated)
+            .any(|e| e.source_ref.property_path == "rim" && e.severity == Severity::Info),
+        "rim fitted to Godot's measured curve (M21 21.103)"
     );
     assert!(pbr.rim.is_some(), "rim lighting is a rim term (M21 21.85)");
 

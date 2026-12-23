@@ -546,9 +546,10 @@ float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, Light
     }
     else if (sk == SPEC_FUNCTION) { specular = li.fn_specular; }
     float3 rim = float3(0.0);
-    if ((m.kinds & LIGHT_RIM) != 0) {
+    // Lit side only, not scaled by N·L (M21 21.103, `light.rs`).
+    if ((m.kinds & LIGHT_RIM) != 0 && nl > 0.0) {
         float edge = pow(1.0 - saturate(dot(n, v)), m.rim_power);
-        rim = lerp(float3(1.0), c.base, m.rim_tint) * li.color * (m.rim * edge * x / PI);
+        rim = lerp(float3(1.0), c.base, m.rim_tint) * li.color * (m.rim * edge * atten / PI);
     }
     return diffuse * c.base * (1.0 - c.metallic) + standard + specular + rim;
 }

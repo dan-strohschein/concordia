@@ -8449,14 +8449,14 @@
     },
     "IxRim": {
       "additionalProperties": false,
-      "description": "Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,\n× `strength` × (1 − N·V)^`power` × N·L / π (Unreal's Fresnel node, tied to the light).",
+      "description": "Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,\n× `strength` × (1 − N·V)^`power` / π on the lit side, not scaled by N·L (since 1.72, M21\n21.103; before, × N·L).",
       "properties": {
         "power": {
           "description": "Falloff exponent (higher: thinner), 0.01..64.",
           "type": "number"
         },
         "strength": {
-          "description": "Brightness, 0..16.",
+          "description": "Brightness, 0..64 (since 1.72; 0..16 before).",
           "type": "number"
         },
         "texture": {
@@ -15438,7 +15438,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.71",
+        "schema_version": "1.72",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15533,6 +15533,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.71",
+  "x-concordia-schema-version": "1.72",
   "x-concordia-type": "IxDocument"
 }

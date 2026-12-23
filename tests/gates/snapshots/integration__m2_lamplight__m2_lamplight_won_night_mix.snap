@@ -6,7 +6,7 @@ expression: mix
   "buses": [
     {
       "name": "Master",
-      "peak_dbfs": -2.0
+      "peak_dbfs": -4.0
     },
     {
       "name": "Music",
@@ -18,13 +18,13 @@ expression: mix
     },
     {
       "name": "Ambience",
-      "peak_dbfs": -28.0
+      "peak_dbfs": -29.0
     },
     {
       "name": "UI",
       "peak_dbfs": -15.0
     }
   ],
-  "peak_dbfs": -2.0,
+  "peak_dbfs": -4.0,
   "rms_dbfs": -21.0
 }

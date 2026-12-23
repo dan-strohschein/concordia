@@ -19,6 +19,7 @@ mod multimesh;
 mod nodes;
 mod quick_wins;
 mod render_physics;
+mod rim_curve;
 mod scripts;
 mod settings;
 mod shapes;

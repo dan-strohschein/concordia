@@ -181,8 +181,12 @@ fn rim_brightens_the_silhouette_not_the_face() {
     let edge = custom_light(&s, &m, (Vec3::Z, v), &light(l), &NoLightInputs);
     let tint = Vec3::ONE.lerp(base(&s), rim.tint);
     let want =
-        tint * Vec3::new(2.0, 1.0, 0.5) * (rim.strength * 0.4f32.powf(rim.power) * 0.8 * 0.75 / PI);
-    close(edge, want, "rim at N·V 0.6");
+        tint * Vec3::new(2.0, 1.0, 0.5) * (rim.strength * 0.4f32.powf(rim.power) * 0.75 / PI);
+    close(
+        edge,
+        want,
+        "rim at N·V 0.6, not scaled by N·L 0.8 (M21 21.103)",
+    );
     // Unlit from behind: no rim.
     let back = custom_light(&s, &m, (Vec3::Z, v), &light(-l), &NoLightInputs);
     close(back, Vec3::ZERO, "unlit side");

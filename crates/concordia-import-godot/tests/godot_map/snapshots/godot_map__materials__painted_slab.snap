@@ -27,8 +27,8 @@ Material(
             light: Some((
                 diffuse: Standard,
                 rim: Some((
-                    power: 3.9999998,
-                    strength: 1.0,
+                    power: 5.5999994,
+                    strength: 11.442878,
                     tint: 0.5,
                 )),
                 specular: Ggx,

@@ -148,11 +148,16 @@ fn lights_bodies_shapes_and_rim_carry_over() {
         .iter()
         .find(|m| m.name.contains("Velvet"))
         .unwrap();
-    // M21 21.85: a rim term per light, its power from the roughness (0.6: 4).
+    // M21 21.103: a rim term per light on Godot's fitted curve, at roughness 0.6 a power of
+    // 14 × 0.4 and a strength of rim × 1.72 × power^1.1.
     let rim = velvet.model.as_ref().unwrap().rim.as_ref().unwrap();
-    assert!((rim.strength - 0.8).abs() < 1e-6, "{rim:?}");
+    let power = 14.0 * 0.4f32;
+    assert!(
+        (rim.strength - 0.8 * 1.72 * power.powf(1.1)).abs() < 1e-4,
+        "{rim:?}"
+    );
     assert!((rim.tint - 0.25).abs() < 1e-6, "{rim:?}");
-    assert!((rim.power - 4.0).abs() < 1e-5, "{rim:?}");
+    assert!((rim.power - power).abs() < 1e-5, "{rim:?}");
 
     let entries = &doc.report.entries;
     let dropped = |what: &str| {
@@ -176,8 +181,8 @@ fn lights_bodies_shapes_and_rim_carry_over() {
     assert!(
         entries
             .iter()
-            .any(|e| e.feature == "rim" && e.severity == Severity::Approximated),
-        "rim's undocumented curve is reported"
+            .any(|e| e.feature == "rim" && e.severity == Severity::Info),
+        "rim's fitted curve is noted, not Approximated (M21 21.103)"
     );
 }
 
