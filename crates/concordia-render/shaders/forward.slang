@@ -140,7 +140,8 @@ struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indi
 // `material` is the material's first row in the `materials` buffer; `uv1s` the second UV set
 // (the first again for a mesh without one); `colors` the vertex colours and `custom0`–`3` the custom
 // vertex data (NO_STREAM: none; M21 21.50, 21.56); `prepass` 1 for a translucent material's depth
-// pre-pass draw (its opaque-enough pixels write depth only; M21 21.50).
+// pre-pass draw (its opaque-enough pixels write depth only; M21 21.50). Fragment stages read only
+// the words up to `material`, which the meshlet routes' pushes share (ADR-0541).
 struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; uint colors; uint custom0; uint custom1; uint custom2; uint custom3; uint prepass; };
 
 struct VsOut {
@@ -172,12 +173,15 @@ struct VsOut {
     nointerpolation uint instance : INSTANCE;
     nointerpolation uint lod : LOD;
     // The culling pass that drew the surface: 0 off the meshlet path, 1 pass 1 (or the only one),
-    // 2 pass 2 (the `occlusion` view, M4 4.4b).
+    // 2 pass 2 (the `occlusion` view, M4 4.4b); PASS_DEPTH_PREPASS for a translucent material's
+    // depth pre-pass draw (M21 21.50; only `vs` draws one).
     nointerpolation uint pass : PASS;
     // Hashed ids for the meshlets and triangles views: (meshlet or NO_ID off its path, triangle).
     nointerpolation uint2 ids : IDS;
 };
 
+// `VsOut.pass` of a translucent material's depth pre-pass draw (M21 21.50, ADR-0541).
+static const uint PASS_DEPTH_PREPASS = 3;
 // What every forward-pass fragment shader writes: color and motion (UV units, y down).
 struct ForwardOut { float4 color : SV_Target0; float2 motion : SV_Target1; };
 // The `occlusion` and `hzb` views (M4 4.4b).
@@ -400,6 +404,9 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
 #endif
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
     VsOut o = surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), color, vid % 3, ids); // pulled per triangle corner
+    // The fragment stage reads the pre-pass from here, not from `DrawPush`: the meshlet routes
+    // share `fs` with shorter push blocks, so `push.prepass` there is past theirs (ADR-0541).
+    o.pass = push.prepass != 0 ? PASS_DEPTH_PREPASS : 0;
     o.custom0 = custom0;
     o.custom1 = custom1;
     o.custom2 = custom2;
@@ -2577,7 +2584,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if ((flags & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
     // A translucent material's depth pre-pass (M21 21.50): pixels at least as opaque as the
     // header's cutoff write depth, nothing else; the blended draw then meets that depth.
-    if (push.prepass != 0) {
+    if (i.pass == PASS_DEPTH_PREPASS) {
         if (mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
 #ifdef SHAPE_PDO
         begin_shader(frame, push, rows);

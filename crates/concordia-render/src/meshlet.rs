@@ -132,7 +132,8 @@ pub(crate) fn mesh_row(
 }
 
 /// Push constants of `meshlet_vs` and `meshlet_shadow_vs` (mirrors `meshlet.slang`); `frame`,
-/// `materials` and `material` sit where `DrawPush` has them, for `fs`.
+/// `materials` and `material` sit where `DrawPush` has them, for `fs` (which reads no
+/// later word; ADR-0541).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MeshletPush {
@@ -191,7 +192,8 @@ impl MeshletPush {
 }
 
 /// Push constants of the mesh-shader bucket stages (mirrors `meshlet.slang`'s `TaskPush`);
-/// `frame`, `materials` and `material` sit where `DrawPush` has them, for `fs`.
+/// `frame`, `materials` and `material` sit where `DrawPush` has them, for `fs` (which reads no
+/// later word; ADR-0541).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TaskPush {
