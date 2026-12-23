@@ -208,6 +208,45 @@ fn canyon_taau_runs_at_1440p() {
     }
 }
 
+/// The canyon's sunlit ground stays lit through the own TAAU's frames (M21 21.106, ADR-0541): the
+/// meshlet routes share the forward fragment shader, which read the translucent depth pre-pass flag
+/// from a push word past their blocks, so once the resolve's push left it non-zero every meshlet
+/// surface shaded black (the lower quarter's mean green fell 156 → 63 in six frames at 640 × 360).
+#[test]
+fn canyon_ground_stays_lit_under_taau() {
+    use concordia_render::temporal::{Temporal, TemporalBackend, Upscale};
+    let Some(mut r) = renderer(&Default::default(), Culling::default()) else {
+        return;
+    };
+    let mut loaded = Canyon::load();
+    let world = concordia_render::RenderWorld::extract(&loaded.world);
+    let (scene_name, _, frames, keep) = PATHS[0];
+    let view = canyon::view(&perf_scene(scene_name), keep[1], frames);
+    r.set_temporal(Temporal {
+        backend: TemporalBackend::own,
+        upscale: Upscale::X1_5,
+    });
+    let means: Vec<f32> = (0..8)
+        .map(|_| ground_green(&loaded.render_sized(&mut r, &world, view.clone(), (640, 360))))
+        .collect();
+    eprintln!("canyon ground under TAAU, mean green per frame: {means:?}");
+    assert!(
+        means.iter().all(|m| *m > 120.0),
+        "the sunlit ground went dark: {means:?}"
+    );
+    assert!(
+        (means[7] - means[0]).abs() < 0.05 * means[0],
+        "a still view's ground drifts: {means:?}"
+    );
+}
+
+/// The mean green (0–255) of `image`'s lower quarter: the canyon floor on the ground path.
+fn ground_green(image: &concordia_render::Image) -> f32 {
+    let (w, h) = (image.width as usize, image.height as usize);
+    let rows = &image.rgba[w * (h - h / 4) * 4..];
+    rows.chunks(4).map(|p| p[1] as f32).sum::<f32>() / (rows.len() / 4) as f32
+}
+
 /// The ground path's 32 frames at 2560 × 1440 with `backend` (set on `r`), each checked; the last.
 fn ride_1440p(
     r: &mut concordia_render::Renderer,
