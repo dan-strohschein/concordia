@@ -40,7 +40,8 @@ impl Importer for FbxImporter {
         // 7 (M21 21.12): materials' cull and depth state.
         // 8 (M21 21.20): clips carry property tracks (`ClipData.properties`).
         // 9 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
-        9
+        // 10 (M21 #623): a baked clip's end on a frame is one key (re-bakes 21.102's clips).
+        10
     }
 
     fn extensions(&self) -> &'static [&'static str] {
