@@ -12,7 +12,8 @@
 use concordia_core::id::EntityId;
 use concordia_script_protocol::Target;
 use concordia_script_protocol::anim::{
-    AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, ClipLibrary, QueuedClip, check_blend,
+    AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, ClipLibrary, ClipTimeline,
+    QueuedClip, check_blend,
 };
 use concordia_script_protocol::reference::AssetRef;
 use serde_json::json;
@@ -182,6 +183,31 @@ impl RunCtx<'_> {
         self.graph_patch(entity, json!({ "start": { machine: state } }))
     }
 
+    /// Gives graph clip node `node` a custom timeline (Godot's `AnimationNodeAnimation` with
+    /// `use_custom_timeline` on and `stretch_time_scale` off: `start_offset`, `timeline_length`,
+    /// `loop_mode`; Unreal's sequence player start position and a montage section's length): it
+    /// plays only that window of its clip, from the window's start on each restart.
+    pub fn set_clip_timeline(
+        &mut self,
+        entity: impl Into<Target>,
+        node: &str,
+        timeline: ClipTimeline,
+    ) -> Result<(), String> {
+        timeline.check()?;
+        node_name(node)?;
+        self.graph_patch(entity, json!({ "timelines": { node: timeline } }))
+    }
+
+    /// Drops graph clip node `node`'s custom timeline: it plays its whole clip again.
+    pub fn clear_clip_timeline(
+        &mut self,
+        entity: impl Into<Target>,
+        node: &str,
+    ) -> Result<(), String> {
+        node_name(node)?;
+        self.graph_patch(entity, json!({ "timelines": { node: null } }))
+    }
+
     /// Plays `montage` over `entity`'s pose (`Montage_Play`), replacing a montage it plays.
     pub fn montage_play(
         &mut self,
@@ -235,6 +261,14 @@ impl RunCtx<'_> {
         patch: serde_json::Value,
     ) -> Result<(), String> {
         self.patch(entity, "AnimGraphPlayer", &patch)
+    }
+}
+
+/// Refuses an empty graph node name.
+fn node_name(node: &str) -> Result<(), String> {
+    match node.is_empty() {
+        true => Err("a graph node name must not be empty".into()),
+        false => Ok(()),
     }
 }
 

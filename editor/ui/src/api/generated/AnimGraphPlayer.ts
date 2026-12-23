@@ -43,6 +43,14 @@ export interface AnimGraphPlayer {
     [k: string]: string;
   };
   /**
+   * Custom timelines by clip node name, set at run time (M21 21.105; Godot's
+   * `AnimationNodeAnimation.use_custom_timeline`, Unreal's sequence player start position and
+   * a montage section's length): each replaces its node's clip window and loop flag.
+   */
+  timelines?: {
+    [k: string]: ClipTimeline;
+  };
+  /**
    * Travel requests: state machine node → target state (cleared after the next evaluation).
    */
   travel?: {
@@ -52,4 +60,24 @@ export interface AnimGraphPlayer {
    * Triggers fired for the next evaluation (cleared after it).
    */
   triggers?: string[];
+}
+/**
+ * A clip node's custom timeline: it plays `length` seconds of its clip from `start`, looping
+ * within that window or holding its last pose (Godot's `start_offset`, `timeline_length` and
+ * `loop_mode` with `stretch_time_scale` off).
+ */
+export interface ClipTimeline {
+  /**
+   * The window's length in seconds (above 0); clip time past the clip's end wraps when the
+   * window loops and holds the clip's last pose otherwise.
+   */
+  length: number;
+  /**
+   * Wraps at the window's end; otherwise holds the window's last pose and ends.
+   */
+  looping?: boolean;
+  /**
+   * Seconds into the clip where the window begins (at least 0).
+   */
+  start: number;
 }

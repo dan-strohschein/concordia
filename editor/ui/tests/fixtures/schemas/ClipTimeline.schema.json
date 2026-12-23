@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A clip node's custom timeline: it plays `length` seconds of its clip from `start`, looping\nwithin that window or holding its last pose (Godot's `start_offset`, `timeline_length` and\n`loop_mode` with `stretch_time_scale` off).",
+  "properties": {
+    "length": {
+      "description": "The window's length in seconds (above 0); clip time past the clip's end wraps when the\nwindow loops and holds the clip's last pose otherwise.",
+      "type": "number"
+    },
+    "looping": {
+      "default": false,
+      "description": "Wraps at the window's end; otherwise holds the window's last pose and ends.",
+      "type": "boolean"
+    },
+    "start": {
+      "description": "Seconds into the clip where the window begins (at least 0).",
+      "type": "number"
+    }
+  },
+  "required": [
+    "start",
+    "length"
+  ],
+  "title": "ClipTimeline",
+  "type": "object",
+  "x-concordia-type": "ClipTimeline"
+}

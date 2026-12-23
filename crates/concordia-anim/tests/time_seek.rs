@@ -667,3 +667,72 @@ fn clip_start_position_is_where_playback_starts() {
     );
     close(start_at(0.0, true).x(), 0.125, "the default starts at 0");
 }
+
+/// M21 21.105: `hip`'s x over `ticks` ticks of the ramp (x = clip seconds) played through a clip
+/// node with custom timeline `timeline`, and the events each tick fired.
+fn windowed(
+    timeline: concordia_anim::ClipTimeline,
+    ticks: usize,
+) -> (Run, Vec<f32>, Vec<Vec<String>>) {
+    let mut run = Run::new(&graph(&[], vec![("cast", clip_node("ramp", true))], "cast"));
+    run.player.timelines.insert("cast".into(), timeline);
+    let (mut xs, mut events) = (Vec::new(), Vec::new());
+    for _ in 0..ticks {
+        let (x, fired) = run.tick();
+        xs.push(x);
+        events.push(fired.into_iter().map(|(n, _)| n).collect());
+    }
+    (run, xs, events)
+}
+
+fn timeline(start: f32, length: f32, looping: bool) -> concordia_anim::ClipTimeline {
+    concordia_anim::ClipTimeline::new(start, length, looping).unwrap()
+}
+
+/// M21 21.105 (Godot's custom timeline with `stretch_time_scale` off, Unreal's start position
+/// and section length): a looping window of 0.5 s from 0.5 s plays only clip seconds 0.5..1.0,
+/// wrapping to 0.5, and fires only the window's events, once per lap.
+#[test]
+fn a_looping_custom_timeline_plays_only_its_window() {
+    let (_, xs, events) = windowed(timeline(0.5, 0.5, true), 8);
+    let want = [0.625, 0.75, 0.875, 0.5, 0.625, 0.75, 0.875, 0.5];
+    for (i, (x, w)) in xs.iter().zip(want).enumerate() {
+        close(*x, w, &format!("tick {}", i + 1));
+    }
+    let fired: Vec<&str> = events.iter().flatten().map(String::as_str).collect();
+    // 'b' at 0.5 starts each lap; 'c' at 1.0 is the window's end, the next lap's start.
+    assert_eq!(fired, ["b", "b"]);
+}
+
+/// A window that doesn't loop holds its last pose (clip second 0.75); its events are those in
+/// 0.5..=0.75, so only 'b' at its start.
+#[test]
+fn a_one_shot_custom_timeline_holds_its_last_pose() {
+    let (_, xs, events) = windowed(timeline(0.5, 0.25, false), 4);
+    for (i, w) in [0.625, 0.75, 0.75, 0.75].into_iter().enumerate() {
+        close(xs[i], w, &format!("tick {}", i + 1));
+    }
+    let fired: Vec<&str> = events.iter().flatten().map(String::as_str).collect();
+    assert_eq!(fired, ["b"]);
+}
+
+/// A looping window past the clip's end wraps the clip time (1.75 → 2.0 → 0.25), and dropping
+/// the timeline plays the whole clip again from the node's time.
+#[test]
+fn a_custom_timeline_past_the_clip_end_wraps_and_clears() {
+    let (mut run, xs, _) = windowed(timeline(1.75, 0.5, true), 3);
+    close(xs[0], 1.875, "tick 1");
+    close(xs[2], 0.125, "tick 3: clip time 2.125 wraps to 0.125");
+    run.player.timelines.clear();
+    close(run.x(), 0.5, "node time 0.375 + 0.125 on the whole clip");
+}
+
+/// Invalid timelines are refused.
+#[test]
+fn clip_timeline_refuses_bad_values() {
+    use concordia_anim::ClipTimeline;
+    assert!(ClipTimeline::new(-0.1, 1.0, true).is_err());
+    assert!(ClipTimeline::new(f32::NAN, 1.0, true).is_err());
+    assert!(ClipTimeline::new(0.0, 0.0, true).is_err());
+    assert!(ClipTimeline::new(0.0, f32::INFINITY, false).is_err());
+}

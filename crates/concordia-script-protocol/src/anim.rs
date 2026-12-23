@@ -137,6 +137,57 @@ pub struct AnimGraphPlayer {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[reflect(replicated)]
     pub states: BTreeMap<String, String>,
+    /// Custom timelines by clip node name, set at run time (M21 21.105; Godot's
+    /// `AnimationNodeAnimation.use_custom_timeline`, Unreal's sequence player start position and
+    /// a montage section's length): each replaces its node's clip window and loop flag.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[reflect(replicated)]
+    pub timelines: BTreeMap<String, ClipTimeline>,
+}
+
+/// A clip node's custom timeline: it plays `length` seconds of its clip from `start`, looping
+/// within that window or holding its last pose (Godot's `start_offset`, `timeline_length` and
+/// `loop_mode` with `stretch_time_scale` off).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ClipTimeline {
+    /// Seconds into the clip where the window begins (at least 0).
+    pub start: f32,
+    /// The window's length in seconds (above 0); clip time past the clip's end wraps when the
+    /// window loops and holds the clip's last pose otherwise.
+    pub length: f32,
+    /// Wraps at the window's end; otherwise holds the window's last pose and ends.
+    #[serde(default)]
+    pub looping: bool,
+}
+
+impl ClipTimeline {
+    /// The window from `start` lasting `length` seconds, checked.
+    pub fn new(start: f32, length: f32, looping: bool) -> Result<Self, String> {
+        let timeline = Self {
+            start,
+            length,
+            looping,
+        };
+        timeline.check().map(|()| timeline)
+    }
+
+    /// An error unless `start` is finite and at least 0 and `length` finite and above 0.
+    pub fn check(&self) -> Result<(), String> {
+        if !(self.start.is_finite() && self.start >= 0.0) {
+            return Err(format!(
+                "a clip timeline's start must be finite and at least 0, got {}",
+                self.start
+            ));
+        }
+        match self.length.is_finite() && self.length > 0.0 {
+            true => Ok(()),
+            false => Err(format!(
+                "a clip timeline's length must be finite and above 0, got {}",
+                self.length
+            )),
+        }
+    }
 }
 
 /// The bool parameter the engine writes with one-shot `node`'s live state: true while its shot
@@ -158,6 +209,7 @@ impl AnimGraphPlayer {
             travel: BTreeMap::new(),
             start: BTreeMap::new(),
             states: BTreeMap::new(),
+            timelines: BTreeMap::new(),
         }
     }
 

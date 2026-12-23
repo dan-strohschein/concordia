@@ -135,6 +135,15 @@ impl AssetCache {
     pub fn clear(&mut self) {
         *self = Self::default();
     }
+
+    /// Whether `reference` was looked up before, found or not.
+    pub fn knows(&self, reference: &AssetRef) -> bool {
+        let key = reference.to_string();
+        self.fonts.contains_key(&key)
+            || self.images.contains_key(&key)
+            || self.themes.contains_key(&key)
+            || self.materials.contains_key(&key)
+    }
 }
 
 /// Assets from an `AssetDb` through a cache.

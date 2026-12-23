@@ -9,7 +9,8 @@ use concordia_assets::anim_graph_expr::ParamValues;
 use concordia_assets::{AdvanceMode, SwitchMode};
 
 use crate::clip::BoundClip;
-use crate::events::{AnimEvent, Crossing, crossed_events};
+use crate::clip_window::Window;
+use crate::events::{AnimEvent, Crossing};
 use crate::fade::BoundFade;
 use crate::graph::{BoundGraph, Edge, GraphSeed, Input, Machine, Mix, Node, Restart};
 use crate::graph_params::GraphParams;
@@ -246,28 +247,8 @@ impl<'a> Eval<'a> {
         }
         match &self.graph.nodes[n] {
             Node::Clip { clip, looping, .. } => {
-                let s = &mut state[n];
-                let duration = clip.duration();
-                self.record(
-                    n,
-                    crossed_events(clip.events(), duration, *looping, s.time, dt),
-                );
-                let raw = s.time + dt;
-                s.time = advance(s.time, dt, duration, *looping);
-                let ended = if *looping {
-                    duration > 0.0 && !(0.0..duration).contains(&raw)
-                } else if dt >= 0.0 {
-                    s.time >= duration
-                } else {
-                    s.time <= 0.0
-                };
-                self.pose_at(clip, s.time, out);
-                Playback {
-                    position: s.time,
-                    remaining: duration - s.time,
-                    ended,
-                    looping: *looping,
-                }
+                let window = self.window(n, clip, *looping);
+                self.play_clip(n, clip, window, dt, &mut state[n], out)
             }
             Node::Blend2 { a, b, amount, mask } => {
                 let w = self.float(amount).clamp(0.0, 1.0);
@@ -292,6 +273,45 @@ impl<'a> Eval<'a> {
             } => self.time_seek(*input, request, *explicit_elapse, dt, state, out),
             Node::Transition { .. } => self.transition(n, dt, state, out),
             Node::Machine(m) => self.machine(n, m, dt, state, out),
+        }
+    }
+
+    /// Clip node `n`'s window: the custom timeline the player sets for it, or the whole clip.
+    fn window(&self, n: usize, clip: &BoundClip, looping: bool) -> Window {
+        let timeline = match self.player.timelines.is_empty() {
+            true => None,
+            false => self.player.timelines.get(&self.graph.names[n]),
+        };
+        Window::new(timeline, clip.duration(), looping)
+    }
+
+    /// Clip node `n` advanced by `dt` over its `window`, its pose written to `out`.
+    fn play_clip(
+        &self,
+        n: usize,
+        clip: &BoundClip,
+        window: Window,
+        dt: f32,
+        s: &mut NodeState,
+        out: &mut Pose,
+    ) -> Playback {
+        let (length, looping) = (window.length(), window.looping());
+        self.record(n, window.crossed(clip.events(), s.time, dt));
+        let raw = s.time + dt;
+        s.time = advance(s.time, dt, length, looping);
+        let ended = if looping {
+            length > 0.0 && !(0.0..length).contains(&raw)
+        } else if dt >= 0.0 {
+            s.time >= length
+        } else {
+            s.time <= 0.0
+        };
+        self.pose_at(clip, window.clip_time(s.time), out);
+        Playback {
+            position: s.time,
+            remaining: length - s.time,
+            ended,
+            looping,
         }
     }
 
@@ -338,18 +358,18 @@ impl<'a> Eval<'a> {
         s: &mut NodeState,
         out: &mut Pose,
     ) -> Playback {
-        let duration = clip.duration();
-        let to = advance(0.0, seek.to, duration, looping);
+        let window = self.window(n, clip, looping);
+        let (length, looping) = (window.length(), window.looping());
+        let to = advance(0.0, seek.to, length, looping);
         if seek.explicit_elapse {
-            let crossed = crossed_events(clip.events(), duration, looping, s.time, to - s.time);
-            self.record(n, crossed);
+            self.record(n, window.crossed(clip.events(), s.time, to - s.time));
         }
         s.time = to;
-        self.pose_at(clip, to, out);
+        self.pose_at(clip, window.clip_time(to), out);
         Playback {
             position: to,
-            remaining: duration - to,
-            ended: !looping && to >= duration,
+            remaining: length - to,
+            ended: !looping && to >= length,
             looping,
         }
     }
@@ -816,6 +836,12 @@ impl<'a> Eval<'a> {
             return self.reset_one_shot(n, *base, *shot, *abort_on_reset, state);
         }
         state[n] = self.graph.initial(n);
+        if let Node::Clip { clip, looping, .. } = &self.graph.nodes[n]
+            && self.window(n, clip, *looping).is_custom()
+        {
+            // A custom timeline restarts at its own start.
+            state[n].time = 0.0;
+        }
         for child in self.graph.nodes[n].children() {
             self.reset(child, state);
         }
@@ -844,7 +870,8 @@ impl<'a> Eval<'a> {
     /// Every clip under node `n` to `position` seconds.
     fn seek(&self, n: usize, position: f32, state: &mut [NodeState]) {
         if let Node::Clip { clip, looping, .. } = &self.graph.nodes[n] {
-            state[n].time = advance(0.0, position, clip.duration(), *looping);
+            let window = self.window(n, clip, *looping);
+            state[n].time = advance(0.0, position, window.length(), window.looping());
         }
         for child in self.graph.nodes[n].children() {
             self.seek(child, position, state);
