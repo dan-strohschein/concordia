@@ -17,6 +17,12 @@ pub trait Reflect:
 {
     /// The type's static description.
     fn type_info() -> &'static TypeInfo;
+
+    /// The type's own cross-field validation (`#[reflect(validate = path)]`), run after every
+    /// build from JSON; its message names the field. Unchecked by default.
+    fn check_valid(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 type Cache = RwLock<HashMap<TypeId, &'static TypeInfo>>;

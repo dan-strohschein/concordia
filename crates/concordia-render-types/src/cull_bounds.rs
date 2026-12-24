@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// own units) replaces each mesh's bounds unless both corners are zero (Godot's "an AABB with all
 /// fields 0 is the mesh's own"), then `margin` grows the bounds on every side.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct CullBounds {
     /// Added to every side of the bounds, in the mesh's own units (0 or more).

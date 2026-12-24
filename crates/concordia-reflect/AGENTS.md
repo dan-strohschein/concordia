@@ -41,6 +41,7 @@ Every engine type describes itself: wire shape, doc comments, defaults and range
 - **Offer a function to graphs** (M4 4.9): `#[graph_node(category = "..", pure)]` keeps the function and adds `<fn>_graph_node() -> GraphFnInfo`.
 - **Rename a type's stable name:** `#[reflect(name = "game.Health")]` (never `#[serde(rename)]`).
 - **Make a component discoverable and addable:** `#[reflect(category = "Lighting", default)]` on the type (`default` uses `Default::default()`; `default = expr` gives a value). `TypeInfo::category`/`default` feed the schema (`default`, `x-concordia-category`), the index and `component.add`. Leave `default` off when no value makes sense alone (e.g. `Parent`, `Environment`).
+- **Give a type a cross-field rule** (ADR-0548): `#[reflect(validate = Self::validate)]` on the type, with `fn(&Self) -> Result<(), E: Display>` naming the field. Every build from JSON (`component.set`/`patch`, script edits) runs it after the shape check and refuses with `ReflectError::Rejected`; scene loading doesn't.
 - **Support a new foreign type:** add an impl under `src/impls/` and a case to `tests/schema_matches_serde.rs`.
 - **Add a compile-fail case:** add `tests/ui/<case>.rs`, run the tests, review `wip/<case>.stderr`, then move it next to the case.
 
@@ -56,6 +57,7 @@ Every engine type describes itself: wire shape, doc comments, defaults and range
 - Bevy reflection *documentation* read for the problem space only; no code copied (design is our own).
 - WebAssembly Component Model canonical ABI documentation (flat little-endian layouts, lists as pointer/length pairs) and Cap'n Proto / FlatBuffers encoding documentation, read for prior art on fixed layouts with out-of-line data (2.6a); the wire format is our own.
 - M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
+- M21 21.114 (ADR-0548): Epic's public docs on `UObject::IsDataValid` and `PostEditChangeProperty`; Godot's class reference (`Object._validate_property`), behaviour only. No engine code read.
 
 ## Status
 M0 phase 0.2 complete; M2 phase 2.6a (dynamic types, wire codec) complete; 2.4.4 added `TypeRegistration::json_builder` (`JsonBuilder`, a copyable JSON constructor for one type).

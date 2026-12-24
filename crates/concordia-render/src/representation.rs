@@ -16,7 +16,7 @@ use crate::{DrawItem, RenderError, RenderWorld, SkinView};
 
 /// How an entity is drawn by distance from the camera: in full, then `instanced`, then not at all.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", presentation)]
+#[reflect(category = "Rendering", presentation, validate = Self::validate)]
 #[serde(deny_unknown_fields)]
 pub struct Representation {
     /// The cheaper mesh and material drawn from `instanced_from` (unskinned; it stands for every

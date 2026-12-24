@@ -29,6 +29,8 @@ pub struct ContainerAttrs {
     /// The container's `#[serde(default)]` or `#[serde(default = "path")]`.
     pub serde_whole: Option<SerdeDefault>,
     pub rpc: Option<crate::net_attrs::RpcAttr>,
+    /// `#[reflect(validate = path)]`: the type's cross-field check, `fn(&Self) -> Result<(), E>`.
+    pub validate: Option<syn::ExprPath>,
 }
 
 /// A type-level `#[reflect(default)]` (`Default::default()`) or `#[reflect(default = expr)]`.
@@ -157,6 +159,8 @@ fn parse_container_reflect(meta: &ParseNestedMeta, out: &mut ContainerAttrs) -> 
         out.signal = true;
     } else if meta.path.is_ident("rpc") {
         out.rpc = Some(crate::net_attrs::rpc(meta)?);
+    } else if meta.path.is_ident("validate") {
+        out.validate = Some(meta.value()?.parse()?);
     } else if meta.path.is_ident("default") {
         out.default = Some(if meta.input.peek(Token![=]) {
             ContainerDefault::Expr(Box::new(meta.value()?.parse()?))
@@ -165,7 +169,7 @@ fn parse_container_reflect(meta: &ParseNestedMeta, out: &mut ContainerAttrs) -> 
         });
     } else {
         return Err(meta.error(
-            "unknown reflect attribute; expected `name = \"...\"`, `category = \"...\"`, `presentation`, `signal`, `rpc(..)`, `default` or `default = ...`",
+            "unknown reflect attribute; expected `name = \"...\"`, `category = \"...\"`, `presentation`, `signal`, `rpc(..)`, `validate = path`, `default` or `default = ...`",
         ));
     }
     Ok(())

@@ -17,7 +17,7 @@ pub const DECAL_ROWS: usize = 6;
 /// A projected decal: a box of `size` metres centred on the entity, projecting `material` (a
 /// decal-domain material) down the entity's -Y. U runs along +X and V along +Z.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct Decal {
     /// The decal material (`domain: Decal`).

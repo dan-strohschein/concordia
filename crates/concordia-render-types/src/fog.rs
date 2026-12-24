@@ -14,7 +14,7 @@ const STRAIGHT: f32 = 1e-4;
 /// Fog filling the world (the first one is used): extinction per metre at `base_height`, falling
 /// by e every 1 / `height_falloff` metres above it; `albedo` of it scatters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Lighting", default)]
+#[reflect(category = "Lighting", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct Fog {
     /// Extinction coefficient at `base_height`, per metre (0.02: ~50 m visibility).

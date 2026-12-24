@@ -15,7 +15,7 @@ pub const DEFAULT_LOD_THRESHOLD: f32 = 1.0;
 /// per-component LOD scale): above 1 keeps detail farther, below 1 drops it sooner, 0 draws the
 /// coarsest level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(deny_unknown_fields)]
 pub struct LodBias {
     /// The bias (0 or more; 1 is neutral).
