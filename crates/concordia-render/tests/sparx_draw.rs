@@ -1920,3 +1920,37 @@ fn forward_unlit_surfaces_ignore_exposure() {
         );
     }
 }
+
+/// M21 21.112 (ADR-0547): the vertex stage reads `size` and `color` only when a module writes
+/// them; read as zeroed only (`collide_plane`'s `size`), they are absent, so a mesh particle keeps
+/// size 1 and a sprite its fallback size instead of collapsing to zero.
+#[test]
+fn unwritten_size_and_color_are_not_drawn_from_the_pool() {
+    use concordia_render::sparx::draw::{NO_ATTRIBUTE, SpriteRow};
+    use concordia_sparx::layout::{AttributeLayout, AttributeUse};
+    let names = |n: &[&str]| n.iter().map(|s| (*s).to_owned()).collect();
+    let zeroed = AttributeUse {
+        reads: names(&["position", "size", "color"]),
+        writes: names(&["position"]),
+        defaults: names(&["size", "color"]),
+    };
+    let layout =
+        AttributeLayout::new(8, &Default::default(), std::slice::from_ref(&zeroed)).unwrap();
+    let words = SpriteRow::attribute_words(&layout, "size", "color");
+    assert!(layout.region("size").is_some() && layout.region("color").is_some());
+    assert_eq!((words[2], words[3]), (NO_ATTRIBUTE, NO_ATTRIBUTE));
+    let sized = AttributeUse {
+        writes: names(&["size", "color"]),
+        ..Default::default()
+    };
+    let layout = AttributeLayout::new(8, &Default::default(), &[zeroed, sized]).unwrap();
+    let words = SpriteRow::attribute_words(&layout, "size", "color");
+    assert_eq!(
+        (words[2], words[3]),
+        (
+            SpriteRow::attribute_word(&layout, "size"),
+            SpriteRow::attribute_word(&layout, "color")
+        )
+    );
+    assert_ne!(words[2], NO_ATTRIBUTE);
+}

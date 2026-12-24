@@ -162,15 +162,15 @@ pub struct SpriteStyle {
 
 impl SpriteRow {
     /// The word offsets the vertex stage reads in a slice's region: `size` and `color` from the
-    /// renderer's attributes, `frame` from the custom attribute of that name; [`NO_ATTRIBUTE`]
-    /// where the layout doesn't hold one.
+    /// renderer's attributes (only when some module writes them), `frame` from the custom
+    /// attribute of that name; [`NO_ATTRIBUTE`] where the layout doesn't hold one.
     pub fn attribute_words(layout: &AttributeLayout, size: &str, color: &str) -> [u32; 8] {
         let at = |name: &str| Self::attribute_word(layout, name);
         [
             at("position"),
             at("velocity"),
-            at(size),
-            at(color),
+            Self::written_word(layout, size),
+            Self::written_word(layout, color),
             at("rotation"),
             at("frame"),
             at("age"),
@@ -183,6 +183,15 @@ impl SpriteRow {
         layout
             .region(name)
             .map_or(NO_ATTRIBUTE, |r| (r.offset / 4) as u32)
+    }
+
+    /// [`Self::attribute_word`] of an attribute some module writes; [`NO_ATTRIBUTE`] for one only
+    /// read as zeroed (`collide_plane`'s `size`), so the draw takes its fallback (ADR-0547).
+    pub fn written_word(layout: &AttributeLayout, name: &str) -> u32 {
+        match layout.region(name) {
+            Some(r) if r.written => (r.offset / 4) as u32,
+            _ => NO_ATTRIBUTE,
+        }
     }
 
     /// The row's words.

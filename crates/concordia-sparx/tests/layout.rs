@@ -318,3 +318,26 @@ fn instances_own_whole_disjoint_slices() {
         "{decl}"
     );
 }
+
+/// M21 21.112 (ADR-0547): a region knows whether a use writes it; one only read as zeroed
+/// (`collide_plane`'s `size`) is allocated but unwritten.
+#[test]
+fn regions_record_whether_a_use_writes_them() {
+    let layout = AttributeLayout::new(
+        8,
+        &BTreeMap::new(),
+        &[
+            uses(&["position", "size"], &["position"], &["size"]),
+            uses(&[], &["color"], &[]),
+        ],
+    )
+    .unwrap();
+    let written = |name: &str| layout.region(name).map(|r| r.written);
+    assert_eq!(written("size"), Some(false), "read as zeroed only");
+    assert_eq!(written("color"), Some(true));
+    assert_eq!(
+        written("age"),
+        Some(true),
+        "always present: the simulation writes it"
+    );
+}
