@@ -359,6 +359,9 @@ impl Importer for PluginImporter {
     fn version(&self) -> u32 {
         self.version
     }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![]
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         self.extensions

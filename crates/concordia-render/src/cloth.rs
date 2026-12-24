@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gpu::{GpuMesh, Uploads};
 use crate::graph::{PassContext, RenderGraph};
+use crate::motion::DrawKey;
 use crate::skinning::Placement;
 use crate::{RenderError, RenderWorld};
 
@@ -114,6 +115,9 @@ pub(crate) struct Deformed {
     pub(crate) positions: u32,
     pub(crate) normals: u32,
     pub(crate) tangents: u32,
+    /// Last frame's render positions (bindless index), for its motion vectors (M21 21.110;
+    /// `None` on its first frame or after a motion reset: it holds still).
+    pub(crate) previous: Option<u32>,
     /// Bounds in the draw's space.
     pub(crate) bounds: (Vec3, Vec3),
 }
@@ -134,6 +138,11 @@ pub(crate) struct Garments {
     kernels: Option<Kernels>,
     bindings: BTreeMap<String, GpuBinding>,
     warned: BTreeSet<String>,
+    /// Each garment draw's render positions last frame, with their vertex count: kept one more
+    /// frame so this frame's draw gets real motion vectors.
+    previous: BTreeMap<DrawKey, (Buffer, u32)>,
+    /// Set by a motion reset: last frame's positions are not this frame's past.
+    forget_previous: bool,
 }
 
 impl Garments {
@@ -149,6 +158,12 @@ impl Garments {
             deformed: vec![None; world.draws.len()],
             ..ClothFrame::default()
         };
+        // Last frame's positions retire with this frame (those of garments gone, too).
+        let mut previous = std::mem::take(&mut self.previous);
+        frame.kept.extend(previous.values().map(|(b, _)| *b));
+        if std::mem::take(&mut self.forget_previous) {
+            previous.clear();
+        }
         for (i, draw) in world.draws.iter().enumerate() {
             let (Some(cloth), Some(mesh)) = (&draw.cloth, meshes.get(&draw.mesh)) else {
                 continue;
@@ -160,14 +175,17 @@ impl Garments {
             let kernels = self.kernels(device, compiler)?;
             frame.stats.binding_bytes += self.bind(device, up, &cloth.binding)?;
             let binding = &self.bindings[cloth.binding.key()];
-            frame.deformed[i] = Some(deform(
-                device,
-                up,
-                (kernels, binding),
-                cloth,
-                mesh,
-                &mut frame,
-            )?);
+            let (mut deformed, positions) =
+                deform(device, up, (kernels, binding), cloth, mesh, &mut frame)?;
+            let key = crate::renderer::motion_key(draw);
+            deformed.previous = match previous.remove(&key) {
+                Some((buffer, vertices)) if vertices == mesh.vertices => {
+                    Some(device.buffer_index(buffer)?.0)
+                }
+                _ => None,
+            };
+            frame.deformed[i] = Some(deformed);
+            self.previous.insert(key, (positions, mesh.vertices));
         }
         if !frame.commands.is_empty() {
             let outputs: Vec<Buffer> = frame.kept.clone();
@@ -249,8 +267,16 @@ impl Garments {
         Ok(bytes)
     }
 
-    /// Frees every binding.
+    /// Makes the next frame's garments hold still (a motion history reset).
+    pub(crate) fn forget_motion(&mut self) {
+        self.forget_previous = true;
+    }
+
+    /// Frees every binding and the positions kept from last frame.
     pub(crate) fn destroy(&mut self, device: &dyn Device) {
+        for (_, (buffer, _)) in std::mem::take(&mut self.previous) {
+            device.destroy_buffer(buffer);
+        }
         for (_, b) in std::mem::take(&mut self.bindings) {
             b.buffers
                 .iter()
@@ -259,11 +285,14 @@ impl Garments {
     }
 }
 
-/// Places each deformed draw where its cloth can be (unskinned, at its draw's matrix).
+/// Places each deformed draw where its cloth can be (unskinned, at its draw's matrix), its last
+/// frame's positions in the instance's `motion.x` (index + 1; 0: none) for its motion vectors.
 pub(crate) fn place(placements: &mut [Placement], deformed: &[Option<Deformed>]) {
     for (placed, d) in placements.iter_mut().zip(deformed) {
         if let Some(d) = d {
             placed.bounds = d.bounds;
+            debug_assert_eq!(placed.skin[1], 0, "a garment draws unskinned");
+            placed.prev_first = d.previous.map_or(0, |i| i + 1);
         }
     }
 }
@@ -309,7 +338,8 @@ pub(crate) fn add_pass(graph: &mut RenderGraph, commands: Vec<Command>) {
     );
 }
 
-/// Uploads `cloth`'s positions, allocates its streams and records its two dispatches.
+/// Uploads `cloth`'s positions, allocates its streams and records its two dispatches; returns
+/// the streams and the render positions' buffer, which the caller keeps (it is next frame's past).
 fn deform(
     device: &dyn Device,
     up: &mut Uploads,
@@ -317,7 +347,7 @@ fn deform(
     cloth: &ClothDraw,
     mesh: &GpuMesh,
     frame: &mut ClothFrame,
-) -> Result<Deformed, RenderError> {
+) -> Result<(Deformed, Buffer), RenderError> {
     let sim = cloth.positions.len() as u32;
     let rows: Vec<f32> = cloth
         .positions
@@ -333,8 +363,12 @@ fn deform(
     };
     let render = mesh.vertices;
     let normals = storage(sim * 16, "garment simulation normals")?;
+    let render_positions = up.alloc(
+        device,
+        &storage_desc(render * 12, "garment render positions"),
+    )?;
     let out = [
-        storage(render * 12, "garment render positions")?,
+        render_positions,
         storage(render * 12, "garment render normals")?,
         storage(render * 16, "garment render tangents")?,
     ];
@@ -363,12 +397,14 @@ fn deform(
     frame.stats.garments += 1;
     frame.stats.simulated_vertices += u64::from(sim);
     frame.stats.deformed_vertices += u64::from(render);
-    Ok(Deformed {
+    let deformed = Deformed {
         positions: p,
         normals: rn,
         tangents: rt,
+        previous: None,
         bounds: cloth.bounds(),
-    })
+    };
+    Ok((deformed, render_positions))
 }
 
 fn dispatch(commands: &mut Vec<Command>, kernel: Pipeline, push: &[u32], threads: u32) {

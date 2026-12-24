@@ -3926,6 +3926,10 @@
         {
           "const": "Lambert",
           "description": "Plain Lambert, albedo / π × N·L, not reduced by the specular lobe or by roughness\n(Unreal's legacy Default Lit; Godot's `diffuse_lambert`)."
+        },
+        {
+          "const": "Burley",
+          "description": "Burley's diffuse as Godot's default `diffuse_burley` draws it (since 1.74, M21 21.110):\nbrighter at grazing angles on rough surfaces, not sharing energy with the highlight."
         }
       ],
       "title": "IxDiffuse",
@@ -15461,7 +15465,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.73",
+        "schema_version": "1.74",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15556,6 +15560,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.73",
+  "x-concordia-schema-version": "1.74",
   "x-concordia-type": "IxDocument"
 }

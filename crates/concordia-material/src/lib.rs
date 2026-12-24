@@ -24,7 +24,8 @@ pub use domain::{
 };
 pub use film::{WAVELENGTHS_NM, thin_film_reflectance};
 pub use light::{
-    LightInputs, LightSample, NoLightInputs, custom_light, toon_bands, toon_highlight,
+    BURLEY_POWER, BURLEY_RETRO, LightInputs, LightSample, NoLightInputs, burley, custom_light,
+    toon_bands, toon_highlight,
 };
 pub use program::{DrivenPoint, MaterialProgram, Op, ProgramLight, Shaded, TextureSlot};
 pub use shadow::blended_transmittance;

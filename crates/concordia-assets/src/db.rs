@@ -327,12 +327,22 @@ impl AssetDb {
             });
         }
         self.importing.push(rel.clone());
-        let report = self.import_at(rel);
+        let report = self.import_at(rel, false);
         self.importing.pop();
         report
     }
 
-    fn import_at(&mut self, rel: PathBuf) -> Result<ImportReport, AssetError> {
+    /// Imports `rel` again even when the DDC holds its key (a cached artifact that no longer
+    /// decodes), overwriting the stored artifacts.
+    fn reimport(&mut self, rel: &Path) -> Result<ImportReport, AssetError> {
+        self.revision += 1;
+        self.importing.push(rel.to_path_buf());
+        let report = self.import_at(rel.to_path_buf(), true);
+        self.importing.pop();
+        report
+    }
+
+    fn import_at(&mut self, rel: PathBuf, force: bool) -> Result<ImportReport, AssetError> {
         let abs = self.root.join(&rel);
         let bytes = std::fs::read(&abs).map_err(|e| io(&abs, e))?;
         let importer = self.importer_for(&rel)?;
@@ -341,7 +351,7 @@ impl AssetDb {
             true => Sidecar::read(&sidecar_path)?,
             false => self.new_sidecar(importer.as_ref())?,
         };
-        let built = self.build(importer.as_ref(), &rel, &bytes, &sidecar)?;
+        let built = self.build(importer.as_ref(), &rel, &bytes, &sidecar, force)?;
         sidecar.sub_assets = built.sub_assets;
         self.dependencies.insert(sidecar.id, built.dependencies);
         sidecar.write(&sidecar_path)?;
@@ -370,21 +380,26 @@ impl AssetDb {
         rel: &Path,
         bytes: &[u8],
         sidecar: &Sidecar,
+        force: bool,
     ) -> Result<Built, AssetError> {
         let dependencies = self.import_dependencies(importer, rel, bytes);
         let key = import_key(
             importer.name(),
             importer.version(),
+            &importer.output_format(),
             PLATFORM,
             &self.effective_settings(importer, &sidecar.settings),
             &self.keyed_bytes(importer, (rel, sidecar.id), bytes, 0)?,
         );
         // An index this build can't read (an older format) is a miss: the import runs again.
-        let index = self
-            .ddc
-            .get(&key)
-            .map_err(|e| AssetError::Io(e.to_string()))?
-            .and_then(|bytes| ImportIndex::decode(&bytes));
+        let index = match force {
+            true => None,
+            false => self
+                .ddc
+                .get(&key)
+                .map_err(|e| AssetError::Io(e.to_string()))?
+                .and_then(|bytes| ImportIndex::decode(&bytes)),
+        };
         let cached = index.is_some();
         let (sub_assets, notes) = match index {
             Some(index) => (cached_sub_ids(sidecar, &index), index.notes),
@@ -420,7 +435,7 @@ impl AssetDb {
             ..record.sidecar
         };
         self.importing.push(record.path.clone());
-        let built = self.build(importer.as_ref(), &record.path, &bytes, &sidecar);
+        let built = self.build(importer.as_ref(), &record.path, &bytes, &sidecar, false);
         self.importing.pop();
         built.map(drop)
     }
@@ -618,6 +633,7 @@ impl AssetDb {
         Ok(import_key(
             importer.name(),
             importer.version(),
+            &importer.output_format(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &record.sidecar.settings),
             &self.keyed_bytes(
@@ -768,13 +784,41 @@ impl AssetDb {
         reference: &AssetRef,
         want: AssetKind,
     ) -> Result<T, AssetError> {
+        self.load_decoded(reference, want, |bytes| {
+            postcard::from_bytes(&bytes)
+                .map_err(|e| AssetError::Decode(format!("{reference}: {e}")))
+        })
+    }
+
+    /// `reference`'s artifact of kind `want`, decoded. One that fails to decode (written by a
+    /// build whose output format the key didn't cover) is a miss: its asset is imported again
+    /// once, with a warning, and the fresh artifact decoded (ADR-0545).
+    fn load_decoded<T>(
+        &mut self,
+        reference: &AssetRef,
+        want: AssetKind,
+        decode: impl Fn(Vec<u8>) -> Result<T, AssetError>,
+    ) -> Result<T, AssetError> {
         let (kind, bytes) = self.load_artifact(reference)?;
         if kind != want {
             return Err(AssetError::Decode(format!(
                 "{reference} is a {kind:?}, not a {want:?}"
             )));
         }
-        postcard::from_bytes(&bytes).map_err(|e| AssetError::Decode(format!("{reference}: {e}")))
+        let stale = match decode(bytes) {
+            Err(AssetError::Decode(why)) => why,
+            done => return done,
+        };
+        let Some(path) = asset_id(reference)
+            .and_then(|id| self.records.get(&id))
+            .map(|r| r.path.clone())
+        else {
+            return Err(AssetError::Decode(stale));
+        };
+        tracing::warn!(target: "concordia::assets", path = %path.display(), %stale, "a cached artifact no longer decodes; importing it again");
+        self.reimport(&path)?;
+        let (_, bytes) = self.load_artifact(reference)?;
+        decode(bytes)
     }
 
     /// A texture (imported or built-in).
@@ -843,8 +887,9 @@ impl AssetDb {
         reference: &AssetRef,
         registry: &concordia_reflect::TypeRegistry,
     ) -> Result<concordia_scene::PrefabDoc, AssetError> {
-        let (kind, bytes) = self.load_artifact(reference)?;
-        prefab_doc(reference, kind, bytes, registry)
+        self.load_decoded(reference, AssetKind::Prefab, |bytes| {
+            prefab_doc(reference, AssetKind::Prefab, bytes, registry)
+        })
     }
 
     /// Any postcard-encoded artifact of the expected kind (skins, clips, lights, cameras).

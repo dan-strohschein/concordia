@@ -438,6 +438,9 @@ impl HostApi for TestHost<'_> {
 pub struct StubImporter;
 
 impl concordia_assets::Importer for StubImporter {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "stubx"
     }

@@ -30,7 +30,7 @@ const BUILTIN: [(&str, &[u8]); 5] = [
 ];
 
 /// An imported font file: its bytes and the family name its `name` table gives.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub struct Font {
     /// The family name, as the font names it.
     pub family: String,
@@ -154,6 +154,9 @@ impl Importer for FontImporter {
 
     fn version(&self) -> u32 {
         1
+    }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<Font as concordia_reflect::Reflect>::type_info()]
     }
 
     fn extensions(&self) -> &'static [&'static str] {

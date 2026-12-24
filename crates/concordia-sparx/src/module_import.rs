@@ -20,7 +20,7 @@ use crate::validate::{VfxDiagnostic, line_of};
 pub const MODULE_EXTENSION: &str = "vfxmod.ron";
 
 /// An imported project module: its name (the function's), descriptor and Slang source.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub struct ProjectModule {
     /// The file stem, also the Slang function's name.
     pub name: String,
@@ -158,6 +158,9 @@ impl Importer for VfxModuleImporter {
 
     fn version(&self) -> u32 {
         1
+    }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<ProjectModule as concordia_reflect::Reflect>::type_info()]
     }
 
     fn extensions(&self) -> &'static [&'static str] {

@@ -34,7 +34,24 @@ pub use uvs::{
     generate_uvs,
 };
 
-use concordia_assets::{Artifact, AssetError, AssetKind, ImportOutput, encode};
+use concordia_assets::{
+    Artifact, AssetError, AssetKind, CameraData, ClipData, ImportOutput, LightData, Material,
+    MeshData, SkinData, TextureData, encode,
+};
+use concordia_reflect::{Reflect, TypeInfo};
+
+/// The reflected artifact types every model importer writes (its `Importer::output_types`).
+pub fn model_output_types() -> Vec<&'static TypeInfo> {
+    vec![
+        MeshData::type_info(),
+        TextureData::type_info(),
+        Material::type_info(),
+        SkinData::type_info(),
+        ClipData::type_info(),
+        LightData::type_info(),
+        CameraData::type_info(),
+    ]
+}
 
 /// Postcard-encodes `data` as the artifact at `sub`.
 pub fn insert_artifact<T: serde::Serialize>(

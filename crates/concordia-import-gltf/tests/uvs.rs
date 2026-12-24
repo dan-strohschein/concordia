@@ -75,72 +75,72 @@ const PINS: [(&str, &str, &str); 14] = [
     (
         "fixtures/light.gltf",
         "3a82f4a5c95734e67a365c1531694e89bd02e44a42874675850fca088c2345be",
-        "f09382f020240767d87230f5efa8fc8c52c4e6b52ddaf2216cb1d54c89e07e96",
+        "a05097d03bb73648f8ee11ac42923bb9046d535f71ec888332504a8c3e53f4fd",
     ),
     (
         "fixtures/two_nodes.gltf",
         "3315976ead89c2bcac54c00d814cf217ec557d98f74e40f69ffd2a547b3a70ed",
-        "9449bf97c1511e439bc08b283f32dce46cbfcca81d31c2f6cc31799d4f94612f",
+        "834e7ea671e11368ab96c596d8aed86704af5f54cb26e67bc91d2d9d7421ce39",
     ),
     (
         "fixtures/two_nodes_reordered.gltf",
         "fb9a76bb2f6cc85ff8fbad2253b9213331a619d3bd6e8b79a2624a68be561c36",
-        "3ebe5d69ef7764d295ce5d78af8f029ced722d30752168026fd6260b624e2ea2",
+        "01cf704e6fc278d8fef8caa54beea5be8584a9d90ecb6fca6e21ab17b1ac2493",
     ),
     (
         "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
         "881df943f9867546a3d93da84e156d82bb589ffbe96fce455008c85e81ec179e",
-        "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
+        "67704838cf17e8a40c927c27a8e7017aecbbb200a8c7c139a25ec2c62650f5b3",
     ),
     (
         "BoomBox/glTF-Binary/BoomBox.glb",
         "d652f93357b25f99786444ccb1a1a5eb0446415c71eb64ef387f7dbf11a4d0e2",
-        "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
+        "a1c776c8d4d6eb93b9a065c08397370e7c2cae90122c549a2a93390740cd68ed",
     ),
     (
         "Box/glTF-Binary/Box.glb",
         "e64941d6e46c4486bcf3853762882f40d2be0fadc53395fc19a5be73d95bfaef",
-        "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
+        "5917fa2b2bc9327008493c1006535f7068eaa3212bcff6076a54ca41287e5620",
     ),
     (
         "FlightHelmet/glTF/FlightHelmet.gltf",
         "037cc244fc9aad948644cc505aa61aab8541b51c66f9e32cab99f41efe5f277c",
-        "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
+        "c387aa9c288222dfbb9415ae1e2bdedf6c5e13d84b93b9900d4f1286f839bc4e",
     ),
     (
         "Fox/glTF-Binary/Fox.glb",
         "f902e3f947a8415ea3e7c209d65d595f1d59400d647ef55cd631bb387a9dd6e8",
-        "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
+        "2ee9bbc0d01dec19a6ab26e894af016c7ed59e793989fbd797ed309d139d3a48",
     ),
     (
         "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
         "6b6746fae131f4280a3bca9ee6881d54ae55f73384c9e2212579e369a8f95e8e",
-        "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
+        "82e69c5b8cb44acb80667944fc2c19235c035a1cf19df09419dda1138400283d",
     ),
     (
         "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
         "b0345938c86a04c5aa3d30af97f25496043b47cac9f2630e83a452374ae0dde6",
-        "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
+        "f9a2a9151724719279b14d4b8cbc7a98c40f1a8eaa51f47b7815a08d0c27693e",
     ),
     (
         "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
         "8d2938581e58a4cec68a1615f0cee214dacdd94159152b5a56700a553020df5e",
-        "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
+        "70ad79a458639c5b97f0d5deb004d942e8ead9a9edc27f4ac9f2a9bb1db2ff48",
     ),
     (
         "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
         "fa9357645ceba5d564c8f866f5cc24c398b77bfe68beb592b9c17da2692a5665",
-        "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
+        "6c7ba2ef628f0c29d797f98a02470064f8764788795370a87ea3fd983b88efa9",
     ),
     (
         "OrientationTest/glTF-Binary/OrientationTest.glb",
         "a4e10e9566d41e27b0ddf8c7158717d7ca2088d41ac452e7c6a97a7b0454d799",
-        "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
+        "7432901c0cc463203410b22f73c2625fe7dcda1cacd612f04d47aab95a658da2",
     ),
     (
         "SimpleSkin/glTF/SimpleSkin.gltf",
         "ad0927b2452025a94cc4cb101abb396f80c2e8e4740ae9053fb9c3579e21a814",
-        "d8b1e7fedae55c2bc8049371453ef7fdd809bd197b1f4b62c58b86396fc60d43",
+        "669c8e1e790ea31ec6edd887e4158c2bb76d1058a49f8e4413d39a53d3ccbfbf",
     ),
 ];
 
@@ -180,7 +180,7 @@ fn default_settings_keep_artifacts_byte_identical() {
         let out = import(&base, file, &settings, &jobs, &NoDerivedCache).unwrap();
         let bytes = std::fs::read(base.join(file)).unwrap();
         // A fixed platform string, so the pin holds on every OS.
-        let key = import_key("gltf", PINNED_VERSION, "linux", &settings, &bytes);
+        let key = import_key("gltf", PINNED_VERSION, &[0; 32], "linux", &settings, &bytes);
         got.push((dir.to_owned(), artifacts_hash(&out), key.to_string()));
     }
     println!("{got:#?}");

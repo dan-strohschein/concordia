@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 struct Scripted;
 
 impl Importer for Scripted {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "scripted-layout"
     }

@@ -397,3 +397,41 @@ fn a_garment_at_rest_keeps_its_taa_convergence() {
     let n = differing(&off, &on, 0);
     assert_eq!(n, 0, "{n} pixels differ with still rejection on");
 }
+
+/// M21 21.110: a moving garment writes its own motion vectors (last frame's render positions are
+/// kept one more frame and fed to the vertex shader), so TAA sees it move instead of holding
+/// still. Before, `prev_p` was this frame's position and a moving cape's motion read zero.
+#[test]
+fn a_moving_garments_motion_vectors_match_its_displacement() {
+    let Some(mut r) = renderer() else { return };
+    r.set_motion_readback(true);
+    let mut s = Scene::new();
+    stage(&mut s);
+    let id = garment(&mut s, sim_moved(billow), None);
+    let frame = |s: &mut Scene, r: &mut Renderer| {
+        render(r, s);
+        r.read_motion().expect("readback on").clone()
+    };
+    let first = frame(&mut s, &mut r);
+    assert!(first.uv.iter().all(|m| *m == [0.0, 0.0]), "first frame");
+    // 0.25 m right is 8 pixels at 32 px/m (orthographic, so depth doesn't matter).
+    let shift = Vec3::new(0.25, 0.0, 0.0);
+    s.world.get_mut::<ClothRenderer>(id).unwrap().positions = sim_moved(|p| billow(p) + shift);
+    let moved = frame(&mut s, &mut r);
+    for (x, y) in [(0.25, -0.3), (0.0, -0.5), (0.4, -0.7)] {
+        let got = moved.pixels((64.0 + 32.0 * x) as u32, (32.0 - 32.0 * y) as u32);
+        assert!(
+            (got[0] - 8.0).abs() < 0.5 && got[1].abs() < 0.5,
+            "at ({x}, {y}): motion {got:?}, want [8, 0]"
+        );
+    }
+    let held = frame(&mut s, &mut r);
+    assert!(held.uv.iter().all(|m| *m == [0.0, 0.0]), "at rest again");
+    r.reset_motion_history();
+    s.world.get_mut::<ClothRenderer>(id).unwrap().positions = sim_moved(billow);
+    let reset = frame(&mut s, &mut r);
+    assert!(
+        reset.uv.iter().all(|m| *m == [0.0, 0.0]),
+        "a motion reset forgets last frame's positions"
+    );
+}

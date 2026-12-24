@@ -78,6 +78,9 @@ impl Importer for RigImporter {
     fn version(&self) -> u32 {
         2
     }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<crate::format::Rig as concordia_reflect::Reflect>::type_info()]
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["rig.ron"]

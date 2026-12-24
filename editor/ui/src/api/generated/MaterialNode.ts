@@ -98,7 +98,8 @@ export type LightDiffuse =
     }
   | "Function"
   | "None"
-  | "Standard";
+  | "Standard"
+  | "Burley";
 /**
  * The highlight.
  */

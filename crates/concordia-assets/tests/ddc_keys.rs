@@ -4,7 +4,7 @@ use concordia_assets::import_key;
 use serde_json::json;
 
 fn key(source: &[u8], settings: serde_json::Value, version: u32, platform: &str) -> String {
-    import_key("image", version, platform, &settings, source).to_string()
+    import_key("image", version, &[0; 32], platform, &settings, source).to_string()
 }
 
 #[test]

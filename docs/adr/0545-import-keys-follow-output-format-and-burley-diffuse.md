@@ -1,0 +1,21 @@
+# ADR-0545: Import keys follow the output format, a garment's own motion vectors, and Burley diffuse
+- Status: Proposed (M21 21.110, 2026-12-23)
+- Date: 2026-12-23
+- Builds on: ADR-0068 (slabs), ADR-0441 (custom lighting), ADR-0538 (the rim fitted to Godot)
+
+## Context
+1. **Stale imports.** The import key is the importer's name and `version()`, the platform, the settings and the source bytes. Twice in M21 an importer's output type changed without a version bump (clips in #623, fixed by #624; materials in 21.100 and 21.103, fixed by #627). Cached artifacts in the old layout then failed to decode, or decoded wrongly, and the load failed. Unreal's derived-data keys carry a version GUID for each format for this reason.
+2. **A moving garment looked still to TAA.** The forward vertex stage set `prev_p = p` for every unskinned draw, garments included. A cape moving through its simulation therefore wrote zero motion, and the still rejection (M10 10.5) clipped its history every frame while it moved. Found in 21.113 (#634).
+3. **Godot's default diffuse is Burley.** The engine drew Godot materials with its energy-sharing Lambert slab. Against Godot 4.6.3's measured rim-off sphere (21.103: white, specular 0.5, roughness 0.2 and 0.8, lit head-on and 45° aside), that slab was up to 59% darker at grazing angles on the rough sphere and 12–17% brighter on the smooth one. Unreal's default diffuse is Lambert, so there is no Unreal behaviour to follow; Burley is a Godot-fidelity mode.
+
+## Decision
+1. **`Importer::output_types`** (required) lists the reflected types of the artifacts an importer writes. Their layout fingerprint (`concordia_reflect::layout_fingerprint`: BLAKE3 over names, field and variant order and payload shapes, recursively; docs, defaults, ranges and widgets are left out) is part of `import_key`. A changed output type re-imports with no version bump. The artifact data types (`TextureData`, `MeshData`, `MeshLod`, `SkinData`, `ClipData`, `Channel`, `ChannelPath`, `Interpolation`, `LightData`, `CameraData`, `LutData`, audio's `Sound`, UI's `Font`, Sparx's `ProjectModule`) now derive `Reflect` for this. Opaque payloads still need `version()`: meshlet bytes, prefab text, a plugin's own bytes, and the rig importer's `Skeleton` (it serialises through private parts and isn't reflected).
+2. **A cached artifact that fails to decode is a miss.** `AssetDb` imports its asset again once, bypassing the cache and overwriting the stored artifacts, logs a warning, and decodes the fresh artifact. A second failure is the load's error.
+3. **Garments keep last frame's render positions for one more frame.** `Garments` holds each garment draw's render-positions buffer, keyed like the motion history, and gives it to the next frame's draw through the instance's `motion.x` (index + 1; `motion.x` is otherwise used only by skinned draws). The vertex stage reads `prev_p` from it. The buffer retires with the frame that read it. Garments that are new, re-meshed, or drawn after a motion reset have no previous positions, so they hold still.
+4. **`LightDiffuse::Burley`**, a custom-lit diffuse: x × (1 + (F90 − 1)(1 − N·L)⁵)(1 + (F90 − 1)(1 − N·V)⁵) / π. This is Burley's 2012 form, not sharing energy with the highlight. The paper's F90 = 0.5 + 2r(L·H)² leaves Godot's curves up to 28% off (21% aside), so F90 is refitted to Godot's measurement: F90 = 0.5 + 3.75 r^1.75 (L·H)². Past the specular highlight this is within 6.1% at every sample of the four measured curves. Interchange 1.74 adds `IxDiffuse::Burley`. The Godot importer gives every StandardMaterial3D and spatial shader Burley unless `diffuse_lambert` is set. A sheen keeps the standard slab, as for Lambert and rim (reported).
+
+## Consequences
+- Import keys of every importer change once, so projects re-import on first open.
+- Every Godot material is now custom-lit. Ambient light, GI and path tracing still see the slab's BSDF, as for any custom-lit slab.
+- The Burley fit rests on two roughnesses (0.2 and 0.8) and two light angles. Roughness 0 and 1, and other specular levels, were not measured.
+- Images of Godot-imported scenes change: rough surfaces get brighter at grazing angles. Their goldens need a Metal re-bless.

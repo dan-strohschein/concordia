@@ -445,7 +445,8 @@ pub(crate) struct InstanceRow {
     pub(crate) previous: Mat4,
     /// First palette matrix, joint count (0: unskinned), LOD code, meshlet mesh row + 1.
     pub(crate) skin: [u32; 4],
-    /// First previous palette matrix (motion vectors of skinned draws), meshlet visibility base,
+    /// First previous palette matrix (skinned) or last frame's garment positions + 1 (motion
+    /// vectors; M21 21.110), meshlet visibility base,
     /// dynamic bit | (per-instance block row + 1) << 1 (M21 21.10; 0: none), object random bits.
     pub(crate) motion: [u32; 4],
     /// The instance colour multiplying the vertex colour (M21 21.11; white for other draws),
