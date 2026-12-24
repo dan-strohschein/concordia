@@ -489,15 +489,28 @@ fn drawn_by(name: &str) -> &'static str {
     }
 }
 
-/// Fails unless scene `name`'s particles change its image: the frame with its effects differs
-/// from the same frame without them.
+/// Pixels whose colour the particles must change (by [`DRAWN_STEP`] or more): the shard burst's
+/// 21 visible shards change ~440 at 480 × 270 on Vulkan, every other scene more than 1500.
+/// Without its shards (M21 21.112) only noise of a level or two differs: 1 pixel.
+const DRAWN_PIXELS: usize = 200;
+/// The change in any 8-bit channel that counts a pixel as drawn over (above frame noise).
+const DRAWN_STEP: u8 = 8;
+
+/// Fails unless scene `name`'s particles change its image: [`DRAWN_PIXELS`] or more pixels of
+/// the frame with its effects differ from the same frame without them by [`DRAWN_STEP`].
 fn assert_particles_drawn(project: &Path, name: &str) {
     let with = render(project, name, IMAGE_TICKS, false);
     let without = render(project, name, IMAGE_TICKS, true);
+    let changed = with
+        .pixels()
+        .chunks(4)
+        .zip(without.pixels().chunks(4))
+        .filter(|(a, b)| (0..3).any(|i| a[i].abs_diff(b[i]) >= DRAWN_STEP))
+        .count();
     assert!(
-        with.pixels() != without.pixels(),
-        "{name}: particles aren't drawn yet (its frame equals the frame without effects); waits \
-         for {}",
+        changed >= DRAWN_PIXELS,
+        "{name}: particles aren't drawn ({changed} pixels change by {DRAWN_STEP} or more over the \
+         frame without effects, {DRAWN_PIXELS} wanted); waits for {}",
         drawn_by(name)
     );
 }

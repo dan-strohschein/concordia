@@ -167,6 +167,9 @@ pub struct AttributeRegion {
     pub stride: u32,
     /// Bytes of the region (`capacity * stride`).
     pub size: u64,
+    /// Whether some use writes it (always-present built-ins are written by the simulation); an
+    /// unwritten region holds only a reader's zeroed default.
+    pub written: bool,
 }
 
 impl AttributeRegion {
@@ -286,6 +289,8 @@ impl AttributeLayout {
                 let size = u64::from(capacity) * u64::from(stride);
                 end = offset + size;
                 AttributeRegion {
+                    written: writes.contains(name.as_str())
+                        || builtin.is_some_and(Builtin::always_present),
                     name,
                     ty,
                     builtin,
