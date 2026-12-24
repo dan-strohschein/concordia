@@ -156,7 +156,11 @@ impl Rig {
 }
 
 fn key(key: KeyCode, pressed: bool) -> InputEvent {
-    InputEvent::Key { key, pressed }
+    InputEvent::Key {
+        key,
+        pressed,
+        echo: false,
+    }
 }
 
 fn listener(stage: ListenerStage, priority: i32, consume: Vec<ConsumeRule>) -> InputListener {
@@ -281,6 +285,61 @@ fn consumption_stops_lower_listeners() {
         ]
     );
     assert!(game_heard[0].is_action_pressed("jump"));
+}
+
+/// Key repeats (M21 21.109; Godot's `is_echo`, Unreal's `IE_Repeat`): an echo reaches listeners
+/// as a pressed key event with `echo` set, bound to its actions; `is_action_pressed` skips it
+/// (Godot's `allow_echo` is false by default) and `is_action_pressed_or_echo` doesn't. It changes
+/// no state: every tick's trigger events match a run without the repeats. It is recorded as
+/// JSON with `echo`, and a key event without it reads as no repeat (older recordings).
+#[test]
+fn key_repeats_reach_listeners_as_echoes_and_change_no_state() {
+    let esc = key(KeyCode::Escape, true);
+    let repeat = InputEvent::Key {
+        key: KeyCode::Escape,
+        pressed: true,
+        echo: true,
+    };
+    let run = |echoes: bool| {
+        let mut rig = Rig::new(vec![]);
+        let game = rig.listener(&listener(ListenerStage::Gameplay, 0, vec![]));
+        rig.inject(0, std::slice::from_ref(&esc));
+        if echoes {
+            rig.inject(1, std::slice::from_ref(&repeat));
+            rig.inject(2, std::slice::from_ref(&repeat));
+        }
+        rig.inject(3, &[key(KeyCode::Escape, false)]);
+        (0..4)
+            .map(|_| {
+                rig.step();
+                rig.heard(game)
+            })
+            .collect::<Vec<_>>()
+    };
+    let (with, without) = (run(true), run(false));
+    for tick in 0..4 {
+        assert_eq!(
+            triggers_heard(&with[tick]),
+            triggers_heard(&without[tick]),
+            "tick {tick}"
+        );
+    }
+    assert!(with[0][0].is_action_pressed("pause") && !with[0][0].is_echo());
+    let heard = &with[1];
+    assert_eq!(devices_heard(heard), std::slice::from_ref(&repeat));
+    assert!(heard[0].is_echo() && heard[0].bound_to("pause"));
+    assert!(!heard[0].is_action_pressed("pause"), "skipped by default");
+    assert!(heard[0].is_action_pressed_or_echo("pause"));
+    assert_eq!(heard[0].pressed(), Some(true));
+    assert_eq!(
+        serde_json::to_value(&repeat).unwrap(),
+        json!({"Key": {"key": "Escape", "pressed": true, "echo": true}})
+    );
+    assert_eq!(
+        serde_json::to_value(&esc).unwrap(),
+        json!({"Key": {"key": "Escape", "pressed": true}}),
+        "no `echo` written for a press: older recordings stay byte-identical"
+    );
 }
 
 /// A before-UI listener consuming `All` (a modal menu) hides everything from gameplay.

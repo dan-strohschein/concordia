@@ -192,6 +192,7 @@ fn keyboard_and_gamepad_drive_the_same_action() {
         InputEvent::Key {
             key: KeyCode::Space,
             pressed: true,
+            echo: false,
         },
     )
     .unwrap();

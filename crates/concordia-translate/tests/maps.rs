@@ -436,7 +436,7 @@ fn the_map_covers_existing_engine_features() {
         ("@GlobalScope.lerpf", ApiStatus::Mapped),
         ("@GlobalScope.smoothstep", ApiStatus::Mapped),
         ("@GlobalScope.push_warning", ApiStatus::Mapped),
-        ("@GlobalScope.is_instance_valid", ApiStatus::Partial),
+        ("@GlobalScope.is_instance_valid", ApiStatus::Mapped),
         ("Array.append", ApiStatus::Mapped),
         ("PackedVector3Array.append", ApiStatus::Mapped),
         ("Dictionary.get", ApiStatus::Mapped),

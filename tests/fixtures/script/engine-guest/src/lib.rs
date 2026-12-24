@@ -2,12 +2,13 @@
 //! `engine.drive` takes one step a tick on each `engine.Probe`. Every step notes the clocks
 //! (`ticks`). Step 0 logs an error and a warning, halves the time dilation, applies settings
 //! without saving them (frame-rate limit 30, resolution scale 0.5), and adds a `dash` action
-//! bound to Space to the input map. Step 3 pauses the game; step 5 resumes it.
+//! bound to Space to the input map. Step 3 pauses the game; step 5 resumes it. Every step notes
+//! whether the probe and a never-spawned id exist; step 1 captures the cursor (M21 21.109).
 
 use concordia_reflect::Reflect;
 use concordia_script_guest::{
-    InputMapOp, Module, ModuleDesc, Phase, RunCtx, UserSettings, describe_type, export_module,
-    processor,
+    CursorMode, InputMapOp, Module, ModuleDesc, Phase, RunCtx, UserSettings, describe_type,
+    export_module, processor,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +28,10 @@ pub struct Tick {
     pub dilation: f32,
     /// This tick's scaled `dt`.
     pub dt: f32,
+    /// Whether the probe exists (`is_instance_valid`).
+    pub exists: bool,
+    /// Whether an id nothing spawned exists.
+    pub ghost: bool,
 }
 
 /// The module's state and what it read.
@@ -77,9 +82,12 @@ fn drive(ctx: &mut RunCtx<'_>) -> Result<(), String> {
             msec: ctx.ticks_msec(),
             dilation: ctx.time_dilation(),
             dt: ctx.dt(),
+            exists: ctx.entity_exists(id)?,
+            ghost: ctx.entity_exists(ghost()?)?,
         });
         match probe.step {
             0 => first(ctx, id)?,
+            1 => ctx.set_cursor_mode(CursorMode::Captured),
             3 => ctx.set_paused(true),
             5 => ctx.set_paused(false),
             _ => {}
@@ -107,6 +115,13 @@ fn first(ctx: &mut RunCtx<'_>, id: concordia_script_guest::EntityId) -> Result<(
             definition,
         },
     )
+}
+
+/// An id nothing spawns (a valid v7 UUID).
+fn ghost() -> Result<concordia_script_guest::EntityId, String> {
+    "01890000-0000-7000-8000-000000000109"
+        .parse()
+        .map_err(|e| format!("{e}"))
 }
 
 export_module!(EngineProbe);

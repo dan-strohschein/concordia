@@ -60,6 +60,10 @@ impl WorldQuery for WasmWorld {
         w::paused()
     }
 
+    fn entity_exists(&self, id: EntityId) -> Option<bool> {
+        w::entity_exists(wit_id(id)).ok()
+    }
+
     fn texture(&self, reference: &str) -> Result<TextureImage, String> {
         Ok(crate::wasm_assets::texture(w::texture(reference)?))
     }
@@ -235,6 +239,23 @@ pub(crate) fn set_parent(child: Target, parent: Option<Target>) -> Result<(), St
 /// Sends a subtree despawn.
 pub(crate) fn despawn_tree(entity: Target) -> Result<(), String> {
     e::despawn_tree(target(entity))
+}
+
+/// Sends a sibling move (M21 21.109).
+pub(crate) fn move_child(child: Target, index: i32) -> Result<(), String> {
+    e::move_child(target(child), index)
+}
+
+/// Sends a cursor-mode change (M21 21.109).
+pub(crate) fn set_cursor_mode(mode: concordia_script_protocol::input::CursorMode) {
+    use concordia_script_protocol::input::CursorMode as M;
+    w::set_cursor_mode(match mode {
+        M::Visible => w::CursorMode::Visible,
+        M::Hidden => w::CursorMode::Hidden,
+        M::Captured => w::CursorMode::Captured,
+        M::Confined => w::CursorMode::Confined,
+        M::ConfinedHidden => w::CursorMode::ConfinedHidden,
+    });
 }
 
 /// Sends a component patch.

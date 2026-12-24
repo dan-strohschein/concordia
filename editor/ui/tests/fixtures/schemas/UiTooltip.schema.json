@@ -7,6 +7,19 @@
   },
   "description": "Text shown near the pointer after the widget is hovered for a while.",
   "properties": {
+    "content": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "A UI root whose tree is the tooltip instead of the text (M21 21.109; Unreal's\n`UWidget::SetToolTip(UWidget*)`, Godot's `_make_custom_tooltip`): it is laid out and drawn\nonly while this tooltip shows, at the tooltip's place, on top and never hit."
+    },
     "delay_ticks": {
       "description": "Ticks of hovering before it shows.",
       "maximum": 6000.0,
@@ -14,7 +27,7 @@
       "type": "integer"
     },
     "text": {
-      "description": "What it says.",
+      "description": "What it says (unused when `content` is set).",
       "type": "string"
     }
   },

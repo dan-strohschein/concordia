@@ -403,11 +403,16 @@ impl TabStyles {
 #[reflect(category = "UI", default)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiTooltip {
-    /// What it says.
+    /// What it says (unused when `content` is set).
     pub text: String,
     /// Ticks of hovering before it shows.
     #[reflect(range(min = 0.0, max = 6000.0))]
     pub delay_ticks: u32,
+    /// A UI root whose tree is the tooltip instead of the text (M21 21.109; Unreal's
+    /// `UWidget::SetToolTip(UWidget*)`, Godot's `_make_custom_tooltip`): it is laid out and drawn
+    /// only while this tooltip shows, at the tooltip's place, on top and never hit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<EntityId>,
 }
 
 impl Default for UiTooltip {
@@ -422,18 +427,50 @@ impl UiTooltip {
         Self {
             text: text.into(),
             delay_ticks: 30,
+            content: None,
         }
     }
 
-    /// Checks 1..=4096 bytes of text and a delay of at most 6000 ticks.
+    /// A tooltip showing UI root `content`'s tree, with the default delay.
+    pub fn widget(content: EntityId) -> Self {
+        Self {
+            content: Some(content),
+            ..Self::new("")
+        }
+    }
+
+    /// Checks 1..=4096 bytes of text (at most 4096 with `content`) and a delay of at most 6000
+    /// ticks.
     pub fn check(&self) -> Result<(), UiError> {
-        if !(1..=MAX_TOOLTIP_BYTES).contains(&self.text.len()) {
+        let least = usize::from(self.content.is_none());
+        if !(least..=MAX_TOOLTIP_BYTES).contains(&self.text.len()) {
             return Err(UiError::field("UiTooltip", "text", "1..=4096 bytes"));
         }
         match self.delay_ticks <= 6000 {
             true => Ok(()),
             false => Err(UiError::field("UiTooltip", "delay_ticks", "at most 6000")),
         }
+    }
+}
+
+/// A modal box (M21 21.109; a UMG widget shown with `SetInputMode` UI-only and focus, Godot's
+/// exclusive `Popup`/`AcceptDialog`): while it is shown, the pointer reaches only its subtree and
+/// nothing reaches gameplay, Tab and the arrows stay inside it, and focus moves into it. The
+/// frontmost shown modal (tree order) holds input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "UI", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct UiModal {
+    /// A press outside hides it (Godot's `Popup`, which hides on a click outside).
+    pub close_on_outside_press: bool,
+    /// `ui_cancel` hides it (Godot's `AcceptDialog.dialog_close_on_escape`).
+    pub close_on_cancel: bool,
+}
+
+impl UiModal {
+    /// Always valid.
+    pub fn check(&self) -> Result<(), UiError> {
+        Ok(())
     }
 }
 
@@ -668,6 +705,10 @@ pub struct UiKeyInput {
     pub key: KeyCode,
     /// Down (true) or up.
     pub pressed: bool,
+    /// A platform key repeat of a held key (M21 21.109; Godot's `is_echo`, Unreal's
+    /// `IE_Repeat`).
+    #[serde(default)]
+    pub echo: bool,
 }
 
 /// The key events a node accepts on their way up from the focused node (M21 21.98, ADR-0533):

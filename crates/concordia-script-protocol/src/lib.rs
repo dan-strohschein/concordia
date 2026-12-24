@@ -307,6 +307,21 @@ pub enum Command {
         /// Its new parent.
         parent: Option<Target>,
     },
+    /// Moves `child` to sibling position `index` among the UI nodes under its parent, at the end
+    /// of the phase (M21 21.109; Godot's `move_child`, UMG's `InsertChildAt`/`ShiftChild`):
+    /// negative counts from the end (-1 last), past either end clamps; the siblings' `UiNode`
+    /// orders are renumbered 0.. in their new order. On WASM it crosses through
+    /// `edits.move-child`.
+    MoveChild {
+        /// The node moved.
+        child: Target,
+        /// Its new place among its siblings.
+        index: i32,
+    },
+    /// Sets the play world's [`input::CursorMode`] at the end of the phase (M21 21.109; Godot's
+    /// `Input.mouse_mode`, Unreal's `SetShowMouseCursor` and mouse lock). On WASM it crosses
+    /// through `queries.set-cursor-mode`.
+    SetCursorMode(input::CursorMode),
     /// Despawns an entity and every descendant (M21 21.37; a widget's `RemoveFromParent`, Godot's
     /// `queue_free`). On WASM it crosses through `edits.despawn-tree`.
     DespawnTree(Target),

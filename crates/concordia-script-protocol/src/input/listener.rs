@@ -25,9 +25,28 @@ pub enum InputMessage {
 }
 
 impl InputMessage {
-    /// Whether this is a press of a button bound to `action` (Godot's `is_action_pressed`).
+    /// Whether this is a press of a button bound to `action`, not a key repeat (Godot's
+    /// `is_action_pressed` with `allow_echo` false, its default).
     pub fn is_action_pressed(&self, action: &str) -> bool {
+        self.is_action_pressed_or_echo(action) && !self.is_echo()
+    }
+
+    /// Whether this is a press or a key repeat of a button bound to `action` (Godot's
+    /// `is_action_pressed(action, true)`).
+    pub fn is_action_pressed_or_echo(&self, action: &str) -> bool {
         self.bound_to(action) && self.pressed() == Some(true)
+    }
+
+    /// Whether this is a platform key repeat of a held key (M21 21.109; Godot's `is_echo`,
+    /// Unreal's `IE_Repeat`).
+    pub fn is_echo(&self) -> bool {
+        matches!(
+            self,
+            Self::Device {
+                event: InputEvent::Key { echo: true, .. },
+                ..
+            }
+        )
     }
 
     /// Whether this is a release of a button bound to `action` (Godot's `is_action_released`).

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 use concordia_reflect::{Reflect, TypeInfo, TypeRegistry};
+use concordia_script_protocol::query::LiveEntities;
 use concordia_script_protocol::{Access, LogLevel};
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
@@ -94,6 +95,8 @@ pub(crate) struct Shared {
     pub(crate) emitted: Mutex<(usize, usize)>,
     /// Fuel used, by processor (M21 21.62).
     pub(crate) fuel: Mutex<BTreeMap<String, ProcessorFuel>>,
+    /// The last entity-id snapshot and the id-set version it was taken at (M21 21.109).
+    pub(crate) live: Mutex<(u64, Arc<LiveEntities>)>,
 }
 
 fn read<T: Clone>(lock: &RwLock<T>) -> T {
@@ -113,6 +116,22 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Shared {
+    /// The view's entity ids, snapshotted once per id-set version (`entity_exists`).
+    pub(crate) fn live_entities(&self, view: &concordia_terra::View<'_>) -> Arc<LiveEntities> {
+        let mut live = self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let version = view.entity_version();
+        if live.0 != version {
+            *live = (
+                version,
+                Arc::new(LiveEntities::new(view.entity_ids().collect())),
+            );
+        }
+        Arc::clone(&live.1)
+    }
+
     /// The current build of the module.
     pub(crate) fn module(&self) -> Arc<dyn ScriptModule> {
         read(&self.module)
@@ -349,6 +368,7 @@ impl ScriptHost {
             templates: RwLock::default(),
             emitted: Mutex::default(),
             fuel: Mutex::default(),
+            live: Mutex::default(),
         };
         Ok(Self {
             shared: Arc::new(shared),

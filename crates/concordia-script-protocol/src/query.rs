@@ -330,6 +330,40 @@ pub trait WorldQuery: Send + Sync {
     fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
         Err(format!("{reference}: skin reads aren't available here"))
     }
+    /// Whether entity `id` is in the play world as the phase began (M21 21.109; Godot's
+    /// `is_instance_valid`, Unreal's `IsValid`); `None` where the backend can't carry it.
+    fn entity_exists(&self, id: EntityId) -> Option<bool> {
+        let _ = id;
+        None
+    }
+}
+
+/// The play world's entity ids at one moment, sorted (M21 21.109): what `entity_exists` reads.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveEntities(Vec<EntityId>);
+
+impl LiveEntities {
+    /// The set of `ids` (any order; duplicates dropped).
+    pub fn new(mut ids: Vec<EntityId>) -> Self {
+        ids.sort_unstable();
+        ids.dedup();
+        Self(ids)
+    }
+
+    /// Whether `id` is in the set.
+    pub fn contains(&self, id: EntityId) -> bool {
+        self.0.binary_search(&id).is_ok()
+    }
+
+    /// How many ids it holds.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether it holds none.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -469,6 +503,8 @@ pub struct HostWorld {
     pub wall_clock: Option<WallClock>,
     /// The machine facts, once seeded (M21 21.58).
     pub machine: Option<crate::report::MachineFacts>,
+    /// The play world's entities as the phase began (M21 21.109).
+    pub entities: Option<Arc<LiveEntities>>,
 }
 
 impl WorldQuery for HostWorld {
@@ -534,6 +570,10 @@ impl WorldQuery for HostWorld {
 
     fn machine(&self) -> Option<crate::report::MachineFacts> {
         self.machine.clone()
+    }
+
+    fn entity_exists(&self, id: EntityId) -> Option<bool> {
+        self.entities.as_ref().map(|e| e.contains(id))
     }
 
     fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {

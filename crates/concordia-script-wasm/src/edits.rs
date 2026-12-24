@@ -32,6 +32,16 @@ impl w::Host for crate::backend::RunState {
         Ok(())
     }
 
+    fn move_child(&mut self, child: WitTarget, index: i32) -> Result<(), String> {
+        self.count_out();
+        let command = Command::MoveChild {
+            child: target(child)?,
+            index,
+        };
+        self.assets.commands.push(command);
+        Ok(())
+    }
+
     fn patch(&mut self, entity: WitTarget, component: String, patch: String) -> Result<(), String> {
         self.count_out();
         check_patch(&component, &patch)?;

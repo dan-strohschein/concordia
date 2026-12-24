@@ -123,6 +123,7 @@ fn consumed_pointer_hides_only_pointer_actions() {
         InputEvent::Key {
             key: KeyCode::Space,
             pressed: true,
+            echo: false,
         },
     )
     .unwrap();

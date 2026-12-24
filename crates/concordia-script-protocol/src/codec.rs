@@ -3,6 +3,7 @@
 //! lengths, column bytes copied whole. Decoding checks every length and never panics.
 //! Descriptions cross as JSON instead (once per load, and `TypeDesc` is JSON already).
 
+use crate::input::CursorMode;
 use concordia_core::id::EntityId;
 
 use crate::{
@@ -299,8 +300,37 @@ impl Writer {
                 self.u8(18);
                 self.prefab(spawn);
             }
+            Command::MoveChild { child, index } => {
+                self.u8(19);
+                self.target(child);
+                self.u32(*index as u32);
+            }
+            Command::SetCursorMode(mode) => {
+                self.u8(20);
+                self.u8(cursor_tag(*mode));
+            }
         }
     }
+}
+
+/// The cursor modes, by wire tag.
+const CURSOR_MODES: [CursorMode; 5] = [
+    CursorMode::Visible,
+    CursorMode::Hidden,
+    CursorMode::Captured,
+    CursorMode::Confined,
+    CursorMode::ConfinedHidden,
+];
+
+fn cursor_tag(mode: CursorMode) -> u8 {
+    CURSOR_MODES.iter().position(|m| *m == mode).unwrap_or(0) as u8
+}
+
+fn cursor_mode(tag: u8) -> Result<CursorMode, ProtocolError> {
+    CURSOR_MODES
+        .get(usize::from(tag))
+        .copied()
+        .ok_or_else(|| invalid(format!("unknown cursor mode tag {tag}")))
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -415,6 +445,11 @@ impl<'a> Reader<'a> {
                 id: ids_from_bytes(&self.array::<16>()?)?[0],
             },
             18 => Command::SpawnPrefab(Box::new(self.prefab()?)),
+            19 => Command::MoveChild {
+                child: self.target()?,
+                index: self.u32()? as i32,
+            },
+            20 => Command::SetCursorMode(cursor_mode(self.u8()?)?),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }

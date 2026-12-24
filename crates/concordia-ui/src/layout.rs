@@ -26,8 +26,8 @@ use crate::parts::{
     SPIN_W, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row, list_rect,
     scroll_bars, slider_parts, tab_padding, tab_row_height, tip_rect, toggle_knob,
 };
-use crate::root::{CanvasMap, RootSpace, canvas_map};
-use crate::scene::{UiElement, UiScene, UiTree};
+use crate::root::{CanvasMap, RootSpace, UiRoot, canvas_map};
+use crate::scene::{TipPlace, UiElement, UiScene, UiTree};
 use crate::style::{ResolvedStyle, UiThemed, WidgetState};
 use crate::text::{TextBlock, caret_x, shape};
 use crate::theme::{ThemeClass, resolve};
@@ -93,6 +93,8 @@ pub struct RootLayout {
     pub map: CanvasMap,
     /// Its draw order among roots.
     pub z: i32,
+    /// A tooltip tree (M21 21.109): drawn on top, never hit or focused.
+    pub tip: bool,
 }
 
 /// Everything layout derives from a scene.
@@ -144,10 +146,18 @@ pub fn compute_layout_seen(
     };
     for (tree, map) in placed_roots(scene, viewport, clip_from_world) {
         let entity = tree.element.entity;
+        let tip = match tree.tip {
+            Some(place) => match tip_point(&out, place, map) {
+                Some(at) => Some(at),
+                None => continue,
+            },
+            None => None,
+        };
         out.roots.push(RootLayout {
             entity,
             map,
             z: tree.root.z,
+            tip: tip.is_some(),
         });
         let mut pass = Pass {
             fonts: &mut *fonts,
@@ -159,15 +169,26 @@ pub fn compute_layout_seen(
             rects: BTreeMap::new(),
         };
         pass.resolve(&tree.element, None);
-        let rect = pass.root_rect(&tree.element, map.size);
+        let rect = match tip {
+            Some(at) => pass.tip_root_rect(&tree.element, at),
+            None => pass.root_rect(&tree.element, map.size),
+        };
         pass.island(&tree.element, rect);
         pass.finish(&tree.element, Inherit::ROOT);
     }
     out
 }
 
+/// A tooltip tree's hover point in its own root's UI space (`map`), through its owner's root;
+/// `None` when the owner wasn't laid out.
+fn tip_point(out: &UiLayout, place: TipPlace, map: CanvasMap) -> Option<[f32; 2]> {
+    let owner_root = out.nodes.get(&place.owner)?.root;
+    let owner_map = out.roots.iter().find(|r| r.entity == owner_root)?.map;
+    Some(map.unapply(owner_map.apply(place.at)))
+}
+
 /// The roots to lay out with their maps: world roots seen by the camera, far to near, then
-/// screen roots in order.
+/// screen roots in order (tooltip trees, which show in screen space, last).
 fn placed_roots(
     scene: &UiScene,
     viewport: [f32; 2],
@@ -176,6 +197,7 @@ fn placed_roots(
     let mut world: Vec<(f32, &UiTree, CanvasMap)> = scene
         .trees
         .iter()
+        .filter(|tree| tree.tip.is_none())
         .filter_map(|tree| {
             let RootSpace::World { offset, pixel_size } = tree.root.space else {
                 return None;
@@ -202,8 +224,14 @@ fn placed_roots(
     let screen = scene
         .trees
         .iter()
-        .filter(|t| t.root.space == RootSpace::Screen)
-        .map(|t| (t, canvas_map(&t.root, viewport)));
+        .filter(|t| t.root.space == RootSpace::Screen || t.tip.is_some())
+        .map(|t| {
+            let root = UiRoot {
+                space: RootSpace::Screen,
+                ..t.root
+            };
+            (t, canvas_map(&root, viewport))
+        });
     world
         .into_iter()
         .map(|(_, t, m)| (t, m))
@@ -278,6 +306,18 @@ impl Pass<'_> {
             Position::Anchored(a) => self.anchored_box(el, whole, a),
             _ => whole,
         }
+    }
+
+    /// A tooltip tree's box: its minimum and content size, placed at `at` as a text tooltip is
+    /// and kept inside the canvas (M21 21.109).
+    fn tip_root_rect(&mut self, el: &UiElement, at: [f32; 2]) -> Rect {
+        let whole = Rect::new(0.0, 0.0, self.space[0], self.space[1]);
+        let content = self.content_min(el, whole);
+        let size = [
+            el.node.min_width.px().unwrap_or(0.0).max(content[0]),
+            el.node.min_height.px().unwrap_or(0.0).max(content[1]),
+        ];
+        crate::parts::tip_box(at, size, self.space)
     }
 
     /// The rect anchored `el` takes in `parent`: never smaller than its minimum size nor than
@@ -974,15 +1014,12 @@ impl Pass<'_> {
         }
     }
 
-    /// Records a tooltip that has waited out its delay.
+    /// Records a text tooltip that has waited out its delay (a widget tooltip is its own tree).
     fn tip(&mut self, el: &UiElement, style: &ResolvedStyle) {
-        let (Some(tooltip), Some(state)) = (&el.tooltip, &el.state) else {
+        let Some(tooltip) = el.tooltip.as_ref().filter(|t| t.content.is_none()) else {
             return;
         };
-        let Some(at) = state
-            .tip
-            .filter(|_| state.hover_ticks >= tooltip.delay_ticks)
-        else {
+        let Some(at) = el.tip_point() else {
             return;
         };
         let text = shape(

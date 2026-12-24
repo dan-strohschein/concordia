@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_core::id::EntityId;
 
@@ -30,12 +31,17 @@ struct Slot {
     changed: u64,
 }
 
+/// Every table's id-set versions come from one counter, so equal versions mean equal id sets.
+static NEXT_VERSION: AtomicU64 = AtomicU64::new(1);
+
 /// Slots plus the id → handle map (sorted, so iteration is deterministic).
 #[derive(Clone, Default)]
 pub(crate) struct EntityTable {
     slots: Vec<Slot>,
     free: Vec<u32>,
     ids: BTreeMap<EntityId, Entity>,
+    /// Changes whenever an id is added or removed (0: never changed, so empty).
+    version: u64,
 }
 
 impl EntityTable {
@@ -45,6 +51,15 @@ impl EntityTable {
 
     pub(crate) fn contains(&self, id: EntityId) -> bool {
         self.ids.contains_key(&id)
+    }
+
+    /// The id set's version: equal versions (of any tables) hold equal id sets.
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+
+    fn bump(&mut self) {
+        self.version = NEXT_VERSION.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn handle(&self, id: EntityId) -> Option<Entity> {
@@ -118,6 +133,7 @@ impl EntityTable {
             None => self.push_slot(id, location)?,
         };
         self.ids.insert(id, entity);
+        self.bump();
         Ok(entity)
     }
 
@@ -138,6 +154,7 @@ impl EntityTable {
         let Some(entity) = self.ids.remove(&id) else {
             return;
         };
+        self.bump();
         let slot = &mut self.slots[entity.index as usize];
         slot.id = None;
         if let Some(next) = slot.generation.checked_add(1) {

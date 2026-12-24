@@ -1191,10 +1191,10 @@
         ),
         (
             godot: "Input.mouse_mode",
-            status: Partial,
+            status: Mapped,
             member: Property,
-            engine: [Component("InputListener.events")],
-            rule: "Relative mouse motion arrives as `MouseMotion` events whatever the mode; hiding, capturing or confining the cursor is the platform's and not scriptable yet.",
+            engine: [Rust("concordia_script_guest::RunCtx::set_cursor_mode"), Rust("concordia_script_guest::CursorMode"), Wit("queries.set-cursor-mode")],
+            rule: "Write with `ctx.set_cursor_mode(CursorMode::…)`: VISIBLE → `Visible`, HIDDEN → `Hidden`, CAPTURED → `Captured`, CONFINED → `Confined`, CONFINED_HIDDEN → `ConfinedHidden` (applies at the end of the phase; the windowed player applies it to the OS cursor, and relative motion arrives as `MouseMotion` events). Keep the mode you set in the script's own state to read it back.",
         ),
         (
             godot: "Node._input",
@@ -1258,9 +1258,9 @@
         ),
         (
             godot: "InputEvent.is_echo",
-            status: Partial,
-            engine: [Component("InputListener.events")],
-            rule: "Key repeats are not delivered: every key event is a real press or release, so `false`.",
+            status: Mapped,
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::is_echo")],
+            rule: "`InputMessage::is_echo()`: platform key repeats arrive as `InputEvent::Key { pressed: true, echo: true }` (Unreal's `IE_Repeat`), recorded with the replay. `is_action_pressed` skips them as Godot's default does; `is_action_pressed_or_echo` is `is_action_pressed(action, true)`. A focused widget's `UiKeyInput.echo` says the same.",
         ),
         (
             godot: "InputEvent.as_text",
@@ -3302,15 +3302,14 @@
         ),
         (
             godot: "@GlobalScope.is_instance_valid",
-            status: Partial,
-            engine: [Wit("entity-id"), Wit("command.despawn")],
-            rule: "Keep entity ids, not nodes: a despawned entity leaves every query, so check the id against the processor's batch (or a `Parent` lookup) before using it.",
-            notes: "There is no general `exists(id)` query in the WIT world.",
+            status: Mapped,
+            engine: [Rust("concordia_script_guest::RunCtx::entity_exists"), Wit("queries.entity-exists")],
+            rule: "Keep entity ids, not nodes: `ctx.entity_exists(id)?` (Unreal's `IsValid`) is whether the entity is in the play world as the phase began; a `queue_free` (despawn) applies at the end of the phase, so it reads true until then, as in Godot until the frame ends.",
         ),
         (
             godot: "@GlobalScope.is_instance_id_valid",
-            status: Partial,
-            engine: [Wit("entity-id")],
+            status: Mapped,
+            engine: [Rust("concordia_script_guest::RunCtx::entity_exists"), Wit("queries.entity-exists")],
             rule: "As `is_instance_valid`, on an entity id.",
         ),
         (
@@ -5172,8 +5171,9 @@
         ),
         (
             godot: "Node.move_child",
-            status: Unmapped,
-            rule: "Children are unordered (entity-id order); keep an explicit order field if it matters.",
+            status: Mapped,
+            engine: [Rust("concordia_script_guest::RunCtx::move_child"), Wit("edits.move-child"), Component("UiNode.order")],
+            rule: "`ctx.move_child(child, to_index)` (UMG's `InsertChildAt`): UI nodes only; negative counts from the end (-1 last; `get_child_count() - 1` is -1), out of range clamps, and the siblings' `UiNode.order` are renumbered 0.. at the end of the phase. Roots of one `CanvasLayer` draw by `UiRoot.z`, then this order.",
         ),
         (
             godot: "Node.get_viewport",
@@ -6759,6 +6759,12 @@
             rule: "`UiTooltip.text`.",
         ),
         (
+            godot: "Control._make_custom_tooltip",
+            status: Mapped,
+            engine: [Component("UiTooltip.content"), Rust("concordia_script_protocol::ui::UiTooltip::widget")],
+            rule: "Build the tooltip's widget once as its own `UiRoot` tree and set `UiTooltip.content` to that root (Unreal's `SetToolTip(UWidget*)`): it is laid out and drawn only while the tooltip shows, at the tooltip's place, on top, never hit or focused. Change its widgets to change what it shows.",
+        ),
+        (
             godot: "Control.clip_contents",
             status: Mapped,
             member: Property,
@@ -7583,13 +7589,28 @@
         ),
         (
             godot: "ConfirmationDialog.new",
-            status: Unmapped,
-            rule: "The UI has no dialog widget (gap); build one from a panel, a label and two buttons.",
+            status: Partial,
+            engine: [Component("UiModal"), Component("UiNode.visible")],
+            rule: "Build the dialog from a panel, a label and two buttons, and put `UiModal` on the panel (`close_on_cancel` for `dialog_close_on_escape`): while shown it takes focus and holds the pointer and keys (UMG's modal with `SetInputMode` UI-only). The OK and Cancel buttons' `UiPressed` hide it (`UiNode.visible = false`).",
         ),
         (
             godot: "AcceptDialog.popup_centered",
-            status: Unmapped,
-            rule: "No dialog widget (gap).",
+            status: Mapped,
+            engine: [Component("UiModal"), Component("UiNode.visible"), Component("UiNode.position")],
+            rule: "Show the `UiModal` panel (`UiNode.visible = true`), anchored at the centre preset.",
+        ),
+        (
+            godot: "Popup.popup",
+            status: Mapped,
+            engine: [Component("UiModal"), Component("UiNode.visible")],
+            rule: "Show a `UiModal` panel with `close_on_outside_press` (a press outside hides it, as Godot's `Popup` does).",
+        ),
+        (
+            godot: "Window.exclusive",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiModal")],
+            rule: "An exclusive dialog is a `UiModal` panel: input below it is blocked while it shows.",
         ),
         // M21 21.29: Godot's FastNoiseLite (noise::FastNoiseLite, bit for bit), CPU images for
         // gameplay (image::Image; Unreal's FImage), imported textures' texels (queries.texture),

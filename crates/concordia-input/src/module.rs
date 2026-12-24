@@ -3,7 +3,7 @@
 
 use concordia_api::{
     ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Fingerprint, LevelChange, Method,
-    MethodInfo, PlaySetup,
+    MethodInfo, PlaySetup, WorldSel,
 };
 use concordia_command::Actor;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::actions::{InputActions, InputButton, actions_system};
 use crate::consumed::ConsumedActions;
+use crate::device::CursorMode;
 use crate::devices::InputDevices;
 use crate::edits::{InputMapLayers, MAP_EDITS_SYSTEM, apply_map_edits};
 use crate::error::InputError;
@@ -68,7 +69,10 @@ impl EngineModule for InputModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![MethodInfo::of::<InputInject>()]
+        vec![
+            MethodInfo::of::<InputInject>(),
+            MethodInfo::of::<InputCursorMode>(),
+        ]
     }
 
     /// The input map, by the BLAKE3 of its canonical text: a replay recorded with other
@@ -93,6 +97,7 @@ impl EngineModule for InputModule {
         change.carry::<DeviceEvents>();
         change.carry::<ActionTriggers>();
         change.carry::<InputMapLayers>();
+        change.carry::<CursorMode>();
         Ok(())
     }
 
@@ -209,6 +214,44 @@ impl Method for InputInject {
             accepted: u32::try_from(accepted).unwrap_or(u32::MAX),
             next_tick: next,
         })
+    }
+}
+
+/// The cursor mode gameplay asked for (M21 21.109; Godot's `Input.mouse_mode`, Unreal's
+/// `bShowMouseCursor` and mouse lock): `Visible` without a play world or a request. The windowed
+/// player reads it and applies it to the OS cursor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct InputCursorMode;
+
+/// `input.cursor_mode` params (none).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct InputCursorModeParams {}
+
+/// `input.cursor_mode` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct InputCursorModeResult {
+    /// The mode.
+    pub mode: CursorMode,
+}
+
+impl Method for InputCursorMode {
+    const NAME: &'static str = "input.cursor_mode";
+    const MUTATES: bool = false;
+    type Params = InputCursorModeParams;
+    type Result = InputCursorModeResult;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        _: InputCursorModeParams,
+    ) -> Result<InputCursorModeResult, ApiError> {
+        let mode = engine
+            .world(WorldSel::play)
+            .ok()
+            .and_then(|w| w.resource::<CursorMode>().copied())
+            .unwrap_or_default();
+        Ok(InputCursorModeResult { mode })
     }
 }
 

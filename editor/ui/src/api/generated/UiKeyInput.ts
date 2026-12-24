@@ -91,6 +91,11 @@ export type KeyCode =
  * M21 21.98).
  */
 export interface UiKeyInput {
+  /**
+   * A platform key repeat of a held key (M21 21.109; Godot's `is_echo`, Unreal's
+   * `IE_Repeat`).
+   */
+  echo?: boolean;
   key: KeyCode;
   /**
    * Down (true) or up.

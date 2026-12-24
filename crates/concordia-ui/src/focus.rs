@@ -54,7 +54,13 @@ pub fn tab_order(index: &Index<'_>, layout: &UiLayout) -> Vec<EntityId> {
         .preorder
         .iter()
         .enumerate()
-        .filter(|(_, id)| layout.nodes.contains_key(id))
+        .filter(|(_, id)| {
+            layout
+                .nodes
+                .get(id)
+                .is_some_and(|n| !layout.roots.iter().any(|r| r.entity == n.root && r.tip))
+        })
+        .filter(|(_, id)| index.reachable(**id))
         .filter(|(_, id)| index.elements.get(id).is_some_and(|e| navigable(e)))
         .map(|(i, id)| (i, *id))
         .collect();

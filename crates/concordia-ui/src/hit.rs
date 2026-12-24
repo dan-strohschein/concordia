@@ -1,6 +1,7 @@
 //! Hit testing: the topmost node under a viewport point that takes the pointer, the widget it
 //! belongs to and which part was hit. Open dropdown lists sit above everything; scroll bars sit
-//! above their content.
+//! above their content. While a modal is shown only its subtree is hit; tooltip trees never are
+//! (M21 21.109).
 
 use std::collections::BTreeMap;
 
@@ -62,6 +63,8 @@ pub struct Index<'s> {
     pub parents: BTreeMap<EntityId, EntityId>,
     /// Elements in tree order (roots by `z`, then id; children in layout order).
     pub preorder: Vec<EntityId>,
+    /// The frontmost shown modal (the last in tree order outside tooltip trees; M21 21.109).
+    pub modal: Option<EntityId>,
 }
 
 impl<'s> Index<'s> {
@@ -70,8 +73,20 @@ impl<'s> Index<'s> {
         let mut index = Index::default();
         for tree in &scene.trees {
             index.add(&tree.element, None);
+            if tree.tip.is_none() {
+                tree.element.walk(&mut |el| {
+                    if el.modal.is_some() {
+                        index.modal = Some(el.entity);
+                    }
+                });
+            }
         }
         index
+    }
+
+    /// Whether input may reach `id`: there is no modal, or `id` is the modal or inside it.
+    pub fn reachable(&self, id: EntityId) -> bool {
+        self.modal.is_none_or(|m| self.ancestry(id).contains(&m))
     }
 
     fn add(&mut self, el: &'s UiElement, parent: Option<EntityId>) {
@@ -113,6 +128,7 @@ pub fn stops(el: &UiElement, layout: &UiLayout) -> bool {
         PointerFilter::Auto => {
             let style = layout.nodes.get(&el.entity).map(|n| &n.style);
             el.is_interactive()
+                || el.modal.is_some()
                 || el.scroll.is_some()
                 || el.tooltip.is_some()
                 || el.image.is_some()
@@ -135,7 +151,7 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
         layout
             .roots
             .iter()
-            .find(|r| r.entity == root)
+            .find(|r| r.entity == root && !r.tip)
             .map(|r| r.map.unapply(p))
     };
     // Open lists first, the last drawn on top.
@@ -149,7 +165,12 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
         else {
             continue;
         };
-        let q = to_ui(node.root)?;
+        if !index.reachable(id) {
+            continue;
+        }
+        let Some(q) = to_ui(node.root) else {
+            continue;
+        };
         if let Some(row) = list.rows.iter().find(|r| r.rect.contains(q)) {
             return Some(hit(
                 index,
@@ -168,7 +189,12 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
         let (Some(node), Some(el)) = (layout.nodes.get(&id), index.elements.get(&id)) else {
             continue;
         };
-        let drawn = to_ui(node.root)?;
+        if !index.reachable(id) {
+            continue;
+        }
+        let Some(drawn) = to_ui(node.root) else {
+            continue;
+        };
         // M21 21.49: the pointer is taken back through the node's render transform (and its
         // clip's), so a hit follows what is drawn.
         let q = undo(node.transform, drawn);

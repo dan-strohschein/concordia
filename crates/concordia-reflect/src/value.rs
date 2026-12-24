@@ -20,7 +20,7 @@ pub struct DynamicValue {
 
 impl DynamicValue {
     /// Validates `json` against `info` and encodes it. Missing struct fields take the field's
-    /// declared default, else the whole value's (shallow, like `#[serde(default)]`).
+    /// declared default, else the whole value's, else the field type's own (shallow).
     pub fn from_json(info: &'static TypeInfo, json: Value) -> Result<Self, ReflectError> {
         let json = with_defaults(info, json);
         crate::validate::validate_json(&json, info)?;
@@ -68,7 +68,9 @@ fn with_defaults(info: &TypeInfo, mut json: Value) -> Value {
         let declared = field
             .default
             .map(|d| d.get())
-            .or_else(|| whole.as_ref().and_then(|w| w.get(field.name).cloned()));
+            .or_else(|| whole.as_ref().and_then(|w| w.get(field.name).cloned()))
+            // A field the whole default skips when serialising takes its own type's default.
+            .or_else(|| field.ty.info().default.map(|d| d.get()));
         if let Some(value) = declared {
             object.insert(field.name.to_owned(), value);
         }

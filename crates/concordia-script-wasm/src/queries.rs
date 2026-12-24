@@ -71,6 +71,27 @@ impl w::Host for crate::backend::RunState {
         self.assets.commands.push(Command::SetPaused(paused));
     }
 
+    fn set_cursor_mode(&mut self, mode: w::CursorMode) {
+        use concordia_script::protocol::input::CursorMode as M;
+        self.count_out();
+        let mode = match mode {
+            w::CursorMode::Visible => M::Visible,
+            w::CursorMode::Hidden => M::Hidden,
+            w::CursorMode::Captured => M::Captured,
+            w::CursorMode::Confined => M::Confined,
+            w::CursorMode::ConfinedHidden => M::ConfinedHidden,
+        };
+        self.assets.commands.push(Command::SetCursorMode(mode));
+    }
+
+    fn entity_exists(&mut self, entity: WitId) -> Result<bool, String> {
+        self.count_out();
+        let id = entity_id(entity)?;
+        self.world
+            .entity_exists(id)
+            .ok_or_else(|| "entity queries aren't available here".to_owned())
+    }
+
     fn texture(&mut self, reference: String) -> Result<w::TextureImage, String> {
         self.count_out();
         Ok(crate::assets::wit_texture(self.world.texture(&reference)?))

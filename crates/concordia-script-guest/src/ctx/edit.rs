@@ -36,6 +36,17 @@ impl RunCtx<'_> {
         self.out.commands.push(Command::DespawnTree(target.into()));
     }
 
+    /// Moves UI node `child` to place `index` among the UI nodes under its parent (M21 21.109;
+    /// Godot's `move_child`, UMG's `InsertChildAt`): negative counts from the end (-1 last), out
+    /// of range clamps. The siblings' `UiNode.order` are renumbered 0.. when it applies (a
+    /// `child` without a `UiNode` is refused there).
+    pub fn move_child(&mut self, child: impl Into<Target>, index: i32) {
+        self.out.commands.push(Command::MoveChild {
+            child: child.into(),
+            index,
+        });
+    }
+
     /// Merges `patch` (a JSON object, RFC 7396) into `target`'s component `component` when it
     /// applies; the result is checked as the component's type there (a refused patch is logged
     /// and changes nothing).

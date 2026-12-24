@@ -432,11 +432,19 @@ fn interactive_component_rules_name_their_field() {
             UiTooltip {
                 text: text.into(),
                 delay_ticks,
+                content: None,
             }
             .check(),
         )
     };
     assert_eq!(tip("", 30), "text");
+    let content: concordia_core::id::EntityId =
+        concordia_core::id::IdSource::next_id(&mut concordia_core::id::DeterministicIdGen::new(1))
+            .unwrap();
+    assert!(
+        UiTooltip::widget(content).check().is_ok(),
+        "a widget tooltip needs no text"
+    );
     assert_eq!(tip(&"a".repeat(4097), 30), "text");
     assert_eq!(tip("a", 6001), "delay_ticks");
 

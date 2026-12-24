@@ -4,7 +4,9 @@
 use std::collections::BTreeSet;
 
 use concordia_api::{ApiError, ApiErrorKind};
-use concordia_input::{EditKey, InputEvent, KeyCode, MAX_INSERT_BYTES, MouseButton, TextInput};
+use concordia_input::{
+    CursorMode, EditKey, InputEvent, KeyCode, MAX_INSERT_BYTES, MouseButton, TextInput,
+};
 use concordia_platform::{CursorIcon, WindowEvent};
 
 use crate::clipboard::{Clipboard, OsClipboard};
@@ -23,6 +25,7 @@ pub struct Player {
     buttons: BTreeSet<MouseButton>,
     warned: BTreeSet<&'static str>,
     cursor: CursorIcon,
+    cursor_mode: CursorMode,
     has_ui: bool,
     clipboard: Box<dyn Clipboard>,
     copied: u64,
@@ -56,6 +59,7 @@ impl Player {
             buttons: BTreeSet::new(),
             warned: BTreeSet::new(),
             cursor: CursorIcon::Arrow,
+            cursor_mode: CursorMode::Visible,
             has_ui: true,
             clipboard,
             copied: 0,
@@ -65,6 +69,24 @@ impl Player {
     /// The cursor the widget under the pointer asks for.
     pub fn cursor(&self) -> CursorIcon {
         self.cursor
+    }
+
+    /// The cursor mode gameplay asked for (M21 21.109), as of the last [`Player::poll`].
+    pub fn cursor_mode(&self) -> CursorMode {
+        self.cursor_mode
+    }
+
+    /// Reads the simulation's state the window follows (the cursor mode); the window calls it
+    /// whenever its event loop goes idle.
+    pub fn poll(&mut self, api: &mut ApiCall<'_>) {
+        match api("input.cursor_mode", json!({})) {
+            Ok(result) => {
+                if let Ok(mode) = serde_json::from_value(result["mode"].clone()) {
+                    self.cursor_mode = mode;
+                }
+            }
+            Err(e) => self.warn_once("cursor_mode", &e),
+        }
     }
 
     /// Handles one window event through `api`. Drawing and ray failures are warned about once
@@ -227,7 +249,7 @@ impl Player {
     /// Remembers held keys and buttons, so losing focus can release them.
     fn track(&mut self, input: &InputEvent) {
         match *input {
-            InputEvent::Key { key, pressed } => toggle(&mut self.keys, key, pressed),
+            InputEvent::Key { key, pressed, .. } => toggle(&mut self.keys, key, pressed),
             InputEvent::MouseButton { button, pressed } => {
                 toggle(&mut self.buttons, button, pressed)
             }
@@ -258,6 +280,7 @@ impl Player {
             .map(|key| InputEvent::Key {
                 key,
                 pressed: false,
+                echo: false,
             });
         let buttons =
             std::mem::take(&mut self.buttons)

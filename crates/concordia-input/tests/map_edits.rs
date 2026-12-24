@@ -218,7 +218,11 @@ impl Rig {
     }
 
     fn press(&mut self, key: KeyCode) {
-        let event = InputEvent::Key { key, pressed: true };
+        let event = InputEvent::Key {
+            key,
+            pressed: true,
+            echo: false,
+        };
         self.ok("input.inject", json!({ "events": [{"event": event}] }));
     }
 

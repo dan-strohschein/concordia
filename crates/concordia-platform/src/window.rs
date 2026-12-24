@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use concordia_input::{InputEvent, TextInput};
+use concordia_input::{CursorMode, InputEvent, TextInput};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use winit::application::ApplicationHandler;
@@ -17,7 +17,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowId};
 
-use crate::cursor::{CursorIcon, cursor_to_winit};
+use crate::cursor::{CursorIcon, apply_cursor_mode, cursor_to_winit};
 use crate::error::PlatformError;
 use crate::gamepad::Gamepads;
 use crate::keys::{key_from_winit, mouse_button_from_winit};
@@ -165,6 +165,18 @@ pub trait WindowApp {
     fn cursor(&self) -> CursorIcon {
         CursorIcon::Arrow
     }
+
+    /// The cursor mode to apply (asked after every event and every idle call; M21 21.109).
+    fn cursor_mode(&self) -> CursorMode {
+        CursorMode::Visible
+    }
+
+    /// Called when the event loop has no events left; returns how soon to be called again
+    /// (`None`: only after the next event). Apps that follow simulation state (the cursor mode)
+    /// refresh it here.
+    fn idle(&mut self) -> Option<Duration> {
+        None
+    }
 }
 
 /// Options for [`run_window`].
@@ -194,6 +206,7 @@ pub fn run_window(
         app,
         window: None,
         cursor: CursorIcon::Arrow,
+        cursor_mode: CursorMode::Visible,
         modifiers: Modifiers::default(),
         deadline: options.exit_after.map(|d| Instant::now() + d),
         stop: options.stop,
@@ -211,6 +224,7 @@ struct Runner<'a> {
     app: &'a mut dyn WindowApp,
     window: Option<Window>,
     cursor: CursorIcon,
+    cursor_mode: CursorMode,
     modifiers: Modifiers,
     deadline: Option<Instant>,
     stop: Option<Arc<AtomicBool>>,
@@ -229,6 +243,18 @@ impl Runner<'_> {
         {
             window.set_cursor(cursor_to_winit(cursor));
             self.cursor = cursor;
+        }
+        self.sync_cursor_mode();
+    }
+
+    /// Applies the app's cursor mode when it changed.
+    fn sync_cursor_mode(&mut self) {
+        let mode = self.app.cursor_mode();
+        if mode != self.cursor_mode
+            && let Some(window) = &self.window
+        {
+            apply_cursor_mode(window, mode);
+            self.cursor_mode = mode;
         }
     }
 
@@ -332,9 +358,18 @@ impl ApplicationHandler for Runner<'_> {
             return event_loop.exit();
         }
         self.poll_gamepads(event_loop);
+        let idle = self.app.idle().map(|d| now + d);
+        self.sync_cursor_mode();
         let poll = self.stop.as_ref().map(|_| now + STOP_POLL);
         let pads = self.gamepads.available().then(|| now + GAMEPAD_POLL);
-        match self.deadline.into_iter().chain(poll).chain(pads).min() {
+        match self
+            .deadline
+            .into_iter()
+            .chain(poll)
+            .chain(pads)
+            .chain(idle)
+            .min()
+        {
             Some(until) => event_loop.set_control_flow(ControlFlow::WaitUntil(until)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
         }
@@ -387,10 +422,11 @@ fn typed(event: &winit::event::WindowEvent, mods: Modifiers) -> Option<TextInput
 fn input(event: &winit::event::WindowEvent, scale: f64) -> Option<InputEvent> {
     use winit::event::WindowEvent as W;
     match event {
-        W::KeyboardInput { event, .. } if !event.repeat => match event.physical_key {
+        W::KeyboardInput { event, .. } => match event.physical_key {
             PhysicalKey::Code(code) => Some(InputEvent::Key {
                 key: key_from_winit(code)?,
                 pressed: event.state == ElementState::Pressed,
+                echo: event.repeat && event.state == ElementState::Pressed,
             }),
             PhysicalKey::Unidentified(_) => None,
         },

@@ -280,11 +280,16 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "A key changed.",
+          "description": "A key changed, or repeated while held (M21 21.109: `echo`; Unreal's `IE_Repeat`, Godot's\n`InputEvent.is_echo`).",
           "properties": {
             "Key": {
               "additionalProperties": false,
               "properties": {
+                "echo": {
+                  "default": false,
+                  "description": "A platform key repeat of a held key (`pressed` is then true); it changes no state.",
+                  "type": "boolean"
+                },
                 "key": {
                   "$ref": "#/$defs/KeyCode",
                   "description": "The key."
