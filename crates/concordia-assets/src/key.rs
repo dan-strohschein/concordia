@@ -9,10 +9,12 @@ pub const PLATFORM: &str = if cfg!(target_os = "macos") {
     "linux-vulkan"
 };
 
-/// blake3 over importer name and version, platform, canonical settings and source bytes.
+/// blake3 over importer name, version and output format ([`crate::Importer::output_format`]),
+/// platform, canonical settings and source bytes.
 pub fn import_key(
     importer: &str,
     version: u32,
+    format: &[u8; 32],
     platform: &str,
     settings: &serde_json::Value,
     source: &[u8],
@@ -23,6 +25,7 @@ pub fn import_key(
         b"concordia-import-v1",
         importer.as_bytes(),
         &version.to_le_bytes(),
+        format,
         platform.as_bytes(),
         settings.as_bytes(),
         source,

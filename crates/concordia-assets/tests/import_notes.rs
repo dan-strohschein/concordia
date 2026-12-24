@@ -28,6 +28,9 @@ fn provenance() -> UvProvenance {
 }
 
 impl Importer for Noting {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "noting"
     }

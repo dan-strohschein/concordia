@@ -972,6 +972,9 @@ fn an_unreadable_source_file_is_blocked() {
 struct Flaky;
 
 impl concordia_assets::Importer for Flaky {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "test-flaky"
     }

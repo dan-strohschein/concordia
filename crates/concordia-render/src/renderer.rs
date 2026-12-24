@@ -1444,6 +1444,7 @@ impl Renderer {
     /// and scene loads (motion vectors, 4.3b2).
     pub fn reset_motion_history(&mut self) {
         self.motion.reset();
+        self.garments.forget_motion();
         self.stillness.reset();
         self.histories.iter_mut().for_each(|h| h.forget());
     }
@@ -6183,7 +6184,7 @@ fn local_candidates(
 /// Each draw's occurrence: which of its entity's draws of that mesh it is (the third part of a
 /// [`crate::visibility::VisKey`]).
 /// A draw's key in the motion history: its entity and instance (M21 21.11).
-fn motion_key(draw: &crate::DrawItem) -> crate::motion::DrawKey {
+pub(crate) fn motion_key(draw: &crate::DrawItem) -> crate::motion::DrawKey {
     (draw.entity, draw.instance.map(|i| i.index))
 }
 

@@ -29,6 +29,7 @@ mod graph_fn;
 mod hash;
 mod impls;
 mod info;
+mod layout;
 mod net;
 mod order;
 mod reflect;
@@ -52,6 +53,7 @@ pub use hash::canonical_hash;
 pub use info::{
     DefaultValue, FieldInfo, Primitive, Range, Shape, TypeInfo, TypeRef, VariantInfo, VariantShape,
 };
+pub use layout::layout_fingerprint;
 pub use net::{NetCondition, NetQuantize, Replicated, Rpc, RpcKind};
 pub use order::dependency_order;
 pub use reflect::Reflect;

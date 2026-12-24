@@ -21,7 +21,8 @@ pub(crate) struct Placement {
     pub(crate) bounds: (Vec3, Vec3),
     /// The instance's skin row: first palette matrix and joint count (0: unskinned).
     pub(crate) skin: [u32; 4],
-    /// The first matrix of last frame's palette (motion vectors; the current one without it).
+    /// The first matrix of last frame's palette (motion vectors; the current one without it), or
+    /// a garment's last frame positions + 1 (`cloth::place`).
     pub(crate) prev_first: u32,
     /// Index into `RenderWorld::skins` when skinned.
     pub(crate) pose: Option<usize>,

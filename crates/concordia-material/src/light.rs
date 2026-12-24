@@ -5,6 +5,13 @@
 
 use std::f32::consts::PI;
 
+/// Burley's grazing-retro-reflection F90 = 0.5 + `BURLEY_RETRO` × roughness^`BURLEY_POWER` ×
+/// (L·H)² (the paper's 2 × roughness refitted to Godot 4.6.3's measured `diffuse_burley`; M21
+/// 21.110, ADR-0545).
+pub const BURLEY_RETRO: f32 = 3.75;
+/// See [`BURLEY_RETRO`].
+pub const BURLEY_POWER: f32 = 1.75;
+
 use concordia_assets::{AssetRef, LightDiffuse, LightModel, LightSpecular, Slab};
 use concordia_core::math::Vec3;
 use concordia_material_graph::ShaderLight;
@@ -76,6 +83,7 @@ pub fn custom_light(
         LightDiffuse::Toon { bands, smoothness } => c * toon_bands(x, *bands, *smoothness) / PI,
         LightDiffuse::Ramp { texture } => c * inputs.ramp(texture, x) / PI,
         LightDiffuse::Function => function()[0],
+        LightDiffuse::Burley => c * (x * burley(slab.roughness, n, v, l)) / PI,
         LightDiffuse::None | LightDiffuse::Standard => Vec3::ZERO,
     };
     // The slab's own diffuse (M21 21.100), already holding its albedo and energy share.
@@ -101,6 +109,16 @@ pub fn custom_light(
         tint * c * (r.strength * edge * atten / PI)
     });
     diffuse * rgb(slab) * (1.0 - slab.metallic) + standard + specular + rim
+}
+
+/// Burley's diffuse factor at `roughness` for unit `n`, `v` and `l` (1 for Lambert): both Schlick
+/// weights pulled toward F90 ([`BURLEY_RETRO`]).
+pub fn burley(roughness: f32, n: Vec3, v: Vec3, l: Vec3) -> f32 {
+    let h = (v + l).normalize_or_zero();
+    let lh = l.dot(h).clamp(0.0, 1.0);
+    let f90 = 0.5 + BURLEY_RETRO * roughness.clamp(0.0, 1.0).powf(BURLEY_POWER) * lh * lh;
+    let weight = |cos: f32| 1.0 + (f90 - 1.0) * (1.0 - cos.clamp(0.0, 1.0)).powi(5);
+    weight(n.dot(l)) * weight(n.dot(v).abs() + 1e-5)
 }
 
 /// The light function's inputs for `slab` lit by `light` (unit `n` and `l`).

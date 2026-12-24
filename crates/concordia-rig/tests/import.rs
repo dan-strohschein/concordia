@@ -19,6 +19,9 @@ use support::EXAMPLE;
 struct BoneListImporter(AssetKind, &'static str, &'static [&'static str]);
 
 impl Importer for BoneListImporter {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         self.1
     }

@@ -97,7 +97,11 @@
     },
     {
       "const": "Standard",
-      "description": "The slab's own diffuse: Lambert sharing energy with its specular lobe, as uncustomised\n(M21 21.100; a rim added to the standard surface, Godot's default `diffuse_burley`)."
+      "description": "The slab's own diffuse: Lambert sharing energy with its specular lobe, as uncustomised\n(M21 21.100; a rim added to the standard surface)."
+    },
+    {
+      "const": "Burley",
+      "description": "Burley's diffuse (Disney, SIGGRAPH 2012), brighter at grazing angles on rough surfaces\nand darker on smooth ones, as Godot's default `diffuse_burley` draws it (M21 21.110,\nADR-0545): x × (1 + (F90 − 1)(1 − N·L)⁵)(1 + (F90 − 1)(1 − N·V)⁵), not sharing energy\nwith the highlight."
     }
   ],
   "title": "LightDiffuse",

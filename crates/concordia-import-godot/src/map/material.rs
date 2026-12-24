@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
-    IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxFallback, IxId, IxMaterial,
-    IxMeshRef, IxPbr, IxRim, IxTexture, IxTextureFilter, IxTextureRef, IxTextureUsage, IxTriplanar,
-    IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAlphaMode, IxAsset, IxAssetKind, IxBakedTexture, IxClearcoat, IxDiffuse, IxFallback, IxId,
+    IxMaterial, IxMeshRef, IxPbr, IxRim, IxTexture, IxTextureFilter, IxTextureRef, IxTextureUsage,
+    IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
@@ -151,6 +151,10 @@ impl Materials {
         match (translation.map(|t| t.outcome), &source) {
             (Some(Outcome::Slang(s)), Some(source)) => {
                 let mut pbr = shader_material::slab(s.alpha);
+                // A spatial shader's default diffuse is Burley too (M21 21.110).
+                if s.domain.shader_domain() == concordia_material_graph::ShaderDomain::Surface {
+                    pbr.diffuse = IxDiffuse::Burley;
+                }
                 // A canvas item's render modes are noted by the translator (M21 21.59).
                 if s.domain.shader_domain() != concordia_material_graph::ShaderDomain::Ui {
                     m.shader_render_modes(&modes, &mut pbr);
@@ -161,6 +165,7 @@ impl Materials {
             }
             (Some(Outcome::Plain), _) => {
                 let mut pbr = shader_material::slab(AlphaUse::Opaque);
+                pbr.diffuse = IxDiffuse::Burley;
                 m.shader_render_modes(&modes, &mut pbr);
                 material(Some(pbr), None, None)
             }
@@ -758,6 +763,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             metallic: self.num("metallic", 0.0) as f32,
             specular: self.num("metallic_specular", 0.5).clamp(0.0, 1.0) as f32,
             roughness: self.num("roughness", 1.0) as f32,
+            // Godot's default `diffuse_mode` (M21 21.110); `diffuse_lambert` overrides it.
+            diffuse: IxDiffuse::Burley,
             ..IxPbr::default()
         };
         if self.view.type_name == "ORMMaterial3D" {

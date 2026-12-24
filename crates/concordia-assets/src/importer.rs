@@ -6,6 +6,7 @@ use std::path::Path;
 use concordia_core::ddc::{Ddc, DdcKey};
 use concordia_core::id::AssetId;
 use concordia_core::jobs::JobSystem;
+use concordia_reflect::TypeInfo;
 use serde::{Deserialize, Serialize};
 
 use crate::AssetRef;
@@ -181,6 +182,14 @@ pub trait Importer: Send + Sync {
     fn name(&self) -> &'static str;
     /// Bumped when output changes (part of the DDC key).
     fn version(&self) -> u32;
+    /// The reflected types of the artifacts it writes: their layouts are part of the DDC key, so
+    /// a changed output type re-imports with no version bump (ADR-0545). Opaque payloads inside
+    /// them (a mesh's meshlet bytes, prefab text) still need [`Importer::version`].
+    fn output_types(&self) -> Vec<&'static TypeInfo>;
+    /// The fingerprint of [`Importer::output_types`]' layouts (part of the DDC key).
+    fn output_format(&self) -> [u8; 32] {
+        concordia_reflect::layout_fingerprint(&self.output_types())
+    }
     /// Lowercase extensions handled, without the dot.
     fn extensions(&self) -> &'static [&'static str];
     /// Settings for a new sidecar.

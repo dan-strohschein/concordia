@@ -25,7 +25,7 @@ Material(
             fuzz: None,
             haze: None,
             light: Some((
-                diffuse: Standard,
+                diffuse: Burley,
                 rim: Some((
                     power: 5.5999994,
                     strength: 11.442878,

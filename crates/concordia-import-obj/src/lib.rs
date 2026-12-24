@@ -45,6 +45,9 @@ impl Importer for ObjImporter {
         // 4 (M21 21.89): meshes carry levels of detail (`MeshData.lods`; the `lods` setting).
         4
     }
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        concordia_import_model::model_output_types()
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["obj"]

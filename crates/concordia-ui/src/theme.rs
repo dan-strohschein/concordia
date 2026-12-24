@@ -127,6 +127,9 @@ impl Importer for ThemeImporter {
     fn version(&self) -> u32 {
         1
     }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<Theme as concordia_reflect::Reflect>::type_info()]
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["theme.ron"]

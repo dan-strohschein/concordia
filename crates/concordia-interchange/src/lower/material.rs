@@ -619,7 +619,7 @@ fn attach_slang(
 /// added per light (`custom_light`). A sheen keeps the standard slab (a custom-lit slab has
 /// no fuzz), reported; a `light()` replaces the model.
 fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
-    if pbr.unlit || (pbr.diffuse != IxDiffuse::Lambert && pbr.rim.is_none()) {
+    if pbr.unlit || (pbr.diffuse == IxDiffuse::Standard && pbr.rim.is_none()) {
         return;
     }
     if base.fuzz.is_some() {
@@ -628,8 +628,8 @@ fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
             ReportCategory::Material,
             source("", id, "diffuse"),
             "diffuse",
-            "Lambert diffuse and rim with a sheen keep the standard slab (its diffuse shares \
-             energy with the specular lobe; no rim)"
+            "Lambert or Burley diffuse and rim with a sheen keep the standard slab (its diffuse \
+             shares energy with the specular lobe; no rim)"
                 .to_owned(),
         ));
         return;
@@ -654,6 +654,7 @@ fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
     let diffuse = match pbr.diffuse {
         IxDiffuse::Lambert => LightDiffuse::Lambert,
         IxDiffuse::Standard => LightDiffuse::Standard,
+        IxDiffuse::Burley => LightDiffuse::Burley,
     };
     base.light = Some(LightModel {
         diffuse,

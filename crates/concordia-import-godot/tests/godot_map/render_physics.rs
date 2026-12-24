@@ -291,14 +291,10 @@ fn a_masked_rim_lowers_to_a_mix_by_its_mask() {
     let rim = |n: &str| slab(n).light.and_then(|l| l.rim);
     assert!(rim("base").is_none() && rim("rim").is_some());
     assert!(slab("base").light.is_some(), "the base stays custom-lit");
-    // M21 21.100: the rim adds to the surface's own diffuse, not plain Lambert.
+    // M21 21.100: the rim adds to the surface's own diffuse (Burley since 21.110), not Lambert.
     for n in ["base", "rim"] {
         let light = slab(n).light.expect("custom-lit");
-        assert_eq!(
-            light.diffuse,
-            concordia_assets::LightDiffuse::Standard,
-            "{n}"
-        );
+        assert_eq!(light.diffuse, concordia_assets::LightDiffuse::Burley, "{n}");
     }
     assert_eq!(
         slab("base").base_color_uv.filter,

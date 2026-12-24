@@ -198,24 +198,74 @@ fn rim_matches_godots_measured_curve() {
     );
 }
 
-/// The rim-off base (Godot's Burley diffuse and GGX, lit head-on) against the engine's own
-/// diffuse and GGX: measured, not fixed here (M21 21.103 reports the gap).
+/// The rim-off base: Godot's Burley diffuse and GGX (M21 21.110, ADR-0545). A StandardMaterial3D
+/// imports Burley diffuse, which matches Godot's measured rim-off curves within 6.5% at every
+/// sample past the highlight (head-on and 45° aside, roughness 0.2 and 0.8); the standard slab
+/// it replaced was up to 59% darker at grazing angles.
 #[test]
-fn rim_off_base_against_the_engines_standard_surface() {
-    for (roughness, side, _, off) in MEASURED.into_iter().filter(|c| !c.1) {
-        let model = LightModel {
-            diffuse: LightDiffuse::Standard,
-            specular: LightSpecular::Ggx,
-            rim: None,
+fn burley_diffuse_matches_godots_rim_off_curves() {
+    let doc = project().read();
+    let plan = project().lower(&doc);
+    for id in ["rim_02", "rim_08"] {
+        assert_eq!(pbr(&doc, id).diffuse, IxDiffuse::Burley, "{id}");
+    }
+    let materials: Vec<concordia_assets::Material> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.ends_with(".material.ron"))
+        .filter_map(|f| match &f.content {
+            concordia_interchange::lower::PlannedContent::Text(t) => {
+                concordia_assets::read_material(t).ok()
+            }
+            _ => None,
+        })
+        .collect();
+    let lowered = materials
+        .iter()
+        .flat_map(|m| m.nodes.values())
+        .filter_map(|n| match n {
+            concordia_assets::MaterialNode::Slab(s) => s.light.as_ref(),
+            _ => None,
+        })
+        .filter(|l| l.diffuse == LightDiffuse::Burley)
+        .count();
+    assert!(lowered >= 2, "both materials lower to Burley ({lowered})");
+    let model = |diffuse| LightModel {
+        diffuse,
+        specular: LightSpecular::Ggx,
+        rim: None,
+    };
+    for (roughness, side, _, off) in MEASURED {
+        let gap = |diffuse| -> Vec<f32> {
+            let got = response(&slab(roughness, model(diffuse)), side);
+            got.iter()
+                .zip(off)
+                .map(|(g, w)| (g / w - 1.0) * 100.0)
+                .collect()
         };
-        let got = response(&slab(roughness, model), side);
-        let gaps: Vec<f32> = got.iter().zip(off).map(|(g, w)| g / w - 1.0).collect();
-        let diffuse_only = gaps[4..].iter().map(|g| g.abs()).fold(0.0, f32::max);
+        let (before, after) = (gap(LightDiffuse::Standard), gap(LightDiffuse::Burley));
+        // Past the highlight: the samples where the diffuse is most of the light.
+        let highlight = |i: usize| match (roughness < 0.5, side) {
+            (true, false) => i < 4,
+            (true, true) => (7..14).contains(&i),
+            _ => false,
+        };
+        let worst = |g: &[f32]| {
+            (0..27)
+                .filter(|&i| !highlight(i))
+                .map(|i| g[i].abs())
+                .fold(0.0, f32::max)
+        };
         println!(
-            "roughness {roughness}: engine / Godot − 1 per sample {gaps:.3?}; worst past the \
-             highlight {:.1}%",
-            diffuse_only * 100.0
+            "roughness {roughness}, 45° aside {side}: engine / Godot − 1 (%), standard → Burley\n \
+             {before:.1?}\n {after:.1?}\n worst past the highlight {:.1}% → {:.1}%",
+            worst(&before),
+            worst(&after)
         );
-        assert!(got.iter().all(|g| g.is_finite() && *g >= 0.0));
+        assert!(
+            worst(&after) <= 6.5,
+            "roughness {roughness}, side {side}: {:.2}%",
+            worst(&after)
+        );
     }
 }

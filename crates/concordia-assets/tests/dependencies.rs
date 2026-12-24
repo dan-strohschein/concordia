@@ -17,6 +17,9 @@ use concordia_assets::{
 struct Parts;
 
 impl Importer for Parts {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "test-part"
     }
@@ -55,6 +58,9 @@ impl Importer for Parts {
 struct Wholes;
 
 impl Importer for Wholes {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "test-whole"
     }
@@ -93,6 +99,9 @@ impl Importer for Wholes {
 struct Named;
 
 impl Importer for Named {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "test-named"
     }
@@ -302,6 +311,9 @@ fn an_escaping_companion_fails_the_import_by_name() {
 struct Climber;
 
 impl Importer for Climber {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "test-climb"
     }

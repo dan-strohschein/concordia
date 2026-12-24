@@ -51,7 +51,7 @@ pub enum LutError {
 
 /// A 3D LUT: `size`³ RGB entries over a per-channel input domain, red varying fastest, then green,
 /// then blue (the `.cube` order, and a 3D texture's x, y, z), stored as RGBA16F with alpha 1.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub struct LutData {
     size: u32,
     domain_min: [f32; 3],

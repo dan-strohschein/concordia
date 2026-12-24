@@ -119,6 +119,9 @@ impl Importer for MaterialImporter {
         // materials from 8 no longer decode.
         9
     }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<crate::Material as concordia_reflect::Reflect>::type_info()]
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["material.ron"]

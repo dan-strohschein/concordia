@@ -64,37 +64,37 @@ const PINS: [(&str, &str, &str); 7] = [
     (
         "anim_stacks.fbx",
         "2f39dbb73815ed1c79ec8df462992f114ed49fdb2d39831b7047603676178570",
-        "193d5302c911b0099d2dfce22ab0ca09a58625fe9cf0f7853fda09fe9e9b9af3",
+        "4d3f9a5cdfbc6f285c52c23a2eb38218707cd94a048d26870122cdb795591f5e",
     ),
     (
         "external_texture.fbx",
         "8eb1795a211b3f2dd0eb9d53c4550df9df119d59d8ac605967f6e3952e6383c7",
-        "ec9b1c8d4b1929ebc967598e77128042e80b2848fa5d714da5ced2d5ff4583f8",
+        "91a1c2f52e9c7eaef20417f01cfe72f1f978417e08baea2d5e38227f4090b8a0",
     ),
     (
         "late_start.fbx",
         "896852fd9687be3c5098a70d3b136587b7c3ac7a9c766ef2b3565641e8780c6a",
-        "fd1f8af2574b782a22efc8a55e43b1d60b96ebbb8083717f66d68410691b2cf4",
+        "482fc84daa6b694c7c07f341b25eab92107d2f99a40a1256f13af7cbc26a2fa4",
     ),
     (
         "mixamo_run.fbx",
         "76a7667fe3cbca3d6bf2b4362bcbd1502b9fed94fb80d47cae71df6a637f2251",
-        "63613beeb39b759b13a404bdfef9de416e5e82d77f6a7258e83717ee0f20e80d",
+        "7b7e458d8c5ed10d49cfab3c051b501266dfa8a3f2be6834e7b4a4dc73d6d67c",
     ),
     (
         "skinned.fbx",
         "554e12b5372fa0a72a65e4496f02d4f3cedf25d5f2322ab591dffd56ba1a5c8e",
-        "54782d51f16f6d296025cc3d0b2a48add4035584cc148b14d9a9dec10c731616",
+        "c1e20c82f5859c1ef63dfe3179ff3dbe920e9cf28dd72facf1205efed6caae24",
     ),
     (
         "static_quad.fbx",
         "619b6f23501f93dddf254dff95b9e479ca1cd45cc997e4eeb138f9c2607bef41",
-        "173a5b064a640a9234a61fc9986739136c1b170779813c037d3852c8dd8ceb21",
+        "c983059a70946055fd44ef04ad8cf278fb33391c4345ff8143c3321a5b9a2b7a",
     ),
     (
         "units_cm_zup.fbx",
         "c6a1638f92abe970872227989a5bd93973f77707634a6c85065f228cd036c117",
-        "ec0b0b8058320d1cace3b92597da8ae00e3b4cf911db1ad3c418412d0daa3c79",
+        "7913a204f031de1cb8bf7f16eccad23a53ef425ec4c133fda2a8a72844c80d17",
     ),
 ];
 
@@ -114,7 +114,7 @@ fn default_settings_keep_artifacts_byte_identical() {
         let out = import(file, &settings).unwrap();
         let bytes = std::fs::read(common::fixture(file)).unwrap();
         // A fixed platform string, so the pin holds on every OS.
-        let key = import_key("fbx", PINNED_VERSION, "linux", &settings, &bytes);
+        let key = import_key("fbx", PINNED_VERSION, &[0; 32], "linux", &settings, &bytes);
         got.push((file.to_owned(), artifacts_hash(&out), key.to_string()));
     }
     println!("{got:#?}");

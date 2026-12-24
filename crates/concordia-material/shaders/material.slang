@@ -465,7 +465,9 @@ float3 triplanar_normal(float3 n, float3 tx, float3 ty, float3 tz, float3 w, boo
 // `diffuse × base × (1 − metallic) + specular + rim`, with the light's colour and attenuation in
 // each term. Kinds are `rows::LIGHT_DIFFUSE_KINDS` and `LIGHT_SPECULAR_KINDS`.
 static const uint LIGHT_LAMBERT = 0, LIGHT_WRAP = 1, LIGHT_TOON = 2, LIGHT_RAMP = 3,
-                  LIGHT_FUNCTION = 4, LIGHT_STANDARD = 6;
+                  LIGHT_FUNCTION = 4, LIGHT_STANDARD = 6, LIGHT_BURLEY = 7;
+// Burley's F90 = 0.5 + BURLEY_RETRO × roughness^BURLEY_POWER × (L·H)² (`light::BURLEY_RETRO`).
+static const float BURLEY_RETRO = 3.75, BURLEY_POWER = 1.75;
 static const uint SPEC_GGX = 0, SPEC_TOON = 1, SPEC_FUNCTION = 2;
 static const uint LIGHT_RIM = 256;
 
@@ -520,6 +522,17 @@ float toon_highlight(float noh, float size, float smoothness) {
     return ls_smooth(edge - w, edge + w, noh);
 }
 
+// Burley's diffuse factor (`light::burley`) for unit `n`, `v` and `l`.
+float burley(float roughness, float3 n, float3 v, float3 l) {
+    float3 vl = v + l;
+    float3 h = dot(vl, vl) > 0.0 ? normalize(vl) : float3(0.0);
+    float lh = saturate(dot(l, h));
+    float f90 = 0.5 + BURLEY_RETRO * pow(saturate(roughness), BURLEY_POWER) * lh * lh;
+    float wl = 1.0 + (f90 - 1.0) * pow(1.0 - saturate(dot(n, l)), 5.0);
+    float wv = 1.0 + (f90 - 1.0) * pow(1.0 - saturate(abs(dot(n, v)) + 1e-5), 5.0);
+    return wl * wv;
+}
+
 // Closure `c`'s (finished: `c.n`, `c.f0`, `c.a`, `c.nov` set) response to light `li` seen along
 // `v`, under model `m` (`custom_light`).
 float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, LightIn li) {
@@ -535,6 +548,7 @@ float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, Light
     else if (dk == LIGHT_TOON) { diffuse = li.color * toon_bands(x, m.bands, m.smoothness) / PI; }
     else if (dk == LIGHT_RAMP) { diffuse = li.color * ramps.ramp(m.ramp, x) / PI; }
     else if (dk == LIGHT_FUNCTION) { diffuse = li.fn_diffuse; }
+    else if (dk == LIGHT_BURLEY) { diffuse = li.color * (x * burley(c.roughness, n, v, li.l)) / PI; }
     // The closure's own diffuse (M21 21.100), already holding its albedo and energy share.
     float3 standard = dk == LIGHT_STANDARD ? c.diffuse * li.color * x : float3(0.0);
     float3 specular = float3(0.0);

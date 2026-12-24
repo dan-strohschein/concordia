@@ -15,6 +15,9 @@ use concordia_core::ddc::DdcKey;
 struct Deriving(Arc<Mutex<Vec<bool>>>);
 
 impl Importer for Deriving {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "deriving"
     }

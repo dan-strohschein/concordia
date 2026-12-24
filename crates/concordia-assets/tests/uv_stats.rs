@@ -28,6 +28,9 @@ const OTHER: &str = "018bcfe5-6800-7fff-bfff-ffffffffffff";
 struct Scripted;
 
 impl Importer for Scripted {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "scripted-model"
     }

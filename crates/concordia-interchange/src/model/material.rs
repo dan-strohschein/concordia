@@ -372,6 +372,9 @@ pub enum IxDiffuse {
     /// Plain Lambert, albedo / π × N·L, not reduced by the specular lobe or by roughness
     /// (Unreal's legacy Default Lit; Godot's `diffuse_lambert`).
     Lambert,
+    /// Burley's diffuse as Godot's default `diffuse_burley` draws it (since 1.74, M21 21.110):
+    /// brighter at grazing angles on rough surfaces, not sharing energy with the highlight.
+    Burley,
 }
 
 /// Alpha handling.

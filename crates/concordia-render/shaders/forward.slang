@@ -379,6 +379,9 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
         p = s.position;
         n = s.normal;
         t.xyz = s.tangent;
+    } else if (inst.motion.x != 0) {
+        // A garment: its render positions last frame (index + 1; M21 21.110).
+        prev_p = read3(inst.motion.x - 1, v);
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     float4 color = instance_color(inst, push.colors, v);

@@ -31,7 +31,7 @@ impl TextureFormat {
 }
 
 /// A 2D texture with its mip chain (mip 0 first, tightly packed rows).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TextureData {
     /// Width of mip 0.
     pub width: u32,
@@ -109,7 +109,7 @@ pub fn srgb_to_linear(c: u8) -> f32 {
 }
 
 /// A triangle mesh as de-interleaved streams (pulled from bindless buffers by shaders).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub struct MeshData {
     /// Positions.
     pub positions: Vec<[f32; 3]>,
@@ -152,7 +152,7 @@ pub struct MeshData {
 }
 
 /// One coarser level of a mesh: its triangles and how far its surface strays from the full mesh.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub struct MeshLod {
     /// Triangle list indices into the mesh's vertices.
     pub indices: Vec<u32>,
@@ -430,7 +430,7 @@ pub struct Skinned {
 }
 
 /// A skin: joints (prefab entity ids) and inverse bind matrices (column-major).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct SkinData {
     /// Joint names in joint-index order.
     pub joint_names: Vec<String>,
@@ -441,7 +441,7 @@ pub struct SkinData {
 }
 
 /// What an animation channel drives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum ChannelPath {
     /// Translation (vec3).
     Translation,
@@ -454,7 +454,7 @@ pub enum ChannelPath {
 }
 
 /// How keyframes are interpolated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum Interpolation {
     /// Linear (slerp for rotations).
     Linear,
@@ -465,7 +465,7 @@ pub enum Interpolation {
 }
 
 /// One animated property of one node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct Channel {
     /// Target entity id in the prefab.
     pub target: concordia_core::id::EntityId,
@@ -482,7 +482,7 @@ pub struct Channel {
 }
 
 /// An animation clip (played from M2).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct ClipData {
     /// Clip name.
     pub name: String,
@@ -550,7 +550,7 @@ pub fn validate_events(clip: &ClipData) -> Result<(), String> {
 }
 
 /// A punctual light from an imported file (turned into light components when rendering arrives).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum LightData {
     /// Directional light (illuminance in lux).
     Directional {
@@ -584,7 +584,7 @@ pub enum LightData {
 }
 
 /// A camera from an imported file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum CameraData {
     /// Perspective (vertical fov in radians).
     Perspective {

@@ -72,6 +72,7 @@ pub use asset_registry::{
 };
 pub use builtin::{Builtin, BuiltinAsset, NO_MESH, is_no_mesh};
 pub use cloth::{ClothBinding, ClothRenderer};
+pub use concordia_reflect::TypeInfo;
 pub use concordia_script_protocol::overlay::MaterialOverlay;
 pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
 pub use cube::{CubeError, parse_cube};

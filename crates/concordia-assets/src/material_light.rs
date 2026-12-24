@@ -54,8 +54,13 @@ pub enum LightDiffuse {
     /// No diffuse light from lights.
     None,
     /// The slab's own diffuse: Lambert sharing energy with its specular lobe, as uncustomised
-    /// (M21 21.100; a rim added to the standard surface, Godot's default `diffuse_burley`).
+    /// (M21 21.100; a rim added to the standard surface).
     Standard,
+    /// Burley's diffuse (Disney, SIGGRAPH 2012), brighter at grazing angles on rough surfaces
+    /// and darker on smooth ones, as Godot's default `diffuse_burley` draws it (M21 21.110,
+    /// ADR-0545): x × (1 + (F90 − 1)(1 − N·L)⁵)(1 + (F90 − 1)(1 − N·V)⁵), not sharing energy
+    /// with the highlight.
+    Burley,
 }
 
 /// A custom-lit slab's highlight.

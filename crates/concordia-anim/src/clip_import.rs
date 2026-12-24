@@ -94,6 +94,9 @@ impl Importer for ClipImporter {
         let baker = self.baker.as_ref().map_or(0, |b| b.version());
         VERSION.wrapping_add(baker.wrapping_mul(1 << 8))
     }
+    fn output_types(&self) -> Vec<&'static concordia_reflect::TypeInfo> {
+        vec![<concordia_assets::ClipData as concordia_reflect::Reflect>::type_info()]
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["clip.ron"]

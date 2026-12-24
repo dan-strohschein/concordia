@@ -53,6 +53,9 @@ impl Importer for GltfImporter {
         // 12 (M21 21.108): baked step keys keep their runs' ends; baked cubic keys drop straight ones.
         12
     }
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        concordia_import_model::model_output_types()
+    }
 
     fn extensions(&self) -> &'static [&'static str] {
         &["gltf", "glb"]

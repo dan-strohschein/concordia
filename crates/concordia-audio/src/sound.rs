@@ -9,7 +9,7 @@ use crate::error::AudioError;
 use crate::gain::db_to_gain;
 
 /// Mono or stereo (more is an import error).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub enum Channels {
     /// One channel.
     Mono,
@@ -39,7 +39,7 @@ impl Channels {
 }
 
 /// Interleaved `f32` samples at a rate.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub struct SoundData {
     rate: NonZeroU32,
     channels: Channels,
@@ -92,7 +92,7 @@ impl SoundData {
 }
 
 /// How a sound's samples are kept.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub enum SoundBody {
     /// Decoded in the DDC.
     Decoded(SoundData),
@@ -101,7 +101,7 @@ pub enum SoundBody {
 }
 
 /// The `sound` importer's artifact (`AssetKind::Sound`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, concordia_reflect::Reflect)]
 pub struct Sound {
     /// The samples or the stream.
     pub body: SoundBody,

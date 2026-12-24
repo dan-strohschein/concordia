@@ -14,6 +14,9 @@ use concordia_assets::{
 struct TwoMeshes;
 
 impl Importer for TwoMeshes {
+    fn output_types(&self) -> Vec<&'static concordia_assets::TypeInfo> {
+        Vec::new()
+    }
     fn name(&self) -> &'static str {
         "two-meshes"
     }
