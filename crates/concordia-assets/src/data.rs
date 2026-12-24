@@ -28,6 +28,25 @@ impl TextureFormat {
             Self::R8 => 1,
         }
     }
+
+    /// Appends straight-alpha linear colour `c` as one texel (clamped; sRGB colour encoded, R8
+    /// keeps red), as a GPU writes it.
+    pub fn push_linear(self, pixels: &mut Vec<u8>, c: [f32; 4]) {
+        let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        match self {
+            Self::Rgba16Float => {
+                for v in c {
+                    pixels.extend(half::f16::from_f32(v).to_le_bytes());
+                }
+            }
+            Self::Rgba8Srgb => {
+                pixels.extend([c[0], c[1], c[2]].map(|v| unorm(srgb_encode(v))));
+                pixels.push(unorm(c[3]));
+            }
+            Self::Rgba8Linear => pixels.extend(c.map(unorm)),
+            Self::R8 => pixels.push(unorm(c[0])),
+        }
+    }
 }
 
 /// A 2D texture with its mip chain (mip 0 first, tightly packed rows).
@@ -105,6 +124,16 @@ pub fn srgb_to_linear(c: u8) -> f32 {
         x / 12.92
     } else {
         ((x + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The sRGB transfer function (linear → encoded), as the GPU applies when writing sRGB targets.
+pub fn srgb_encode(linear: f32) -> f32 {
+    let x = linear.clamp(0.0, 1.0);
+    if x <= 0.003_130_8 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
     }
 }
 

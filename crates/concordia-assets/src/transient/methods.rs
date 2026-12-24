@@ -10,7 +10,7 @@ use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method, MethodInfo}
 use concordia_command::Actor;
 use concordia_core::transient::TransientId;
 use concordia_reflect::Reflect;
-use concordia_terra::SimClock;
+use concordia_terra::{SimClock, World};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -427,6 +427,13 @@ pub fn apply_queued_script_assets(engine: &mut Engine) -> Vec<super::ScriptAsset
     };
     let mut builtins = Builtin;
     super::apply_script_assets(world, parents(db, &mut builtins))
+}
+
+/// [`apply_queued_script_assets`] for a play world already taken from the engine (play stopping,
+/// M21 21.111).
+pub(crate) fn apply_script_assets_in(engine: &mut Engine, world: &mut World) {
+    let mut builtins = Builtin;
+    super::apply_script_assets(world, parents(engine.state_mut::<AssetDb>(), &mut builtins));
 }
 
 /// Where non-transient parents are read: the asset database, or the built-ins without one.

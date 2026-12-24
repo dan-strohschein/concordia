@@ -14,7 +14,6 @@ use concordia_assets::{
 };
 use concordia_material::{MaterialProgram, SceneTexture, texture_sampler, ui_color};
 use concordia_material_graph::UiIn;
-use concordia_render_types::tonemap::srgb_encode;
 
 use crate::assets::{ImageData, UiAssets};
 
@@ -174,27 +173,10 @@ fn run(
                 viewport: input.viewport,
                 time: input.time,
             };
-            texel(&mut pixels, ui_color(&program, &at, &sample), format);
+            format.push_linear(&mut pixels, ui_color(&program, &at, &sample));
         }
     }
     Ok(pixels)
-}
-
-/// Appends straight-alpha linear colour `c` as one texel of `format`.
-fn texel(pixels: &mut Vec<u8>, c: [f32; 4], format: TextureFormat) {
-    let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    match format {
-        TextureFormat::Rgba16Float => {
-            for v in c {
-                pixels.extend(half::f16::from_f32(v).to_le_bytes());
-            }
-        }
-        TextureFormat::Rgba8Srgb => {
-            pixels.extend([c[0], c[1], c[2]].map(|v| unorm(srgb_encode(v))));
-            pixels.push(unorm(c[3]));
-        }
-        _ => pixels.extend(c.map(unorm)),
-    }
 }
 
 /// Draws `Ui` materials into render targets (M21 21.49; Unreal's

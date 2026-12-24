@@ -147,11 +147,32 @@ fn sun_shadow(node: &NodeView<'_>, out: &mut MappedNode) -> IxSunShadow {
         distribution_exponent: None,
         transition: if blend { BLEND_FRACTION } else { 0.0 },
         softness: float(node, out, c, "shadow_blur", 1.0).max(0.0),
+        depth_bias_scale: bias_scale(node, out, "shadow_bias", GODOT_SHADOW_BIAS),
+        normal_bias_scale: bias_scale(node, out, "shadow_normal_bias", GODOT_NORMAL_BIAS),
     }
 }
 
+/// Light3D's `shadow_bias` and `shadow_normal_bias` defaults (Godot's class reference).
+const GODOT_SHADOW_BIAS: f64 = 0.1;
+const GODOT_NORMAL_BIAS: f64 = 2.0;
+
+/// A written shadow bias as a multiplier on the engine's default (M21 21.111): each engine's
+/// default is tuned free of acne for its own maps, so the source's ratio to its default carries.
+fn bias_scale(node: &NodeView<'_>, out: &mut MappedNode, key: &str, default: f64) -> Option<f64> {
+    node.get(key)?;
+    let scale = (float(node, out, ReportCategory::Light, key, default) / default).max(0.0);
+    out.note(
+        Severity::Info,
+        ReportCategory::Light,
+        key,
+        key,
+        format!("{key} is {scale} × the engine's default bias, as it is × Godot's default"),
+    );
+    Some(scale)
+}
+
 /// The shadow properties of a `DirectionalLight3D`; with none set the engine's cascades apply.
-const SHADOW_KEYS: [&str; 7] = [
+const SHADOW_KEYS: [&str; 9] = [
     "directional_shadow_mode",
     "directional_shadow_split_1",
     "directional_shadow_split_2",
@@ -159,6 +180,8 @@ const SHADOW_KEYS: [&str; 7] = [
     "directional_shadow_blend_splits",
     "directional_shadow_max_distance",
     "shadow_blur",
+    "shadow_bias",
+    "shadow_normal_bias",
 ];
 
 /// The fraction of each cascade blended into the next when Godot blends its splits.

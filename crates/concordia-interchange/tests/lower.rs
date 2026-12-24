@@ -1688,6 +1688,8 @@ fn a_suns_angular_size_and_cascades_lower_onto_its_shadows() {
         distribution_exponent: None,
         transition: 0.1,
         softness: 2.0,
+        depth_bias_scale: None,
+        normal_bias_scale: None,
     };
     let (light, _) = sun(split.clone());
     assert!((light["angular_radius"].as_f64().unwrap() - 0.01).abs() < 1e-6);

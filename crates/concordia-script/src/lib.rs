@@ -40,7 +40,7 @@ pub use host::{
     FaultReport, HostConfig, LogLine, ProcessorFuel, ReloadReport, ScriptHost, Templates,
     TypeMigration,
 };
-pub use play::schedule_hosts;
+pub use play::{run_end_play, schedule_hosts};
 pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;

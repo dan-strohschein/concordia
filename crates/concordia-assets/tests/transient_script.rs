@@ -73,6 +73,7 @@ fn named_creates_refuse_sequential_taken_and_mismatched_names() {
 fn queued(tick: u64, created: Option<TransientId>, op: AssetOp, record: bool) -> QueuedAsset {
     QueuedAsset {
         actor: "script:t".into(),
+        processor: String::new(),
         tick,
         created,
         command: AssetCommand { op, record },

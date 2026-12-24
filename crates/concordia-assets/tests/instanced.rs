@@ -141,6 +141,7 @@ fn play_world() -> (World, EntityId) {
 fn edit(entity: EntityId, edit: InstanceEdit) -> QueuedAsset {
     QueuedAsset {
         actor: "script:t".into(),
+        processor: String::new(),
         tick: 1,
         created: None,
         command: AssetCommand {

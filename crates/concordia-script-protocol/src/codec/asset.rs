@@ -78,6 +78,19 @@ impl Writer {
                 self.id(*target);
                 self.str(material);
             }
+            AssetOp::StampMaterial {
+                target,
+                material,
+                at,
+            } => {
+                self.u8(12);
+                self.id(*target);
+                self.str(material);
+                self.u32(at.x as u32);
+                self.u32(at.y as u32);
+                self.u32(at.width);
+                self.u32(at.height);
+            }
             AssetOp::Instances { entity, edit } => {
                 self.u8(8);
                 self.ids(&[*entity]);
@@ -259,6 +272,16 @@ impl Reader<'_> {
                 material: self.string()?,
             },
             11 => AssetOp::CreateEffect(self.string()?),
+            12 => AssetOp::StampMaterial {
+                target: self.id()?,
+                material: self.string()?,
+                at: crate::asset::StampRect {
+                    x: self.u32()? as i32,
+                    y: self.u32()? as i32,
+                    width: self.u32()?,
+                    height: self.u32()?,
+                },
+            },
             8 => AssetOp::Instances {
                 entity: self.entity()?,
                 edit: self.instance_edit()?,

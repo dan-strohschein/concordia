@@ -113,6 +113,8 @@ fn world_environment_fog_and_sky_map() {
     assert!(sky.background);
     let fog = dusk.fog.as_ref().expect("volumetric fog maps");
     assert_eq!((fog.density, fog.anisotropy), (0.03, 0.4));
+    // Godot's `volumetric_fog_ambient_inject` defaults to 0: no ambient light in the fog.
+    assert_eq!(fog.ambient_scale, Some(0.0), "M21 21.111");
     let switch = dusk.height_fog.as_ref().expect("the volumetric switch");
     assert!(switch.volumetric);
     assert_eq!(
@@ -380,4 +382,70 @@ fn a_colour_background_is_fogged_by_its_sky_affect() {
         // The fog is paler than the background: its red share rises.
         assert!(seen.x / seen.z > background.x / background.z);
     }
+}
+
+const BIASED: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Environment" id="Environment_mist"]
+volumetric_fog_enabled = true
+volumetric_fog_ambient_inject = 0.15
+
+[node name="Day" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 0.1
+
+[node name="Mist" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_mist")
+"#;
+
+/// M21 21.111 (the reference port's sun and fog): Godot's `shadow_bias` 0.05 and
+/// `shadow_normal_bias` 0.1 are 0.5 and 0.05 of its defaults (0.1, 2.0; class reference), so
+/// the sun's cascades take 0.5 × and 0.05 × the engine's default biases (0.02 → 0.01 m, 1.5 →
+/// 0.075 texels); `volumetric_fog_ambient_inject` 0.15 scales the ambient light the froxel fog
+/// scatters (the engine's `Fog.ambient_scale`, Unreal's static lighting scattering intensity).
+/// Before: both biases and the ambient inject were reported Dropped, the fog took ambient at 1.
+#[test]
+fn sun_shadow_biases_and_fog_ambient_inject_map() {
+    let p = Project::new();
+    p.write("scenes/day.tscn", BIASED);
+    let doc = p.read();
+    let day = scene(&doc, "scenes/day.tscn");
+    let IxComponent::Light(sun) = component(node(day, "Sun"), "Light") else {
+        unreachable!()
+    };
+    let shadow = sun
+        .shadow
+        .as_ref()
+        .expect("the biases make sun shadow settings");
+    assert_eq!(shadow.depth_bias_scale, Some(0.5));
+    assert!(near(shadow.normal_bias_scale.unwrap(), 0.05));
+    let entries = &doc.report.entries;
+    for key in [
+        "shadow_bias",
+        "shadow_normal_bias",
+        "volumetric_fog_ambient_inject",
+    ] {
+        assert!(
+            !entries
+                .iter()
+                .any(|e| e.message.contains(key) && e.severity != Severity::Info),
+            "{key} is mapped: {entries:#?}"
+        );
+    }
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "day");
+    let light: concordia_render_types::DirectionalLight =
+        get(entity(&s, "Sun"), "DirectionalLight");
+    let cascades = light.shadows.expect("shadows on");
+    cascades.validate().unwrap();
+    let base = concordia_render_types::CascadeSettings::default();
+    assert!((cascades.depth_bias - base.depth_bias * 0.5).abs() < 1e-6);
+    assert!((cascades.normal_bias - base.normal_bias * 0.05).abs() < 1e-6);
+    let fog: concordia_render_types::Fog = get(entity(&s, "Mist"), "Fog");
+    fog.validate().unwrap();
+    assert!((fog.ambient_scale - 0.15).abs() < 1e-6, "{fog:?}");
 }

@@ -404,9 +404,10 @@ struct Weapon {
     icon: Option<AssetRef>,
     drops: Vec<String>,
     level: Option<AssetRef>,
+    trail: String,
 }
 
-const WEAPON_GD: &str = "extends Node3D\n\n@export var weapon_scene: PackedScene\n@export var terrain_material: ShaderMaterial\n@export var icon: Texture2D\n@export var drops: Array[PackedScene]\n@export var level: PackedScene\n";
+const WEAPON_GD: &str = "extends Node3D\n\n@export var weapon_scene: PackedScene\n@export var terrain_material: ShaderMaterial\n@export var icon: Texture2D\n@export var drops: Array[PackedScene]\n@export var level: PackedScene\n@export var trail: Material\n";
 
 const ARENA: &str = r#"[gd_scene load_steps=6 format=3]
 
@@ -428,6 +429,7 @@ terrain_material = SubResource("ShaderMaterial_ground")
 icon = ExtResource("5_icon")
 drops = Array[PackedScene]([ExtResource("2_sword"), ExtResource("3_axe")])
 level = ExtResource("2_sword")
+trail = SubResource("ShaderMaterial_ground")
 "#;
 
 fn weapon_registry() -> TypeRegistry {
@@ -497,6 +499,9 @@ fn exported_scenes_and_sub_resources_fill_bound_component_fields() {
         ["res://weapons/sword.tscn", "res://weapons/axe.tscn"]
     );
     let material = weapon.terrain_material.expect("the material reference");
+    // M21 21.111 (the reference port's gap 102): a text field naming a sub-resource holds the
+    // asset it became (a script's `asset_ref` reads it), not `res://arena.tscn::<id>`.
+    assert_eq!(weapon.trail, material.to_string());
     assert!(
         path_of(&plan, &material).ends_with(".material.ron"),
         "{material:?} is the lowered material"

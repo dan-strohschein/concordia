@@ -44,6 +44,10 @@ export interface TransientInfo {
    */
   generation: number;
   /**
+   * The processor whose script made it (M21 21.111), when a script did.
+   */
+  made_by?: null | string;
+  /**
    * Its reference (`transient:<kind>/<n>`).
    *
    * Transient asset reference: "transient:<mesh|material|texture>/<n>" (asset.transient_create; play world only, never saved).

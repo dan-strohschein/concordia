@@ -472,3 +472,59 @@ text = "Hero"
         doc.report.entries
     );
 }
+
+/// M21 21.111 (the reference port's mist, spray and spark materials): `billboard_mode = 3`
+/// (`BILLBOARD_PARTICLES`) with `billboard_keep_scale` is the particles' own facing, which the
+/// Sparx sprites draw (camera-facing, turned by angle, at the particle's scale): reported Info,
+/// not Dropped; a billboarded mesh material (mode 1) stays Dropped.
+#[test]
+fn particle_billboarding_is_the_sprites_facing() {
+    let p = Project::new();
+    p.write(
+        "scenes/fx.tscn",
+        r#"[gd_scene load_steps=5 format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Process"]
+
+[sub_resource type="StandardMaterial3D" id="Mist"]
+transparency = 1
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="StandardMaterial3D" id="Sign"]
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Quad"]
+
+[node name="Fx" type="Node3D"]
+
+[node name="Mist" type="GPUParticles3D" parent="."]
+process_material = SubResource("Process")
+draw_pass_1 = SubResource("Quad")
+material_override = SubResource("Mist")
+
+[node name="Sign" type="MeshInstance3D" parent="."]
+mesh = SubResource("Quad")
+material_override = SubResource("Sign")
+"#,
+    );
+    let doc = read(&p);
+    let billboards: Vec<_> = doc
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.message.contains("billboard"))
+        .collect();
+    let mist: Vec<_> = billboards
+        .iter()
+        .filter(|e| e.source_ref.object.ends_with("Mist"))
+        .collect();
+    assert_eq!(mist.len(), 1, "{billboards:#?}");
+    assert_eq!(mist[0].severity, Severity::Info);
+    assert!(mist[0].message.contains("at its scale"), "{mist:#?}");
+    let sign = billboards
+        .iter()
+        .find(|e| e.source_ref.object.ends_with("Sign"))
+        .expect("the mesh billboard is reported");
+    assert_eq!(sign.severity, Severity::Dropped, "{sign:#?}");
+}

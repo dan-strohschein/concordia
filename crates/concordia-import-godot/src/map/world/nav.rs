@@ -290,6 +290,7 @@ impl NodeMapper for NavAgentMapper {
                  translated script sets it",
             );
         }
+        avoidance(node, out);
         let agent = IxComponent::NavAgent(IxNavAgent {
             radius,
             height,
@@ -303,5 +304,32 @@ impl NodeMapper for NavAgentMapper {
             Some(t) if node.ctx.is_a(t, "CharacterBody3D") => out.parent_components.push(agent),
             _ => out.components.push(agent),
         }
+    }
+}
+
+/// `avoidance_enabled` and `debug_enabled` (M21 21.111), read and reported: Godot's avoidance
+/// only offers a safe velocity through `velocity_computed` to a script that sets `velocity`, so
+/// it moves nothing by itself; the engine's twin, `CrowdAgent`, steers the agent itself, so it
+/// is left for a translated script that uses the safe velocity to add.
+fn avoidance(node: &NodeView<'_>, out: &mut MappedNode) {
+    if boolean(node, out, C, "avoidance_enabled", false) {
+        out.note(
+            Severity::Info,
+            C,
+            "avoidance_enabled",
+            "avoidance_enabled",
+            "Godot's avoidance only hands a script that sets velocity a safe one \
+             (velocity_computed); the engine's CrowdAgent steers the agent itself, so it is not \
+             added: a translated script that follows velocity_computed adds a CrowdAgent",
+        );
+    }
+    if boolean(node, out, C, "debug_enabled", false) {
+        out.note(
+            Severity::Info,
+            C,
+            "debug_enabled",
+            "debug_enabled",
+            "the agent's path draws in the engine's navigation debug layer",
+        );
     }
 }

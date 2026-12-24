@@ -8,7 +8,8 @@ import bindless;
 import fog_medium;
 
 // The parameter block (`froxel::param_rows`): grid (x, y, z, reach as float bits); camera → world
-// rows; projection (x and y per unit NDC, ortho?, 0); medium (density, falloff, base, g); albedo;
+// rows; projection (x and y per unit NDC, ortho?, 0); medium (density, falloff, base, g); albedo
+// (rgb, and the ambient light's scale, M21 21.111);
 // textures (scattering, integrated, and with fog volumes (M21 21.17) their media + 1 and emission;
 // 3D bindless indices); light (the lighting volume's texture,
 // the radiance cache table + 1 (0: no lighting volume), 0, 0; M9 9.8b1).

@@ -63,6 +63,24 @@ pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(),
         AssetOp::DrawMaterial { target, material } => {
             none(w::draw_material(&target.to_string(), &material, record))?
         }
+        AssetOp::StampMaterial {
+            target,
+            material,
+            at,
+        } => {
+            let at = w::StampRect {
+                x: at.x,
+                y: at.y,
+                width: at.width,
+                height: at.height,
+            };
+            none(w::stamp_material(
+                &target.to_string(),
+                &material,
+                at,
+                record,
+            ))?
+        }
         AssetOp::Instances { entity, edit } => none(w::edit_instances(
             entity_id(entity),
             &instance_edit(edit),

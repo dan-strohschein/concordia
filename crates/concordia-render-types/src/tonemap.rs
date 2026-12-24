@@ -59,14 +59,7 @@ fn filmic(color: [f32; 3], white: f32) -> [f32; 3] {
 }
 
 /// The sRGB transfer function (linear → encoded), as the GPU applies when writing sRGB targets.
-pub fn srgb_encode(linear: f32) -> f32 {
-    let x = linear.clamp(0.0, 1.0);
-    if x <= 0.003_130_8 {
-        x * 12.92
-    } else {
-        1.055 * x.powf(1.0 / 2.4) - 0.055
-    }
-}
+pub use concordia_assets::srgb_encode;
 
 /// The sRGB transfer function's inverse (encoded → linear).
 pub fn srgb_decode(encoded: f32) -> f32 {

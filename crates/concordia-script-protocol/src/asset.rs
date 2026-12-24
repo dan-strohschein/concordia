@@ -179,6 +179,46 @@ pub struct TexturePatch {
     pub bytes: Vec<u8>,
 }
 
+/// Where a stamp lands in a render target (M21 21.111; the position and size of Unreal's
+/// `UCanvas::K2_DrawMaterial`), in texels: its top-left may lie outside the target, which clips it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StampRect {
+    /// Left column (may be negative).
+    pub x: i32,
+    /// Top row (may be negative).
+    pub y: i32,
+    /// Width, 1..=[`MAX_RENDER_TARGET_SIZE`].
+    pub width: u32,
+    /// Height, 1..=[`MAX_RENDER_TARGET_SIZE`].
+    pub height: u32,
+}
+
+impl StampRect {
+    /// Refuses an empty or over-large stamp.
+    pub fn check(&self) -> Result<(), String> {
+        let sides = [self.width, self.height];
+        match sides.iter().any(|s| *s == 0 || *s > MAX_RENDER_TARGET_SIZE) {
+            true => Err(format!(
+                "a stamp is 1..={MAX_RENDER_TARGET_SIZE} texels a side, got {}×{}",
+                self.width, self.height
+            )),
+            false => Ok(()),
+        }
+    }
+
+    /// The texels of a `size` target it covers, as (x, y, width, height); `None` when it misses.
+    pub fn clipped(&self, size: [u32; 2]) -> Option<[u32; 4]> {
+        let span = |at: i32, len: u32, max: u32| {
+            let start = i64::from(at).clamp(0, i64::from(max));
+            let end = (i64::from(at) + i64::from(len)).clamp(0, i64::from(max));
+            (end > start).then(|| (start as u32, (end - start) as u32))
+        };
+        let (x, w) = span(self.x, self.width, size[0])?;
+        let (y, h) = span(self.y, self.height, size[1])?;
+        Some([x, y, w, h])
+    }
+}
+
 /// One change to the play world's transient assets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AssetOp {
@@ -221,6 +261,18 @@ pub enum AssetOp {
         target: TransientId,
         /// The material's reference.
         material: String,
+    },
+    /// Stamp a `Ui`-domain material into a rectangle of a render target, blended over the texels
+    /// already there (alpha over), keeping the rest (M21 21.111, ADR-0546; Unreal's
+    /// `BeginDrawCanvasToRenderTarget` and `UCanvas::K2_DrawMaterial` with a translucent
+    /// material): the material's `input.uv0` spans the stamp and `ui.size` is its size.
+    StampMaterial {
+        /// The texture stamped into (a transient texture: a render target).
+        target: TransientId,
+        /// The material's reference.
+        material: String,
+        /// Where it lands.
+        at: StampRect,
     },
     /// Edit an entity's `InstancedMesh` instances (M21 21.11).
     Instances {
@@ -381,6 +433,9 @@ pub struct AssetCommand {
 pub struct QueuedAsset {
     /// `script:<module>`.
     pub actor: String,
+    /// The processor whose run issued it (M21 21.111: the leak report's maker; empty: unknown).
+    #[serde(default)]
+    pub processor: String,
     /// The tick the run was in.
     pub tick: u64,
     /// The id a create makes ([`TransientId::scripted`]); `None` for other ops.
@@ -442,6 +497,18 @@ impl AssetOp {
                 kind(*target, TransientKind::Texture)?;
                 match material.trim().is_empty() {
                     true => Err("draw material: empty material reference".to_owned()),
+                    false => Ok(()),
+                }
+            }
+            Self::StampMaterial {
+                target,
+                material,
+                at,
+            } => {
+                kind(*target, TransientKind::Texture)?;
+                at.check()?;
+                match material.trim().is_empty() {
+                    true => Err("stamp material: empty material reference".to_owned()),
                     false => Ok(()),
                 }
             }

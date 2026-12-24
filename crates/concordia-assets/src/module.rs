@@ -164,8 +164,10 @@ impl EngineModule for AssetsModule {
         crate::transient::apply_queued_script_assets(engine);
     }
 
-    /// Drops the play world's transient assets, reporting those never released.
+    /// Applies what scripts asked last (their end-play releases, M21 21.111), then drops the play
+    /// world's transient assets, reporting those never released.
     fn stop_play(&self, engine: &mut Engine, world: &mut concordia_terra::World) {
+        crate::transient::apply_script_assets_in(engine, world);
         if let Some(session) = world.remove_resource::<crate::transient::TransientSession>() {
             let leaks = crate::transient::report_leaks(&session.assets);
             engine.insert_state(crate::transient::LastLeaks(leaks));

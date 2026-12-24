@@ -37,6 +37,8 @@ struct Entry {
     content: Content,
     generation: u64,
     created: PlayStamp,
+    /// The processor whose script made it (M21 21.111), when a script did.
+    maker: Option<String>,
     /// Partial updates (mesh ranges, texture regions) after `floor`, oldest first.
     history: VecDeque<(u64, Part)>,
     /// The generation since which `history` holds every change.
@@ -100,6 +102,9 @@ pub struct TransientInfo {
     pub created_by: Actor,
     /// The play world's tick when it was made.
     pub created_tick: u64,
+    /// The processor whose script made it (M21 21.111), when a script did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<String>,
 }
 
 impl TransientAssets {
@@ -219,6 +224,13 @@ impl TransientAssets {
             .ok_or(TransientError::Unknown(id))
     }
 
+    /// Notes that processor `maker`'s script made `id` (M21 21.111: the leak report's maker).
+    pub fn set_maker(&mut self, id: TransientId, maker: &str) {
+        if let Some(e) = self.entries.get_mut(&id).filter(|_| !maker.is_empty()) {
+            e.maker = Some(maker.to_owned());
+        }
+    }
+
     /// Whether `id` is live.
     pub fn contains(&self, id: TransientId) -> bool {
         self.entries.contains_key(&id)
@@ -249,6 +261,7 @@ impl TransientAssets {
                 bytes: e.content.bytes(),
                 created_by: e.created.actor.clone(),
                 created_tick: e.created.tick,
+                made_by: e.maker.clone(),
             })
             .collect()
     }
@@ -492,6 +505,7 @@ impl TransientAssets {
                 content,
                 generation: self.clock,
                 created: stamp.clone(),
+                maker: None,
                 history: VecDeque::new(),
                 floor: self.clock,
             },

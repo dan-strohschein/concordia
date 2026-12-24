@@ -129,9 +129,7 @@ impl Engine {
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
         let tick = tick_of(&old.world);
         self.publish_level("loading", &scene, tick);
-        for module in self.modules.clone() {
-            module.stop_play(self, &mut old.world);
-        }
+        self.tear_down(&mut old.world);
         let level = Level {
             scene: scene.clone(),
             options: request.options,

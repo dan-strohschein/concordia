@@ -215,6 +215,26 @@ impl RunCtx<'_> {
         })
     }
 
+    /// Stamps `Ui`-domain material `material` into rectangle `at` of render target `target`,
+    /// blended over the texels already there (alpha over) and keeping the rest, after this run
+    /// (M21 21.111, ADR-0546; Unreal's `BeginDrawCanvasToRenderTarget` + `UCanvas::K2_DrawMaterial`
+    /// with a translucent material): the material's `input.uv0` spans the stamp and `ui.size` is
+    /// its size; a stamp past the edge is clipped. The target keeps its texels across runs, so
+    /// stamps accumulate (a footprint or trail map); bind it with `set_texture_parameter`.
+    /// Stamp with [`set_recording`](Self::set_recording) off when a replay stamps again.
+    pub fn stamp_material_to_render_target(
+        &mut self,
+        target: TransientId,
+        material: &str,
+        at: concordia_script_protocol::asset::StampRect,
+    ) -> Result<(), String> {
+        self.change(AssetOp::StampMaterial {
+            target,
+            material: material.to_owned(),
+            at,
+        })
+    }
+
     /// Writes a rectangle of texture `id`.
     pub fn patch_texture(&mut self, id: TransientId, patch: TexturePatch) -> Result<(), String> {
         self.change(AssetOp::PatchTexture(id, patch))

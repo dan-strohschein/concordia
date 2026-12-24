@@ -43,6 +43,7 @@ fn phase(phase: w::Phase) -> p::Phase {
         w::Phase::PostPhysics => p::Phase::PostPhysics,
         w::Phase::FrameEnd => p::Phase::FrameEnd,
         w::Phase::Presentation => p::Phase::Presentation,
+        w::Phase::EndPlay => p::Phase::EndPlay,
     }
 }
 

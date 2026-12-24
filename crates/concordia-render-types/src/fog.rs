@@ -31,6 +31,11 @@ pub struct Fog {
     pub height_falloff: f32,
     /// The height where density is `density`, in metres.
     pub base_height: f32,
+    /// Multiplier on the ambient light (the lighting volume's irradiance) the volumetric fog
+    /// scatters (M21 21.111; Unreal's Volumetric Fog Static Lighting Scattering Intensity, Godot's
+    /// `volumetric_fog_ambient_inject`), 0..=16.
+    #[reflect(range(min = 0.0, max = 16.0))]
+    pub ambient_scale: f32,
 }
 
 impl Default for Fog {
@@ -41,6 +46,7 @@ impl Default for Fog {
             anisotropy: 0.2,
             height_falloff: 0.0,
             base_height: 0.0,
+            ambient_scale: 1.0,
         }
     }
 }
@@ -65,6 +71,12 @@ impl Fog {
             return Err(format!(
                 "fog height_falloff {} must be in 0..=10",
                 self.height_falloff
+            ));
+        }
+        if !within(self.ambient_scale, 0.0, 16.0) {
+            return Err(format!(
+                "fog ambient_scale {} must be in 0..=16",
+                self.ambient_scale
             ));
         }
         if !self.base_height.is_finite() {

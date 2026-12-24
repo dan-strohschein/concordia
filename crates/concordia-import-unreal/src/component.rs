@@ -176,6 +176,7 @@ fn height_fog(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             anisotropy: 0.0,
             height_falloff: c.props.f64("fog_height_falloff").unwrap_or(0.2) * per_metre,
             base_height: c.height,
+            ambient_scale: None,
         }),
         sky: None,
         post: None,
