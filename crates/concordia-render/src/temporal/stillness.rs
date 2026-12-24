@@ -32,14 +32,15 @@ impl Default for Stillness {
     }
 }
 
-/// Whether `world` animates on its own this frame: garments simulated (`cloth`) or effects playing.
-pub(crate) fn animated(world: &RenderWorld, cloth: &crate::ClothStats) -> bool {
-    cloth.garments > 0 || !world.effects.is_empty()
+/// Whether `world` animates on its own this frame: a garment moved since last frame (`draped`,
+/// from `MotionHistory::advance_garments`; one at rest keeps its convergence) or effects playing.
+pub(crate) fn animated(world: &RenderWorld, draped: bool) -> bool {
+    draped || !world.effects.is_empty()
 }
 
 impl Stillness {
     /// Records a frame of `world`: it changed if `moved` (a drawn world, a palette or the camera,
-    /// from `MotionHistory::advance`), `animated` (garments simulated or effects playing), or a
+    /// from `MotionHistory::advance`), `animated` (a garment moved or effects playing), or a
     /// light, rigid piece, the environment or the fog differs from last frame's.
     pub(crate) fn observe(&mut self, world: &RenderWorld, moved: bool, animated: bool) {
         let now = Lighting {
@@ -178,13 +179,8 @@ mod tests {
     #[test]
     fn garments_and_effects_animate() {
         let still = RenderWorld::default();
-        let none = crate::ClothStats::default();
-        assert!(!animated(&still, &none));
-        let draped = crate::ClothStats {
-            garments: 1,
-            ..Default::default()
-        };
-        assert!(animated(&still, &draped), "a garment simulated");
+        assert!(!animated(&still, false), "nothing moved");
+        assert!(animated(&still, true), "a garment moved");
         use concordia_core::id::{DeterministicIdGen, IdSource};
         let effect = concordia_sparx::engine::EffectInstance {
             entity: DeterministicIdGen::new(9).next_id().unwrap(),
@@ -205,7 +201,7 @@ mod tests {
             effects: vec![effect],
             ..Default::default()
         };
-        assert!(animated(&sparkling, &none), "an effect playing");
+        assert!(animated(&sparkling, false), "an effect playing");
     }
 
     #[test]

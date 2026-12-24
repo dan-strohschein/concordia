@@ -286,6 +286,14 @@ pub(crate) fn hash_positions(cloth: &ClothDraw, hasher: &mut impl std::hash::Has
     }
 }
 
+/// A hash of `cloth`'s positions: equal while the garment holds still.
+pub(crate) fn positions_hash(cloth: &ClothDraw) -> u64 {
+    use std::hash::Hasher;
+    let mut hasher = std::hash::DefaultHasher::new();
+    hash_positions(cloth, &mut hasher);
+    hasher.finish()
+}
+
 /// The `cloth.deform` pass: the garments' dispatches, before anything draws.
 pub(crate) fn add_pass(graph: &mut RenderGraph, commands: Vec<Command>) {
     if commands.is_empty() {

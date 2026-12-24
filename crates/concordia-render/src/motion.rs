@@ -19,6 +19,8 @@ pub(crate) struct MotionHistory {
     view_proj: Option<Mat4>,
     /// The simulated time (World Position Offset, M21 21.13).
     time: Option<f32>,
+    /// Each garment's simulation positions, hashed (`None`: no frame since the start or a reset).
+    garments: Option<HashMap<DrawKey, u64>>,
 }
 
 impl MotionHistory {
@@ -49,6 +51,18 @@ impl MotionHistory {
         ticked
     }
 
+    /// Makes `garments`' position hashes last frame's; returns whether any garment moved, came or
+    /// went since (false without a previous frame).
+    pub(crate) fn advance_garments(
+        &mut self,
+        garments: impl IntoIterator<Item = (DrawKey, u64)>,
+    ) -> bool {
+        let now: HashMap<_, _> = garments.into_iter().collect();
+        let moved = self.garments.as_ref().is_some_and(|before| *before != now);
+        self.garments = Some(now);
+        moved
+    }
+
     /// Makes this frame's `worlds`, `palettes` and `view_proj` the previous frame's (entities not
     /// drawn now are forgotten); returns whether any differ from the previous frame's (false
     /// without one).
@@ -75,6 +89,7 @@ impl MotionHistory {
         self.palettes.clear();
         self.view_proj = None;
         self.time = None;
+        self.garments = None;
     }
 }
 
@@ -140,6 +155,18 @@ mod tests {
             at(9.0),
             "not the entity's"
         );
+    }
+
+    #[test]
+    fn a_garment_moves_only_when_its_positions_change() {
+        let mut h = MotionHistory::default();
+        assert!(!h.advance_garments([(key(1), 7)]), "first frame");
+        assert!(!h.advance_garments([(key(1), 7)]), "at rest");
+        assert!(h.advance_garments([(key(1), 8)]), "moved");
+        assert!(h.advance_garments([(key(1), 8), (key(2), 3)]), "one came");
+        assert!(h.advance_garments([(key(2), 3)]), "one went");
+        h.reset();
+        assert!(!h.advance_garments([(key(1), 9)]), "after a reset");
     }
 
     #[test]
