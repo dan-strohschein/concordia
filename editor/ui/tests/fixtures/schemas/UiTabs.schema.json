@@ -760,6 +760,65 @@
     },
     "styles": {
       "$ref": "#/$defs/TabStyles",
+      "default": {
+        "hovered": {
+          "image": null,
+          "padding": null,
+          "style": {
+            "background": null,
+            "border": null,
+            "color": null,
+            "cursor": null,
+            "font": null,
+            "font_size": null,
+            "italic": null,
+            "line_spacing": null,
+            "opacity": null,
+            "radius": null,
+            "text_outline": null,
+            "text_shadow": null,
+            "weight": null
+          }
+        },
+        "selected": {
+          "image": null,
+          "padding": null,
+          "style": {
+            "background": null,
+            "border": null,
+            "color": null,
+            "cursor": null,
+            "font": null,
+            "font_size": null,
+            "italic": null,
+            "line_spacing": null,
+            "opacity": null,
+            "radius": null,
+            "text_outline": null,
+            "text_shadow": null,
+            "weight": null
+          }
+        },
+        "unselected": {
+          "image": null,
+          "padding": null,
+          "style": {
+            "background": null,
+            "border": null,
+            "color": null,
+            "cursor": null,
+            "font": null,
+            "font_size": null,
+            "italic": null,
+            "line_spacing": null,
+            "opacity": null,
+            "radius": null,
+            "text_outline": null,
+            "text_shadow": null,
+            "weight": null
+          }
+        }
+      },
       "description": "Each tab title's look by state (M21 21.77; CommonUI's tab button style, Godot's\n`tab_selected`/`tab_unselected`/`tab_hovered` boxes and font colours)."
     },
     "titles": {

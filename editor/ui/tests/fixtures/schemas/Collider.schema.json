@@ -312,19 +312,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
-    "groups": null,
     "is_sensor": false,
     "layer": 0,
     "offset": [
       0.0,
       0.0,
       0.0
-    ],
-    "rotation": [
-      0.0,
-      0.0,
-      0.0,
-      1.0
     ],
     "shape": {
       "Box": {

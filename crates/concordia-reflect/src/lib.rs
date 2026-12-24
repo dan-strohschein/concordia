@@ -20,6 +20,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod defaults;
 mod desc;
 mod dynamic;
 mod error;
@@ -40,6 +41,7 @@ mod value;
 pub mod wire;
 
 pub use concordia_reflect_derive::{Reflect, graph_node};
+pub use defaults::{is_default, is_one};
 pub use desc::{
     FieldDesc, PrimitiveDesc, RangeDesc, ShapeDesc, TypeDesc, TypeRefDesc, VariantDesc,
     VariantShapeDesc,

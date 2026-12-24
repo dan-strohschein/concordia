@@ -7,7 +7,6 @@
       0.8999999761581421,
       0.8999999761581421
     ],
-    "ambient_scale": 1.0,
     "anisotropy": 0.20000000298023224,
     "base_height": 0.0,
     "density": 0.019999999552965164,
@@ -26,6 +25,7 @@
       "x-concordia-widget": "color"
     },
     "ambient_scale": {
+      "default": 1.0,
       "description": "Multiplier on the ambient light (the lighting volume's irradiance) the volumetric fog\nscatters (M21 21.111; Unreal's Volumetric Fog Static Lighting Scattering Intensity, Godot's\n`volumetric_fog_ambient_inject`), 0..=16.",
       "maximum": 16.0,
       "minimum": 0.0,

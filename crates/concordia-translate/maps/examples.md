@@ -118,7 +118,7 @@ let mut listener = InputListener {
 };
 // input.actions fills `events` each tick; a processor after("input.actions") handles them:
 listener.events.push(InputMessage::Device {
-    event: InputEvent::Key { key: KeyCode::Space, pressed: true },
+    event: InputEvent::Key { key: KeyCode::Space, pressed: true, echo: false },
     actions: vec!["jump".into()],
 });
 let jumps = listener.events.iter().filter(|e| e.is_action_pressed("jump")).count();

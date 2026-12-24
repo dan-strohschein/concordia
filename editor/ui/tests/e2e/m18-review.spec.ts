@@ -103,7 +103,7 @@ test("review_18_8_right_docks", async ({ page, engine }) => {
     patch: { translation: [0, 3, 0] },
   });
   await page.getByRole("tree", { name: "Scene" }).getByText("Pyramid 0.1", { exact: true }).click();
-  await expect(page.getByLabel("Translation x")).toBeVisible();
+  await expect(page.getByLabel("Translation x", { exact: true })).toBeVisible();
   await expect(page.getByLabel("1 escalated question").first()).toBeVisible({ timeout: 15_000 });
   await page.mouse.move(700, 850);
   await review(page, "18.8", "right-docks");

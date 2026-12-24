@@ -39,6 +39,19 @@ pub enum ContainerDefault {
     Expr(Box<Expr>),
 }
 
+/// The whole value's default expression: `#[reflect(default)]`'s, else serde's container default.
+pub fn whole_default(container: &ContainerAttrs) -> Option<proc_macro2::TokenStream> {
+    let serde_whole = container.serde_whole.as_ref().map(|d| match d {
+        SerdeDefault::Trait => quote::quote! { <Self as ::std::default::Default>::default() },
+        SerdeDefault::Path(path) => quote::quote! { #path() },
+    });
+    let reflect_whole = container.default.as_ref().map(|d| match d {
+        ContainerDefault::Trait => quote::quote! { <Self as ::std::default::Default>::default() },
+        ContainerDefault::Expr(expr) => quote::quote! { #expr },
+    });
+    reflect_whole.or(serde_whole)
+}
+
 /// A field's serde default: `Default::default()` or a function's path.
 pub enum SerdeDefault {
     Trait,
@@ -53,6 +66,8 @@ pub struct FieldAttrs {
     pub widget: Option<syn::LitStr>,
     pub skip: bool,
     pub serde_optional: bool,
+    /// `#[serde(skip_serializing_if = ..)]`: the whole value's default JSON may leave it out.
+    pub skips_serializing: bool,
     /// The field's `#[serde(default)]` or `#[serde(default = "path")]`.
     pub serde_default: Option<SerdeDefault>,
     pub replicated: Option<crate::net_attrs::ReplicatedAttr>,
@@ -119,7 +134,10 @@ pub fn field(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                         out.serde_optional = true;
                         out.serde_default = Some(serde_default(value)?);
                     }
-                    "skip_serializing_if" => out.serde_optional = true,
+                    "skip_serializing_if" => {
+                        out.serde_optional = true;
+                        out.skips_serializing = true;
+                    }
                     _ => {}
                 }
                 Ok(())

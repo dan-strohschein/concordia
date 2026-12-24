@@ -48,9 +48,11 @@ pub struct RigidBody {
     /// Continuous collision detection for fast bodies.
     pub ccd: bool,
     /// Axes it may not move or turn along (Unreal's Lock Rotation / DOF constraints; M21 21.78).
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub locks: AxisLocks,
     /// Principal moments of inertia in kg m² (Unreal's inertia tensor override, Godot's
     /// `inertia`); an axis at 0 or less takes the shape's (default: all from the shape).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inertia: Option<Vec3>,
 }
 
@@ -308,10 +310,10 @@ pub struct Collider {
     pub offset: Vec3,
     /// The shape's rotation in the entity's local space, about its offset (Unreal's shape
     /// element rotation; M21 21.78).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "concordia_reflect::is_default")]
     pub rotation: Quat,
     /// Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<CollisionGroups>,
 }
 
@@ -368,8 +370,10 @@ pub struct CharacterController {
     /// Where the capsule's feet are from the entity's origin, in its local axes (M21 21.95; turns
     /// with the body since 21.97; Unreal's capsule relative location, Godot's `CollisionShape3D`
     /// position): zero puts the feet at the origin. The capsule itself stays upright.
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub offset: Vec3,
     /// Per-object collision groups on top of the layer pairs (M21 21.95; none: every group).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<CollisionGroups>,
 }
 

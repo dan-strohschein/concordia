@@ -57,8 +57,6 @@
       0.0
     ],
     "falloff": "Exponential",
-    "ground_density": 0.0,
-    "ground_height": 0.0,
     "height_falloff": 0.20000000298023224,
     "inscattering_color": [
       0.44699999690055847,
@@ -68,10 +66,8 @@
     "intensity": 1000.0,
     "max_opacity": 1.0,
     "sky_affect": 1.0,
-    "sky_color_blend": 0.0,
     "start_distance": 0.0,
-    "volumetric": false,
-    "volumetric_sky_affect": 1.0
+    "volumetric": false
   },
   "description": "Height fog for the whole world (the first one is used).",
   "properties": {
@@ -106,12 +102,14 @@
       "description": "Exponential (Unreal) or depth (Godot) falloff."
     },
     "ground_density": {
+      "default": 0.0,
       "description": "Its density per metre below `ground_height`: a point there is hidden by\n1 − e^((y − ground_height) · this), whatever its distance; negative thickens above (Godot's\n`fog_height_density`). 0: no ground layer. The fog shows the larger of it and the distance fog.",
       "maximum": 10.0,
       "minimum": -10.0,
       "type": "number"
     },
     "ground_height": {
+      "default": 0.0,
       "description": "Godot's ground layer (M21 21.99): the height below which the fog thickens (`fog_height`).",
       "type": "number"
     },
@@ -150,6 +148,7 @@
       "type": "number"
     },
     "sky_color_blend": {
+      "default": 0.0,
       "description": "How much of the inscattered colour is the sky's own along the view (Godot's\n`fog_aerial_perspective`; Unreal's sky-lit inscattering), 0..=1 (M21 21.99).",
       "maximum": 1.0,
       "minimum": 0.0,
@@ -177,6 +176,7 @@
       "description": "The froxel volume's reach in metres (Unreal's Volumetric Fog View Distance; Godot's\n`volumetric_fog_length`); `None`: the project's `[render.fog] max_distance` (M21 21.99)."
     },
     "volumetric_sky_affect": {
+      "default": 1.0,
       "description": "How much of the froxel volume the sky and background take, 0..=1 (Godot's\n`volumetric_fog_sky_affect`; M21 21.99).",
       "maximum": 1.0,
       "minimum": 0.0,

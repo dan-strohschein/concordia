@@ -188,6 +188,7 @@ pub struct DirectionalLight {
     #[reflect(range(min = 0.0, max = 0.2))]
     pub angular_radius: f32,
     /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub scales: LightScales,
 }
 
@@ -244,6 +245,11 @@ impl Default for LightScales {
 /// A local light's distance falloff exponent when none is set: inverse square (physical).
 pub const INVERSE_SQUARE: f32 = 2.0;
 
+/// Whether a falloff exponent is the default, inverse square (for `skip_serializing_if`).
+fn is_inverse_square(exponent: &f32) -> bool {
+    *exponent == INVERSE_SQUARE
+}
+
 /// Omnidirectional light at the entity's position.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Lighting", default)]
@@ -266,8 +272,10 @@ pub struct PointLight {
     /// The power of distance its brightness falls by inside its range window (2: inverse
     /// square, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).
     #[reflect(range(min = 0.0, max = 16.0))]
+    #[serde(skip_serializing_if = "is_inverse_square")]
     pub falloff_exponent: f32,
     /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub scales: LightScales,
 }
 
@@ -318,8 +326,10 @@ pub struct SpotLight {
     /// The power of distance its brightness falls by inside its range window (2: inverse
     /// square, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).
     #[reflect(range(min = 0.0, max = 16.0))]
+    #[serde(skip_serializing_if = "is_inverse_square")]
     pub falloff_exponent: f32,
     /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub scales: LightScales,
 }
 
