@@ -107,8 +107,8 @@ fn billow(p: Vec3) -> Vec3 {
 }
 
 /// A camera on +z looking at the cape's middle (orthographic, 3 m tall in 128 × 96: (x, y) is at
-/// pixel (64 + 32x, 32 − 32y)), and a sun from the front, above and to the left.
-fn stage(s: &mut Scene) {
+/// pixel (64 + 32x, 32 − 32y)), and a sun from the front, above and to the left; returns the sun.
+fn stage(s: &mut Scene) -> EntityId {
     let camera = Camera {
         projection: Projection::Orthographic {
             height: 3.0,
@@ -121,7 +121,7 @@ fn stage(s: &mut Scene) {
     };
     let middle = Vec3::new(0.0, -0.5, 0.0);
     s.camera(middle + Vec3::new(0.0, 0.0, 6.0), middle, camera);
-    s.sun(Vec3::new(0.4, -0.5, -1.0), 20_000.0);
+    s.sun(Vec3::new(0.4, -0.5, -1.0), 20_000.0)
 }
 
 fn cloth_material(s: &mut Scene) -> AssetRef {
@@ -346,4 +346,54 @@ fn a_binding_that_does_not_fit_its_mesh_is_drawn_at_its_skin() {
     assert_ne!(at(&image, 0.0, -0.5), background, "the bind mesh");
     assert_eq!(at(&image, 1.5, -0.5), background, "not the cloth");
     assert_eq!(r.stats().cloth.refused, 1);
+}
+
+/// `frames` TAA frames of `s` from a fresh history with still rejection `on`; returns the last.
+fn taa_frames(r: &mut Renderer, s: &mut Scene, on: bool, frames: u32) -> Image {
+    use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches, Upscale};
+    r.set_temporal_switches(TemporalSwitches {
+        still_rejection: on,
+        ..Default::default()
+    });
+    r.set_temporal(Temporal {
+        backend: TemporalBackend::own,
+        upscale: Upscale::X1,
+    });
+    r.reset_motion_history();
+    let mut last = None;
+    for _ in 0..frames {
+        last = Some(render(r, s));
+    }
+    last.expect("at least one frame")
+}
+
+/// M21 21.113: a garment at rest (its positions unchanged) animates nothing, so still rejection
+/// doesn't run and the cape converges with it on as with it off, bit for bit. Before, a drawn
+/// garment counted as animating every frame and still rejection clipped its history each frame.
+#[test]
+fn a_garment_at_rest_keeps_its_taa_convergence() {
+    let Some(mut r) = renderer() else { return };
+    let mut s = Scene::new();
+    let sun = stage(&mut s);
+    let mut light: concordia_render::DirectionalLight = s.world.get(sun).cloned().unwrap();
+    light.shadows = Some(Default::default());
+    s.world.insert(sun, light).unwrap();
+    garment(&mut s, sim_moved(billow), None);
+    // Thin slats toward the sun stripe the cape with shadow edges the jitter moves.
+    let slat = cloth_material(&mut s);
+    let toward_sun = -Vec3::new(0.4, -0.5, -1.0).normalize() * 1.6;
+    for k in 0..10 {
+        let at = Vec3::new(0.0, -0.05 - 0.1 * k as f32, 0.2) + toward_sun;
+        s.mesh(
+            "cube",
+            slat.clone(),
+            at,
+            Quat::IDENTITY,
+            Vec3::new(3.0, 0.015, 0.015),
+        );
+    }
+    let off = taa_frames(&mut r, &mut s, false, 16);
+    let on = taa_frames(&mut r, &mut s, true, 16);
+    let n = differing(&off, &on, 0);
+    assert_eq!(n, 0, "{n} pixels differ with still rejection on");
 }

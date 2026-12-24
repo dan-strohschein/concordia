@@ -438,9 +438,13 @@ fn assert_same_pose(skeleton: &Skeleton, want: &Pose, got: &Pose, context: &str)
     }
 }
 
-/// The bend plane's normal of a leg whose hip is `hip`, reaching for `foot` past `pole`.
-fn bend_normal(hip: Vec3, foot: Vec3, pole: Vec3) -> Vec3 {
-    (foot - hip).cross(pole - hip).normalize()
+/// The angle between the bend planes of a leg from `hip` to `foot` past poles `a` and `b`, in
+/// f64 by atan2 (an f32 `acos` of the normals' dot cannot resolve angles under 3.5e-4 rad).
+fn bend_planes_angle(hip: Vec3, foot: Vec3, a: Vec3, b: Vec3) -> f32 {
+    let (hip, line) = (hip.as_dvec3(), (foot - hip).as_dvec3());
+    let normal = |pole: Vec3| line.cross(pole.as_dvec3() - hip).normalize();
+    let (na, nb) = (normal(a), normal(b));
+    na.cross(nb).length().atan2(na.dot(nb)) as f32
 }
 
 /// Asserts `got` reproduces `want`'s controls: transforms and vectors within 12.5's tolerances,
@@ -466,7 +470,7 @@ fn assert_same_controls(want: &Controls, got: &Controls, hips: [Vec3; 2], contex
                     panic!("{foot}");
                 };
                 let at = target.translation;
-                let angle = bend_normal(hip, at, a).angle_between(bend_normal(hip, at, b));
+                let angle = bend_planes_angle(hip, at, a, b);
                 assert!(
                     angle <= ROTATION,
                     "{context}: {name}'s plane is {angle} rad off"

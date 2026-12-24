@@ -2966,7 +2966,14 @@ impl Renderer {
         // A time-varying World Position Offset moves its surfaces though nothing else does.
         let ticked = self.motion.advance_time(world.time);
         let swaying = ticked && self.programs.sways(world.draws.iter().map(|d| &d.material));
-        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth) || swaying;
+        let draped = self
+            .motion
+            .advance_garments(world.draws.iter().filter_map(|d| {
+                d.cloth
+                    .as_ref()
+                    .map(|c| (motion_key(d), crate::cloth::positions_hash(c)))
+            }));
+        let animated = crate::temporal::stillness::animated(world, draped) || swaying;
         self.stillness.observe(world, moved, animated);
         let hzb_view = match (view_mode, &hzb) {
             (crate::ViewMode::hzb, Some(_)) => Some((
