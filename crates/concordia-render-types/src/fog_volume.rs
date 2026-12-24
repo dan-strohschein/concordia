@@ -27,7 +27,7 @@ pub enum FogShape {
 /// A volume of fog: a `shape` of `size` metres centred on the entity (scaled by it) filled with
 /// `material`'s medium (a fog-domain material), its density times `density`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Lighting", default)]
+#[reflect(category = "Lighting", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct FogVolume {
     /// The fog material (`domain: Fog`).

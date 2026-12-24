@@ -59,6 +59,14 @@ pub enum ReflectError {
         /// serde's message.
         message: String,
     },
+    /// The type's own validation refused a value that has its shape (ADR-0548).
+    #[error("invalid {type_name}: {message}")]
+    Rejected {
+        /// The type.
+        type_name: String,
+        /// Its validation's message, naming the field.
+        message: String,
+    },
     /// A value could not be serialized.
     #[error("cannot serialize {type_name}: {message}")]
     Serialize {

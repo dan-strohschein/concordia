@@ -92,6 +92,13 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         .map_or_else(|| ident.to_string(), syn::LitStr::value);
     let docs = attrs::docs(&input.attrs);
     let extras = extras(&container);
+    let check = container.validate.as_ref().map(|path| {
+        quote! {
+            fn check_valid(&self) -> ::std::result::Result<(), ::std::string::String> {
+                #path(self).map_err(|e| e.to_string())
+            }
+        }
+    });
     Ok(quote! {
         impl ::concordia_reflect::Reflect for #ident {
             fn type_info() -> &'static ::concordia_reflect::TypeInfo {
@@ -107,6 +114,7 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     #extras
                 })
             }
+            #check
         }
     })
 }

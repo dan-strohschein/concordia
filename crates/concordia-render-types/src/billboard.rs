@@ -39,7 +39,7 @@ pub enum HorizontalAlign {
 
 /// A quad facing the camera, drawn with a texture (an unlit sprite) or a material.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct Billboard {
     /// The material drawn (none: a sprite material from `texture`, `alpha_mode`, `shaded` and
@@ -116,7 +116,7 @@ impl Billboard {
 
 /// World-space text shaped and rasterized by the UI (its fonts and glyph atlas).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct TextRender {
     /// The text (lines split at `\n`).

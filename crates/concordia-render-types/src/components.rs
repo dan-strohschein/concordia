@@ -69,7 +69,7 @@ pub enum Tonemap {
 
 /// A view into the world (the entity's `Transform` places it; it looks down its -Z).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Rendering", default)]
+#[reflect(category = "Rendering", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct Camera {
     /// Projection.
@@ -155,11 +155,24 @@ impl Camera {
             ..self
         }
     }
+
+    /// Refuses a projection or post setting the renderer can't draw, naming the field (ADR-0548).
+    pub fn validate(&self) -> Result<(), String> {
+        let text = |e: &dyn std::fmt::Display| e.to_string();
+        self.projection.matrix(1.0).map_err(|e| text(&e))?;
+        self.exposure.validate().map_err(|e| text(&e))?;
+        self.bloom.validate().map_err(|e| text(&e))?;
+        self.depth_of_field.validate().map_err(|e| text(&e))?;
+        self.motion_blur.validate().map_err(|e| text(&e))?;
+        self.grading.validate().map_err(|e| text(&e))?;
+        self.lens.validate().map_err(|e| text(&e))?;
+        self.ambient_occlusion.validate()
+    }
 }
 
 /// Sun-like light shining along the entity's -Z.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Lighting", default)]
+#[reflect(category = "Lighting", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct DirectionalLight {
     /// Linear color.
@@ -176,6 +189,16 @@ pub struct DirectionalLight {
     pub angular_radius: f32,
     /// What share of it reaches GI, the specular highlights and the fog (M21 21.78).
     pub scales: LightScales,
+}
+
+impl DirectionalLight {
+    /// Refuses cascade settings out of range, naming the field (ADR-0548).
+    pub fn validate(&self) -> Result<(), String> {
+        self.shadows
+            .as_ref()
+            .map_or(Ok(()), crate::CascadeSettings::validate)
+            .map_err(|e| format!("shadows: {e}"))
+    }
 }
 
 impl Default for DirectionalLight {
@@ -320,7 +343,7 @@ impl Default for SpotLight {
 /// Sky light and background (the first one in the world is used): an HDR equirectangular
 /// texture, a Sky-domain material (M21 21.17), or both (the material is drawn, the map lights).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Lighting")]
+#[reflect(category = "Lighting", validate = Self::validate)]
 #[serde(deny_unknown_fields)]
 pub struct Environment {
     /// HDR equirectangular texture (an imported `.hdr`); left out (`builtin:texture/black`) with a

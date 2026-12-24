@@ -31,7 +31,7 @@ pub enum FogFalloff {
 
 /// Height fog for the whole world (the first one is used).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(category = "Lighting", default)]
+#[reflect(category = "Lighting", default, validate = Self::validate)]
 #[serde(default, deny_unknown_fields)]
 pub struct HeightFog {
     /// Extinction per metre at `base_height` (Unreal's Fog Density; Godot's `fog_density`).

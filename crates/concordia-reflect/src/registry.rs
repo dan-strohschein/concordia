@@ -218,12 +218,18 @@ impl std::fmt::Debug for TypeRegistration {
 
 fn from_json_impl<T: Reflect>(value: Value) -> Result<Box<dyn DynReflect>, ReflectError> {
     validate::validate_json(&value, T::type_info())?;
-    serde_json::from_value::<T>(value)
-        .map(|v| Box::new(v) as Box<dyn DynReflect>)
-        .map_err(|e| ReflectError::Deserialize {
-            type_name: T::type_info().name.to_owned(),
-            message: e.to_string(),
-        })
+    let type_name = || T::type_info().name.to_owned();
+    let built = serde_json::from_value::<T>(value).map_err(|e| ReflectError::Deserialize {
+        type_name: type_name(),
+        message: e.to_string(),
+    })?;
+    built
+        .check_valid()
+        .map_err(|message| ReflectError::Rejected {
+            type_name: type_name(),
+            message,
+        })?;
+    Ok(Box::new(built))
 }
 
 /// Every `{"Named": name}` reference in a serialized description.
