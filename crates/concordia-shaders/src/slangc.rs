@@ -96,7 +96,11 @@ fn finish(
     }
     let code = match request.target {
         Target::Msl => ShaderCode::Msl(std::fs::read_to_string(out).map_err(|e| io(out, e))?),
-        Target::SpirV => ShaderCode::SpirV(words(&std::fs::read(out).map_err(|e| io(out, e))?)?),
+        Target::SpirV => {
+            let words = words(&std::fs::read(out).map_err(|e| io(out, e))?)?;
+            crate::spirv_caps::refuse_unenabled(&words, &request.path)?;
+            ShaderCode::SpirV(words)
+        }
     };
     let json = std::fs::read_to_string(reflection).map_err(|e| io(reflection, e))?;
     Ok(ShaderModule {

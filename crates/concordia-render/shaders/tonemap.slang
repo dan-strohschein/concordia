@@ -119,9 +119,18 @@ float4 shown(float4 d, uint mode) {
     return (mode & MODE_ENCODED) != 0 ? float4(grade_srgb_encode(d.rgb), d.a) : d;
 }
 
+// IEEE half bits `h` as a float, in 32-bit integer and float ops only: `f16tof32` makes slangc
+// declare the Int16 and Float16 SPIR-V capabilities, which the Vulkan device doesn't enable.
+float half_bits_to_float(uint h) {
+    uint e = (h >> 10) & 0x1f;
+    float m = float(h & 0x3ff);
+    float v = e == 0 ? m * exp2(-24.0) : (1.0 + m / 1024.0) * exp2(float(e) - 15.0);
+    return (h & 0x8000) != 0 ? -v : v;
+}
+
 // The display colour of pre-exposed HDR `c` under tonemapper `mode`.
 float4 display(float3 c, uint mode) {
-    float white = f16tof32(mode >> 16);
+    float white = half_bits_to_float(mode >> 16);
     mode = mode & 0xff;
     float3 mapped = c;
     if (mode == 0) { mapped = agx(c); }

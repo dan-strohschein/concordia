@@ -14,6 +14,7 @@ mod mesh_size;
 mod reflect;
 mod request;
 mod slangc;
+mod spirv_caps;
 mod toolchain;
 
 use std::path::PathBuf;
