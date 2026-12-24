@@ -16,7 +16,11 @@ fn sampler() -> InputSampler {
 }
 
 fn key(key: KeyCode, pressed: bool) -> InputEvent {
-    InputEvent::Key { key, pressed }
+    InputEvent::Key {
+        key,
+        pressed,
+        echo: false,
+    }
 }
 
 fn click(pressed: bool) -> InputEvent {

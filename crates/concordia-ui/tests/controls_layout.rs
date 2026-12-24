@@ -456,6 +456,7 @@ fn tooltip_shows_after_its_delay_inside_the_root() {
             UiTooltip {
                 text: "Saves".into(),
                 delay_ticks: 3,
+                content: None,
             },
         );
         with(

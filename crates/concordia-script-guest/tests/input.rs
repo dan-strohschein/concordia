@@ -23,6 +23,7 @@ fn listener() -> InputListener {
                 event: InputEvent::Key {
                     key: KeyCode::Space,
                     pressed: true,
+                    echo: false,
                 },
                 actions: vec!["jump".into()],
             },

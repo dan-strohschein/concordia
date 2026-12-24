@@ -1,5 +1,5 @@
 //! Applying M21 21.37's script edits at the end of a phase: body changes queued for the physics
-//! step, parenting, subtree despawns and component patches. A failed edit is logged and skipped
+//! step, parenting, subtree despawns and component patches (and M21 21.109's sibling moves). A failed edit is logged and skipped
 //! (the command buffer counts it), as a command on a vanished entity is.
 
 use concordia_core::id::EntityId;
@@ -8,6 +8,7 @@ use concordia_reflect::wire::WireColumn;
 use concordia_scene::builtin::{Parent, is_self_or_ancestor, owned_by, subtree};
 use concordia_script_protocol::body::{BodyOp, BodyQueue};
 use concordia_script_protocol::edit::merge_patch;
+use concordia_script_protocol::ui::UiNode;
 use concordia_terra::{EcsError, ReflectComponent, World};
 
 /// Queues a body change for the next physics step.
@@ -38,6 +39,47 @@ pub(crate) fn set_parent(
         return Err(EcsError::NoSuchEntity(parent));
     }
     world.insert(child, Parent(parent)).map(drop)
+}
+
+/// Moves UI node `child` to place `index` among the UI nodes sharing its parent (negative from
+/// the end, clamped), renumbering their `UiNode.order` 0.. in that order (Godot's `move_child`).
+pub(crate) fn move_child(world: &mut World, child: EntityId, index: i32) -> Result<(), EcsError> {
+    if world.get::<UiNode>(child).is_none() {
+        return Err(EcsError::ComponentMissing {
+            entity: child,
+            component: "UiNode".into(),
+        });
+    }
+    let parent = |world: &World, id: EntityId| world.get::<Parent>(id).map(|p| p.0);
+    let home = parent(world, child);
+    let mut siblings: Vec<(i32, EntityId)> = world
+        .iter::<UiNode>()
+        .filter(|(id, _)| *id != child && parent(world, *id) == home)
+        .map(|(id, node)| (node.order, id))
+        .collect();
+    siblings.sort_unstable();
+    let mut order: Vec<EntityId> = siblings.into_iter().map(|(_, id)| id).collect();
+    order.insert(sibling_slot(index, order.len()), child);
+    for (i, id) in order.into_iter().enumerate() {
+        let to = i32::try_from(i).unwrap_or(i32::MAX);
+        if world.get::<UiNode>(id).is_some_and(|n| n.order != to)
+            && let Some(node) = world.get_mut::<UiNode>(id)
+        {
+            node.order = to;
+        }
+    }
+    Ok(())
+}
+
+/// Where `index` puts a child among `others` other siblings: negative counts from the end of
+/// the `others + 1` places (-1 last), out of range clamps.
+fn sibling_slot(index: i32, others: usize) -> usize {
+    let places = i64::try_from(others).unwrap_or(i64::MAX) + 1;
+    let at = match index < 0 {
+        true => i64::from(index) + places,
+        false => i64::from(index),
+    };
+    usize::try_from(at.clamp(0, places - 1)).unwrap_or(others)
 }
 
 /// Despawns what `owner` owned (`OwnedBy`, M21 21.45) after `owner` itself went (a plain despawn
@@ -123,6 +165,17 @@ mod tests {
 
     /// A patch of a map component an entity lacks starts empty and inserts it; a non-map one is
     /// still refused as missing (M21 21.50, `set_meta` on a node without metadata).
+    #[test]
+    fn sibling_slots_count_from_the_end_and_clamp() {
+        assert_eq!(sibling_slot(0, 3), 0);
+        assert_eq!(sibling_slot(2, 3), 2);
+        assert_eq!(sibling_slot(-1, 3), 3);
+        assert_eq!(sibling_slot(-4, 3), 0);
+        assert_eq!(sibling_slot(9, 3), 3);
+        assert_eq!(sibling_slot(-9, 3), 0);
+        assert_eq!(sibling_slot(i32::MIN, 0), 0);
+    }
+
     #[test]
     fn a_patch_of_a_missing_map_component_inserts_it() {
         let mut registry = TypeRegistry::new();

@@ -123,6 +123,11 @@ fn every_command() -> Vec<Command> {
             parent: None,
         },
         Command::DespawnTree(Target::Entity(id)),
+        Command::MoveChild {
+            child: Target::Pending(1),
+            index: -1,
+        },
+        Command::SetCursorMode(crate::input::CursorMode::ConfinedHidden),
         Command::Patch {
             target: Target::Pending(2),
             component: "Camera".into(),

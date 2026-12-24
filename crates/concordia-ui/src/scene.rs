@@ -1,5 +1,7 @@
 //! A snapshot of a world's UI trees: each `UiRoot` and its `Parent` descendants that carry UI
 //! components, siblings in (`order`, id) order, with invalid components reported and dropped.
+//! A root named by a `UiTooltip.content` is a tooltip tree (M21 21.109): kept only while its
+//! tooltip shows, placed at it and ordered after every other root.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,8 +12,8 @@ use concordia_terra::{Component, World};
 
 use crate::canvas::UiCanvas;
 use crate::controls::{
-    UiButton, UiDropdown, UiFocus, UiScroll, UiSlider, UiSounds, UiState, UiTabs, UiToggle,
-    UiTooltip,
+    UiButton, UiDropdown, UiFocus, UiModal, UiScroll, UiSlider, UiSounds, UiState, UiTabs,
+    UiToggle, UiTooltip,
 };
 use crate::error::UiError;
 use crate::node::UiNode;
@@ -69,6 +71,8 @@ pub struct UiElement {
     pub spin: Option<UiSpinBox>,
     /// A list (its children are items).
     pub list: Option<UiList>,
+    /// A modal box (M21 21.109).
+    pub modal: Option<UiModal>,
     /// Children in layout order.
     pub children: Vec<UiElement>,
 }
@@ -90,6 +94,7 @@ impl UiElement {
             || self.scroll.is_some()
             || self.focus.is_some()
             || self.sounds.is_some()
+            || self.modal.is_some()
     }
 
     /// Whether it takes clicks or keys (button, toggle, slider, dropdown, tabs, text box or
@@ -108,6 +113,32 @@ impl UiElement {
     pub fn disabled(&self) -> bool {
         self.state.as_ref().is_some_and(|s| s.disabled)
     }
+
+    /// Where its tooltip shows now (the hover point in its root's UI space), when it has waited
+    /// out its delay.
+    pub fn tip_point(&self) -> Option<[f32; 2]> {
+        let (tooltip, state) = (self.tooltip.as_ref()?, self.state.as_ref()?);
+        state
+            .tip
+            .filter(|_| state.hover_ticks >= tooltip.delay_ticks)
+    }
+
+    /// Calls `f` on it and every descendant, parents first.
+    pub fn walk<'a>(&'a self, f: &mut impl FnMut(&'a UiElement)) {
+        f(self);
+        for child in &self.children {
+            child.walk(f);
+        }
+    }
+}
+
+/// Where a tooltip tree shows (M21 21.109).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TipPlace {
+    /// The widget whose tooltip it is.
+    pub owner: EntityId,
+    /// The hover point in the owner's root UI space.
+    pub at: [f32; 2],
 }
 
 /// A root and its tree.
@@ -119,6 +150,8 @@ pub struct UiTree {
     pub position: Option<Vec3>,
     /// The root's own element (it spans the UI space).
     pub element: UiElement,
+    /// Set for a tooltip tree: whose tooltip it is and where it shows.
+    pub tip: Option<TipPlace>,
 }
 
 /// Every UI tree in a world, roots by (`z`, id).
@@ -169,10 +202,19 @@ impl UiScene {
                     root: *root,
                     position,
                     element,
+                    tip: None,
                 });
             }
         }
-        trees.sort_by_key(|t| (t.root.z, t.element.entity));
+        place_tips(world, &mut trees);
+        trees.sort_by_key(|t| {
+            (
+                t.tip.is_some(),
+                t.root.z,
+                t.element.node.order,
+                t.element.entity,
+            )
+        });
         UiScene {
             trees,
             problems: gather.problems,
@@ -186,6 +228,43 @@ impl UiScene {
     pub fn is_empty(&self) -> bool {
         self.trees.is_empty()
     }
+}
+
+/// Keeps each tooltip tree whose tooltip shows, placed at it, and drops the others.
+fn place_tips(world: &World, trees: &mut Vec<UiTree>) {
+    let contents: BTreeSet<EntityId> = world
+        .iter::<UiTooltip>()
+        .filter_map(|(_, t)| t.content)
+        .collect();
+    if contents.is_empty() {
+        return;
+    }
+    let mut shown: BTreeMap<EntityId, TipPlace> = BTreeMap::new();
+    for tree in trees
+        .iter()
+        .filter(|t| !contents.contains(&t.element.entity))
+    {
+        tree.element.walk(&mut |el| {
+            if let (Some(content), Some(at)) =
+                (el.tooltip.as_ref().and_then(|t| t.content), el.tip_point())
+            {
+                shown.insert(
+                    content,
+                    TipPlace {
+                        owner: el.entity,
+                        at,
+                    },
+                );
+            }
+        });
+    }
+    trees.retain_mut(|t| match contents.contains(&t.element.entity) {
+        true => {
+            t.tip = shown.get(&t.element.entity).copied();
+            t.tip.is_some()
+        }
+        false => true,
+    });
 }
 
 struct Gather<'w> {
@@ -247,6 +326,7 @@ impl Gather<'_> {
             text_box: self.checked(id, UiTextBox::check),
             spin: self.checked(id, UiSpinBox::check),
             list: self.checked(id, UiList::check),
+            modal: self.checked(id, UiModal::check),
             children: Vec::new(),
         };
         let any = present || element.has_widget();

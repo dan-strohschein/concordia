@@ -5,11 +5,17 @@
  */
 export interface UiTooltip {
   /**
+   * A UI root whose tree is the tooltip instead of the text (M21 21.109; Unreal's
+   * `UWidget::SetToolTip(UWidget*)`, Godot's `_make_custom_tooltip`): it is laid out and drawn
+   * only while this tooltip shows, at the tooltip's place, on top and never hit.
+   */
+  content?: null | string;
+  /**
    * Ticks of hovering before it shows.
    */
   delay_ticks?: number;
   /**
-   * What it says.
+   * What it says (unused when `content` is set).
    */
   text?: string;
 }

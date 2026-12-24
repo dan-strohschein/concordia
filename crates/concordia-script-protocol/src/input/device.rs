@@ -227,3 +227,30 @@ impl GamepadAxis {
         }
     }
 }
+
+/// How the OS cursor behaves over the game's window (M21 21.109; Godot's `Input.mouse_mode`,
+/// Unreal's `SetShowMouseCursor` with the viewport's mouse lock and capture). Scripts set it
+/// through `Command::SetCursorMode`; the play world holds it as a resource and the windowed
+/// player applies it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect)]
+pub enum CursorMode {
+    /// Shown and free (Godot's `MOUSE_MODE_VISIBLE`).
+    #[default]
+    Visible,
+    /// Hidden while over the window, still free (`MOUSE_MODE_HIDDEN`).
+    Hidden,
+    /// Hidden and held in the window; only relative `MouseMotion` moves (`MOUSE_MODE_CAPTURED`,
+    /// Unreal's game-only input with the cursor locked).
+    Captured,
+    /// Shown and kept inside the window (`MOUSE_MODE_CONFINED`, Unreal's `LockAlways`).
+    Confined,
+    /// Hidden and kept inside the window (`MOUSE_MODE_CONFINED_HIDDEN`).
+    ConfinedHidden,
+}
+
+impl CursorMode {
+    /// Whether the cursor shows.
+    pub fn visible(self) -> bool {
+        matches!(self, Self::Visible | Self::Confined)
+    }
+}

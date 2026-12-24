@@ -326,7 +326,7 @@ impl InputSampler {
         }
         let d = &mut self.devices;
         match event {
-            InputEvent::Key { key, pressed } => toggle(&mut d.keys, key, pressed),
+            InputEvent::Key { key, pressed, .. } => toggle(&mut d.keys, key, pressed),
             InputEvent::MouseButton { button, pressed } => toggle(&mut d.buttons, button, pressed),
             InputEvent::PointerMove { x, y } => d.pointer = Vec2::new(x, y),
             InputEvent::PointerRay { origin, direction } => {

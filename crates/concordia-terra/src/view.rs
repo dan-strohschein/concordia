@@ -183,6 +183,23 @@ impl<'w> View<'w> {
     pub fn observed(&self) -> &[EntityId] {
         &self.observed
     }
+
+    /// Whether entity `id` exists (structural changes wait for the phase's end, so this holds
+    /// for the whole run; M21 21.109).
+    pub fn contains(&self, id: EntityId) -> bool {
+        self.entities.contains(id)
+    }
+
+    /// Every entity id, sorted.
+    pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.entities.ids()
+    }
+
+    /// The id set's version: two views (of any worlds) with equal versions see equal id sets,
+    /// so a snapshot of [`View::entity_ids`] can be reused while it holds.
+    pub fn entity_version(&self) -> u64 {
+        self.entities.version()
+    }
 }
 
 /// A query over a [`View`]; see [`View::query`].

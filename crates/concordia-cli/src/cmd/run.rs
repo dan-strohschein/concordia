@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use concordia_api::{Engine, EngineHandle};
 use concordia_app::Project;
 use concordia_core::id::SessionId;
+use concordia_input::CursorMode;
 use concordia_platform::{
     CursorIcon, Flow, NativeView, RunOptions, WindowApp, WindowEvent, run_window,
 };
@@ -18,6 +19,9 @@ use serde_json::{Value, json};
 
 use super::api_failure;
 use crate::Failure;
+
+/// How often a playing window re-reads the cursor mode between events (M21 21.109).
+const CURSOR_POLL: Duration = Duration::from_millis(100);
 
 /// `concordia run` arguments: plays the main scene in a window (window input reaches the play
 /// world; it is drawn from the highest-priority camera).
@@ -313,6 +317,21 @@ impl WindowApp for Viewer {
         self.player
             .as_ref()
             .map_or(CursorIcon::Arrow, concordia_app::Player::cursor)
+    }
+
+    fn cursor_mode(&self) -> CursorMode {
+        self.player
+            .as_ref()
+            .map_or(CursorMode::Visible, concordia_app::Player::cursor_mode)
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        let player = self.player.as_mut()?;
+        let (handle, session, runtime) = (&self.handle, self.session, &self.runtime);
+        let mut api =
+            |method: &str, params: Value| runtime.block_on(handle.call(session, method, params));
+        player.poll(&mut api);
+        Some(CURSOR_POLL)
     }
 }
 

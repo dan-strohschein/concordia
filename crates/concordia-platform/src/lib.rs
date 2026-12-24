@@ -11,7 +11,7 @@ mod typing;
 mod watch;
 mod window;
 
-pub use cursor::{CursorIcon, cursor_to_winit};
+pub use cursor::{CursorIcon, apply_cursor_mode, cursor_to_winit};
 pub use error::PlatformError;
 pub use gamepad::{
     Gamepads, axis_input, button_input, gamepad_axis_from_gilrs, gamepad_button_from_gilrs,

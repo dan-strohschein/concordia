@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::{AssetRef, PlayAssetDb};
-use concordia_input::{ActionStates, ConsumedActions, DeviceEvents, TypedText};
+use concordia_input::{ActionStates, ConsumedActions, DeviceEvents, InputSampler, TypedText};
 use concordia_terra::{FnSystem, Phase, Schedule, SystemCtx, World, system};
 use serde_json::Value;
 
@@ -168,7 +168,8 @@ fn interact_system(
             .map(|t| t.0.clone())
             .unwrap_or_default();
         if let Some(events) = world.resource::<DeviceEvents>() {
-            input.read_devices(&events.0);
+            let map = world.resource::<InputSampler>().map(InputSampler::map);
+            input.read_devices(&events.0, map);
         }
         let scene = UiScene::gather(world);
         let play_db = world.resource::<PlayAssetDb>().cloned();

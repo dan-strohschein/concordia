@@ -145,6 +145,14 @@ fn a_wasm_module_dilates_time_logs_errors_applies_settings_and_edits_the_input_m
     close(&ticks[6]["game"], unpaused(4), "tick 5 began paused");
     close(&ticks[7]["game"], unpaused(4) + 0.5 * STEP, "running again");
     assert_eq!(ticks[6]["msec"], 100, "Time.get_ticks_msec");
+    assert!(
+        ticks
+            .iter()
+            .all(|t| t["exists"] == true && t["ghost"] == false),
+        "entity-exists: the probe is there, the ghost isn't: {ticks:?}"
+    );
+    let mode = stage.ok("input.cursor_mode", json!({}));
+    assert_eq!(mode["mode"], "Captured", "set-cursor-mode from WASM");
 
     let world = stage.engine.world(WorldSel::play).unwrap();
     let clock = world.resource::<concordia_terra::SimClock>().unwrap();

@@ -6,6 +6,10 @@
 export type InputEvent =
   | {
       Key: {
+        /**
+         * A platform key repeat of a held key (`pressed` is then true); it changes no state.
+         */
+        echo?: boolean;
         key: KeyCode;
         /**
          * Down (true) or up.

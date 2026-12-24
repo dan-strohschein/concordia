@@ -108,7 +108,7 @@ fn binary_serves_tools_of_the_project_modules() {
     let mut child = spawn(&dir, false);
     let (frames, _) = session(&mut child);
     let tools = frames[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 38, "37 core tools plus the module's");
+    assert_eq!(tools.len(), 39, "37 core tools plus the input module's two");
     assert!(
         tools.iter().any(|t| t["name"] == "input_inject"),
         "{tools:?}"

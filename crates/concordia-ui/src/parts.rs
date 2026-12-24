@@ -342,8 +342,16 @@ pub fn offset_for_thumb(bar: &Bar, axis: usize, start: f32, view: f32, content: 
 
 /// A tooltip's box: `TIP_OFFSET` from the point, padded, kept inside `space`.
 pub fn tip_rect(at: [f32; 2], text: [f32; 2], space: [f32; 2]) -> Rect {
-    let w = text[0] + 2.0 * TIP_PAD;
-    let h = text[1] + 2.0 * TIP_PAD;
+    tip_box(
+        at,
+        [text[0] + 2.0 * TIP_PAD, text[1] + 2.0 * TIP_PAD],
+        space,
+    )
+}
+
+/// A box of `size` placed `TIP_OFFSET` from the point and kept inside `space` (a widget
+/// tooltip's, M21 21.109).
+pub fn tip_box(at: [f32; 2], [w, h]: [f32; 2], space: [f32; 2]) -> Rect {
     let x = (at[0] + TIP_OFFSET[0]).min(space[0] - w).max(0.0);
     let y = (at[1] + TIP_OFFSET[1]).min(space[1] - h).max(0.0);
     Rect::new(x, y, w, h)

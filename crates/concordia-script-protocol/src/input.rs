@@ -8,7 +8,7 @@ mod event;
 mod listener;
 mod state;
 
-pub use device::{GamepadAxis, GamepadButton, KeyCode, Modifier, MouseButton};
+pub use device::{CursorMode, GamepadAxis, GamepadButton, KeyCode, Modifier, MouseButton};
 pub use event::{
     ActionEvent, ActionKind, ActionState, ActionValue, EditKey, InputEvent, MAX_INSERT_BYTES,
     TextInput, TriggerEvent,

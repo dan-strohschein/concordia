@@ -74,10 +74,10 @@ pub use concordia_script_protocol::data::{
 pub use concordia_script_protocol::date::CivilTime;
 pub use concordia_script_protocol::date::DateTime;
 pub use concordia_script_protocol::input::{
-    ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, DeviceFilter, EditKey,
-    GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices, InputEvent,
-    InputListener, InputMessage, KeyCode, ListenerStage, Modifier, MouseButton, ScreenView,
-    TextInput, TriggerEvent,
+    ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, CursorMode, DeviceFilter,
+    EditKey, GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices,
+    InputEvent, InputListener, InputMessage, KeyCode, ListenerStage, Modifier, MouseButton,
+    ScreenView, TextInput, TriggerEvent,
 };
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
 pub use concordia_script_protocol::level::LevelInfo;

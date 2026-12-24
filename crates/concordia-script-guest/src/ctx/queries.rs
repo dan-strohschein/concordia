@@ -13,6 +13,7 @@ use concordia_script_protocol::Command;
 use concordia_script_protocol::asset::values::{MaterialInfo, MaterialValues};
 use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::data::DataDoc;
+use concordia_script_protocol::input::CursorMode;
 use concordia_script_protocol::mesh::{MeshInfo, SkinInfo};
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
@@ -227,6 +228,21 @@ impl RunCtx<'_> {
     /// Pauses or resumes the game at the end of the phase.
     pub fn set_paused(&mut self, paused: bool) {
         self.out.commands.push(Command::SetPaused(paused));
+    }
+
+    /// Whether entity `id` is in the play world as the phase began (M21 21.109; Godot's
+    /// `is_instance_valid`, Unreal's `IsValid`): a despawn queued this phase still reads true
+    /// until the phase ends, as Godot's `queue_free` does until the frame ends.
+    pub fn entity_exists(&self, id: EntityId) -> Result<bool, String> {
+        self.world
+            .entity_exists(id)
+            .ok_or_else(|| "entity queries need a backend that carries them".to_owned())
+    }
+
+    /// Sets how the OS cursor behaves over the window, at the end of the phase (M21 21.109;
+    /// Godot's `Input.mouse_mode = …`, Unreal's `SetShowMouseCursor` and mouse lock).
+    pub fn set_cursor_mode(&mut self, mode: CursorMode) {
+        self.out.commands.push(Command::SetCursorMode(mode));
     }
 }
 

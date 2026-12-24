@@ -253,6 +253,11 @@
   "additionalProperties": false,
   "description": "A key went down or up while this node or a descendant had focus (signal, this tick; M21 21.92).\nUnreal's widget `OnKeyDown`/`OnKeyUp`, Godot's `gui_input` with an `InputEventKey`: the\nfocused node gets it, then each ancestor up to the first that accepts it ([`UiKeyAccept`];\nM21 21.98).",
   "properties": {
+    "echo": {
+      "default": false,
+      "description": "A platform key repeat of a held key (M21 21.109; Godot's `is_echo`, Unreal's\n`IE_Repeat`).",
+      "type": "boolean"
+    },
     "key": {
       "$ref": "#/$defs/KeyCode",
       "description": "The key."

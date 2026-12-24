@@ -280,14 +280,16 @@ fn keys_reach_the_focused_node() {
                 b.clone(),
                 UiKeyInput {
                     key: a,
-                    pressed: true
+                    pressed: true,
+                    echo: false,
                 }
             )],
             vec![(
                 b,
                 UiKeyInput {
                     key: a,
-                    pressed: false
+                    pressed: false,
+                    echo: false,
                 }
             )]
         )

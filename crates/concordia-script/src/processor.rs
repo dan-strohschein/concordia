@@ -211,6 +211,7 @@ impl ScriptProcessor {
                 .resource::<concordia_script_protocol::report::MachineFacts>()
                 .ok()
                 .cloned(),
+            entities: Some(self.shared.live_entities(view)),
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
@@ -492,6 +493,16 @@ impl ScriptProcessor {
                 }
                 Command::DespawnTree(target) => {
                     buffer.edit_entity(resolve(*target, &spawned)?, crate::edits::despawn_tree);
+                }
+                &Command::MoveChild { child, index } => {
+                    buffer.edit_entity(resolve(child, &spawned)?, move |world, id| {
+                        crate::edits::move_child(world, id, index)
+                    });
+                }
+                &Command::SetCursorMode(mode) => {
+                    buffer.world(move |world| {
+                        world.insert_resource(mode);
+                    });
                 }
                 Command::Patch {
                     target,

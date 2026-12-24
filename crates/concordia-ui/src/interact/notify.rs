@@ -249,9 +249,9 @@ fn pointer_events(was: Option<[f32; 2]>, p: [f32; 2], input: &UiInput) -> Vec<Po
 /// The tick's key events, each to the focused node and up its ancestors until accepted.
 fn key_events(index: &Index<'_>, route: &KeyRoute<'_>, input: &UiInput) -> Vec<(EntityId, Signal)> {
     let mut out = Vec::new();
-    for &(key, pressed) in &input.key_events {
+    for &(key, pressed, echo) in &input.key_events {
         for id in route.receivers(index, key) {
-            out.push((id, Signal::Key(UiKeyInput { key, pressed })));
+            out.push((id, Signal::Key(UiKeyInput { key, pressed, echo })));
         }
     }
     out

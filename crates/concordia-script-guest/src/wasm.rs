@@ -91,6 +91,11 @@ pub fn run_gameplay<M: Module>(
         p::Command::Body(op) => crate::wasm_queries::body(op),
         p::Command::SetParent { child, parent } => crate::wasm_queries::set_parent(child, parent),
         p::Command::DespawnTree(t) => crate::wasm_queries::despawn_tree(t),
+        p::Command::MoveChild { child, index } => crate::wasm_queries::move_child(child, index),
+        p::Command::SetCursorMode(mode) => {
+            crate::wasm_queries::set_cursor_mode(mode);
+            Ok(())
+        }
         p::Command::Patch {
             target,
             component,
@@ -133,6 +138,8 @@ fn run_with<M: Module>(
             | p::Command::Body(_)
             | p::Command::SetParent { .. }
             | p::Command::DespawnTree(_)
+            | p::Command::MoveChild { .. }
+            | p::Command::SetCursorMode(_)
             | p::Command::Patch { .. }
             | p::Command::ReserveId { .. }
             | p::Command::SpawnPrefab(_) => aside(c)?,
@@ -250,6 +257,8 @@ fn command(c: p::Command) -> Option<w::Command> {
         | p::Command::Body(_)
         | p::Command::SetParent { .. }
         | p::Command::DespawnTree(_)
+        | p::Command::MoveChild { .. }
+        | p::Command::SetCursorMode(_)
         | p::Command::Patch { .. }
         | p::Command::ReserveId { .. }
         | p::Command::SpawnPrefab(_) => return None,

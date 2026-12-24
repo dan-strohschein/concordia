@@ -183,6 +183,7 @@ fn window_input_reaches_the_play_world() {
         input(InputEvent::Key {
             key: KeyCode::Space,
             pressed: true,
+            echo: false,
         }),
     );
     stage.step();
@@ -193,6 +194,7 @@ fn window_input_reaches_the_play_world() {
         input(InputEvent::Key {
             key: KeyCode::Space,
             pressed: false,
+            echo: false,
         }),
     );
     stage.step();
@@ -235,6 +237,7 @@ fn focus_loss_releases_held_input() {
         input(InputEvent::Key {
             key: KeyCode::Space,
             pressed: true,
+            echo: false,
         }),
     );
     stage.feed(
@@ -317,6 +320,7 @@ fn a_window_without_a_camera_still_plays() {
         input(InputEvent::Key {
             key: KeyCode::Space,
             pressed: true,
+            echo: false,
         }),
     );
     stage.step();
@@ -385,6 +389,29 @@ fn scale_changes_resend_the_viewport_and_moves_ask_for_the_cursor() {
         calls.iter().all(|(m, _)| m != "ui.hit_test"),
         "not asked again"
     );
+}
+
+/// The cursor mode gameplay sets (M21 21.109) reaches the player through `input.cursor_mode`:
+/// `Visible` until a script asks for another, then that mode.
+#[test]
+fn the_player_follows_the_cursor_mode_gameplay_asks_for() {
+    let mut stage = Stage::new();
+    let mut player = Player::new(false);
+    stage.open(&mut player, opened(1280, 720, 1.0));
+    let poll = |stage: &mut Stage, player: &mut Player| {
+        let (engine, session) = (&mut stage.engine, stage.session);
+        let mut api = |method: &str, params: Value| engine.call(session, method, params);
+        player.poll(&mut api);
+    };
+    poll(&mut stage, &mut player);
+    assert_eq!(player.cursor_mode(), concordia_input::CursorMode::Visible);
+    stage
+        .engine
+        .play_world_mut()
+        .unwrap()
+        .insert_resource(concordia_input::CursorMode::Captured);
+    poll(&mut stage, &mut player);
+    assert_eq!(player.cursor_mode(), concordia_input::CursorMode::Captured);
 }
 
 /// A clipboard that records what it was given.
@@ -459,6 +486,7 @@ fn paste_reads_the_os_clipboard_and_copies_reach_it() {
         input(InputEvent::Key {
             key: KeyCode::C,
             pressed: false,
+            echo: false,
         }),
         generation,
         &mut calls,

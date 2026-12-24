@@ -10,12 +10,16 @@ use super::device::{GamepadAxis, GamepadButton, KeyCode, MouseButton};
 /// One input event, from the OS or injected through `input.inject`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum InputEvent {
-    /// A key changed.
+    /// A key changed, or repeated while held (M21 21.109: `echo`; Unreal's `IE_Repeat`, Godot's
+    /// `InputEvent.is_echo`).
     Key {
         /// The key.
         key: KeyCode,
         /// Down (true) or up.
         pressed: bool,
+        /// A platform key repeat of a held key (`pressed` is then true); it changes no state.
+        #[serde(default, skip_serializing_if = "is_false")]
+        echo: bool,
     },
     /// A mouse button changed.
     MouseButton {
@@ -100,6 +104,10 @@ pub enum InputEvent {
         /// New value (must match the action's kind).
         value: ActionValue,
     },
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The longest insertion, in bytes.

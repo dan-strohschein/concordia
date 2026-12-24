@@ -1,14 +1,16 @@
 //! One tick of interaction (`ui.interact`, 2.7b.2): the `ui_*` actions move the pointer, press,
 //! drag, scroll and focus widgets; widget values and `UiState` are written back to the world,
 //! signals and sound cues are raised, and the pointer is reported consumed when the UI took it.
-//! Runs inside the simulation from recorded actions, so replays reproduce it exactly.
+//! Runs inside the simulation from recorded actions, so replays reproduce it exactly. Key
+//! repeats (`echo`) repeat the focus and widget keys bound to them and reach `UiKeyInput`; a
+//! shown `UiModal` holds the pointer, the keys and focus (M21 21.109).
 
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
 use concordia_audio::PlayCue;
 use concordia_core::id::EntityId;
-use concordia_input::{ActionStates, ActionValue, TextInput};
+use concordia_input::{ActionStates, ActionValue, InputMap, TextInput};
 use concordia_script_protocol::input::{InputEvent, KeyCode, MouseButton};
 use concordia_script_protocol::ui::{UiFocusRequest, UiKeyAccept, UiKeyInput};
 use concordia_terra::{Component, World};
@@ -114,8 +116,9 @@ pub struct UiInput {
     pub text: Vec<TextInput>,
     /// Mouse buttons other than the click's left that went down (true) or up this tick, in order.
     pub buttons: Vec<(MouseButton, bool)>,
-    /// Keys that went down (true) or up this tick, in order (for the focused node's key events).
-    pub key_events: Vec<(KeyCode, bool)>,
+    /// Keys that went down (true) or up this tick, in order, each with whether it was a key
+    /// repeat (for the focused node's key events).
+    pub key_events: Vec<(KeyCode, bool, bool)>,
 }
 
 /// What a tick of interaction took from gameplay.
@@ -170,17 +173,41 @@ impl UiInput {
     }
 
     /// Takes the tick's raw key and mouse-button edges from its device events (the left button
-    /// comes from the click action).
-    pub fn read_devices(&mut self, events: &[InputEvent]) {
+    /// comes from the click action). A key repeat also presses the `ui_*` keys `map` binds to it
+    /// (Godot's echoing `ui_down`; Tab's repeat goes back while Shift is held).
+    pub fn read_devices(&mut self, events: &[InputEvent], map: Option<&InputMap>) {
         for event in events {
             match *event {
-                InputEvent::Key { key, pressed } => self.key_events.push((key, pressed)),
+                InputEvent::Key { key, pressed, echo } => {
+                    self.key_events.push((key, pressed, echo));
+                    if echo && let Some(map) = map {
+                        self.repeat(&map.actions_reading(event));
+                    }
+                }
                 InputEvent::MouseButton { button, pressed } if button != MouseButton::Left => {
                     self.buttons.push((button, pressed));
                 }
                 _ => {}
             }
         }
+    }
+
+    /// Presses the [`KEYS`] among `actions` again (a key repeat).
+    fn repeat(&mut self, actions: &[String]) {
+        let has = |name: &str| actions.iter().any(|a| a == name);
+        let k = &mut self.keys;
+        k.up |= has(KEYS[0]);
+        k.down |= has(KEYS[1]);
+        k.left |= has(KEYS[2]);
+        k.right |= has(KEYS[3]);
+        k.accept |= has(KEYS[4]);
+        k.cancel |= has(KEYS[5]);
+        if has(KEYS[6]) || has(KEYS[7]) {
+            k.prev |= self.shift;
+            k.next |= !self.shift;
+        }
+        k.page_up |= has(KEYS[8]);
+        k.page_down |= has(KEYS[9]);
     }
 }
 
@@ -239,9 +266,18 @@ pub fn interact(
     let mut tick = Tick::new(scene, layout, input);
     tick.clipboard = world.resource::<UiClipboard>().cloned().unwrap_or_default();
     tick.requested_focus(&focus_requests(world));
+    let modal = tick.index.modal;
+    tick.trap_focus();
     let hit = input.pointer.and_then(|p| hit_with(&tick.index, layout, p));
     tick.hover(hit.as_ref());
-    let mut pointer = hit.is_some();
+    let mut pointer = hit.is_some() || modal.is_some();
+    let mut close = modal.filter(|m| {
+        let outside = input.click.just_pressed && input.pointer.is_some() && hit.is_none();
+        outside
+            && tick
+                .element(*m)
+                .is_some_and(|e| e.modal.is_some_and(|d| d.close_on_outside_press))
+    });
     if input.click.just_pressed {
         pointer |= tick.press(hit.as_ref());
     }
@@ -265,12 +301,21 @@ pub fn interact(
     let accepted = input
         .key_events
         .iter()
-        .any(|&(key, down)| down && route.accepted(&tick.index, key));
+        .any(|&(key, down, _)| down && route.accepted(&tick.index, key));
+    let any_open = tick.dropdowns.values().any(|d| d.open);
+    close = close.or(modal.filter(|m| {
+        input.keys.cancel
+            && !accepted
+            && !any_open
+            && tick
+                .element(*m)
+                .is_some_and(|e| e.modal.is_some_and(|d| d.close_on_cancel))
+    }));
     tick.keys(&input.keys, accepted);
     tick.type_text(&input.text);
     tick.sync_spins();
     pointer |= tick.states.values().any(|s| s.pressed);
-    let keys = tick.typing();
+    let keys = tick.typing() || modal.is_some();
     let mut seen = world.resource::<UiSeen>().cloned().unwrap_or_default();
     let nodes = ui_nodes(world);
     let notes = seen.notify(&tick.index, layout, hit.as_ref(), input, &nodes, &route);
@@ -281,7 +326,24 @@ pub fn interact(
     if world.resource::<UiClipboard>() != Some(&clipboard) {
         world.insert_resource(clipboard);
     }
+    if let Some(m) = close {
+        hide(world, m);
+    }
     Consumed { pointer, keys }
+}
+
+/// Hides node `id` (a closed modal): its `UiNode.visible` goes false.
+fn hide(world: &mut World, id: EntityId) {
+    match world.get_mut::<crate::node::UiNode>(id) {
+        Some(node) => node.visible = false,
+        None => {
+            let node = crate::node::UiNode {
+                visible: false,
+                ..Default::default()
+            };
+            let _ = world.insert(id, node);
+        }
+    }
 }
 
 impl<'s> Tick<'s> {
@@ -657,6 +719,19 @@ impl<'s> Tick<'s> {
             .iter()
             .find(|(_, s)| s.focused)
             .map(|(id, _)| *id)
+    }
+
+    /// Keeps focus inside a shown modal: focus outside it moves to its first navigable widget
+    /// (or nowhere), as a modal takes focus when it opens.
+    fn trap_focus(&mut self) {
+        let inside = self.focused().is_some_and(|f| self.index.reachable(f));
+        if self.index.modal.is_none() || inside {
+            return;
+        }
+        let first = crate::focus::tab_order(&self.index, self.layout)
+            .first()
+            .copied();
+        self.focus(first);
     }
 
     /// Moves focus to `to`, signalling both ends.

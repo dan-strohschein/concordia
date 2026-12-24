@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "close_on_cancel": false,
+    "close_on_outside_press": false
+  },
+  "description": "A modal box (M21 21.109; a UMG widget shown with `SetInputMode` UI-only and focus, Godot's\nexclusive `Popup`/`AcceptDialog`): while it is shown, the pointer reaches only its subtree and\nnothing reaches gameplay, Tab and the arrows stay inside it, and focus moves into it. The\nfrontmost shown modal (tree order) holds input.",
+  "properties": {
+    "close_on_cancel": {
+      "description": "`ui_cancel` hides it (Godot's `AcceptDialog.dialog_close_on_escape`).",
+      "type": "boolean"
+    },
+    "close_on_outside_press": {
+      "description": "A press outside hides it (Godot's `Popup`, which hides on a click outside).",
+      "type": "boolean"
+    }
+  },
+  "title": "UiModal",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiModal"
+}

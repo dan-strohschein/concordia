@@ -1,8 +1,8 @@
 //! M21 21.41 acceptance (ADR-0456), on a Godot project imported through `import.run`:
 //! - a WASM module (the `spawn-guest` fixture) spawns `res://scenes/chest.tscn` by path: the whole
-//!   hierarchy (`Chest` → `Lid` → `Hinge`, and `Loot`, a static body the import hoisted to a root)
-//!   at x = 3, z = -2 turned 90° about Y. The root takes the spawn's transform, `Loot` follows it
-//!   (from x = 1 to (3, 0, -3)), `Lid` gets the override `spawnr.Mark { n: 7 }`, and the root
+//!   hierarchy (`Chest` → `Lid` → `Hinge`, and `Loot`, a static body that stays under the root
+//!   since 21.95) at x = 3, z = -2 turned 90° about Y. The root takes the spawn's transform, `Loot`
+//!   follows it (local x = 1), `Lid` gets the override `spawnr.Mark { n: 7 }`, and the root
 //!   keeps what the run inserted on it (`spawnr.Owner`, the name `chosen`). The same world at 1
 //!   and 8 threads.
 //! - the module's ground quad (static triangle-mesh collision from its mesh arrays) and height
@@ -271,17 +271,19 @@ fn a_wasm_module_spawns_an_imported_scene_by_its_res_path() {
         near(lid_at, Vec3::new(0.0, 0.5, 0.0)),
         "children keep local transforms"
     );
-    assert!(
-        world.get::<Parent>(loot).is_none(),
-        "the hoisted body stays a root"
+    // Since 21.95 (ADR-0528) a static body stays under its parent and follows it.
+    assert_eq!(
+        world.get::<Parent>(loot).map(|p| p.0),
+        Some(root),
+        "the static body stays under the root"
     );
     let loot_at = world.get::<Transform>(loot).unwrap().translation;
     assert!(
-        near(loot_at, Vec3::new(3.0, 0.0, -3.0)),
-        "it follows the root: {loot_at}"
+        near(loot_at, Vec3::new(1.0, 0.0, 0.0)),
+        "it keeps its local transform: {loot_at}"
     );
     assert!(
-        world
+        !world
             .get::<Tags>(loot)
             .is_some_and(|t| t.has("concordia.hoisted"))
     );
