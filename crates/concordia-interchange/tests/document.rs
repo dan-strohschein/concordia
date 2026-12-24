@@ -360,8 +360,9 @@ fn interchange_version_is_1_46() {
     // adjustment, screen-space AO and the eased spot cone; 1.70 (M21 21.101) a unitless energy
     // lights a surface 1 m from a local light as a unit sun does (lowering only); 1.71
     // (M21 21.102) a model's clip sample rate; 1.72 (M21 21.103) a rim not scaled by N·L, its
-    // strength to 64; 1.73 (M21 21.107) the filmic tonemapper; 1.74 (M21 21.110) Burley diffuse.
-    assert_eq!(CURRENT_VERSION, "1.74");
-    assert_eq!(version::CURRENT_MINOR, 74);
-    assert_eq!(doc().schema_version, "1.74");
+    // strength to 64; 1.73 (M21 21.107) the filmic tonemapper; 1.74 (M21 21.110) Burley diffuse;
+    // 1.75 (M21 21.111) sun bias scales and the volumetric fog's ambient scale.
+    assert_eq!(CURRENT_VERSION, "1.75");
+    assert_eq!(version::CURRENT_MINOR, 75);
+    assert_eq!(doc().schema_version, "1.75");
 }

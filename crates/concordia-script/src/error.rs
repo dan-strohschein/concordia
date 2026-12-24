@@ -70,6 +70,9 @@ pub enum ScriptError {
     /// The DDC failed.
     #[error("derived-data cache: {0}")]
     Cache(String),
+    /// The end-play processors couldn't be planned (M21 21.111).
+    #[error("end-play processors: {0}")]
+    EndPlay(String),
 }
 
 /// Why a run produced no effects.

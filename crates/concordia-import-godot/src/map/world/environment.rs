@@ -20,7 +20,7 @@ use crate::map::view::{MappedNode, NodeView};
 const C: ReportCategory = ReportCategory::Environment;
 
 /// `Environment` properties the mapper reads.
-const READ: [&str; 29] = [
+const READ: [&str; 30] = [
     "background_mode",
     "background_energy_multiplier",
     "background_color",
@@ -50,6 +50,7 @@ const READ: [&str; 29] = [
     "volumetric_fog_length",
     "volumetric_fog_emission",
     "volumetric_fog_sky_affect",
+    "volumetric_fog_ambient_inject",
 ];
 
 /// Of [`READ`], those mapped only approximately or not at all, with why.
@@ -130,6 +131,8 @@ fn volumetric(env: &Res<'_>) -> Option<IxFog> {
         anisotropy: env.float("volumetric_fog_anisotropy", 0.2).clamp(-0.9, 0.9),
         height_falloff: 0.0,
         base_height: 0.0,
+        // Godot's default 0: ambient light doesn't reach the fog (M21 21.111).
+        ambient_scale: Some(env.float("volumetric_fog_ambient_inject", 0.0).max(0.0)),
     })
 }
 

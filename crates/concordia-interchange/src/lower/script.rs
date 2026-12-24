@@ -407,7 +407,13 @@ fn resource_value(
     ctx: &Ctx<'_>,
 ) -> Result<Value, String> {
     match form {
-        Some(RefForm::Path) => Ok(Value::String(r.path.clone())),
+        // A sub-resource (`res://x.tscn::id`) has no path a script resolves: the text names the
+        // asset it became (M21 21.111; Unreal's `FSoftObjectPath` to a subobject).
+        Some(RefForm::Path) => match lowered_asset(r, scope, ctx).filter(|_| r.path.contains("::"))
+        {
+            Some(asset) => Ok(Value::String(asset.to_string())),
+            None => Ok(Value::String(r.path.clone())),
+        },
         Some(RefForm::Asset) => {
             let asset = lowered_asset(r, scope, ctx).ok_or_else(|| {
                 format!(

@@ -36,6 +36,7 @@ The one Engine API: typed `domain.verb` methods with generated schemas, JSON-RPC
 - `sim.*` accept an attribution-only `actor`; `sim.step` logs `sim stepped` (actor, ticks, world_hash). Nothing in `sim.*` is journaled.
 - M21 21.46 (ADR-0481): `EngineModule::load_errors` / `Engine::load_errors`; `Engine::call` passes every error through `load_errors::explain`, which appends a module load failure as the cause of `ComponentNotRegistered`, `SceneParse` and `ScriptFailed` errors and of messages naming an unknown component or type (`data.load_errors`, a first suggestion), unless the error already states it.
 
+- M21 21.111 (ADR-0546): `EngineModule::end_play` runs for every module before any `stop_play` (`Engine::tear_down`: `sim.stop`, restarts, level travel); `Engine::jobs` for modules running processors outside a tick.
 ## How to test
 `cargo nextest run -p concordia-api` (dispatch, errors, sessions, sim, transports, log, schema snapshots; the dynamic tier in `tests/dyn_methods.rs`).
 

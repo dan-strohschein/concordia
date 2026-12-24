@@ -27,6 +27,7 @@ serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+concordia-assets.workspace = true
 insta.workspace = true
 concordia-graph.workspace = true
 blake3.workspace = true

@@ -933,6 +933,33 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             );
         }
         self.read.insert("proximity_fade_distance");
+        self.billboard();
+    }
+
+    /// `billboard_mode` and `billboard_keep_scale` (M21 21.111): `BILLBOARD_PARTICLES` (3) is the
+    /// particles' own facing, which Sparx's sprites draw (camera-facing, turned by each particle's
+    /// angle, at its scale); a billboarded mesh (1, 2) is not kept.
+    fn billboard(&mut self) {
+        let mode = self.int("billboard_mode");
+        let keep = self.flag("billboard_keep_scale");
+        let (severity, message) = match mode {
+            0 => return,
+            3 => (
+                Severity::Info,
+                format!(
+                    "particle billboarding: particles drawing it are camera-facing sprites, turned \
+                     by each particle's angle{}",
+                    if keep { ", at its scale" } else { "" }
+                ),
+            ),
+            m => (
+                Severity::Dropped,
+                format!(
+                    "billboard_mode {m} (a camera-facing mesh) is not kept; the mesh draws unturned"
+                ),
+            ),
+        };
+        self.report(severity, "billboard_mode", "billboard_mode", message);
     }
 
     /// Blend mode, culling, depth, fog, shadow receiving, diffuse and ambient (`blend_mode`,

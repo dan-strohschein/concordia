@@ -22,6 +22,8 @@ interface types {
         post-physics,
         frame-end,
         presentation,
+        /// Once as play ends (M21 21.111), not per tick.
+        end-play,
     }
 
     /// An entity id: the 16 UUID bytes, big-endian, as two halves.
@@ -218,6 +220,14 @@ interface assets {
         bytes: list<u8>,
     }
 
+    /// Where a stamp lands in a render target, in texels (its top-left may be outside).
+    record stamp-rect {
+        x: s32,
+        y: s32,
+        width: u32,
+        height: u32,
+    }
+
     /// New texels for a rectangle of a texture, in its format.
     record texture-patch {
         x: u32,
@@ -252,6 +262,9 @@ interface assets {
     /// Draws Ui-domain material `material` over the whole of transient texture `target` (a render
     /// target), replacing its texels (M21 21.49; `DrawMaterialToRenderTarget`).
     draw-material: func(target: string, material: string, %record: bool) -> result<_, string>;
+    /// Stamps Ui-domain material `material` into rectangle `at` of render target `target`,
+    /// blended over its texels (M21 21.111; Unreal's canvas `DrawMaterial` into a render target).
+    stamp-material: func(target: string, material: string, at: stamp-rect, %record: bool) -> result<_, string>;
 
     /// An edit of an entity's `InstancedMesh` instances (M21 21.11). Instances are flattened, 18
     /// floats each: translation (3), rotation quaternion x, y, z, w (4), scale (3), linear colour

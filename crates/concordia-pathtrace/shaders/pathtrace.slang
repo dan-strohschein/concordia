@@ -92,7 +92,8 @@ struct Ctx {
     property uint4* ttab { get { return (uint4*)g_buffers.ptr[ttab_index]; } }
     property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
     // Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
-    FogMedium fog; float3 fog_albedo; uint has_fog;
+    // `fog_ambient`: the fog's `ambient_scale` on the light its points gather from the scene.
+    FogMedium fog; float3 fog_albedo; uint has_fog; float fog_ambient;
     // Decals, lowest order first (`decal.slang` rows; M21 21.18; decal_count 0: none).
     uint decals_index; uint decal_count;
     // The sky material (M21 21.17): its index + 1 (0: none), intensity and the sun it reads.
@@ -159,6 +160,7 @@ Ctx context(uint header) {
     c.has_fog = h[15].w;
     c.colors_index = h[16].x;
     c.has_colors = h[16].y;
+    c.fog_ambient = asfloat(h[16].z);
     c.decals_index = h[34].x;
     c.decal_count = h[34].y;
     c.sky_mat = h[35].x;
@@ -1029,7 +1031,7 @@ void offer(inout FogPath f, Ray ray, float3 beta, inout Rng rng) {
 // The light the fog scatters once toward the camera along `ray` before `reach` (`through_fog`, M9
 // 9.8a2): one point drawn by optical depth, lit by every light it sees; `onward` is the ray the
 // light it gathers from the scene arrives along, drawn by the phase function, and `weight` its
-// weight (M9 9.8b1; weight 0: none).
+// weight, scaled by the fog's ambient scale (M9 9.8b1, M21 21.111; weight 0: none).
 float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng, out Ray onward, out float3 weight) {
     onward = ray;
     weight = float3(0.0);
@@ -1059,7 +1061,9 @@ float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng, out Ray onward, o
     onward.d = normalize(across * (cos(phi) * sin_t) + up * (sin(phi) * sin_t) + ray.d * cos_t);
     onward.tmin = 0.0;
     onward.tmax = INF;
-    return weight * sum;
+    float3 direct = weight * sum;
+    weight *= c.fog_ambient;
+    return direct;
 }
 
 // One path from `ray` with throughput `beta` at `bounce` (`cpu.rs` `walk`); with `camera`, its fog

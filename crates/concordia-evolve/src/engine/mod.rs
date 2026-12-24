@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use concordia_api::{ApiError, ApiErrorKind, EngineModule, MethodInfo, PlaySetup};
 use concordia_command::DocumentChange;
-use concordia_script::{ScriptHost, schedule_hosts};
+use concordia_script::{ScriptHost, run_end_play, schedule_hosts};
 
 use crate::FirstParty;
 
@@ -112,13 +112,7 @@ impl EngineModule for PluginsModule {
         _world: &mut concordia_terra::World,
     ) -> Result<PlaySetup, ApiError> {
         let mut setup = PlaySetup::default();
-        let hosts: Vec<ScriptHost> = {
-            let plugins = self.handle.lock();
-            let loaded = plugins.loaded.values();
-            loaded
-                .filter_map(|l| l.plugin.script_host().cloned())
-                .collect()
-        };
+        let hosts = self.script_hosts();
         if hosts.is_empty() {
             return Ok(setup);
         }
@@ -134,11 +128,42 @@ impl EngineModule for PluginsModule {
         Ok(setup)
     }
 
+    /// Runs the plugins' `EndPlay` processors once as play ends (M21 21.111), as the scripts
+    /// module does; a failure is logged.
+    fn end_play(&self, engine: &mut concordia_api::Engine, world: &mut concordia_terra::World) {
+        let hosts = self.script_hosts();
+        if hosts.is_empty() {
+            return;
+        }
+        let run = engine
+            .compiled_templates()
+            .map_err(|e| e.message)
+            .and_then(|t| {
+                run_end_play(&hosts, engine.registry(), &t, world, engine.jobs())
+                    .map_err(|e| e.to_string())
+            });
+        if let Err(error) = run {
+            tracing::error!(target: "concordia::plugin", error, "end-play processors not run");
+        }
+    }
+
     /// An edit, undo or redo of `concordia.toml` loads or unloads plugins to match it.
     fn documents_changed(&self, engine: &mut concordia_api::Engine, changes: &[DocumentChange]) {
         if changes.iter().any(|c| c.path == PROJECT_FILE) {
             reconcile(&self.handle, engine);
         }
+    }
+}
+
+impl PluginsModule {
+    /// The loaded plugins' script hosts, in id order.
+    fn script_hosts(&self) -> Vec<ScriptHost> {
+        let plugins = self.handle.lock();
+        plugins
+            .loaded
+            .values()
+            .filter_map(|l| l.plugin.script_host().cloned())
+            .collect()
     }
 }
 

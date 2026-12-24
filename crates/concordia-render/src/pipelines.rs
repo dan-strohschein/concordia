@@ -468,7 +468,7 @@ pub(crate) struct Pipelines {
     /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
     sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
     /// Render-target draws' pipelines (M21 21.57) by whether the target is sRGB, and graph.
-    draw_targets: BTreeMap<(Format, Option<ShaderShape>), Pipeline>,
+    draw_targets: BTreeMap<(Format, BlendMode, Option<ShaderShape>), Pipeline>,
     /// The particles' fragment stage per material graph (M21 21.47).
     sprite_fragments: BTreeMap<ShaderShape, crate::sparx::draw::ShadedFragment>,
     /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
@@ -826,8 +826,19 @@ impl Pipelines {
     fn fullscreen_into(
         &self,
         device: &dyn Device,
-        (samples, color_formats, depth): (SampleCount, Vec<Format>, Option<DepthState>),
+        targets: (SampleCount, Vec<Format>, Option<DepthState>),
         fragment: ShaderSource,
+        label: &str,
+    ) -> Result<Pipeline, RenderError> {
+        self.fullscreen_blended(device, targets, (fragment, BlendMode::Opaque), label)
+    }
+
+    /// [`fullscreen_into`](Self::fullscreen_into) blending by `blend` (M21 21.111).
+    fn fullscreen_blended(
+        &self,
+        device: &dyn Device,
+        (samples, color_formats, depth): (SampleCount, Vec<Format>, Option<DepthState>),
+        (fragment, blend): (ShaderSource, BlendMode),
         label: &str,
     ) -> Result<Pipeline, RenderError> {
         Ok(device.create_graphics_pipeline(&GraphicsPipelineDesc {
@@ -837,7 +848,7 @@ impl Pipelines {
             depth,
             samples,
             cull: CullMode::None,
-            blend: BlendMode::Opaque,
+            blend,
             color_writes: concordia_rhi::ColorWrites::ALL,
             label: format!("{label} x{}", samples.get()),
         })?)
@@ -845,14 +856,15 @@ impl Pipelines {
 
     /// A render-target draw's pipeline (`draw_target.slang`, M21 21.57): a `Ui` material's graph
     /// (`None`: its base colour alone) into one `format` target (RGBA8, or the HDR colour for a
-    /// post-process material, M21 21.61).
+    /// post-process material, M21 21.61), blended by `blend` (premultiplied alpha for a stamp,
+    /// M21 21.111).
     pub(crate) fn draw_target(
         &mut self,
         device: &dyn Device,
-        format: Format,
+        (format, blend): (Format, BlendMode),
         shader: Option<&ShaderShape>,
     ) -> Result<Pipeline, RenderError> {
-        let key = (format, shader.cloned());
+        let key = (format, blend, shader.cloned());
         if let Some(p) = self.draw_targets.get(&key) {
             return Ok(*p);
         }
@@ -862,10 +874,10 @@ impl Pipelines {
             shader,
             BTreeMap::new(),
         )?;
-        let pipeline = self.fullscreen_into(
+        let pipeline = self.fullscreen_blended(
             device,
             (SampleCount::X1, vec![format], None),
-            fragment.source(),
+            (fragment.source(), blend),
             "draw target",
         )?;
         self.draw_targets.insert(key, pipeline);

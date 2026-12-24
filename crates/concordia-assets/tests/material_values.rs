@@ -61,6 +61,7 @@ fn a_material_reads_back_its_named_parameters_and_node_fields() {
 fn queued(created: Option<TransientId>, op: AssetOp) -> QueuedAsset {
     QueuedAsset {
         actor: "script:t".into(),
+        processor: String::new(),
         tick: 0,
         created,
         command: AssetCommand { op, record: true },

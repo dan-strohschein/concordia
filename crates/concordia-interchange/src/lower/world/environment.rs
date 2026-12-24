@@ -151,6 +151,9 @@ fn fog(f: &IxFog, at: &SourceRef, ctx: &mut Ctx<'_>) -> Fog {
         anisotropy: ctx.clamp(C, at, "anisotropy", f.anisotropy, (-0.95, 0.95)),
         height_falloff: ctx.clamp(C, at, "height_falloff", f.height_falloff, (0.0, 10.0)),
         base_height: ctx.clamp(C, at, "base_height", f.base_height, (-1e6, 1e6)),
+        ambient_scale: f
+            .ambient_scale
+            .map_or(1.0, |k| ctx.clamp(C, at, "ambient_scale", k, (0.0, 16.0))),
     }
 }
 

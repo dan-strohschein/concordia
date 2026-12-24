@@ -92,7 +92,47 @@ pub(crate) struct TargetDraw {
     pub(crate) target: Texture,
     pub(crate) pipeline: Pipeline,
     pub(crate) push: Vec<u8>,
+    /// A stamp (M21 21.111): drawn over the target's texels in its rectangle, not over all.
+    pub(crate) stamp: Option<Stamp>,
 }
+
+/// A stamp's placement on the GPU (M21 21.111): the texel its uv starts at and the target texels
+/// it covers (the scissor).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Stamp {
+    pub(crate) offset: [i32; 2],
+    pub(crate) scissor: [u32; 4],
+}
+
+impl Stamp {
+    /// Where `draw` lands in a `size`-texel target: its box and, for a stamp, the placement;
+    /// `None` for a stamp wholly outside the target (nothing to draw).
+    pub(crate) fn place(size: [u32; 2], draw: &MaterialDraw) -> Option<(DrawAt, Option<Self>)> {
+        let Some(at) = draw.stamp else {
+            return Some((DrawAt::whole(size, draw.time), None));
+        };
+        let scissor = at.clipped(size)?;
+        let stamp = Self {
+            offset: [at.x, at.y],
+            scissor,
+        };
+        Some((DrawAt::whole([at.width, at.height], draw.time), Some(stamp)))
+    }
+
+    /// Sets the push's stamp flag and offset (`draw_target.slang`'s `stamp` and `offset`).
+    pub(crate) fn write(&self, push: &mut [u8]) {
+        push[PUSH_STAMP..PUSH_STAMP + 4].copy_from_slice(&1u32.to_le_bytes());
+        let [x, y] = self.offset.map(|v| (v as f32).to_le_bytes());
+        push[PUSH_OFFSET..PUSH_OFFSET + 4].copy_from_slice(&x);
+        push[PUSH_OFFSET + 4..PUSH_OFFSET + 8].copy_from_slice(&y);
+    }
+}
+
+/// The byte offset of the push's `stamp` word (M21 21.111): 1 for a stamp (premultiplied out).
+const PUSH_STAMP: usize = 12;
+
+/// The byte offset of the push's stamp `offset` (two floats, M21 21.111).
+const PUSH_OFFSET: usize = 88;
 
 /// Where a material draw lands (M21 21.61): the target's texels, the box the material sees
 /// (its size, its top-left in the viewport and the viewport's size), the tint and the time.
@@ -254,12 +294,29 @@ pub(crate) fn record(list: &mut CommandList, draws: Vec<TargetDraw>) {
             colors: vec![ColorAttachment {
                 texture: draw.target,
                 resolve: None,
-                load: LoadOp::DontCare,
+                // A stamp blends over what is there (M21 21.111).
+                load: match draw.stamp {
+                    Some(_) => LoadOp::Load,
+                    None => LoadOp::DontCare,
+                },
                 store: StoreOp::Store,
             }],
             depth: None,
             extent: None,
         }));
+        if let Some(stamp) = draw.stamp
+            && let (Some(width), Some(height)) = (
+                NonZeroU32::new(stamp.scissor[2]),
+                NonZeroU32::new(stamp.scissor[3]),
+            )
+        {
+            list.push(Command::SetScissor(concordia_rhi::Rect {
+                x: stamp.scissor[0],
+                y: stamp.scissor[1],
+                width,
+                height,
+            }));
+        }
         list.push(Command::SetPipeline(draw.pipeline));
         list.push(Command::PushConstants(draw.push));
         list.push(Command::Draw {

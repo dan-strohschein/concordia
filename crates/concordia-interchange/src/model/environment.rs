@@ -148,6 +148,10 @@ pub struct IxFog {
     /// The height where density is `density`.
     #[serde(default)]
     pub base_height: f64,
+    /// Multiplier on the ambient light it scatters (since 1.75; none: 1, Unreal's Static
+    /// Lighting Scattering Intensity; Godot's `volumetric_fog_ambient_inject`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient_scale: Option<f64>,
 }
 
 /// Light from the sky.

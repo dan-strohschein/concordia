@@ -147,6 +147,7 @@ fn traced_single_scatter_from_the_sun_is_the_closed_form() {
             anisotropy: -0.3,
             height_falloff: 0.5,
             base_height: 0.0,
+            ambient_scale: 1.0,
         },
     ] {
         let mut b = wall(0.0, 0.2, Some(&fog));
@@ -258,6 +259,7 @@ fn traced_single_scatter_from_a_point_light_matches_the_integral() {
         anisotropy: 0.3,
         height_falloff: 0.2,
         base_height: 0.0,
+        ambient_scale: 1.0,
     };
     let light = PointLight {
         intensity_lumens: 400.0,
@@ -304,12 +306,28 @@ fn traced_single_scatter_from_a_point_light_matches_the_integral() {
 /// out the wall's own glow, as it leaves out a first surface's emission.
 #[test]
 fn traced_fog_is_lit_by_the_surfaces_it_sees() {
+    fog_lit_by_glowing_walls(1.0, 16);
+}
+
+/// The fog's ambient scale (M21 21.111) scales the light its points gather from the scene, as the
+/// raster's froxel fog scales the lighting volume's; 0 (Godot's default) gathers none.
+#[test]
+fn the_fogs_ambient_scale_scales_the_light_it_gathers() {
+    for ambient in [0.25, 0.0] {
+        fog_lit_by_glowing_walls(ambient, 64);
+    }
+}
+
+/// Fog inside a box of glowing walls: the walls seen through it plus `ambient` × albedo × glow ×
+/// (1 − T) gathered, on every backend, at `spp` samples per pixel.
+fn fog_lit_by_glowing_walls(ambient: f32, spp: u32) {
     let glow = 0.6;
     let half = 5.0;
     let fog = Fog {
         density: 0.15,
         albedo: [0.8, 0.6, 0.4],
         anisotropy: 0.4,
+        ambient_scale: ambient,
         ..Fog::default()
     };
     let mut b = SceneBuilder::new();
@@ -350,7 +368,7 @@ fn traced_fog_is_lit_by_the_surfaces_it_sees() {
     );
     let scene = b.build().unwrap();
     let t = fog.transmittance(EYE, Vec3::NEG_Z, half);
-    let scattered = Vec3::from_array(fog.albedo) * glow * (1.0 - t);
+    let scattered = Vec3::from_array(fog.albedo) * glow * (1.0 - t) * ambient;
     for (name, backend) in backends() {
         for (light, want) in [
             (
@@ -361,12 +379,13 @@ fn traced_fog_is_lit_by_the_surfaces_it_sees() {
         ] {
             let s = Settings {
                 light,
-                ..settings(4, 16)
+                ..settings(4, spp)
             };
             let got = mean(&render(&scene, &s, &backend).unwrap());
+            // The floor: the walls' grazing Fresnel reflects other walls (about 1e-5 of the glow).
             assert!(
-                (got - want).abs().max_element() <= 0.005 * want.max_element(),
-                "{name} {light:?}: {got} vs L × T + albedo × L × (1 − T) = {want}"
+                (got - want).abs().max_element() <= (0.005 * want.max_element()).max(1e-4 * glow),
+                "{name} {light:?} ambient {ambient}: {got} vs L × T + ambient × albedo × L × (1 − T) = {want}"
             );
         }
     }
@@ -445,6 +464,7 @@ fn fogged_boxes() -> Scene {
         anisotropy: 0.3,
         height_falloff: 0.6,
         base_height: 0.0,
+        ambient_scale: 1.0,
     });
     scene
 }

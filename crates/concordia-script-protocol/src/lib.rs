@@ -97,6 +97,10 @@ pub enum Phase {
     FrameEnd,
     /// Presentation-only state.
     Presentation,
+    /// Once as play ends, not per tick (M21 21.111, ADR-0546; Unreal's `AActor::EndPlay`): when
+    /// play stops and before a level travel tears the world down, so a processor can release
+    /// what its scripts made (`ctx.release`) before the leak report.
+    EndPlay,
 }
 
 /// A processor: phase, access by stable name, and order constraints.

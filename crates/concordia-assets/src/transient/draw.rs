@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use concordia_core::transient::TransientId;
+use concordia_script_protocol::asset::StampRect;
 use concordia_terra::{SimClock, World};
 
 use super::{TransientSession, TransientUpdate};
@@ -38,6 +39,9 @@ pub struct MaterialDraw {
     pub material: AssetRef,
     /// Simulated seconds when it was drawn (the material's `input.time`).
     pub time: f32,
+    /// A stamp's rectangle, blended over the target's texels (M21 21.111); `None`: the whole
+    /// target, replaced.
+    pub stamp: Option<StampRect>,
 }
 
 /// The play world's GPU draw queue (a resource the render module inserts at play start): draws
@@ -132,11 +136,11 @@ pub(crate) enum Drawn {
     Queued,
 }
 
-/// Draws `material` over render target `target`: queued for the GPU when the world has
-/// [`GpuDraws`], else painted by its [`Painter`].
+/// Draws `material` over render target `target` (or stamps it into `stamp`'s rectangle, M21
+/// 21.111): queued for the GPU when the world has [`GpuDraws`], else painted by its [`Painter`].
 pub(crate) fn draw(
     world: &World,
-    target: TransientId,
+    (target, stamp): (TransientId, Option<StampRect>),
     material: &str,
     parents: &mut dyn AssetSource,
 ) -> Result<Drawn, String> {
@@ -157,15 +161,23 @@ pub(crate) fn draw(
         .assets
         .texture_of(target)
         .map_err(|e| e.to_string())?;
-    let size = [texture.width, texture.height];
-    check_draw_size(size).map_err(|e| format!("{target}: {e}"))?;
+    let target_size = [texture.width, texture.height];
+    check_draw_size(target_size).map_err(|e| format!("{target}: {e}"))?;
     check_drawable(&material, texture.format)?;
+    let size = match stamp {
+        Some(at) => {
+            at.check()?;
+            [at.width, at.height]
+        }
+        None => target_size,
+    };
     let time = world.resource::<SimClock>().map_or(0.0, |c| c.time as f32);
     if let Some(gpu) = gpu {
         gpu.push(MaterialDraw {
             target: super::TransientRef::from(target).into(),
             material: reference,
             time,
+            stamp,
         });
         return Ok(Drawn::Queued);
     }
@@ -174,8 +186,52 @@ pub(crate) fn draw(
     let data = painter
         .0
         .paint(&material, size, texture.format, time, &mut source)?;
-    match [data.width, data.height] == size && data.format == texture.format {
-        true => Ok(Drawn::Texels(Box::new(TransientUpdate::Texture(data)))),
-        false => Err("the painter drew the wrong size or format".to_owned()),
+    if [data.width, data.height] != size || data.format != texture.format {
+        return Err("the painter drew the wrong size or format".to_owned());
     }
+    let data = match stamp {
+        Some(at) => stamped(texture, &data, at)?,
+        None => data,
+    };
+    Ok(Drawn::Texels(Box::new(TransientUpdate::Texture(data))))
+}
+
+/// `target` with `stamp` (painted at `at`'s size) blended over it at `at` (alpha over, in
+/// linear colour, as the GPU's premultiplied blend), its other texels kept as they are.
+fn stamped(
+    target: &TextureData,
+    stamp: &TextureData,
+    at: StampRect,
+) -> Result<TextureData, String> {
+    let mut out = target.clone();
+    let Some([x0, y0, w, h]) = at.clipped([target.width, target.height]) else {
+        return Ok(out);
+    };
+    let (under, over) = (target.linear_rgba()?, stamp.linear_rgba()?);
+    let bpp = target.format.bytes_per_pixel();
+    let mut texel = Vec::with_capacity(bpp);
+    for y in y0..y0 + h {
+        for x in x0..x0 + w {
+            let i = (y * target.width + x) as usize;
+            let sx = (i64::from(x) - i64::from(at.x)) as usize;
+            let sy = (i64::from(y) - i64::from(at.y)) as usize;
+            let c = alpha_over(over[sy * at.width as usize + sx], under[i]);
+            texel.clear();
+            target.format.push_linear(&mut texel, c);
+            out.mips[0][i * bpp..(i + 1) * bpp].copy_from_slice(&texel);
+        }
+    }
+    Ok(out)
+}
+
+/// Straight-alpha `src` over `dst`: colour by `src`'s alpha, alpha accumulated.
+fn alpha_over(src: [f32; 4], dst: [f32; 4]) -> [f32; 4] {
+    let a = src[3].clamp(0.0, 1.0);
+    let mix = |s: f32, d: f32| s * a + d * (1.0 - a);
+    [
+        mix(src[0], dst[0]),
+        mix(src[1], dst[1]),
+        mix(src[2], dst[2]),
+        a + dst[3] * (1.0 - a),
+    ]
 }

@@ -4544,6 +4544,17 @@
           "minItems": 3,
           "type": "array"
         },
+        "ambient_scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Multiplier on the ambient light it scatters (since 1.75; none: 1, Unreal's Static\nLighting Scattering Intensity; Godot's `volumetric_fog_ambient_inject`)."
+        },
         "anisotropy": {
           "default": 0.0,
           "description": "Henyey–Greenstein asymmetry (−0.95..0.95).",
@@ -9593,6 +9604,17 @@
           ],
           "description": "Cascades (1..=4; none: the engine's default)."
         },
+        "depth_bias_scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Multiplier on the engine's default depth bias: the source's bias over its own default\n(since 1.75; none: 1)."
+        },
         "distribution_exponent": {
           "anyOf": [
             {
@@ -9614,6 +9636,17 @@
             }
           ],
           "description": "Shadows end this far from the camera (none: the engine's default)."
+        },
+        "normal_bias_scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Multiplier on the engine's default normal bias, as `depth_bias_scale` (since 1.75)."
         },
         "softness": {
           "default": 1.0,
@@ -15465,7 +15498,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.74",
+        "schema_version": "1.75",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15560,6 +15593,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.74",
+  "x-concordia-schema-version": "1.75",
   "x-concordia-type": "IxDocument"
 }

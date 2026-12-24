@@ -8,7 +8,8 @@ use concordia_api::{
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_script::{
-    HostConfig, ScriptHost, TestBackend, carry_subsystems, schedule_hosts, spawn_subsystems,
+    HostConfig, ScriptHost, TestBackend, carry_subsystems, run_end_play, schedule_hosts,
+    spawn_subsystems,
 };
 use concordia_script_guest::Module;
 use concordia_terra::World;
@@ -172,6 +173,29 @@ impl EngineModule for ScriptsModule {
         carry_subsystems(change.from, change.to, engine.registry())
             .map(|_| ())
             .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
+    }
+
+    /// Runs the modules' `EndPlay` processors once (M21 21.111, ADR-0546; Unreal's
+    /// `AActor::EndPlay`), so their releases apply before the assets module's leak report. A
+    /// failure is logged; play ends regardless.
+    fn end_play(&self, engine: &mut Engine, world: &mut World) {
+        let hosts: Vec<ScriptHost> = {
+            let scripts = self.handle.lock();
+            scripts.loaded.iter().map(|l| l.host.clone()).collect()
+        };
+        if hosts.is_empty() {
+            return;
+        }
+        let templates = match engine.compiled_templates() {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::error!(target: "concordia::script", error = %e.message, "end-play processors not run: templates");
+                return;
+            }
+        };
+        if let Err(e) = run_end_play(&hosts, engine.registry(), &templates, world, engine.jobs()) {
+            tracing::error!(target: "concordia::script", error = %e, "end-play processors not run");
+        }
     }
 
     /// Every subsystem's entity (M21 21.32), then every module's processors, in load order;

@@ -173,6 +173,16 @@ fn nav_region_and_agent_map() {
         "target_position",
         Severity::NeedsAgent,
     );
+    // M21 21.111: Godot's avoidance only hands a script a safe velocity (velocity_computed);
+    // read and reported as Info (the engine's CrowdAgent steers by itself, so it isn't added).
+    assert_reported(entries, "Walker/Agent", "avoidance_enabled", Severity::Info);
+    assert!(!kinds(walker).contains(&"CrowdAgent"));
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.message.contains("avoidance_enabled") && e.severity == Severity::Dropped),
+        "avoidance_enabled is no longer an unknown property"
+    );
     let IxComponent::NavAgent(lone) = component(node(level, "Lone"), "NavAgent") else {
         unreachable!()
     };

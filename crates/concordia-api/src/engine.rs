@@ -509,8 +509,18 @@ impl Engine {
         let Some(mut play) = self.play.take() else {
             return;
         };
+        self.tear_down(&mut play.world);
+    }
+
+    /// Ends play in a discarded play world (M21 21.111, ADR-0546; Unreal's `AActor::EndPlay`
+    /// then `UWorld::CleanupWorld`): every module's [`EngineModule::end_play`], then every
+    /// module's [`EngineModule::stop_play`].
+    pub(crate) fn tear_down(&mut self, world: &mut World) {
         for module in self.modules.clone() {
-            module.stop_play(self, &mut play.world);
+            module.end_play(self, world);
+        }
+        for module in self.modules.clone() {
+            module.stop_play(self, world);
         }
     }
 
@@ -572,6 +582,11 @@ impl Engine {
     /// Job system threads.
     pub fn threads(&self) -> std::num::NonZeroUsize {
         self.jobs.threads()
+    }
+
+    /// The job system (M21 21.111: for a module running processors outside a tick).
+    pub fn jobs(&self) -> &JobSystem {
+        &self.jobs
     }
 
     /// The configured tick rate (`[sim] rate_hz`).

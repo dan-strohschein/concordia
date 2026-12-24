@@ -113,6 +113,11 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         None
     }
 
+    /// Called once as play ends in a play world about to be discarded (`sim.stop`, a restart, a
+    /// level travel), before any module's [`stop_play`](Self::stop_play) (M21 21.111; Unreal's
+    /// `AActor::EndPlay`): the world is whole, e.g. for scripts' end-play processors.
+    fn end_play(&self, _engine: &mut crate::Engine, _world: &mut World) {}
+
     /// Called once as a play world is discarded (`sim.stop`, a restart, a scene change), before it
     /// is dropped, e.g. to report what the session leaked or free what it held elsewhere.
     fn stop_play(&self, _engine: &mut crate::Engine, _world: &mut World) {}

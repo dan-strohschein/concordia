@@ -72,6 +72,13 @@ pub struct IxSunShadow {
     /// Filter width multiplier (1: the engine's).
     #[serde(default = "one")]
     pub softness: f64,
+    /// Multiplier on the engine's default depth bias: the source's bias over its own default
+    /// (since 1.75; none: 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_bias_scale: Option<f64>,
+    /// Multiplier on the engine's default normal bias, as `depth_bias_scale` (since 1.75).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_bias_scale: Option<f64>,
 }
 
 fn one() -> f64 {

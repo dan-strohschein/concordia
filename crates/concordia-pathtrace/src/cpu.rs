@@ -888,7 +888,7 @@ fn custom_lit(
 /// The light the fog scatters once toward the camera along `ray` before `reach` (not yet exposed):
 /// one point drawn by optical depth over the segment, lit by every light it sees (M9 9.8a2), and
 /// the ray the light the point gathers from the scene arrives along, drawn by the phase function,
-/// with its weight (albedo × (1 − T); M9 9.8b1). Always draws one random number, then the lights'
+/// with its weight (albedo × (1 − T) × the fog's ambient scale; M9 9.8b1, M21 21.111). Always draws one random number, then the lights'
 /// as `direct` does, then two for the direction.
 fn through_fog(
     scene: &Scene,
@@ -927,7 +927,7 @@ fn through_fog(
         t_min: 0.0,
         t_max: f32::INFINITY,
     };
-    (weight * sum, Some((onward, weight)))
+    (weight * sum, Some((onward, weight * fog.ambient_scale)))
 }
 
 /// The shadow ray for a light with a size (M4 4.7d): a direction uniform by solid angle in the cone

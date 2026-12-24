@@ -224,6 +224,7 @@ fn halo_scene(volumetric: f32, lumens: f32) -> Scene {
         anisotropy: 0.3,
         height_falloff: 0.0,
         base_height: 0.0,
+        ambient_scale: 1.0,
     };
     s.world.insert(fog, medium).unwrap();
     s

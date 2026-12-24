@@ -181,6 +181,14 @@ fn cascades(shadow: Option<&IxSunShadow>, at: &SourceRef, ctx: &mut Ctx<'_>) -> 
         }),
         transition: ctx.clamp(c, at, "shadow.transition", s.transition, (0.0, 0.5)),
         softness: ctx.clamp(c, at, "shadow.softness", s.softness, (0.0, 8.0)),
+        depth_bias: s.depth_bias_scale.map_or(base.depth_bias, |k| {
+            let bias = f64::from(base.depth_bias) * k;
+            ctx.clamp(c, at, "shadow.depth_bias_scale", bias, (0.0, 1.0))
+        }),
+        normal_bias: s.normal_bias_scale.map_or(base.normal_bias, |k| {
+            let bias = f64::from(base.normal_bias) * k;
+            ctx.clamp(c, at, "shadow.normal_bias_scale", bias, (0.0, 10.0))
+        }),
         distribution,
         ..base
     };

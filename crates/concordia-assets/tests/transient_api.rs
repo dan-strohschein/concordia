@@ -222,11 +222,17 @@ fn the_play_world_owns_transient_assets_and_the_edit_world_refuses_them() {
             })
             .expect("a leak report");
         assert_eq!(leak["fields"]["count"], "2", "fields are logged as text");
-        let named = leak["fields"]["references"].as_str().unwrap();
-        assert!(
-            named.contains("transient:mesh/1 (by agent:test at tick 0)"),
-            "{named}"
-        );
+        let groups = leak["fields"]["groups"].as_str().unwrap();
+        assert!(groups.contains("1 mesh by agent:test"), "{groups}");
+        let mesh_line = records
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["fields"]["kind"] == "mesh")
+            .expect("a per-maker leak line");
+        assert_eq!(mesh_line["fields"]["maker"], "agent:test");
+        let named = mesh_line["fields"]["assets"].as_str().unwrap();
+        assert!(named.contains("transient:mesh/1 (tick 0)"), "{named}");
 
         // A new session starts its ids over, and an unknown id is refused.
         assert_eq!(h.create(quad()), "transient:mesh/1");

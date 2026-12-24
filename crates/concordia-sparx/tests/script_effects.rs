@@ -22,6 +22,7 @@ fn create(n: u32, text: &str) -> (TransientId, QueuedAsset) {
     let id = TransientId::scripted(TransientKind::Effect, 4, n);
     let queued = QueuedAsset {
         actor: "script:fx".into(),
+        processor: String::new(),
         tick: 0,
         created: Some(id),
         command: AssetCommand {

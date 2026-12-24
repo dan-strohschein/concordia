@@ -554,6 +554,7 @@ impl ScriptProcessor {
         });
         Ok(QueuedAsset {
             actor: self.shared.actor.clone(),
+            processor: self.decl.name().to_owned(),
             tick: tick.tick,
             created,
             command: asset.clone(),

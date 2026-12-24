@@ -221,6 +221,8 @@ fn phase(p: WirePhase) -> concordia_terra::Phase {
         WirePhase::PostPhysics => concordia_terra::Phase::PostPhysics,
         WirePhase::FrameEnd => concordia_terra::Phase::FrameEnd,
         WirePhase::Presentation => concordia_terra::Phase::Presentation,
+        // Run alone in the end-play schedule (M21 21.111).
+        WirePhase::EndPlay => concordia_terra::Phase::PostPhysics,
     }
 }
 
@@ -389,11 +391,29 @@ impl ScriptHost {
             .unwrap_or_default()
     }
 
-    /// One Terra processor per declared processor; names must all be registered.
+    /// One Terra processor per declared per-tick processor; names must all be registered.
     pub fn processors(
         &self,
         registry: &TypeRegistry,
         templates: &Templates,
+    ) -> Result<Vec<ScriptProcessor>, ScriptError> {
+        self.processors_where(registry, templates, |p| p != WirePhase::EndPlay)
+    }
+
+    /// One Terra processor per `EndPlay` processor (M21 21.111), run once as play ends.
+    pub fn end_play_processors(
+        &self,
+        registry: &TypeRegistry,
+        templates: &Templates,
+    ) -> Result<Vec<ScriptProcessor>, ScriptError> {
+        self.processors_where(registry, templates, |p| p == WirePhase::EndPlay)
+    }
+
+    fn processors_where(
+        &self,
+        registry: &TypeRegistry,
+        templates: &Templates,
+        keep: impl Fn(WirePhase) -> bool,
     ) -> Result<Vec<ScriptProcessor>, ScriptError> {
         let types = Arc::new(component_types(registry));
         let templates = Arc::new(templates.clone());
@@ -402,6 +422,7 @@ impl ScriptHost {
         self.desc()
             .processors
             .iter()
+            .filter(|p| keep(p.phase))
             .map(|p| self.processor(registry, p, &types, &templates))
             .collect()
     }

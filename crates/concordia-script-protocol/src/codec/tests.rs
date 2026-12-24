@@ -246,6 +246,16 @@ fn asset_commands() -> Vec<AssetCommand> {
             target: id(TransientKind::Texture),
             material: "transient:material/3".to_owned(),
         },
+        AssetOp::StampMaterial {
+            target: id(TransientKind::Texture),
+            material: "asset:0193c1d4-0000-7000-8000-0000000049a2".to_owned(),
+            at: crate::asset::StampRect {
+                x: -3,
+                y: 7,
+                width: 16,
+                height: 9,
+            },
+        },
         AssetOp::CreateEffect("(emitters: [])".into()),
     ];
     ops.into_iter()

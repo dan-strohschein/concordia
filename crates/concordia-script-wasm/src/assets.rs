@@ -177,6 +177,28 @@ impl w::Host for crate::backend::RunState {
         self.assets.change(op, record)
     }
 
+    fn stamp_material(
+        &mut self,
+        target: String,
+        material: String,
+        at: w::StampRect,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let at = concordia_script_protocol::asset::StampRect {
+            x: at.x,
+            y: at.y,
+            width: at.width,
+            height: at.height,
+        };
+        let op = transient(&target).map(|target| AssetOp::StampMaterial {
+            target,
+            material,
+            at,
+        });
+        self.assets.change(op, record)
+    }
+
     fn edit_instances(
         &mut self,
         entity: w::EntityId,

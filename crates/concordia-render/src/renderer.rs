@@ -3413,12 +3413,14 @@ impl Renderer {
             };
             let size = [desc.width.get(), desc.height.get()];
             let format = crate::gpu::format_of(format);
-            let at = crate::render_targets::DrawAt::whole(size, d.time);
+            let Some((at, stamp)) = crate::render_targets::Stamp::place(size, d) else {
+                continue;
+            };
             if let Some(draw) = self.material_draw(
                 device,
                 (target, format),
                 &d.material,
-                &at,
+                (&at, stamp),
                 (rows, materials),
             )? {
                 out.push(draw);
@@ -3442,9 +3444,13 @@ impl Renderer {
             };
             let at = crate::render_targets::DrawAt::of_box(f.size, &f.fill);
             let srgb = concordia_rhi::Format::Rgba8UnormSrgb;
-            if let Some(draw) =
-                self.material_draw(device, (f.texture, srgb), &material, &at, (rows, materials))?
-            {
+            if let Some(draw) = self.material_draw(
+                device,
+                (f.texture, srgb),
+                &material,
+                (&at, None),
+                (rows, materials),
+            )? {
                 out.push(draw);
             }
         }
@@ -3481,7 +3487,11 @@ impl Renderer {
                 .cloned();
             let hdr = crate::pipelines::HDR;
             out.push(crate::render_targets::PostDraw {
-                pipeline: self.pipelines.draw_target(device, hdr, shader.as_ref())?,
+                pipeline: self.pipelines.draw_target(
+                    device,
+                    (hdr, concordia_rhi::BlendMode::Opaque),
+                    shader.as_ref(),
+                )?,
                 rows: (materials, *row),
                 base,
                 fill: fill.clone(),
@@ -3491,14 +3501,17 @@ impl Renderer {
         Ok(out)
     }
 
-    /// One `Ui` material draw into `target` (of `format`) at `at`; `None` (warned) when the
-    /// material isn't loaded.
+    /// One `Ui` material draw into `target` (of `format`) at `at`, blended over it as a stamp
+    /// when `stamp` is given (M21 21.111); `None` (warned) when the material isn't loaded.
     fn material_draw(
         &mut self,
         device: &dyn Device,
         (target, format): (Texture, concordia_rhi::Format),
         material: &AssetRef,
-        at: &crate::render_targets::DrawAt,
+        (at, stamp): (
+            &crate::render_targets::DrawAt,
+            Option<crate::render_targets::Stamp>,
+        ),
         (rows, materials): (&BTreeMap<AssetRef, u32>, u32),
     ) -> Result<Option<crate::render_targets::TargetDraw>, RenderError> {
         let (Some(row), Some(program)) = (rows.get(material), self.programs.program(material))
@@ -3515,13 +3528,22 @@ impl Renderer {
             .shape(material)
             .and_then(|s| s.shader())
             .cloned();
+        let blend = match stamp {
+            Some(_) => concordia_rhi::BlendMode::PremultipliedAlpha,
+            None => concordia_rhi::BlendMode::Opaque,
+        };
         let pipeline = self
             .pipelines
-            .draw_target(device, format, shader.as_ref())?;
+            .draw_target(device, (format, blend), shader.as_ref())?;
+        let mut push = crate::render_targets::push((materials, *row), at, base);
+        if let Some(stamp) = &stamp {
+            stamp.write(&mut push);
+        }
         Ok(Some(crate::render_targets::TargetDraw {
             target,
             pipeline,
-            push: crate::render_targets::push((materials, *row), at, base),
+            push,
+            stamp,
         }))
     }
 

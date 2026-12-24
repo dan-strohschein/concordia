@@ -13,6 +13,12 @@ export interface Fog {
    */
   albedo?: [number, number, number];
   /**
+   * Multiplier on the ambient light (the lighting volume's irradiance) the volumetric fog
+   * scatters (M21 21.111; Unreal's Volumetric Fog Static Lighting Scattering Intensity, Godot's
+   * `volumetric_fog_ambient_inject`), 0..=16.
+   */
+  ambient_scale?: number;
+  /**
    * Henyey–Greenstein asymmetry: > 0 scatters forward, < 0 back, 0 evenly.
    */
   anisotropy?: number;

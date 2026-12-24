@@ -94,7 +94,7 @@ pub(crate) fn param_rows(
             fog.base_height,
             fog.anisotropy,
         )),
-        f(Vec4::new(ar, ag, ab, 0.0)),
+        f(Vec4::new(ar, ag, ab, fog.ambient_scale)),
         textures,
         light,
     ]

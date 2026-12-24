@@ -676,7 +676,15 @@ impl Packed {
             ],
             fog[0],
             fog[1],
-            [ids[19], u32::from(!self.colors.is_empty()), 0, 0],
+            [
+                ids[19],
+                u32::from(!self.colors.is_empty()),
+                scene
+                    .active_fog()
+                    .map_or(1.0, |f| f.ambient_scale)
+                    .to_bits(),
+                0,
+            ],
             // What shader graphs read of the camera (`ViewInputs`): columns of the view, its
             // inverse, the projection and its inverse, then the viewport.
             cols(&v.view, 0),

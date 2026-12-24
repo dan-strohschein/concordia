@@ -201,6 +201,7 @@ fn scattering_scene() -> Scene {
             anisotropy: 0.3,
             height_falloff: 0.15,
             base_height: 0.0,
+            ambient_scale: 1.0,
         },
     );
     s

@@ -74,7 +74,8 @@ void fog_inject(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
         }
     }
     if (direct) { light += fog_punctual(frame, m, px, x, ray); }
-    if (light_on(f)) { light += light_inscatter(f, id, ray, m.g); }
+    // The ambient light, scaled by the fog's ambient_scale (albedo.w, M21 21.111).
+    if (light_on(f)) { light += light_inscatter(f, id, ray, m.g) * f.albedo.w; }
     g_storage.tex3d[f.tex.x][id] = float4(light, 0.0);
 }
 

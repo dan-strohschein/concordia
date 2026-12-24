@@ -41,7 +41,9 @@ use concordia_assets::{
 use concordia_core::math::{Quat, Vec3};
 use concordia_core::transient::{TransientId, TransientKind};
 use concordia_render::{Camera, Msaa, Projection, Renderer, Tonemap};
-use concordia_script_protocol::asset::{AssetCommand, AssetOp, Param, PixelFormat, TextureImage};
+use concordia_script_protocol::asset::{
+    AssetCommand, AssetOp, Param, PixelFormat, StampRect, TextureImage,
+};
 use concordia_script_protocol::{AssetQueue, QueuedAsset};
 use concordia_terra::World;
 use concordia_ui::UiPainter;
@@ -56,6 +58,23 @@ const VOLUME: &str = "asset:0193c1d4-0000-7000-8000-0000000057a6";
 const LOOPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a7";
 const SWAPPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a8";
 const MURK: &str = "asset:0193c1d4-0000-7000-8000-0000000057a9";
+const PRINT: &str = "asset:0193c1d4-0000-7000-8000-0000000057aa";
+
+/// A footprint brush (M21 21.111): red fading out from the stamp's centre, its alpha too.
+const PRINT_RON: &str = r#"(
+    nodes: { "fill": Slab(()) },
+    root: "fill",
+    domain: Ui,
+    shader: (
+        nodes: {
+            "uv": (op: "input.uv0"),
+            "split": (op: "vector.split", inputs: { "v": Link("uv", "out") }),
+            "a": (op: "math.mul", inputs: { "a": Link("split", "x"), "b": Link("split", "y") }),
+            "rgba": (op: "vector.combine", inputs: { "x": Value(Float(1.0)), "y": Link("split", "y"), "w": Link("a", "out") }),
+        },
+        drives: { "fill.base_color": Link("rgba", "xyzw") },
+    ),
+)"#;
 
 /// A soul-murk-like overlay: half way to grey (Rec. 601 weights), then halved.
 const MURK_GDSHADER: &str = "shader_type canvas_item;
@@ -210,6 +229,7 @@ fn source() -> Source {
         (GRADIENT.to_owned(), ron(GRADIENT_RON)),
         (FEEDBACK.to_owned(), ron(FEEDBACK_RON)),
         (SOLID.to_owned(), ron(SOLID_RON)),
+        (PRINT.to_owned(), ron(PRINT_RON)),
         (ADVECT.to_owned(), canvas_material(ADVECT_GDSHADER)),
         (TINTED.to_owned(), canvas_material(TINTED_GDSHADER)),
         (VOLUME.to_owned(), canvas_material(VOLUME_GDSHADER)),
@@ -229,6 +249,7 @@ fn source() -> Source {
 fn op(created: Option<TransientId>, op: AssetOp) -> QueuedAsset {
     QueuedAsset {
         actor: "script:t".into(),
+        processor: String::new(),
         tick: 0,
         created,
         command: AssetCommand { op, record: false },
@@ -870,4 +891,55 @@ fn a_screen_reading_canvas_item_works_on_the_tonemapped_display_frame() {
             );
         }
     }
+}
+
+/// Stamps into a kept render target on the GPU (M21 21.111) match the CPU painter's over frames:
+/// three overlapping brushes, one past the target's corner (clipped), blend over the texels
+/// before them, and the texels outside every stamp stay transparent black.
+#[test]
+fn stamps_on_the_gpu_accumulate_as_the_cpu_painter_does() {
+    let Some(mut r) = renderer() else { return };
+    const SIZE: u32 = 16;
+    let stamp = |target, x, y| {
+        let at = StampRect {
+            x,
+            y,
+            width: 6,
+            height: 5,
+        };
+        op(
+            None,
+            AssetOp::StampMaterial {
+                target,
+                material: PRINT.to_owned(),
+                at,
+            },
+        )
+    };
+    let mut cpu = play_world(false);
+    let mut gpu = play_world(true);
+    let (a, make) = target(0, SIZE);
+    run(&mut cpu, vec![make.clone()]);
+    run(&mut gpu, vec![make]);
+    let mut scene = empty_scene();
+    for (x, y) in [(3, 4), (6, 6), (13, -2)] {
+        for world in [&mut cpu, &mut gpu] {
+            run(world, vec![stamp(a, x, y)]);
+        }
+        frame(&mut r, &mut scene, &gpu);
+    }
+    let want = cpu_texels(&cpu, a);
+    assert!(want.chunks(4).any(|t| t[3] > 100), "the stamps left alpha");
+    assert!(
+        want[..4].iter().all(|b| *b == 0),
+        "texel (0, 0) is untouched"
+    );
+    let got = r.read_render_target(&reference(a)).unwrap().unwrap();
+    let worst = want
+        .iter()
+        .zip(&got.mips[0])
+        .map(|(w, g)| w.abs_diff(*g))
+        .max()
+        .unwrap();
+    assert!(worst <= 2, "worst channel difference {worst}/255");
 }

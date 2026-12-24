@@ -18,13 +18,34 @@ use concordia_assets::{
 };
 use concordia_core::transient::{TransientId, TransientKind};
 use concordia_render_types::tonemap::srgb_decode;
-use concordia_script_protocol::asset::{AssetCommand, AssetOp, Param, PixelFormat, TextureImage};
+use concordia_script_protocol::asset::{
+    AssetCommand, AssetOp, Param, PixelFormat, StampRect, TextureImage,
+};
 use concordia_script_protocol::{AssetQueue, QueuedAsset};
 use concordia_terra::World;
 use concordia_ui::UiPainter;
 
 const GRADIENT: &str = "asset:0193c1d4-0000-7000-8000-0000000049a0";
 const HALF: &str = "asset:0193c1d4-0000-7000-8000-0000000049a1";
+const PRINT: &str = "asset:0193c1d4-0000-7000-8000-0000000049a2";
+
+/// A footprint brush (M21 21.111): red 1 at half alpha.
+fn print() -> Material {
+    read_material(
+        r#"(
+    nodes: { "fill": Slab(()) },
+    root: "fill",
+    domain: Ui,
+    shader: (
+        nodes: {
+            "rgba": (op: "vector.combine", inputs: { "x": Value(Float(1.0)), "w": Value(Float(0.5)) }),
+        },
+        drives: { "fill.base_color": Link("rgba", "xyzw") },
+    ),
+)"#,
+    )
+    .unwrap()
+}
 
 /// Red = u, opaque.
 fn gradient() -> Material {
@@ -94,12 +115,14 @@ fn source() -> Source {
     Source(BTreeMap::from([
         (GRADIENT.to_owned(), gradient()),
         (HALF.to_owned(), half()),
+        (PRINT.to_owned(), print()),
     ]))
 }
 
 fn op(created: Option<TransientId>, op: AssetOp) -> QueuedAsset {
     QueuedAsset {
         actor: "script:t".into(),
+        processor: String::new(),
         tick: 0,
         created,
         command: AssetCommand { op, record: false },
@@ -219,4 +242,59 @@ fn draws_without_a_painter_or_into_a_non_texture_are_refused() {
         material: GRADIENT.to_owned(),
     };
     assert!(bad.check().is_err(), "a mesh is no render target");
+}
+
+fn stamp(target: TransientId, x: i32, y: i32) -> QueuedAsset {
+    let at = StampRect {
+        x,
+        y,
+        width: 2,
+        height: 2,
+    };
+    op(
+        None,
+        AssetOp::StampMaterial {
+            target,
+            material: PRINT.to_owned(),
+            at,
+        },
+    )
+}
+
+/// Each texel's (linear red, alpha) in row 0.
+fn reds_and_alphas(world: &World, id: TransientId) -> Vec<(f32, f32)> {
+    let t = world
+        .resource::<TransientSession>()
+        .unwrap()
+        .assets
+        .texture_of(id)
+        .unwrap();
+    (0..8)
+        .map(|x| {
+            let px = &t.mips[0][x * 4..x * 4 + 4];
+            (srgb_decode(px[0] as f32 / 255.0), px[3] as f32 / 255.0)
+        })
+        .collect()
+}
+
+/// Stamps into a kept render target (M21 21.111; Unreal's canvas `DrawMaterial` into a
+/// `UTextureRenderTarget2D`): a half-alpha red brush stamped at x 1 one frame and x 2 the next
+/// blends over what is there (alpha over), so the overlap holds 0.75 red and alpha, each lone
+/// print 0.5, untouched texels 0; a stamp past the left edge is clipped to texel 0.
+#[test]
+fn stamps_into_a_render_target_accumulate_across_frames() {
+    let mut world = play_world();
+    let (a, make) = target(0);
+    run(&mut world, vec![make, stamp(a, 1, 0)]);
+    run(&mut world, vec![stamp(a, 2, 0)]);
+    run(&mut world, vec![stamp(a, -1, 0)]);
+    let expected = [0.5, 0.5, 0.75, 0.5, 0.0, 0.0, 0.0, 0.0];
+    let texels = reds_and_alphas(&world, a);
+    for (x, ((red, alpha), want)) in texels.into_iter().zip(expected).enumerate() {
+        assert!((red - want).abs() < 0.01, "texel {x} red {red} != {want}");
+        assert!(
+            (alpha - want).abs() < 0.01,
+            "texel {x} alpha {alpha} != {want}"
+        );
+    }
 }

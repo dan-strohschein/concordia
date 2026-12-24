@@ -91,25 +91,35 @@ fn apply_queued(
             error,
         });
     }
-    let drawn = match &queued.command.op {
-        AssetOp::DrawMaterial { target, material } => {
-            let drawn = super::draw::draw(world, *target, material, parents).map_err(|error| {
-                ScriptAssetRefusal {
-                    actor: queued.actor.clone(),
-                    tick: queued.tick,
-                    error,
-                }
-            })?;
+    let stamp = match &queued.command.op {
+        AssetOp::DrawMaterial { target, material } => Some((*target, None, material)),
+        AssetOp::StampMaterial {
+            target,
+            material,
+            at,
+        } => Some((*target, Some(*at), material)),
+        _ => None,
+    };
+    let drawn = match stamp {
+        Some((target, at, material)) => {
+            let drawn =
+                super::draw::draw(world, (target, at), material, parents).map_err(|error| {
+                    ScriptAssetRefusal {
+                        actor: queued.actor.clone(),
+                        tick: queued.tick,
+                        error,
+                    }
+                })?;
             match drawn {
                 super::draw::Drawn::Texels(update) => Some(TransientOp::Update {
-                    id: *target,
+                    id: target,
                     update: *update,
                 }),
                 // The renderer draws it; the registry is unchanged.
                 super::draw::Drawn::Queued => return Ok(()),
             }
         }
-        _ => None,
+        None => None,
     };
     let effects = world.resource::<ScriptEffects>().cloned();
     match world.resource_mut::<TransientSession>() {
@@ -181,10 +191,13 @@ fn apply_one(
         None => transient_op(queued.command.op, queued.created, effects)
             .map_err(|e| refuse(e.to_string()))?,
     };
-    session
+    let id = session
         .apply_as(op, &actor, queued.tick, parents, record)
-        .map(drop)
-        .map_err(|e| refuse(e.to_string()))
+        .map_err(|e| refuse(e.to_string()))?;
+    if queued.created == Some(id) {
+        session.assets.set_maker(id, &queued.processor);
+    }
+    Ok(())
 }
 
 /// The transient op for a script's asset op (`created`: the id a create was named).
@@ -232,10 +245,9 @@ fn transient_op(
             "op",
             "instance edits change entities",
         )),
-        AssetOp::DrawMaterial { .. } => Err(TransientError::material(
-            "op",
-            "a material draw is painted before it applies",
-        )),
+        AssetOp::DrawMaterial { .. } | AssetOp::StampMaterial { .. } => Err(
+            TransientError::material("op", "a material draw is painted before it applies"),
+        ),
     }
 }
 
