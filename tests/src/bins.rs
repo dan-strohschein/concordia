@@ -22,13 +22,37 @@ fn ensure_built() {
         for bin in BINS {
             args.extend(["--bin", bin]);
         }
-        let status = Command::new(cargo)
+        let mut command = Command::new(cargo);
+        // The test's own package variables (`CARGO_MANIFEST_DIR`, `CARGO_PKG_*`, ...) aren't set
+        // for the workspace build; a build script tracking them (`ring`'s
+        // `rerun-if-env-changed=CARGO_MANIFEST_DIR`) would otherwise see them change and
+        // rebuild, relinking test binaries under the running suite.
+        for (key, _) in std::env::vars_os() {
+            if key.to_str().is_some_and(is_package_variable) {
+                command.env_remove(key);
+            }
+        }
+        let status = command
             .args(&args)
             .current_dir(repo_root())
             .status()
             .unwrap_or_else(|e| panic!("cannot run cargo build: {e}"));
         assert!(status.success(), "cargo {} failed", args.join(" "));
     });
+}
+
+/// Whether `key` is one Cargo sets for a running test or build script, not for a build.
+fn is_package_variable(key: &str) -> bool {
+    const EXACT: [&str; 7] = [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_MANIFEST_PATH",
+        "CARGO_CRATE_NAME",
+        "CARGO_BIN_NAME",
+        "CARGO_PRIMARY_PACKAGE",
+        "CARGO_TARGET_TMPDIR",
+        "OUT_DIR",
+    ];
+    EXACT.contains(&key) || key.starts_with("CARGO_PKG_") || key.starts_with("CARGO_BIN_EXE_")
 }
 
 /// Path of a built workspace binary (debug profile).
@@ -52,4 +76,29 @@ pub fn concordia_mcp_bin() -> PathBuf {
 /// The `concordia` CLI binary.
 pub fn concordia_bin() -> PathBuf {
     workspace_bin("concordia")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_package_variable;
+
+    #[test]
+    fn package_variables_are_dropped_and_build_settings_kept() {
+        for key in [
+            "CARGO_MANIFEST_DIR",
+            "CARGO_PKG_NAME",
+            "CARGO_BIN_EXE_concordia",
+        ] {
+            assert!(is_package_variable(key), "{key}");
+        }
+        for key in [
+            "CARGO_TARGET_DIR",
+            "CARGO_HOME",
+            "CARGO_BUILD_JOBS",
+            "CARGO",
+            "PATH",
+        ] {
+            assert!(!is_package_variable(key), "{key}");
+        }
+    }
 }

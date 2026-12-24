@@ -35,6 +35,7 @@ pub struct Fog {
     /// scatters (M21 21.111; Unreal's Volumetric Fog Static Lighting Scattering Intensity, Godot's
     /// `volumetric_fog_ambient_inject`), 0..=16.
     #[reflect(range(min = 0.0, max = 16.0))]
+    #[serde(skip_serializing_if = "concordia_reflect::is_one")]
     pub ambient_scale: f32,
 }
 

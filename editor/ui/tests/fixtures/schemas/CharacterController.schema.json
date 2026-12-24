@@ -38,15 +38,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
-    "groups": null,
     "height": 1.7999999523162842,
     "layer": 0,
     "max_slope_deg": 45.0,
-    "offset": [
-      0.0,
-      0.0,
-      0.0
-    ],
     "radius": 0.30000001192092896,
     "step_height": 0.30000001192092896
   },
@@ -82,6 +76,11 @@
       "type": "number"
     },
     "offset": {
+      "default": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "description": "Where the capsule's feet are from the entity's origin, in its local axes (M21 21.95; turns\nwith the body since 21.97; Unreal's capsule relative location, Godot's `CollisionShape3D`\nposition): zero puts the feet at the origin. The capsule itself stays upright.\n\n3D vector as [x, y, z].",
       "items": {
         "type": "number"

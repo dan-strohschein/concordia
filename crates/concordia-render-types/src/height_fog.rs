@@ -71,15 +71,18 @@ pub struct HeightFog {
     /// Godot's `volumetric_fog_enabled`); within its reach the volume replaces this fog.
     pub volumetric: bool,
     /// Godot's ground layer (M21 21.99): the height below which the fog thickens (`fog_height`).
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub ground_height: f32,
     /// Its density per metre below `ground_height`: a point there is hidden by
     /// 1 − e^((y − ground_height) · this), whatever its distance; negative thickens above (Godot's
     /// `fog_height_density`). 0: no ground layer. The fog shows the larger of it and the distance fog.
     #[reflect(range(min = -10.0, max = 10.0))]
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub ground_density: f32,
     /// How much of the inscattered colour is the sky's own along the view (Godot's
     /// `fog_aerial_perspective`; Unreal's sky-lit inscattering), 0..=1 (M21 21.99).
     #[reflect(range(min = 0.0, max = 1.0))]
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub sky_color_blend: f32,
     /// The froxel volume's reach in metres (Unreal's Volumetric Fog View Distance; Godot's
     /// `volumetric_fog_length`); `None`: the project's `[render.fog] max_distance` (M21 21.99).
@@ -88,6 +91,7 @@ pub struct HeightFog {
     /// How much of the froxel volume the sky and background take, 0..=1 (Godot's
     /// `volumetric_fog_sky_affect`; M21 21.99).
     #[reflect(range(min = 0.0, max = 1.0))]
+    #[serde(skip_serializing_if = "concordia_reflect::is_one")]
     pub volumetric_sky_affect: f32,
 }
 

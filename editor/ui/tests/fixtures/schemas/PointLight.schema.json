@@ -86,14 +86,8 @@
       1.0,
       1.0
     ],
-    "falloff_exponent": 2.0,
     "intensity_lumens": 800.0,
     "range": 10.0,
-    "scales": {
-      "indirect": 1.0,
-      "specular": 1.0,
-      "volumetric": 1.0
-    },
     "shadows": null,
     "source_radius": 0.0
   },
@@ -110,6 +104,7 @@
       "x-concordia-widget": "color"
     },
     "falloff_exponent": {
+      "default": 2.0,
       "description": "The power of distance its brightness falls by inside its range window (2: inverse\nsquare, physical; 0: even brightness to the window; Godot's attenuation; M21 21.78).",
       "maximum": 16.0,
       "minimum": 0.0,
@@ -129,6 +124,11 @@
     },
     "scales": {
       "$ref": "#/$defs/LightScales",
+      "default": {
+        "indirect": 1.0,
+        "specular": 1.0,
+        "volumetric": 1.0
+      },
       "description": "What share of it reaches GI, the specular highlights and the fog (M21 21.78)."
     },
     "shadows": {

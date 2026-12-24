@@ -31,7 +31,7 @@ fn variant(variant: &Variant) -> syn::Result<TokenStream> {
             quote! { ::concordia_reflect::VariantShape::Tuple(#items) }
         }
         Fields::Named(named) => {
-            let items = fields::named(named, false)?;
+            let items = fields::named(named, false, None)?;
             quote! { ::concordia_reflect::VariantShape::Struct(#items) }
         }
     };

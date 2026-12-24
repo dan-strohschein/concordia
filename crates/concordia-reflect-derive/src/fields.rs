@@ -8,11 +8,16 @@ use syn::{Field, FieldsNamed, FieldsUnnamed};
 use crate::attrs;
 
 /// `vec![FieldInfo { .. }, ..]` for named fields (serde-skipped fields omitted).
-pub fn named(fields: &FieldsNamed, all_optional: bool) -> syn::Result<TokenStream> {
+/// `whole` is the type's default, which a field serde may skip takes its default from.
+pub fn named(
+    fields: &FieldsNamed,
+    all_optional: bool,
+    whole: Option<&TokenStream>,
+) -> syn::Result<TokenStream> {
     let infos = fields
         .named
         .iter()
-        .filter_map(|f| field_info(f, all_optional).transpose())
+        .filter_map(|f| field_info(f, all_optional, whole).transpose())
         .collect::<syn::Result<Vec<_>>>()?;
     Ok(quote! { ::std::vec![#(#infos),*] })
 }
@@ -39,7 +44,11 @@ pub fn type_ref(ty: &syn::Type) -> TokenStream {
     quote! { ::concordia_reflect::TypeRef::of::<#ty>() }
 }
 
-fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStream>> {
+fn field_info(
+    field: &Field,
+    all_optional: bool,
+    whole: Option<&TokenStream>,
+) -> syn::Result<Option<TokenStream>> {
     let attrs = attrs::field(&field.attrs)?;
     if attrs.skip {
         return Ok(None);
@@ -63,7 +72,14 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
         (None, Some(attrs::SerdeDefault::Trait)) => {
             Some(quote! { <#ty as ::std::default::Default>::default() })
         }
-        (None, None) => None,
+        // The whole default's JSON leaves out a field serde skips at its default, so the field
+        // takes its value from the whole default (what serde gives it), never zero (M21 21.117).
+        (None, None) => match (whole, &field.ident) {
+            (Some(whole), Some(ident)) if attrs.skips_serializing && !attrs::is_option(ty) => {
+                Some(quote! { { let whole: Self = #whole; whole.#ident } })
+            }
+            _ => None,
+        },
     };
     let default = match default_expr {
         Some(expr) => quote! {

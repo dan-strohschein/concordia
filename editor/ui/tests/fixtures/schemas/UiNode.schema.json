@@ -592,14 +592,17 @@
   "properties": {
     "align_h": {
       "$ref": "#/$defs/Align",
+      "default": "Stretch",
       "description": "Where the box sits across its slot's width when it doesn't fill it (M21 21.77; Unreal's\nslot `HorizontalAlignment`, Godot's shrink size flags; `Stretch`: as the parent places it)."
     },
     "align_v": {
       "$ref": "#/$defs/Align",
+      "default": "Stretch",
       "description": "Where the box sits across its slot's height (`Stretch`: as the parent places it)."
     },
     "blend": {
       "$ref": "#/$defs/UiBlend",
+      "default": "Mix",
       "description": "How its own drawing combines with what is under it (M21 21.93; Godot's\n`CanvasItemMaterial.blend_mode`; not inherited)."
     },
     "clip": {

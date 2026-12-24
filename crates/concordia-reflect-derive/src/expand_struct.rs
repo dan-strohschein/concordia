@@ -12,7 +12,11 @@ pub fn shape(data: &DataStruct, attrs: &ContainerAttrs) -> syn::Result<TokenStre
     match &data.fields {
         Fields::Named(named) if attrs.transparent => transparent_named(named),
         Fields::Named(named) => {
-            let fields = fields::named(named, attrs.serde_default)?;
+            let fields = fields::named(
+                named,
+                attrs.serde_default,
+                crate::attrs::whole_default(attrs).as_ref(),
+            )?;
             let deny = attrs.deny_unknown;
             Ok(
                 quote! { ::concordia_reflect::Shape::Struct { fields: #fields, deny_unknown: #deny } },

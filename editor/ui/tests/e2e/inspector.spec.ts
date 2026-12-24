@@ -6,7 +6,7 @@ test("add_a_point_light_from_the_inspector_remove_it_and_undo", async ({ page, e
   await page.getByRole("treeitem", { name: "Ground", exact: true }).click();
   const inspector = page.getByRole("region", { name: "Inspector dock" });
   const section = inspector.getByRole("group", { name: "PointLight" });
-  await expect(inspector.getByLabel("Translation x")).toBeVisible();
+  await expect(inspector.getByLabel("Translation x", { exact: true })).toBeVisible();
   await expect(section).toHaveCount(0);
 
   await inspector.getByRole("button", { name: "Add Component" }).click();

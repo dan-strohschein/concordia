@@ -122,6 +122,7 @@
     },
     "blend_space": {
       "$ref": "#/$defs/UiBlendSpace",
+      "default": "Linear",
       "description": "The colour space the frame's UI blends in (one per frame: sRGB when any root asks)."
     },
     "canvas": {

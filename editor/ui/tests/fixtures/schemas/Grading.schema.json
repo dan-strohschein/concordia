@@ -147,11 +147,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
-    "display": {
-      "brightness": 1.0,
-      "contrast": 1.0,
-      "saturation": 1.0
-    },
     "global": {
       "contrast": [
         1.0,
@@ -293,6 +288,11 @@
   "properties": {
     "display": {
       "$ref": "#/$defs/DisplayAdjustment",
+      "default": {
+        "brightness": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+      },
       "description": "Brightness, contrast and saturation on the display values after the tonemapper (Godot's\nadjustments; M21 21.99). The identity by default."
     },
     "global": {

@@ -554,9 +554,11 @@ fn character_body_lowers_to_character_controller() {
     );
     // M21 21.95: a capsule not standing on the origin keeps its place through the controller's
     // offset (its feet 0.6 above the origin), so nothing is reported.
+    // A zero offset is the default, which canonical text leaves out (21.117).
     assert_eq!(
-        component(p, "CharacterController")["offset"],
-        json!([0.0, 0.0, 0.0])
+        component(p, "CharacterController").get("offset"),
+        None,
+        "zero offset"
     );
     let lifted = component(entity_named(&s, "Lifted"), "CharacterController");
     assert!(

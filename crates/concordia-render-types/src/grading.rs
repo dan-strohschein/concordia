@@ -118,6 +118,7 @@ pub struct Grading {
     pub lut_intensity: f32,
     /// Brightness, contrast and saturation on the display values after the tonemapper (Godot's
     /// adjustments; M21 21.99). The identity by default.
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
     pub display: DisplayAdjustment,
 }
 

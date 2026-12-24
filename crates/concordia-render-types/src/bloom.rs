@@ -105,6 +105,7 @@ pub struct Bloom {
     pub blend: BloomBlend,
     /// Each level's weight, the half-resolution one first (M21 21.99; Unreal's per-size tints,
     /// Godot's `glow_levels`); all 1: every level weighs the same.
+    #[serde(skip_serializing_if = "is_even")]
     pub level_weights: [f32; MAX_LEVELS],
     /// The brightest a pixel blooms as, by its largest channel (M21 21.99; Godot's
     /// `glow_hdr_luminance_cap`); 0: no cap.
@@ -120,6 +121,11 @@ pub struct Bloom {
 
 fn is_mix(b: &BloomBlend) -> bool {
     *b == BloomBlend::Mix
+}
+
+/// Whether every level weighs 1 (the default).
+fn is_even(w: &[f32; MAX_LEVELS]) -> bool {
+    w.iter().all(concordia_reflect::is_one)
 }
 
 fn is_zero(v: &f32) -> bool {

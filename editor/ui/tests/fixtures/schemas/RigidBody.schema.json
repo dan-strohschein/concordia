@@ -68,17 +68,8 @@
     "ccd": false,
     "friction": 0.5,
     "gravity_scale": 1.0,
-    "inertia": null,
     "kind": "Dynamic",
     "linear_damping": 0.05000000074505806,
-    "locks": {
-      "rotation_x": false,
-      "rotation_y": false,
-      "rotation_z": false,
-      "translation_x": false,
-      "translation_y": false,
-      "translation_z": false
-    },
     "mass": null,
     "restitution": 0.0
   },
@@ -135,6 +126,14 @@
     },
     "locks": {
       "$ref": "#/$defs/AxisLocks",
+      "default": {
+        "rotation_x": false,
+        "rotation_y": false,
+        "rotation_z": false,
+        "translation_x": false,
+        "translation_y": false,
+        "translation_z": false
+      },
       "description": "Axes it may not move or turn along (Unreal's Lock Rotation / DOF constraints; M21 21.78)."
     },
     "mass": {

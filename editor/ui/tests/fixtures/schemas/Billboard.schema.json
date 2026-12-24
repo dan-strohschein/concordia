@@ -147,6 +147,7 @@
     },
     "filter": {
       "$ref": "#/$defs/TextureFilter",
+      "default": "Default",
       "description": "How the image is filtered (M21 21.81; Unreal's texture Filter, Godot's `texture_filter`)."
     },
     "fixed_size": {

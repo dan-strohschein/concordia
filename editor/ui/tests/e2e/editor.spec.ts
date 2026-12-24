@@ -42,14 +42,14 @@ test("selecting_entity_shows_its_components_in_inspector", async ({ page, engine
   for (const section of ["Collider", "MeshRenderer", "Name", "RigidBody", "Transform"]) {
     await expect(inspector.getByText(section, { exact: true })).toBeVisible();
   }
-  await expect(inspector.getByLabel("Translation x")).toHaveValue("-1.575");
+  await expect(inspector.getByLabel("Translation x", { exact: true })).toHaveValue("-1.575");
 });
 
 test("editing_transform_x_updates_engine_and_is_logged_with_human_actor", async ({ page, engine }) => {
   await openEditor(page, engine);
   const id = (await engine.idsByName())["Dropped 0"] ?? "";
   await page.getByRole("treeitem", { name: "Dropped 0", exact: true }).click();
-  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x");
+  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x", { exact: true });
   await x.fill("4.25");
   await x.press("Enter");
   await expect.poll(() => translationX(engine, id)).toBeCloseTo(4.25);
@@ -66,7 +66,7 @@ test("undo_shortcut_calls_txn_undo_and_restores_value", async ({ page, engine })
   const id = (await engine.idsByName())["Dropped 1"] ?? "";
   const before = await translationX(engine, id);
   await page.getByRole("treeitem", { name: "Dropped 1", exact: true }).click();
-  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x");
+  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x", { exact: true });
   await x.fill("9");
   await x.press("Enter");
   await expect.poll(() => translationX(engine, id)).toBeCloseTo(9);
@@ -79,7 +79,7 @@ test("agent_edit_appears_live_in_inspector", async ({ page, engine }) => {
   await openEditor(page, engine);
   const id = (await engine.idsByName())["Dropped 2"] ?? "";
   await page.getByRole("treeitem", { name: "Dropped 2", exact: true }).click();
-  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x");
+  const x = page.getByRole("region", { name: "Inspector dock" }).getByLabel("Translation x", { exact: true });
   await expect(x).toHaveValue("0.1");
   const start = Date.now();
   await engine.agent.call("component.patch", {

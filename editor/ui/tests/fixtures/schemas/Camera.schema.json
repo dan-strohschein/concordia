@@ -109,14 +109,6 @@
       "default": {
         "intensity": 0.10000000149011612,
         "knee": 0.5,
-        "level_weights": [
-          1.0,
-          1.0,
-          1.0,
-          1.0,
-          1.0,
-          1.0
-        ],
         "radius": 1.0,
         "threshold": 0.0
       },
@@ -124,6 +116,7 @@
       "properties": {
         "blend": {
           "$ref": "#/$defs/BloomBlend",
+          "default": "Mix",
           "description": "How it meets the image (M21 21.99)."
         },
         "intensity": {
@@ -139,6 +132,14 @@
           "type": "number"
         },
         "level_weights": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Each level's weight, the half-resolution one first (M21 21.99; Unreal's per-size tints,\nGodot's `glow_levels`); all 1: every level weighs the same.",
           "items": {
             "type": "number"
@@ -148,6 +149,7 @@
           "type": "array"
         },
         "luminance_cap": {
+          "default": 0.0,
           "description": "The brightest a pixel blooms as, by its largest channel (M21 21.99; Godot's\n`glow_hdr_luminance_cap`); 0: no cap.",
           "maximum": 1000.0,
           "minimum": 0.0,
@@ -166,6 +168,7 @@
           "type": "number"
         },
         "whole_image": {
+          "default": 0.0,
           "description": "The share of the whole image that blooms besides the light above the threshold (M21\n21.99; Godot's `glow_bloom`); 0: only the light above it.",
           "maximum": 1.0,
           "minimum": 0.0,
@@ -452,11 +455,6 @@
     "Grading": {
       "additionalProperties": false,
       "default": {
-        "display": {
-          "brightness": 1.0,
-          "contrast": 1.0,
-          "saturation": 1.0
-        },
         "global": {
           "contrast": [
             1.0,
@@ -598,6 +596,11 @@
       "properties": {
         "display": {
           "$ref": "#/$defs/DisplayAdjustment",
+          "default": {
+            "brightness": 1.0,
+            "contrast": 1.0,
+            "saturation": 1.0
+          },
           "description": "Brightness, contrast and saturation on the display values after the tonemapper (Godot's\nadjustments; M21 21.99). The identity by default."
         },
         "global": {
@@ -1030,14 +1033,6 @@
     "bloom": {
       "intensity": 0.10000000149011612,
       "knee": 0.5,
-      "level_weights": [
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        1.0
-      ],
       "radius": 1.0,
       "threshold": 0.0
     },
@@ -1074,11 +1069,6 @@
     },
     "exposure_ev100": 15.0,
     "grading": {
-      "display": {
-        "brightness": 1.0,
-        "contrast": 1.0,
-        "saturation": 1.0
-      },
       "global": {
         "contrast": [
           1.0,
@@ -1254,6 +1244,12 @@
   "properties": {
     "ambient_occlusion": {
       "$ref": "#/$defs/AmbientOcclusion",
+      "default": {
+        "horizon": 0.05999999865889549,
+        "intensity": 0.0,
+        "power": 1.5,
+        "radius": 1.0
+      },
       "description": "Screen-space ambient occlusion on the sky and GI light (off by default; M21 21.99)."
     },
     "bloom": {
