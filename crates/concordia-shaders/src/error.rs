@@ -48,6 +48,16 @@ pub enum ShaderError {
     /// Reflection output could not be understood.
     #[error("shader reflection: {0}")]
     Reflection(String),
+    /// The SPIR-V declares a capability the Vulkan device doesn't enable.
+    #[error(
+        "{path} declares SPIR-V capability {capability}, which the Vulkan device doesn't enable"
+    )]
+    Capability {
+        /// Root source file.
+        path: PathBuf,
+        /// The capability's SPIR-V name.
+        capability: String,
+    },
     /// A Rust struct does not match its Slang counterpart.
     #[error("layout of {name}: {reason}")]
     Layout {

@@ -38,10 +38,13 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - Don't call `slangc` outside `SlangcCompiler`.
 - Don't build a bare `SlangcCompiler` in a test that only needs compiled shaders; use `concordia_testkit::shaders::shader_compiler()`.
 
+**SPIR-V capabilities the device doesn't enable are refused (M21 21.115).** `SlangcCompiler` runs `spirv_caps::refuse_unenabled` on every SPIR-V output: Float16, Int16, Int8 and the 16-bit storage capabilities fail with `ShaderError::Capability` naming the shader, because `concordia-rhi-vulkan` never enables `shaderFloat16`/`shaderInt16`/`shaderInt8` (only `shaderInt64`). Avoid `half`, `f16tof32`/`f32tof16` and 16-bit integer types; decode packed halves with 32-bit ops (`tonemap.slang`'s `half_bits_to_float`). If the device ever enables one, remove it from `UNENABLED`. A module cached in a DDC before this check is served unchecked; CI starts cold.
+
 ## References
 - Slang user guide and reflection documentation (shader-slang.org); Metal Shading Language Specification 3.x (object and mesh functions); Apple WWDC22 "Transform your geometry with Metal mesh shaders"; the Khronos `VK_EXT_mesh_shader` specification (per-primitive interface matching).
 - M21 21.102 (ADR-0537): Apple WWDC22 "Transform your geometry with Metal mesh shaders" (the `metal::mesh` budget) and the Metal pipeline error measured on an Apple M3 Pro (34816 refused against 32768).
 - M21 21.44 (ADR-0459): `height_fog.slang` from Epic's public docs (Sky Light, Exponential Height Fog, Volumetric Fog, Directional Light cascaded shadow maps: Source Angle, Soft Source Radius, Cascade Distribution Exponent, Dynamic Shadow Distance, Cascade Transition Fraction) (Exponential Height Fog) and Godot's class reference (`Environment` depth fog and `fog_sky_affect`).
+- M21 21.115: the SPIR-V specification (`OpCapability`, capability enumerants) and the Vulkan specification's SPIR-V environment appendix (capabilities and the features they require).
 
 ## Status
 M1 phase 1.3; mesh and amplification stages M4 4.1v(c) (SPIR-V) and 4.3b (MSL).
