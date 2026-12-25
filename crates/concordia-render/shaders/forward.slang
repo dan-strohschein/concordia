@@ -2248,10 +2248,19 @@ static uint g_material_buffer = 0;
 static float3 g_dpdx = float3(0.0);
 static float3 g_dpdy = float3(0.0);
 
-// Decal textures, read with the gradients of the decal's UV.
-struct DecalTexels : ITexels {
-    float2 dx; float2 dy;
-    float4 texel(uint tex, float2 uv) { return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(material_sampler(tex), uv, dx, dy); }
+// Decal textures, read with the gradients of the decal's UV; clamped to their edge for a decal
+// with filtered edges (M21 21.123: `decal_edge` then fades them as a transparent border would).
+struct DecalTexels : IDecalTexels {
+    float2 dx; float2 dy; bool clamp;
+    float4 texel(uint tex, float2 uv) {
+        SamplerState s = clamp && (tex & TEXTURE_NEAREST) == 0 ? g_textures.samplers[SAMPLER_LINEAR_CLAMP] : material_sampler(tex);
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(s, uv, dx, dy);
+    }
+    float2 texels_of(uint tex) {
+        uint w, h;
+        g_textures.tex[NonUniformResourceIndex(in_table(tex))].GetDimensions(w, h);
+        return float2(w, h);
+    }
 };
 
 // Every decal of fragment `i`'s cluster over closure `c` and its normal `n`, in order.
@@ -2271,6 +2280,7 @@ void apply_decals(Frame* frame, inout Closure c, inout float3 n, VsOut i) {
         DecalTexels t;
         t.dx = float2(dot(d[0].xyz, g_dpdx), dot(d[2].xyz, g_dpdx));
         t.dy = float2(dot(d[0].xyz, g_dpdy), dot(d[2].xyz, g_dpdy));
+        t.clamp = d[5].w != 0.0;
         DecalLayer l = decal_layer(t, materials + asuint(d[5].z), d, local, i.world, ng);
         decal_apply(c, n, l, fade, d[4].w);
     }

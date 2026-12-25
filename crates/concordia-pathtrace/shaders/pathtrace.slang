@@ -453,11 +453,21 @@ Closure load_slab(Ctx c, uint mat, uint4* rows, uint k, Point p) {
 }
 #ifdef PT_DECALS
 
+// The tracer's textures for `decal_layer`, with each texture's size (M21 21.123).
+struct TracerDecalTexels : IDecalTexels {
+    Ctx c;
+    float4 texel(uint tex, float2 uv) { return sample_tex(c, tex, uv, float4(1.0)); }
+    float2 texels_of(uint tex) {
+        uint i = tex & 0x7fffffffu;
+        return i < c.texture_count ? float2(c.ttab[i].y, c.ttab[i].z) : float2(1.0);
+    }
+};
+
 // Every decal over `p`, in order, on closure `cl` (`Scene::decaled`; their normals aren't traced).
 void apply_decals(Ctx c, Point p, inout Closure cl) {
     float3 n = unit_or_zero(p.uv.world_normal);
     float3 ignored = n;
-    TracerTexels t;
+    TracerDecalTexels t;
     t.c = c;
     for (uint k = 0; k < c.decal_count; k++) {
         float4* d = c.decals + k * DECAL_ROWS;

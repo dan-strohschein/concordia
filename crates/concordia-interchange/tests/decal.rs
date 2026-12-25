@@ -69,6 +69,7 @@ fn decal_lowers_to_the_engine_component_with_a_decal_material() {
     assert_eq!(out.normal_fade, 0.4);
     let fade = out.distance_fade.expect("a distance fade");
     assert_eq!((fade.begin, fade.length), (20.0, 5.0));
+    assert!(!out.filtered_edges, "hard sides unless the source asks");
     out.validate().unwrap();
     let splat = concordia_assets::read_material(text(
         &plan,
@@ -147,4 +148,16 @@ fn decal_round_trips_through_json_and_scales_with_the_document() {
     assert_eq!(out.size, [2.0, 1.0, 0.5]);
     let fade = out.distance_fade.unwrap();
     assert_eq!((fade.begin, fade.length), (10.0, 5.0));
+}
+
+/// `filtered_edges` (since 1.78, M21 21.123) carries over to the engine's decal.
+#[test]
+fn filtered_edges_lower_to_the_decal() {
+    let decal = IxDecal {
+        material: Some(id("mat:splat")),
+        filtered_edges: true,
+        ..IxDecal::default()
+    };
+    let plan = lowered(&decal_doc(decal, false));
+    assert!(decal_of(&plan, "Splat").filtered_edges);
 }

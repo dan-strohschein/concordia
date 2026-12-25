@@ -45,6 +45,10 @@ pub struct IxDecal {
     /// reported).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cull_mask: Option<u32>,
+    /// Its textures are read against a transparent border, so linearly filtered ones fade over
+    /// half a texel at the sides (since 1.78; Godot's decals; off: hard sides).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub filtered_edges: bool,
 }
 
 impl Default for IxDecal {
@@ -61,8 +65,13 @@ impl Default for IxDecal {
             lower_fade: fade(),
             distance_fade: None,
             cull_mask: None,
+            filtered_edges: false,
         }
     }
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn one() -> f32 {

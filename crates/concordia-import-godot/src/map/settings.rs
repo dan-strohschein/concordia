@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 
 use concordia_interchange::{
     IxAspect, IxInputAction, IxInputBinding, IxModifier, IxMouseButton, IxScriptLanguage,
-    IxScriptRef, IxStretch, IxUiBlendSpace, IxUiScaling, ReportCategory, ReportEntry, Severity,
-    SourceRef,
+    IxScriptRef, IxStretch, IxTextureFilter, IxUiBlendSpace, IxUiScaling, ReportCategory,
+    ReportEntry, Severity, SourceRef,
 };
 
 use super::scene::entry;
+use super::value::{FILTER_LINEAR_MIPMAPS, texture_filter, texture_filter_note};
 use crate::project::{
     Autoload, DisplaySettings, InputAction, InputEvent, InputEventKind, LayerName, Modifiers,
     ProjectSettings,
@@ -342,6 +343,32 @@ fn ui_blend_space(hdr_2d: Option<bool>, entries: &mut Vec<ReportEntry>) -> IxUiB
         message.to_owned(),
     ));
     space
+}
+
+/// `rendering/textures/decals/filter` (M21 21.123) as the filter of every decal's textures: the
+/// nearest ones (0, 2, 4) read nearest, so decals keep hard sides; the rest filter linearly, and
+/// decals (`IxDecal::filtered_edges`) fade over half a texel at their sides as Godot's do.
+pub(crate) fn decal_filter(
+    settings: &ProjectSettings,
+    entries: &mut Vec<ReportEntry>,
+) -> IxTextureFilter {
+    let godot = match settings.decal_filter() {
+        Ok(f) => f.unwrap_or(FILTER_LINEAR_MIPMAPS),
+        Err(e) => {
+            entries.push(unreadable("rendering", &e.to_string()));
+            FILTER_LINEAR_MIPMAPS
+        }
+    };
+    if let Some(why) = texture_filter_note(godot) {
+        entries.push(entry(
+            Severity::Info,
+            ReportCategory::Material,
+            at("rendering", "textures/decals/filter"),
+            "decal_filter",
+            why,
+        ));
+    }
+    texture_filter(godot)
 }
 
 /// An autoloaded script is a translation unit marked with its global name; scenes can't be.

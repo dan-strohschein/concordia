@@ -3776,6 +3776,11 @@
           "description": "Scales the material's emission.",
           "type": "number"
         },
+        "filtered_edges": {
+          "default": false,
+          "description": "Its textures are read against a transparent border, so linearly filtered ones fade over\nhalf a texel at the sides (since 1.78; Godot's decals; off: hard sides).",
+          "type": "boolean"
+        },
         "lower_fade": {
           "default": 0.30000001192092896,
           "description": "Share of the box's height fading towards its bottom (0..=1).",
@@ -15498,7 +15503,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.77",
+        "schema_version": "1.78",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15593,6 +15598,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.77",
+  "x-concordia-schema-version": "1.78",
   "x-concordia-type": "IxDocument"
 }

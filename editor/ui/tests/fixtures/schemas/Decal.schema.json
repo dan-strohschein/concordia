@@ -32,6 +32,7 @@
     "albedo_mix": 1.0,
     "distance_fade": null,
     "emission_energy": 1.0,
+    "filtered_edges": false,
     "lower_fade": 0.30000001192092896,
     "material": "builtin:material/decal",
     "modulate": [
@@ -73,6 +74,10 @@
       "maximum": 1000000.0,
       "minimum": 0.0,
       "type": "number"
+    },
+    "filtered_edges": {
+      "description": "Reads its textures against a transparent border, so linearly filtered ones fade over half\na texel at the box's sides (Godot's decals; off: hard sides, as Unreal's).",
+      "type": "boolean"
     },
     "lower_fade": {
       "description": "The bottom share of the box over which the decal fades out (0: no fade).",

@@ -90,6 +90,17 @@ impl DecalLayer {
         })
     }
 
+    /// The layer read against a transparent border (`Decal::filtered_edges`, M21 21.123): base
+    /// colour and opacity × `base`, emission × `emission` (their textures' edge weights).
+    pub fn bordered(self, base: f32, emission: f32) -> Self {
+        Self {
+            base: self.base * base,
+            alpha: self.alpha * base,
+            emissive: self.emissive * emission,
+            ..self
+        }
+    }
+
     /// The share of the surface it covers at `weight` (the fades): opacity × weight, in 0..=1.
     pub fn coverage(&self, weight: f32) -> f32 {
         (weight * self.alpha).clamp(0.0, 1.0)

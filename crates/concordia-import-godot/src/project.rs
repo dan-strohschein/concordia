@@ -223,6 +223,12 @@ impl ProjectSettings {
         })
     }
 
+    /// `[rendering]` `textures/decals/filter`: how every decal's textures are filtered (Godot's
+    /// `texture_filter` values; default 3, linear with mipmaps).
+    pub fn decal_filter(&self) -> Result<Option<i64>, ParseError> {
+        typed::int(self.keys("rendering"), "textures/decals/filter")
+    }
+
     /// The `[layer_names]` entries, in order.
     pub fn layer_names(&self) -> Result<Vec<LayerName>, ParseError> {
         self.keys("layer_names")

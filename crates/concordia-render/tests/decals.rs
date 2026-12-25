@@ -421,3 +421,106 @@ fn a_decal_with_a_surface_material_draws_nothing() {
     assert_eq!(r.stats().decals, 0);
     assert_near("refused", &image, Vec3::ZERO, [GREY; 3]);
 }
+
+/// Godot 4.6.3's measured coverage of a 2 × 2 uniform red decal texture on a 2 m decal, 0.0 to
+/// 0.5 m in from its side in 0.1 m steps (Mac round 4B; the fixture's `Splat` on its 0.35 sRGB
+/// ground): linear filtering against a transparent border fades it over half a texel.
+const GODOT_EDGE: [f32; 6] = [0.20, 0.31, 0.45, 0.61, 0.80, 1.00];
+
+/// sRGB 8-bit to linear.
+fn linear(b: u8) -> f32 {
+    let s = f32::from(b) / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The red coverage, `d` metres in from the left side of a 2 m decal at the origin, of `image`
+/// over a receiver of linear grey `ground`; image columns are 1/40 m, so the pixel `d` lands in
+/// has its centre 0.0125 m further in.
+fn edge_coverage(image: &Image, d: f32, ground: f32) -> f32 {
+    let (x, y) = px(Vec3::new(-1.0 + d + 0.0125, 0.0, 0.0));
+    (linear(pixel(image, x, y)[0]) - ground) / (1.0 - ground)
+}
+
+/// A 2 m decal of a 2 × 2 uniform red texture at the origin, read through `filter`, with or
+/// without filtered edges, over the fixture's ground grey; the image and the ground's linear grey.
+fn red_texel_decal(
+    r: &mut concordia_render::Renderer,
+    filter: concordia_assets::TextureFilter,
+    filtered_edges: bool,
+) -> (Image, f32) {
+    let (mut s, plane) = stage(true, grid(4));
+    let ground = ((0.35_f32 + 0.055) / 1.055).powf(2.4);
+    let mut m = receiver();
+    if let concordia_assets::MaterialNode::Slab(slab) = m.nodes.get_mut("s").unwrap() {
+        slab.base_color = [ground, ground, ground, 1.0];
+    }
+    let ground_ref = s.material("ground", m);
+    let mut renderer_of = s.world.get::<MeshRenderer>(plane).unwrap().clone();
+    renderer_of.material = ground_ref;
+    s.world.insert(plane, renderer_of).unwrap();
+    let texture = TextureData {
+        width: 2,
+        height: 2,
+        format: TextureFormat::Rgba8Linear,
+        mips: vec![[255, 0, 0, 255].repeat(4)],
+    };
+    let t = s.assets.insert_texture("red", texture);
+    let mut m = decal_material([1.0, 1.0, 1.0]);
+    if let concordia_assets::MaterialNode::Slab(slab) = m.nodes.get_mut("d").unwrap() {
+        slab.base_color_texture = Some(t);
+        slab.base_color_uv.filter = filter;
+    }
+    m.validate().unwrap();
+    let mref = s.material("splat", m);
+    let decal = Decal {
+        filtered_edges,
+        ..flat([2.0, 1.0, 2.0])
+    };
+    place(&mut s, &mref, Vec3::ZERO, facing(0.0), decal);
+    (s.render(r, W, H), ground)
+}
+
+/// Godot's decal sides (M21 21.123): with `filtered_edges`, a linearly read texture fades over half
+/// a texel at the box's sides as Godot's does, within 0.05 of its measured coverage (the model,
+/// bilinear against a transparent border with the colour mixed by its own alpha, is within 0.025
+/// at these points; the rest is the 8-bit output and the pixel centres 0.0125 m further in). Read
+/// nearest (Godot's `decals/filter` Nearest), or without filtered edges (the engine's default, as
+/// Unreal's), the side stays hard.
+#[test]
+fn filtered_edges_fade_over_half_a_texel_as_godots_decals_do() {
+    use concordia_assets::TextureFilter;
+    let Some(mut r) = renderer() else { return };
+    let (image, ground) = red_texel_decal(&mut r, TextureFilter::Default, true);
+    common::screenshot("21.123", "filtered_edges", &image);
+    for (k, want) in GODOT_EDGE.iter().enumerate() {
+        let d = 0.1 * k as f32;
+        let got = edge_coverage(&image, d, ground);
+        eprintln!("{d:.1} m in: coverage {got:.3}, Godot's {want}");
+        assert!(
+            (got - want).abs() <= 0.05,
+            "{d:.1} m in: coverage {got:.3}, Godot's {want}"
+        );
+    }
+    assert!(
+        edge_coverage(&image, -0.025, ground).abs() <= 0.01,
+        "outside the box is the ground"
+    );
+    for (name, filter, filtered) in [
+        ("nearest", TextureFilter::Nearest, true),
+        ("hard", TextureFilter::Default, false),
+    ] {
+        let (image, ground) = red_texel_decal(&mut r, filter, filtered);
+        for k in 0..6 {
+            let d = 0.1 * k as f32;
+            let got = edge_coverage(&image, d, ground);
+            assert!(
+                (got - 1.0).abs() <= 0.01,
+                "{name}: {d:.1} m in: coverage {got:.3}, a hard side"
+            );
+        }
+    }
+}

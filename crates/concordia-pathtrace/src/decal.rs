@@ -2,6 +2,7 @@
 //! overlaps as the renderer's forward pass does (`DecalProjector`, `DecalLayer`), lowest order
 //! first. Normal and occlusion maps are not traced, as a surface's own are not.
 
+use concordia_assets::TextureUv;
 use concordia_core::math::Vec3;
 use concordia_material::uv::UvPoint;
 use concordia_material::{DecalLayer, MaterialProgram};
@@ -104,6 +105,33 @@ impl Scene {
             d.decal.emission_energy,
             &|tn| d.projector.normal(tn),
         )?;
-        Some((layer, fade))
+        if !d.decal.filtered_edges {
+            return Some((layer, fade));
+        }
+        let (_, slab) = program.slabs().first()?;
+        let uv = DecalProjector::uv(local);
+        let edge = |t: &Option<concordia_assets::AssetRef>, slot: &TextureUv| {
+            self.edge_weight(t.as_ref(), slot, uv)
+        };
+        let base = edge(&slab.base_color_texture, &slab.base_color_uv);
+        let emission = edge(&slab.emissive_texture, &slab.emissive_uv);
+        Some((layer.bordered(base, emission), fade))
+    }
+
+    /// The edge weight (`DecalProjector::edge_weight`) of texture `t` read through `slot` at decal
+    /// UV `uv`: 1 without one or read nearest.
+    fn edge_weight(
+        &self,
+        t: Option<&concordia_assets::AssetRef>,
+        slot: &TextureUv,
+        uv: [f32; 2],
+    ) -> f32 {
+        let texture = t
+            .filter(|_| !slot.nearest())
+            .and_then(|t| self.texture_ids.get(t))
+            .and_then(|&i| self.textures.get(i as usize));
+        texture.map_or(1.0, |t| {
+            DecalProjector::edge_weight(uv, [t.width, t.height])
+        })
     }
 }

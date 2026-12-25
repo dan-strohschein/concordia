@@ -1,4 +1,5 @@
-//! `Decal` → an interchange `Decal` and a decal material made of its four textures (M21 21.18).
+//! `Decal` → an interchange `Decal` and a decal material made of its four textures (M21 21.18),
+//! with filtered edges (M21 21.123: Godot filters decal textures against a transparent border).
 
 use concordia_interchange::{IxComponent, IxDecal, IxId, ReportCategory};
 
@@ -72,6 +73,8 @@ impl NodeMapper for Decal {
             lower_fade: float(node, out, c, "lower_fade", 0.3) as f32,
             distance_fade: distance,
             cull_mask: (mask & ALL_LAYERS != ALL_LAYERS).then_some(mask as u32),
+            // Godot reads decal textures against a transparent border (M21 21.123).
+            filtered_edges: true,
         };
         out.components.push(IxComponent::Decal(decal));
         out.decals.push(DecalTextures { id, slots });

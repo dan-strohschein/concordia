@@ -132,6 +132,8 @@ pub struct Decal {
     pub lower_fade: f32,
     /// Camera distance fade.
     pub distance_fade: Option<DecalDistanceFade>,
+    /// Textures read against a transparent border (soft sides, M21 21.123).
+    pub filtered_edges: bool,
 }
 
 /// The decal's place: a corner of the grid.
@@ -219,6 +221,7 @@ fn build(ctx: &mut RunCtx<'_>) -> Result<(), String> {
             upper_fade: 0.0,
             lower_fade: 0.0,
             distance_fade: None,
+            filtered_edges: false,
         };
         ctx.spawn(vec![value(&at(DECAL_AT))?, value(&decal)?]);
         level.mesh = mesh.to_string();

@@ -46,6 +46,9 @@ pub struct Decal {
     pub lower_fade: f32,
     /// Fading out with the camera's distance (`None`: drawn at any distance).
     pub distance_fade: Option<DecalDistanceFade>,
+    /// Reads its textures against a transparent border, so linearly filtered ones fade over half
+    /// a texel at the box's sides (Godot's decals; off: hard sides, as Unreal's).
+    pub filtered_edges: bool,
 }
 
 /// Fading a decal out with the camera's distance from its centre.
@@ -86,6 +89,7 @@ impl Default for Decal {
             upper_fade: 0.3,
             lower_fade: 0.3,
             distance_fade: None,
+            filtered_edges: false,
         }
     }
 }
@@ -235,7 +239,7 @@ impl DecalProjector {
 
     /// The [`DECAL_ROWS`] rows `decal.slang` reads for `decal` seen from `eye`, whose material's
     /// rows start at `material_row`: world → box (3), modulate, (normal, upper, lower fade, albedo
-    /// mix), (distance fade, emission energy, `material_row` as bits, 0).
+    /// mix), (distance fade, emission energy, `material_row` as bits, 1 for filtered edges).
     pub fn rows(&self, decal: &Decal, eye: Vec3, material_row: u32) -> [[f32; 4]; DECAL_ROWS] {
         let m = self.to_local.transpose();
         let [normal, upper, lower, ..] = self.fades;
@@ -249,9 +253,20 @@ impl DecalProjector {
                 self.distance_fade(eye),
                 decal.emission_energy,
                 f32::from_bits(material_row),
-                0.0,
+                f32::from(u8::from(decal.filtered_edges)),
             ],
         ]
+    }
+
+    /// How much of a linearly filtered texture of `size` texels survives at decal UV `uv` when it
+    /// is read against a transparent border (`Decal::filtered_edges`): bilinear weights of the
+    /// full-size texture, fading over the half texel inside each side.
+    pub fn edge_weight(uv: [f32; 2], size: [u32; 2]) -> f32 {
+        let axis = |u: f32, n: u32| {
+            let t = u * n.max(1) as f32;
+            (t + 0.5).clamp(0.0, 1.0) * (n.max(1) as f32 - t + 0.5).clamp(0.0, 1.0)
+        };
+        axis(uv[0], size[0]) * axis(uv[1], size[1])
     }
 
     /// Tangent-space normal `tn` (a decal's normal map) in world space: U, the -V direction (the
@@ -312,6 +327,17 @@ mod tests {
         assert!((p.fade(Vec3::ZERO, tilted, Vec3::ZERO) - 0.5).abs() < 1e-5);
         assert_eq!(p.fade(Vec3::ZERO, Vec3::X, Vec3::ZERO), 0.0);
         assert!((p.fade(Vec3::ZERO, Vec3::Y, Vec3::new(0.0, 15.0, 0.0)) - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn filtered_edges_fade_over_the_half_texel_inside_each_side() {
+        let w = |u: f32, v: f32| DecalProjector::edge_weight([u, v], [2, 2]);
+        assert_eq!(w(0.5, 0.5), 1.0);
+        assert_eq!(w(0.25, 0.75), 1.0, "texel centres are whole");
+        assert!((w(0.0, 0.5) - 0.5).abs() < 1e-6, "the side is half");
+        assert!((w(0.1, 0.5) - 0.7).abs() < 1e-6);
+        assert!((w(1.0, 0.0) - 0.25).abs() < 1e-6, "a corner is a quarter");
+        assert_eq!(DecalProjector::edge_weight([0.5, 0.5], [1, 1]), 1.0);
     }
 
     #[test]
