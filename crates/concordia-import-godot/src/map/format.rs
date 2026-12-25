@@ -488,7 +488,8 @@ fn materials(
         .collect();
     let used = components().flat_map(|c| match c {
         IxComponent::MeshRenderer { materials, .. }
-        | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
+        | IxComponent::SkinnedMesh { materials, .. }
+        | IxComponent::InstancedMesh { materials, .. } => materials.as_slice(),
         IxComponent::Particles(p) => p.material.as_slice(),
         // Widget materials (M21 21.59: `CanvasItem.material`).
         IxComponent::Ui(u) => u.material.as_slice(),

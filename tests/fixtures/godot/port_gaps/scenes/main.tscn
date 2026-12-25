@@ -34,6 +34,7 @@ cull_mode = 2
 
 [sub_resource type="ArrayMesh" id="Sign"]
 _surfaces = [{
+"aabb": AABB(-1, 0, 0, 2, 1, 0),
 "attribute_data": PackedByteArray(255, 160, 32, 255, 0, 0, 0, 0, 0, 0, 128, 63, 255, 160, 32, 255, 0, 0, 128, 63, 0, 0, 128, 63, 255, 160, 32, 255, 0, 0, 128, 63, 0, 0, 0, 0, 255, 160, 32, 255, 0, 0, 0, 0, 0, 0, 0, 0),
 "format": 34359742495,
 "index_count": 6,

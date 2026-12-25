@@ -64,6 +64,9 @@ pub enum SurfaceError {
         /// What the format needs.
         need: usize,
     },
+    /// The surface has no bounds; Godot refuses such a surface (M21 21.122).
+    #[error("the surface has no aabb; Godot refuses such a surface and draws nothing for it")]
+    NoBounds,
     /// An index points past the vertices.
     #[error("index {index} is past the surface's {count} vertices")]
     Index {
@@ -162,6 +165,9 @@ fn decode_surface(value: &GodotVariant) -> Result<Decoded<'_>, SurfaceError> {
     // Godot drew coarser levels with distance: the engine builds its own (21.89, ADR-0525).
     surface.generate_lods = matches!(d.get("lods"), Some(GodotVariant::Array(l)) if !l.is_empty());
     notes.extend(extras(&d));
+    if !matches!(d.get("aabb"), Some(GodotVariant::Aabb(_))) {
+        return Err(SurfaceError::NoBounds);
+    }
     Ok(Decoded {
         surface,
         material: d

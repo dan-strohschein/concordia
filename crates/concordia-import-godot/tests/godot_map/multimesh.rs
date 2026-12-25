@@ -149,4 +149,10 @@ fn multimesh_instance_maps_its_buffer_to_an_instanced_mesh() {
         c["instances"][1]["custom"],
         serde_json::json!([0.0, 0.25, 0.0, 0.0])
     );
+    // M21 21.122: the box has no material, so it draws Godot's grey default, not the engine's.
+    assert_ne!(
+        c["material"],
+        serde_json::json!("builtin:material/default"),
+        "{c}"
+    );
 }
