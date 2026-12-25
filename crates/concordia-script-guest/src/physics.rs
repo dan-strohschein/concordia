@@ -46,9 +46,11 @@ pub struct RigidBody {
     pub gravity_scale: f32,
     /// Continuous collision detection.
     pub ccd: bool,
-    /// Axes it may not move or turn along.
+    /// Axes it may not move or turn along (left out of scene text when none).
+    #[serde(default, skip_serializing_if = "concordia_reflect::is_default")]
     pub locks: AxisLocks,
     /// Principal moments of inertia in kg m² (an axis at 0 or less: the shape's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inertia: Option<Vec3>,
 }
 
@@ -259,9 +261,11 @@ pub struct Collider {
     pub is_sensor: bool,
     /// Offset from the entity's origin.
     pub offset: Vec3,
-    /// The shape's rotation about its offset.
+    /// The shape's rotation about its offset (left out of scene text when identity).
+    #[serde(default, skip_serializing_if = "concordia_reflect::is_default")]
     pub rotation: Quat,
     /// Per-object collision groups (none: every group).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<CollisionGroups>,
 }
 
