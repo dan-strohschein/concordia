@@ -335,7 +335,8 @@ mod tests {
                     f64::from(x) + jitter(x * 31 + y),
                     f64::from(y) + jitter(y * 17 + x + 7),
                 );
-                let lift = bend * (fx * 0.3).sin();
+                // libm, not std: the platform libm (glibc, Apple) rounds `sin` differently.
+                let lift = bend * libm::sin(fx * 0.3);
                 positions.push(add(
                     add(scale(t, fx), scale(b, fy)),
                     scale(cross(t, b), lift),
@@ -608,6 +609,6 @@ mod tests {
         let (t, b) = tilted_basis();
         let uvs = flatten(&grid(24, t, b, 1.5), LIMITS);
         let pin = crate::geom::fnv1a(uvs.iter().flatten().map(|c| c.to_bits()));
-        assert_eq!(pin, 0xf076_e26a_3ad3_1ed2, "{pin:#018x}");
+        assert_eq!(pin, 0x0434_8127_115f_1eb6, "{pin:#018x}");
     }
 }
