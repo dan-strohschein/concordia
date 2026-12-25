@@ -15,6 +15,7 @@ mod reflect;
 mod request;
 mod slangc;
 mod spirv_caps;
+mod stage_in;
 mod toolchain;
 
 use std::path::PathBuf;
@@ -28,6 +29,7 @@ pub use mesh_size::{METAL_MAX_MESH_BYTES, metal_mesh_bytes};
 pub use reflect::{Binding, FieldLayout, ShaderReflection, StructLayout};
 pub use request::{CompileRequest, SPIRV_DEFINE, ShaderCode, ShaderModule, Stage, Target};
 pub use slangc::SlangcCompiler;
+pub use stage_in::check_metal_stage_in;
 pub use toolchain::SlangToolchain;
 
 /// Compiles shaders. `slangc` today; an in-process Slang binding could implement it later.

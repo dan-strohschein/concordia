@@ -23,6 +23,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - Generated Slang marks each pasted module with `#line 1 "<module path>"`; `slangc` then reports `Diagnostic.file` and `line` at the module, on MSL and SPIR-V (`tests/line_directives.rs`, M11 11.0).
 - Rust mirrors of shader structs are `#[repr(C)]` and checked with `check_layout` (Metal `float3` is 16 bytes, 16-byte aligned).
 - A Metal mesh function's outputs fit `METAL_MAX_MESH_BYTES` (32768): `metal_mesh_bytes(msl)` is `NV · sizeof(V) + NP · sizeof(P)` in MSL's layout, indices not counted (M21 21.102, ADR-0537; measured on an M3 Pro). Keep flat integers together, after the vectors: a lone `uint` before a vector pads to 16 bytes.
+- No fragment entry takes an `out` parameter: Slang's MSL then puts `[[stage_in]]` on a pointer, which Apple's compiler refuses; `check_metal_stage_in(msl)` catches it on Linux (M21 21.120). Return every output, depth included, in the result struct.
 
 ## How to test
 `just slang-fetch && cargo nextest run -p concordia-shaders` (GPU hot-reload tests need Metal; they skip without a device unless `CONCORDIA_REQUIRE_GPU=1`).

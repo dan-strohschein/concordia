@@ -448,11 +448,17 @@ void cascade_columns(Frame* frame, uint c, out float4 m[4]) {
 // Pixel Depth Offset (M21 21.71, ADR-0505; Unreal's material input): the material's drive pushes
 // its pixels' depth away from the view along the view's forward axis, in metres (held at 0 or
 // more). Its fragments write the pushed depth as conservative depth (never nearer than the
-// rasterizer's: reverse Z), so early depth tests still reject what is already hidden.
+// rasterizer's: reverse Z), so early depth tests still reject what is already hidden. The depth
+// is a field of the returned outputs, never an entry's `out` parameter: Slang's MSL then puts
+// `[[stage_in]]` on a pointer, which Metal refuses (M21 21.120).
 #ifdef SHAPE_PDO
-#define PDO_OUT , out float pdo_depth : SV_DepthLessEqual
+#define PDO_FIELD float pdo_depth : SV_DepthLessEqual;
+// A cut-out caster's only output: its pushed depth.
+struct CutoutOut { PDO_FIELD };
+#define CUTOUT_OUT CutoutOut
 #else
-#define PDO_OUT
+#define PDO_FIELD
+#define CUTOUT_OUT void
 #endif
 
 // The world direction a clip transform `m` (columns) deepens along: where clip w grows
@@ -577,12 +583,14 @@ float caster_pdo(uint frame, uint materials, uint material, UvPoint at, Instance
 // A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function,
 // or pushed by a Pixel Depth Offset along the caster's depth view, M21 21.71).
 [shader("fragment")]
-void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push PDO_OUT) {
+CUTOUT_OUT shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
 #ifdef SHAPE_PDO
     bool cut;
     float offset = caster_pdo(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst), cut);
     if (cut) { discard; }
-    pdo_depth = cascade_pushed_depth((Frame*)g_buffers.ptr[push.frame], push.cascade, i.world, offset, i.position.z);
+    CutoutOut o;
+    o.pdo_depth = cascade_pushed_depth((Frame*)g_buffers.ptr[push.frame], push.cascade, i.world, offset, i.position.z);
+    return o;
 #elif defined(SHAPE_SHADER)
     if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst))) { discard; }
 #else
@@ -2772,19 +2780,23 @@ float4 gi_debug_view(Frame* frame, float2 px) {
 // w where a surface was drawn (0 where none; Photon's gather rebuilds positions from it, M9 9.6a);
 // the same closure the `normals` and `roughness_metallic` views show. Every meshlet
 // route's push constants start like `DrawPush` (frame, instances, item, materials, material).
+struct PrepassNormalsOut { float4 normals : SV_Target0; PDO_FIELD };
+
 [shader("fragment")]
-float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) : SV_Target0 {
+PrepassNormalsOut prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
     begin_prepass_shader(frame, push, rows, i);
 #endif
+    PrepassNormalsOut o;
 #ifdef SHAPE_PDO
-    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
+    o.pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
 #endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
-    return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+    o.normals = float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+    return o;
 }
 
 #ifdef SHAPE_SHADER
@@ -2815,21 +2827,21 @@ Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front, 
 // it, and the second closure's shading normal (octahedral, xy) and 1 + its roughness (z; 0 with
 // one closure), and in w the haze lobe of the first of the first two closures with one: +(1 + its
 // roughness) on the first, −(1 + its roughness) on the second (0: no haze).
-struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1; };
+struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1; PDO_FIELD };
 
 [shader("fragment")]
-PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) {
+PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     g_front = front;
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
 #ifdef SHAPE_SHADER
     begin_prepass_shader(frame, push, rows, i);
 #endif
+    PrepassLobesOut o;
 #ifdef SHAPE_PDO
-    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
+    o.pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
 #endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
-    PrepassLobesOut o;
     o.normals = float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
     o.lobes = float4(0.0);
     if (has(c, FEATURE_HAZE)) { o.lobes.w = 1.0 + c.haze_roughness; }
@@ -2882,15 +2894,18 @@ CaptureOut card_clear_fs() {
     return o;
 }
 
+// The forward pass's outputs, and a Pixel Depth Offset's depth (M21 21.71).
+struct ShadedOut { float4 color : SV_Target0; float2 motion : SV_Target1; PDO_FIELD };
+
 [shader("fragment")]
-ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push PDO_OUT) {
+ShadedOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     g_front = front;
-    ForwardOut o;
+    ShadedOut o;
     o.color = shade_pixel(i, front, push);
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
 #ifdef SHAPE_PDO
     // `shade_pixel` ran the graph into `g_drives` on every path that keeps the fragment.
-    pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
+    o.pdo_depth = pushed_depth(frame.view_proj, i.world, drive_pdo(g_drives), i.position.z);
 #endif
     // HDR alpha is the reactive mask (M4 4.6): blended draws add their coverage, opaque ones none.
     uint flags = (((uint4*)g_buffers.ptr[push.materials]) + push.material)[0].z;
