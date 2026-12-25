@@ -796,9 +796,9 @@ expression: schema
       "description": "A rim light: `strength` × (1 − N·V)^`power` × attenuation / π on the lit side (N·L > 0, not\nscaled by it; M21 21.103, Godot's measured rim), tinted toward the base colour by `tint`.",
       "properties": {
         "power": {
-          "description": "Falloff exponent (higher: thinner), 0.01..64.",
+          "description": "Falloff exponent (higher: thinner), 0..64; 0 is flat over the lit side (M21 21.119).",
           "maximum": 64.0,
-          "minimum": 0.01,
+          "minimum": 0.0,
           "type": "number"
         },
         "strength": {

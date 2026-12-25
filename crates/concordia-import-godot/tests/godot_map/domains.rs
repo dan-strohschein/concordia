@@ -1,7 +1,8 @@
 //! Sky and fog materials (M21 21.17): a `WorldEnvironment` whose sky is a `ShaderMaterial` names
 //! it as the sky's material (lowered in the Sky domain); a `FogVolume` maps to an interchange
 //! `FogVolume` with its `FogMaterial` (density and edge fade on the volume) or fog
-//! `ShaderMaterial` (lowered in the Fog domain).
+//! `ShaderMaterial` (lowered in the Fog domain). With the environment's volumetric fog off, a
+//! fog volume draws nothing in Godot, so it is dropped (M21 21.119).
 
 use concordia_assets::{Material, MaterialDomain};
 use concordia_interchange::testing::assert_no_silent_drop;
@@ -25,6 +26,7 @@ sky_material = SubResource("ShaderMaterial_sky")
 background_mode = 2
 background_energy_multiplier = 1.5
 sky = SubResource("Sky_dusk")
+volumetric_fog_enabled = true
 
 [sub_resource type="FogMaterial" id="FogMaterial_smoke"]
 density = 0.6
@@ -77,10 +79,14 @@ void fog() {
 ";
 
 fn project() -> Project {
+    project_with(SCENE)
+}
+
+fn project_with(scene: &str) -> Project {
     let p = Project::new();
     p.write("shaders/dusk.gdshader", DUSK);
     p.write("shaders/mist.gdshader", MIST);
-    p.write("scenes/level.tscn", SCENE);
+    p.write("scenes/level.tscn", scene);
     p
 }
 
@@ -179,4 +185,30 @@ fn fog_volumes_map_with_their_materials() {
     assert_eq!(mist_m.domain, MaterialDomain::Fog);
     assert!(mist_m.slang.is_some(), "the fog shader's Slang");
     mist_m.validate().unwrap();
+}
+
+#[test]
+fn fog_volumes_without_volumetric_fog_are_dropped() {
+    let text = SCENE.replace("volumetric_fog_enabled = true\n", "");
+    let p = project_with(&text);
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    for name in ["Smoke", "Mist", "Hollow", "Cone"] {
+        assert!(
+            !node(level, name)
+                .components
+                .iter()
+                .any(|c| matches!(c, IxComponent::FogVolume(_))),
+            "{name} draws nothing"
+        );
+        let dropped = doc.report.entries.iter().any(|e| {
+            e.source_ref.object == name
+                && e.severity == Severity::Dropped
+                && e.feature == "fog_volume"
+                && e.message.contains("volumetric_fog_enabled")
+        });
+        assert!(dropped, "{name} reported: {:#?}", doc.report.entries);
+    }
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
 }

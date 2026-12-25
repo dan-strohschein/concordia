@@ -647,7 +647,7 @@ fn light_model(id: &str, pbr: &IxPbr, base: &mut Slab, ctx: &mut Ctx<'_>) {
         };
         Rim {
             strength: clamp("rim.strength", r.strength, 0.0, 64.0),
-            power: clamp("rim.power", r.power, 0.01, 64.0),
+            power: clamp("rim.power", r.power, 0.0, 64.0),
             tint: clamp("rim.tint", r.tint, 0.0, 1.0),
         }
     });

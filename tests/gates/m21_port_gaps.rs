@@ -5,11 +5,12 @@
 //! 1. Import: one undoable, reproducible `import.run` with no Blocked entries; the external-buffer
 //!    glTF staged, the nested project and the `.gdignore` folder skipped; every node maps to its
 //!    M21 component (ArrayMesh and primitives, players and a tree, hidden, disabled and
-//!    always-ticking nodes, instanced scatter, decal, 3D text and sprite, fog volume, timer and
-//!    signal links, per-instance parameters) and the joypad bindings are kept.
+//!    always-ticking nodes, instanced scatter, decal, 3D text and sprite, timer and
+//!    signal links, per-instance parameters; the fog volume dropped, as volumetric fog is off) and
+//!    the joypad bindings are kept.
 //! 2. Materials: each translated shader lowers to the M21 state it asks for (additive blending,
-//!    a vertex stage, scene colour and depth reads, a custom light function, Sky and Fog
-//!    domains, a per-instance parameter).
+//!    a vertex stage, scene colour and depth reads, a custom light function, the Sky domain, a
+//!    per-instance parameter).
 //! 3. Scripts: the fixture's GDScripts translate with their M21 calls Mapped.
 //! 4. Play: the level plays headless with the engine-side versions of those scripts (a linked
 //!    module standing in for their translation, as M5's port module does): a mesh, a material,
@@ -175,8 +176,17 @@ fn m21_port_gaps_imports_with_no_blocked_entries() {
         Some(3),
         "{rocks}"
     );
-    // 21.17, 21.18, 21.19: fog volume, decal, 3D text and a sprite.
-    named(&mut gate, "Mist", "FogVolume");
+    // 21.17, 21.18, 21.19: fog volume, decal, 3D text and a sprite. The level's Environment
+    // leaves volumetric fog off, so Godot draws no fog volume: dropped, said so (21.119).
+    let rows = gate.b.rows(&["Name", "FogVolume"]).unwrap();
+    assert!(
+        !rows.iter().any(|r| r["components"]["Name"] == "Mist"),
+        "{rows:#?}"
+    );
+    assert!(
+        report.contains("volumetric_fog_enabled"),
+        "the dropped fog volume is reported:\n{report}"
+    );
     named(&mut gate, "Splat", "Decal");
     let title = named(&mut gate, "Title", "TextRender");
     assert_eq!(title["text"], "Port gaps", "{title}");
@@ -208,7 +218,7 @@ fn m21_port_gaps_imports_with_no_blocked_entries() {
 fn m21_port_gaps_materials_lower_to_their_m21_state() {
     let (_source, gate) = imported();
     // Each ShaderMaterial is written under its sub-resource's id, its translation beside it.
-    let checks: [(&str, &[&str]); 9] = [
+    let checks: [(&str, &[&str]); 8] = [
         // 21.12 and 21.14: additive blending, both sides, from the translated Slang.
         (
             "GlowMat.material.ron",
@@ -229,9 +239,10 @@ fn m21_port_gaps_materials_lower_to_their_m21_state() {
             &["alpha_mode: Blend", "op: \"scene.color\""],
         ),
         ("shore.slang", &["scene_depth", "scene_color"]),
-        // 21.17: the Sky and Fog domains.
+        // 21.17: the Sky domain.
         ("DuskMat.material.ron", &["domain: Sky"]),
-        ("MistMat.material.ron", &["domain: Fog"]),
+        // 21.119: no Fog-domain file here: the level's only fog volume is dropped (volumetric fog
+        // off), so its material is unused; `godot_map/domains.rs` covers the Fog domain.
         // 21.18: the decal's material in the Decal domain.
         ("decal-tri.material.ron", &["domain: Decal"]),
     ];

@@ -1114,9 +1114,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         (pbr, guessed, unguessed)
     }
 
-    /// Rim lighting (M21 21.78, 21.85, 21.103) as a per-light rim term: `rim` × white tinted
-    /// toward the albedo by `rim_tint` × [`rim_curve`] on the lit side, fitted to Godot 4.6's
-    /// measured rim (not scaled by N·L; wider and dimmer when rougher). `rim_texture`'s red
+    /// Rim lighting (M21 21.78, 21.85, 21.103, 21.119) as a per-light rim term: `rim` × white
+    /// tinted toward the albedo by `rim_tint` × [`rim_curve`] on the lit side, Godot 4.6's
+    /// measured rim (not scaled by N·L; wider and brighter when rougher). `rim_texture`'s red
     /// channel masks its amount (M21 21.81); its green (the tint) isn't kept, reported. The
     /// surface keeps its own diffuse (M21 21.100).
     fn rim(&mut self, pbr: &IxPbr, uvs: &[IxUvTransform; 2]) -> IxRim {
@@ -1137,8 +1137,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             format!(
                 "rim lighting is a rim term per light over the surface's own diffuse, of the same \
                  strength and tint (0 the light's colour, 1 the albedo), lit by lights only, its \
-                 curve fitted to Godot 4.6's measured rim (within 2% at roughness 0.2 and \
-                 0.8){masked}"
+                 curve Godot 4.6's measured rim (within 3.5% of its peak at roughness 0.05 to \
+                 1){masked}"
             ),
         );
         let (strength, power) = rim_curve(pbr.roughness);
@@ -1170,11 +1170,13 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 }
 
-/// Godot's rim curve at `roughness` as the rim term's (strength, power), K × (1 − N·V)^p (M21
-/// 21.103): p = 14 × (1 − roughness), K = 1.72 × p^1.1, fitted to Godot 4.6.3's rim (1, tint
-/// 0.5) on a white sphere at roughness 0.2 and 0.8, lit head-on and 45° aside, within 1.6% of
-/// its peak (relative to a Lambert diffuse of N·L).
+/// Godot's rim curve at `roughness` as the rim term's (strength, power), π × (1 − N·V)^p with
+/// p = 16 × (1 − roughness) (M21 21.119; 21.103's fit was to a skewed measurement): Godot 4.6.3's
+/// rim (1, tint 0.5) on a white sphere seen as a parallel view, lit head-on and 45° aside, at
+/// roughness 0.05 to 1, relative to a Lambert diffuse of N·L. At roughness 1 it is a flat π.
 fn rim_curve(roughness: f32) -> (f32, f32) {
-    let p = 14.0 * (1.0 - roughness.clamp(0.0, 1.0));
-    ((1.72 * p.powf(1.1)).min(64.0), p.max(0.01))
+    (
+        std::f32::consts::PI,
+        16.0 * (1.0 - roughness.clamp(0.0, 1.0)),
+    )
 }
