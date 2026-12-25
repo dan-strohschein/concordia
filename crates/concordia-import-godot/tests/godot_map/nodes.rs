@@ -41,6 +41,8 @@ direction = Vector3(0, 1, 0)
 
 [sub_resource type="Environment" id="Haze"]
 fog_enabled = true
+; Fog volumes draw only in the volumetric fog (M21 21.119).
+volumetric_fog_enabled = true
 
 [sub_resource type="BoxMesh" id="Pebble"]
 

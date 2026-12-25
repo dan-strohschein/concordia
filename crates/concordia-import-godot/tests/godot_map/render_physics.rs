@@ -149,12 +149,12 @@ fn lights_bodies_shapes_and_rim_carry_over() {
         .iter()
         .find(|m| m.name.contains("Velvet"))
         .unwrap();
-    // M21 21.103: a rim term per light on Godot's fitted curve, at roughness 0.6 a power of
-    // 14 × 0.4 and a strength of rim × 1.72 × power^1.1.
+    // M21 21.119: a rim term per light on Godot's measured curve, at roughness 0.6 a power of
+    // 16 × 0.4 and a strength of rim × π.
     let rim = velvet.model.as_ref().unwrap().rim.as_ref().unwrap();
-    let power = 14.0 * 0.4f32;
+    let power = 16.0 * 0.4f32;
     assert!(
-        (rim.strength - 0.8 * 1.72 * power.powf(1.1)).abs() < 1e-4,
+        (rim.strength - 0.8 * std::f32::consts::PI).abs() < 1e-4,
         "{rim:?}"
     );
     assert!((rim.tint - 0.25).abs() < 1e-6, "{rim:?}");

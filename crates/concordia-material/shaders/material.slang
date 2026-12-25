@@ -466,8 +466,8 @@ float3 triplanar_normal(float3 n, float3 tx, float3 ty, float3 tz, float3 w, boo
 // each term. Kinds are `rows::LIGHT_DIFFUSE_KINDS` and `LIGHT_SPECULAR_KINDS`.
 static const uint LIGHT_LAMBERT = 0, LIGHT_WRAP = 1, LIGHT_TOON = 2, LIGHT_RAMP = 3,
                   LIGHT_FUNCTION = 4, LIGHT_STANDARD = 6, LIGHT_BURLEY = 7;
-// Burley's F90 = 0.5 + BURLEY_RETRO × roughness^BURLEY_POWER × (L·H)² (`light::BURLEY_RETRO`).
-static const float BURLEY_RETRO = 3.75, BURLEY_POWER = 1.75;
+// Burley's F90 = 0.5 + BURLEY_RETRO × roughness × (L·H)² (`light::BURLEY_RETRO`).
+static const float BURLEY_RETRO = 2.0;
 static const uint SPEC_GGX = 0, SPEC_TOON = 1, SPEC_FUNCTION = 2;
 static const uint LIGHT_RIM = 256;
 
@@ -527,7 +527,7 @@ float burley(float roughness, float3 n, float3 v, float3 l) {
     float3 vl = v + l;
     float3 h = dot(vl, vl) > 0.0 ? normalize(vl) : float3(0.0);
     float lh = saturate(dot(l, h));
-    float f90 = 0.5 + BURLEY_RETRO * pow(saturate(roughness), BURLEY_POWER) * lh * lh;
+    float f90 = 0.5 + BURLEY_RETRO * saturate(roughness) * lh * lh;
     float wl = 1.0 + (f90 - 1.0) * pow(1.0 - saturate(dot(n, l)), 5.0);
     float wv = 1.0 + (f90 - 1.0) * pow(1.0 - saturate(abs(dot(n, v)) + 1e-5), 5.0);
     return wl * wv;
@@ -560,9 +560,9 @@ float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, Light
     }
     else if (sk == SPEC_FUNCTION) { specular = li.fn_specular; }
     float3 rim = float3(0.0);
-    // Lit side only, not scaled by N·L (M21 21.103, `light.rs`).
+    // Lit side only, not scaled by N·L (M21 21.103, `light.rs`); power 0 is flat (M21 21.119).
     if ((m.kinds & LIGHT_RIM) != 0 && nl > 0.0) {
-        float edge = pow(1.0 - saturate(dot(n, v)), m.rim_power);
+        float edge = m.rim_power > 0.0 ? pow(1.0 - saturate(dot(n, v)), m.rim_power) : 1.0;
         rim = lerp(float3(1.0), c.base, m.rim_tint) * li.color * (m.rim * edge * atten / PI);
     }
     return diffuse * c.base * (1.0 - c.metallic) + standard + specular + rim;

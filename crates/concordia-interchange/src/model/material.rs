@@ -356,7 +356,8 @@ pub struct IxRim {
     pub strength: f32,
     /// How much the rim takes the albedo, 0 (white) ..1.
     pub tint: f32,
-    /// Falloff exponent (higher: thinner), 0.01..64.
+    /// Falloff exponent (higher: thinner), 0..64 (since 1.76, M21 21.119: 0 is flat over the lit
+    /// side; 0.01..64 before).
     pub power: f32,
     /// A mask of the rim's amount, read from its red channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]

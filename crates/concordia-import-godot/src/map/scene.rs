@@ -89,6 +89,7 @@ pub(crate) fn map_scene(
     }
     add_instance_origins(flat, &mut nodes);
     default_camera_post(&mut nodes);
+    drop_unfogged_volumes(&id, flat, &mut nodes, &mut extras.entries);
     super::connections::link_signals(
         &id,
         &flat.connections,
@@ -120,6 +121,50 @@ fn default_camera_post(nodes: &mut [IxNode]) {
         {
             cam.post = Some(super::world::no_environment());
         }
+    }
+}
+
+/// Fog volumes only add to Godot's volumetric fog (`FogVolume`'s class reference; M21 21.119):
+/// in a scene whose environment leaves it off they draw nothing, so they are dropped, reported.
+/// A scene with no environment keeps its volumes for the level that instances it.
+fn drop_unfogged_volumes(
+    id: &IxId,
+    flat: &FlatScene,
+    nodes: &mut [IxNode],
+    entries: &mut Vec<ReportEntry>,
+) {
+    debug_assert_eq!(nodes.len(), flat.nodes.len(), "one node per flat node");
+    let mut environments = nodes
+        .iter()
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::Environment(e) => Some(e),
+            _ => None,
+        })
+        .peekable();
+    let has_environment = environments.peek().is_some();
+    if !has_environment || environments.any(|e| e.fog.is_some()) {
+        return;
+    }
+    for (node, source) in nodes.iter_mut().zip(&flat.nodes) {
+        let before = node.components.len();
+        node.components
+            .retain(|c| !matches!(c, IxComponent::FogVolume(_)));
+        if node.components.len() == before {
+            continue;
+        }
+        entries.push(entry(
+            Severity::Dropped,
+            ReportCategory::Component,
+            SourceRef {
+                file: id.to_string(),
+                object: source.path.clone(),
+                property_path: String::new(),
+            },
+            "fog_volume",
+            "the fog volume draws nothing: the scene's Environment leaves volumetric_fog_enabled \
+             off, and Godot's fog volumes only add to the volumetric fog",
+        ));
     }
 }
 

@@ -5,12 +5,9 @@
 
 use std::f32::consts::PI;
 
-/// Burley's grazing-retro-reflection F90 = 0.5 + `BURLEY_RETRO` × roughness^`BURLEY_POWER` ×
-/// (L·H)² (the paper's 2 × roughness refitted to Godot 4.6.3's measured `diffuse_burley`; M21
-/// 21.110, ADR-0545).
-pub const BURLEY_RETRO: f32 = 3.75;
-/// See [`BURLEY_RETRO`].
-pub const BURLEY_POWER: f32 = 1.75;
+/// Burley's grazing-retro-reflection F90 = 0.5 + `BURLEY_RETRO` × roughness × (L·H)², the
+/// paper's own, which Godot 4.6.3's `diffuse_burley` matches within 0.3% (M21 21.119, ADR-0545).
+pub const BURLEY_RETRO: f32 = 2.0;
 
 use concordia_assets::{AssetRef, LightDiffuse, LightModel, LightSpecular, Slab};
 use concordia_core::math::Vec3;
@@ -102,9 +99,12 @@ pub fn custom_light(
         LightSpecular::None => Vec3::ZERO,
     };
     // Lit side only, not scaled by N·L (M21 21.103: Godot's rim is the same lit from the front
-    // or 45° aside).
+    // or 45° aside); power 0 is flat (M21 21.119, Godot's rim at roughness 1).
     let rim = model.rim.filter(|_| nl > 0.0).map_or(Vec3::ZERO, |r| {
-        let edge = (1.0 - n.dot(v).clamp(0.0, 1.0)).powf(r.power);
+        let edge = match r.power > 0.0 {
+            true => (1.0 - n.dot(v).clamp(0.0, 1.0)).powf(r.power),
+            false => 1.0,
+        };
         let tint = Vec3::ONE.lerp(rgb(slab), r.tint);
         tint * c * (r.strength * edge * atten / PI)
     });
@@ -116,7 +116,7 @@ pub fn custom_light(
 pub fn burley(roughness: f32, n: Vec3, v: Vec3, l: Vec3) -> f32 {
     let h = (v + l).normalize_or_zero();
     let lh = l.dot(h).clamp(0.0, 1.0);
-    let f90 = 0.5 + BURLEY_RETRO * roughness.clamp(0.0, 1.0).powf(BURLEY_POWER) * lh * lh;
+    let f90 = 0.5 + BURLEY_RETRO * roughness.clamp(0.0, 1.0) * lh * lh;
     let weight = |cos: f32| 1.0 + (f90 - 1.0) * (1.0 - cos.clamp(0.0, 1.0)).powi(5);
     weight(n.dot(l)) * weight(n.dot(v).abs() + 1e-5)
 }

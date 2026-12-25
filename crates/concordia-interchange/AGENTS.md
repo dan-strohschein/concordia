@@ -52,6 +52,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - **Sky materials and fog volumes** (since 1.26, M21 21.17, `model/fog_volume.rs`, `lower/domains.rs`): `IxSky.material` lowers in the Sky domain onto `Environment.material` (with no panorama it lights the scene; `energy` scales it as it scales a panorama); an `IxFogVolume` lowers to `FogVolume`, values clamped and reported, its material in the Fog domain (base slab alone, its graph or Slang kept; layers left out `Approximated`).
 
 - M21 21.111 (1.75, ADR-0546): `IxSunShadow.depth_bias_scale` / `normal_bias_scale` scale `CascadeSettings`' default biases; `IxFog.ambient_scale` → `Fog.ambient_scale`; a text (path) field naming a sub-resource (`::`) that became an asset or material holds that asset's reference (`asset:<id>`).
+- M21 21.119 (1.76, ADR-0538): `IxRim.power` may be 0, a flat rim over the lit side (Godot's at roughness 1); lowering clamps it to 0..64 (0.01..64 before).
 ## How to test
 `cargo nextest run -p concordia-interchange`
 

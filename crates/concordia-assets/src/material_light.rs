@@ -92,8 +92,8 @@ pub struct Rim {
     /// Brightness, 0..64.
     #[reflect(range(min = 0.0, max = 64.0))]
     pub strength: f32,
-    /// Falloff exponent (higher: thinner), 0.01..64.
-    #[reflect(range(min = 0.01, max = 64.0))]
+    /// Falloff exponent (higher: thinner), 0..64; 0 is flat over the lit side (M21 21.119).
+    #[reflect(range(min = 0.0, max = 64.0))]
     pub power: f32,
     /// How much the rim takes the base colour, 0 (white) ..1.
     #[reflect(range(min = 0.0, max = 1.0))]
@@ -165,7 +165,7 @@ impl LightModel {
         }
         if let Some(r) = &self.rim {
             in_range(&at("rim.strength"), r.strength, 0.0, 64.0)?;
-            in_range(&at("rim.power"), r.power, 0.01, 64.0)?;
+            in_range(&at("rim.power"), r.power, 0.0, 64.0)?;
             in_range(&at("rim.tint"), r.tint, 0.0, 1.0)?;
         }
         Ok(())

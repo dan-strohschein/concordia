@@ -8467,7 +8467,7 @@
       "description": "Rim lighting (since 1.58, M21 21.85): per light, white tinted toward the albedo by `tint`,\n× `strength` × (1 − N·V)^`power` / π on the lit side, not scaled by N·L (since 1.72, M21\n21.103; before, × N·L).",
       "properties": {
         "power": {
-          "description": "Falloff exponent (higher: thinner), 0.01..64.",
+          "description": "Falloff exponent (higher: thinner), 0..64 (since 1.76, M21 21.119: 0 is flat over the lit\nside; 0.01..64 before).",
           "type": "number"
         },
         "strength": {
@@ -15498,7 +15498,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.75",
+        "schema_version": "1.76",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15593,6 +15593,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.75",
+  "x-concordia-schema-version": "1.76",
   "x-concordia-type": "IxDocument"
 }

@@ -326,7 +326,7 @@ export interface LightModel {
  */
 export interface Rim {
   /**
-   * Falloff exponent (higher: thinner), 0.01..64.
+   * Falloff exponent (higher: thinner), 0..64; 0 is flat over the lit side (M21 21.119).
    */
   power?: number;
   /**
