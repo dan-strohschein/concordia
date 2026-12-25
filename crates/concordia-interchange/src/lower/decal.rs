@@ -147,6 +147,7 @@ pub(crate) fn decal(
         (0.0, 1e6),
     );
     out.sort_order = d.sort_order;
+    out.filtered_edges = d.filtered_edges;
     out.distance_fade = d.distance_fade.map(|[begin, length]| DecalDistanceFade {
         begin: ctx.clamp(
             ReportCategory::Component,

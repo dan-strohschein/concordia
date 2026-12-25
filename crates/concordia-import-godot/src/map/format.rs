@@ -179,8 +179,9 @@ impl GodotFormat {
                 materials.shader_code(&script, &c.name, &c.code, &ctx);
             }
         }
+        let decal_filter = super::settings::decal_filter(&settings, &mut report);
         for d in &extras.decals {
-            materials.decal(d);
+            materials.decal(d, decal_filter);
         }
         for t in &extras.sprite_textures {
             materials.sprite_texture(t);

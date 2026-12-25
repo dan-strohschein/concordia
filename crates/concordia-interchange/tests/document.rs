@@ -363,8 +363,9 @@ fn interchange_version_is_1_46() {
     // strength to 64; 1.73 (M21 21.107) the filmic tonemapper; 1.74 (M21 21.110) Burley diffuse;
     // 1.75 (M21 21.111) sun bias scales and the volumetric fog's ambient scale; 1.76 (M21
     // 21.119) a rim's power may be 0 (flat); 1.77 (M21 21.122) the Godot importer's grey default
-    // material and its dropped surfaces without bounds (importer output only).
-    assert_eq!(CURRENT_VERSION, "1.77");
-    assert_eq!(version::CURRENT_MINOR, 77);
-    assert_eq!(doc().schema_version, "1.77");
+    // material and its dropped surfaces without bounds (importer output only); 1.78 (M21 21.123) a
+    // decal's filtered edges.
+    assert_eq!(CURRENT_VERSION, "1.78");
+    assert_eq!(version::CURRENT_MINOR, 78);
+    assert_eq!(doc().schema_version, "1.78");
 }

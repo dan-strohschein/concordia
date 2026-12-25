@@ -18,6 +18,11 @@ export interface Decal {
    */
   emission_energy?: number;
   /**
+   * Reads its textures against a transparent border, so linearly filtered ones fade over half
+   * a texel at the box's sides (Godot's decals; off: hard sides, as Unreal's).
+   */
+  filtered_edges?: boolean;
+  /**
    * The bottom share of the box over which the decal fades out (0: no fade).
    */
   lower_fade?: number;

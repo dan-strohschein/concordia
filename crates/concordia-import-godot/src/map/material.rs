@@ -324,14 +324,16 @@ impl Materials {
 
     /// The material a `Decal`'s textures make (M21 21.18): white, its albedo's alpha as
     /// coverage, its ORM as occlusion, roughness and metallic, emissive when it has an emission
-    /// texture. Interchange lowers it in the Decal domain.
-    pub(crate) fn decal(&mut self, d: &DecalTextures) {
+    /// texture, every slot read through the project's decal `filter` (M21 21.123). Interchange
+    /// lowers it in the Decal domain.
+    pub(crate) fn decal(&mut self, d: &DecalTextures, filter: IxTextureFilter) {
         if self.materials.contains_key(d.id.as_str()) {
             return;
         }
         let mut slot = |k: usize| {
             let path = d.slots[k].clone()?;
-            self.image_ref(&path, &d.id)
+            let slot = self.image_ref(&path, &d.id)?;
+            Some(IxTextureRef { filter, ..slot })
         };
         let [albedo, normal, orm, emission] = [0, 1, 2, 3].map(&mut slot);
         let pbr = IxPbr {

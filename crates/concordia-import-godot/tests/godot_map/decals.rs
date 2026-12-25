@@ -118,3 +118,44 @@ fn decal_node_maps_to_a_decal_and_its_texture_material() {
         "the cull mask is reported"
     );
 }
+
+/// Godot reads decal textures against a transparent border, filtered as the project's
+/// `rendering/textures/decals/filter` says (M21 21.123): every decal has filtered edges; linear
+/// settings (default 3) keep the engine's linear filter, so its sides fade over half a texel;
+/// the nearest ones (0, 2, 4) read nearest, so they stay hard.
+#[test]
+fn decal_textures_follow_the_projects_decal_filter() {
+    for (setting, want) in [
+        (None, IxTextureFilter::Default),
+        (Some(0), IxTextureFilter::Nearest),
+        (Some(1), IxTextureFilter::Linear),
+        (Some(2), IxTextureFilter::Nearest),
+        (Some(3), IxTextureFilter::Default),
+        (Some(4), IxTextureFilter::Nearest),
+        (Some(5), IxTextureFilter::Default),
+    ] {
+        let p = project();
+        if let Some(f) = setting {
+            p.write(
+                "project.godot",
+                &format!(
+                    "config_version=5\n\n[application]\n\nconfig/name=\"Fixture\"\n\n\
+                     [rendering]\n\ntextures/decals/filter={f}\n"
+                ),
+            );
+        }
+        let doc = p.read();
+        let level = scene(&doc, "scenes/level.tscn");
+        let splat = decal(node(level, "Splat"));
+        assert!(
+            splat.filtered_edges,
+            "{setting:?}: Godot's decals filter their edges"
+        );
+        let id = splat.material.as_ref().unwrap();
+        let m = doc.materials.iter().find(|m| &m.id == id).unwrap();
+        let pbr = m.model.as_ref().unwrap();
+        for slot in [&pbr.base_color_texture, &pbr.metallic_roughness_texture] {
+            assert_eq!(slot.as_ref().unwrap().filter, want, "{setting:?}");
+        }
+    }
+}
