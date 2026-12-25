@@ -12,7 +12,7 @@ use super::skin::{Drawn as SkinDrawn, skinning};
 use super::{float, int};
 use crate::document::SubResource;
 use crate::map::instance_uniform::{self, InstanceUniform};
-use crate::map::material::material_instance_uniforms;
+use crate::map::material::{GODOT_DEFAULT_MATERIAL, material_instance_uniforms};
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MapContext, MappedNode, NodeView, Resolved};
@@ -122,8 +122,13 @@ pub(crate) fn drawn_materials(
     drawn: &Drawn,
     out: &mut MappedNode,
 ) -> Vec<IxId> {
+    // A model surface without a material keeps the engine's default (unmeasured in Godot).
+    let fallback = match drawn.kind {
+        SkinDrawn::Model => engine_default,
+        SkinDrawn::Data { .. } => godot_default,
+    };
     match &drawn.surfaces {
-        Some(own) => data_materials(node, out, own),
+        Some(own) => data_materials(node, out, own, fallback),
         None => materials(node, out),
     }
 }
@@ -314,14 +319,19 @@ fn strings(resource: &SubResource, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A data mesh's material per surface: `material_override` for all, else each surface's
-/// override, else the mesh's own, else Godot's default.
-fn data_materials(node: &NodeView<'_>, out: &mut MappedNode, own: &[Option<IxId>]) -> Vec<IxId> {
+/// A drawn mesh's material per surface: `material_override` for all, else each surface's
+/// override, else the mesh's own, else `fallback`.
+fn data_materials(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    own: &[Option<IxId>],
+    fallback: fn() -> IxId,
+) -> Vec<IxId> {
     if node.get("material_override").is_some() {
         let m = material(node, out, "material_override");
         return own
             .iter()
-            .map(|_| m.clone().unwrap_or_else(default_material))
+            .map(|_| m.clone().unwrap_or_else(fallback))
             .collect();
     }
     let overrides = surface_overrides(node);
@@ -341,14 +351,19 @@ fn data_materials(node: &NodeView<'_>, out: &mut MappedNode, own: &[Option<IxId>
             let set = overrides.iter().find(|(i, _)| *i == k);
             set.and_then(|(_, key)| material(node, out, key))
                 .or_else(|| mine.clone())
-                .unwrap_or_else(default_material)
+                .unwrap_or_else(fallback)
         })
         .collect()
 }
 
-/// The engine's default material, which Godot's matches (white, rough, not metallic).
-fn default_material() -> IxId {
+/// The engine's default material (white, rough, not metallic).
+fn engine_default() -> IxId {
     IxId::new("builtin:material/default")
+}
+
+/// Godot's default material, which a surface without one draws (grey; M21 21.122).
+fn godot_default() -> IxId {
+    IxId::new(GODOT_DEFAULT_MATERIAL)
 }
 
 /// The `surface_material_override/<i>` keys, by surface index.
@@ -379,8 +394,8 @@ fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
     }
     let mut ids = Vec::new();
     for (i, key) in surface_overrides(node) {
-        ids.resize_with(i, default_material);
-        ids.push(material(node, out, key).unwrap_or_else(default_material));
+        ids.resize_with(i, engine_default);
+        ids.push(material(node, out, key).unwrap_or_else(engine_default));
     }
     ids
 }

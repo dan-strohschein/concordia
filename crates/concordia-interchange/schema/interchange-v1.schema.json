@@ -15498,7 +15498,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.76",
+        "schema_version": "1.77",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -15593,6 +15593,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.76",
+  "x-concordia-schema-version": "1.77",
   "x-concordia-type": "IxDocument"
 }

@@ -53,6 +53,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 
 - M21 21.111 (1.75, ADR-0546): `IxSunShadow.depth_bias_scale` / `normal_bias_scale` scale `CascadeSettings`' default biases; `IxFog.ambient_scale` → `Fog.ambient_scale`; a text (path) field naming a sub-resource (`::`) that became an asset or material holds that asset's reference (`asset:<id>`).
 - M21 21.119 (1.76, ADR-0538): `IxRim.power` may be 0, a flat rim over the lit side (Godot's at roughness 1); lowering clamps it to 0..64 (0.01..64 before).
+- M21 21.122 (1.77): no schema change; the Godot importer's output changed (a surface with no material draws the document material `godot:default_material`, Godot's grey; an `ArrayMesh` surface without `aabb` is dropped, as Godot drops it).
 ## How to test
 `cargo nextest run -p concordia-interchange`
 

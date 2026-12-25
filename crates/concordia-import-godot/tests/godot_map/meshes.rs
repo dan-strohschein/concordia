@@ -13,6 +13,9 @@ use concordia_interchange::{IxComponent, IxDocument, IxMeshGeometry, ReportEntry
 
 use crate::support::{DEST, Project, node, scene};
 
+/// The material Godot draws a surface with when it has none (21.122).
+const GODOT_DEFAULT: &str = "godot:default_material";
+
 const VERTEX: u64 = 1;
 const NORMAL: u64 = 2;
 const TANGENT: u64 = 4;
@@ -91,7 +94,9 @@ pub(crate) fn plain_surface(material: Option<&str>) -> String {
     }
     let index: Vec<u8> = QUAD_INDICES.iter().flat_map(|i| i.to_le_bytes()).collect();
     let format = VERTEX | NORMAL | TANGENT | COLOR | TEX_UV | INDEX | VERSION_2;
-    surface(format, &vertex, &attributes, &index, 4, 6, material, "")
+    // Godot writes every surface's bounds and refuses a surface without them (21.122).
+    let bounds = "\"aabb\": AABB(-1, 0, -1, 2, 0, 2),\n";
+    surface(format, &vertex, &attributes, &index, 4, 6, material, bounds)
 }
 
 /// [`QUAD`] compressed: positions in the AABB, the up/+X frame as axis +X and 90°.
@@ -327,7 +332,11 @@ fn primitives_keep_their_parameters() {
     let IxComponent::MeshRenderer { materials, .. } = &node(prims, "Sphere").components[0] else {
         panic!("a mesh renderer")
     };
-    assert_eq!(materials[0].as_str(), "builtin:material/default");
+    assert_eq!(
+        materials[0].as_str(),
+        GODOT_DEFAULT,
+        "no material: Godot's default"
+    );
 }
 
 /// Godot's own clamps apply, each reported; parameters that make no mesh are refused.
@@ -422,10 +431,7 @@ fn array_mesh_surfaces_decode_plain_and_compressed() {
     let ids: Vec<&str> = materials.iter().map(|m| m.as_str()).collect();
     assert_eq!(
         ids,
-        [
-            "godot:res://scenes/arrays.tscn::Green",
-            "builtin:material/default"
-        ]
+        ["godot:res://scenes/arrays.tscn::Green", GODOT_DEFAULT]
     );
 }
 
@@ -652,6 +658,7 @@ fn a_hundred_thousand_vertices_decode_quickly() {
         entry("vertex_data", GodotVariant::PackedByteArray(vertex)),
         entry("attribute_data", GodotVariant::PackedByteArray(attributes)),
         entry("index_data", GodotVariant::PackedByteArray(index)),
+        entry("aabb", GodotVariant::Aabb([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])),
     ]);
     let surfaces = GodotVariant::Array(vec![surface]);
     let start = Instant::now();
@@ -809,5 +816,92 @@ fn an_array_mesh_with_lods_imports_with_generated_levels() {
     assert_eq!(
         settings.iter().flatten().collect::<Vec<_>>(),
         [&serde_json::json!({ "lods": true })]
+    );
+}
+
+/// The document material `id`'s PBR inputs.
+fn pbr<'d>(doc: &'d IxDocument, id: &str) -> &'d concordia_interchange::IxPbr {
+    let m = doc.materials.iter().find(|m| m.id.as_str() == id);
+    let m = m.unwrap_or_else(|| panic!("no material {id}: {:?}", doc.materials));
+    m.model.as_ref().expect("PBR inputs")
+}
+
+const BARE_AND_PLAIN: &str = "[gd_scene format=3]\n\n[sub_resource type=\"StandardMaterial3D\" id=\"Plain\"]\n\n[sub_resource type=\"BoxMesh\" id=\"Bare\"]\n\n[sub_resource type=\"BoxMesh\" id=\"Dressed\"]\nmaterial = SubResource(\"Plain\")\n\n[node name=\"Root\" type=\"Node3D\"]\n\n[node name=\"Bare\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"Bare\")\n\n[node name=\"Dressed\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"Dressed\")\n";
+
+/// The first material of `name`'s mesh renderer.
+fn drawn_with<'d>(doc: &'d IxDocument, name: &str) -> &'d str {
+    let n = node(scene(doc, "scenes/bare.tscn"), name);
+    let IxComponent::MeshRenderer { materials, .. } = &n.components[0] else {
+        panic!("a mesh renderer")
+    };
+    materials[0].as_str()
+}
+
+/// M21 21.122: a mesh with no material draws Godot's default material, which is grey, not the
+/// engine's white default (Mac round 4B: 0.555 of a default `StandardMaterial3D` on every
+/// channel); the document carries it once, and lowering finds it.
+#[test]
+fn a_mesh_with_no_material_draws_godots_grey_default() {
+    let p = Project::new();
+    p.write("scenes/bare.tscn", BARE_AND_PLAIN);
+    let doc = p.read();
+    assert_eq!(drawn_with(&doc, "Bare"), GODOT_DEFAULT);
+    let grey = pbr(&doc, GODOT_DEFAULT);
+    assert_eq!(grey.base_color, [0.55, 0.55, 0.55, 1.0]);
+    assert_eq!(
+        (grey.roughness, grey.metallic, grey.specular),
+        (0.8, 0.0, 0.5)
+    );
+    assert_eq!(grey.diffuse, concordia_interchange::IxDiffuse::Burley);
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.fallback_applied.as_deref() == Some("builtin:material/default")),
+        "{:?}",
+        plan.report.entries
+    );
+}
+
+/// M21 21.122: a `StandardMaterial3D` left at its defaults stays white, rough and not metallic.
+#[test]
+fn a_default_standard_material_stays_white() {
+    let p = Project::new();
+    p.write("scenes/bare.tscn", BARE_AND_PLAIN);
+    let doc = p.read();
+    let plain = "godot:res://scenes/bare.tscn::Plain";
+    assert_eq!(drawn_with(&doc, "Dressed"), plain);
+    let white = pbr(&doc, plain);
+    assert_eq!(white.base_color, [1.0; 4]);
+    assert_eq!((white.roughness, white.metallic), (1.0, 0.0));
+}
+
+/// M21 21.122: Godot refuses an `ArrayMesh` surface whose dictionary has no `aabb` and draws
+/// nothing for it (Mac round 4B); the importer drops it too, saying why.
+#[test]
+fn a_surface_without_bounds_is_dropped_as_godot_drops_it() {
+    let bare = plain_surface(None).replace("\"aabb\": AABB(-1, 0, -1, 2, 0, 2),\n", "");
+    assert!(!bare.contains("aabb"));
+    let text = format!(
+        "[gd_scene format=3]\n\n[sub_resource type=\"ArrayMesh\" id=\"Unbounded\"]\n_surfaces = [{bare}]\n\n[node name=\"Root\" type=\"Node3D\"]\n\n[node name=\"Sign\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"Unbounded\")\n"
+    );
+    let p = Project::new();
+    p.write("scenes/sign.tscn", &text);
+    let doc = p.read();
+    let sign = node(scene(&doc, "scenes/sign.tscn"), "Sign");
+    assert!(
+        !sign.components.iter().any(|c| c.kind() == "MeshRenderer"),
+        "Godot draws nothing: {:?}",
+        sign.components
+    );
+    let dropped = mesh_entries(&doc.report.entries, Severity::Dropped);
+    assert!(
+        dropped.iter().any(|e| e.source_ref.object == "Sign"
+            && e.message.contains("aabb")
+            && e.message.contains("Godot")),
+        "{dropped:?}"
     );
 }
