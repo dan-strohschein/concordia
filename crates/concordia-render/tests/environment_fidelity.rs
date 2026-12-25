@@ -205,6 +205,8 @@ fn the_environment_sets_the_froxel_reach() {
 /// floor at the box's foot and leaves open floor as it was.
 #[test]
 fn ssao_darkens_the_floor_at_a_walls_foot() {
+    const EYE: Vec3 = Vec3::new(0.0, 6.0, 7.0);
+    const TARGET: Vec3 = Vec3::new(0.0, 0.0, 1.0);
     let Some(mut r) = renderer() else { return };
     let scene = |ao: AmbientOcclusion| {
         let mut s = Scene::new();
@@ -227,8 +229,8 @@ fn ssao_darkens_the_floor_at_a_walls_foot() {
         let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
         s.world.insert(id, white_sky(0.5)).unwrap();
         s.camera(
-            Vec3::new(0.0, 6.0, 7.0),
-            Vec3::new(0.0, 0.0, 1.0),
+            EYE,
+            TARGET,
             Camera {
                 ambient_occlusion: ao,
                 ..camera()
@@ -245,15 +247,21 @@ fn ssao_darkens_the_floor_at_a_walls_foot() {
         horizon: 0.06,
     };
     let on = scene(ao).render(&mut r, size, size);
-    // The floor just in front of the box's foot, and floor far from it.
-    let row_foot = (0..size)
-        .rev()
-        .find(|&y| pixel(&off, size / 2, y) != pixel(&off, size / 2, size - 1))
-        .unwrap_or(size / 2);
+    // The floor just in front of the box's foot (projected: a search for the first row that
+    // differs found the floor's own one-level gradient on Metal, M21 21.120), and floor far from it.
+    let view = concordia_render::View {
+        eye: EYE,
+        target: TARGET,
+        projection: camera().projection,
+    };
+    let [x_foot, y_foot] = view
+        .project(Vec3::new(0.0, 0.0, 1.2), size as f32, size as f32)
+        .expect("the foot is in view");
     let lum = |img: &Image, x: u32, y: u32| linear(pixel(img, x, y)[1]);
-    let foot = (lum(&on, size / 2, row_foot), lum(&off, size / 2, row_foot));
+    let (x_foot, y_foot) = (x_foot as u32, y_foot as u32);
+    let foot = (lum(&on, x_foot, y_foot), lum(&off, x_foot, y_foot));
     let open = (lum(&on, 4, size - 4), lum(&off, 4, size - 4));
-    eprintln!("ssao foot {foot:?} open {open:?} (on, off)");
+    eprintln!("ssao foot {foot:?} at ({x_foot}, {y_foot}) open {open:?} (on, off)");
     assert!(
         (open.0 - open.1).abs() < 0.01,
         "open floor as it was: {open:?}"

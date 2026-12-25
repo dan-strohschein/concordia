@@ -289,6 +289,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use concordia_assets::{Fuzz, Material, MaterialNode, SURFACE, Slab, read_material};
+    use concordia_shaders::ShaderCode;
 
     use super::*;
 
@@ -435,7 +436,7 @@ mod tests {
     /// accepts (checked without a device, so a Mac catches what Linux would refuse).
     #[test]
     fn shader_graph_variants_compile_for_metal_and_vulkan() {
-        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
         let compiler = concordia_testkit::shaders::shader_compiler();
         let materials = [
             ("blend", driven(2.0)),
@@ -462,12 +463,10 @@ mod tests {
                         include_dirs: dirs.clone(),
                     };
                     let what = format!("{name} {entry} {target:?}");
-                    match compiler.compile(&request) {
+                    match compiler.compile(&request).map_err(|e| e.to_string()) {
                         Err(e) => refused.push(format!("{what}: {e}")),
                         Ok(module) => {
-                            if let ShaderCode::SpirV(words) = module.code
-                                && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
-                            {
+                            if let Err(log) = backend_accepts(&module.code) {
                                 refused.push(format!("{what}: {log}"));
                             }
                         }
@@ -608,7 +607,7 @@ mod tests {
     #[test]
     fn pass_variants_compile_for_metal_and_vulkan() {
         use crate::pipelines::MaskPass;
-        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
         let compiler = concordia_testkit::shaders::shader_compiler();
         let mut stages: Vec<(PassDrives, &str, Stage)> = MaskPass::ALL
             .iter()
@@ -647,12 +646,10 @@ mod tests {
                         include_dirs: dirs.clone(),
                     };
                     let what = format!("{name} {entry} {target:?}");
-                    match compiler.compile(&request) {
+                    match compiler.compile(&request).map_err(|e| e.to_string()) {
                         Err(e) => refused.push(format!("{what}: {e}")),
                         Ok(module) => {
-                            if let ShaderCode::SpirV(words) = module.code
-                                && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
-                            {
+                            if let Err(log) = backend_accepts(&module.code) {
                                 refused.push(format!("{what}: {log}"));
                             }
                         }
@@ -684,7 +681,7 @@ mod tests {
     /// the Vulkan backend accepts and for Metal (M21 21.71).
     #[test]
     fn every_pass_keeps_the_depth_offset() {
-        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
         let full = shape(&depth_offset()).unwrap();
         assert!(full.offsets_depth() && !full.displaces());
         assert_eq!(full.defines()["SHAPE_PDO"], "0");
@@ -711,8 +708,19 @@ mod tests {
                     include_dirs: dirs.clone(),
                 })
                 .unwrap_or_else(|e| panic!("fs {target:?}: {e}"));
-            if let ShaderCode::SpirV(words) = module.code {
-                concordia_rhi_vulkan::check_spirv_module(&words).unwrap();
+            backend_accepts(&module.code).unwrap_or_else(|e| panic!("fs {target:?}: {e}"));
+        }
+    }
+
+    /// What the backends would refuse of `code` without a device: SPIR-V the Vulkan validator
+    /// rejects, or MSL with `[[stage_in]]` on a pointer (Apple's compiler refuses it, M21 21.120).
+    fn backend_accepts(code: &ShaderCode) -> Result<(), String> {
+        match code {
+            ShaderCode::SpirV(words) => {
+                concordia_rhi_vulkan::check_spirv_module(words).map_err(|e| e.to_string())
+            }
+            ShaderCode::Msl(msl) => {
+                concordia_shaders::check_metal_stage_in(msl).map_err(|e| e.to_string())
             }
         }
     }
@@ -776,7 +784,7 @@ mod tests {
     #[test]
     fn offset_vertex_stages_compile_for_metal_and_vulkan() {
         use crate::pipelines::MaskPass;
-        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
         let compiler = concordia_testkit::shaders::shader_compiler();
         let full = shape(&displaced(true)).unwrap();
         let mut stages: Vec<(ShaderShape, &str, Stage)> = vec![(
@@ -808,9 +816,7 @@ mod tests {
                 match compiler.compile(&request) {
                     Err(e) => refused.push(format!("{entry} {target:?}: {e}")),
                     Ok(module) => {
-                        if let ShaderCode::SpirV(words) = module.code
-                            && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
-                        {
+                        if let Err(log) = backend_accepts(&module.code) {
                             refused.push(format!("{entry} {target:?}: {log}"));
                         }
                     }
