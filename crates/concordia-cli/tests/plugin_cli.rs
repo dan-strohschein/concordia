@@ -71,8 +71,13 @@ impl Fixture {
         Self { dir }
     }
 
+    /// The temp folder with links resolved, as the tool prints it (macOS: `/var` is `/private/var`).
+    fn base(&self) -> PathBuf {
+        self.dir.path().canonicalize().unwrap()
+    }
+
     fn root(&self) -> PathBuf {
-        self.dir.path().join("game")
+        self.base().join("game")
     }
 
     fn plugin(&self, rel: &str, manifest: &str) -> PathBuf {
@@ -2059,7 +2064,7 @@ fn plugin_new_engine_flag_beats_the_environment() {
     let fx = Fixture::new();
     let engine = engine_root();
     // A second valid checkout: only the SDK manifest is checked.
-    let other = fx.dir.path().join("other-engine");
+    let other = fx.base().join("other-engine");
     write(
         &other,
         "crates/concordia-evolve-api/Cargo.toml",
