@@ -20,11 +20,19 @@ test("fracture_a_cube_and_preview_the_explode_view", async ({ page, engine }) =>
   await panel.getByRole("button", { name: "Fracture", exact: true }).click();
   await expect.poll(() => existsSync(join(engine.dir, RECIPE))).toBe(true);
   const cube = (await engine.idsByName())["Pyramid 0.0"];
-  const breakable = await engine.agent.call<{ value: { recipe: string } }>("component.get", {
-    entity: cube,
-    component: "Breakable",
-  });
-  expect(breakable.value.recipe).toBe(RECIPE);
+  // The panel writes the recipe file first and makes the cube breakable after, so wait for both.
+  const recipe = async () => {
+    try {
+      const breakable = await engine.agent.call<{ value: { recipe: string } }>("component.get", {
+        entity: cube,
+        component: "Breakable",
+      });
+      return breakable.value.recipe;
+    } catch {
+      return null;
+    }
+  };
+  await expect.poll(recipe).toBe(RECIPE);
   const history = await engine.agent.call<{ entries: { actor: string; label: string }[] }>("txn.history", {});
   const fractures = history.entries.filter((e) => e.label === "fracture").map((e) => e.actor);
   expect(fractures).toEqual(["human:local"]);
