@@ -212,3 +212,40 @@ fn fog_volumes_without_volumetric_fog_are_dropped() {
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
 }
+
+/// M21 21.124: a `FogMaterial`'s density is the volume's extinction per metre, 1:1. The volume
+/// carries it, and the lowered Fog-domain material adds no density of its own (its medium is 1
+/// everywhere inside), so the engine's extinction is exactly the material's density.
+#[test]
+fn a_fog_materials_density_is_the_volumes_extinction_per_metre() {
+    use concordia_core::math::{Mat4, Vec3};
+    let p = project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let smoke = fog_volume(node(level, "Smoke"));
+    assert_eq!(smoke.density, 0.6);
+    let plan = p.lower(&doc);
+    let program = concordia_material::MaterialProgram::compile(&written(
+        &plan,
+        smoke.material.as_ref().unwrap(),
+    ))
+    .unwrap();
+    let volume = concordia_render_types::FogVolume {
+        density: smoke.density as f32,
+        edge_fade: 0.0,
+        ..concordia_render_types::FogVolume::default()
+    };
+    let placement =
+        concordia_render_types::FogVolumePlacement::new(Mat4::IDENTITY, &volume).unwrap();
+    for at in [Vec3::ZERO, Vec3::new(0.5, -0.5, 0.9)] {
+        let (input, fade) = placement
+            .shader_in(at, Vec3::new(0.0, 0.0, 10.0), 0.0)
+            .unwrap();
+        let medium = concordia_material::fog_point(&program, &input, &|_, _| [1.0; 4]);
+        let extinction = placement.density * medium.density * fade;
+        assert!(
+            (extinction - 0.6).abs() < 1e-6,
+            "{at}: {extinction} per metre"
+        );
+    }
+}
