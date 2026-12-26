@@ -52,17 +52,17 @@ pub(crate) fn fade_drawn_by_particles(
 pub(crate) const GODOT_DEFAULT_MATERIAL: &str = "godot:default_material";
 
 /// Godot's default material: grey, not a default `StandardMaterial3D`'s white. Godot's docs
-/// don't give its values; they are fitted to the Mac's round 4B measurement (a unit sphere's
-/// centre 0.555 of a default `StandardMaterial3D`'s on every channel), roughness 0.8 assumed.
+/// don't give its values; they are measured: a `StandardMaterial3D` with these matches it at
+/// every pixel across a sphere lit at 45° (M21 21.128).
 fn godot_default_material() -> IxMaterial {
     IxMaterial {
         id: IxId::new(GODOT_DEFAULT_MATERIAL),
         name: "godot_default".to_owned(),
         model: Some(IxPbr {
-            base_color: [0.55, 0.55, 0.55, 1.0],
-            metallic: 0.0,
+            base_color: [0.6, 0.6, 0.6, 1.0],
+            metallic: 0.2,
             roughness: 0.8,
-            diffuse: IxDiffuse::Burley,
+            diffuse: IxDiffuse::Lambert,
             ..IxPbr::default()
         }),
         fallback: None,
