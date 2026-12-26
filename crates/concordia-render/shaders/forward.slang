@@ -256,9 +256,8 @@ static bool g_no_shadows = false;
 static const uint TEXTURE_NEAREST = 0x80000000u;
 uint in_table(uint index) { return min(index & ~TEXTURE_NEAREST, BINDLESS_CAPACITY - 1); }
 // The sampler a material texture index asks for: nearest when flagged, else trilinear.
-SamplerState material_sampler(uint tex) {
-    return g_textures.samplers[(tex & TEXTURE_NEAREST) != 0 ? SAMPLER_NEAREST_REPEAT : SAMPLER_LINEAR_REPEAT];
-}
+uint material_sampler_index(uint tex) { return (tex & TEXTURE_NEAREST) != 0 ? SAMPLER_NEAREST_REPEAT : SAMPLER_LINEAR_REPEAT; }
+SamplerState material_sampler(uint tex) { return g_textures.samplers[material_sampler_index(tex)]; }
 
 float3 read3(uint buffer, uint i) {
     float* p = (float*)g_buffers.ptr[buffer];
@@ -2253,8 +2252,9 @@ static float3 g_dpdy = float3(0.0);
 struct DecalTexels : IDecalTexels {
     float2 dx; float2 dy; bool clamp;
     float4 texel(uint tex, float2 uv) {
-        SamplerState s = clamp && (tex & TEXTURE_NEAREST) == 0 ? g_textures.samplers[SAMPLER_LINEAR_CLAMP] : material_sampler(tex);
-        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(s, uv, dx, dy);
+        // The index is chosen, not the sampler: Metal can't hold a sampler in a mutable local.
+        uint s = clamp && (tex & TEXTURE_NEAREST) == 0 ? SAMPLER_LINEAR_CLAMP : material_sampler_index(tex);
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[s], uv, dx, dy);
     }
     float2 texels_of(uint tex) {
         uint w, h;
