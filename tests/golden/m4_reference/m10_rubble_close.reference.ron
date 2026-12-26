@@ -2,13 +2,13 @@ ReferenceFile(
     blessed: Some((
         backend: "gpu",
         baseline: (
-            mean: 0.068755575,
-            p99: 0.20545322,
+            mean: 0.06853823,
+            p99: 0.19940719,
         ),
-        git: "3598815d",
+        git: "0d9544d0",
         noise: (
-            mean: 0.0020456687,
-            p99: 0.011446658,
+            mean: 0.0020352595,
+            p99: 0.0114144655,
         ),
     )),
     height: 360,
