@@ -18,6 +18,6 @@
 
 ## Consequences
 - Import keys of every importer change once, so projects re-import on first open.
-- Every Godot material is now custom-lit. Ambient light, GI and path tracing still see the slab's BSDF, as for any custom-lit slab.
+- Every Godot material is now custom-lit. Ambient light, GI and path tracing still see the slab's BSDF, as for any custom-lit slab (since 21.131, ADR-0550, with its whole diffuse).
 - The Burley check covers seven roughnesses (0.05 to 1) and two light angles at specular 0.5 (21.119); other specular levels were not measured.
 - Images of Godot-imported scenes change: rough surfaces get brighter at grazing angles. Their goldens need a Metal re-bless.

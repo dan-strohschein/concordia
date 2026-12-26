@@ -396,3 +396,44 @@ fn the_standard_diffuse_has_its_own_word() {
     let words = light_words(&model(LightDiffuse::Standard, LightSpecular::Ggx, None), 0);
     assert_eq!(words[0] & 15, 6);
 }
+
+/// M21 21.131 (ADR-0550): the BSDF a custom-lit slab takes ambient, GI and traced bounces
+/// through gives Godot's Lambert and Burley their full diffuse, `base × (1 − metallic) × (1 −
+/// transmittance) / π`; every other model, and a slab with none, keeps the energy share.
+#[test]
+fn godot_lambert_and_burley_take_their_full_diffuse_in_the_bsdf() {
+    let n = Vec3::Z;
+    let l = Vec3::new(0.6, 0.0, 0.8);
+    let plain = Slab {
+        base_color: [0.6, 0.5, 0.4, 1.0],
+        metallic: 0.2,
+        roughness: 0.8,
+        transmittance: [0.1, 0.0, 0.0],
+        ..Slab::default()
+    };
+    let with = |diffuse: LightDiffuse| Slab {
+        light: Some(model(diffuse, LightSpecular::Ggx, None)),
+        ..plain.clone()
+    };
+    let engine = concordia_material::eval_slab(&plain, n, n, l);
+    let [a, b] = concordia_material::dfg::direct_albedo(1.0, 0.8);
+    let f0 = Vec3::splat(0.04).lerp(base(&plain), 0.2);
+    let e_spec = f0 * a + Vec3::splat(b);
+    let albedo = base(&plain) * 0.8 * (Vec3::ONE - Vec3::new(0.1, 0.0, 0.0)) / PI;
+    let missing = albedo * e_spec * l.z;
+    for diffuse in [LightDiffuse::Lambert, LightDiffuse::Burley] {
+        let full = concordia_material::eval_slab(&with(diffuse.clone()), n, n, l);
+        assert!(
+            (full - engine - missing).abs().max_element() <= 1e-4,
+            "{diffuse:?}: {full} vs engine {engine} + {missing}"
+        );
+    }
+    for diffuse in [
+        LightDiffuse::Standard,
+        LightDiffuse::Wrap { wrap: 0.5 },
+        LightDiffuse::None,
+    ] {
+        let kept = concordia_material::eval_slab(&with(diffuse.clone()), n, n, l);
+        close(kept, engine, &format!("{diffuse:?} keeps the share"));
+    }
+}

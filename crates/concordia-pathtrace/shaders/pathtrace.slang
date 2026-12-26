@@ -501,6 +501,7 @@ Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float
             if (mode != RUN_UNLIT) {
                 finish_closure(cl, tables, n, v, true);
 #ifdef PT_CUSTOM_LIGHT
+                if (mode != RUN_LIT) { take_full_diffuse(cl, light_model_of(rows + 1 + ops + op.y * CLOSURE_ROWS)); }
                 e.color = mode == RUN_LIT ? lit_slab(c, mat, p, rows, op.y, cl, v, l) : eval_slab(cl, v, l) * cl.occlusion;
 #else
                 e.color = eval_slab(cl, v, l) * cl.occlusion;
