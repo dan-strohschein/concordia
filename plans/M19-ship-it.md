@@ -1,22 +1,27 @@
 # M19: Ship it (export a game as a standalone build)
-Status: Planned (added by the author's decision, 2026-12-06; decisions D1–D13 settled with the author, 2026-12-11; ADR-0400 Proposed) · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, tightened against the engine on 2026-12-11; 19.0 finishes the shader survey** · Estimated effort: ~10 weeks (range 8–14), author plus agents
+Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), awaiting the author's approval of the survey and ADR-0400 (Proposed) · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D15 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
 
-> Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18. M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
+> Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18, and again on 2026-12-26 (19.0) against `main` at M21 21.134 (1f44cf9f). M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
 >
 > **Not test-first.** M19 follows the author's development path of 2026-12-11 (below): code is built in parallel by subagents, then the new tests are written and run suite by suite.
 
 ## Goal & context
 Today a Concordia game runs only on a machine that has the repository.
-- **Shaders:** `concordia run` compiles them with `slangc` while the game runs. Four places find `slangc` on their own, under the repository's `target/toolchain/slang`:
-  - `concordia-render/src/module.rs`
-  - `concordia-render/src/slang_material.rs`
-  - `concordia-cloth/src/play.rs`
-  - `concordia-pathtrace/src/module.rs`
-- **Paths baked in at build time:** the built-in shader folder (`concordia_shaders::builtin_dir`) and the toolchain fallback are both compile-time paths into the repository.
+- **Shaders:** `concordia run` compiles them with `slangc` while the game runs. Five places call `SlangToolchain::locate` on their own (`SLANG_DIR`, else the repository's `target/toolchain/slang`):
+
+  | Place | What it builds | In the player? |
+  |---|---|---|
+  | `concordia-render/src/module.rs` `make_renderer` | The renderer's compiler (`Renderer::new` already takes a `Box<dyn ShaderCompiler>`) | Yes |
+  | `concordia-render/src/sparx/mod.rs` `vfx_compiler` (from `concordia-app/src/project.rs`) | `vfx.validate` and effect reloads (optional: the module runs without it) | No: the renderer compiles the kernels it draws |
+  | `concordia-cloth/src/play.rs` | GPU cloth; a failed compile falls back to the CPU quietly | Yes |
+  | `concordia-render/src/slang_material.rs` | The import-time check of Slang materials (21.14a) | No: import only |
+  | `concordia-pathtrace/src/module.rs` | The GPU path tracer | No: a tool (D1) |
+- **Paths baked in at build time:** `concordia_shaders::builtin_dir`, the toolchain fallback, and each shader crate's `shader_dir` (`concordia-render`'s `pipelines::shader_dir`, `concordia-material`, `concordia-material-graph`, `concordia-bvh`, `concordia-cloth`, `concordia-pathtrace`) are `CARGO_MANIFEST_DIR` paths into the repository. Sparx's built-in modules are embedded (`include_str!`).
+- **Shader cache keys read sources:** `concordia_shaders::cache_key` hashes the request's dependency files from disk, so a player without sources can't compute it (see the survey).
 - **Assets:** they're read through `AssetDb`, which re-imports from the source file when a DDC entry is missing (`AssetDb::load_artifact`).
 - **Native gameplay modules** load as dynamic libraries.
 - **`concordia-app`**, the composition root every process starts from, depends on every importer, `concordia-translate`, `concordia-studio`, `concordia-gen`, the path tracer and the clipboard.
-- **`concordia run`** turns on file watching and the one-engine-per-project attach lock (ADR-0082).
+- **`concordia run`** turns on file watching (`Project::with_file_watching`). The one-engine-per-project attach lock (ADR-0082, `.concordia/engine.lock`) is taken by `SharedEngine` hosts (`concordia headless`, MCP, Studio), not by `run`.
 - **There was nowhere to keep player data:** no per-user folder and no save code (M21 21.26 has since added both: `concordia-save`).
 
 M19 makes a game you can hand to a player: one command turns a project into a standalone build that plays from a double-click on a machine with no Rust, Node, `slangc` or engine source.
@@ -31,8 +36,11 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 - the static link path in `concordia-script-native` (`ModuleSource::Linked`)
 - WASM components precompiled into the DDC (`concordia-script-wasm`)
 - `concordia_app::Player` (windowed input as Engine API calls)
-- the M5 licence report
-- the "Export…" entry M18 18.30 added to the File menu
+- the M5 licence report (`import.licenses`)
+- the "Export…" entry M18 18.30 added to the File menu (`editor/ui/src/shell/useFileMenu.tsx`)
+- `concordia-save` (21.26, ADR-0445) and `AppliedSettingsModule` (21.33, ADR-0448)
+- the project DDC's `material-shaders` (generated shader-graph modules) and `sparx-kernels` (generated emitter kernels), both content-addressed
+- the `*_compile_for_metal_and_vulkan` tests and the `shaders.yml` workflow (21.129, 21.132), which compile variants for both targets on every shader PR
 
 ## The author's decisions (2026-12-11)
 | # | Question | Decision |
@@ -50,6 +58,8 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D11 | The by-hand gate | **A fresh macOS user account** with no Rust, repository or environment variables |
 | D12 | Building for other platforms | **Host-only packaging.** A CI workflow packages all three platforms on their own runners; cross-compiling goes to the backlog |
 | D13 | The game that proves the gate | **Lamplight** (`examples/m2-lamplight`) |
+| D14 | Proving the port ships (2026-12-26) | **A local-only gate check:** package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. Local only (the port is private), run with the port check, not in CI |
+| D15 | When Windows starts (2026-12-26) | **19.7 stays in wave 2** |
 
 ## Scope / Non-goals
 **Scope**
@@ -93,7 +103,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 - **M6:** native and WASM plugins.
 - **M8, M11, M16:** cloth, Sparx and post-processing kernels, all shader variants the cook must find.
 - **M18 18.27 and 18.30:** generated shader-graph Slang (ADR-0386) and the File → Export… entry.
-- **M21, finished:** decals, vertex colour, material matrices, SceneColor and SceneDepth, Billboard and TextRender, the Modulate blend mode, and script-made assets. All of them add shader variants or run-time paths the cook must cover.
+- **M21, finished (21.134):** decals, vertex colour, material matrices, SceneColor and SceneDepth, Billboard and TextRender, the Modulate blend mode, script-made assets (meshes, textures, material instances, render targets, effects), sky and fog-volume materials, UI and post-process materials (before and after tonemapping), custom light models and light functions, World Position and Pixel Depth Offset, translated `.gdshader` and VisualShader materials, and baked noise and gradient textures. The survey says which add shader variants and which only add assets or pipeline state.
 
 ## Crates, modules & directories (created / touched)
 **New crates**
@@ -103,8 +113,8 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 
 **Touched**
 - `crates/concordia-app`: depends on `concordia-runtime` and adds the tools. Every current caller keeps its API.
-- `crates/concordia-shaders`: a `PrecompiledCompiler` (implements `ShaderCompiler` and reads the pack). The player never touches `builtin_dir()` or `SlangToolchain`.
-- `crates/concordia-render`, `crates/concordia-cloth`, `crates/concordia-pathtrace`: take an injected `Arc<dyn ShaderCompiler>` instead of each calling `SlangToolchain::locate`.
+- `crates/concordia-shaders`: a `PrecompiledCompiler` (implements `ShaderCompiler` and reads the pack), keyed by a **logical request key** (file relative to its shader root, entry, stage, target, defines, generated-module hash; no absolute paths), and a recording decorator for the discovery pass. The player never touches `builtin_dir()`, a crate's `shader_dir()` or `SlangToolchain`.
+- `crates/concordia-render`, `crates/concordia-cloth`, `crates/concordia-pathtrace`: take an injected `Arc<dyn ShaderCompiler>` instead of each calling `SlangToolchain::locate` (the five places above). Each module that compiles exposes the requests it can make, for the cook and the compile tests (survey, discovery rule 2).
 - `crates/concordia-assets`: a pack-backed source that never imports.
 - `crates/concordia-script-native`, `crates/concordia-script-wasm`: static linking and precompiled modules for packaged games.
 - **Per-user folders and the save API** already exist in `crates/concordia-save` (M21 21.26, ADR-0445): `UserFolder::for_game` resolves the per-user folder on macOS, Linux and Windows, `RunCtx` reads slots and the settings synchronously from a per-play-world save cache, and writes and deletes them through the `save` WIT interface. M19 adds the Engine API methods (with an `Actor`), the player's `[saves] location = "user"`, and logs there. *(Note, 2026-12-12: 21.26 built the save API before M19, so this replaces the earlier plan to put per-user folders in `concordia-platform` and the save API in `concordia-runtime`. `concordia-runtime` links `concordia-save` unchanged.)*
@@ -136,14 +146,9 @@ This replaces test-first. It applies to every step and to the milestone's end.
 ### Phase 19.0: Refinement and the shader survey
 - **Objective:** finish the parts of the outline that need the engine as it is after M21.
 - **Deliverables:**
-  - **The shader-variant survey,** covering where variants come from:
-    - render passes and their defines
-    - quality tiers
-    - material and generated material shaders (`material-shaders` in the DDC)
-    - shader-graph Slang (`concordia-material-graph`'s `emit_slang`)
-    - Sparx kernels, cloth and post
-    - M21's decal, billboard, text and scene-colour variants
-  - **ADR-0400 Accepted** (amended with D1–D13).
+  - **The shader-variant survey** (built 2026-12-26: `docs/m19-shader-survey.md`): every source of variants, what selects one, how many, how the cook lists them, the discovery rule and the variants known only at run time.
+  - **ADR-0400 Accepted** (amended with D1–D15 and the survey on 2026-12-26; Proposed until the author approves).
+  - **Plan re-tightened** against `main` at M21 21.134 (2026-12-26).
   - ~~The save API's exact home and method list.~~ Settled by M21 21.26: `concordia-save` (ADR-0445).
 - **Done criteria:** the author approves the survey and the ADR.
 
@@ -173,18 +178,22 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Objective:** the player renders with no shader compiler.
 - **Deliverables:**
   - The renderer (`module.rs`, `slang_material.rs`), cloth (`play.rs`) and the path tracer (`module.rs`) take an `Arc<dyn ShaderCompiler>` from their builder. `concordia-app` passes the `slangc` one; the player passes `PrecompiledCompiler`.
-  - The cook includes the built-in shader modules.
-  - The discovery pass plays the cooked scenes (and the game's replays) at every quality tier and records every compile request.
-  - Metal libraries and SPIR-V are stored per backend; a pack holds only its target's.
+  - **Static enumeration first** (the survey's discovery rule): the fixed list (about 175 requests per target, less the editor-only ones), plus each reachable material's requests from its `ProgramShape` under the project's effective closure budget (forward, surface-cache capture, prepass, mask and page passes, and the sky, fog-volume, draw-target and sprite domains), plus 2 per distinct Sparx emitter stack.
+  - **Replays check it:** the discovery pass plays the cooked scenes and the game's replays at every quality tier through the recording compiler; a request the static list lacks fails the cook and names it.
+  - Not in the player: the path tracer's kernels, the import-time Slang check and the editor-only views (overlay, grid, debug, `hzb`, `gi`, `coc`, `bloom`).
+  - Cloth's quiet CPU fallback becomes the D3 error in the player.
+  - Code is stored per target: MSL text for Metal (the OS compiles it at pipeline creation) and SPIR-V for Vulkan; a pack holds only its target's. Pipeline state (formats, blends, sample counts) is built at run time and isn't cooked.
+  - The `*_compile_for_metal_and_vulkan` tests take their variants from the enumerator.
 - **Tests (end of step):**
   - `cook_compiles_every_variant_the_game_uses`, including generated material and shader-graph shaders.
+  - `replays_request_nothing_the_static_list_lacks`.
   - `a_missing_variant_is_an_error_that_names_it`.
   - `player_renders_with_no_slangc`: with `SLANG_DIR` pointing nowhere and the repository out of reach, a frame matches `concordia run`'s within the golden tolerance.
 
 ### Phase 19.3: Cooking assets (wave 2, with 19.4)
 - **Objective:** a package holds exactly the derived data the game loads.
 - **Deliverables:**
-  - Walk the scene, prefab, material, graph, effect and script references.
+  - Walk the scene, prefab, template, material (instances' parents included), graph, effect, UI and script references; scan scripts' string literals for asset paths (scripts name materials and effects by string).
   - Re-import stale DDC entries at cook time.
   - A pack-backed `AssetSource` and load path that **never imports**: a missing entry is an error that names the asset.
 - **Tests (end of step):**
@@ -277,12 +286,14 @@ This replaces test-first. It applies to every step and to the milestone's end.
    5. The bundle contains no source assets, Studio or agent files, and its notices and licence report are complete.
    6. A save written in one run is read back in the next.
 3. **Other platforms.** The CI `package` workflow produces the Linux and Windows bundles, and each plays the replay on lavapipe with matching hashes.
-4. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
+4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
+5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
 
 ## Risks & mitigations
 | Risk | Mitigation |
 |---|---|
-| A shader variant the cook missed shows up only on a player's machine | The discovery pass, a loud error that names the variant, and the gate playing whole replays |
+| A shader variant the cook missed shows up only on a player's machine | Static enumeration from the reachable materials and effects, the replay check, a loud error that names the variant, and the gate playing whole replays (and the port's playthrough, D14) |
+| Variants known only at run time: effects scripts build from text (`create_effect`), materials scripts name by string | The string-literal scan, the manifest's load-by-name list, the replay check; see the survey's risks and the open questions |
 | A compiler or shader path is still baked in somewhere | The injected compiler (19.2); `player_renders_with_no_slangc` runs with the repository out of reach |
 | The `concordia-runtime` split touches many callers | `concordia-app` re-exports the moved API; 19.1a runs alone, in wave 1, before anything else |
 | Windows: MSVC builds of the `-sys` crates, path and surface code | 19.7 starts in wave 2, so problems surface early; each fix stays in its own crate |
@@ -292,10 +303,13 @@ This replaces test-first. It applies to every step and to the milestone's end.
 | macOS Gatekeeper and Windows SmartScreen warn about unsigned builds | Documented (right-click, Open; More info, Run anyway); signing and notarization are the backlog items that follow |
 
 ## Open questions
-None: D1–D13 were settled with the author on 2026-12-11. The save API's home was settled by M21 21.26 (`concordia-save`, ADR-0445).
+D1–D13 were settled with the author on 2026-12-11 and D14–D15 on 2026-12-26. The save API's home was settled by M21 21.26 (`concordia-save`, ADR-0445). From the survey (19.0), for the author:
+1. **Effects scripts build at run time** (`create_effect` from `.vfx.ron` text): lower constant descriptions to effect assets at import (as 21.55 does for shader code), or ship a kernel per reachable built-in stack, or accept the D3 error for the rest?
+2. **Quality levels and the closure budget:** may a player setting lower the closure budget? If so, every reachable material is cooked once per budget offered.
+3. **Metal start-up:** ship MSL text (M19) and leave a `.metallib` cache to the backlog?
 
 ## ADRs to write
-- **ADR-0400,** shipping games: the player runtime and cooked packages. Proposed, amended on 2026-12-11 with D1–D13, and Accepted at 19.0.
+- **ADR-0400,** shipping games: the player runtime and cooked packages. Proposed, amended on 2026-12-11 with D1–D13 and on 2026-12-26 with D14–D15 and the survey; Accepted when the author approves 19.0.
 - **Further numbers from 0401–0419** if 19.0 splits the decision (for example the pack format or the save API).
 
 ## Effort estimate
