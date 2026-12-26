@@ -12,7 +12,7 @@ use std::f32::consts::{PI, TAU};
 use concordia_assets::{Fuzz, LightDiffuse, Slab};
 use concordia_core::math::Vec3;
 
-use crate::dfg::{direct_albedo, sheen_albedo};
+use crate::dfg::{direct_albedo, multiscatter_gain, sheen_albedo};
 use crate::film::thin_film_reflectance;
 
 /// Mean free path (metres) at which subsurface wrap reaches one half.
@@ -107,14 +107,15 @@ pub(crate) fn specular_lobe(slab: &Slab, n: Vec3, v: Vec3, l: Vec3) -> Vec3 {
     Geometry::of(n, v, l).map_or(Vec3::ZERO, |g| interface(slab, &g))
 }
 
-/// Specular lobes × N·L (zero below the horizon).
+/// Specular lobes × N·L (zero below the horizon), each with its multiple-scattering gain.
 fn interface(slab: &Slab, g: &Geometry) -> Vec3 {
     if g.nol() <= 0.0 {
         return Vec3::ZERO;
     }
+    let mu = g.nov.min(1.0);
     let ggx = |roughness: f32| {
         let a = alpha(roughness);
-        d_ggx(g.noh, a) * v_smith(g.nov, g.nol(), a)
+        d_ggx(g.noh, a) * v_smith(g.nov, g.nol(), a) * lobe_gain(slab, mu, roughness)
     };
     let lobe = match slab.haze {
         Some(h) => (1.0 - h.weight) * ggx(slab.roughness) + h.weight * ggx(h.roughness),
@@ -153,16 +154,27 @@ fn full_diffuse(slab: &Slab) -> bool {
         .is_some_and(|m| matches!(m.diffuse, LightDiffuse::Lambert | LightDiffuse::Burley))
 }
 
-/// Directional albedo of the slab's specular lobes at view cosine `mu` (direct-lobe table): the
-/// light the interface reflects, so diffuse and lower layers get only the rest.
-fn specular_energy(slab: &Slab, mu: f32) -> Vec3 {
-    let f0 = match &slab.thin_film {
+/// The slab's reflectance at cosine `mu`: F0, or its thin film's reflectance.
+fn effective_f0(slab: &Slab, mu: f32) -> Vec3 {
+    match &slab.thin_film {
         Some(film) => thin_film_reflectance(f0(slab), mu, film),
         None => f0(slab),
-    };
+    }
+}
+
+/// The multiple-scattering gain of the slab's lobe of `roughness` seen at cosine `mu`.
+fn lobe_gain(slab: &Slab, mu: f32, roughness: f32) -> Vec3 {
+    multiscatter_gain(effective_f0(slab, mu), direct_albedo(mu, roughness))
+}
+
+/// Directional albedo of the slab's specular lobes at view cosine `mu` (direct-lobe table, with
+/// the multiple-scattering gain): the light the interface reflects, so diffuse and lower layers
+/// get only the rest.
+fn specular_energy(slab: &Slab, mu: f32) -> Vec3 {
+    let f0 = effective_f0(slab, mu);
     let energy = |roughness: f32| {
-        let [a, b] = direct_albedo(mu, roughness);
-        f0 * a + Vec3::splat(b)
+        let ab = direct_albedo(mu, roughness);
+        (f0 * ab[0] + Vec3::splat(ab[1])) * multiscatter_gain(f0, ab)
     };
     match slab.haze {
         Some(h) => energy(slab.roughness).lerp(energy(h.roughness), h.weight),

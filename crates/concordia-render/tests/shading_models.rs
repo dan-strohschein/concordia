@@ -22,6 +22,7 @@ use concordia_assets::{
     AssetRef, Fuzz, LightDiffuse, LightModel, Material, MaterialNode, Rim, Slab,
 };
 use concordia_core::math::{Quat, Vec3};
+use concordia_material::dfg::{direct_albedo, multiscatter_gain};
 use concordia_render::{
     AmbientLight, Camera, Environment, Image, Msaa, Projection, Renderer, Tonemap,
 };
@@ -93,7 +94,8 @@ fn floor_seen(floor: Material) -> Scene {
 }
 
 /// GGX (Schlick, height-correlated Smith) × N·L of a dielectric of F0 0.04 seen from above with
-/// the light at N·L = `nol` (`material.slang`'s `plain_specular`; Godot's default Schlick-GGX).
+/// the light at N·L = `nol` (`material.slang`'s `plain_specular`; Godot's default Schlick-GGX),
+/// with its multiple-scattering gain (M21 21.130).
 fn ggx_from_above(nol: f32, roughness: f32) -> f32 {
     let (nov, f0) = (1.0 + 1e-5, 0.04);
     let a = roughness.clamp(0.045, 1.0).powi(2);
@@ -104,7 +106,8 @@ fn ggx_from_above(nol: f32, roughness: f32) -> f32 {
     let d = a2 / (PI * (half * half * (a2 - 1.0) + 1.0).powi(2));
     let gv = nol * (nov * nov * (1.0 - a2) + a2).sqrt();
     let gl = nov * (nol * nol * (1.0 - a2) + a2).sqrt();
-    f * d * (0.5 / (gv + gl)) * nol
+    let gain = multiscatter_gain(Vec3::splat(f0), direct_albedo(1.0, roughness)).x;
+    f * gain * d * (0.5 / (gv + gl)) * nol
 }
 
 /// Godot's Lambert surface: albedo / π × N·L plus the highlight, under `LUX`.

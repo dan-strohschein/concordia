@@ -186,11 +186,11 @@ float next(inout Rng r) {
     return float(h >> 8) * (1.0 / 16777216.0);
 }
 
-// ---- Albedo tables, bilinear at texel centres like `dfg::bilinear` (x: N·V, y: roughness).
+// ---- Albedo tables, bilinear with the edge texels on 0 and 1 like `dfg::bilinear` (x: N·V, y: roughness).
 float4 table(uint rows_index, float nov, float roughness) {
     float4* rows = (float4*)g_buffers.ptr[rows_index];
-    float x = clamp(saturate(nov) * TABLE - 0.5, 0.0, TABLE - 1.0);
-    float y = clamp(saturate(roughness) * TABLE - 0.5, 0.0, TABLE - 1.0);
+    float x = saturate(nov) * (TABLE - 1.0);
+    float y = saturate(roughness) * (TABLE - 1.0);
     uint x0 = uint(floor(x)), y0 = uint(floor(y));
     uint x1 = min(x0 + 1, 31u), y1 = min(y0 + 1, 31u);
     float fx = x - float(x0), fy = y - float(y0);

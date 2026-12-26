@@ -1539,11 +1539,12 @@ float4 read_tex(uint4* rows, uint tex, uint entry, Projection pr, UvPoint at, fl
 }
 
 
-// ---- Albedo tables: (N·V, roughness) at texel centers, clamped, like `dfg::bilinear`. Half 0 holds
-// the split sum (A, B) and the direct lobe's (A, B); half 1 the sheen albedo.
+// ---- Albedo tables: (N·V, roughness) with the first and last texels on 0 and 1, like
+// `dfg::bilinear`. Half 0 holds the split sum (A, B) and the direct lobe's (A, B); half 1 the
+// sheen albedo.
 float4 albedo_tables(uint table, uint half, float nov, float roughness) {
-    float x = clamp(saturate(nov) * TABLE_SIZE - 0.5, 0.0, TABLE_SIZE - 1.0);
-    float y = clamp(saturate(roughness) * TABLE_SIZE - 0.5, 0.0, TABLE_SIZE - 1.0);
+    float x = saturate(nov) * (TABLE_SIZE - 1.0);
+    float y = saturate(roughness) * (TABLE_SIZE - 1.0);
     float2 uv = float2((x + 0.5 + float(half) * TABLE_SIZE) / (2.0 * TABLE_SIZE), (y + 0.5) / TABLE_SIZE);
     return g_textures.tex[table].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], uv, 0);
 }
@@ -2071,11 +2072,11 @@ float3 ambient_unoccluded(Frame* frame, Closure c, float3 v, uint k) {
     float2 ab = split_sum(frame, nov, c.roughness);
     // The light arriving along the reflection: traced (already exposed) or the environment's.
     float3 incoming = lobe_light(frame, k, n, r, c.roughness);
-    float3 specular = incoming * (f0 * ab.x + ab.y);
+    float3 specular = incoming * (f0 * ab.x + ab.y) * multiscatter_gain(f0, ab);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = split_sum(frame, nov, c.haze_roughness);
         float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, n, r, c.haze_roughness);
-        specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
+        specular = lerp(specular, hazy * (f0 * hz.x + hz.y) * multiscatter_gain(f0, hz), c.haze_weight);
     }
     float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n));
     float3 result = specular + diffuse;

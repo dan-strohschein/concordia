@@ -43,6 +43,7 @@ Evaluates Substrate-style materials (ADR-0068): compiles a `concordia_assets::Ma
 - Don't use the split-sum IBL table for energy splits: its Smith term differs from the direct lobe's.
 
 ## References
+- M21 21.130 (ADR-0549): every GGX lobe × `dfg::multiscatter_gain` = 1 + F0 (1/(A+B) − 1) (Turquin, "Practical multiple scattering compensation for microfacet models", 2019; Kulla & Conty 2017; Filament docs), included in E_spec; the albedo tables are edge-aligned (`dfg::table_point`, entries at i/31).
 - M21 21.110 (ADR-0545): `LightDiffuse::Burley` (light word kind 7; `light::burley`, `material.slang`'s `burley`) is Burley's 2012 diffuse form (Burley, "Physically Based Shading at Disney", SIGGRAPH 2012), not sharing energy with the highlight, its F90 = 0.5 + `BURLEY_RETRO` × r^`BURLEY_POWER` × (L·H)² refitted to Godot 4.6.3's measured `diffuse_burley` (Godot's StandardMaterial3D docs name Burley the default; no Godot source).
 - M21 21.100 (ADR-0535): `LightDiffuse::Standard` (light word kind 6) is the slab's own energy-sharing diffuse under custom lighting, from Godot's `BaseMaterial3D` rim docs and Standard Material 3D page; a World Position Offset bound of 0 is unclamped (Epic's public docs: Max World Position Offset Displacement 0).
 - M21 21.103 (ADR-0538): the rim term is `strength × (1 − N·V)^power × attenuation / π` on the lit side, not scaled by N·L, from measurements of Godot 4.6.3 (its rim is the same lit head-on or 45° aside); `Rim.strength` reaches 64. No engine source was read.
