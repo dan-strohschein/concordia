@@ -13,11 +13,13 @@
 //! is always written. An asset whose committed copy then fails to import is reported the same
 //! way, and the report is rewritten in a second, report-only edit.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine};
 use concordia_assets::{AssetDb, Sidecar, companion_path};
 use concordia_command::{Documents, EditOp, ProjectDocuments, bytes_hash};
+use concordia_core::id::AssetId;
 
 use crate::lower::manifest::set_keys;
 use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile, TomlKey};
@@ -91,6 +93,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &mut ImportPlan) -> Result<Vec<EditOp
             }
         }
         leave_out(plan, failed)?;
+        ops.extend(moved_ops(&root, &docs, plan)?);
         ops.extend(report_op(&docs, plan)?);
         Ok(ops)
     })();
@@ -154,6 +157,79 @@ fn file_ops(
     }
     ops.extend(file_op(docs, file, bytes).map_err(Failure::Project)?);
     Ok(ops)
+}
+
+/// The ops deleting earlier files of assets `plan` now writes under another name, with their
+/// sidecars (M21 21.126): a re-import that renames an asset's file (same-named neighbours
+/// renumbered) leaves no second file holding its id. Only the folders the plan writes assets
+/// into are looked at.
+fn moved_ops(
+    root: &Path,
+    docs: &ProjectDocuments,
+    plan: &ImportPlan,
+) -> Result<Vec<EditOp>, ApiError> {
+    let planned: BTreeMap<&Path, AssetId> = plan
+        .files
+        .iter()
+        .filter_map(|f| f.asset.as_ref().map(|a| (Path::new(f.path.as_str()), a.id)))
+        .collect();
+    let ids: BTreeSet<AssetId> = planned.values().copied().collect();
+    let folders: BTreeSet<&Path> = planned.keys().filter_map(|p| p.parent()).collect();
+    let mut ops = Vec::new();
+    for folder in folders {
+        for source in sidecar_sources(&root.join(folder)) {
+            let path = folder.join(&source);
+            let sidecar = Sidecar::path_for(&path);
+            if planned.contains_key(path.as_path()) {
+                continue;
+            }
+            let Ok(found) = Sidecar::read(&root.join(&sidecar)) else {
+                continue;
+            };
+            if ids.contains(&found.id) {
+                ops.extend(delete_op(docs, &path)?);
+                ops.extend(delete_op(docs, &sidecar)?);
+            }
+        }
+    }
+    Ok(ops)
+}
+
+/// The file names in `dir` that have a sidecar beside them (none when it can't be read).
+fn sidecar_sources(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|n| n.strip_suffix(Sidecar::SUFFIX).map(str::to_owned))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The op deleting project file `path` (text as a document, else through the blob store, so
+/// undo restores it); none when it is absent.
+fn delete_op(docs: &ProjectDocuments, path: &Path) -> Result<Option<EditOp>, ApiError> {
+    let path = path
+        .to_str()
+        .ok_or_else(|| invalid(format!("{} is not UTF-8", path.display())))?
+        .replace('\\', "/");
+    let Some(bytes) = docs.read_bytes(&path).map_err(invalid)? else {
+        return Ok(None);
+    };
+    Ok(Some(match String::from_utf8(bytes) {
+        Ok(text) => EditOp::Document {
+            path,
+            before: Some(text),
+            after: None,
+        },
+        Err(e) => EditOp::File {
+            path,
+            before: Some(docs.put_blob(e.as_bytes()).map_err(invalid)?),
+            after: None,
+        },
+    }))
 }
 
 /// Asset files need the asset database; without it nothing is imported.

@@ -19,6 +19,7 @@ mod engine_guest;
 mod godot_meshes;
 mod godot_props;
 mod godot_referenced;
+mod godot_reimport;
 mod godot_shaders;
 mod godot_skins;
 mod input_guest;
