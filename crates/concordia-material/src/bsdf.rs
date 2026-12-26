@@ -9,7 +9,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use concordia_assets::{Fuzz, Slab};
+use concordia_assets::{Fuzz, LightDiffuse, Slab};
 use concordia_core::math::Vec3;
 
 use crate::dfg::{direct_albedo, sheen_albedo};
@@ -134,11 +134,23 @@ fn under_interface(slab: &Slab, g: &Geometry) -> Vec3 {
 }
 
 /// The slab's diffuse per unit of N·L seen at view cosine `nov`: its albedo / π scaled by what
-/// the interface doesn't reflect (`material.slang`'s `Closure.diffuse`).
+/// the interface doesn't reflect (`material.slang`'s `Closure.diffuse`), or whole for Godot's
+/// Lambert and Burley (`full_diffuse`).
 pub(crate) fn standard_diffuse(slab: &Slab, nov: f32) -> Vec3 {
     let albedo =
         (1.0 - slab.metallic) * rgb(slab) * (Vec3::ONE - Vec3::from_array(slab.transmittance));
-    (Vec3::ONE - specular_energy(slab, nov.min(1.0))) * albedo / PI
+    match full_diffuse(slab) {
+        true => albedo / PI,
+        false => (Vec3::ONE - specular_energy(slab, nov.min(1.0))) * albedo / PI,
+    }
+}
+
+/// Godot's Lambert and Burley take their whole diffuse in ambient, GI and traced bounces, not
+/// the share the specular leaves (M21 21.131, ADR-0550; `material.slang`'s `take_full_diffuse`).
+fn full_diffuse(slab: &Slab) -> bool {
+    slab.light
+        .as_ref()
+        .is_some_and(|m| matches!(m.diffuse, LightDiffuse::Lambert | LightDiffuse::Burley))
 }
 
 /// Directional albedo of the slab's specular lobes at view cosine `mu` (direct-lobe table): the

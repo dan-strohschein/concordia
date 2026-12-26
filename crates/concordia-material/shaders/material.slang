@@ -493,6 +493,16 @@ LightModel light_model_of(uint4* r) {
     return m;
 }
 
+// Godot's Lambert and Burley take their whole diffuse in ambient, GI and traced bounces, not the
+// share the specular leaves (M21 21.131, ADR-0550; `bsdf.rs` `full_diffuse`). Their direct light
+// is `custom_light`'s, which doesn't read `c.diffuse`.
+void take_full_diffuse(inout Closure c, LightModel m) {
+    uint dk = m.kinds & 15u;
+    if (has(c, FEATURE_LIGHT) && (dk == LIGHT_LAMBERT || dk == LIGHT_BURLEY)) {
+        c.diffuse = (1.0 - c.metallic) * c.base * (1.0 - c.transmittance) / PI;
+    }
+}
+
 // One light at the point (`LightSample`), with the light function's results when it has one.
 struct LightIn { float3 l; float3 color; float atten; float3 fn_diffuse; float3 fn_specular; };
 

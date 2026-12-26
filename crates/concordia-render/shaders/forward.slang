@@ -1701,6 +1701,7 @@ Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, f
     finish_closure(c, tables_of(frame), n, v, layered);
 #ifdef SHAPE_LIGHT
     g_models[k] = light_model_of(r);
+    take_full_diffuse(c, g_models[k]);
 #endif
     return c;
 }

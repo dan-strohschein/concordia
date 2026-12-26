@@ -9,14 +9,22 @@
 //!   sheen 21.78 mapped it to darkens toward the silhouette when lit from the side; the rim term
 //!   per light (`LightModel::rim`, what interchange lowers `IxRim` to) has every property.
 //!
+//! - Sky light (M21 21.131, ADR-0550): Godot gives a Lambert or Burley surface its full diffuse
+//!   under ambient light; a default slab keeps its energy share. Measured in Godot 4.6.3, the
+//!   default material under a white sky, head-on: 0.571 = 0.480 diffuse + 0.091 specular.
+//!
 //! GPU cases skip without a device.
 
 mod common;
 
 use common::{M1, Scene, linear_pixel, renderer};
-use concordia_assets::{Fuzz, LightModel, Material, MaterialNode, Rim, Slab};
+use concordia_assets::{
+    AssetRef, Fuzz, LightDiffuse, LightModel, Material, MaterialNode, Rim, Slab,
+};
 use concordia_core::math::{Quat, Vec3};
-use concordia_render::{Camera, Image, Msaa, Projection, Renderer, Tonemap};
+use concordia_render::{
+    AmbientLight, Camera, Environment, Image, Msaa, Projection, Renderer, Tonemap,
+};
 
 const PI: f32 = std::f32::consts::PI;
 const SIZE: u32 = 64;
@@ -59,6 +67,14 @@ fn with_slab(mut m: Material, edit: impl Fn(&mut Slab)) -> Material {
 
 /// A floor of `floor` seen from straight above, lit by the sun at N·L = `nol`.
 fn floor_lit(floor: Material, nol: f32) -> Scene {
+    let mut s = floor_seen(floor);
+    let sin = (1.0 - nol * nol).sqrt();
+    s.sun(Vec3::new(sin, -nol, 0.0), LUX);
+    s
+}
+
+/// A floor of `floor` seen from straight above, unlit.
+fn floor_seen(floor: Material) -> Scene {
     let mut s = Scene::new();
     let m = s.material("floor", floor);
     s.mesh(
@@ -73,8 +89,6 @@ fn floor_lit(floor: Material, nol: f32) -> Scene {
         Vec3::new(0.0, 0.0, -1e-4),
         ortho(8.0),
     );
-    let sin = (1.0 - nol * nol).sqrt();
-    s.sun(Vec3::new(sin, -nol, 0.0), LUX);
     s
 }
 
@@ -225,4 +239,79 @@ fn rim_has_godots_documented_properties() {
     let dark = sphere_lit(&mut r, lambert_rim(0.5, true), false);
     let edge = linear_pixel(&dark, equator(0.35), SIZE / 2)[0];
     assert!(edge < 0.004, "no light, no rim: {edge}");
+}
+
+/// Godot's default material (M21 21.128): linear albedo 0.6, roughness 0.8, metallic 0.2.
+fn godot_default(light: Option<LightModel>) -> Material {
+    let m: Material = M1 {
+        base_color: [0.6, 0.6, 0.6, 1.0],
+        metallic: 0.2,
+        roughness: 0.8,
+        ..M1::default()
+    }
+    .into();
+    with_slab(m, |s| s.light = light.clone())
+}
+
+/// A floor of `floor` seen from straight above under a uniform white sky of 1, no sun.
+fn floor_under_sky(r: &mut Renderer, floor: Material) -> f32 {
+    let mut s = floor_seen(floor);
+    let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+    let env = Environment {
+        map: AssetRef::Builtin {
+            kind: "texture".into(),
+            name: "white".into(),
+        },
+        intensity: 1.0,
+        skybox: false,
+        material: None,
+        background: None,
+        ambient: AmbientLight::default(),
+    };
+    s.world.insert(id, env).unwrap();
+    let image = s.render(r, SIZE, SIZE);
+    linear_pixel(&image, SIZE / 2, SIZE / 2)[0]
+}
+
+#[test]
+fn godot_lambert_and_burley_take_their_full_diffuse_under_the_sky() {
+    let Some(mut r) = renderer() else { return };
+    let model = |diffuse| {
+        Some(LightModel {
+            diffuse,
+            ..LightModel::default()
+        })
+    };
+    let engine = floor_under_sky(&mut r, godot_default(None));
+    let lambert = floor_under_sky(&mut r, godot_default(model(LightDiffuse::Lambert)));
+    let burley = floor_under_sky(&mut r, godot_default(model(LightDiffuse::Burley)));
+    let standard = floor_under_sky(&mut r, godot_default(model(LightDiffuse::Standard)));
+    // Full diffuse head-on under a sky of 1: albedo × (1 − metallic) / π × π.
+    let full = 0.6 * (1.0 - 0.2);
+    // The engine's diffuse share: 1 − E_spec(N·V = 1, roughness 0.8), F0 = lerp(0.04, 0.6, 0.2).
+    let [a, b] = concordia_material::dfg::direct_albedo(1.0, 0.8);
+    let e_spec = (0.04 + (0.6 - 0.04) * 0.2) * a + b;
+    let specular = engine - full * (1.0 - e_spec);
+    let diffuse = lambert - specular;
+    println!(
+        "white sky, head-on: engine {engine:.4}, Lambert {lambert:.4} (diffuse {diffuse:.4}, \
+         specular {specular:.4}), Burley {burley:.4}, standard {standard:.4}; Godot 0.571 = \
+         0.480 + 0.091"
+    );
+    assert!(
+        (diffuse - 0.480).abs() <= 0.02 * 0.480,
+        "Lambert's sky diffuse {diffuse} vs Godot's 0.480"
+    );
+    assert!(
+        (burley - lambert).abs() < 0.006,
+        "Burley as Lambert under the sky: {burley} vs {lambert}"
+    );
+    assert!(
+        (standard - engine).abs() < 0.006,
+        "the standard model keeps the energy share: {standard} vs {engine}"
+    );
+    assert!(
+        lambert - engine > 0.5 * full * e_spec,
+        "the engine slab keeps its share: {engine} vs Lambert {lambert}"
+    );
 }
