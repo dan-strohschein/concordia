@@ -516,7 +516,7 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.78",
+    schema_version: "1.79",
     source: "Godot 4.7",
     summary: (
         approximated: 7,

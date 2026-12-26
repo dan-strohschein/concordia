@@ -847,12 +847,12 @@ fn a_mesh_with_no_material_draws_godots_grey_default() {
     let doc = p.read();
     assert_eq!(drawn_with(&doc, "Bare"), GODOT_DEFAULT);
     let grey = pbr(&doc, GODOT_DEFAULT);
-    assert_eq!(grey.base_color, [0.55, 0.55, 0.55, 1.0]);
+    assert_eq!(grey.base_color, [0.6, 0.6, 0.6, 1.0]);
     assert_eq!(
         (grey.roughness, grey.metallic, grey.specular),
-        (0.8, 0.0, 0.5)
+        (0.8, 0.2, 0.5)
     );
-    assert_eq!(grey.diffuse, concordia_interchange::IxDiffuse::Burley);
+    assert_eq!(grey.diffuse, concordia_interchange::IxDiffuse::Lambert);
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
     assert!(

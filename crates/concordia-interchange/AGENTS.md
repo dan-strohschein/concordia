@@ -56,6 +56,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - M21 21.119 (1.76, ADR-0538): `IxRim.power` may be 0, a flat rim over the lit side (Godot's at roughness 1); lowering clamps it to 0..64 (0.01..64 before).
 - M21 21.122 (1.77): no schema change; the Godot importer's output changed (a surface with no material draws the document material `godot:default_material`, Godot's grey; an `ArrayMesh` surface without `aabb` is dropped, as Godot drops it).
 - M21 21.123 (1.78): `IxDecal.filtered_edges` → `Decal.filtered_edges`: textures read against a transparent border, so linearly filtered ones fade over half a texel at the sides (Godot's decals).
+- M21 21.128 (1.79): no schema change; `godot:default_material` takes its measured values (Lambert, albedo 0.6 linear, roughness 0.8, metallic 0.2).
 ## How to test
 `cargo nextest run -p concordia-interchange`
 
