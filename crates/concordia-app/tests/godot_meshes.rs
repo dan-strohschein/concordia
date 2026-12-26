@@ -42,7 +42,7 @@ fn floor_surface() -> String {
     };
     let format = 1u64 | 2 | 4096 | (1 << 35);
     format!(
-        "{{\n\"format\": {format},\n\"index_count\": 6,\n\"index_data\": {},\n\"material\": SubResource(\"Stone\"),\n\"primitive\": 3,\n\"vertex_count\": 4,\n\"vertex_data\": {}\n}}",
+        "{{\n\"aabb\": AABB(-6, 0, -6, 12, 0, 12),\n\"format\": {format},\n\"index_count\": 6,\n\"index_data\": {},\n\"material\": SubResource(\"Stone\"),\n\"primitive\": 3,\n\"vertex_count\": 4,\n\"vertex_data\": {}\n}}",
         list(&index),
         list(&vertex)
     )

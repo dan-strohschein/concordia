@@ -218,7 +218,7 @@ fn bar_surface() -> String {
     };
     let format = 1u64 | 2 | (1 << 10) | (1 << 11) | 4096 | (1 << 35);
     format!(
-        "{{\n\"format\": {format},\n\"index_count\": 12,\n\"index_data\": {},\n\"primitive\": 3,\n\"skin_data\": {},\n\"vertex_count\": 6,\n\"vertex_data\": {}\n}}",
+        "{{\n\"aabb\": AABB(-0.2, 0, 0, 0.4, 2, 0),\n\"format\": {format},\n\"index_count\": 12,\n\"index_data\": {},\n\"primitive\": 3,\n\"skin_data\": {},\n\"vertex_count\": 6,\n\"vertex_data\": {}\n}}",
         list(&index),
         list(&skin),
         list(&vertex)
