@@ -4,6 +4,7 @@
 
 use concordia_assets::{Fuzz, Haze, Slab, Subsurface, ThinFilm};
 use concordia_core::math::Vec3;
+use concordia_material::dfg::{direct_albedo, multiscatter_gain};
 use concordia_material::{eval_slab, thin_film_reflectance};
 
 const N: Vec3 = Vec3::Z;
@@ -35,6 +36,16 @@ fn slab(base: [f32; 3], metallic: f32, roughness: f32) -> Slab {
 
 const GOLD: [f32; 3] = [1.0, 0.766, 0.336];
 
+/// The Python reference's single-scatter gold lobes, head-on, light at 30°: roughness 0.4 alone,
+/// and 0.7 × roughness 0.4 + 0.3 × roughness 0.8.
+const GOLD_04: [f32; 3] = [0.246_171_66, 0.188_567_49, 0.082_713_684];
+const GOLD_HAZE: [f32; 3] = [0.219_241_3, 0.167_938_84, 0.073_665_08];
+
+/// Gold's multiple-scattering gain head-on at `roughness` (M21 21.130; the table's own A + B).
+fn gold_gain(roughness: f32) -> Vec3 {
+    multiscatter_gain(Vec3::from_array(GOLD), direct_albedo(1.0, roughness))
+}
+
 #[test]
 fn slab_bsdf_diffuse_matches_reference_values() {
     let s = slab([0.5, 0.25, 0.125], 0.0, 0.6);
@@ -45,7 +56,8 @@ fn slab_bsdf_diffuse_matches_reference_values() {
 #[test]
 fn slab_bsdf_specular_matches_reference_values() {
     let f = eval_slab(&slab(GOLD, 1.0, 0.4), N, dir(0.0, 0.0), dir(30.0, 0.0));
-    assert_close(f, [0.246_171_66, 0.188_567_49, 0.082_713_684], 1e-4);
+    let expected = Vec3::from_array(GOLD_04) * gold_gain(0.4);
+    assert_close(f, expected.to_array(), 1e-4);
 }
 
 #[test]
@@ -58,7 +70,11 @@ fn slab_bsdf_haze_matches_reference_values() {
         ..slab(GOLD, 1.0, 0.4)
     };
     let f = eval_slab(&s, N, dir(0.0, 0.0), dir(30.0, 0.0));
-    assert_close(f, [0.219_241_3, 0.167_938_84, 0.073_665_08], 1e-4);
+    // Each lobe takes its own gain; the 0.8 lobe alone is backed out of the two references.
+    let (sharp, both) = (Vec3::from_array(GOLD_04), Vec3::from_array(GOLD_HAZE));
+    let hazy = (both - 0.7 * sharp) / 0.3;
+    let expected = 0.7 * sharp * gold_gain(0.4) + 0.3 * hazy * gold_gain(0.8);
+    assert_close(f, expected.to_array(), 1e-4);
 }
 
 #[test]

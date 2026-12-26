@@ -36,12 +36,19 @@ pub const BRDF_LUT_SIZE: usize = 32;
 /// Samples per entry (worst error vs a 65 536-sample reference ≈ 4e-4).
 pub const BRDF_LUT_SAMPLES: u32 = 4096;
 
-/// A `size`×`size` table of [`integrate_brdf`], rows by roughness, columns by N·V (texel centers).
+/// The (N·V, roughness) of entry `i` of a `size`×`size` table: rows by roughness, columns by
+/// N·V, the first and last entries on 0 and 1 (M21 21.130: no clamped edge at roughness 1).
+pub fn table_point(i: usize, size: usize) -> (f32, f32) {
+    let step = 1.0 / (size.max(2) - 1) as f32;
+    ((i % size) as f32 * step, (i / size) as f32 * step)
+}
+
+/// A `size`×`size` table of [`integrate_brdf`] at [`table_point`]s.
 pub fn brdf_lut(size: usize, samples: u32) -> Vec<[f32; 2]> {
     (0..size * size)
         .map(|i| {
-            let (nov, rough) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
-            integrate_brdf(nov / size as f32, rough / size as f32, samples)
+            let (nov, rough) = table_point(i, size);
+            integrate_brdf(nov, rough, samples)
         })
         .collect()
 }
@@ -69,6 +76,12 @@ pub fn direct_albedo(nov: f32, roughness: f32) -> [f32; 2] {
         Vec3::new(lut[i][0], lut[i][1], 0.0)
     });
     [ab.x, ab.y]
+}
+
+/// Multiple-scattering energy compensation of a GGX lobe with single-scatter albedo (A, B):
+/// 1 + F0 (1 / (A + B) − 1) per channel (Turquin 2019; Kulla & Conty 2017; Filament docs).
+pub fn multiscatter_gain(f0: Vec3, [a, b]: [f32; 2]) -> Vec3 {
+    Vec3::ONE + f0 * (1.0 / (a + b).max(1e-3) - 1.0)
 }
 
 /// (A, B) of the direct-light lobe at (N·V, roughness) by GGX importance sampling.
@@ -99,8 +112,8 @@ pub fn direct_lut_cached() -> &'static [[f32; 2]] {
         let size = BRDF_LUT_SIZE;
         (0..size * size)
             .map(|i| {
-                let (nov, rough) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
-                integrate_direct(nov / size as f32, rough / size as f32, BRDF_LUT_SAMPLES)
+                let (nov, rough) = table_point(i, size);
+                integrate_direct(nov, rough, BRDF_LUT_SAMPLES)
             })
             .collect()
     })
@@ -128,8 +141,8 @@ pub fn integrate_sheen(nov: f32, roughness: f32, samples: u32) -> f32 {
 pub fn sheen_lut(size: usize, samples: u32) -> Vec<f32> {
     (0..size * size)
         .map(|i| {
-            let (nov, rough) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
-            integrate_sheen(nov / size as f32, rough / size as f32, samples)
+            let (nov, rough) = table_point(i, size);
+            integrate_sheen(nov, rough, samples)
         })
         .collect()
 }
@@ -155,9 +168,9 @@ fn clean(x: f32) -> f32 {
     }
 }
 
-/// Bilinear read of a `size`×`size` table at texel centers (columns N·V, rows roughness).
+/// Bilinear read of a `size`×`size` table of [`table_point`]s (columns N·V, rows roughness).
 fn bilinear(size: usize, nov: f32, roughness: f32, at: impl Fn(usize) -> Vec3) -> Vec3 {
-    let coord = |x: f32| (clean(x) * size as f32 - 0.5).clamp(0.0, (size - 1) as f32);
+    let coord = |x: f32| clean(x) * (size - 1) as f32;
     let (x, y) = (coord(nov), coord(roughness));
     let (x0, y0) = (x.floor() as usize, y.floor() as usize);
     let (x1, y1) = ((x0 + 1).min(size - 1), (y0 + 1).min(size - 1));

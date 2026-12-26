@@ -146,7 +146,8 @@ fn white_furnace(name: &str, backend: &Backend, mu: f32) {
             ..white_lambert()
         };
         let [a, b] = concordia_material::dfg::direct_albedo(mu, 0.8);
-        let expected = a + b;
+        // With the multiple-scattering gain (M21 21.130) a white metal keeps everything.
+        let expected = (a + b) * concordia_material::dfg::multiscatter_gain(Vec3::ONE, [a, b]).x;
         let got = furnace(backend, rough_metal, mu);
         for c in got.to_array() {
             assert!(

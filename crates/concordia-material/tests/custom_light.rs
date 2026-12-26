@@ -418,7 +418,8 @@ fn godot_lambert_and_burley_take_their_full_diffuse_in_the_bsdf() {
     let engine = concordia_material::eval_slab(&plain, n, n, l);
     let [a, b] = concordia_material::dfg::direct_albedo(1.0, 0.8);
     let f0 = Vec3::splat(0.04).lerp(base(&plain), 0.2);
-    let e_spec = f0 * a + Vec3::splat(b);
+    // E_spec with its multiple-scattering gain (M21 21.130).
+    let e_spec = (f0 * a + Vec3::splat(b)) * concordia_material::dfg::multiscatter_gain(f0, [a, b]);
     let albedo = base(&plain) * 0.8 * (Vec3::ONE - Vec3::new(0.1, 0.0, 0.0)) / PI;
     let missing = albedo * e_spec * l.z;
     for diffuse in [LightDiffuse::Lambert, LightDiffuse::Burley] {

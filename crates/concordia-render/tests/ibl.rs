@@ -87,11 +87,9 @@ fn brdf_lut_matches_reference_values() {
     let size = BRDF_LUT_SIZE;
     let lut = brdf_lut(size, BRDF_LUT_SAMPLES);
     for (nov_i, rough_i) in [(31, 0), (16, 16), (4, 28), (28, 4), (8, 8)] {
-        let (nov, rough) = (
-            (nov_i as f32 + 0.5) / size as f32,
-            (rough_i as f32 + 0.5) / size as f32,
-        );
-        let reference = integrate_brdf(nov, rough, 16384);
+        let (nov, rough) = concordia_material::dfg::table_point(rough_i * size + nov_i, size);
+        // The 65 536-sample reference `BRDF_LUT_SAMPLES` is documented against.
+        let reference = integrate_brdf(nov, rough, 65_536);
         let got = lut[rough_i * size + nov_i];
         assert!(
             (got[0] - reference[0]).abs() < 1e-3 && (got[1] - reference[1]).abs() < 1e-3,

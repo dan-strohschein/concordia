@@ -6,7 +6,7 @@
 
 use concordia_assets::{Haze, Material, MaterialNode, Slab};
 use concordia_core::math::{Mat4, Vec3, Vec4};
-use concordia_material::dfg::specular_albedo;
+use concordia_material::dfg::{multiscatter_gain, specular_albedo};
 use concordia_material::slab_transmittance;
 use concordia_render_types::view_matrix;
 
@@ -198,10 +198,11 @@ fn floor_nov(x: u32, y: u32) -> f32 {
     (EYE - p).normalize().y.clamp(0.0, 1.0)
 }
 
-/// The split-sum reflectance F0·A + B of a lobe at (N·V, roughness).
+/// The split-sum reflectance F0·A + B of a lobe at (N·V, roughness), with its multiple-scattering
+/// gain (M21 21.130).
 fn reflectance(f0: f32, nov: f32, roughness: f32) -> f32 {
     let [a, b] = specular_albedo(nov, roughness);
-    f0 * a + b
+    (f0 * a + b) * multiscatter_gain(Vec3::splat(f0), [a, b]).x
 }
 
 /// Half-resolution floor pixels whose mirror clearly sees the box or the sky.

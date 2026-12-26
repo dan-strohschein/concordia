@@ -38,8 +38,9 @@ struct Closure {
     float3 mfp;
     float3 n;
     // View-only terms, computed once per pixel: |N·V| + 1e-5, the diffuse share 1 − E_spec(N·V),
-    // the sheen albedo at N·V and the transmittance toward the view.
-    float nov; float3 diffuse_weight; float sheen_e; float3 tv;
+    // the sheen albedo at N·V, the transmittance toward the view and each GGX lobe's
+    // multiple-scattering gain (M21 21.130).
+    float nov; float3 diffuse_weight; float sheen_e; float3 tv; float3 spec_gain; float3 haze_gain;
     // Light-independent factors: F0, the GGX alphas, and diffuse albedo × its share / π.
     float3 f0; float a; float haze_a; float3 diffuse;
 };
@@ -95,15 +96,25 @@ float3 fresnel(Closure c, float voh) {
     return f0 + (1.0 - f0) * pow(1.0 - voh, 5.0);
 }
 
-// Directional albedo of the slab's specular lobes at cosine mu (the direct-lobe table).
+// Multiple-scattering energy compensation of a GGX lobe with single-scatter albedo (A, B):
+// 1 + F0 (1 / (A + B) − 1) (Turquin 2019; `dfg::multiscatter_gain`).
+float3 multiscatter_gain(float3 f0, float2 ab) { return 1.0 + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0); }
+
+// The closure's reflectance at cosine mu: F0, or its thin film's reflectance (`effective_f0`).
+float3 effective_f0(Closure c, float mu) {
+    if (has(c, FEATURE_THIN_FILM)) { return thin_film(c.f0, mu, c.film_thickness, c.film_ior); }
+    return c.f0;
+}
+
+// Directional albedo of the slab's specular lobes at cosine mu (the direct-lobe table, with the
+// multiple-scattering gain).
 float3 specular_energy<T : IAlbedoTables>(T tables, Closure c, float mu) {
-    float3 f0 = c.f0;
-    if (has(c, FEATURE_THIN_FILM)) { f0 = thin_film(f0, mu, c.film_thickness, c.film_ior); }
+    float3 f0 = effective_f0(c, mu);
     float2 ab = tables.direct_albedo(mu, c.roughness);
-    float3 e = f0 * ab.x + ab.y;
+    float3 e = (f0 * ab.x + ab.y) * multiscatter_gain(f0, ab);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = tables.direct_albedo(mu, c.haze_roughness);
-        e = lerp(e, f0 * hz.x + hz.y, c.haze_weight);
+        e = lerp(e, (f0 * hz.x + hz.y) * multiscatter_gain(f0, hz), c.haze_weight);
     }
     return e;
 }
@@ -146,7 +157,7 @@ float3 plain_specular(Closure c, float3 v, float3 l) {
     float noh = saturate(dot(c.n, h));
     float voh = saturate(dot(v, h));
     float3 f = c.f0 + (1.0 - c.f0) * pow(1.0 - voh, 5.0);
-    return f * (d_ggx(noh, c.a) * v_smith(c.nov, nol, c.a)) * nol;
+    return f * c.spec_gain * (d_ggx(noh, c.a) * v_smith(c.nov, nol, c.a)) * nol;
 }
 
 // `eval_slab` for a slab without optional features: one GGX lobe (Schlick) and diffuse.
@@ -166,9 +177,9 @@ float3 eval_slab(Closure c, float3 v, float3 l) {
     float noh = saturate(dot(n, h));
     float voh = saturate(dot(v, h));
     // Below the horizon the lobe is multiplied by N·L = 0 (no branch; every factor is finite).
-    float lobe = d_ggx(noh, c.a) * v_smith(nov, nol, c.a);
+    float3 lobe = d_ggx(noh, c.a) * v_smith(nov, nol, c.a) * c.spec_gain;
     if (has(c, FEATURE_HAZE)) {
-        lobe = (1.0 - c.haze_weight) * lobe + c.haze_weight * d_ggx(noh, c.haze_a) * v_smith(nov, nol, c.haze_a);
+        lobe = (1.0 - c.haze_weight) * lobe + c.haze_weight * d_ggx(noh, c.haze_a) * v_smith(nov, nol, c.haze_a) * c.haze_gain;
     }
     float3 specular = fresnel(c, voh) * lobe * nol * g_specular_scale;
     float3 term = float3(nol);
@@ -317,7 +328,11 @@ void finish_closure<T : IAlbedoTables>(inout Closure c, T tables, float3 n, floa
     c.f0 = f0_of(c);
     c.a = alpha_of(c.roughness);
     c.haze_a = alpha_of(c.haze_roughness);
-    c.diffuse_weight = 1.0 - specular_energy(tables, c, min(c.nov, 1.0));
+    float mu = min(c.nov, 1.0);
+    float3 f0 = effective_f0(c, mu);
+    c.spec_gain = multiscatter_gain(f0, tables.direct_albedo(mu, c.roughness));
+    c.haze_gain = has(c, FEATURE_HAZE) ? multiscatter_gain(f0, tables.direct_albedo(mu, c.haze_roughness)) : float3(1.0);
+    c.diffuse_weight = 1.0 - specular_energy(tables, c, mu);
     c.diffuse = c.diffuse_weight * (1.0 - c.metallic) * c.base * (1.0 - c.transmittance) / PI;
     c.sheen_e = has(c, FEATURE_FUZZ) ? tables.sheen_albedo(c.nov, c.fuzz_roughness) : 0.0;
     c.tv = layered ? transmittance(tables, c, dot(c.n, v)) : float3(1.0);

@@ -6,7 +6,7 @@
 
 use concordia_assets::{ImageSettings, Material, MaterialNode, Slab};
 use concordia_core::math::{Quat, Vec3};
-use concordia_material::dfg::specular_albedo;
+use concordia_material::dfg::{multiscatter_gain, specular_albedo};
 
 use super::reflection_tests::{EYE, GLOW_BOX, SIZE, TARGET, floor_point};
 use super::technique::{PhotonSettings, PhotonTechnique, Tracing};
@@ -210,7 +210,7 @@ fn medium_tier_metal_without_environment_reflects_the_gathered_light() {
         let p = floor_point(x / 2, y / 2).expect("a floor pixel");
         let nov = (EYE - p).normalize().y.clamp(0.0, 1.0);
         let [a, b] = specular_albedo(nov, ROUGHNESS);
-        let want = exposure * e * (a + b);
+        let want = exposure * e * white_metal(a, b);
         if !(0.03..=0.95).contains(&want) {
             continue;
         }
@@ -359,7 +359,7 @@ fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
             let [a, b] = specular_albedo(v.y.clamp(0.0, 1.0), ROUGHNESS);
             // A metal of F0 = 1: exposure × the environment's split-sum reflection × visibility
             // (not the gathered light / π, which is for scenes without an environment).
-            let want = exposure * prefiltered(r) * visibility * (a + b);
+            let want = exposure * prefiltered(r) * visibility * white_metal(a, b);
             if !(0.03..=0.95).contains(&want) {
                 continue;
             }
@@ -382,4 +382,9 @@ fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
             "{glow} nits: {occluded} pixels see the sky occluded"
         );
     }
+}
+
+/// The split-sum reflectance of a metal of F0 = 1 with its multiple-scattering gain (M21 21.130).
+fn white_metal(a: f32, b: f32) -> f32 {
+    (a + b) * multiscatter_gain(Vec3::ONE, [a, b]).x
 }
