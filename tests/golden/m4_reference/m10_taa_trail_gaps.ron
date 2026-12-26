@@ -43,7 +43,10 @@ GateGaps(
                     // clipped steady state. The measured frames didn't change; the baseline was wrong.
                     "glass_hall_moving_crate_csm": (measured: 4.0467, plan: "M7 7.0g"),
                     "glass_hall_moving_crate_vsm": (measured: 3.5578, plan: "M7 7.0g"),
-                    "lantern_hall_walker_1_vsm": (measured: 13.1698, plan: "M7 7.0h"),
+                    // Re-recorded in M21 21.133 (2026-12-26; was 13.1698): 21.130's multiple-scattering gain
+                    // brightens the hall's specular, and the trail measure moved to Metal's 13.4340. It
+                    // passes at 21.129 (4e99b2b8) and moves only with 21.130/21.131.
+                    "lantern_hall_walker_1_vsm": (measured: 13.4340, plan: "M7 7.0h"),
                     "spell_arena_character_0_vsm": (measured: 7.5474, plan: "M7 7.0h"),
                 },
                 // The same gaps on Metal (M3 Pro, macOS 26.2, 2026-12-24).
