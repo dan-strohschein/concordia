@@ -1,5 +1,5 @@
 # ADR-0400: Shipping games: a player runtime and cooked packages
-- Status: Proposed (M19 19.0 decides it with the author; amended 2026-12-11 with the author's decisions D1–D13 in `plans/M19-ship-it.md`, and 2026-12-26 with D14–D15 and the 19.0 shader survey, `docs/m19-shader-survey.md`)
+- Status: Accepted 2026-12-26 (approved by the author with M19 19.0; amended 2026-12-11 with D1–D13 in `plans/M19-ship-it.md`, and 2026-12-26 with D14–D18 and the 19.0 shader survey, `docs/m19-shader-survey.md`)
 - Date: 2026-12-06
 - Amends: `plans/later-backlog.md` §11 "Cooking and packaging" (moved into M19)
 - Builds on: ADR-0044 (assets, sidecars and the DDC), ADR-0061 (native script modules), ADR-0066 (audio playback modes)
@@ -28,6 +28,7 @@ Concordia can make a game but can't hand one to a player. `concordia run` plays 
 8. **Player data.** Saves, settings and logs live in the platform's per-user folder, and the install folder stays read-only. A small save API (`save.write/read/list/delete`) goes through the Engine API and scripts as commands with an `Actor`. M21 21.26 built the folders, the store and the script side in `concordia-save` (ADR-0445).
 9. **No Engine API in release builds.** A packaged game opens no API port. `concordia package --dev` builds one that answers on localhost only, so agents and replay tests can drive the real shipped game.
 10. **The reference port proves it, locally** (D14, 2026-12-26). Besides Lamplight, the gate packages the private reference port for the host and runs its playthrough from the bundle with the repository out of reach. It runs with the port check, never in CI. Windows (19.7) stays in M19's second wave (D15).
+11. **Run-time variants, budgets and Metal** (D16–D18, 2026-12-26). Constant effect descriptions in scripts are lowered to effect assets at import, so their kernels are cooked; effects still built at run time get the named error. M19 cooks one fixed closure budget (a lower-budget quality setting is backlog). Metal ships MSL text; a `.metallib` cache is backlog.
 
 ## Consequences
 - A game plays from a double-click on a machine with no Rust, Node, `slangc` or engine source.

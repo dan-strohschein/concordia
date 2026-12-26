@@ -1,5 +1,5 @@
 # M19: Ship it (export a game as a standalone build)
-Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), awaiting the author's approval of the survey and ADR-0400 (Proposed) · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D15 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
+Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), approved by the author 2026-12-26 with D16–D18; ADR-0400 Accepted; wave 1 (19.1a) next · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D18 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
 
 > Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18, and again on 2026-12-26 (19.0) against `main` at M21 21.134 (1f44cf9f). M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
 >
@@ -60,6 +60,9 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D13 | The game that proves the gate | **Lamplight** (`examples/m2-lamplight`) |
 | D14 | Proving the port ships (2026-12-26) | **A local-only gate check:** package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. Local only (the port is private), run with the port check, not in CI |
 | D15 | When Windows starts (2026-12-26) | **19.7 stays in wave 2** |
+| D16 | Effects scripts build at run time (2026-12-26) | **Constant effect descriptions in scripts are lowered to effect assets at import** (as 21.55 does for shader code), so their kernels are cooked; anything still built at run time gets the D3 error |
+| D17 | Quality levels and the closure budget (2026-12-26) | **One fixed closure budget in M19.** A player setting that lowers it goes to the backlog |
+| D18 | Metal start-up (2026-12-26) | **Ship MSL text.** A `.metallib` cache goes to the backlog |
 
 ## Scope / Non-goals
 **Scope**
@@ -303,13 +306,10 @@ This replaces test-first. It applies to every step and to the milestone's end.
 | macOS Gatekeeper and Windows SmartScreen warn about unsigned builds | Documented (right-click, Open; More info, Run anyway); signing and notarization are the backlog items that follow |
 
 ## Open questions
-D1–D13 were settled with the author on 2026-12-11 and D14–D15 on 2026-12-26. The save API's home was settled by M21 21.26 (`concordia-save`, ADR-0445). From the survey (19.0), for the author:
-1. **Effects scripts build at run time** (`create_effect` from `.vfx.ron` text): lower constant descriptions to effect assets at import (as 21.55 does for shader code), or ship a kernel per reachable built-in stack, or accept the D3 error for the rest?
-2. **Quality levels and the closure budget:** may a player setting lower the closure budget? If so, every reachable material is cooked once per budget offered.
-3. **Metal start-up:** ship MSL text (M19) and leave a `.metallib` cache to the backlog?
+None: D1–D13 were settled with the author on 2026-12-11 and D14–D18 on 2026-12-26 (D16–D18 answer the survey's three questions). The save API's home was settled by M21 21.26 (`concordia-save`, ADR-0445).
 
 ## ADRs to write
-- **ADR-0400,** shipping games: the player runtime and cooked packages. Proposed, amended on 2026-12-11 with D1–D13 and on 2026-12-26 with D14–D15 and the survey; Accepted when the author approves 19.0.
+- **ADR-0400,** shipping games: the player runtime and cooked packages. Accepted 2026-12-26 with 19.0 (amended on 2026-12-11 with D1–D13 and on 2026-12-26 with D14–D18 and the survey).
 - **Further numbers from 0401–0419** if 19.0 splits the decision (for example the pack format or the save API).
 
 ## Effort estimate
