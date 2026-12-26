@@ -1,8 +1,8 @@
 name: ci
 
 # Fast automatic checks on every PR and push to main (ADR-0071): formatting, clippy, supply chain,
-# the WASM fixture, the guest mirror drift checks (ADR-0510) and, on PRs touching shaders, the
-# Metal + Vulkan shader compile tests (M21 21.129), on Linux only. The full regression suite (tests on macOS GPU and Linux,
+# the WASM fixture and the guest mirror drift checks (ADR-0510), on Linux only. The shader compile
+# tests run from `shaders.yml` on PRs that touch shaders. The full regression suite (tests on macOS GPU and Linux,
 # doc tests, gates, editor e2e) is the manual `regression` workflow.
 on:
   push:
@@ -56,54 +56,6 @@ jobs:
           tool: just
       - name: Mirror drift checks
         run: just mirrors
-
-  shaders:
-    # M21 21.129: on PRs that touch shaders, every shader variant compiles for Metal and Vulkan
-    # (slangc, no device), so a Linux-only author sees a Metal break (21.123 slipped past).
-    name: shader compile (metal + vulkan)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Does the PR touch shaders?
-        id: touched
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          shaders='\.slang$|^crates/concordia-(shaders|material|material-graph)/|^crates/concordia-render/src/(shape|pipelines)\.rs$|^crates/concordia-pathtrace/src/gpu\.rs$|^tools/slang/|^\.github/workflows/ci\.yml$'
-          if git diff --name-only "$BASE...$HEAD" | grep -qE "$shaders"; then
-            echo "yes=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Install pinned toolchain
-        if: steps.touched.outputs.yes == 'true'
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.touched.outputs.yes == 'true'
-        with:
-          save-if: false
-      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
-        if: steps.touched.outputs.yes == 'true'
-        with:
-          tool: just,cargo-nextest
-      - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
-        if: steps.touched.outputs.yes == 'true'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.touched.outputs.yes == 'true'
-        with:
-          path: target/toolchain/slang
-          key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
-      - name: Slang toolchain
-        if: steps.touched.outputs.yes == 'true'
-        run: just slang-fetch
-      - name: Shader compile tests
-        if: steps.touched.outputs.yes == 'true'
-        run: >-
-          cargo nextest run -p concordia-render -p concordia-pathtrace --lib --profile ci
-          --no-tests=fail -E 'test(/_compile_for_metal_and_vulkan$/)'
 
   tools:
     # M5 5.10: the Python tool tests (the Unreal exporter against a stub `unreal` module).

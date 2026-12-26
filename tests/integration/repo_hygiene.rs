@@ -613,6 +613,21 @@ fn ci_workflow_runs_the_fast_checks_on_every_pr() {
 }
 
 #[test]
+fn shaders_workflow_compiles_every_variant_for_metal_on_shader_prs() {
+    // M21 21.132: the Metal + Vulkan compile tests, on PRs that touch shaders, outside `ci.yml`.
+    assert_contains_all(
+        ".github/workflows/shaders.yml",
+        &[
+            "pull_request",
+            "paths:",
+            "**/*.slang",
+            "just slang-fetch",
+            "_compile_for_metal_and_vulkan",
+        ],
+    );
+}
+
+#[test]
 fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
     assert_contains_all(
         ".github/workflows/vulkan.yml",
