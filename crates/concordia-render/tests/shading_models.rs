@@ -291,9 +291,11 @@ fn godot_lambert_and_burley_take_their_full_diffuse_under_the_sky() {
     let standard = floor_under_sky(&mut r, godot_default(model(LightDiffuse::Standard)));
     // Full diffuse head-on under a sky of 1: albedo × (1 − metallic) / π × π.
     let full = 0.6 * (1.0 - 0.2);
-    // The engine's diffuse share: 1 − E_spec(N·V = 1, roughness 0.8), F0 = lerp(0.04, 0.6, 0.2).
-    let [a, b] = concordia_material::dfg::direct_albedo(1.0, 0.8);
-    let e_spec = (0.04 + (0.6 - 0.04) * 0.2) * a + b;
+    // The engine's diffuse share: 1 − E_spec(N·V = 1, roughness 0.8), F0 = lerp(0.04, 0.6, 0.2),
+    // with 21.130's multiple-scattering gain on the specular.
+    let ab = direct_albedo(1.0, 0.8);
+    let f0 = 0.04 + (0.6 - 0.04) * 0.2;
+    let e_spec = (f0 * ab[0] + ab[1]) * multiscatter_gain(Vec3::splat(f0), ab).x;
     let specular = engine - full * (1.0 - e_spec);
     let diffuse = lambert - specular;
     println!(

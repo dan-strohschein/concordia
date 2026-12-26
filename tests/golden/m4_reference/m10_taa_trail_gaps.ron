@@ -54,7 +54,10 @@ GateGaps(
                     "glass_hall_moving_crate_csm": (measured: 4.0000, plan: "M7 7.0g"),
                     "glass_hall_moving_crate_vsm": (measured: 3.4286, plan: "M7 7.0g"),
                     "lantern_hall_walker_1_vsm": (measured: 13.4340, plan: "M7 7.0h"),
-                    "spell_arena_character_0_vsm": (measured: 7.7979, plan: "M7 7.0h"),
+                    // Re-recorded in M21 21.134 (2026-12-26; was 7.7979): 8.0532 in both Mac runs of
+                    // round 4D, after 21.130's brighter specular (the cause #661 showed for the lantern
+                    // hall on Vulkan; not bisected on Metal).
+                    "spell_arena_character_0_vsm": (measured: 8.0532, plan: "M7 7.0h"),
                 },
             },
         ),
