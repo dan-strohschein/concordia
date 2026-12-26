@@ -1,0 +1,53 @@
+name: shaders
+
+# M21 21.129/21.132: on PRs that touch shaders, every shader variant compiles for Metal and Vulkan
+# (slangc on Linux, no device), so a Linux-only author sees a Metal break. Kept out of `ci.yml`,
+# which stays free of test runs (ADR-0071).
+on:
+  pull_request:
+    paths:
+      - "**/*.slang"
+      - "crates/concordia-shaders/**"
+      - "crates/concordia-material/**"
+      - "crates/concordia-material-graph/**"
+      - "crates/concordia-render/src/shape.rs"
+      - "crates/concordia-render/src/pipelines.rs"
+      - "crates/concordia-pathtrace/src/gpu.rs"
+      - "tools/slang/**"
+      - ".github/workflows/shaders.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  shaders:
+    # Every `*_compile_for_metal_and_vulkan` test: render pass and shader-graph variants, pathtrace kernels.
+    name: shader compile (metal + vulkan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just,cargo-nextest
+      - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/toolchain/slang
+          key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
+      - name: Slang toolchain
+        run: just slang-fetch
+      - name: Shader compile tests
+        run: >-
+          cargo nextest run -p concordia-render -p concordia-pathtrace --lib --profile ci
+          --no-tests=fail -E 'test(/_compile_for_metal_and_vulkan$/)'
+
