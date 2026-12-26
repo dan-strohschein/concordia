@@ -127,9 +127,10 @@ fn fog_hall_fog_renders_and_brings_the_frame_nearer_the_path_tracer() {
     }
     let gaps = gaps();
     let bar = gaps.bar("fog_over_clear").unwrap();
+    let chosen = concordia_rhi_select::choose_from_env(Default::default()).unwrap();
+    let backend = format!("{chosen:?}").to_lowercase();
     let hardware = {
-        use concordia_rhi_select::{choose_from_env, probe};
-        let caps = probe(choose_from_env(Default::default()).unwrap()).unwrap();
+        let caps = concordia_rhi_select::probe(chosen).unwrap();
         caps.ray_tracing && caps.hw_ray_tracing
     };
     let mut failed = Vec::new();
@@ -156,7 +157,7 @@ fn fog_hall_fog_renders_and_brings_the_frame_nearer_the_path_tracer() {
         println!("fog {name}: fog changes {change:.4}; FLIP {with:.4} with, {without:.4} without");
         assert!(change > 0.02, "{name}: the fog shows ({change})");
         let ratio = with / without.max(f32::EPSILON);
-        let known = bar.gaps(hardware).get(name);
+        let known = bar.gap(name, hardware, &backend);
         match concordia_tests::known_gap::judge(name, ratio, bar.limit, known, gaps.margin) {
             Ok(note) => println!("fog over clear {note}"),
             Err(e) => failed.push(format!("the fogged frame nearer the reference: {e}")),
