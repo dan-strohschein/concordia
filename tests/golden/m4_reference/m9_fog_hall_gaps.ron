@@ -30,6 +30,14 @@ GateGaps(
                 "m9_fog_hall_iso": (measured: 1.0240, plan: "M7 7.0d"),
             },
             software: {},
+            // Metal scores the iso view higher (0.2191 with fog, 0.2119 without; M3 Pro, macOS
+            // 26.2, 2026-12-25, against the references re-traced there in round 4B); the RTX 3090
+            // still gives 1.0241 at the same commit, so the renderer didn't move.
+            backends: {
+                "metal": {
+                    "m9_fog_hall_iso": (measured: 1.0343, plan: "M7 7.0d"),
+                },
+            },
         ),
     },
 )

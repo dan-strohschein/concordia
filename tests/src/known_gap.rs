@@ -91,6 +91,13 @@ impl GapBar {
         static NONE: BTreeMap<String, KnownGap> = BTreeMap::new();
         self.backends.get(backend).unwrap_or(&NONE)
     }
+
+    /// The known gap for `view` on `backend`: the backend's own, else its tracing path's.
+    pub fn gap(&self, view: &str, hardware: bool, backend: &str) -> Option<&KnownGap> {
+        self.on_backend(backend)
+            .get(view)
+            .or_else(|| self.gaps(hardware).get(view))
+    }
 }
 
 /// The verdict on view `name` scoring `value` against `limit`, given its known gap (if any) and
@@ -261,5 +268,25 @@ mod tests {
         assert!(bar.gaps(true).is_empty() && bar.gaps(false).is_empty());
         let err = GateGaps::from_text(&text.replace("vulkan", "vulcan")).unwrap_err();
         assert!(err.contains("vulcan"), "{err}");
+    }
+
+    #[test]
+    fn a_backends_own_gap_comes_before_its_tracing_paths() {
+        let text = r#"GateGaps(
+            margin: 0.01,
+            bars: {
+                "ratio": (
+                    limit: 1.0,
+                    hardware: { "a": (measured: 1.024, plan: "M7 7.0d") },
+                    backends: { "metal": { "a": (measured: 1.0343, plan: "M7 7.0d") } },
+                ),
+            },
+        )"#;
+        let gaps = GateGaps::from_text(text).unwrap();
+        let bar = gaps.bar("ratio").unwrap();
+        assert_eq!(bar.gap("a", true, "metal"), Some(&gap(1.0343)));
+        assert_eq!(bar.gap("a", true, "vulkan"), Some(&gap(1.024)));
+        assert_eq!(bar.gap("a", false, "vulkan"), None);
+        assert_eq!(bar.gap("b", true, "metal"), None);
     }
 }
