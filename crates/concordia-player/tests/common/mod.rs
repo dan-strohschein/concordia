@@ -65,8 +65,16 @@ pub fn lamplight_code() -> GameCode {
 /// Lamplight packaged for the host from a copy in `dir/src` into the bundle `dir/bundle`, to be
 /// played in this process with [`lamplight_code`] (so its own player isn't built).
 pub fn packaged(dir: &Path) -> Packaged {
-    let native = NativeCode::Linked(lamplight_code().descriptions().unwrap());
-    package(&lamplight(&dir.join("src")), &dir.join("bundle"), native)
+    package(
+        &lamplight(&dir.join("src")),
+        &dir.join("bundle"),
+        linked_code(),
+    )
+}
+
+/// Lamplight's native code as already linked: its own player isn't built.
+pub fn linked_code() -> NativeCode {
+    NativeCode::Linked(lamplight_code().descriptions().unwrap())
 }
 
 /// How the tests build a game's own player: unoptimized, with the Engine API, in a target folder
@@ -84,15 +92,19 @@ pub fn player_build() -> NativeCode {
 pub fn package(src: &Path, bundle: &Path, native: NativeCode) -> Packaged {
     let project = concordia_app::Project::load(src).unwrap();
     let mut db = project.asset_db().unwrap().expect("[assets] is on");
-    let options = PackageOptions {
+    package_project(src, &mut db, bundle, &package_options(native)).unwrap()
+}
+
+/// The tests' package options: this build's player and the shared compiler.
+pub fn package_options(native: NativeCode) -> PackageOptions {
+    PackageOptions {
         player: PathBuf::from(env!("CARGO_BIN_EXE_concordia-player")),
         native,
         backend: None,
         version: "1.0.0".into(),
         layout: Layout::Packed,
         compiler: Some(compiler()),
-    };
-    package_project(src, &mut db, bundle, &options).unwrap()
+    }
 }
 
 /// A Linux-style platform whose per-user folders sit in `data`.

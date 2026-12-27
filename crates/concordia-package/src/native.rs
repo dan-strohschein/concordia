@@ -14,6 +14,7 @@ use concordia_scripting::{
 
 use crate::code::CodeIndex;
 use crate::error::{PackageError, io};
+use crate::notices::{generate_notices, write_player_notices};
 use crate::plugins::Plugins;
 
 /// The generated crate's folder, and its cargo output, under the project.
@@ -21,6 +22,10 @@ const CRATE_DIR: &str = ".concordia/player";
 const TARGET_DIR: &str = ".concordia/build/player";
 /// The player's binary name, as the stock one's.
 const PLAYER_BIN: &str = "concordia-player";
+/// The generated crate's package name.
+const PLAYER_PACKAGE: &str = "concordia-game-player";
+/// Pins the engine's toolchain.
+const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
 /// The hidden player flag that prints its linked modules' descriptions.
 const DESCRIBE_FLAG: &str = "--describe-code";
 /// Names the engine checkout, as `concordia plugin new` reads it.
@@ -195,7 +200,7 @@ fn native_crate(dir: &Path, key: &str, plugin: bool) -> Result<NativeCrate, Pack
     })
 }
 
-/// Writes the generated crate, builds it and returns its binary.
+/// Writes the generated crate, builds it and returns its binary, with its notices beside it.
 fn build_player(
     root: &Path,
     crates: &[NativeCrate],
@@ -207,6 +212,7 @@ fn build_player(
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
     write_if_changed(&dir.join("src/main.rs"), &generated_main(crates))?;
     lock_as_engine(&engine, &dir)?;
+    toolchain_as_engine(&engine, &dir)?;
     let target = match &build.target_dir {
         Some(dir) => absolute(dir)?,
         None => absolute(&root.join(TARGET_DIR))?,
@@ -224,9 +230,12 @@ fn build_player(
     // In the engine's folder, so its toolchain and cargo settings apply.
     run_cargo(command.current_dir(&engine))?;
     let profile = if build.release { "release" } else { "debug" };
-    Ok(target
+    let binary = target
         .join(profile)
-        .join(format!("{PLAYER_BIN}{}", std::env::consts::EXE_SUFFIX)))
+        .join(format!("{PLAYER_BIN}{}", std::env::consts::EXE_SUFFIX));
+    let notices = generate_notices(&dir.join("Cargo.toml"), PLAYER_PACKAGE)?;
+    write_player_notices(&binary, &notices)?;
+    Ok(binary)
 }
 
 fn run_cargo(command: &mut Command) -> Result<(), PackageError> {
@@ -310,7 +319,7 @@ fn generated_manifest(
         (
             "package".to_owned(),
             Value::Table(Table::from_iter([
-                ("name".to_owned(), text("concordia-game-player")),
+                ("name".to_owned(), text(PLAYER_PACKAGE)),
                 ("version".to_owned(), text("0.0.0")),
                 ("edition".to_owned(), text("2024")),
                 ("publish".to_owned(), Value::Boolean(false)),
@@ -372,6 +381,17 @@ fn lock_as_engine(engine: &Path, dir: &Path) -> Result<(), PackageError> {
         write_if_changed(&dir.join("Cargo.lock"), &lock)?;
     }
     Ok(())
+}
+
+/// Gives the generated crate the engine's toolchain file, so its notices describe the toolchain
+/// that builds it.
+fn toolchain_as_engine(engine: &Path, dir: &Path) -> Result<(), PackageError> {
+    let source = engine.join(TOOLCHAIN_FILE);
+    if !source.is_file() {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(&source).map_err(|e| io(&source, e))?;
+    write_if_changed(&dir.join(TOOLCHAIN_FILE), &text).map(|_| ())
 }
 
 /// Writes `text` to `path` unless it holds it already (a rewrite would rebuild); whether it did.

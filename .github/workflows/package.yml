@@ -1,0 +1,120 @@
+name: package
+
+# M19 19.8 (D12): Lamplight packaged for macOS, Linux and Windows, each on its own runner (there is
+# no cross-packaging), its bundle run there, and the three archives uploaded. On demand only
+# (Actions → package → Run workflow, or `gh workflow run package --ref <branch>`).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The game's version, as the archives and package.ron record it
+        type: string
+        default: 0.1.0
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: package (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-aarch64, os: macos-26 }
+          - { platform: linux-x86_64, os: ubuntu-24.04 }
+          - { platform: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The bundle's run fails rather than skips without lavapipe. macOS checks the signature only.
+      CONCORDIA_REQUIRE_VULKAN: ${{ matrix.platform != 'macos-aarch64' && '1' || '0' }}
+      # lavapipe's threads take the executable's default stack, too small on Windows (see 19.7).
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608,8388608
+      # Pinned downloads, checked by SHA-256; keep them equal to windows.yml's.
+      # Mesa's lavapipe for Windows (MIT), built with MSVC by pal1000/mesa-dist-win.
+      MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+      MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+      # The Khronos Vulkan loader (Apache-2.0), from LunarG's runtime components.
+      VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
+      VULKAN_RT_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: An unzip for install-action (Windows has none; 7-Zip extracts in its place)
+        if: runner.os == 'Windows'
+        run: |
+          shim="$RUNNER_TEMP/unzip-shim"; mkdir -p "$shim"
+          printf '#!/bin/bash\nfor a; do f=$a; done\nexec 7z x -y "$f" > /dev/null\n' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          echo "$(cygpath -w "$shim")" >> "$GITHUB_PATH"
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just,cargo-nextest,wasm-tools
+      - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
+        if: runner.os == 'Windows'
+        run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
+      - name: Linux libraries (ALSA and udev headers, lavapipe, a virtual display)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libvulkan1 \
+            mesa-vulkan-drivers xvfb xauth libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
+      - name: Vulkan on Windows (Mesa lavapipe, the Khronos loader)
+        if: runner.os == 'Windows'
+        run: |
+          vk="$RUNNER_TEMP/vulkan"; mkdir -p "$vk"
+          curl --fail --location --silent --show-error --output "$vk/mesa.7z" "$MESA_URL"
+          echo "$MESA_SHA256  $vk/mesa.7z" | sha256sum -c -
+          curl --fail --location --silent --show-error --output "$vk/rt.zip" "$VULKAN_RT_URL"
+          echo "$VULKAN_RT_SHA256  $vk/rt.zip" | sha256sum -c -
+          7z x -y -o"$vk/mesa" "$vk/mesa.7z" > /dev/null
+          7z x -y -o"$vk/rt" "$vk/rt.zip" > /dev/null
+          icd=$(find "$vk/mesa/x64" -name 'lvp_icd*.json' | head -n1)
+          loader=$(dirname "$(find "$vk/rt" -path '*x64/vulkan-1.dll' | head -n1)")
+          test -n "$icd" && test -n "$loader"
+          # The loader ignores VK_DRIVER_FILES in an elevated process (the runner's), so the driver
+          # is registered where installed ones are.
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+            /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          echo "$(cygpath -w "$loader")" >> "$GITHUB_PATH"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/toolchain/slang
+          key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
+      - name: Slang toolchain
+        run: just slang-fetch
+      - name: Lamplight's modules
+        run: just lamplight-build
+      - name: The player
+        run: cargo build --release --locked -p concordia-player
+      - name: Package Lamplight
+        run: >-
+          cargo run --release --locked -p concordia-package --example package_game --
+          --project examples/m2-lamplight --out target/dist --version "$VERSION"
+          --player "target/release/concordia-player$EXE"
+        env:
+          VERSION: ${{ inputs.version }}
+          EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      # Runs the unpacked bundle on Linux and Windows; checks the signature on macOS; two bundles
+      # are byte-identical and carry the licences everywhere.
+      - name: The bundle's tests
+        run: cargo nextest run --release --locked -p concordia-player --test bundle --profile ci --no-fail-fast
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lamplight-${{ matrix.platform }}
+          # The archives only: an artifact drops the executable bit of loose files.
+          path: |
+            target/dist/*.zip
+            target/dist/*.tar.gz
+          if-no-files-found: error

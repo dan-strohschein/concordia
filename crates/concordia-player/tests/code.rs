@@ -109,6 +109,11 @@ async fn native_modules_link_into_the_player() {
         Path::new(env!("CARGO_BIN_EXE_concordia-player")),
         "the package reports the player built for the game"
     );
+    let notices = concordia_package::player_notices(&packaged.player).unwrap();
+    assert!(
+        notices.contains("Jolt Physics"),
+        "its notices are beside it"
+    );
 
     let ran = play_scripted(run_config(&lamplight(&dir.join("run")))).await;
     let player = packaged

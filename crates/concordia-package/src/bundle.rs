@@ -87,11 +87,9 @@ pub fn package_project(
     if options.version.trim().is_empty() {
         return Err(PackageError::Manifest("the game's version is empty".into()));
     }
-    let player_name = options
-        .player
-        .file_name()
-        .filter(|_| options.player.is_file())
-        .ok_or_else(|| io(&options.player, "the player binary is not a file"))?;
+    if !options.player.is_file() {
+        return Err(io(&options.player, "the player binary is not a file"));
+    }
     let project =
         concordia_runtime::Project::load(root).map_err(|e| PackageError::Cook(e.to_string()))?;
     let backend = match options.backend {
@@ -124,7 +122,7 @@ pub fn package_project(
         packs: Vec::new(),
     };
     let manifest = write_package(out, manifest, &cooked.entries, options.layout)?;
-    copy_player(&player, &out.join(player_name))?;
+    copy_player(&player, &out.join(player.file_name().unwrap_or_default()))?;
     Ok(Packaged {
         dir: out.to_path_buf(),
         player,

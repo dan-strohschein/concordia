@@ -1573,6 +1573,7 @@ name = "concordia-package"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "clap",
  "concordia-api",
  "concordia-app",
  "concordia-assets",
@@ -1582,6 +1583,7 @@ dependencies = [
  "concordia-render",
  "concordia-rhi",
  "concordia-runtime",
+ "concordia-save",
  "concordia-scene",
  "concordia-script-native",
  "concordia-script-wasm",
@@ -1590,10 +1592,12 @@ dependencies = [
  "concordia-sparx",
  "concordia-testkit",
  "flate2",
+ "image",
  "memmap2",
  "postcard",
  "serde",
  "serde_json",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
