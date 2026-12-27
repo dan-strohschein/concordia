@@ -156,6 +156,9 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "env-filter", "registry"] }
 uuid = { version = "1.29", default-features = false, features = ["std", "v7"] }
 regex = "1.13"
+# Packs (M19 19.4): per-entry deflate (pure Rust, deterministic) and memory-mapped reads.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+memmap2 = "0.9"
 # Godot's FastNoiseLite (M21 21.29): Auburn's official Rust port (MIT), vendored with the C++
 # 1.1.x rounding Godot ships (third_party/fastnoise-lite/VENDOR.md).
 fastnoise-lite = { path = "third_party/fastnoise-lite" }

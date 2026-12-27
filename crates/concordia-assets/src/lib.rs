@@ -37,6 +37,7 @@ mod mesh_parts;
 mod meshlet_stats;
 mod mips;
 mod module;
+mod pack_source;
 mod prefab_method;
 mod primitive;
 mod property_track;
@@ -68,7 +69,7 @@ pub use anim_graph_edit::{AnimGraphEdit, GraphEditError, apply_graph_edits};
 pub use anim_graph_importer::AnimGraphImporter;
 pub use asset_registry::{
     AssetEntry, AssetQuery, AssetRegistryDoc, REGISTRY_FILE, REGISTRY_VERSION, TEXT_CLASS,
-    read_registry, write_registry,
+    read_registry, source_key, write_registry,
 };
 pub use builtin::{Builtin, BuiltinAsset, NO_MESH, is_no_mesh};
 pub use cloth::{ClothBinding, ClothRenderer};
@@ -129,6 +130,10 @@ pub use meshlet_stats::{
 };
 pub use module::{
     AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule, WatchFactory,
+};
+pub use pack_source::{
+    ASSET_INDEX_ENTRY, PackEntries, PackSource, PackedAsset, PackedAssets, artifact_entry,
+    file_entry,
 };
 pub use prefab_method::{PrefabInstantiate, load_prefab, prefab_skins};
 pub use primitive::{MAX_PRIMITIVE_VERTICES, PlaneFacing, Primitive, PrimitiveError, flip_faces};

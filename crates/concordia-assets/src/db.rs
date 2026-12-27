@@ -626,6 +626,27 @@ impl AssetDb {
             .cloned())
     }
 
+    /// Every artifact asset `id`'s import writes, as (sub-path, kind), sorted by sub-path (the
+    /// main artifact's is empty). Imports it first when its source changed (the cook, M19 19.3).
+    pub fn artifact_list(&mut self, id: AssetId) -> Result<Vec<(String, AssetKind)>, AssetError> {
+        let path = self
+            .records
+            .get(&id)
+            .ok_or_else(|| AssetError::NotFound(format!("asset:{id}")))?
+            .path
+            .clone();
+        let key = self.import(&path)?.key;
+        let index = self
+            .ddc
+            .get(&key)
+            .map_err(|e| AssetError::Io(e.to_string()))?
+            .and_then(|bytes| ImportIndex::decode(&bytes))
+            .ok_or_else(|| AssetError::NotFound(format!("asset:{id}: no import index")))?;
+        let mut artifacts = index.artifacts;
+        artifacts.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(artifacts)
+    }
+
     fn key_of(&self, record: &Record, depth: usize) -> Result<DdcKey, AssetError> {
         let abs = self.root.join(&record.path);
         let bytes = std::fs::read(&abs).map_err(|e| io(&abs, e))?;

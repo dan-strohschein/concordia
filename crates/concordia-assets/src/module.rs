@@ -268,7 +268,8 @@ pub(crate) fn api_error(e: AssetError) -> ApiError {
         | AssetError::ModuleOff { .. }
         | AssetError::Io(_)
         | AssetError::Reference { .. }
-        | AssetError::NotFound(_) => ApiErrorKind::InvalidParams,
+        | AssetError::NotFound(_)
+        | AssetError::NotPacked(_) => ApiErrorKind::InvalidParams,
         _ => ApiErrorKind::Internal,
     };
     ApiError::new(kind, e.to_string())

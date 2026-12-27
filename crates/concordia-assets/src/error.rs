@@ -75,6 +75,13 @@ pub enum AssetError {
     /// Derived data could not be decoded (the DDC entry is rebuilt on the next load).
     #[error("derived data: {0}")]
     Decode(String),
+    /// A packaged game asked for an asset its package doesn't hold (M19 19.3): nothing imports
+    /// at run time, so the cook must have included it.
+    #[error("{0} is not in the package (the cook left it out; packaged games never import)")]
+    NotPacked(String),
+    /// A package could not be read (a corrupt or unreadable pack).
+    #[error("package: {0}")]
+    Package(String),
 }
 
 pub(crate) fn io(path: &std::path::Path, e: impl std::fmt::Display) -> AssetError {
