@@ -1,11 +1,10 @@
 # concordia-platform: agent guide
 
 ## Purpose
-OS integration behind engine-owned types: one winit window reporting `WindowEvent`s, and a debounced, glob-filtered file watcher.
+OS integration behind engine-owned types: one winit window reporting `WindowEvent`s, and gamepads. The file watcher moved to `concordia-watch` (M19 19.1b), so play-time crates link no `notify`.
 
 ## Public entry points
 - `run_window(&WindowDesc, RunOptions, &mut dyn WindowApp)`, `WindowApp`, `Flow`, `WindowEvent`, `WindowDesc` (reflected; `[window]` in `concordia.toml`)
-- `FileWatcher` (`new(root, debounce, ignores)`, `recv_timeout`, `try_iter`), `FileChanged`, `ChangeKind`, `FileWatcher::DEFAULT_IGNORES`
 - `key_from_winit`, `mouse_button_from_winit`, `scroll_from_winit` (`SCROLL_LINE_PX`)
 - `Gamepads` (gilrs; `new`, `available`, `poll`), `gamepad_input`, `button_input`, `trigger_input`, `axis_input`, `gamepad_button_from_gilrs`, `gamepad_axis_from_gilrs`; `GAMEPAD_POLL` (M21 21.7)
 - `RunOptions { exit_after, stop }`: a timer, or a flag another thread sets (polled every `STOP_POLL`)
@@ -14,7 +13,7 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 ## Invariants
 - On macOS the window event loop owns the main thread; call `run_window` from `main`'s thread only. Simulation and rendering run on other threads.
 - winit types never leave this crate's API (except the conversion helpers).
-- File changes are judged by modification time and size, not OS event kinds, so each OS gives the same result and replayed or spurious events produce nothing. Ignore globs like `target/**` also cover the directory itself.
+- Links no `notify`: the play-time crates depend on this crate (`repo_hygiene::runtime_links_no_editor_or_agent_crates`).
 - Key repeats are dropped; pointer positions are logical pixels.
 - Gamepads (21.7): `run_window` opens gilrs (without its default filters, so its dead zone never stacks on the bindings') and polls it each loop turn, waking every `GAMEPAD_POLL` (4 ms) while a backend is open. Events arrive as `WindowEvent::Input` with gilrs's gamepad id; analog triggers (`LeftTrigger2`/`RightTrigger2`) become trigger axes, bumpers are shoulders, hat d-pads become d-pad buttons; values are clamped into the layout's range (NaN rests). A disconnect sends `GamepadDisconnected`; connects only log. No backend (unsupported platform, no permissions) logs one warning and reports nothing; headless runs never open it.
 - Building on Linux needs `libudev-dev` (through `pkg-config`) for gilrs's `libudev-sys`; CI installs it beside `libasound2-dev`.
@@ -25,19 +24,18 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 `cargo nextest run -p concordia-platform`
 
 ## Common tasks
-- **Watch a new folder type:** pass it to `FileWatcher::new`; add ignore globs rather than filtering downstream.
+- **Watch files:** use `concordia-watch`, never a watcher here.
 
 ## Don'ts
 - Don't run `run_window` off the main thread (macOS aborts).
-- Don't trust `notify` event kinds for create/modify/remove decisions.
 
 ## References
-- winit 0.30 `ApplicationHandler` documentation; notify / notify-debouncer-full documentation; gilrs 0.11 documentation (MIT/Apache-2.0).
+- winit 0.30 `ApplicationHandler` documentation; gilrs 0.11 documentation (MIT/Apache-2.0).
 - M21 21.60 (ADR-0495): `magnify_from_winit` turns winit's `WindowEvent::PinchGesture` delta into `InputEvent::Magnify { factor: 1 + delta }` (winit 0.30 docs; Godot's `InputEventMagnifyGesture.factor`).
 - M21 21.109 (ADR-0544): winit key repeats become `InputEvent::Key { echo: true }`; `WindowApp::cursor_mode`/`idle` and `apply_cursor_mode` (visibility, then the grab; a lock the platform lacks falls back to confining). winit 0.30 docs (`KeyEvent.repeat`, `Window::set_cursor_visible`, `set_cursor_grab`, `CursorGrabMode`); Godot's `Input.mouse_mode` class reference.
 
 ## Status
-M1 phase 1.1. M2 phase 2.7b.2: `CursorIcon` (`cursor_to_winit`) and `WindowApp::cursor`, which the runner applies after every event; `PageUp`, `PageDown`, `Home` and `End` map to engine keys. M2 phase 2.7b.3: key presses also become typed text (`text_from_key`, `Modifiers`, `insert`): editing keys and Ctrl/Cmd shortcuts are `Edit` commands (repeats kept), other keys insert the OS's text; the runner tracks modifiers. M3 phase 3.0b: trackpad pixels arrive as lines (`scroll_from_winit`, `tests/scroll.rs`); `RunOptions::stop` lets the latency bench close the window when it is done. M4 4.1v(b): `NativeView` becomes an enum with Xlib, XCB and Wayland handles (`tests/window.rs`); `WindowEvent::Closing`. M21 21.7: gamepads through gilrs (`gamepad.rs`, `tests/gamepad.rs`). M21 21.77: `[`, `]`, `\` and keypad Enter map to engine keys; keypad Enter edits as Enter.
+M1 phase 1.1. M2 phase 2.7b.2: `CursorIcon` (`cursor_to_winit`) and `WindowApp::cursor`, which the runner applies after every event; `PageUp`, `PageDown`, `Home` and `End` map to engine keys. M2 phase 2.7b.3: key presses also become typed text (`text_from_key`, `Modifiers`, `insert`): editing keys and Ctrl/Cmd shortcuts are `Edit` commands (repeats kept), other keys insert the OS's text; the runner tracks modifiers. M3 phase 3.0b: trackpad pixels arrive as lines (`scroll_from_winit`, `tests/scroll.rs`); `RunOptions::stop` lets the latency bench close the window when it is done. M4 4.1v(b): `NativeView` becomes an enum with Xlib, XCB and Wayland handles (`tests/window.rs`); `WindowEvent::Closing`. M21 21.7: gamepads through gilrs (`gamepad.rs`, `tests/gamepad.rs`). M21 21.77: `[`, `]`, `\` and keypad Enter map to engine keys; keypad Enter edits as Enter. M19 19.1b: the file watcher moved to `concordia-watch`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

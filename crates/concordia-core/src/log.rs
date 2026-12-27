@@ -1,10 +1,12 @@
-//! Logging: human-readable output to stderr only, plus an in-memory ring for `log.tail`.
+//! Logging: human-readable output to stderr (and, for a player, a log file in its per-user
+//! folder; M19 19.1b), plus an in-memory ring for `log.tail`.
 //!
 //! Stdout belongs to stdio transports (JSON-RPC, MCP), so nothing here writes to it.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::num::NonZeroUsize;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tracing::field::{Field, Visit};
@@ -26,6 +28,14 @@ pub enum LogError {
         /// Parser message.
         reason: String,
     },
+    /// The log file could not be created.
+    #[error("log file {path}: {reason}")]
+    File {
+        /// The file.
+        path: PathBuf,
+        /// The I/O error.
+        reason: String,
+    },
     /// A global subscriber is already installed.
     #[error("logging is already initialized in this process")]
     AlreadyInitialized,
@@ -38,6 +48,9 @@ pub struct LogConfig {
     pub filter: String,
     /// Records kept for `log.tail`.
     pub ring_capacity: NonZeroUsize,
+    /// A file that also gets every record (created or truncated, its folder made); `None`:
+    /// stderr only.
+    pub file: Option<PathBuf>,
 }
 
 impl LogConfig {
@@ -49,6 +62,7 @@ impl LogConfig {
         Self {
             filter: std::env::var(LOG_ENV).unwrap_or_else(|_| "info".to_owned()),
             ring_capacity: Self::DEFAULT_RING_CAPACITY,
+            file: None,
         }
     }
 }
@@ -66,7 +80,8 @@ impl LogHandle {
     }
 }
 
-/// Installs the global logger (stderr + ring). Fails if one is already installed.
+/// Installs the global logger (stderr, the file if any, and the ring). Fails if one is already
+/// installed.
 pub fn init(cfg: &LogConfig) -> Result<LogHandle, LogError> {
     let filter = EnvFilter::try_new(&cfg.filter).map_err(|e| LogError::Filter {
         filter: cfg.filter.clone(),
@@ -74,13 +89,32 @@ pub fn init(cfg: &LogConfig) -> Result<LogHandle, LogError> {
     })?;
     let ring = Arc::new(LogRing::new(cfg.ring_capacity));
     let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr);
+    let file = cfg.file.as_ref().map(|path| open_log(path)).transpose()?;
+    let file = file.map(|f| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(Mutex::new(f))
+    });
     tracing_subscriber::registry()
         .with(filter)
         .with(stderr)
+        .with(file)
         .with(ring.layer())
         .try_init()
         .map_err(|_| LogError::AlreadyInitialized)?;
     Ok(LogHandle { ring })
+}
+
+/// Creates (or truncates) the log file at `path`, with its folder.
+fn open_log(path: &std::path::Path) -> Result<std::fs::File, LogError> {
+    let fail = |e: std::io::Error| LogError::File {
+        path: path.to_owned(),
+        reason: e.to_string(),
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(fail)?;
+    }
+    std::fs::File::create(path).map_err(fail)
 }
 
 /// Severity of a record.

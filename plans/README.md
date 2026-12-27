@@ -158,7 +158,8 @@ examples/             # small sample projects used by tests and docs
 | `concordia-api` | Engine API: typed request/response types, JSON-RPC 2.0 server (stdio + WebSocket), sessions | M0 |
 | `concordia-mcp` | MCP server binary, a thin adapter over `concordia-api` | M0 |
 | `concordia-cli` | the `concordia` binary: `concordia new/run/headless/test/import/studio ...` | M0 |
-| `concordia-platform` | windowing and OS integration (winit), file watching | M1 |
+| `concordia-platform` | windowing and OS integration (winit), gamepads | M1 |
+| `concordia-watch` | the debounced file watcher (notify), split from `concordia-platform` so play-time crates link no `notify` | M1 (split in M19 19.1b) |
 | `concordia-input` | input actions, bindings, input injection API; the viewport as input and `ConsumedActions` (M2 2.7b.2); typed text (M2 2.7b.3); `InputActions` for scripts (M2 2.10a) | M1 |
 | `concordia-rhi` | RHI traits and types (indirect draws, viewport and scissor, texture-to-texture copies and the shared `check`s since M4 4.3a); backends `concordia-rhi-metal` (M1), `concordia-rhi-vulkan` (M4 4.1v, ADR-0088; `CONCORDIA_REQUIRE_VULKAN=1` requires it) | M1 |
 | `concordia-rhi-select` | The one place that turns a backend choice into a device or probe: `CONCORDIA_BACKEND` (`auto`, `metal`, `vulkan`; empty is unset) beats the project's `[render] backend`, which beats `auto` (Metal on macOS, Vulkan elsewhere). Vulkan validation for devices the engine opens: `CONCORDIA_VULKAN_VALIDATION` is `off` (default), `auto`, `on` or `strict` (strict: any validation error fails the next call). `CONCORDIA_CAPS_MASK` hides features by name (e.g. `ray_tracing`; M9 9.0b6) | M4 4.1v(b) |
@@ -194,8 +195,9 @@ examples/             # small sample projects used by tests and docs
 | `concordia-script-native` | native script backend: dylib modules with copy-on-load hot reload, static path, mutable-statics source check (ADR-0061) | M2 (2.6c) |
 | `concordia-script-guest` | guest SDK for `wasm32-wasip2` gameplay components | M2 |
 | `concordia-save` | save games and user settings (ADR-0445): per-user folders, atomic slot files as versioned RON, settings with defaults, the play world's save cache seeding and its handler for script save commands, `[saves]` | M21 (21.26) |
-| `concordia-runtime` | the play-time composition (ADR-0400 D1): `concordia.toml`, `Project` and `engine_config`, the play-time modules, `Player`; links no editor or agent crate. `concordia-app` builds on it and adds the tools through `ProjectTools` | M19 (19.1a) |
+| `concordia-runtime` | the play-time composition (ADR-0400 D1): `concordia.toml`, `Project` and `engine_config`, the play-time modules, `Player`, the windowed game loop (`run_game`, 19.1b); links no editor or agent crate. `concordia-app` builds on it and adds the tools through `ProjectTools` | M19 (19.1a) |
 | `concordia-package` | packaging (ADR-0400): the cook (reach from the manifest's scenes, derived data only, editor-only data stripped, deterministic), the chunked pack (`.cpak`: content-addressed blake3 entries, deflate per entry, memory-mapped; `--loose` folders), `PackSet` overlays and `package.ron` | M19 (19.3, 19.4) |
+| `concordia-player` | the player binary: plays a game from its install folder, keeping saves, settings, logs and engine state in the per-user folder; no editor or agent crate, no Engine API unless built with `dev` (ADR-0400 D8) | M19 (19.1b) |
 | `concordia-import-fbx` (+ `ufbx-sys`) | FBX import via ufbx (MIT, vendored v0.23.1), into the glTF importer's asset types | M2 (2.3d) |
 | `concordia-import-obj` | Wavefront OBJ/MTL import via `tobj` (MIT): objects and groups as meshes, `usemtl` materials as parts, into the glTF importer's asset types | M15 (15.2a) |
 | `concordia-translate` | logic-translation tooling (GDScript and Blueprint front ends in M5; C# in M17) | M5 |

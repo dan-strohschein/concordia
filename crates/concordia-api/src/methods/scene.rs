@@ -436,10 +436,12 @@ fn open_journal(
     engine: &Engine,
     scene: SceneId,
 ) -> Result<(Journal, concordia_command::Loaded), ApiError> {
-    let path = engine
-        .project()
-        .join(".concordia/journal")
-        .join(format!("{scene}.cmdlog.jsonl"));
+    let dir = engine
+        .config
+        .journal_dir
+        .clone()
+        .unwrap_or_else(|| engine.project().join(".concordia/journal"));
+    let path = dir.join(format!("{scene}.cmdlog.jsonl"));
     Journal::open(&path, engine.config.journal)
         .map_err(|e| ApiError::new(ApiErrorKind::SceneIo, e.to_string()))
 }

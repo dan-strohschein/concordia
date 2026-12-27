@@ -111,10 +111,10 @@ fn slang_materials(project: &Project, assets: AssetsModule) -> Result<AssetsModu
 /// How long the file watcher waits for a burst of writes (an editor's save) to settle.
 const WATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(150);
 
-/// `concordia-platform`'s watcher as the asset database's change source.
-struct PlatformChanges(concordia_platform::FileWatcher);
+/// `concordia-watch`'s watcher as the asset database's change source.
+struct WatchedChanges(concordia_watch::FileWatcher);
 
-impl concordia_assets::FileChanges for PlatformChanges {
+impl concordia_assets::FileChanges for WatchedChanges {
     fn drain(&mut self) -> Vec<PathBuf> {
         self.0.try_iter().map(|c| c.path).collect()
     }
@@ -123,12 +123,12 @@ impl concordia_assets::FileChanges for PlatformChanges {
 /// The asset database's watcher: the project root, debounced, without build output or the DDC.
 fn watch_project() -> concordia_assets::WatchFactory {
     Arc::new(|root: &Path| {
-        concordia_platform::FileWatcher::new(
+        concordia_watch::FileWatcher::new(
             root,
             WATCH_DEBOUNCE,
-            &concordia_platform::FileWatcher::DEFAULT_IGNORES,
+            &concordia_watch::FileWatcher::DEFAULT_IGNORES,
         )
-        .map(|w| Box::new(PlatformChanges(w)) as Box<dyn concordia_assets::FileChanges>)
+        .map(|w| Box::new(WatchedChanges(w)) as Box<dyn concordia_assets::FileChanges>)
         .map_err(|e| e.to_string())
     })
 }

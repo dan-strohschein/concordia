@@ -1,4 +1,5 @@
-//! Windowing (winit), gamepads (gilrs) and file watching, behind engine-owned types.
+//! Windowing (winit) and gamepads (gilrs), behind engine-owned types. File watching is
+//! `concordia-watch` (M19 19.1b).
 //!
 //! On macOS the window event loop must own the main thread; simulation and rendering run elsewhere.
 
@@ -8,7 +9,6 @@ mod gamepad;
 mod keys;
 mod scroll;
 mod typing;
-mod watch;
 mod window;
 
 pub use cursor::{CursorIcon, apply_cursor_mode, cursor_to_winit};
@@ -20,7 +20,6 @@ pub use gamepad::{
 pub use keys::{key_from_winit, mouse_button_from_winit};
 pub use scroll::{SCROLL_LINE_PX, magnify_from_winit, scroll_from_winit};
 pub use typing::{Modifiers, text_from_key};
-pub use watch::{ChangeKind, FileChanged, FileWatcher};
 pub use window::{
     Flow, GAMEPAD_POLL, NativeView, RunOptions, STOP_POLL, WindowApp, WindowDesc, WindowEvent,
     run_window,

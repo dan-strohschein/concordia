@@ -1,6 +1,6 @@
 [package]
 name = "concordia-runtime"
-description = "Concordia's play-time composition: concordia.toml, the engine modules a game plays with, and windowed play; it links no editor or agent crate."
+description = "Concordia's play-time composition: concordia.toml, the engine modules a game plays with, windowed play and the game loop; it links no editor or agent crate."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,7 @@ concordia-render.workspace = true
 concordia-render-types.workspace = true
 concordia-replay.workspace = true
 concordia-rhi.workspace = true
+concordia-rhi-metal.workspace = true
 concordia-rhi-select.workspace = true
 concordia-rig.workspace = true
 concordia-save.workspace = true
@@ -43,6 +44,7 @@ concordia-ui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 toml.workspace = true
 tracing.workspace = true
 
