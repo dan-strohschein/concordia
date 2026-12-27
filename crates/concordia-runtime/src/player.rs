@@ -9,7 +9,7 @@ use concordia_input::{
 };
 use concordia_platform::{CursorIcon, WindowEvent};
 
-use crate::clipboard::{Clipboard, OsClipboard};
+use crate::clipboard::{Clipboard, NoClipboard};
 use serde_json::{Value, json};
 
 /// One Engine API call: a method and its params.
@@ -43,13 +43,13 @@ impl std::fmt::Debug for Player {
 }
 
 impl Player {
-    /// A player; `draws` says whether a viewport surface is attached to present into. It uses
-    /// the OS clipboard.
+    /// A player; `draws` says whether a viewport surface is attached to present into. It has no
+    /// OS clipboard ([`NoClipboard`]); `concordia run` passes `concordia-app`'s.
     pub fn new(draws: bool) -> Self {
-        Self::with_clipboard(draws, Box::new(OsClipboard::default()))
+        Self::with_clipboard(draws, Box::new(NoClipboard))
     }
 
-    /// A player with its own clipboard (tests, or no OS clipboard).
+    /// A player with its own clipboard (the OS one, or a test's).
     pub fn with_clipboard(draws: bool, clipboard: Box<dyn Clipboard>) -> Self {
         Self {
             draws,

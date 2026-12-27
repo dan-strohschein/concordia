@@ -5,7 +5,7 @@ use concordia_assets::MeshData;
 use super::build::{Builder, normalize};
 use super::noise;
 use super::sweep::{positive, segments_ok};
-use crate::error::GenError;
+use crate::GenError;
 
 /// `size` metres on XZ, centred, in `cells`, heights ±`amplitude` of value noise at `frequency`.
 pub(crate) fn heightfield(

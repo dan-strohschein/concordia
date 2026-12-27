@@ -7,7 +7,7 @@ use concordia_assets::MeshData;
 use super::noise::fbm3;
 use super::sdf::{Grid, surface_nets};
 use super::sweep::positive;
-use crate::error::GenError;
+use crate::GenError;
 use crate::rng::Rng;
 
 /// Noise octaves on a rock, at most: finer ones are dropped until each spans 4 cells.

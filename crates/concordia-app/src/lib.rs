@@ -1,32 +1,24 @@
-//! The composition root: a project's manifest (`concordia.toml`) and the engine modules it runs with.
+//! The composition root: `concordia-runtime`'s play-time modules plus the editor and agent tools
+//! (M19 19.1a, ADR-0400 D1).
 //!
 //! The CLI, the MCP server and the editor all build engines through [`Project`], so the module
-//! list lives in one place (ADR-0046).
+//! list lives in one place (ADR-0046). The play-time API is re-exported at its old paths.
 
 mod clipboard;
-mod error;
 mod first_party;
-mod manifest;
-mod player;
-mod project;
-mod reports;
-mod settings;
 mod shared;
+mod tools;
 
-pub use clipboard::{Clipboard, OsClipboard};
-pub use error::AppError;
+pub use clipboard::OsClipboard;
+pub use concordia_runtime::{
+    AnimSection, ApiCall, AppError, AppliedSettingsModule, AssetsSection, AudioBackendChoice,
+    AudioSection, Clipboard, FirstPartyError, InputSection, JournalSection, Manifest, NavSection,
+    NetRole, NetSection, NoClipboard, PhysicsSection, Playback, Player, ProjectSection,
+    ProjectTools, ProjectWith, RenderSection, ReportsModule, SaveLocation, SavesSection,
+    SceneSection, ScriptModuleKind, ScriptsSection, SimSection, Stage, StudioSection, UiSection,
+};
 pub use first_party::{
-    FirstPartyError, FirstPartyPlugin, enable_first_party, first_party, first_party_plugins,
-    link_first_party,
+    FirstPartyPlugin, enable_first_party, first_party, first_party_plugins, link_first_party,
 };
-pub use manifest::{
-    AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,
-    Manifest, NavSection, NetRole, NetSection, PhysicsSection, ProjectSection, RenderSection,
-    SaveLocation, SavesSection, SceneSection, ScriptModuleKind, ScriptModuleSection,
-    ScriptsSection, SimSection, StudioSection, UiSection,
-};
-pub use player::{ApiCall, Player};
-pub use project::{Playback, Project, asset_importers, import_formats, model_importers};
-pub use reports::ReportsModule;
-pub use settings::AppliedSettingsModule;
 pub use shared::{HostedEngine, SharedEngine};
+pub use tools::{AppTools, Project, asset_importers, import_formats, model_importers};

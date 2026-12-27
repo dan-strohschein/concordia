@@ -15,7 +15,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use concordia_api::{ApiError, ApiErrorKind, MethodRegistry};
 use concordia_assets::Importer;
 use concordia_evolve_api::{HostApi, PluginDesc, PluginError};
-use concordia_gen::ContentProvider;
+use concordia_gen_api::ContentProvider;
 use concordia_reflect::TypeRegistry;
 use concordia_script::{
     HostConfig, ModuleSource, ReloadReport, ScriptBackend, ScriptError, ScriptHost, ScriptModule,

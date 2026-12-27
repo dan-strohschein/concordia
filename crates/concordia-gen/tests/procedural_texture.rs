@@ -1,11 +1,10 @@
 //! Procedural textures (M3 phase 3.7b): tileable noise and patterns as PNG, made on the CPU.
 
-use concordia_gen::ProviderRegistry;
 use serde_json::{Value, json};
 
 /// RGBA8 pixels and the size.
 fn generate(request: Value, seed: u64) -> (Vec<[u8; 4]>, u32, Vec<u8>) {
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let out = registry
         .get("texture")
         .unwrap()
@@ -102,7 +101,7 @@ fn textures_are_deterministic() {
 /// Sizes are powers of two from 4 to 4096 and cells divide the size.
 #[test]
 fn bad_texture_requests_are_refused() {
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let colors = json!([[0, 0, 0, 255], [255, 255, 255, 255]]);
     for (request, field) in [
         (

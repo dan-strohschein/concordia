@@ -169,7 +169,7 @@ fn orb_glb() -> Result<Vec<u8>, String> {
 }
 
 fn baked_texture() -> Result<GlbTexture, String> {
-    let registry = concordia_gen::ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let provider = registry
         .get("texture")
         .ok_or("no concordia-gen texture provider")?;

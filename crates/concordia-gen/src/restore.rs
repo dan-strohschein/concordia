@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use concordia_assets::{Provenance, Sidecar};
 
-use crate::error::GenError;
-use crate::provider::{GenContext, inputs_hash};
-use crate::registry::ProviderRegistry;
+use crate::GenError;
+use crate::ProviderRegistry;
+use crate::{GenContext, inputs_hash};
 
 /// What a restore did, by project-relative path (each list sorted).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

@@ -6,8 +6,8 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::error::GenError;
-use crate::provider::{ContentProvider, GenKind, Generated};
+use crate::GenError;
+use crate::{ContentProvider, GenKind, Generated};
 
 /// A square texture: a pattern between two colours.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -248,7 +248,7 @@ impl ContentProvider for TextureProvider {
         &self,
         request: &Value,
         seed: u64,
-        _: &crate::provider::GenContext<'_>,
+        _: &crate::GenContext<'_>,
     ) -> Result<Generated, GenError> {
         let r: TextureRequest = serde_json::from_value(request.clone())
             .map_err(|e| GenError::invalid("request", e.to_string()))?;

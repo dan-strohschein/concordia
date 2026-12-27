@@ -13,7 +13,7 @@ use concordia_assets::MeshData;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::GenError;
+use crate::GenError;
 
 pub use panel::{ClothPanel, MAX_PANEL_JOINTS, MAX_PANEL_SEGMENTS, PanelForm, cloth_panel};
 
@@ -238,13 +238,13 @@ pub fn build_with(
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MeshProvider;
 
-impl crate::provider::ContentProvider for MeshProvider {
+impl crate::ContentProvider for MeshProvider {
     fn id(&self) -> &str {
         "mesh"
     }
 
-    fn kind(&self) -> crate::provider::GenKind {
-        crate::provider::GenKind::mesh
+    fn kind(&self) -> crate::GenKind {
+        crate::GenKind::mesh
     }
 
     fn version(&self) -> u32 {
@@ -263,13 +263,13 @@ impl crate::provider::ContentProvider for MeshProvider {
         &self,
         request: &serde_json::Value,
         seed: u64,
-        ctx: &crate::provider::GenContext<'_>,
-    ) -> Result<crate::provider::Generated, GenError> {
+        ctx: &crate::GenContext<'_>,
+    ) -> Result<crate::Generated, GenError> {
         let request: MeshRequest = serde_json::from_value(request.clone())
             .map_err(|e| GenError::invalid("request", e.to_string()))?;
         let mesh = build_with(&request, seed, ctx.skins)?;
         let bytes = crate::glb::write_glb(&mesh)?;
-        Ok(crate::provider::Generated {
+        Ok(crate::Generated {
             bytes,
             info: serde_json::json!({
                 "vertices": mesh.positions.len(),

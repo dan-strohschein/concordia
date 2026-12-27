@@ -260,10 +260,8 @@ fn guest_manifest_dirs() -> Vec<String> {
     dirs
 }
 
-/// No guest reaches a vendored C/C++ `-sys` crate through its normal dependencies, so the wasm
-/// and native-fixture builds never need a C compiler (M4 4.2, Q1).
-#[test]
-fn wasm_guests_never_depend_on_sys_crates() {
+/// The workspace's `cargo metadata` (every platform's resolve, offline).
+fn cargo_metadata() -> serde_json::Value {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let out = std::process::Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--offline"])
@@ -275,7 +273,12 @@ fn wasm_guests_never_depend_on_sys_crates() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// Every package `root` (a package id) reaches through normal dependencies, itself included,
+/// as (name, manifest path).
+fn normal_closure(meta: &serde_json::Value, root: &str) -> Vec<(String, String)> {
     let packages = meta["packages"].as_array().unwrap();
     let name_of = |id: &str| {
         packages.iter().find(|p| p["id"] == id).map(|p| {
@@ -302,31 +305,78 @@ fn wasm_guests_never_depend_on_sys_crates() {
             .map(|d| d["pkg"].as_str().unwrap().to_owned())
             .collect()
     };
+    let (mut stack, mut seen) = (vec![root.to_owned()], std::collections::HashSet::new());
+    let mut reached = Vec::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        reached.push(name_of(&id).unwrap());
+        stack.extend(normal_deps(&id));
+    }
+    reached
+}
+
+/// No guest reaches a vendored C/C++ `-sys` crate through its normal dependencies, so the wasm
+/// and native-fixture builds never need a C compiler (M4 4.2, Q1).
+#[test]
+fn wasm_guests_never_depend_on_sys_crates() {
+    let meta = cargo_metadata();
     let guests: Vec<String> = guest_manifest_dirs();
     assert!(!guests.is_empty());
     let mut checked = 0;
-    for package in packages {
+    for package in meta["packages"].as_array().unwrap() {
         let manifest = package["manifest_path"].as_str().unwrap();
         if !guests.iter().any(|g| manifest.starts_with(g.as_str())) {
             continue;
         }
         checked += 1;
-        let root = package["id"].as_str().unwrap().to_owned();
-        let (mut stack, mut seen) = (vec![root.clone()], std::collections::HashSet::new());
-        while let Some(id) = stack.pop() {
-            if !seen.insert(id.clone()) {
-                continue;
-            }
-            let (name, path) = name_of(&id).unwrap();
+        for (name, path) in normal_closure(&meta, package["id"].as_str().unwrap()) {
             assert!(
                 !(name.ends_with("-sys") && path.contains("/crates/")),
                 "guest {} depends on {name}; guests must build without a C compiler",
                 package["name"]
             );
-            stack.extend(normal_deps(&id));
         }
     }
     assert!(checked >= 5, "found only {checked} guest packages");
+}
+
+/// The play-time composition links no editor or agent crate (M19 19.1a, ADR-0400 D1): no
+/// importer or import format, translation, Agent Studio, generators, the path tracer, the OS
+/// clipboard, the MCP server or the tool composition root, anywhere in its dependency tree.
+#[test]
+fn runtime_links_no_editor_or_agent_crates() {
+    const TOOLS: [&str; 12] = [
+        "concordia-app",
+        "concordia-cli",
+        "concordia-mcp",
+        "concordia-perf",
+        "concordia-interchange",
+        "concordia-translate",
+        "concordia-studio",
+        "concordia-gen",
+        "concordia-pathtrace",
+        "concordia-plugin-obj",
+        "concordia-plugin-sfx",
+        "arboard",
+    ];
+    let meta = cargo_metadata();
+    let runtime = meta["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "concordia-runtime" && p["source"].is_null())
+        .expect("concordia-runtime is a workspace member");
+    let tools: Vec<String> = normal_closure(&meta, runtime["id"].as_str().unwrap())
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("concordia-import-") || TOOLS.contains(&name.as_str()))
+        .collect();
+    assert!(
+        tools.is_empty(),
+        "concordia-runtime links editor or agent crates: {tools:?}"
+    );
 }
 
 fn assert_contains_all(relative: &str, needles: &[&str]) {

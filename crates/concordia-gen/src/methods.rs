@@ -6,7 +6,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::provider::GenKind;
+use crate::GenKind;
 use crate::skin::Skins;
 
 /// List the content providers (procedural generators and any configured plugins) with what they make, their file extensions and the JSON Schema of their requests.
@@ -134,7 +134,7 @@ impl Method for GenRun {
         let file = engine.project_file(&p.path, &format!(".{extension}"))?;
         let seed = p.seed.unwrap_or(0);
         let skins = resolve_skins(engine, &provider.skins(&p.request))?;
-        let ctx_gen = crate::provider::GenContext {
+        let ctx_gen = crate::GenContext {
             project: engine.project(),
             skins: &skins,
         };
@@ -163,7 +163,7 @@ impl Method for GenRun {
             merge_settings(&file, settings)?;
             imported = import(engine)?;
         }
-        let hash = crate::provider::inputs_hash(
+        let hash = crate::inputs_hash(
             provider.id(),
             provider.version(),
             &p.request,
@@ -187,9 +187,9 @@ impl Method for GenRun {
 const RESTORE_THREADS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(4).unwrap();
 
 /// The engine's providers (`[gen]`).
-fn registry(engine: &Engine) -> Result<crate::registry::ProviderRegistry, ApiError> {
+fn registry(engine: &Engine) -> Result<crate::ProviderRegistry, ApiError> {
     engine
-        .state::<crate::registry::ProviderRegistry>()
+        .state::<crate::ProviderRegistry>()
         .cloned()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the gen module's state is missing"))
 }
@@ -238,7 +238,7 @@ fn merge_settings(file: &std::path::Path, settings: &Value) -> Result<(), ApiErr
 /// Records how `file` was made in its sidecar (which the import just wrote).
 fn record_provenance(
     file: &std::path::Path,
-    provider: &dyn crate::provider::ContentProvider,
+    provider: &dyn crate::ContentProvider,
     request: &Value,
     seed: u64,
     (hash, output): (&str, &str),

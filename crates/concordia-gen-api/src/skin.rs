@@ -50,7 +50,7 @@ impl WearerSkin {
 pub struct Skins(BTreeMap<String, WearerSkin>);
 
 /// No skins.
-pub(crate) static NO_SKINS: Skins = Skins(BTreeMap::new());
+pub static NO_SKINS: Skins = Skins(BTreeMap::new());
 
 impl Skins {
     /// Adds `skin` under `reference`.

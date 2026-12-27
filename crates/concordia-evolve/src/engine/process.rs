@@ -7,7 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use concordia_api::{ApiError, ApiErrorKind, MethodRegistry};
 use concordia_evolve_api::{GeneratedFile, ImportedAsset, PluginDesc, PluginError, Registrar};
-use concordia_gen::{ContentProvider, GenContext, GenError, PluginProvider};
+use concordia_gen_api::{ContentProvider, GenContext, GenError, PluginProvider};
 use concordia_reflect::TypeRegistry;
 use serde_json::Value;
 

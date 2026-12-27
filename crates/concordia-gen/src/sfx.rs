@@ -8,9 +8,9 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::error::GenError;
-use crate::provider::{ContentProvider, GenKind, Generated};
+use crate::GenError;
 use crate::wav::{Noise, RATE, encode, normalize};
+use crate::{ContentProvider, GenKind, Generated};
 
 /// A starting recipe.
 #[allow(non_camel_case_types)]
@@ -147,7 +147,7 @@ impl ContentProvider for SfxProvider {
         &self,
         request: &Value,
         seed: u64,
-        _: &crate::provider::GenContext<'_>,
+        _: &crate::GenContext<'_>,
     ) -> Result<Generated, GenError> {
         let r: SfxRequest = serde_json::from_value(request.clone())
             .map_err(|e| GenError::invalid("request", e.to_string()))?;

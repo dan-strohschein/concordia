@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use concordia_evolve::{
-    EVOLVE_TOML, FirstParty, IdError, LinkedPlugin, ManifestError, NativeHost, PluginId,
-    PluginProject, ProjectError,
+    EVOLVE_TOML, FirstParty, LinkedPlugin, ManifestError, NativeHost, PluginId, PluginProject,
 };
+use concordia_runtime::FirstPartyError;
 
 /// One first-party plugin: its id, its `evolve.toml` and how the engine links it.
 #[derive(Debug, Clone, Copy)]
@@ -68,26 +68,4 @@ pub fn enable_first_party(root: &Path, at: &str) -> Result<(), FirstPartyError> 
         project.approve_first_party(&id, at)?;
     }
     Ok(project.save()?)
-}
-
-/// Why the first-party plugins could not be enabled.
-#[derive(Debug, thiserror::Error)]
-pub enum FirstPartyError {
-    /// A first-party manifest doesn't parse (an engine bug).
-    #[error("first-party plugin manifest: {0}")]
-    Manifest(#[from] ManifestError),
-    /// A first-party plugin id is invalid (an engine bug).
-    #[error("first-party plugin id: {0}")]
-    Id(#[from] IdError),
-    /// The project's `[plugins]` or lock edit failed.
-    #[error(transparent)]
-    Project(#[from] ProjectError),
-    /// Writing a plugin's `evolve.toml` failed.
-    #[error("{path}: {message}")]
-    Write {
-        /// The file.
-        path: String,
-        /// The I/O error.
-        message: String,
-    },
 }

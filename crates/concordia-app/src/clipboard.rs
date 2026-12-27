@@ -1,13 +1,7 @@
-//! The OS clipboard for windowed play (M2 phase 2.7b.3): pastes read it, the UI's copies
-//! (`ui.clipboard`) are written to it. Behind a trait, so play can be tested without one.
+//! The OS clipboard for windowed play (M2 phase 2.7b.3), behind `concordia_runtime::Clipboard`
+//! (the runtime links no OS clipboard, M19 19.1a).
 
-/// A clipboard the player reads and writes.
-pub trait Clipboard: Send {
-    /// Its text, if it holds any.
-    fn get(&mut self) -> Option<String>;
-    /// Replaces its text.
-    fn set(&mut self, text: &str);
-}
+use concordia_runtime::Clipboard;
 
 /// The OS clipboard (arboard), opened on first use; a failure is warned about once and the
 /// clipboard reads as empty.
@@ -44,13 +38,4 @@ impl Clipboard for OsClipboard {
             tracing::warn!(target: "concordia::app", error = %e, "couldn't write the OS clipboard");
         }
     }
-}
-
-/// `text` cut to at most `max` bytes on a character boundary.
-pub(crate) fn cut(text: &str, max: usize) -> &str {
-    let mut end = text.len().min(max);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
 }

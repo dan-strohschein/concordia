@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use concordia_api::ApiError;
 use concordia_api::transport::connection::HostKind;
+use concordia_evolve::{IdError, ManifestError, ProjectError};
 
 /// A project could not be loaded.
 #[derive(Debug, thiserror::Error)]
@@ -29,7 +30,7 @@ pub enum AppError {
     Backend(#[from] concordia_rhi_select::SelectError),
     /// The first-party plugins could not be linked (an engine bug).
     #[error(transparent)]
-    FirstParty(#[from] crate::FirstPartyError),
+    FirstParty(#[from] FirstPartyError),
     /// The engine could not start.
     #[error("engine: {0}")]
     Engine(#[from] ApiError),
@@ -46,5 +47,27 @@ pub enum AppError {
         theirs: String,
         /// This process's version.
         ours: String,
+    },
+}
+
+/// Why the first-party plugins could not be enabled.
+#[derive(Debug, thiserror::Error)]
+pub enum FirstPartyError {
+    /// A first-party manifest doesn't parse (an engine bug).
+    #[error("first-party plugin manifest: {0}")]
+    Manifest(#[from] ManifestError),
+    /// A first-party plugin id is invalid (an engine bug).
+    #[error("first-party plugin id: {0}")]
+    Id(#[from] IdError),
+    /// The project's `[plugins]` or lock edit failed.
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    /// Writing a plugin's `evolve.toml` failed.
+    #[error("{path}: {message}")]
+    Write {
+        /// The file.
+        path: String,
+        /// The I/O error.
+        message: String,
     },
 }

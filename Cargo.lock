@@ -748,17 +748,13 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "blake3",
- "concordia-ai",
  "concordia-anim",
  "concordia-api",
  "concordia-assets",
  "concordia-audio",
- "concordia-cloth",
  "concordia-command",
  "concordia-core",
- "concordia-destruction",
  "concordia-evolve",
- "concordia-fracture",
  "concordia-gen",
  "concordia-import-fbx",
  "concordia-import-gltf",
@@ -769,8 +765,6 @@ dependencies = [
  "concordia-input",
  "concordia-interchange",
  "concordia-material-graph",
- "concordia-nav",
- "concordia-net-engine",
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
@@ -778,22 +772,20 @@ dependencies = [
  "concordia-plugin-sfx",
  "concordia-reflect",
  "concordia-render",
- "concordia-render-types",
  "concordia-replay",
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
+ "concordia-runtime",
  "concordia-save",
  "concordia-scene",
  "concordia-script-guest",
  "concordia-script-protocol",
- "concordia-script-wasm",
  "concordia-scripting",
  "concordia-sparx",
  "concordia-studio",
  "concordia-terra",
- "concordia-terra-crowd",
  "concordia-testkit",
  "concordia-tests",
  "concordia-translate",
@@ -805,7 +797,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "toml",
  "tracing",
@@ -1054,6 +1045,7 @@ dependencies = [
  "concordia-core",
  "concordia-evolve-api",
  "concordia-gen",
+ "concordia-gen-api",
  "concordia-reflect",
  "concordia-script",
  "concordia-script-guest",
@@ -1127,6 +1119,7 @@ dependencies = [
  "concordia-assets",
  "concordia-command",
  "concordia-core",
+ "concordia-gen-api",
  "concordia-import-gltf",
  "concordia-import-model",
  "concordia-reflect",
@@ -1142,6 +1135,20 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "concordia-gen-api"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-anim",
+ "concordia-assets",
+ "concordia-core",
+ "concordia-reflect",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1893,6 +1900,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-runtime"
+version = "0.0.0"
+dependencies = [
+ "concordia-ai",
+ "concordia-anim",
+ "concordia-api",
+ "concordia-assets",
+ "concordia-audio",
+ "concordia-cloth",
+ "concordia-core",
+ "concordia-destruction",
+ "concordia-evolve",
+ "concordia-fracture",
+ "concordia-gen-api",
+ "concordia-input",
+ "concordia-nav",
+ "concordia-net-engine",
+ "concordia-physics",
+ "concordia-platform",
+ "concordia-render",
+ "concordia-render-types",
+ "concordia-replay",
+ "concordia-rhi",
+ "concordia-rhi-select",
+ "concordia-rig",
+ "concordia-save",
+ "concordia-scene",
+ "concordia-script-protocol",
+ "concordia-script-wasm",
+ "concordia-scripting",
+ "concordia-sparx",
+ "concordia-terra",
+ "concordia-terra-crowd",
+ "concordia-ui",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-save"
 version = "0.0.0"
 dependencies = [
@@ -2148,6 +2198,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-destruction",
+ "concordia-evolve-api",
  "concordia-fracture",
  "concordia-import-model",
  "concordia-input",

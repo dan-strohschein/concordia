@@ -20,15 +20,6 @@ impl std::fmt::Debug for ProviderRegistry {
 }
 
 impl ProviderRegistry {
-    /// The procedural providers every project has.
-    pub fn procedural() -> Self {
-        Self::default()
-            .with(Arc::new(crate::mesh::MeshProvider))
-            .with(Arc::new(crate::sfx::SfxProvider))
-            .with(Arc::new(crate::music::MusicProvider))
-            .with(Arc::new(crate::texture::TextureProvider))
-    }
-
     /// Adds a provider (a later one with the same id replaces it).
     pub fn with(mut self, provider: Arc<dyn ContentProvider>) -> Self {
         self.providers.retain(|p| p.id() != provider.id());
@@ -58,33 +49,5 @@ impl ProviderRegistry {
     /// Every provider.
     pub fn iter(&self) -> impl Iterator<Item = &Arc<dyn ContentProvider>> {
         self.providers.iter()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn without_removes_only_the_named_provider() {
-        let registry = ProviderRegistry::procedural().without("sfx");
-        assert!(registry.get("sfx").is_none());
-        assert!(registry.get("mesh").is_some());
-        let registry = registry.without("nope");
-        let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
-        assert_eq!(ids, ["mesh", "music", "texture"]);
-    }
-
-    #[test]
-    fn without_instance_removes_only_that_provider() {
-        let shadow: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
-        let registry = ProviderRegistry::procedural().with(Arc::clone(&shadow));
-        let other: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
-        let kept = registry.clone().without_instance(&other);
-        assert!(Arc::ptr_eq(kept.get("sfx").unwrap(), &shadow));
-        let registry = registry.without_instance(&shadow);
-        assert!(registry.get("sfx").is_none());
-        let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
-        assert_eq!(ids, ["mesh", "music", "texture"]);
     }
 }

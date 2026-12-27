@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use concordia_core::math::Mat4;
-use concordia_gen::ProviderRegistry;
 use concordia_render::sparx::pool::counter;
 use concordia_render::sparx::{
     DefinitionId, FrameInput, SimInstance, SparxKernelCompiler, SparxSim,
@@ -228,7 +227,7 @@ pub fn restore(project: &Path) -> Result<(), String> {
     sources.sort();
     concordia_gen::restore::restore(
         project,
-        &ProviderRegistry::procedural(),
+        &concordia_gen::procedural(),
         &sources,
         RESTORE_THREADS,
     )

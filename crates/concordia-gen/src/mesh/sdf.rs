@@ -11,7 +11,7 @@ use concordia_sdf::analytic;
 use super::SdfShape;
 use super::build::{Builder, normalize};
 use super::sweep::positive;
-use crate::error::GenError;
+use crate::GenError;
 
 /// At most this many grid points per axis.
 const MAX_POINTS: usize = 256;

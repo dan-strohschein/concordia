@@ -92,7 +92,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
             .map(|b| BENCH_WARM_UP + Duration::from_secs_f64(f64::from(b.frames) / b.hz + 6.0))
     });
     let stop = bench.as_ref().map(|b| b.done.clone());
-    let player = (!args.edit && bench.is_none()).then(|| concordia_app::Player::new(false));
+    let player = (!args.edit && bench.is_none()).then(|| os_player(false));
     let mut viewer = Viewer {
         handle,
         session,
@@ -230,7 +230,7 @@ impl Viewer {
         };
         self.attach(view)?;
         if let Some(player) = &mut self.player {
-            *player = concordia_app::Player::new(true);
+            *player = os_player(true);
             return Ok(());
         }
         self.present()?;
@@ -442,6 +442,11 @@ fn unix_ms() -> f64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// A player with the OS clipboard (the runtime's own has none, M19 19.1a).
+fn os_player(draws: bool) -> concordia_app::Player {
+    concordia_app::Player::with_clipboard(draws, Box::new(concordia_app::OsClipboard::default()))
 }
 
 #[cfg(test)]
