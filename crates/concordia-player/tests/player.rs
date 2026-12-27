@@ -4,6 +4,8 @@
 //!
 //! Lamplight needs its fixtures: `just wasm` and `just native-fixtures`.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,6 +18,8 @@ use concordia_runtime::Playback;
 use concordia_save::{Os, PlatformEnv};
 use concordia_shaders::{RecordingCompiler, ShaderCompiler};
 use serde_json::{Value, json};
+
+use common::{compiler, lamplight, scratch};
 
 /// Lamplight's main scene.
 const TOWN: &str = "scenes/town.scene.ron";
@@ -31,31 +35,6 @@ const INPUTS: [(u64, &str, bool); 8] = [
     (110, "D", true),
     (150, "D", false),
 ];
-
-/// Lamplight in `dir/game`, with its rules and fog modules built in.
-fn lamplight(dir: &Path) -> PathBuf {
-    let root = dir.join("game");
-    concordia_tests::copy_example("m2-lamplight", &root).unwrap();
-    std::fs::create_dir_all(root.join("build")).unwrap();
-    let rules =
-        concordia_tests::wasm_fixture_path("lamplight_rules").unwrap_or_else(|e| panic!("{e}"));
-    std::fs::copy(rules, root.join("build/lamplight_rules.wasm")).unwrap();
-    let fog =
-        concordia_tests::native_fixture_path("lamplight_fog").unwrap_or_else(|e| panic!("{e}"));
-    let file = format!("build/lamplight_fog.{}", std::env::consts::DLL_EXTENSION);
-    std::fs::copy(fog, root.join(file)).unwrap();
-    root
-}
-
-/// A scratch folder on disk (not `/tmp`, which is RAM).
-fn scratch() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
-}
-
-/// The tests' shared, cached `slangc`.
-fn compiler() -> Arc<dyn ShaderCompiler> {
-    Arc::new(concordia_testkit::shaders::shader_compiler())
-}
 
 /// Lamplight packaged for the host from a copy in `dir/src` into the bundle `dir/bundle`.
 fn packaged(dir: &Path) -> Packaged {

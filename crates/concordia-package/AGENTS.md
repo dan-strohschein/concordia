@@ -7,7 +7,11 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 - `cook(root, &mut AssetDb, &[&dyn CookContributor])` → `Cooked { entries, reach, game, entry_scene }` (`bytes()`); `Reach { files, assets: PackedAssets, stripped, warnings }`. The database must be opened with the project's importers (the tools' `concordia_app::Project`'s `[assets]` module); stale DDC entries are imported again through `AssetDb::artifact_list`.
 - `CookContributor` (`name`, `contribute(&Reach, &mut AssetDb) -> Entries`): adds entries the asset walk can't find. `ShaderContributor` (19.2) is the shaders': it compiles every request `concordia_runtime::shader_requests` lists for the reached materials and effects into `shader/<digest>` entries (`shader_entry`, `SHADER_PREFIX`). Names starting `file/` or `asset/`, `assets.index` and clashes are refused.
 - Packs: `pack_bytes`, `write_pack`, `PackFile::open` (memory-mapped), `write_loose`, `LoosePack::open`, the `Pack` trait (`get`, `names`), `PackSet` (`new`, `with`, `open_pack`, `get`, `names`; implements `concordia_assets::PackEntries`), `check_name`, `hash`.
-- `package_project(root, &mut AssetDb, out, &PackageOptions { player, backend, version, layout, compiler })` → `Packaged`: the whole path for the host (cook, shaders, `package.ron`, the pack, the player binary). 19.9's CLI and MCP build on it; platform bundles are 19.8's.
+- `package_project(root, &mut AssetDb, out, &PackageOptions { player, backend, version, layout, compiler })` → `Packaged`: the whole path for the host (cook, shaders, `package.ron`, the pack, the player binary). The player may be a hard link to the build's own binary: don't edit it.
+- `bundle_project(root, &mut AssetDb, out, &BundleOptions { package, icon, identifier })` → `Bundle { root, executable, archive, packaged, licences, warnings }`: `package_project` laid out for this machine's platform (`src/ship`: macOS `.app` signed ad hoc, Linux folder, Windows folder), with its own copy of the player named after the game, the notices, the licence report and the archive. 19.9's CLI and MCP build on it.
+- `generate_notices(manifest, package)` (`src/notices`): the third-party notices of what `package` links on this host, from `cargo metadata`, `notices/notices.toml` and the toolchain's standard-library copyright page. `write_player_notices(player, text)` puts them beside a player as `<player>.notices.txt`; `player_notices(player)` reads that file, else generates them from the checkout the player was built in. Whoever builds a player to hand out, or a game's own player, must write them.
+- `AssetLicences` / `AssetLicence`: the licence of each shipped asset and file (`ASSET-LICENSES.md`), from `LICENSE.md` tables, licence files, sidecar provenance and imports' `license-report.ron`.
+- Example `package_game`: bundles a project from the command line until 19.9's `concordia package`.
 - `PackSet` implements `concordia_shaders::ShaderStore`; `unpack_files(&PackSet, dir)` writes the `file/` entries to the per-user cache a player's engine reads and removes stale ones (`.concordia` stays).
 - `PackageManifest` (`package.ron`: `format`, `game`, `version`, `engine_version`, `backend`, `entry_scene`, `packs`; `read`, `write`, `validate`), `write_package(dir, manifest, entries, Layout)` (one base pack: `base.cpak`, or the folder `base` with `Layout::Loose`), `write_pack_as`, `open_package(dir)` → (manifest, `PackSet`). `ENGINE_VERSION`, `PACKAGE_FILE`, `BASE_PACK`.
 
@@ -23,10 +27,18 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 - No source of an imported asset, no sidecar, nothing under a hidden folder (`.claude`, `.concordia`), the Studio folder (`[studio] dir`), `target` or `node_modules`, and none of the manifest's `[studio]`, `[gen]`, `[import]` or module `source`s ships.
 - Reach: `[scene] main`, the manifest's file names, each `[[scripts.module]] source`'s string literals, every asset registry and the files it and data documents' `source`s name; then each file's string literals (`asset:` references, project paths, `res://` sources, template names) and each artifact's `asset:` references, transitively.
 
+- **Notices never skip:** a linked crate, `-sys` library, `third_party/` crate or font folder with no licence text is `PackageError::Notices`, which names every one.
+- **Archives are reproducible:** sorted entries, one fixed time (1980-01-01), owner 0, mode 0755 for the player and 0644 for the rest, whatever the disk says.
+- **Reports leak nothing of the author's:** a generator's request and an import report's evidence (it can quote order numbers) stay out of `ASSET-LICENSES.md`.
+
 ## How to test
 `cargo nextest run -p concordia-package` (`tests/pack.rs` for 19.4, `tests/cook.rs` for 19.3; Lamplight's reach test opens it with `concordia-app`'s importers and imports it into a scratch copy).
 
+The bundle that runs is tested in `concordia-player`'s `tests/bundle.rs` (per platform: Linux needs `xvfb-run` and lavapipe, macOS `codesign`); layouts, archives, the `.exe` icon and the licence sources are unit tests here, for every platform.
+
 ## Common tasks
+- **A dependency has no licence text:** copy its project's text into `notices/texts/`, then list the crate, the licence it declares and the source in `notices/notices.toml` (and the text in `src/notices/table.rs`).
+- **A new vendored library:** add a `[[vendored]]` entry; its version must match its `VENDOR.md`.
 - **Ship something the asset walk can't find:** implement `CookContributor` and pass it to `cook` (`ShaderContributor` is the model); give its entries their own prefix.
 - **Make a shader variant ship:** list it in `concordia_render::inventory` (or `concordia_runtime::shader_requests` for another crate's kernels), never here.
 - **Package a project from a test or tool:** `package_project` with the project's own `AssetDb` (`concordia_app::Project::asset_db`).
@@ -36,10 +48,11 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 - Don't add a timestamp, an absolute path or a hash-map order to anything packed.
 
 ## References
+- Bundles: PKWARE's APPNOTE (zip); Microsoft's "PE Format" and icon resource documentation; Apple's Information Property List reference and `codesign(1)`. The default icon (`assets/icon.png`) is our own work, CC0.
 - BLAKE3 specification; RFC 1951 (deflate) through `flate2`'s pure-Rust backend; `memmap2`'s documentation. Pack layout designed from the general idea of content-addressed archives (Git's object store). No engine source read.
 
 ## Status
-M19 19.3 and 19.4 built 2026-12-26 (wave 2). The integration pass (2026-12-27) added the shader contributor, `package_project` and the player's use of the pack. WASM precompile and linked native modules are 19.5's (built modules ship as files for now), bundles 19.8's, the CLI and MCP 19.9's.
+M19 19.3 and 19.4 built 2026-12-26 (wave 2). The integration pass (2026-12-27) added the shader contributor, `package_project` and the player's use of the pack. WASM precompile and linked native modules are 19.5's (built modules ship as files for now), the CLI and MCP 19.9's. 19.8 (2026-12-27) added platform bundles, notices and the licence report.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

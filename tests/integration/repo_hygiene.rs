@@ -753,6 +753,48 @@ fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
     }
 }
 
+/// M19 19.8 (D12): Lamplight packaged on each platform's own runner, the bundle's tests run there
+/// and the archives uploaded, on demand only; the Windows downloads are pinned by SHA-256.
+#[test]
+fn package_workflow_bundles_lamplight_on_every_platform_on_demand() {
+    let file = ".github/workflows/package.yml";
+    assert_contains_all(
+        file,
+        &[
+            "workflow_dispatch",
+            "os: macos-26",
+            "os: ubuntu-24.04",
+            "os: windows-latest",
+            "MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/",
+            "$MESA_SHA256  $vk/mesa.7z",
+            "VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/",
+            "$VULKAN_RT_SHA256  $vk/rt.zip",
+            "sha256sum -c -",
+            "xvfb",
+            "mesa-vulkan-drivers",
+            "just slang-fetch",
+            "just lamplight-build",
+            "cargo build --release --locked -p concordia-player",
+            "-p concordia-package --example package_game",
+            "--project examples/m2-lamplight",
+            "-p concordia-player --test bundle",
+            "actions/upload-artifact@",
+            "if-no-files-found: error",
+        ],
+    );
+    let workflow = read_repo_file(file);
+    for automatic in ["pull_request", "push:", "schedule"] {
+        assert!(
+            !workflow.contains(automatic),
+            "the package workflow runs only on demand; found {automatic:?}"
+        );
+    }
+    let pinned = Regex::new(r"uses: \S+@[0-9a-f]{40} # v").unwrap();
+    for line in workflow.lines().filter(|l| l.contains("uses: ")) {
+        assert!(pinned.is_match(line), "not pinned by commit: {line}");
+    }
+}
+
 /// The real-GPU Vulkan run (M8 8.12) uses a self-hosted runner on a public repository, so it must
 /// only ever start by hand (`workflow_dispatch` needs write access) and never on pull requests,
 /// whose code would then run on the author's machine.
