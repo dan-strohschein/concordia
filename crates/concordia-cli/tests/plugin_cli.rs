@@ -6,7 +6,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
-use common::{concordia, stderr, stdout};
+use common::{concordia, engine_root, stderr, stdout};
+use concordia_core::paths::canonicalize;
 use concordia_evolve::{
     ApprovalReason, Capability, Lockfile, PluginId, PluginSource, Scope, Verdict, content_hash,
 };
@@ -73,7 +74,7 @@ impl Fixture {
 
     /// The temp folder with links resolved, as the tool prints it (macOS: `/var` is `/private/var`).
     fn base(&self) -> PathBuf {
-        self.dir.path().canonicalize().unwrap()
+        canonicalize(self.dir.path()).unwrap()
     }
 
     fn root(&self) -> PathBuf {
@@ -877,13 +878,7 @@ fn git_fetch_refuses_dash_urls_replaces_stale_checkouts_and_reports_failures() {
     ok(&fx.cli(&["add", url, "--rev", &one]));
     let git_dir = fx.root().join(".concordia/evolve/git");
     // A stale checkout: the folder for `two` holds a clone at `one`.
-    let copied = std::process::Command::new("cp")
-        .arg("-r")
-        .arg(git_dir.join(&one))
-        .arg(git_dir.join(&two))
-        .status()
-        .unwrap();
-    assert!(copied.success());
+    copy_tree(&git_dir.join(&one), &git_dir.join(&two));
     ok(&fx.cli(&["add", url, "--rev", &two]));
     assert_eq!(fx.git(&git_dir.join(&two), &["rev-parse", "HEAD"]), two);
     assert_eq!(
@@ -1431,14 +1426,6 @@ fn forged_engine_approval_lists_as_unapproved() {
 }
 
 // ---- M6 6.6b: `plugin new`, `plugin package`, and `plugin build` for WASM modules ----
-
-/// The engine checkout these tests run in (the generated plugins' path dependencies).
-fn engine_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
 
 impl Fixture {
     /// `concordia plugin new <id> --kind <kind>` into the default `plugins/<id>`.

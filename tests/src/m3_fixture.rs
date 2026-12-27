@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use concordia_core::paths::slashed;
+
 use crate::repo_root;
 
 /// Where the module is built and loaded from (Cargo's own output), relative to the project.
@@ -31,7 +33,7 @@ pub fn copy(to: &Path) -> PathBuf {
     let manifest = to.join(CRATE).join("Cargo.toml");
     let text = std::fs::read_to_string(&manifest).unwrap();
     let crates = repo_root().join("crates");
-    let text = text.replace(REPO_PATHS, &format!("{}/", crates.display()));
+    let text = text.replace(REPO_PATHS, &format!("{}/", slashed(&crates)));
     std::fs::write(&manifest, text).unwrap();
     to.to_path_buf()
 }
@@ -225,11 +227,14 @@ fn unused_for(path: &Path, idle: Duration) -> bool {
 fn remove_unheld(path: &Path) -> std::io::Result<bool> {
     let lock = File::options()
         .create(true)
-        .append(true)
+        .write(true)
+        .truncate(false)
         .open(path.join(LOCK))?;
     if lock.try_lock().is_err() {
         return Ok(false);
     }
+    // Windows can't rename a folder with an open file in it; elsewhere the lock is kept.
+    let _held = (!cfg!(windows)).then_some(lock);
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("build");
     let doomed = path.with_file_name(format!(".{name}.removing-{}", std::process::id()));
     std::fs::rename(path, &doomed)?;

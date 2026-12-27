@@ -1,13 +1,14 @@
 //! A loaded project and the engine modules it uses.
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
 use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
+use concordia_core::paths::leaves_root;
 use concordia_evolve::{EVOLVE_LOCK, Lockfile, PluginId};
 use concordia_input::{InputMap, InputModule};
 use concordia_nav::NavModule;
@@ -869,14 +870,9 @@ fn manifest_error(path: &Path, message: String) -> AppError {
     }
 }
 
-/// A project-relative path must not be absolute or climb out with `..`.
+/// A project-relative path must not be absolute, rooted or climb out with `..`.
 fn inside(rel: &str) -> Result<(), String> {
-    let path = Path::new(rel);
-    let escapes = path.is_absolute()
-        || path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)));
-    match escapes {
+    match leaves_root(Path::new(rel)) {
         true => Err(format!(
             "{rel:?} must be a relative path inside the project"
         )),

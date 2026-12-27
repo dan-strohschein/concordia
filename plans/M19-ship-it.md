@@ -308,6 +308,14 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Tests (end of step):**
   - The workspace suite is green on the Windows job.
   - `player_runs_on_windows_lavapipe`: the Lamplight replay's hashes match the Mac's.
+- **Status:** in progress (wave 2). The workspace builds with MSVC; its first whole Windows test run (52050235926) failed 1,259 tests by six causes, fixed or being narrowed below. `player_runs_on_windows_lavapipe` waits for the packaged player.
+- **As built:**
+  - **Build and window:** Win32 surfaces (`SurfaceTarget::Win32`), MSVC flags for `jolt-sys`, Slang for Windows in `tools/slang`.
+  - **`.github/workflows/windows.yml`** (on demand): Mesa lavapipe, the Khronos loader and the Khronos validation layer, each pinned by URL and SHA-256. The build, the workspace's tests (4 shards), the path tracer (3) and the renderer (4, one test at a time) are parallel jobs: one job for everything passed the 6-hour limit. The `lavapipe` nextest profile gives the path tracer, Photon and the canyon longer limits.
+  - **File locks are mandatory on Windows.** The command journal reads its file through the locked handle and opens it for writing (an append-only handle can't cut a tail there), and seeks to the end under the lock before each write. Outside readers of locked files use `concordia_core::fs::read_lockable`.
+  - **Paths:** `concordia_core::paths` holds the one stay-inside check (`leaves_root`; `/x` is not absolute on Windows, so role write scopes, manifest paths, `project.files` and Blueprint dumps let it through), `slashed` and a `canonicalize` without the `\\?\` prefix. Asset paths keep `/` on every platform.
+  - **Other fixes:** `process::alive` works on Windows (dead agents' slots are reclaimed), `studio doctor` finds `claude.exe` and `claude.cmd`, MSL from Slang has LF line ends, and Vulkan surface tests open a Win32 window (Windows' loader has no headless surface).
+  - **lavapipe's access violations (63 tests)** are being narrowed: its worker threads get the executable's default stack, 1 MB on Windows against 8 MB on Linux, so the workflow links with 8 MB, and a temporary `crash` job compares both.
 
 ### Phase 19.8: Bundles, notices and the package workflow (wave 3)
 - **Objective:** something a player double-clicks, on each platform.

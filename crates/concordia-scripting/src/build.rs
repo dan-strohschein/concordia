@@ -246,10 +246,11 @@ fn run(entry: &ScriptEntry, source: &Path, project: &Path) -> BuildOutcome {
         Err(e) => return failed(format!("couldn't run {}: {e}", cargo.display()), Vec::new()),
     };
     let manifest = source.join("Cargo.toml");
-    // Cargo reports real paths: a project under a symlink (macOS's /var, say) must match them.
-    let real_project = project
-        .canonicalize()
-        .unwrap_or_else(|_| project.to_path_buf());
+    // Cargo reports real paths: a project under a symlink (macOS's /var, say) must match them, and
+    // on Windows both must spell short (8.3) folder names out.
+    let real =
+        |p: &Path| concordia_core::paths::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (workspace, real_project) = (real(&workspace), real(project));
     let stderr = child
         .stderr
         .take()
@@ -393,7 +394,10 @@ mod tests {
         );
         assert_eq!(
             args.join(" "),
-            "build --message-format=json --manifest-path /p/scripts/hero/Cargo.toml --target-dir /p/.concordia/build --target wasm32-wasip2 --release"
+            format!(
+                "build --message-format=json --manifest-path {} --target-dir /p/.concordia/build --target wasm32-wasip2 --release",
+                Path::new("/p/scripts/hero").join("Cargo.toml").display()
+            )
         );
         let native = ScriptEntry {
             kind: ScriptKind::Native,

@@ -33,11 +33,7 @@ impl TemplateCatalog {
             .map(|t| (t, "a built-in template".to_owned()))
             .collect();
         for path in template_files(&project.join(TEMPLATE_DIR))? {
-            let shown = path
-                .strip_prefix(project)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
+            let shown = concordia_core::paths::slashed(path.strip_prefix(project).unwrap_or(&path));
             templates.push((read_file(&path, &shown, registry)?, shown));
         }
         templates.sort_by(|a, b| a.0.name.cmp(&b.0.name));

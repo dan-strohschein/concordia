@@ -1119,11 +1119,12 @@ pub fn companion_path(source: &Path, name: &str) -> Result<PathBuf, AssetError> 
     }
     match out.as_os_str().is_empty() || out == source.parent().unwrap_or(Path::new("")) {
         true => Err(escapes()),
-        false => Ok(out),
+        false => relative(&out),
     }
 }
 
-/// A project-relative path without `..`, roots or prefixes.
+/// A project-relative path without `..`, roots or prefixes, `/`-separated on every platform (it is
+/// shown in errors and events).
 pub(crate) fn relative(path: &Path) -> Result<PathBuf, AssetError> {
     let ok = !path.as_os_str().is_empty()
         && path
@@ -1133,7 +1134,14 @@ pub(crate) fn relative(path: &Path) -> Result<PathBuf, AssetError> {
         true => Ok(path
             .components()
             .filter(|c| matches!(c, Component::Normal(_)))
-            .collect()),
+            .fold(std::ffi::OsString::new(), |mut out, part| {
+                if !out.is_empty() {
+                    out.push("/");
+                }
+                out.push(part);
+                out
+            })
+            .into()),
         false => Err(AssetError::Path(path.display().to_string())),
     }
 }

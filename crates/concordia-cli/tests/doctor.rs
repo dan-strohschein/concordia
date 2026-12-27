@@ -8,10 +8,19 @@ use common::{concordia, stderr, stdout};
 
 /// A fake `claude` on PATH that prints `auth_json` for `claude auth status`.
 fn shim(dir: &Path, auth_json: &str) {
+    #[cfg(not(windows))]
     let script = format!(
         "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo '2.1.328 (Claude Code)'; exit 0; fi\nif [ \"$1 $2\" = \"auth status\" ]; then echo '{auth_json}'; exit 0; fi\nexit 1\n"
     );
-    let path = dir.join("claude");
+    #[cfg(windows)]
+    let script = format!(
+        "@echo off\r\nif \"%~1\"==\"--version\" (echo 2.1.328& exit /b 0)\r\nif \"%~1 %~2\"==\"auth status\" (echo {auth_json}& exit /b 0)\r\nexit /b 1\r\n"
+    );
+    let path = dir.join(if cfg!(windows) {
+        "claude.cmd"
+    } else {
+        "claude"
+    });
     std::fs::write(&path, script).unwrap();
     #[cfg(unix)]
     {
@@ -31,12 +40,15 @@ fn doctor(project: &Path, path_env: &str) -> std::process::Output {
 }
 
 /// The directory of the `concordia` binary under test (the hooks need it on PATH).
-fn concordia_dir() -> String {
-    Path::new(env!("CARGO_BIN_EXE_concordia"))
-        .parent()
-        .unwrap()
-        .display()
-        .to_string()
+fn concordia_dir() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_concordia")).parent().unwrap()
+}
+
+/// A `PATH` of `dirs`, then the system's shell tools.
+fn search_path(dirs: &[&Path]) -> String {
+    let system = ["/usr/bin", "/bin"].map(Path::new);
+    let all = dirs.iter().chain(system.iter().filter(|_| cfg!(unix)));
+    std::env::join_paths(all).unwrap().into_string().unwrap()
 }
 
 fn new_project(dir: &Path) -> std::path::PathBuf {
@@ -50,7 +62,7 @@ fn doctor_reports_a_subscription_login_as_ok_and_never_requires_an_api_key() {
     let project = new_project(dir.path());
     let bin = tempfile::tempdir().unwrap();
     shim(bin.path(), r#"{"loggedIn":true,"authMethod":"claude.ai"}"#);
-    let path = format!("{}:{}:/usr/bin:/bin", bin.path().display(), concordia_dir());
+    let path = search_path(&[bin.path(), concordia_dir()]);
     let output = doctor(&project, &path);
     let out = stdout(&output);
     assert!(output.status.success(), "{out}\n{}", stderr(&output));
@@ -63,7 +75,7 @@ fn doctor_reports_a_subscription_login_as_ok_and_never_requires_an_api_key() {
 fn doctor_reports_a_missing_claude_cli_with_an_install_hint() {
     let dir = tempfile::tempdir().unwrap();
     let project = new_project(dir.path());
-    let output = doctor(&project, &format!("{}:/usr/bin:/bin", concordia_dir()));
+    let output = doctor(&project, &search_path(&[concordia_dir()]));
     assert_eq!(output.status.code(), Some(1));
     let out = stdout(&output);
     assert!(out.contains("claude") && out.contains("install"), "{out}");

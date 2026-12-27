@@ -28,16 +28,15 @@ pub mod sparx;
 pub mod studio_gate;
 pub mod unreal_bundle;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Repository root (the parent of this package).
 pub fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("tests/ has a parent")
-        .canonicalize()
-        .expect("repo root exists")
+        .expect("tests/ has a parent");
+    concordia_core::paths::canonicalize(parent).expect("repo root exists")
 }
 
 /// Whether `CONCORDIA_BACKEND`'s device (else this platform's) opens headless; a missing device

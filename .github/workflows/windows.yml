@@ -35,12 +35,35 @@ env:
   # The Khronos Vulkan loader and vulkaninfo (Apache-2.0), from LunarG's runtime components.
   VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
   VULKAN_RT_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
+  # The Khronos validation layer (Apache-2.0), the loader's version, built with MSVC by conda-forge.
+  VALIDATION_URL: https://conda.anaconda.org/conda-forge/win-64/vulkan-validation-layers-1.4.370.0-h18f690b_0.conda
+  VALIDATION_SHA256: 38f487ac734fa86b0f0a3c2917e64dce16a19b7fb047dcbab39af990fad9fec1
 
 jobs:
+  # Everything at once took over the 6-hour job limit: the build, the workspace's tests and the two
+  # slow suites (the renderer, the path tracer) run side by side, and every test runs in one shard.
   windows:
-    name: windows (MSVC, lavapipe)
+    name: windows (${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: windows-latest
-    timeout-minutes: 360
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: build }
+          # TEMPORARY (19.7 bring-up): why some of lavapipe's kernels hit an access violation.
+          - { suite: crash }
+          - { suite: workspace, shard: 1/4 }
+          - { suite: workspace, shard: 2/4 }
+          - { suite: workspace, shard: 3/4 }
+          - { suite: workspace, shard: 4/4 }
+          - { suite: pathtrace, shard: 1/3 }
+          - { suite: pathtrace, shard: 2/3 }
+          - { suite: pathtrace, shard: 3/3 }
+          - { suite: render, shard: 1/4 }
+          - { suite: render, shard: 2/4 }
+          - { suite: render, shard: 3/4 }
+          - { suite: render, shard: 4/4 }
     defaults:
       run:
         shell: bash
@@ -49,6 +72,8 @@ jobs:
       CONCORDIA_REQUIRE_VULKAN: "1"
       CONCORDIA_BACKEND: vulkan
       CONCORDIA_GOLDEN_KEEP: "1"
+      # lavapipe's worker threads take the executable's default stack: 1 MB here, 8 MB on Linux.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned toolchain
@@ -67,25 +92,37 @@ jobs:
           tool: just,cargo-nextest,wasm-tools
       - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
         run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
-      - name: Vulkan (Mesa lavapipe for Windows, the Khronos loader)
+      - name: Temporary files on the checkout's drive (generated plugins name the engine by relative path)
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Vulkan (Mesa lavapipe for Windows, the Khronos loader and validation layer)
         run: |
           vk="$RUNNER_TEMP/vulkan"; mkdir -p "$vk"
           curl --fail --location --silent --show-error --output "$vk/mesa.7z" "$MESA_URL"
           echo "$MESA_SHA256  $vk/mesa.7z" | sha256sum -c -
           curl --fail --location --silent --show-error --output "$vk/rt.zip" "$VULKAN_RT_URL"
           echo "$VULKAN_RT_SHA256  $vk/rt.zip" | sha256sum -c -
+          curl --fail --location --silent --show-error --output "$vk/validation.zip" "$VALIDATION_URL"
+          echo "$VALIDATION_SHA256  $vk/validation.zip" | sha256sum -c -
+          7z x -y -o"$vk/validation" "$vk/validation.zip" > /dev/null
+          7z x -y -o"$vk/validation" "$vk"/validation/pkg-*.tar.zst > /dev/null
+          7z x -y -o"$vk/validation" "$vk"/validation/pkg-*.tar > /dev/null
           7z x -y -o"$vk/mesa" "$vk/mesa.7z" > /dev/null
           7z x -y -o"$vk/rt" "$vk/rt.zip" > /dev/null
           icd=$(find "$vk/mesa/x64" -name 'lvp_icd*.json' | head -n1)
           loader=$(dirname "$(find "$vk/rt" -path '*x64/vulkan-1.dll' | head -n1)")
-          test -n "$icd" && test -n "$loader"
+          layer="$vk/validation/Library/bin/VkLayer_khronos_validation.json"
+          test -n "$icd" && test -n "$loader" && test -f "$layer"
           # The loader ignores VK_DRIVER_FILES in an elevated process (the runner's), so the driver
-          # is registered where installed drivers are.
+          # and the layer are registered where installed ones are.
           MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
             /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers' \
+            /v "$(cygpath -w "$layer")" /t REG_DWORD /d 0 /f
           echo "$(cygpath -w "$loader")" >> "$GITHUB_PATH"
       - name: Vulkan devices
-        run: vulkaninfo --summary
+        run: vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo.txt" && grep VK_LAYER_KHRONOS_validation "$RUNNER_TEMP/vulkaninfo.txt"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/toolchain/slang
@@ -93,36 +130,90 @@ jobs:
       - name: Slang toolchain
         run: just slang-fetch
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.suite == 'workspace' || matrix.suite == 'render'
         with:
           path: target/gltf-sample-assets
           key: gltf-${{ hashFiles('tests/fixtures/gltf-sample-assets/manifest.ron') }}
       - name: glTF sample assets
+        if: matrix.suite == 'workspace' || matrix.suite == 'render'
         run: just gltf-assets
-      - name: WASM and native fixtures, Lamplight's modules
-        run: just lamplight-build
+      - name: Every locked crate (tests read the whole dependency graph offline)
+        run: cargo fetch --locked
       - name: Build the workspace (MSVC)
-        id: build
+        if: matrix.suite == 'build'
         run: cargo build --workspace --all-targets
-      - name: Workspace tests (all but the renderer's)
+      - name: WASM and native fixtures, Lamplight's modules
+        if: matrix.suite == 'workspace'
+        run: just lamplight-build
+      # A filter, not --exclude: the end-to-end tests build the whole workspace's tests, which must
+      # find them already built (Windows can't relink a running test).
+      - name: Workspace tests (all but the renderer's and the path tracer's)
+        if: matrix.suite == 'workspace'
         run: >-
-          cargo nextest run --workspace --exclude concordia-render --profile ci --no-fail-fast
-          -E "$FILTER"
+          cargo nextest run --workspace --profile lavapipe --no-fail-fast
+          --partition "hash:$SHARD"
+          -E "not package(concordia-render) and not package(concordia-pathtrace) and ($FILTER)"
         env:
+          SHARD: ${{ matrix.shard }}
+          FILTER: ${{ inputs.filter || 'all()' }}
+      - name: Path tracer tests (each compiles its kernels, so two at a time)
+        if: matrix.suite == 'pathtrace'
+        run: >-
+          cargo nextest run -p concordia-pathtrace --profile lavapipe --no-fail-fast
+          --test-threads 2 --partition "hash:$SHARD" -E "$FILTER"
+        env:
+          SHARD: ${{ matrix.shard }}
           FILTER: ${{ inputs.filter || 'all()' }}
       - name: Renderer tests on lavapipe, one at a time
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: matrix.suite == 'render'
         run: >-
           cargo nextest run -p concordia-render --profile lavapipe --no-fail-fast
-          --test-threads 1 -E "$RENDER_FILTER"
+          --test-threads 1 --partition "hash:$SHARD" -E "$RENDER_FILTER"
         env:
+          SHARD: ${{ matrix.shard }}
           RENDER_FILTER: ${{ inputs.render_filter || 'all()' }}
+      # TEMPORARY (19.7 bring-up), with the `crash` suite.
+      - name: Access violations by stack size and code generator settings
+        if: matrix.suite == 'crash'
+        run: |
+          exe=$(cargo test -p concordia-render --lib --no-run --message-format=json \
+            | jq -r 'select(.executable != null and .target.kind[0] == "lib") | .executable' | tail -n1)
+          exe=$(cygpath -u "$exe"); small="${exe%.exe}-1mb.exe"
+          # SizeOfStackReserve: 8 bytes at offset 72 of the PE32+ optional header.
+          python - "$(cygpath -w "$exe")" "$(cygpath -w "$small")" <<'PY'
+          import struct, sys
+          data = bytearray(open(sys.argv[1], "rb").read())
+          at = struct.unpack_from("<I", data, 0x3C)[0] + 24 + 72
+          print("stack reserve", struct.unpack_from("<Q", data, at)[0])
+          struct.pack_into("<Q", data, at, 1 << 20)
+          open(sys.argv[2], "wb").write(data)
+          PY
+          cd crates/concordia-render
+          run() { # label, executable, test, settings...
+            local label=$1 bin=$2 test=$3; shift 3
+            local code=0
+            env "$@" timeout 900 "$bin" "$test" --exact --test-threads=1 > "$RUNNER_TEMP/out.txt" 2>&1 || code=$?
+            echo "RESULT $code | $label | $test"; tail -n 4 "$RUNNER_TEMP/out.txt"
+          }
+          for test in vsm::bin::tests::binning_pairs_by_class \
+            gi::photon::tracer_tests::missing_rays_fall_back_to_sky_and_far_field; do
+            run "8 MB stack" "$exe" "$test" A=1
+            run "1 MB stack" "$small" "$test" A=1
+            run "1 MB stack, one llvmpipe thread" "$small" "$test" LP_NUM_THREADS=1
+            run "1 MB stack, no LLVM optimisation" "$small" "$test" GALLIVM_PERF=nopt
+            run "1 MB stack, 128-bit vectors" "$small" "$test" LP_NATIVE_VECTOR_WIDTH=128
+          done
+          cdb="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          test -x "$cdb" || { echo "no cdb on this image"; exit 0; }
+          for bin in "$exe" "$small"; do
+            "$cdb" -G -c "sxe av; g; .exr -1; r; !teb; k 20; u @rip-40 L20; q" "$(cygpath -w "$bin")" \
+              vsm::bin::tests::binning_pairs_by_class --exact --test-threads=1 2>&1 | tail -n 120 || true
+          done
       # TODO(19.7): `player_runs_on_windows_lavapipe` (the packaged Lamplight replay's hashes match
       # the Mac's) runs here once the integration pass's packaged player is on main.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: windows-results
-          path: |
-            target/nextest/ci/junit.xml
-            target/golden-failures/
+          name: windows-${{ matrix.suite }}-${{ strategy.job-index }}
+          path: target/golden-failures/
           if-no-files-found: ignore

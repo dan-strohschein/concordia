@@ -193,12 +193,7 @@ fn m13_v1_files_migrate_to_version_2() {
         .flat_map(|dir| std::fs::read_dir(repo_root().join(dir)).unwrap())
         .map(|e| e.unwrap().path())
         .filter(|p| p.to_string_lossy().ends_with(".animgraph.ron"))
-        .map(|p| {
-            p.strip_prefix(repo_root())
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| concordia_core::paths::slashed(p.strip_prefix(repo_root()).unwrap()))
         .collect();
     let listed: BTreeSet<String> = V1_FILES.iter().map(|(f, _)| (*f).to_owned()).collect();
     assert!(

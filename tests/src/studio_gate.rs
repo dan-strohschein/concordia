@@ -213,7 +213,11 @@ pub fn outline(root: &Path) -> String {
                 .lines()
                 .filter(|l| l.starts_with("name: ") || l.starts_with("tools: "))
                 .collect();
-            format!("{}\n  {}", file.display(), keep.join("\n  "))
+            format!(
+                "{}\n  {}",
+                concordia_core::paths::slashed(file),
+                keep.join("\n  ")
+            )
         })
         .collect::<Vec<_>>()
         .join("\n")

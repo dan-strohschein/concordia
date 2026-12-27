@@ -64,7 +64,7 @@ impl PlatformEnv {
                 .map(|h| h.join("Library/Application Support"))
                 .ok_or_else(|| missing("HOME")),
             Os::Linux => match (&self.xdg_data_home, &self.home) {
-                (Some(xdg), _) if xdg.is_absolute() => Ok(xdg.clone()),
+                (Some(xdg), _) if xdg.has_root() => Ok(xdg.clone()),
                 (_, Some(home)) => Ok(home.join(".local/share")),
                 _ => Err(missing("HOME")),
             },

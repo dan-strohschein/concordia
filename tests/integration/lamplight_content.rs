@@ -137,12 +137,7 @@ fn every_asset_has_a_licence_row_with_matching_sha256() {
     let rows = licence_rows();
     let in_assets: BTreeSet<String> = binaries
         .iter()
-        .map(|p| {
-            p.strip_prefix("assets")
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| concordia_core::paths::slashed(p.strip_prefix("assets").unwrap()))
         .collect();
     let recorded: BTreeSet<String> = rows.keys().cloned().collect();
     let missing: Vec<_> = in_assets.difference(&recorded).collect();

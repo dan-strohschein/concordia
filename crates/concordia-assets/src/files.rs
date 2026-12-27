@@ -2,10 +2,11 @@
 //! FileSystem dock and for agents (M1 phase 1.11).
 
 use std::collections::HashMap;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_core::id::AssetId;
+use concordia_core::paths::leaves_root;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -99,12 +100,8 @@ impl Method for ProjectFiles {
 /// `dir` resolved under `root`; it must be relative, stay inside, and exist.
 fn checked_dir(root: &Path, dir: &str) -> Result<std::path::PathBuf, ApiError> {
     let rel = Path::new(dir);
-    let escapes = rel.is_absolute()
-        || rel
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)));
     let full = root.join(rel);
-    match (escapes, full.is_dir()) {
+    match (leaves_root(rel), full.is_dir()) {
         (true, _) => Err(invalid(format!(
             "{dir:?} must be a relative path inside the project"
         ))),

@@ -10,7 +10,8 @@ fn spawn(dir: &tempfile::TempDir, clear_env: bool) -> std::process::Child {
     command.args(["--project", dir.path().to_str().unwrap()]);
     if clear_env {
         command.env_clear();
-        for key in ["PATH", "HOME"] {
+        // Windows loads its system libraries (sockets, random numbers) through `SystemRoot`.
+        for key in ["PATH", "HOME", "SystemRoot"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
             }

@@ -3,6 +3,7 @@
 mod common;
 
 use common::{run, stderr};
+use concordia_core::paths::slashed;
 use concordia_reflect::TypeRegistry;
 use serde_json::Value;
 
@@ -84,12 +85,7 @@ fn files(root: &std::path::Path) -> Vec<String> {
             let path = entry.unwrap().path();
             match path.is_dir() {
                 true => stack.push(path),
-                false => out.push(
-                    path.strip_prefix(root)
-                        .unwrap()
-                        .to_string_lossy()
-                        .into_owned(),
-                ),
+                false => out.push(slashed(path.strip_prefix(root).unwrap())),
             }
         }
     }

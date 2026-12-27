@@ -9,6 +9,7 @@ pub mod log;
 pub mod machine;
 pub mod math;
 pub mod patch;
+pub mod paths;
 pub mod process;
 pub mod rng;
 pub mod suggest;

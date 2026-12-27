@@ -1,5 +1,5 @@
 //! Atomic file writes: a uniquely named temp file beside the target, then a rename,
-//! so readers and crashes never observe a partial file.
+//! so readers and crashes never observe a partial file. And reads of files that writers lock.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,6 +11,18 @@ pub enum Visibility {
     Default,
     /// Owner read/write only (mode 0600 on Unix): tokens and connection files.
     OwnerOnly,
+}
+
+/// Reads a text file that other handles write under [`std::fs::File::lock`]. Windows locks are
+/// mandatory (a plain read fails while a writer holds one), so there the read waits its turn.
+pub fn read_lockable(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    if cfg!(windows) {
+        file.lock_shared()?;
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut file, &mut text)?;
+    Ok(text)
 }
 
 /// Replaces `path` with `bytes` atomically, creating parent directories.
