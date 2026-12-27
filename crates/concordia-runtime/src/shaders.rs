@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use concordia_render::inventory::{ReachedEffect, ReachedMaterial};
 use concordia_render::{ClosureBudget, RenderError};
 use concordia_shaders::{CompileRequest, ShaderError, ShaderRoots, Target};
+
+pub use concordia_render::inventory::{ReachedEffect, ReachedMaterial, reached_from, reached_with};
 
 /// The roots of every request the play-time modules make in a project whose DDC is `ddc`: the
 /// renderer's and cloth's.
@@ -27,4 +28,12 @@ pub fn shader_requests(
     let mut out = concordia_render::inventory::requests(target, ddc, budget, reach)?;
     out.extend(concordia_cloth::shader_requests(target));
     Ok(out)
+}
+
+/// The closure budget a game's materials are fitted under: the project's when lower than the
+/// platform's (8 on Metal and Vulkan alike, so the cook needs no device).
+pub fn effective_closure_budget(project: Option<ClosureBudget>) -> ClosureBudget {
+    let platform = ClosureBudget::new(ClosureBudget::MAX)
+        .unwrap_or_else(|_| unreachable!("MAX is a valid budget"));
+    concordia_render::effective_closure_budget(platform, project)
 }

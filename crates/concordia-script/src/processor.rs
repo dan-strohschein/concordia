@@ -11,8 +11,8 @@ use concordia_reflect::{DynReflect, TypeInfo};
 use concordia_scene::PrefabLibrary;
 use concordia_script_protocol::subsystem::pack_rows;
 use concordia_script_protocol::{
-    AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
-    SAVE_CACHE, SaveOp, UserSettings, lookup_access, subsystem_access,
+    AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave, SAVE_CACHE, SaveOp,
+    UserSettings, lookup_access, subsystem_access,
 };
 use concordia_script_protocol::{LevelInfo, WallClock, level};
 use concordia_terra::{
@@ -636,14 +636,9 @@ fn level_info(level: &Level) -> LevelInfo {
     }
 }
 
-/// Puts checked `settings` into effect in `world` (its [`AppliedSettings`] resource).
+/// Puts checked `settings` into effect in `world`, logging a refusal.
 fn apply_settings(world: &mut concordia_terra::World, settings: UserSettings) {
-    if world.resource::<AppliedSettings>().is_none() {
-        world.insert_resource(AppliedSettings::default());
-    }
-    if let Some(applied) = world.resource_mut::<AppliedSettings>()
-        && let Err(error) = applied.apply(settings)
-    {
+    if let Err(error) = crate::saves::apply_settings(world, settings) {
         tracing::warn!(target: "concordia::script", error, "settings not applied");
     }
 }

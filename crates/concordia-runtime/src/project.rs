@@ -111,6 +111,18 @@ impl<T: ProjectTools> ProjectWith<T> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Manifest::default(),
             Err(e) => return Err(manifest_error(&path, e.to_string())),
         };
+        Self::checked(root, manifest)
+    }
+
+    /// The project at `root` whose `concordia.toml` reads `text` (a packaged game's, from its
+    /// pack), checked as [`ProjectWith::load`] checks it.
+    pub fn from_manifest_text(root: &Path, text: &str) -> Result<Self, AppError> {
+        let path = root.join("concordia.toml");
+        Self::checked(root, parse(text, &path)?)
+    }
+
+    fn checked(root: &Path, manifest: Manifest) -> Result<Self, AppError> {
+        let path = root.join("concordia.toml");
         if let Some(map) = &manifest.input.map {
             inside(map).map_err(|m| manifest_error(&path, format!("[input] map: {m}")))?;
         }
@@ -283,6 +295,17 @@ impl<T: ProjectTools> ProjectWith<T> {
         self
     }
 
+    /// [`ProjectWith`] whose builds add `tools` (a player's, holding its package).
+    pub fn with_tools(mut self, tools: T) -> Self {
+        self.tools = tools;
+        self
+    }
+
+    /// The tools this project's builds add.
+    pub fn tools(&self) -> &T {
+        &self.tools
+    }
+
     /// [`ProjectWith`] writing its engine state under `dir` instead of `<root>/.concordia`.
     pub fn with_state_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.state_dir = Some(dir.into());
@@ -379,6 +402,66 @@ impl<T: ProjectTools> ProjectWith<T> {
         }
     }
 
+    /// `[assets]`' module: the build's importers, then the play-time ones, `[vfx]`'s, `[anim]`'s
+    /// and `[rig]`'s, with the build's additions and the main camera's emission default.
+    fn assets_module(
+        &self,
+        rig: Option<&Arc<concordia_rig::engine::RigModule>>,
+    ) -> Result<AssetsModule, AppError> {
+        let vfx = self
+            .manifest
+            .vfx
+            .is_some()
+            .then(concordia_sparx::engine::importers)
+            .unwrap_or_default();
+        // With `[rig]`, clips naming a rig bake through it at import (12.11, R7).
+        let anim: Vec<Arc<dyn Importer>> = match (&self.manifest.anim, &rig) {
+            (None, _) => Vec::new(),
+            (Some(_), None) => concordia_anim::importers(),
+            (Some(_), Some(r)) => vec![Arc::new(concordia_anim::ClipImporter::with_baker(
+                r.clip_baker(),
+            ))],
+        };
+        let rig_importer = rig.as_ref().map(|r| r.importer());
+        let assets = self
+            .tools
+            .importers()
+            .into_iter()
+            .chain(play_importers())
+            .chain(vfx)
+            .chain(anim)
+            .chain(rig_importer)
+            .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
+        let assets = self.gate_off_module_importers(assets);
+        let assets = self.tools.extend_assets(self, assets)?;
+        // Imported emission converts at the main camera's exposure unless a sidecar says
+        // otherwise (ADR-0102).
+        let assets = match self.main_camera_ev100() {
+            Some(ev) => {
+                assets.with_setting_default("emissive_reference_ev100", serde_json::json!(ev))
+            }
+            None => assets,
+        };
+        Ok(assets)
+    }
+
+    /// The project's asset database as `[assets]` opens it (the build's importers, unwatched):
+    /// what a cook reads. `None` without `[assets]`.
+    pub fn asset_db(&self) -> Result<Option<concordia_assets::AssetDb>, AppError> {
+        if self.manifest.assets.is_none() {
+            return Ok(None);
+        }
+        let rig = match self.manifest.rig {
+            Some(_) => Some(Arc::new(self.rig_module()?)),
+            None => None,
+        };
+        let module = self.assets_module(rig.as_ref())?;
+        module.open_db().map(Some).map_err(|e| AppError::File {
+            path: self.root.clone(),
+            message: format!("[assets]: {e}"),
+        })
+    }
+
     /// `[rig]`'s module with the project's own units ([`ProjectWith::with_rig_units`]).
     fn rig_module(&self) -> Result<concordia_rig::engine::RigModule, AppError> {
         concordia_rig::engine::RigModule::new()
@@ -471,40 +554,7 @@ impl<T: ProjectTools> ProjectWith<T> {
             None => None,
         };
         if self.manifest.assets.is_some() {
-            let vfx = self
-                .manifest
-                .vfx
-                .is_some()
-                .then(concordia_sparx::engine::importers)
-                .unwrap_or_default();
-            // With `[rig]`, clips naming a rig bake through it at import (12.11, R7).
-            let anim: Vec<Arc<dyn Importer>> = match (&self.manifest.anim, &rig) {
-                (None, _) => Vec::new(),
-                (Some(_), None) => concordia_anim::importers(),
-                (Some(_), Some(r)) => vec![Arc::new(concordia_anim::ClipImporter::with_baker(
-                    r.clip_baker(),
-                ))],
-            };
-            let rig_importer = rig.as_ref().map(|r| r.importer());
-            let assets = self
-                .tools
-                .importers()
-                .into_iter()
-                .chain(play_importers())
-                .chain(vfx)
-                .chain(anim)
-                .chain(rig_importer)
-                .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
-            let assets = self.gate_off_module_importers(assets);
-            let assets = self.tools.extend_assets(self, assets)?;
-            // Imported emission converts at the main camera's exposure unless a sidecar says
-            // otherwise (ADR-0102).
-            let assets = match self.main_camera_ev100() {
-                Some(ev) => {
-                    assets.with_setting_default("emissive_reference_ev100", serde_json::json!(ev))
-                }
-                None => assets,
-            };
+            let assets = self.assets_module(rig.as_ref())?;
             modules.push(Arc::new(assets));
             self.tools.extend(self, Stage::Assets, &mut modules)?;
         }
@@ -687,7 +737,8 @@ impl<T: ProjectTools> ProjectWith<T> {
         }
         if let Some(scripts) = &self.manifest.scripts {
             // Last, so script components may refer to every other module's types.
-            modules.push(Arc::new(ScriptsModule::new(self.scripts_config(scripts))));
+            let scripts = ScriptsModule::new(self.scripts_config(scripts));
+            modules.push(Arc::new(self.tools.extend_scripts(scripts)?));
         }
         if self.manifest.plugins.is_some() {
             // After every module, so plugin types may refer to any engine type (ADR-0143).
@@ -703,6 +754,7 @@ impl<T: ProjectTools> ProjectWith<T> {
         let native = concordia_evolve::NativeHost::new(state.join("plugins/native"));
         let native = self.tools.link_plugins(native)?;
         let wasm = concordia_script_wasm::WasmPluginHost::new(Some(concordia.join("ddc")));
+        let wasm = self.tools.extend_wasm_plugins(wasm)?;
         Ok(concordia_evolve::PluginsModule::new(&self.root)
             .with_host(Arc::new(native))
             .with_host(Arc::new(wasm))
@@ -763,7 +815,12 @@ impl<T: ProjectTools> ProjectWith<T> {
         AudioModule::new(settings).map_err(|e| manifest_error(&manifest, format!("[audio]: {e}")))
     }
 
-    /// `[scripts]` resolved against the project root.
+    /// `[scripts]` resolved against the project root (`None` without the section): what the cook
+    /// builds a game's code from.
+    pub fn scripts(&self) -> Option<ScriptsConfig> {
+        Some(self.scripts_config(self.manifest.scripts.as_ref()?))
+    }
+
     fn scripts_config(&self, scripts: &ScriptsSection) -> ScriptsConfig {
         let mut config = ScriptsConfig::for_project(&self.root, self.manifest.sim.seed);
         if let Some(state) = &self.state_dir {

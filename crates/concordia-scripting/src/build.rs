@@ -207,7 +207,7 @@ pub(crate) fn start(
 }
 
 /// The module's file as the project names it.
-pub(crate) fn module_name(entry: &ScriptEntry, project: &Path) -> String {
+pub fn module_name(entry: &ScriptEntry, project: &Path) -> String {
     entry
         .path
         .strip_prefix(project)
@@ -254,7 +254,7 @@ fn run(entry: &ScriptEntry, source: &Path, project: &Path) -> BuildOutcome {
     let stderr = child
         .stderr
         .take()
-        .map(|err| std::thread::spawn(move || tail(err)));
+        .map(|err| std::thread::spawn(move || error_tail(err)));
     let mut diagnostics = Vec::new();
     let mut artifact = None;
     if let Some(out) = child.stdout.take() {
@@ -310,7 +310,7 @@ fn run(entry: &ScriptEntry, source: &Path, project: &Path) -> BuildOutcome {
 
 /// The last lines cargo wrote to stderr that aren't progress (`Compiling …`), for a failure's
 /// message.
-fn tail(err: impl std::io::Read) -> String {
+pub fn error_tail(err: impl std::io::Read) -> String {
     const KEEP: usize = 12;
     let mut last = std::collections::VecDeque::with_capacity(KEEP);
     for line in BufReader::new(err).lines().map_while(Result::ok) {
@@ -372,7 +372,7 @@ mod tests {
     fn a_cargo_failure_keeps_its_reason_not_its_progress() {
         let err = "   Compiling serde v1.0.0\nerror: failed to load manifest for dependency `x`\n\nCaused by:\n  No such file\n";
         assert_eq!(
-            tail(err.as_bytes()),
+            error_tail(err.as_bytes()),
             "error: failed to load manifest for dependency `x`\n\nCaused by:\n  No such file"
         );
     }

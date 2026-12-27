@@ -1,143 +1,31 @@
-//! The player (M19 19.1b): it plays Lamplight as `concordia run` does, writes nothing to its
-//! install folder, and serves the Engine API only when built with `dev` (ADR-0400 D8).
+//! The player (M19 19.1b and the integration pass): it plays a packaged Lamplight as
+//! `concordia run` plays the project, reads assets and shaders only from the pack, writes nothing
+//! to its install folder, and serves the Engine API only when built with `dev` (ADR-0400 D8).
 //!
 //! Lamplight needs its fixtures: `just wasm` and `just native-fixtures`.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+mod common;
 
-use concordia_api::{Engine, EngineConfig};
-use concordia_player::{Launch, STATE_DIR};
-use concordia_runtime::Playback;
-use concordia_save::{Os, PlatformEnv};
-use serde_json::{Value, json};
+use std::sync::Arc;
 
-/// Lamplight's main scene.
-const TOWN: &str = "scenes/town.scene.ron";
+use common::{
+    compiler, frame, lamplight, packaged, play_scripted, play_scripted_then, player_config,
+    run_config, run_config_with, scratch, snapshot,
+};
+use concordia_player::{GAME_DIR, STATE_DIR};
+use concordia_shaders::RecordingCompiler;
+use serde_json::json;
 
-/// Scripted input: the title screen's keys, then a walk (tick, key, pressed).
-const INPUTS: [(u64, &str, bool); 8] = [
-    (5, "ArrowDown", true),
-    (6, "ArrowDown", false),
-    (20, "Enter", true),
-    (21, "Enter", false),
-    (40, "W", true),
-    (100, "W", false),
-    (110, "D", true),
-    (150, "D", false),
-];
-
-/// Lamplight in `dir/game`, with its rules and fog modules built in.
-fn lamplight(dir: &Path) -> PathBuf {
-    let root = dir.join("game");
-    concordia_tests::copy_example("m2-lamplight", &root).unwrap();
-    std::fs::create_dir_all(root.join("build")).unwrap();
-    let rules =
-        concordia_tests::wasm_fixture_path("lamplight_rules").unwrap_or_else(|e| panic!("{e}"));
-    std::fs::copy(rules, root.join("build/lamplight_rules.wasm")).unwrap();
-    let fog =
-        concordia_tests::native_fixture_path("lamplight_fog").unwrap_or_else(|e| panic!("{e}"));
-    let file = format!("build/lamplight_fog.{}", std::env::consts::DLL_EXTENSION);
-    std::fs::copy(fog, root.join(file)).unwrap();
-    root
-}
-
-/// A Linux-style platform whose per-user folders sit in `data`.
-fn env_in(data: &Path) -> PlatformEnv {
-    PlatformEnv {
-        os: Os::Linux,
-        home: Some(data.to_owned()),
-        xdg_data_home: Some(data.to_owned()),
-        appdata: None,
-    }
-}
-
-/// `config`, reproducible: fixed ids and one job thread.
-fn reproducible(mut config: EngineConfig) -> EngineConfig {
-    config.deterministic_ids = Some(5);
-    config.threads = std::num::NonZeroUsize::MIN;
-    config.journal.sync = false;
-    config
-}
-
-/// What `concordia run` builds for `root` (file watching on), headless.
-fn run_config(root: &Path) -> EngineConfig {
-    let project = concordia_app::Project::load(root)
-        .unwrap()
-        .with_file_watching(true);
-    reproducible(project.engine_config_for(Playback::Headless).unwrap())
-}
-
-/// What the player builds for `root`, its per-user folders in `data`, headless.
-fn player_config(root: &Path, data: &Path) -> EngineConfig {
-    let launch = Launch::prepare(root, &env_in(data)).unwrap();
-    reproducible(launch.engine_config(Playback::Headless).unwrap())
-}
-
-/// Opens the town, plays the scripted input and returns the world hash every 30 ticks.
-async fn play_scripted(config: EngineConfig) -> Vec<String> {
-    let handle = Engine::new(config).unwrap().spawn();
-    let session = handle.open_session().await.unwrap();
-    let call = |method: &'static str, params: Value| {
-        let handle = handle.clone();
-        async move {
-            handle
-                .call(session, method, params)
-                .await
-                .unwrap_or_else(|e| panic!("{method}: {}", e.message))
-        }
-    };
-    call("scene.open", json!({ "path": TOWN })).await;
-    let events: Vec<Value> = INPUTS
-        .iter()
-        .map(|(tick, key, pressed)| {
-            json!({"tick": tick, "event": {"Key": {"key": key, "pressed": pressed}}})
-        })
-        .collect();
-    call("input.inject", json!({ "events": events })).await;
-    let mut hashes = Vec::new();
-    for _ in 0..6 {
-        let stepped = call("sim.step", json!({"ticks": 30})).await;
-        hashes.push(stepped["world_hash"].as_str().unwrap().to_owned());
-    }
-    hashes
-}
-
-/// Every file and folder under `root`: its size and modification time.
-fn snapshot(root: &Path) -> BTreeMap<PathBuf, (u64, Option<SystemTime>)> {
-    let mut out = BTreeMap::new();
-    let mut stack = vec![root.to_owned()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap().map(Result::unwrap) {
-            let meta = entry.metadata().unwrap();
-            let path = entry.path();
-            out.insert(
-                path.strip_prefix(root).unwrap().to_owned(),
-                (meta.len(), meta.modified().ok()),
-            );
-            if meta.is_dir() {
-                stack.push(path);
-            }
-        }
-    }
-    out
-}
-
-/// A Lamplight replay from scripted input gives the same world hashes in the player as in
-/// `concordia run` (each on its own copy of the game). Until the cooked pack, the player has no
-/// model importer, so Lamplight's skeletons don't load from the project folder and its
-/// `AnimGraphState` and `Pose` differ from tick 0: this runs in the integration pass, with the
-/// pack-backed source in `PlayerTools`.
+/// A Lamplight replay from scripted input gives the same world hashes in the packaged player as
+/// in `concordia run` on the project (each on its own copy of the game).
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs the cooked pack (19.3/19.4): the player imports no models"]
 async fn player_plays_a_project_like_run_does() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = scratch();
     let run = lamplight(&dir.path().join("run"));
-    let played = lamplight(&dir.path().join("player"));
+    let bundle = packaged(&dir.path().join("pkg")).dir;
     let ran = play_scripted(run_config(&run)).await;
     let data = dir.path().join("data");
-    let player = play_scripted(player_config(&played, &data)).await;
+    let player = play_scripted(player_config(&bundle, &data)).await;
     assert_eq!(
         player, ran,
         "the player's world hashes match concordia run's"
@@ -148,16 +36,84 @@ async fn player_plays_a_project_like_run_does() {
     );
 }
 
-/// A player writes only to its per-user folder: playing a game whose derived data is already
-/// there (what the cooked pack will hold) leaves every file and folder of the install as it was,
-/// and the scene journal lands in the per-user folder.
+/// The player reads assets only through the pack: with the project it was cooked from gone, the
+/// bundle holds no source asset or sidecar, every asset the engine knows is a packed one, and an
+/// import is refused naming the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn player_reads_assets_only_through_the_pack() {
+    let dir = scratch();
+    let packaged = packaged(&dir.path().join("pkg"));
+    let pack = std::fs::metadata(packaged.dir.join("base.cpak"))
+        .unwrap()
+        .len();
+    println!(
+        "Lamplight: {} assets, {} files, {} shaders, {} bytes raw, {pack} bytes packed",
+        packaged.reach.assets.assets.len(),
+        packaged.reach.files.len(),
+        packaged.shaders,
+        packaged.raw_bytes
+    );
+    assert!(
+        packaged.shaders >= 165,
+        "the fixed list ships: {}",
+        packaged.shaders
+    );
+    std::fs::remove_dir_all(dir.path().join("pkg/src")).unwrap();
+    let bundled: Vec<_> = snapshot(&packaged.dir).into_keys().collect();
+    assert!(
+        bundled.iter().all(|p| {
+            let p = p.to_string_lossy();
+            !p.ends_with(".import.ron") && !p.ends_with(".gltf") && !p.ends_with(".glb")
+        }),
+        "no source asset or sidecar ships: {bundled:?}"
+    );
+    let data = dir.path().join("data");
+    let hashes = play_scripted_then(
+        player_config(&packaged.dir, &data),
+        |handle, s| async move {
+            let listed = handle.call(s, "asset.list", json!({})).await.unwrap();
+            let assets = listed["assets"].as_array().unwrap();
+            assert_eq!(assets.len(), packaged.reach.assets.assets.len());
+            assert!(
+                assets
+                    .iter()
+                    .all(|a| a["importer"] == concordia_assets::PACKED_IMPORTER),
+                "{listed}"
+            );
+            let path = assets[0]["path"].as_str().unwrap().to_owned();
+            let refused = handle
+                .call(s, "asset.import", json!({ "path": path }))
+                .await
+                .unwrap_err();
+            assert!(
+                refused.message.contains("not in the package"),
+                "{}",
+                refused.message
+            );
+        },
+    )
+    .await;
+    assert_eq!(hashes.len(), 6);
+    let game = data.join("m2-lamplight").join(GAME_DIR);
+    assert!(
+        game.join("scenes/town.scene.ron").is_file(),
+        "scenes unpack"
+    );
+    let unpacked: Vec<_> = snapshot(&game).into_keys().collect();
+    assert!(
+        unpacked
+            .iter()
+            .all(|p| !p.to_string_lossy().ends_with(".import.ron")),
+        "{unpacked:?}"
+    );
+}
+
+/// A player writes only to its per-user folder: playing a packaged game leaves every file and
+/// folder of the bundle as it was, and the scene journal lands in the per-user folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn player_never_writes_to_its_install_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let install = lamplight(dir.path());
-    // Until the pack (19.3/19.4), a run with the tools fills the install's derived data.
-    play_scripted(run_config(&install)).await;
-    std::fs::remove_dir_all(install.join(".concordia/journal")).unwrap();
+    let dir = scratch();
+    let install = packaged(&dir.path().join("pkg")).dir;
     let before = snapshot(&install);
     let data = dir.path().join("data");
     play_scripted(player_config(&install, &data)).await;
@@ -174,6 +130,83 @@ async fn player_never_writes_to_its_install_folder() {
         user.join(STATE_DIR).join("journal").is_dir(),
         "the journal is in the per-user folder"
     );
+}
+
+/// The packaged player renders with no shader compiler: with `SLANG_DIR` pointing nowhere, its
+/// frame of the replay's end matches `concordia run`'s within the gate's golden tolerance.
+#[tokio::test(flavor = "multi_thread")]
+async fn player_renders_with_no_slangc() {
+    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    if concordia_rhi_select::new_headless(backend).is_err() {
+        assert!(!concordia_testkit::device_required(backend), "no GPU");
+        return;
+    }
+    let dir = scratch();
+    let run = lamplight(&dir.path().join("run"));
+    let bundle = packaged(&dir.path().join("pkg")).dir;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    play_scripted_then(run_config(&run), |h, s| async move {
+        let _ = tx.send(frame(h, s).await);
+    })
+    .await;
+    let ran = rx.await.unwrap();
+    // SAFETY: no other thread reads the environment now; the run engine has stopped and the
+    // player's isn't built yet. The tests' compiler located `slangc` before this.
+    unsafe { std::env::set_var("SLANG_DIR", dir.path().join("no-slang-here")) };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    play_scripted_then(
+        player_config(&bundle, &dir.path().join("data")),
+        |h, s| async move {
+            let _ = tx.send(frame(h, s).await);
+        },
+    )
+    .await;
+    let played = rx.await.unwrap();
+    let image = |png: &[u8]| concordia_testkit::golden::RgbaImage::from_png(png).unwrap();
+    let score = concordia_testkit::golden::flip_score(&image(&ran), &image(&played)).unwrap();
+    let tolerance = concordia_testkit::golden::Golden::from_env()
+        .tolerance("gates", "m2_lamplight_dawn")
+        .unwrap();
+    println!("player vs run: {score:?}");
+    assert!(
+        tolerance.accepts(&score),
+        "the player's frame differs from concordia run's: {score:?} over {tolerance:?}"
+    );
+}
+
+/// Every shader `concordia run` compiles while it plays and renders the replay is one the cook
+/// ships: the static list lacks nothing the game asks for, and nothing has no key.
+#[tokio::test(flavor = "multi_thread")]
+async fn replays_request_nothing_the_static_list_lacks() {
+    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    if concordia_rhi_select::new_headless(backend).is_err() {
+        assert!(!concordia_testkit::device_required(backend), "no GPU");
+        return;
+    }
+    let dir = scratch();
+    let run = lamplight(&dir.path().join("run"));
+    let bundle = packaged(&dir.path().join("pkg")).dir;
+    let roots = concordia_runtime::shader_roots(&run.join(".concordia/ddc")).unwrap();
+    let recording = Arc::new(RecordingCompiler::new(compiler(), roots));
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let config = run_config_with(&run, recording.clone());
+    play_scripted_then(config, |h, s| async move {
+        let _ = tx.send(frame(h, s).await);
+    })
+    .await;
+    assert!(!rx.await.unwrap().is_empty(), "a frame rendered");
+    let recorded = recording.recorded();
+    assert!(recorded.unkeyed.is_empty(), "{:?}", recorded.unkeyed);
+    assert!(!recorded.keys.is_empty(), "the replay compiles shaders");
+    let (_, packs) = concordia_package::open_package(&bundle).unwrap();
+    let shipped: std::collections::BTreeSet<String> = packs.names().into_iter().collect();
+    let lacking: Vec<String> = recorded
+        .keys
+        .iter()
+        .filter(|k| !shipped.contains(&concordia_package::shader_entry(k)))
+        .map(ToString::to_string)
+        .collect();
+    assert!(lacking.is_empty(), "the pack lacks {lacking:#?}");
 }
 
 /// The player has no Engine API unless built with `dev` (ADR-0400 D8): only a dev build takes

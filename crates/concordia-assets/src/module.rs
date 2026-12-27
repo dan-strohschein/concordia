@@ -21,6 +21,8 @@ pub struct AssetsModule {
     setting_defaults: Vec<(String, serde_json::Value)>,
     gated: Vec<(Vec<&'static str>, String)>,
     watch: Option<WatchFactory>,
+    /// A packaged game's assets: the database reads only these and never imports (M19).
+    pack: Option<Arc<crate::PackSource>>,
 }
 
 /// Starts watching a project root for changed files (the app's, over `concordia-platform`).
@@ -37,6 +39,7 @@ impl std::fmt::Debug for AssetsModule {
             .field("root", &self.root)
             .field("importers", &names)
             .field("watched", &self.watch.is_some())
+            .field("packaged", &self.pack.is_some())
             .finish()
     }
 }
@@ -50,7 +53,15 @@ impl AssetsModule {
             setting_defaults: Vec::new(),
             gated: Vec::new(),
             watch: None,
+            pack: None,
         }
+    }
+
+    /// Reads every asset from `pack` (a packaged game, M19): the database and the play
+    /// session's script services never import.
+    pub fn with_pack(mut self, pack: Arc<crate::PackSource>) -> Self {
+        self.pack = Some(pack);
+        self
     }
 
     /// Adds an importer (e.g. glTF) to the module's database.
@@ -84,8 +95,11 @@ impl AssetsModule {
 
     /// A database of the project with the module's importers, gates and setting defaults (not
     /// watched).
-    pub(crate) fn open_db(&self) -> Result<AssetDb, AssetError> {
-        let mut db = AssetDb::new(&self.root, Box::new(SystemIdGen))?;
+    pub fn open_db(&self) -> Result<AssetDb, AssetError> {
+        let mut db = match &self.pack {
+            Some(pack) => AssetDb::packed(&self.root, Arc::clone(pack))?,
+            None => AssetDb::new(&self.root, Box::new(SystemIdGen))?,
+        };
         self.importers
             .iter()
             .for_each(|i| db.register(Arc::clone(i)));

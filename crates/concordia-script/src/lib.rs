@@ -44,13 +44,13 @@ pub use play::{run_end_play, schedule_hosts};
 pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;
-pub use saves::{PlaySaveCache, SaveHandler, SaveService};
+pub use saves::{PlaySaveCache, SaveHandler, SaveService, apply_settings};
 pub use seed::processor_seed;
 pub use subsystems::{
     carry_subsystems, declare_subsystem, spawn_subsystems, subsystem_entity, subsystem_id,
     subsystem_scope, subsystems,
 };
-pub use test_backend::{LinkedModule, TestBackend};
+pub use test_backend::{LinkedModule, TestBackend, linked_module};
 
 /// Where a module comes from; each backend accepts the kinds it can load.
 #[derive(Debug, Clone, PartialEq, Eq)]

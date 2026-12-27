@@ -26,7 +26,7 @@ mod suggest;
 mod time;
 
 pub use build::{
-    BuildError, ModuleBuild, WASM_TARGET, build_plugin, plan_build, plan_native_build,
+    BuildError, ModuleBuild, WASM_TARGET, build_plugin, package_name, plan_build, plan_native_build,
 };
 pub use capability::{
     ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, TRUST_PATHS,

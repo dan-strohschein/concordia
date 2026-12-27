@@ -19,18 +19,36 @@ dev = []
 [dependencies]
 clap.workspace = true
 concordia-api.workspace = true
+concordia-assets.workspace = true
 concordia-core.workspace = true
+concordia-evolve.workspace = true
+concordia-evolve-api.workspace = true
+concordia-package.workspace = true
 concordia-platform.workspace = true
 concordia-runtime.workspace = true
 concordia-save.workspace = true
+concordia-script.workspace = true
+concordia-script-guest.workspace = true
 concordia-script-protocol.workspace = true
+concordia-script-wasm.workspace = true
+concordia-scripting.workspace = true
+concordia-shaders.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
+blake3.workspace = true
 concordia-app.workspace = true
+concordia-reflect.workspace = true
+concordia-rhi-select.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 concordia-tests = { path = "../../tests" }
-serde_json.workspace = true
+hello-native = { path = "../../examples/plugins/hello-native" }
+lamplight-fog = { path = "../../examples/m2-lamplight/scripts/lamplight-fog" }
+serde.workspace = true
 tempfile.workspace = true
 
 [lints]

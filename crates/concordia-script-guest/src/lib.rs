@@ -137,10 +137,14 @@ mod wasm_save;
 /// Exports `$module` (a [`Module`]): on `wasm32`, as the component's `concordia:game/gameplay`
 /// world; natively, when the module crate's own `dylib` feature is on, as a native module
 /// library (the `concordia_module_v1` C ABI, ADR-0061). A plain `rlib` build exports no C
-/// symbols, so several modules can be linked statically into one binary.
+/// symbols, so several modules can be linked statically into one binary: a packaged game's player
+/// links each by the crate's `ConcordiaModule` alias, so invoke this at the crate root (M19 19.5).
 #[macro_export]
 macro_rules! export_module {
     ($module:ty) => {
+        /// The crate's gameplay module, for linking it statically.
+        pub type ConcordiaModule = $module;
+
         #[cfg(target_arch = "wasm32")]
         const _: () = {
             struct __ConcordiaGuest;

@@ -15,6 +15,7 @@ use concordia_script_guest::Module;
 use concordia_terra::World;
 
 use crate::config::ScriptsConfig;
+use crate::packaged::PackagedScripts;
 use crate::state::{Handle, Loaded, ScriptsState};
 
 /// The system that logs what scripts reported during a tick. It is exclusive, so it runs on the
@@ -51,6 +52,16 @@ impl ScriptsModule {
             scripts.linked = std::mem::take(&mut scripts.linked).link::<M>();
             scripts.linked_names.push(M::describe().name);
         }
+        self
+    }
+}
+
+impl ScriptsModule {
+    /// Runs the package's code for the configured WASM and native modules, in their configured
+    /// order: no module file is read, compiled or loaded as a library (M19 19.5).
+    #[must_use]
+    pub fn with_packaged(self, packaged: PackagedScripts) -> Self {
+        self.handle.lock().packaged = Some(packaged);
         self
     }
 }

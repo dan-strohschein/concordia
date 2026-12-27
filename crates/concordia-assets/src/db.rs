@@ -22,6 +22,7 @@ use crate::lut::LutData;
 use crate::lut_importer::LutImporter;
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
+use crate::pack_source::PackSource;
 use crate::sidecar::Sidecar;
 use crate::uv_provenance::UvProvenance;
 
@@ -122,6 +123,8 @@ pub struct AssetDb {
     revision: u64,
     /// Where reported file changes come from, when the project is watched.
     changes: Option<Box<dyn FileChanges>>,
+    /// A packaged game's assets (M19): every load reads them, and nothing imports.
+    pack: Option<Arc<PackSource>>,
 }
 
 /// Files that changed on disk since the last drain (absolute, or relative to the project root):
@@ -130,6 +133,9 @@ pub trait FileChanges: Send {
     /// The changes since the last call (empty when none).
     fn drain(&mut self) -> Vec<PathBuf>;
 }
+
+/// The importer name a packaged asset's record carries (its sidecar didn't ship).
+pub const PACKED_IMPORTER: &str = "packed";
 
 /// How deep dependency keys are followed (a cycle stops here instead of recursing forever).
 const MAX_DEPENDENCY_DEPTH: usize = 8;
@@ -197,16 +203,40 @@ impl AssetDb {
     /// animation graph and `.cube` LUT importers, scanned.
     pub fn new(root: &Path, ids: Box<dyn IdSource + Send>) -> Result<Self, AssetError> {
         let mut db = Self {
-            root: root.to_path_buf(),
-            ddc: Ddc::new(root.join(".concordia/ddc")),
             ids,
-            gated: Vec::new(),
             importers: vec![
                 Arc::new(ImageImporter),
                 Arc::new(MaterialImporter::new()),
                 Arc::new(AnimGraphImporter),
                 Arc::new(LutImporter),
             ],
+            ..Self::new_empty(root)
+        };
+        db.scan()?;
+        Ok(db)
+    }
+
+    /// A packaged game's database (M19 19.3): its assets are `pack`'s, loads read only the pack,
+    /// and every import is refused ([`AssetError::NotPacked`]). `root` holds the game's files.
+    pub fn packed(root: &Path, pack: Arc<PackSource>) -> Result<Self, AssetError> {
+        let mut db = Self::new_empty(root);
+        db.pack = Some(pack);
+        db.scan()?;
+        Ok(db)
+    }
+
+    /// Whether this is a packaged game's database ([`AssetDb::packed`]).
+    pub fn is_packaged(&self) -> bool {
+        self.pack.is_some()
+    }
+
+    fn new_empty(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            ddc: Ddc::new(root.join(".concordia/ddc")),
+            ids: Box::new(concordia_core::id::SystemIdGen),
+            gated: Vec::new(),
+            importers: Vec::new(),
             records: BTreeMap::new(),
             generations: BTreeMap::new(),
             keys: BTreeMap::new(),
@@ -217,9 +247,28 @@ impl AssetDb {
             importing: Vec::new(),
             revision: 0,
             changes: None,
-        };
-        db.scan()?;
-        Ok(db)
+            pack: None,
+        }
+    }
+
+    /// The records a package's asset index gives (its stand-in for the sidecars).
+    fn packed_records(pack: &PackSource) -> BTreeMap<AssetId, Record> {
+        pack.index()
+            .assets
+            .iter()
+            .map(|(id, asset)| {
+                let sidecar = Sidecar {
+                    id: *id,
+                    importer: PACKED_IMPORTER.to_owned(),
+                    importer_version: 0,
+                    settings: serde_json::Value::Null,
+                    sub_assets: asset.sub_assets.clone(),
+                    provenance: None,
+                };
+                let path = PathBuf::from(&asset.path);
+                (*id, Record { path, sidecar })
+            })
+            .collect()
     }
 
     /// Sets the project's value for import setting `key`, used wherever an importer declares the
@@ -288,6 +337,10 @@ impl AssetDb {
 
     /// Rebuilds the id → path index from every sidecar in the project.
     pub fn scan(&mut self) -> Result<(), AssetError> {
+        if let Some(pack) = &self.pack {
+            self.records = Self::packed_records(pack);
+            return Ok(());
+        }
         self.records.clear();
         let mut stack = vec![self.root.clone()];
         while let Some(dir) = stack.pop() {
@@ -320,6 +373,7 @@ impl AssetDb {
     pub fn import(&mut self, path: &Path) -> Result<ImportReport, AssetError> {
         self.revision += 1;
         let rel = relative(path)?;
+        self.refuse_packaged(&rel)?;
         if self.importing.contains(&rel) {
             return Err(AssetError::Import {
                 path: rel,
@@ -336,10 +390,21 @@ impl AssetDb {
     /// decodes), overwriting the stored artifacts.
     fn reimport(&mut self, rel: &Path) -> Result<ImportReport, AssetError> {
         self.revision += 1;
+        self.refuse_packaged(rel)?;
         self.importing.push(rel.to_path_buf());
         let report = self.import_at(rel.to_path_buf(), true);
         self.importing.pop();
         report
+    }
+
+    /// A packaged game never imports: `rel` is named as missing from the package.
+    fn refuse_packaged(&self, rel: &Path) -> Result<(), AssetError> {
+        match self.pack {
+            Some(_) => Err(AssetError::NotPacked(
+                rel.to_string_lossy().replace('\\', "/"),
+            )),
+            None => Ok(()),
+        }
     }
 
     fn import_at(&mut self, rel: PathBuf, force: bool) -> Result<ImportReport, AssetError> {
@@ -573,6 +638,11 @@ impl AssetDb {
         if let Some(hit) = self.memory.get(*id, &sub) {
             return Ok(hit);
         }
+        if let Some(pack) = &self.pack {
+            let (kind, bytes) = pack.load_artifact(reference)?;
+            self.memory.keep(*id, &sub, kind, &bytes);
+            return Ok((kind, bytes));
+        }
         for attempt in 0..2 {
             let report = match (attempt, self.keys.get(id)) {
                 (0, Some(key)) => *key,
@@ -614,6 +684,9 @@ impl AssetDb {
         let AssetRef::Asset { id, sub } = reference else {
             return Ok(None);
         };
+        if self.pack.is_some() {
+            return Ok(None);
+        }
         let index = self
             .keys
             .get(id)
@@ -629,6 +702,18 @@ impl AssetDb {
     /// Every artifact asset `id`'s import writes, as (sub-path, kind), sorted by sub-path (the
     /// main artifact's is empty). Imports it first when its source changed (the cook, M19 19.3).
     pub fn artifact_list(&mut self, id: AssetId) -> Result<Vec<(String, AssetKind)>, AssetError> {
+        if let Some(pack) = &self.pack {
+            let asset = pack
+                .index()
+                .assets
+                .get(&id)
+                .ok_or_else(|| AssetError::NotPacked(format!("asset:{id}")))?;
+            return Ok(asset
+                .artifacts
+                .iter()
+                .map(|(s, k)| (s.clone(), *k))
+                .collect());
+        }
         let path = self
             .records
             .get(&id)

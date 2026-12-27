@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use concordia_api::{ApiError, EngineModule, LevelChange, PlaySetup};
+use concordia_api::{ApiError, EngineModule, LevelChange, MethodInfo, PlaySetup};
 use concordia_core::external::ExternalInputs;
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_script::{PlaySaveCache, SaveService};
@@ -48,6 +48,15 @@ impl EngineModule for SavesModule {
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
         register_types(registry)
+    }
+
+    /// `save.write/read/list/delete` and `settings.get/set` (M19 19.6).
+    fn methods(&self) -> Vec<MethodInfo> {
+        crate::methods::methods()
+    }
+
+    fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        Some(Box::new(crate::methods::Saves(self.store.clone())))
     }
 
     /// The seeded save cache outlives a level (M21 21.35; Unreal's game instance holds the

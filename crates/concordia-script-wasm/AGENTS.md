@@ -12,6 +12,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - M21 21.35: `queries.level`, `open-level`, `stream-level`; `Fuel::default` (10M per run, 50k per row), `Fuel::new` (both at least 1) and `WasmConfig::with_fuel`, so a project's `[scripts]` budget reaches the backend.
 - M21 21.62 (ADR-0497): `config::used` reports each run's fuel (budget less what the store has left) in `RunReport.fuel` for scripts and plugin components; test `tests/wasm.rs` `each_run_reports_the_fuel_it_used_and_a_heavier_run_uses_more`. wasmtime's `Store::get_fuel` docs; Epic's public `stat game` docs.
 - M21 21.36: `queries.list-assets` and `queries.text`, answered by the run's `WorldQuery`.
+- Precompiled artifacts (M19 19.5, `precompiled.rs`): `WasmBackend::portable(config)` (baseline CPU of this platform) and `precompile(wasm)` for the packager; `PrecompiledWasm::from_trusted` (unsafe: only `precompile`'s own bytes), `load_precompiled`, `load_precompiled_plugin` and `WasmPluginHost::with_packaged` for the player. An artifact for another engine configuration is an error naming both.
 
 ## Invariants
 - **Ahead of time:** a component is compiled once with Cranelift; with a DDC it is cached under `DdcKey::of([namespace, wasm, WASMTIME_VERSION, blake3(engine.precompile_compatibility_hash())])`, so a new wasm, Wasmtime version or config never reuses a stale entry. An entry Wasmtime rejects is recompiled and replaced. Nothing is JIT-compiled or interpreted during play.

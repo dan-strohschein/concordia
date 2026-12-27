@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use concordia_reflect::Reflect;
 use concordia_reflect::wire::ColumnWriter;
-use concordia_script_protocol::{QueuedSave, SaveCache, SaveOp};
+use concordia_script_protocol::{AppliedSettings, QueuedSave, SaveCache, SaveOp, UserSettings};
 use concordia_terra::World;
 
 /// What writes script save commands out (the saves module implements it).
@@ -96,5 +96,18 @@ pub(crate) fn apply(world: &mut World, save: QueuedSave, cached: bool) {
         None => {
             tracing::warn!(target: "concordia::saves", actor = %save.actor, tick = save.tick, "save not written: this project has no [saves] section");
         }
+    }
+}
+
+/// Puts `settings` into effect in `world`'s [`AppliedSettings`] (inserted when missing), the one
+/// path scripts, loaded saves and the Engine API share (M21 21.33); refused settings change
+/// nothing.
+pub fn apply_settings(world: &mut World, settings: UserSettings) -> Result<(), String> {
+    if world.resource::<AppliedSettings>().is_none() {
+        world.insert_resource(AppliedSettings::default());
+    }
+    match world.resource_mut::<AppliedSettings>() {
+        Some(applied) => applied.apply(settings),
+        None => Err("the world keeps no applied settings".into()),
     }
 }

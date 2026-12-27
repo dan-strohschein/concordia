@@ -9,11 +9,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use concordia_assets::{AssetRef, Material, MaterialDomain};
+use concordia_assets::{AssetKind, AssetRef, AssetSource, Material, MaterialDomain};
 use concordia_material::ClosureBudget;
 use concordia_shaders::{CompileRequest, ShaderError, ShaderRoots, Stage, Target};
 use concordia_sparx::Effect;
 use concordia_sparx::codegen::{EmitterSource, KernelInputs, KernelStore, assemble, layout_for};
+use concordia_sparx::module_import::ProjectModule;
 
 use crate::RenderError;
 use crate::pipelines::{
@@ -67,6 +68,82 @@ pub struct ReachedEffect {
     pub effect: Effect,
     /// Built-ins plus the project modules it names.
     pub inputs: KernelInputs,
+}
+
+/// The materials and effects among `assets` (references with their artifact kinds, as a cook
+/// reaches them), loaded from `source` as the renderer loads them: each effect with the project
+/// modules its stacks name, and every material its renderers draw with marked `on_particles`
+/// (loaded too when `assets` doesn't list it). An effect's path is its reference, as at run time.
+pub fn reached_from(
+    source: &mut dyn AssetSource,
+    assets: &[(AssetRef, AssetKind)],
+) -> Result<(Vec<ReachedMaterial>, Vec<ReachedEffect>), RenderError> {
+    reached_with(source, assets, &[])
+}
+
+/// [`reached_from`], with the effects `described` by scripts too (M19 19.5): each a name for
+/// messages and the effect's artifact.
+pub fn reached_with(
+    source: &mut dyn AssetSource,
+    assets: &[(AssetRef, AssetKind)],
+    described: &[(String, &[u8])],
+) -> Result<(Vec<ReachedMaterial>, Vec<ReachedEffect>), RenderError> {
+    let fail = |r: &AssetRef| {
+        let reference = r.to_string();
+        move |message: String| RenderError::Asset { reference, message }
+    };
+    let mut artifacts: Vec<(String, Vec<u8>)> = Vec::new();
+    for (reference, _) in assets.iter().filter(|(_, k)| *k == AssetKind::VfxEffect) {
+        let bytes = source
+            .artifact(reference, AssetKind::VfxEffect)
+            .map_err(fail(reference))?;
+        artifacts.push((reference.to_string(), bytes));
+    }
+    artifacts.extend(
+        described
+            .iter()
+            .map(|(n, bytes)| (n.clone(), bytes.to_vec())),
+    );
+    let mut effects = Vec::new();
+    let mut particle_materials = BTreeSet::new();
+    for (path, bytes) in artifacts {
+        let effect: Effect = postcard::from_bytes(&bytes).map_err(|e| RenderError::Asset {
+            reference: path.clone(),
+            message: e.to_string(),
+        })?;
+        let mut modules = BTreeMap::new();
+        for module in crate::assets::effect_modules(&effect) {
+            let bytes = source
+                .artifact(&module, AssetKind::VfxModule)
+                .map_err(fail(&module))?;
+            let code: ProjectModule =
+                postcard::from_bytes(&bytes).map_err(|e| fail(&module)(e.to_string()))?;
+            modules.insert(module, code);
+        }
+        particle_materials.extend(crate::assets::effect_materials(&effect));
+        let inputs = crate::sparx::effects::kernel_inputs(&effect, &modules);
+        effects.push(ReachedEffect {
+            path,
+            effect,
+            inputs,
+        });
+    }
+    let mut references: BTreeSet<AssetRef> = assets
+        .iter()
+        .filter(|(_, k)| *k == AssetKind::Material)
+        .map(|(r, _)| r.clone())
+        .collect();
+    references.extend(particle_materials.iter().cloned());
+    let mut materials = Vec::new();
+    for reference in references {
+        let material = source.material(&reference).map_err(fail(&reference))?;
+        materials.push(ReachedMaterial {
+            on_particles: particle_materials.contains(&reference),
+            reference,
+            material,
+        });
+    }
+    Ok((materials, effects))
 }
 
 /// Every request the renderer can make for `target` in a project with DDC `ddc` and closure

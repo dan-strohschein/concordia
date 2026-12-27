@@ -889,8 +889,13 @@ impl Particles {
                                 true => {
                                     tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "edited emitter failed to build; the last good kernels keep running")
                                 }
+                                // In a packaged game nothing compiles: a script's constant
+                                // descriptions were cooked, any other lacks its kernels (D3, D16).
+                                false if matches!(instance.effect, AssetRef::Transient(_)) => {
+                                    tracing::error!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated: a script built this effect at run time; a packaged game has shaders only for effects described by constants")
+                                }
                                 false => {
-                                    tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated")
+                                    tracing::error!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated")
                                 }
                             }
                             None
@@ -947,23 +952,7 @@ impl Particles {
         effect: &Effect,
         emitter: &str,
     ) -> Result<DefinitionId, RenderError> {
-        let mut inputs = KernelInputs::builtins();
-        for module in effect
-            .emitters
-            .values()
-            .flat_map(|e| e.spawn_stack.iter().chain(&e.update_stack))
-            .map(|m| &m.module)
-            .filter(|m| m.starts_with("asset:"))
-        {
-            if let Some(code) = module
-                .parse::<AssetRef>()
-                .ok()
-                .and_then(|r| input.modules.get(&r))
-            {
-                inputs =
-                    inputs.with_module(module.clone(), ModuleCode::project(code, module.clone()));
-            }
-        }
+        let inputs = kernel_inputs(effect, input.modules);
         let compiler = SparxKernelCompiler::new(CompilerRef(input.compiler));
         let Some(sim) = self.sim.as_mut() else {
             return Err(RenderError::Sparx("no simulation".into()));
@@ -1434,6 +1423,31 @@ fn particle_copy(reference: &AssetRef) -> AssetRef {
         },
         builtin => builtin.clone(),
     }
+}
+
+/// The built-ins plus every `asset:` module `effect`'s stacks name that `modules` holds: what its
+/// kernels are assembled from (the renderer's and the cook's, M19 19.2).
+pub(crate) fn kernel_inputs(
+    effect: &Effect,
+    modules: &BTreeMap<AssetRef, ProjectModule>,
+) -> KernelInputs {
+    let mut inputs = KernelInputs::builtins();
+    for module in effect
+        .emitters
+        .values()
+        .flat_map(|e| e.spawn_stack.iter().chain(&e.update_stack))
+        .map(|m| &m.module)
+        .filter(|m| m.starts_with("asset:"))
+    {
+        if let Some(code) = module
+            .parse::<AssetRef>()
+            .ok()
+            .and_then(|r| modules.get(&r))
+        {
+            inputs = inputs.with_module(module.clone(), ModuleCode::project(code, module.clone()));
+        }
+    }
+    inputs
 }
 
 /// A hash of an effect's content: its postcard encoding and that of every project module it

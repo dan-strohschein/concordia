@@ -1,0 +1,105 @@
+# What the notices generator (src/notices) can't read from a crate's own folder.
+
+# Third-party source the engine vendors: the workspace crate that links it, and where its licence
+# text lives. `version` must appear in that folder's VENDOR.md. A `*-sys` crate, or a crate under
+# third_party/, without an entry here fails the generator.
+[[vendored]]
+crate = "jolt-sys"
+name = "Jolt Physics"
+version = "5.7.0"
+license = "MIT"
+dir = "third_party/JoltPhysics"
+
+[[vendored]]
+crate = "recast-sys"
+name = "Recast and Detour (Recast Navigation)"
+version = "1.6.0"
+license = "Zlib"
+dir = "third_party/recastnavigation"
+
+[[vendored]]
+crate = "manifold-sys"
+name = "Manifold"
+version = "3.5.5"
+license = "Apache-2.0"
+dir = "third_party/manifold"
+
+[[vendored]]
+crate = "meshopt-sys"
+name = "meshoptimizer"
+version = "1.3"
+license = "MIT"
+dir = "third_party/meshoptimizer"
+
+[[vendored]]
+crate = "ufbx-sys"
+name = "ufbx"
+version = "0.23.1"
+license = "MIT OR Unlicense"
+dir = "third_party/ufbx"
+
+[[vendored]]
+crate = "fastnoise-lite"
+name = "FastNoise Lite"
+version = "1.1.1"
+license = "MIT"
+dir = "third_party/fastnoise-lite"
+
+# Crates published without their licence text. An entry applies only while the crate still
+# declares `license`; `crates` may end in `*`. The text comes from a sibling crate of the same
+# project in the dependency tree (`from_crate`), or from texts/ (`file`, copied from `source`).
+[[text]]
+crates = ["cranelift-*", "pulley-*", "wasmtime-*"]
+license = "Apache-2.0 WITH LLVM-exception"
+from_crate = "wasmtime"
+source = "https://github.com/bytecodealliance/wasmtime (LICENSE)"
+
+[[text]]
+crates = ["wast"]
+license = "Apache-2.0 WITH LLVM-exception"
+from_crate = "wasmparser"
+source = "https://github.com/bytecodealliance/wasm-tools (LICENSE-Apache-2.0_WITH_LLVM-exception)"
+
+[[text]]
+crates = ["objc2", "objc2-*", "objc-sys", "block2"]
+license = "MIT"
+file = ["objc2-steven-sheldon.txt", "objc2-mads-marquart.txt"]
+source = "https://github.com/madsmtm/objc2 (LICENSE.txt at 5237cbf0, LICENSE-MIT.txt on main)"
+
+[[text]]
+crates = ["objc2-*", "dispatch2"]
+license = "Zlib OR Apache-2.0 OR MIT"
+file = ["objc2-mads-marquart.txt"]
+source = "https://github.com/madsmtm/objc2 (LICENSE-MIT.txt on main; MIT chosen)"
+
+# The dispatch repository has no licence file: its Cargo.toml says MIT. This is the same author's
+# MIT text, from https://github.com/SSheldon/rust-objc.
+[[text]]
+crates = ["dispatch"]
+license = "MIT"
+file = ["objc2-steven-sheldon.txt"]
+source = "https://github.com/SSheldon/rust-objc (LICENSE.txt, the same author's)"
+
+[[text]]
+crates = ["taffy"]
+license = "MIT"
+file = ["taffy.txt"]
+source = "https://github.com/DioxusLabs/taffy (LICENSE at 0064bd54)"
+
+[[text]]
+crates = ["dasp_sample"]
+license = "MIT OR Apache-2.0"
+file = ["dasp.txt"]
+source = "https://github.com/RustAudio/dasp (LICENSE-MIT at 97c3bb9b; MIT chosen)"
+
+[[text]]
+crates = ["gilrs", "gilrs-core"]
+license = "Apache-2.0/MIT"
+file = ["gilrs.txt"]
+source = "https://gitlab.com/gilrs-project/gilrs (LICENSE-MIT at 07e286e2; MIT chosen)"
+
+[[text]]
+crates = ["yasna"]
+license = "MIT OR Apache-2.0"
+file = ["yasna.txt"]
+source = "https://github.com/qnighy/yasna.rs (LICENSE-MIT at b7e65f9a; MIT chosen)"

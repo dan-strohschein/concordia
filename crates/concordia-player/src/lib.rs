@@ -3,14 +3,21 @@
 //! watches files, and writes only to the game's per-user folder (saves, settings, logs and the
 //! engine's own state). The Engine API is served only by `dev` builds, on localhost.
 
+mod code;
 mod error;
 mod launch;
+mod run;
 
 #[cfg(feature = "dev")]
 mod dev;
 
+pub use code::{GameCode, MakePlugin};
 pub use error::PlayerError;
-pub use launch::{LOG_FILE, Launch, PlayerProject, PlayerTools, STATE_DIR, window_for};
+pub use launch::{
+    GAME_DIR, LOG_FILE, Launch, Package, PlayerProject, PlayerTools, STATE_DIR, install_dir,
+    window_for,
+};
+pub use run::run;
 
 #[cfg(feature = "dev")]
 pub use dev::serve_engine_api;

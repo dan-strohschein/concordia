@@ -20,6 +20,7 @@ concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 semver.workspace = true
 serde_json.workspace = true
+target-lexicon.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 wasmtime.workspace = true
