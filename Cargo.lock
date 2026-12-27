@@ -790,6 +790,7 @@ dependencies = [
  "concordia-tests",
  "concordia-translate",
  "concordia-ui",
+ "concordia-watch",
  "futures",
  "hound",
  "insta",
@@ -916,6 +917,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-rhi-select",
+ "concordia-runtime",
  "concordia-scene",
  "concordia-studio",
  "concordia-testkit",
@@ -1680,13 +1682,29 @@ dependencies = [
  "concordia-reflect",
  "concordia-scene",
  "gilrs",
- "globset",
- "notify-debouncer-full",
  "serde",
- "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "winit",
+]
+
+[[package]]
+name = "concordia-player"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "concordia-api",
+ "concordia-app",
+ "concordia-core",
+ "concordia-platform",
+ "concordia-runtime",
+ "concordia-save",
+ "concordia-script-protocol",
+ "concordia-tests",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -1944,6 +1962,7 @@ dependencies = [
  "concordia-render-types",
  "concordia-replay",
  "concordia-rhi",
+ "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
  "concordia-save",
@@ -1959,6 +1978,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "toml",
  "tracing",
 ]
@@ -2497,6 +2517,16 @@ name = "concordia-uv-metrics"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-watch"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "notify-debouncer-full",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

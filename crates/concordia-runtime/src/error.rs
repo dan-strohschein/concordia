@@ -71,3 +71,20 @@ pub enum FirstPartyError {
         message: String,
     },
 }
+
+/// Windowed play stopped with an error (M19 19.1b).
+#[derive(Debug, thiserror::Error)]
+pub enum PlayError {
+    /// An Engine API call failed (its suggestions are in the error's data).
+    #[error("{}", .0.message)]
+    Api(ApiError),
+    /// Anything else: the window, the async runtime, a bad option.
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl From<ApiError> for PlayError {
+    fn from(error: ApiError) -> Self {
+        Self::Api(error)
+    }
+}

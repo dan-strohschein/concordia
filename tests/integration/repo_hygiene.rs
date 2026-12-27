@@ -342,40 +342,64 @@ fn wasm_guests_never_depend_on_sys_crates() {
     assert!(checked >= 5, "found only {checked} guest packages");
 }
 
-/// The play-time composition links no editor or agent crate (M19 19.1a, ADR-0400 D1): no
-/// importer or import format, translation, Agent Studio, generators, the path tracer, the OS
-/// clipboard, the MCP server or the tool composition root, anywhere in its dependency tree.
-#[test]
-fn runtime_links_no_editor_or_agent_crates() {
-    const TOOLS: [&str; 12] = [
-        "concordia-app",
-        "concordia-cli",
-        "concordia-mcp",
-        "concordia-perf",
-        "concordia-interchange",
-        "concordia-translate",
-        "concordia-studio",
-        "concordia-gen",
-        "concordia-pathtrace",
-        "concordia-plugin-obj",
-        "concordia-plugin-sfx",
-        "arboard",
-    ];
+/// Crates no play-time build may link (ADR-0400 D1): the importers (`concordia-import-*`),
+/// translation, Agent Studio, generators, the path tracer, the OS clipboard, the MCP server, the
+/// tool composition root and the file watcher (`notify`, M19 19.1b).
+const TOOL_CRATES: [&str; 15] = [
+    "concordia-app",
+    "concordia-cli",
+    "concordia-mcp",
+    "concordia-perf",
+    "concordia-interchange",
+    "concordia-translate",
+    "concordia-studio",
+    "concordia-gen",
+    "concordia-pathtrace",
+    "concordia-plugin-obj",
+    "concordia-plugin-sfx",
+    "concordia-watch",
+    "arboard",
+    "notify",
+    "notify-debouncer-full",
+];
+
+/// The editor and agent crates the workspace package `name` reaches through its normal
+/// dependencies.
+fn tools_linked_by(name: &str) -> Vec<String> {
     let meta = cargo_metadata();
-    let runtime = meta["packages"]
+    let package = meta["packages"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|p| p["name"] == "concordia-runtime" && p["source"].is_null())
-        .expect("concordia-runtime is a workspace member");
-    let tools: Vec<String> = normal_closure(&meta, runtime["id"].as_str().unwrap())
+        .find(|p| p["name"] == name && p["source"].is_null())
+        .unwrap_or_else(|| panic!("{name} is a workspace member"));
+    normal_closure(&meta, package["id"].as_str().unwrap())
         .into_iter()
         .map(|(name, _)| name)
-        .filter(|name| name.starts_with("concordia-import-") || TOOLS.contains(&name.as_str()))
-        .collect();
+        .filter(|name| {
+            name.starts_with("concordia-import-") || TOOL_CRATES.contains(&name.as_str())
+        })
+        .collect()
+}
+
+/// The play-time composition links no editor or agent crate (M19 19.1a, ADR-0400 D1), nor the
+/// file watcher (19.1b), anywhere in its dependency tree.
+#[test]
+fn runtime_links_no_editor_or_agent_crates() {
+    let tools = tools_linked_by("concordia-runtime");
     assert!(
         tools.is_empty(),
         "concordia-runtime links editor or agent crates: {tools:?}"
+    );
+}
+
+/// The player binary links no editor or agent crate either (M19 19.1b, ADR-0400 D1).
+#[test]
+fn player_links_no_editor_or_agent_crates() {
+    let tools = tools_linked_by("concordia-player");
+    assert!(
+        tools.is_empty(),
+        "concordia-player links editor or agent crates: {tools:?}"
     );
 }
 

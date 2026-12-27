@@ -37,6 +37,12 @@ pub struct ProjectWith<T: ProjectTools> {
     /// off by default, so tests and one-shot commands open no watcher). The tools that watch
     /// honour it (`concordia-app`'s); the play-time set alone never watches.
     pub watch_files: bool,
+    /// Where the engine writes its own state (scene journals, native module copies; `None`:
+    /// `<root>/.concordia`). A player points it at its per-user folder (M19 19.1b).
+    pub state_dir: Option<PathBuf>,
+    /// The per-user folder `[saves]` uses, whatever its `location` says (`None`: resolved from
+    /// the manifest; a player and its tests set it, M19 19.1b).
+    user_folder: Option<concordia_save::UserFolder>,
     /// Rust rig units the project's app registers on `[rig]` (R5).
     rig_units: RigUnits,
     /// What the build adds to the play-time modules.
@@ -112,6 +118,8 @@ impl<T: ProjectTools> ProjectWith<T> {
             manifest,
             caps_mask: None,
             watch_files: false,
+            state_dir: None,
+            user_folder: None,
             rig_units: RigUnits::default(),
             tools: T::default(),
         })
@@ -138,6 +146,7 @@ impl<T: ProjectTools> ProjectWith<T> {
         })?;
         config.sim_seed = sim.seed;
         config.journal.sync = self.manifest.journal.sync;
+        config.journal_dir = self.state_dir.as_ref().map(|d| d.join("journal"));
         config.modules = self.modules_for(playback)?;
         config.known_plugins = self.known_plugins()?;
         Ok(config)
@@ -254,6 +263,18 @@ impl<T: ProjectTools> ProjectWith<T> {
         self
     }
 
+    /// [`ProjectWith`] writing its engine state under `dir` instead of `<root>/.concordia`.
+    pub fn with_state_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.state_dir = Some(dir.into());
+        self
+    }
+
+    /// [`ProjectWith`] whose `[saves]` keep the player's data in `folder`.
+    pub fn with_user_folder(mut self, folder: concordia_save::UserFolder) -> Self {
+        self.user_folder = Some(folder);
+        self
+    }
+
     /// [`ProjectWith`] whose `[rig]` module registers `units` (a project's own Rust units, R5); a
     /// name registered twice fails when the modules are built.
     pub fn with_rig_units(
@@ -285,6 +306,19 @@ impl<T: ProjectTools> ProjectWith<T> {
         &self,
         saves: &crate::SavesSection,
     ) -> Result<concordia_save::UserFolder, AppError> {
+        if let Some(folder) = &self.user_folder {
+            return Ok(folder.clone());
+        }
+        self.user_folder_in(saves, &concordia_save::PlatformEnv::current())
+    }
+
+    /// Where `[saves]` keeps the player's data on the platform `env` describes (the override
+    /// [`ProjectWith::with_user_folder`] sets aside).
+    pub fn user_folder_in(
+        &self,
+        saves: &crate::SavesSection,
+        env: &concordia_save::PlatformEnv,
+    ) -> Result<concordia_save::UserFolder, AppError> {
         match saves.location {
             crate::SaveLocation::Project => Ok(concordia_save::UserFolder::dev(&self.root)),
             crate::SaveLocation::User => {
@@ -292,8 +326,7 @@ impl<T: ProjectTools> ProjectWith<T> {
                     .game_id
                     .as_deref()
                     .unwrap_or(&self.manifest.project.name);
-                let env = concordia_save::PlatformEnv::current();
-                concordia_save::UserFolder::for_game(id, &env).map_err(|e| AppError::Manifest {
+                concordia_save::UserFolder::for_game(id, env).map_err(|e| AppError::Manifest {
                     path: self.root.join("concordia.toml"),
                     message: format!("[saves]: {e}; set [saves] game_id"),
                 })
@@ -617,7 +650,8 @@ impl<T: ProjectTools> ProjectWith<T> {
     /// The `[plugins]` module with this build's plugin hosts and its first-party plugins linked.
     fn plugins_module(&self) -> Result<concordia_evolve::PluginsModule, AppError> {
         let concordia = self.root.join(".concordia");
-        let native = concordia_evolve::NativeHost::new(concordia.join("plugins/native"));
+        let state = self.state_dir.clone().unwrap_or_else(|| concordia.clone());
+        let native = concordia_evolve::NativeHost::new(state.join("plugins/native"));
         let native = self.tools.link_plugins(native)?;
         let wasm = concordia_script_wasm::WasmPluginHost::new(Some(concordia.join("ddc")));
         Ok(concordia_evolve::PluginsModule::new(&self.root)
@@ -683,6 +717,9 @@ impl<T: ProjectTools> ProjectWith<T> {
     /// `[scripts]` resolved against the project root.
     fn scripts_config(&self, scripts: &ScriptsSection) -> ScriptsConfig {
         let mut config = ScriptsConfig::for_project(&self.root, self.manifest.sim.seed);
+        if let Some(state) = &self.state_dir {
+            config.copies = state.join("native");
+        }
         // Checked when the project loaded (`check_scripts`).
         config.fuel = scripts.fuel().unwrap_or_default();
         config.memory_cap = scripts.memory_cap().unwrap_or(config.memory_cap);

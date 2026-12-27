@@ -1,0 +1,37 @@
+[package]
+name = "concordia-player"
+description = "Concordia's player: a run-time-only binary that plays a game, with no editor or agent crate and no Engine API unless built with `dev`."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "concordia-player"
+path = "src/main.rs"
+
+[features]
+# The Engine API on localhost (ADR-0400 D8): `concordia package --dev` builds with it.
+dev = []
+
+[dependencies]
+clap.workspace = true
+concordia-api.workspace = true
+concordia-core.workspace = true
+concordia-platform.workspace = true
+concordia-runtime.workspace = true
+concordia-save.workspace = true
+concordia-script-protocol.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+concordia-app.workspace = true
+concordia-tests = { path = "../../tests" }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

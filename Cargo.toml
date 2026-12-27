@@ -85,6 +85,7 @@ concordia-nav = { path = "crates/concordia-nav" }
 concordia-assert = { path = "crates/concordia-assert" }
 concordia-replay = { path = "crates/concordia-replay" }
 concordia-runtime = { path = "crates/concordia-runtime" }
+concordia-watch = { path = "crates/concordia-watch" }
 concordia-reflect-derive = { path = "crates/concordia-reflect-derive" }
 concordia-render = { path = "crates/concordia-render" }
 concordia-render-types = { path = "crates/concordia-render-types" }

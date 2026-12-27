@@ -38,6 +38,9 @@ pub struct EngineConfig {
     pub txn_timeout: Duration,
     /// Journal options.
     pub journal: JournalConfig,
+    /// Where scene journals go (`None`: `<project>/.concordia/journal`); a player keeps them in
+    /// its per-user folder, so its install folder stays read-only (M19 19.1b).
+    pub journal_dir: Option<PathBuf>,
     /// Default simulation rate.
     pub sim_rate: TickRate,
     /// Seed for the play world's `SimRng`.
@@ -61,6 +64,7 @@ impl EngineConfig {
             deterministic_ids: None,
             txn_timeout: Duration::from_secs(120),
             journal: JournalConfig::default(),
+            journal_dir: None,
             sim_rate: TickRate::HZ_60,
             sim_seed: 0,
             log_ring: None,

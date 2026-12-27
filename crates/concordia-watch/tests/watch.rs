@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use concordia_platform::{ChangeKind, FileChanged, FileWatcher};
+use concordia_watch::{ChangeKind, FileChanged, FileWatcher};
 
 /// Wide enough that a burst of writes lands in one window even on slow CI VMs.
 const DEBOUNCE: Duration = Duration::from_millis(300);

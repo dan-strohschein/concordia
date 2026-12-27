@@ -1,4 +1,5 @@
-//! Debounced, glob-filtered file watching.
+//! Debounced, glob-filtered file watching (split from `concordia-platform` in M19 19.1b, so a
+//! player that never watches links no `notify`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,15 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use notify_debouncer_full::notify::RecursiveMode;
 use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
 
-use crate::error::PlatformError;
+/// The file watcher could not start.
+#[derive(Debug, thiserror::Error)]
+#[error("file watcher on {path}: {message}")]
+pub struct WatchError {
+    /// Watched root.
+    pub path: String,
+    /// Why.
+    pub message: String,
+}
 
 /// What happened to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,8 +58,8 @@ impl FileWatcher {
     pub const DEFAULT_IGNORES: [&'static str; 3] = [".concordia/**", "target/**", ".git/**"];
 
     /// Watches `root` recursively; paths matching any `ignore` glob (relative to root) are dropped.
-    pub fn new(root: &Path, debounce: Duration, ignore: &[&str]) -> Result<Self, PlatformError> {
-        let fail = |message: String| PlatformError::Watch {
+    pub fn new(root: &Path, debounce: Duration, ignore: &[&str]) -> Result<Self, WatchError> {
+        let fail = |message: String| WatchError {
             path: root.display().to_string(),
             message,
         };
