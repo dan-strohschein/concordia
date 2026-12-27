@@ -775,7 +775,7 @@ fn package_workflow_bundles_lamplight_on_every_platform_on_demand() {
             "just slang-fetch",
             "just lamplight-build",
             "cargo build --release --locked -p concordia-player",
-            "-p concordia-package --example package_game",
+            "-p concordia-cli -- package",
             "--project examples/m2-lamplight",
             "-p concordia-player --test bundle",
             "actions/upload-artifact@",

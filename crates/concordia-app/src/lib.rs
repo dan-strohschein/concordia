@@ -21,4 +21,4 @@ pub use first_party::{
     FirstPartyPlugin, enable_first_party, first_party, first_party_plugins, link_first_party,
 };
 pub use shared::{HostedEngine, SharedEngine};
-pub use tools::{AppTools, Project, asset_importers, import_formats, model_importers};
+pub use tools::{AppTools, Project, asset_importers, import_formats, model_importers, packager};

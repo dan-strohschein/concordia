@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use concordia_api::{Engine, EngineConfig};
 use concordia_package::{
-    Layout, NativeCode, PackageOptions, Packaged, PlayerBuild, package_project,
+    Layout, NativeCode, PackageOptions, Packaged, PlayerBuild, StockPlayer, package_project,
 };
 use concordia_player::{GameCode, Launch};
 use concordia_runtime::Playback;
@@ -98,7 +98,7 @@ pub fn package(src: &Path, bundle: &Path, native: NativeCode) -> Packaged {
 /// The tests' package options: this build's player and the shared compiler.
 pub fn package_options(native: NativeCode) -> PackageOptions {
     PackageOptions {
-        player: PathBuf::from(env!("CARGO_BIN_EXE_concordia-player")),
+        player: StockPlayer::Given(env!("CARGO_BIN_EXE_concordia-player").into()),
         native,
         backend: None,
         version: "1.0.0".into(),
@@ -227,4 +227,33 @@ pub async fn frame(
     base64::engine::general_purpose::STANDARD
         .decode(shot["image"]["data_base64"].as_str().unwrap())
         .unwrap()
+}
+
+/// A command that runs the program given as its next argument in a virtual display on software
+/// Vulkan, with nothing else in its environment and its per-user folders in `data` (made).
+/// `None`, said on stderr, on a machine without xvfb or lavapipe that isn't required to have them.
+#[cfg(target_os = "linux")]
+pub fn on_a_virtual_display(data: &Path) -> Option<std::process::Command> {
+    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let driver = std::fs::read_dir("/usr/share/vulkan/icd.d")
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()))
+        .find(|p| p.to_string_lossy().contains("lvp_icd"));
+    let (Some(driver), true) = (driver, Path::new("/usr/bin/xvfb-run").is_file()) else {
+        let required = concordia_testkit::device_required(backend);
+        assert!(!required, "needs xvfb and Mesa's lavapipe");
+        eprintln!("skipped: needs xvfb and Mesa's lavapipe");
+        return None;
+    };
+    std::fs::create_dir_all(data).unwrap();
+    let mut command = std::process::Command::new("/usr/bin/xvfb-run");
+    command
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", data)
+        .env("XDG_DATA_HOME", data)
+        .env("VK_DRIVER_FILES", driver)
+        .args(["-a", "-s", "-screen 0 1280x720x24"]);
+    Some(command)
 }

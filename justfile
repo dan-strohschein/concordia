@@ -112,6 +112,12 @@ lamplight-build: wasm native-fixtures
     cp {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm examples/m2-lamplight/build/lamplight_rules.wasm
     cp {{native_dir}}/out/lamplight_fog.{{dll_ext}} examples/m2-lamplight/build/lamplight_fog.{{dll_ext}}
 
+# Build the players `concordia package` ships (stock, and `--dev`'s) into target/release, where it
+# looks for them
+players:
+    cargo build --release -p concordia-player --bin concordia-player
+    cargo build --release -p concordia-player --features dev --bin concordia-player-dev
+
 # Build Evolve's example native plugin (M6 6.3) into examples/plugins/hello-native/build/, where its
 # evolve.toml's module path points (approve it with `concordia plugin approve concordia.hello-native`)
 hello-native-build: native-fixtures
@@ -474,7 +480,7 @@ editor-schemas: need-pnpm
 # Editor UI: lint, unit tests, then browser end-to-end tests against a headless engine (macOS GPU).
 editor-test: need-pnpm
     cd editor/ui && pnpm install --frozen-lockfile --ignore-scripts && pnpm lint && pnpm test
-    cargo build -q -p concordia-cli
+    cargo build -q -p concordia-cli -p concordia-player
     cd editor/ui && pnpm e2e
 
 # M18's gate (an editor-only milestone): the whole editor suite (lint with the licence check, unit

@@ -41,12 +41,12 @@ export function defaultDest(source: string): string {
   return `imported/${name === "" ? "project" : name}`;
 }
 
-/** Why `dest` can't hold an import, or undefined: a project-relative folder. */
-export function destProblem(dest: string): string | undefined {
+/** Why `dest` can't be written into, or undefined: a project-relative folder. */
+export function destProblem(dest: string, verb = "import", example = "imported/level1"): string | undefined {
   const d = dest.trim();
-  if (d === "") return "Choose a folder in the project to import into.";
+  if (d === "") return `Choose a folder in the project to ${verb} into.`;
   if (d.startsWith("/") || /^[A-Za-z]:/.test(d) || d.split(/[\\/]/).includes(".."))
-    return "The folder must be inside the project (e.g. imported/level1).";
+    return `The folder must be inside the project (e.g. ${example}).`;
   return undefined;
 }
 

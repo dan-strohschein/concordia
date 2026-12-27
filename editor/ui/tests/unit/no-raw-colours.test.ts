@@ -25,6 +25,7 @@ const AREAS: Record<string, boolean> = {
   fracture: true,
   garment: true,
   graph: true,
+  export: true,
   import: true,
   inspector: true,
   material: true,

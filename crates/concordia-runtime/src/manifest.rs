@@ -78,6 +78,10 @@ pub struct Manifest {
     /// engine runs exactly as without networking. Absent, the manifest serialises as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub net: Option<NetSection>,
+    /// `[package]` (M19 19.9): what `concordia package` calls the game's build. Absent, the
+    /// manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package: Option<PackageSection>,
     /// `[import.<format>]` (M21 21.42): each import format's own settings (e.g.
     /// `[import.godot] always_import`), checked by that format when it reads. Absent, the
     /// manifest serialises as before.
@@ -474,6 +478,19 @@ pub struct AssetsSection {}
 pub struct ProjectSection {
     /// Project name.
     pub name: String,
+}
+
+/// `[package]`: a packaged game's version, icon and identity. Only the packager reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PackageSection {
+    /// The game's version (default `0.1.0`).
+    pub version: Option<String>,
+    /// The game's icon: a project-relative square PNG of at least 256 pixels (default: the
+    /// engine's).
+    pub icon: Option<String>,
+    /// The macOS bundle identifier (default `dev.concordia.<game>`).
+    pub identifier: Option<String>,
 }
 
 /// `[scene]`.

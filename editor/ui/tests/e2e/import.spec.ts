@@ -1,6 +1,6 @@
 // File → Import… end to end (M18 18.30): the repo's Godot sample and Unreal sample bundle import
 // through the dialog into the project (the folder typed, as in a browser there is no picker);
-// a folder that isn't a project is refused with the engine's reason; Export is coming soon.
+// a folder that isn't a project is refused with the engine's reason.
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -51,15 +51,4 @@ test("an_unreal_bundle_imports_and_a_wrong_folder_is_refused", async ({ page, en
   await dialog.getByRole("button", { name: "Import" }).click();
   await expect(dialog.getByRole("status")).toContainText("files written", { timeout: 60_000 });
   expect(existsSync(join(engine.dir, "imported/sample/import-report.ron"))).toBe(true);
-});
-
-test("export_is_coming_soon", async ({ page, engine }) => {
-  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
-  await page.getByRole("menuitem", { name: "File" }).click();
-  await page.getByRole("menuitem", { name: "Export…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Export" });
-  await expect(dialog).toContainText("Coming soon");
-  await page.screenshot({ path: "test-results/export-soon.png" });
-  await dialog.getByRole("button", { name: "OK" }).click();
-  await expect(dialog).toBeHidden();
 });

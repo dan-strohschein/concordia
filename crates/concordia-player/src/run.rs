@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use concordia_core::log::{LogConfig, init};
+use concordia_package::{ENGINE_VERSION, PlayerInfo};
 use concordia_runtime::{GameLoop, PlayError, Playback, run_game};
 use concordia_save::PlatformEnv;
 
@@ -27,6 +28,10 @@ struct Args {
     /// Print the linked native modules' descriptions as JSON and exit (the packager reads them).
     #[arg(long, hide = true)]
     describe_code: bool,
+    /// Print this build's engine version and whether it serves the Engine API, as JSON, and exit
+    /// (the packager checks them).
+    #[arg(long, hide = true)]
+    describe_build: bool,
     #[cfg(feature = "dev")]
     #[command(flatten)]
     dev: crate::dev::DevArgs,
@@ -35,9 +40,12 @@ struct Args {
 /// Runs the player with `code` linked in; every player binary's `main` is this call.
 pub fn run(code: GameCode) -> ExitCode {
     let args = Args::parse();
-    let ran = match args.describe_code {
-        true => describe(&code),
-        false => play(&args, code),
+    let ran = if args.describe_build {
+        describe_build()
+    } else if args.describe_code {
+        describe(&code)
+    } else {
+        play(&args, code)
     };
     match ran {
         Ok(()) => ExitCode::SUCCESS,
@@ -51,6 +59,17 @@ pub fn run(code: GameCode) -> ExitCode {
 fn describe(code: &GameCode) -> Result<(), PlayerError> {
     let json = serde_json::to_string(&code.descriptions()?)
         .map_err(|e| PlayerError::Code(e.to_string()))?;
+    println!("{json}");
+    Ok(())
+}
+
+fn describe_build() -> Result<(), PlayerError> {
+    let info = PlayerInfo {
+        engine_version: ENGINE_VERSION.to_owned(),
+        engine_api: crate::ENGINE_API,
+        optimized: !cfg!(debug_assertions),
+    };
+    let json = serde_json::to_string(&info).map_err(|e| PlayerError::Code(e.to_string()))?;
     println!("{json}");
     Ok(())
 }

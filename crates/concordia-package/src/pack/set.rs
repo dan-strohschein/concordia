@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{LOOSE_INDEX, LoosePack, Pack, PackFile};
+use super::{LOOSE_INDEX, LoosePack, Pack, PackFile, StoredBlob};
 use crate::error::PackageError;
 
 /// Packs overlaid in order (the base first).
@@ -47,6 +47,11 @@ impl PackSet {
             }
         }
         Ok(None)
+    }
+
+    /// How entry `name` is stored in the last pack holding it.
+    pub fn stored(&self, name: &str) -> Option<StoredBlob> {
+        self.packs.iter().rev().find_map(|p| p.stored(name))
     }
 
     /// Every name any pack holds, sorted, once.

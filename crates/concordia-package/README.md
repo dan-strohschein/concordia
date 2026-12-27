@@ -4,6 +4,14 @@ Packaging for Concordia games: the cook gathers the derived data a game's scenes
 
 See `AGENTS.md` for the format, invariants and tests.
 
+## Packaging a game
+```
+just players                                  # once, in an engine checkout: the players to ship
+concordia package --project <dir>             # → <dir>/dist: the bundle, its archive, package-report.ron
+concordia package --project <dir> --dev       # a build that answers the Engine API on localhost
+```
+`[package]` in `concordia.toml` holds the game's `version`, `icon` (a square PNG of at least 256 pixels) and `identifier` (macOS). A game with native modules gets its own player, built with your cargo; any other needs no Rust.
+
 ## Bundles
 `bundle_project` makes what a player double-clicks, for the machine it runs on: a macOS `.app` in a zip, a Linux folder in a `.tar.gz`, or a Windows folder in a zip. Each holds `THIRD-PARTY-NOTICES.txt` and `ASSET-LICENSES.md`.
 

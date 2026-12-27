@@ -380,6 +380,18 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `the_report_lists_size_by_kind_missing_variants_and_warnings`.
   - `dev_builds_answer_the_engine_api_on_localhost_only`.
   - Editor unit and e2e tests for Export….
+- **Status:** built 2026-12-27 (wave 3).
+- **As built:**
+  - **One packager.** `concordia_package::Packager` (made by `concordia_app::packager(root)`) runs `bundle_project` for the CLI, the API and the editor, and writes `package-report.ron` beside the bundle, also when the build fails.
+  - **`concordia package`** `[--project] [--out] [--game-version] [--dev] [--loose] [--player] [--json]`; the default output is the project's `dist/` (which `concordia new` now ignores in git). It replaces the `package_game` example, in `package.yml` too.
+  - **The stock player** is `concordia-player`, or `concordia-player-dev` for `--dev` (a second binary behind the `dev` feature), looked for in `$CONCORDIA_PLAYER_DIR`, beside the running program, then in the engine checkout's `target/release` (`just players` builds both). It is looked for only when the game has no native code. A missing one is an error that says where it looked and how to build it.
+  - **D8 is checked, not assumed.** The packager asks the binary (`--describe-build`) and refuses an API-serving player in a normal package, one without the API in a dev one, and another version's. A dev build's version ends in `+dev`, so its archive never takes a release's name.
+  - **`package.build`** `{out?, version?, dev?, loose?, actor?}` follows `script.build`: a worker thread, one build at a time, events on a new `package` topic. MCP has no events, so agents ask **`package.report`** `{out?}` → `{running, out, report, error}`. Both come with `[assets]`. `out` stays in the project (links followed) and out of hidden folders. A new error kind, `PackageFailed` (−32021).
+  - **Gating:** `package.build` needs an actor and a role scope that names it. Only the gameplay programmer has it, since that role may already run cargo on the project; QA has `package_report`. Plugin code still needs its approval (19.5).
+  - **The report:** sizes by kind, missing variants, warnings, assets with no stated licence, native code. A shader that doesn't compile still stops the build, but the report now lists every such variant, not the first.
+  - **`[package]` in `concordia.toml`:** `version`, `icon` and `identifier`; the cook leaves it out of the game.
+  - **The skill** is `concordia-ship-build`. **The editor's** File → Export… starts a build, can be closed while it runs, and shows the report.
+  - **Left:** the report's missing variants are the listed ones that don't compile; the cook still doesn't replay the game to find unlisted ones (19.2's note). A build can't be cancelled.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M19`:

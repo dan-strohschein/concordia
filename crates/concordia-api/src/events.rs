@@ -41,6 +41,9 @@ pub enum Topic {
     /// Script module builds (`script.build`): `started`, then `finished` with `ok`, `diagnostics`,
     /// `error` and `reloaded` (ADR-0384).
     build,
+    /// Packaging runs (`package.build`): `started`, then `finished` with `out`, `ok` and `error`;
+    /// `package.report` has the details (M19 19.9).
+    package,
 }
 
 /// Sinks and subscriptions by session.

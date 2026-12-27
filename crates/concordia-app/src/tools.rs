@@ -1,7 +1,7 @@
 //! The editor and agent tools this crate adds to `concordia-runtime`'s play-time modules (M19
 //! 19.1a, ADR-0400 D1): the model importers and import formats, translation, file watching, the
 //! import-time Slang check, the path tracer, Agent Studio, generated content and the first-party
-//! plugins.
+//! plugins and packaging.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,6 +16,7 @@ use concordia_import_model::OutlineReader;
 use concordia_import_obj::ObjImporter;
 use concordia_import_unreal::UnrealFormat;
 use concordia_interchange::{ImportModule, IxFormat};
+use concordia_package::{PackageModule, Packager};
 use concordia_runtime::{AppError, FirstPartyError, ProjectTools, ProjectWith, Stage};
 use concordia_studio::StudioModule;
 
@@ -60,6 +61,7 @@ impl ProjectTools for AppTools {
                         .with_units(Arc::new(concordia_translate::unit::TranslateUnits)),
                 ));
                 modules.push(Arc::new(concordia_translate::TranslateModule::new()));
+                modules.push(Arc::new(PackageModule::new(packager(&project.root))));
             }
             Stage::Render { device, text } => {
                 // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
@@ -146,6 +148,21 @@ fn watch_project() -> concordia_assets::WatchFactory {
         .map(|w| Box::new(WatchedChanges(w)) as Box<dyn concordia_assets::FileChanges>)
         .map_err(|e| e.to_string())
     })
+}
+
+/// Packages the project at `root` (M19 19.9), its assets opened with every importer: what
+/// `concordia package`, `package.build` and the editor's Export all run.
+pub fn packager(root: &Path) -> Packager {
+    let project = root.to_path_buf();
+    Packager::new(
+        root,
+        Arc::new(move || {
+            let db = Project::load(&project)
+                .and_then(|p| p.asset_db())
+                .map_err(|e| e.to_string())?;
+            db.ok_or_else(|| "packaging needs an [assets] section in concordia.toml".to_owned())
+        }),
+    )
 }
 
 /// The model importers every project registers (glTF, FBX, OBJ), beside the built-in image and material ones.
