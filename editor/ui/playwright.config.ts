@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // Browser-mode end-to-end tests: the built UI in Chromium against a real headless engine
-// (streamed viewport, ADR-0043 approach D). Needs `cargo build -p concordia-cli` first.
+// (streamed viewport, ADR-0043 approach D). Needs
+// `cargo build -p concordia-cli -p concordia-player` first.
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,

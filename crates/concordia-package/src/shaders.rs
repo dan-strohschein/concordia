@@ -2,7 +2,6 @@
 //! game can make for the host's target into `shader/<digest>` entries, and a packaged game's
 //! `PrecompiledCompiler` reads them back through the pack's [`ShaderStore`].
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +11,8 @@ use concordia_shaders::{
     CompileRequest, RequestKey, ShaderCompiler, ShaderRoots, ShaderStore, Target, module_bytes,
 };
 
-use crate::cook::{CookContributor, Reach};
+use crate::cook::{ContributeError, CookContributor, Reach};
+use crate::error::MissingVariant;
 use crate::pack::{Entries, PackSet};
 
 /// Where precompiled shaders live in a pack.
@@ -100,7 +100,7 @@ impl CookContributor for ShaderContributor {
         "shaders"
     }
 
-    fn contribute(&self, reach: &Reach, db: &mut AssetDb) -> Result<Entries, String> {
+    fn contribute(&self, reach: &Reach, db: &mut AssetDb) -> Result<Entries, ContributeError> {
         let roots = self.roots()?;
         let keyed: Vec<(RequestKey, CompileRequest)> = self
             .requests(reach, db)?
@@ -128,13 +128,14 @@ fn shaded_assets(reach: &Reach) -> Vec<(AssetRef, AssetKind)> {
 }
 
 /// Compiles `keyed` on a few threads; the entries come back sorted, whatever finished first.
+/// Every variant that doesn't compile is reported, sorted by name.
 fn compile_all(
     compiler: &dyn ShaderCompiler,
     keyed: &[(RequestKey, CompileRequest)],
-) -> Result<Entries, String> {
+) -> Result<Entries, ContributeError> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
     let chunk = keyed.len().div_ceil(threads).max(1);
-    let parts: Vec<Result<Entries, String>> = std::thread::scope(|scope| {
+    let parts: Vec<Result<Compiled, String>> = std::thread::scope(|scope| {
         let workers: Vec<_> = keyed
             .chunks(chunk)
             .map(|part| scope.spawn(move || compile_part(compiler, part)))
@@ -147,24 +148,42 @@ fn compile_all(
             })
             .collect()
     });
-    let mut out = BTreeMap::new();
+    let mut all = Compiled::default();
     for part in parts {
-        out.extend(part?);
+        let part = part?;
+        all.entries.extend(part.entries);
+        all.missing.extend(part.missing);
     }
-    Ok(out)
+    if all.missing.is_empty() {
+        return Ok(all.entries);
+    }
+    all.missing.sort();
+    Err(ContributeError::MissingVariants(all.missing))
+}
+
+/// What some of the requests compiled to.
+#[derive(Debug, Default)]
+struct Compiled {
+    entries: Entries,
+    missing: Vec<MissingVariant>,
 }
 
 fn compile_part(
     compiler: &dyn ShaderCompiler,
     part: &[(RequestKey, CompileRequest)],
-) -> Result<Entries, String> {
-    let mut out = Entries::new();
+) -> Result<Compiled, String> {
+    let mut out = Compiled::default();
     for (key, request) in part {
-        let module = compiler
-            .compile(request)
-            .map_err(|e| format!("{key}: {e}"))?;
-        let bytes = module_bytes(&module).map_err(|e| format!("{key}: {e}"))?;
-        out.insert(shader_entry(key), bytes);
+        match compiler.compile(request) {
+            Ok(module) => {
+                let bytes = module_bytes(&module).map_err(|e| format!("{key}: {e}"))?;
+                out.entries.insert(shader_entry(key), bytes);
+            }
+            Err(e) => out.missing.push(MissingVariant {
+                variant: key.to_string(),
+                reason: e.to_string(),
+            }),
+        }
     }
     Ok(out)
 }

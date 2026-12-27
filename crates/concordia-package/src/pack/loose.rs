@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::{Entries, Hash, Pack, check_name, from_hex, hash, hex};
+use super::{Entries, Hash, Pack, StoredBlob, check_name, from_hex, hash, hex};
 use crate::error::{PackageError, io};
 
 /// The loose pack's index file.
@@ -107,5 +107,14 @@ impl Pack for LoosePack {
 
     fn names(&self) -> Vec<String> {
         self.names.keys().cloned().collect()
+    }
+
+    fn stored(&self, name: &str) -> Option<StoredBlob> {
+        let hash = *self.names.get(name)?;
+        let file = std::fs::metadata(self.dir.join(OBJECTS).join(hex(&hash))).ok()?;
+        Some(StoredBlob {
+            hash,
+            bytes: file.len(),
+        })
     }
 }

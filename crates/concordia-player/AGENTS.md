@@ -5,6 +5,7 @@ The player (M19 19.1b, ADR-0400 D1, D8 and D9): a run-time-only binary that play
 
 ## Public entry points
 - Binary `concordia-player [--package <dir>] [--exit-after-ms <n>]`; `dev` builds add `--engine-api-port <port>` (default 0, a free port) and print the WebSocket URL and token on stderr.
+- Binary `concordia-player-dev` (feature `dev` only): the same player under its own name, so building it never replaces the stock one. `--describe-build` (hidden) prints `concordia_package::PlayerInfo`: the packager refuses to ship an API-serving player in a normal build.
 - `Launch::prepare(install, &PlatformEnv)`: opens the `Package` in `install` (`package.ron` and its packs), resolves the per-user folder (`[saves] game_id`, else the project name, as `location = "user"`), unpacks the project files (scenes, templates, game code) into its `GAME_DIR`, points `[saves]` (when the manifest has it) and the engine's state (`STATE_DIR`: scene journals, native module copies) there, and reads the saved `UserSettings`. `engine_config(Playback)`, `window()`, `log_file()` (`LOG_FILE`), `scene()` (the package's entry scene).
 - `run(GameCode) -> ExitCode`: the whole binary; the stock `main` passes `GameCode::new()`, a game's generated `main` links its modules (`GameCode::module::<M>(path)`) and plugins (`plugin(id, make)`). `--describe-code` (hidden) prints the modules' descriptions for the packager. `dev` builds also take `--headless` (the Engine API on stdin and stdout) and `--deterministic-ids <n>`.
 - `Launch::prepare_with(install, env, GameCode)`: as `prepare`, which links nothing; a package needing native code this player lacks is `PlayerError::Code` naming it.
@@ -35,7 +36,7 @@ The player (M19 19.1b, ADR-0400 D1, D8 and D9): a run-time-only binary that play
 - ADR-0400 (D1, D8, D9). Platform per-user folder conventions: Apple's File System Programming Guide (Application Support), the XDG Base Directory specification, Microsoft's Known Folders (`APPDATA`), as `concordia-save` resolves them.
 
 ## Status
-M19 19.1b: the player binary, `Launch`, the per-user folder, log and state, saved window settings, the dev Engine API. The integration pass (2026-12-27): it plays a package, with assets and shaders only from the pack. 19.5 (2026-12-27): its game's code, linked or precompiled (`tests/code.rs`).
+M19 19.1b: the player binary, `Launch`, the per-user folder, log and state, saved window settings, the dev Engine API. The integration pass (2026-12-27): it plays a package, with assets and shaders only from the pack. 19.5 (2026-12-27): its game's code, linked or precompiled (`tests/code.rs`). 19.9 (2026-12-27): `concordia-player-dev`, `--describe-build`, and packaging over MCP with the real player (`tests/package.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

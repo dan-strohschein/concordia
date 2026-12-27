@@ -88,6 +88,8 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "net_session_start",
     "net_session_stop",
     "net_stats",
+    "package_build",
+    "package_report",
     "physics_raycast",
     "prefab_instantiate",
     "project_files",

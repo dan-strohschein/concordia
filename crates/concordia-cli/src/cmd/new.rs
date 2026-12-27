@@ -61,7 +61,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     }
     write(
         ".gitignore",
-        ".concordia/\n.claude/settings.local.json\n".to_owned(),
+        ".concordia/\n.claude/settings.local.json\n/dist/\n".to_owned(),
     )?;
     write(".mcp.json", mcp_json()?)?;
     if features.studio && !args.dir.join("studio").exists() {

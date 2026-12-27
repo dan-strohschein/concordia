@@ -10,6 +10,7 @@ The composition root: `concordia-runtime`'s play-time modules plus the editor an
 - `first_party_plugins()` (`FirstPartyPlugin { id, manifest, linked }`), `first_party()` (their pinned hashes as a `concordia_evolve::FirstParty`) and `enable_first_party(root, at)` (what `concordia new` runs, `FirstPartyError`), `link_first_party(NativeHost)` (the plugins module links them, with their in-process importers): the engine's first-party plugins, `concordia.obj` (M6 6.7a) and `concordia.sfx` (6.7b, its in-process `SfxProvider`). `model_importers()` keeps the built-in OBJ importer, which takes over when the plugin is off
 - `SharedEngine::attach_or_host[_on]`, `SharedEngine::attach_live`, `HostedEngine`: one engine per project (ADR-0082)
 - `model_importers()`: the glTF, FBX (2.3d) and OBJ (M15 15.2a) importers; `asset_importers()`: those plus the audio (`sound`, `cue`) and UI (`font`, `theme`) importers, the one list both `[assets]` and `concordia import` register (2.10b)
+- `packager(root)` (M19 19.9): `concordia_package::Packager` opening the project's assets with every importer; with `[assets]`, `Project::modules` adds its `PackageModule` after `TranslateModule`.
 - `import_formats()` (M5 5.4, 5.11): the source formats beside the built-in interchange document, Godot (`GodotFormat`) and Unreal (`UnrealFormat`), with the glTF and FBX outline readers. With `[assets]`, `Project::modules` adds `ImportModule` (every format, full translation units through `concordia_translate::unit::TranslateUnits`) and `TranslateModule` (M5 5.1, 5.7).
 
 ## Invariants

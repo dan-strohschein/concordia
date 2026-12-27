@@ -81,12 +81,26 @@ pub fn player_notices(player: &Path) -> Result<String, PackageError> {
     }
     match engine_manifest(player) {
         Some(manifest) => generate_notices(&manifest, PLAYER_PACKAGE),
-        None => Err(PackageError::Notices(format!(
-            "{} doesn't exist and the player isn't inside an engine checkout to generate it from; \
-             whoever built the player must write its notices beside it",
-            path.display()
-        ))),
+        None => Err(no_notices(&path)),
     }
+}
+
+/// Checks, without generating anything, that [`player_notices`] has something to read or
+/// generate for `player`.
+pub(crate) fn check_player_notices(player: &Path) -> Result<(), PackageError> {
+    let path = player_notices_path(player);
+    match path.is_file() || engine_manifest(player).is_some() {
+        true => Ok(()),
+        false => Err(no_notices(&path)),
+    }
+}
+
+fn no_notices(path: &Path) -> PackageError {
+    PackageError::Notices(format!(
+        "{} doesn't exist and the player isn't inside an engine checkout to generate it from; \
+         whoever built the player must write its notices beside it",
+        path.display()
+    ))
 }
 
 /// The engine workspace manifest above `player`, if it was built in one.

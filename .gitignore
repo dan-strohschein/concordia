@@ -4,6 +4,8 @@
 .concordia/
 node_modules/
 editor/ui/dist/
+# What `concordia package` writes.
+/examples/*/dist/
 .DS_Store
 *.profraw
 .claude/settings.local.json

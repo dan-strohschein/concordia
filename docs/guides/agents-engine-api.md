@@ -189,6 +189,7 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `project.info` | | `{}` → `{name, root}`: the project's `[project] name` (else its folder's) and root folder |
 | `file.read` | | `{path}` → `{text, version}`: a project text file for the editor's code tabs (**editor only, not an MCP tool**) |
 | `events.subscribe` topic `file` | | `{paths}`: project files the watcher saw change, by anyone (editor code tabs reload or warn) |
+| `events.subscribe` topic `package` | | `{event: "started", out}`, then `{event: "finished", out, ok, error}`: a `package.build` run; read `package.report` for the rest |
 | `file.write` | ✓ | `{path, text, version?, force?}` → `{saved, version}`: saves unless the file changed on disk since `version`; undoable with a scene open (**editor only, not an MCP tool**) |
 | `scene.text` | | `{}` → `{path, text}`: the open scene as canonical RON, as `scene.save` would write it, without saving |
 | `project.files` | | `{dir?}` → `{files: [{path, kind, size, asset, importer}]}` (projects with `[assets]`; skips hidden, git-ignored and sidecar files) |
@@ -266,6 +267,8 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
 | `script.signal` | | `{signal, value?, target? \| subsystem?, actor?}` → `{target, deliver_tick}` (play world; raises a script signal on an entity or a subsystem, delivered next tick; missing value fields take the type's defaults) |
 | `level.open` | | `{scene?, options?, actor?}` → `{scene, options, travels, tick}` (projects with `[scripts]`; travels the running play world to a `.scene.ron` now, between ticks, or reloads the current level when `scene` is omitted; game-instance subsystems, input, saves and the tick count carry over; `options` is an Unreal travel URL, `?key=value`, the new level's scripts read; recorded in replays; `NotPlaying` without a play world; ADR-0450). `[scripts] fuel_per_run` / `fuel_per_row` (defaults 10,000,000 / 50,000) raise the WASM fuel budget when runs fault out of fuel |
+| `package.build` | yes | `{out?, version?, dev?, loose?, actor?}` → `{out, report}` (projects with `[assets]`; packages the game for this machine's platform into the project folder `out`, default `dist`; returns at once, one build at a time, results on the `package` topic and in `package.report`; packages what is saved on disk, and runs the user's cargo on native modules) |
+| `package.report` | | `{out?}` → `{running, out, report, error}` (`running: {out, seconds}` while a build goes; `report`: `ok`, `error`, the bundle and archive, `sizes` by kind, `missing_variants`, `warnings`, `unstated_licences`, `native_code`; also in `<out>/package-report.ron`) |
 | `physics.raycast` | | `{origin, direction, max_distance, layers?, world?}` → `{hit: {entity, point, normal, distance} \| null}` |
 | `plugin.list` | | `{}` → `{plugins: [{id, version?, kinds, enabled, loaded, approval, reason?, grants, error?, methods, components, systems, importers, gen_providers}]}` (`[plugins]` only) |
 | `plugin.enable` | yes | `{id}` → `{id, enabled, loaded, changed, methods}` (live; one undo step in `concordia.toml`) |
@@ -299,7 +302,7 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `viewport.gizmo` | yes | `{action: begin\|move\|end\|cancel, entity?, axis?, x?, y?, width?, height?}` → `{translation, axis}` (Move-gizmo drags; a begin without an axis grabs the shown gizmo's handle under the pointer, or misses); **editor only, not an MCP tool** |
 | `viewport.stats` | | `{clear?}` → `{frames: [{seq, input_time_ms, cpu_ms, submitted_ms, presented_ms}]}` (recent native-viewport frames; times in Unix ms); **editor only, not an MCP tool** |
 | `log.tail` | | `{since?, level?, limit?}` → `{records, next}` |
-| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset" \| "file" \| "build"]}` → `{topics}` (WebSocket only; not an MCP tool) |
+| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset" \| "file" \| "build" \| "package"]}` → `{topics}` (WebSocket only; not an MCP tool) |
 | `task.create` | yes | `{title, role, description?, priority?, acceptance?: [{assert}], depends_on?, links?}` → `{task}` (projects with `[studio]`; the role must be enabled, see `studio.roster`) |
 | `task.get` | | `{id}` → `{task, history}` (history comes from the Studio journal, oldest first) |
 | `task.list` | | `{status?, role?, assignee?}` → `{tasks}` |
@@ -326,6 +329,7 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 - `log`: `latest` (the newest log record's seq) after a call wrote log records; fetch them with `log.tail`;
 - `asset`: one per file `material.set` writes or `asset.import` imports, with its `path`, `id` and `actor` (the editor redraws and refreshes the Inspector);
 - `methods` (projects with `[plugins]`): the plugin methods changed (a plugin enabled, disabled or reloaded), with the `generation` and every plugin method's `schema.get` description in `dynamic`;
+- `package`: a `package.build` run `started`, then `finished`, with its `out`, `ok` and `error`; read `package.report` for the rest;
 - `studio` (projects with `[studio]`): one per new Studio journal entry (task changes, reviews, file edits, and `question_asked`, `question_answered` and `question_escalated`), with its `seq`, `ts_ms`, `actor`, `kind` and the kind's fields.
 
 Edits made by other clients arrive too, which is how the editor sees agents work. Over stdio or MCP, poll `log.tail` instead. If a client falls more than 1,024 events behind, newer events are dropped, so re-read state with `query.run`.
@@ -359,6 +363,7 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | −32018 | `ScriptFailed` | fix the module the message names, rebuild it, then `script.reload` |
 | −32019 | `ReplayMismatch` | open the scene and build the replay was recorded with (see `mismatches`), or pass `"force": true` |
 | −32020 | `CapabilityDenied` | a plugin used a capability it was not granted (`plugin`, `capability`, `scope`); a human runs the `concordia plugin grant <id> <capability>=<scope>` line in `suggestions`, then retries |
+| −32021 | `PackageFailed` | a package is already being built, or a build's report can't be read: ask `package.report` |
 | −32602 | `InvalidParams` | match `expected` at `pointer` |
 | `import.scan` | | `{format, source, dest}` → what a source project holds, counted by type with how each maps (projects with `[assets]`; writes nothing) |
 | `import.run` | yes | `{format, source, dest, actor?, scan_fab_cache?, fab_cache?}` → `{files_written, summary, entries, report, provenance, license_report, licenses}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`; writes `license-report.ron`/`.md` and never waits on them) |

@@ -78,6 +78,7 @@ fn m1_example_modules_follow_core_in_manifest_order() {
             "assets",
             "import",
             "translate",
+            "package",
             "vfx",
             "ui",
             "render",
@@ -1439,15 +1440,18 @@ fn app_adds_the_tools_to_the_runtime_play_set_in_order() {
             .modules()
             .unwrap(),
     );
-    for tool in ["import", "translate", "studio", "gen"] {
+    for tool in ["import", "translate", "package", "studio", "gen"] {
         assert!(app.contains(&tool), "{tool} missing: {app:?}");
     }
     let assets = app.iter().position(|n| *n == "assets").unwrap();
-    assert_eq!(&app[assets + 1..assets + 3], ["import", "translate"]);
+    assert_eq!(
+        &app[assets + 1..assets + 4],
+        ["import", "translate", "package"]
+    );
     let without_tools: Vec<&str> = app
         .iter()
         .copied()
-        .filter(|n| !["import", "translate", "studio", "gen"].contains(n))
+        .filter(|n| !["import", "translate", "package", "studio", "gen"].contains(n))
         .collect();
     assert_eq!(without_tools, play);
 }

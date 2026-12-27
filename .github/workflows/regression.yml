@@ -113,7 +113,7 @@ jobs:
       - name: Slang toolchain
         run: just slang-fetch
       - name: Build the engine CLI
-        run: cargo build -p concordia-cli
+        run: cargo build -p concordia-cli -p concordia-player
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: editor/ui/package.json

@@ -143,31 +143,12 @@ fn assert_plays(player: &mut std::process::Command, cwd: &Path, data: &Path) {
 #[cfg(target_os = "linux")]
 #[test]
 fn linux_bundle_runs_from_any_folder() {
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
-    let driver = std::fs::read_dir("/usr/share/vulkan/icd.d")
-        .into_iter()
-        .flatten()
-        .filter_map(|e| Some(e.ok()?.path()))
-        .find(|p| p.to_string_lossy().contains("lvp_icd"));
-    let (Some(driver), true) = (driver, Path::new("/usr/bin/xvfb-run").is_file()) else {
-        let required = concordia_testkit::device_required(backend);
-        assert!(!required, "needs xvfb and Mesa's lavapipe");
-        eprintln!("skipped: needs xvfb and Mesa's lavapipe");
+    let dir = scratch();
+    let data = dir.path().join("home");
+    let Some(mut player) = common::on_a_virtual_display(&data) else {
         return;
     };
-    let dir = scratch();
-    let executable = unpacked(dir.path());
-    let data = dir.path().join("home");
-    std::fs::create_dir_all(&data).unwrap();
-    let mut player = std::process::Command::new("/usr/bin/xvfb-run");
-    player
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", &data)
-        .env("XDG_DATA_HOME", &data)
-        .env("VK_DRIVER_FILES", driver)
-        .args(["-a", "-s", "-screen 0 1280x720x24"])
-        .arg(executable);
+    player.arg(unpacked(dir.path()));
     assert_plays(&mut player, Path::new("/"), &data);
 }
 

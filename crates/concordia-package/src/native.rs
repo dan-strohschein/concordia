@@ -16,12 +16,13 @@ use crate::code::CodeIndex;
 use crate::error::{PackageError, io};
 use crate::notices::{generate_notices, write_player_notices};
 use crate::plugins::Plugins;
+use crate::stock::StockPlayer;
 
 /// The generated crate's folder, and its cargo output, under the project.
 const CRATE_DIR: &str = ".concordia/player";
 const TARGET_DIR: &str = ".concordia/build/player";
 /// The player's binary name, as the stock one's.
-const PLAYER_BIN: &str = "concordia-player";
+pub(crate) const PLAYER_BIN: &str = "concordia-player";
 /// The generated crate's package name.
 const PLAYER_PACKAGE: &str = "concordia-game-player";
 /// Pins the engine's toolchain.
@@ -96,7 +97,7 @@ pub(crate) fn game_player(
     root: &Path,
     scripts: Option<&ScriptsConfig>,
     plugins: &Plugins,
-    stock: &Path,
+    stock: &StockPlayer,
     native: &NativeCode,
 ) -> Result<GamePlayer, PackageError> {
     let modules = sources(scripts)?;
@@ -107,12 +108,12 @@ pub(crate) fn game_player(
         .collect();
     if modules.is_empty() && ids.is_empty() {
         return Ok(GamePlayer {
-            binary: stock.to_path_buf(),
+            binary: stock.find()?,
             index: CodeIndex::default(),
         });
     }
     let (binary, descriptions) = match native {
-        NativeCode::Linked(descriptions) => (stock.to_path_buf(), descriptions.clone()),
+        NativeCode::Linked(descriptions) => (stock.find()?, descriptions.clone()),
         NativeCode::Build(build) => {
             let mut crates = Vec::new();
             for (path, source) in &modules {
@@ -276,9 +277,14 @@ fn describe(player: &Path) -> Result<BTreeMap<String, String>, PackageError> {
 
 /// The engine checkout to build the player from.
 fn engine_dir(build: &PlayerBuild) -> Result<PathBuf, PackageError> {
-    let dir = build
-        .engine
-        .clone()
+    engine_checkout(build.engine.as_deref())
+}
+
+/// The engine checkout: `given`, else `$CONCORDIA_ENGINE_SRC`, else the one this packager was
+/// built from.
+pub(crate) fn engine_checkout(given: Option<&Path>) -> Result<PathBuf, PackageError> {
+    let dir = given
+        .map(Path::to_path_buf)
         .or_else(|| std::env::var_os(ENGINE_ENV).map(PathBuf::from))
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
     match dir.join("crates/concordia-player/Cargo.toml").is_file() {

@@ -717,14 +717,17 @@ dependencies = [
  "concordia-import-obj",
  "concordia-import-unreal",
  "concordia-interchange",
+ "concordia-package",
  "concordia-pathtrace",
  "concordia-platform",
  "concordia-plugin-obj",
  "concordia-plugin-sfx",
  "concordia-render",
  "concordia-runtime",
+ "concordia-shaders",
  "concordia-studio",
  "concordia-translate",
+ "concordia-watch",
  "tokio",
  "tracing",
 ]
@@ -1292,6 +1295,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-package"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-api",
+ "concordia-assets",
+ "concordia-command",
+ "concordia-core",
+ "concordia-evolve",
+ "concordia-reflect",
+ "concordia-render",
+ "concordia-rhi",
+ "concordia-runtime",
+ "concordia-save",
+ "concordia-scene",
+ "concordia-script-native",
+ "concordia-script-wasm",
+ "concordia-scripting",
+ "concordia-shaders",
+ "concordia-sparx",
+ "flate2",
+ "image",
+ "memmap2",
+ "postcard",
+ "serde",
+ "serde_json",
+ "tar",
+ "thiserror 2.0.21",
+ "toml 1.2.1+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-pathtrace"
 version = "0.0.0"
 dependencies = [
@@ -1351,8 +1387,6 @@ dependencies = [
  "concordia-input",
  "concordia-reflect",
  "gilrs",
- "globset",
- "notify-debouncer-full",
  "serde",
  "thiserror 2.0.21",
  "tracing",
@@ -1567,6 +1601,7 @@ dependencies = [
  "concordia-render-types",
  "concordia-replay",
  "concordia-rhi",
+ "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
  "concordia-save",
@@ -1574,6 +1609,7 @@ dependencies = [
  "concordia-script-protocol",
  "concordia-script-wasm",
  "concordia-scripting",
+ "concordia-shaders",
  "concordia-sparx",
  "concordia-terra",
  "concordia-terra-crowd",
@@ -1581,6 +1617,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
  "toml 1.2.1+spec-1.1.0",
  "tracing",
 ]
@@ -1591,6 +1628,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "concordia-api",
+ "concordia-command",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
@@ -1710,6 +1748,7 @@ dependencies = [
  "concordia-terra",
  "semver",
  "serde_json",
+ "target-lexicon 0.13.6",
  "thiserror 2.0.21",
  "uuid",
  "wasmtime",
@@ -1919,6 +1958,15 @@ name = "concordia-uv-metrics"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-watch"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "notify-debouncer-full",
  "thiserror 2.0.21",
 ]
 

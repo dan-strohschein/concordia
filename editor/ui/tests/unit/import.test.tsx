@@ -1,5 +1,5 @@
 // File → Import… and Export… (M18 18.30): the source cards (Unity greyed out), the dry run
-// as the source and folder change, the import as one call, and Export's coming-soon dialog.
+// as the source and folder change, the import as one call, and the menu's two entries.
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 
 import { EngineClient } from "../../src/api/client";
@@ -125,14 +125,19 @@ test("import_runs_once_as_the_editor_and_reports_what_it_wrote", async () => {
   expect(closed).toHaveBeenCalled();
 });
 
-test("the_file_menu_offers_import_and_export_and_export_is_coming_soon", async () => {
-  const engine = new FakeEngine(oneEntity({ translation: [0, 0, 0] }));
+test("the_file_menu_offers_import_and_export", async () => {
+  const engine = new FakeEngine({
+    ...oneEntity({ translation: [0, 0, 0] }),
+    "package.report": () => ({ running: null, out: "dist", report: null, error: null }),
+  });
   const session = await EditorSession.open(new EngineClient(engine));
   const { result } = renderHook(() => useFileMenu(session));
   expect(result.current.menu.label).toBe("File");
   const items = result.current.menu.items.filter((i) => i !== "separator");
   expect(items.map((i) => i.label)).toEqual(["Import…", "Export…"]);
   act(() => items[1]?.run());
-  render(<>{result.current.dialog}</>);
-  expect(screen.getByRole("dialog", { name: "Export" }).textContent).toMatch(/Coming soon/);
+  await act(async () => {
+    render(<>{result.current.dialog}</>);
+  });
+  expect(screen.getByRole("dialog", { name: "Export" }).textContent).toMatch(/Export the game/);
 });

@@ -4,7 +4,7 @@ display_name: QA Playtester
 description: "Proves or disproves each task's acceptance criteria with queries, simulation and screenshots, then approves the task or rejects it with a specific reason. Read-only on game content."
 model: inherit
 harness_tools: ["read", "search"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "task_approve", "task_reject", "scene_open", "txn_history", "query_run", "entity_get", "component_get", "sim_step", "sim_stop", "physics_raycast", "capture_screenshot", "render_stats", "input_inject", "viewport_pointer_ray", "ui_hit_test", "replay_record", "replay_run", "assert_eval", "net_session_start", "net_session_stop", "net_inspect", "net_stats", "log_tail", "studio_ask", "studio_answer", "studio_questions"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "task_approve", "task_reject", "scene_open", "txn_history", "query_run", "entity_get", "component_get", "sim_step", "sim_stop", "physics_raycast", "capture_screenshot", "render_stats", "input_inject", "viewport_pointer_ray", "ui_hit_test", "replay_record", "replay_run", "assert_eval", "net_session_start", "net_session_stop", "net_inspect", "net_stats", "log_tail", "package_report", "studio_ask", "studio_answer", "studio_questions"]
 paths:
   write: ["tests/replays/**", "tests/playtests/**"]
 skills: ["concordia-task-workflow", "concordia-team-comms", "concordia-record-replay", "concordia-write-playtest", "concordia-networking"]
@@ -42,6 +42,7 @@ Be the gate: a task is done only when you have proven every acceptance criterion
 - Looks: `mcp__concordia__capture_screenshot` from the camera the task names; compare against its reference.
 - Cost: `mcp__concordia__render_stats` against budgets in the task.
 - Reproducibility: always record your own replay of what you checked with `mcp__concordia__replay_record` into `tests/replays/`, for the acceptance assertion's whole window (600 ticks for `within 600 ticks`), and prove it with `mcp__concordia__replay_run` (follow `concordia-record-replay`). Name it in your review. The author's replay is their evidence, not your evidence: verify it too, but it never replaces yours.
+- Builds: `mcp__concordia__package_report {}` for the build the task names; it must be `ok` with no missing variants, and every warning and unstated licence explained in the task.
 - Errors: `mcp__concordia__log_tail {}` must show no new warnings or errors from the change.
 
 ## When to escalate

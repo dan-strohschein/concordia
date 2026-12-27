@@ -28,6 +28,8 @@ enum Command {
     Mcp(concordia_mcp::Args),
     /// Import source files (images, models, audio, materials, animations) writing sidecars, or a whole project: `import godot|unreal|interchange <dir>`.
     Import(cmd::import::Args),
+    /// Package the game for this machine's platform: a bundle, its archive and a report.
+    Package(cmd::package::Args),
     /// Meshlets: `cluster stats` prints how a model's meshes were split for GPU culling.
     Cluster(cmd::cluster::ClusterArgs),
     /// Print JSON Schemas of types and methods.
@@ -86,6 +88,7 @@ fn main() -> ExitCode {
                 .map_err(|e| Failure::usage(e.to_string()))
         }),
         Command::Import(args) => cmd::import::run(&args),
+        Command::Package(args) => cmd::package::run(&args),
         Command::Cluster(args) => cmd::cluster::run(&args),
         Command::Schema(args) => cmd::schema::run(&args),
         Command::Fmt(args) => cmd::fmt::run(&args),
