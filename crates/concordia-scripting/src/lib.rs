@@ -16,17 +16,22 @@ mod fingerprint;
 mod graph_api;
 mod level_api;
 mod module;
+mod packaged;
 mod reload;
 mod signal_api;
 mod state;
 mod wall_clock;
 
-pub use build::{BuildDiagnostic, BuildOutcome, CargoLine, cargo_args, pick_artifact, read_line};
+pub use build::{
+    BuildDiagnostic, BuildOutcome, CargoLine, cargo_args, cargo_program, error_tail, module_name,
+    pick_artifact, read_line,
+};
 pub use build_api::{
     ScriptBuild, ScriptBuildParams, ScriptBuildResult, ScriptModuleInfo, ScriptModules,
     ScriptModulesParams, ScriptModulesResult,
 };
 pub use config::{ScriptEntry, ScriptKind, ScriptsConfig};
+pub use fingerprint::native_fingerprint;
 pub use graph_api::{
     CompiledProcessor, GraphApply, GraphApplyParams, GraphApplyResult, GraphCheck,
     GraphCheckParams, GraphCheckResult, GraphCompile, GraphCompileParams, GraphCompileResult,
@@ -35,6 +40,7 @@ pub use graph_api::{
 };
 pub use level_api::{LevelOpen, LevelOpenParams, LevelOpenResult};
 pub use module::ScriptsModule;
+pub use packaged::{LinkedNative, PackagedScripts};
 pub use reload::{
     MigratedType, ReloadedModule, ScriptReload, ScriptReloadParams, ScriptReloadResult,
 };

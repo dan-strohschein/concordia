@@ -5,17 +5,22 @@
 //! a [`PackSet`], and never imports.
 
 mod bundle;
+mod code;
 mod cook;
 mod error;
+mod native;
 mod notices;
 mod pack;
 mod package;
+mod plugins;
 mod shaders;
 mod ship;
 
 pub use bundle::{PackageOptions, Packaged, backend_name, package_project};
-pub use cook::{CookContributor, Cooked, Reach, cook};
+pub use code::{CODE_INDEX, CodeIndex, PLUGIN_PREFIX, PackedCode, SCRIPT_PREFIX};
+pub use cook::{CookContributor, Cooked, Reach, ScriptEffect, cook};
 pub use error::PackageError;
+pub use native::{NativeCode, PlayerBuild};
 pub use notices::{
     NOTICES_FILE, generate_notices, player_notices, player_notices_path, write_player_notices,
 };

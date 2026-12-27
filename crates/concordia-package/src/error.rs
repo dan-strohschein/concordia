@@ -38,6 +38,9 @@ pub enum PackageError {
     /// The project couldn't be cooked.
     #[error("cook: {0}")]
     Cook(String),
+    /// The game's code couldn't be built, packed or read.
+    #[error("game code: {0}")]
+    Code(String),
     /// The third-party notices are incomplete or can't be made; it names each crate or library.
     #[error("third-party notices: {0}")]
     Notices(String),

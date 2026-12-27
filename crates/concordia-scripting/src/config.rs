@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use concordia_script_wasm::Fuel;
+use concordia_script_wasm::{Fuel, WasmConfig};
 
 /// How a module file is run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +71,14 @@ impl ScriptsConfig {
             session_seed,
             root: root.to_path_buf(),
             fuel: Fuel::default(),
-            memory_cap: concordia_script_wasm::WasmConfig::default().memory_cap,
+            memory_cap: WasmConfig::default().memory_cap,
+        }
+    }
+    /// The WASM backend's settings: the project's fuel and memory cap.
+    pub fn wasm_config(&self) -> WasmConfig {
+        WasmConfig {
+            memory_cap: self.memory_cap,
+            ..WasmConfig::with_fuel(self.fuel)
         }
     }
 }

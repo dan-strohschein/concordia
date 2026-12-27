@@ -87,6 +87,14 @@ impl LinkedModule for TypeLinked {
 
 type Linked = Arc<dyn LinkedModule>;
 
+/// SDK module `M` as a linked module value (a packaged game's native modules, M19 19.5).
+pub fn linked_module<M: Module>() -> Arc<dyn LinkedModule> {
+    Arc::new(TypeLinked {
+        describe: M::describe,
+        run: run_module_in::<M>,
+    })
+}
+
 /// Loads modules linked into this process ([`ModuleSource::Linked`] by module name).
 #[derive(Default, Clone)]
 pub struct TestBackend {
@@ -110,11 +118,8 @@ impl TestBackend {
     /// Links module `M` under the name its description gives.
     #[must_use]
     pub fn link<M: Module>(mut self) -> Self {
-        let linked: Linked = Arc::new(TypeLinked {
-            describe: M::describe,
-            run: run_module_in::<M>,
-        });
-        self.modules.insert(M::describe().name, linked);
+        self.modules
+            .insert(M::describe().name, linked_module::<M>());
         self
     }
 

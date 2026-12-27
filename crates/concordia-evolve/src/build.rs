@@ -169,7 +169,7 @@ fn run(mut build: ModuleBuild) -> Result<PathBuf, BuildError> {
 }
 
 /// `[package] name` of the crate at `manifest`.
-fn package_name(manifest: &Path) -> Result<String, BuildError> {
+pub fn package_name(manifest: &Path) -> Result<String, BuildError> {
     let fail = |reason: String| BuildError::Package {
         path: manifest.to_owned(),
         reason,

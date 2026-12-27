@@ -8,6 +8,8 @@ use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
 use concordia_evolve::{FirstParty, NativeHost};
 use concordia_render_types::sprite::TextLayout;
+use concordia_script_wasm::WasmPluginHost;
+use concordia_scripting::ScriptsModule;
 
 use crate::error::AppError;
 use crate::project::ProjectWith;
@@ -65,6 +67,16 @@ pub trait ProjectTools: Clone + Default + std::fmt::Debug + Send + Sync + 'stati
     ) -> Option<Arc<dyn concordia_shaders::ShaderCompiler>> {
         let _ = project;
         None
+    }
+
+    /// `[scripts]`' module with the build's module code (a packaged game's, M19 19.5).
+    fn extend_scripts(&self, scripts: ScriptsModule) -> Result<ScriptsModule, AppError> {
+        Ok(scripts)
+    }
+
+    /// `[plugins]`' WASM host with the build's plugins (a packaged game's, M19 19.5).
+    fn extend_wasm_plugins(&self, wasm: WasmPluginHost) -> Result<WasmPluginHost, AppError> {
+        Ok(wasm)
     }
 
     /// `[plugins]`' native host with the build's linked plugins.

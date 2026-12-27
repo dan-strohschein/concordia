@@ -889,8 +889,13 @@ impl Particles {
                                 true => {
                                     tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "edited emitter failed to build; the last good kernels keep running")
                                 }
+                                // In a packaged game nothing compiles: a script's constant
+                                // descriptions were cooked, any other lacks its kernels (D3, D16).
+                                false if matches!(instance.effect, AssetRef::Transient(_)) => {
+                                    tracing::error!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated: a script built this effect at run time; a packaged game has shaders only for effects described by constants")
+                                }
                                 false => {
-                                    tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated")
+                                    tracing::error!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated")
                                 }
                             }
                             None

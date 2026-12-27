@@ -736,7 +736,8 @@ impl<T: ProjectTools> ProjectWith<T> {
         }
         if let Some(scripts) = &self.manifest.scripts {
             // Last, so script components may refer to every other module's types.
-            modules.push(Arc::new(ScriptsModule::new(self.scripts_config(scripts))));
+            let scripts = ScriptsModule::new(self.scripts_config(scripts));
+            modules.push(Arc::new(self.tools.extend_scripts(scripts)?));
         }
         if self.manifest.plugins.is_some() {
             // After every module, so plugin types may refer to any engine type (ADR-0143).
@@ -752,6 +753,7 @@ impl<T: ProjectTools> ProjectWith<T> {
         let native = concordia_evolve::NativeHost::new(state.join("plugins/native"));
         let native = self.tools.link_plugins(native)?;
         let wasm = concordia_script_wasm::WasmPluginHost::new(Some(concordia.join("ddc")));
+        let wasm = self.tools.extend_wasm_plugins(wasm)?;
         Ok(concordia_evolve::PluginsModule::new(&self.root)
             .with_host(Arc::new(native))
             .with_host(Arc::new(wasm))
@@ -812,7 +814,12 @@ impl<T: ProjectTools> ProjectWith<T> {
         AudioModule::new(settings).map_err(|e| manifest_error(&manifest, format!("[audio]: {e}")))
     }
 
-    /// `[scripts]` resolved against the project root.
+    /// `[scripts]` resolved against the project root (`None` without the section): what the cook
+    /// builds a game's code from.
+    pub fn scripts(&self) -> Option<ScriptsConfig> {
+        Some(self.scripts_config(self.manifest.scripts.as_ref()?))
+    }
+
     fn scripts_config(&self, scripts: &ScriptsSection) -> ScriptsConfig {
         let mut config = ScriptsConfig::for_project(&self.root, self.manifest.sim.seed);
         if let Some(state) = &self.state_dir {

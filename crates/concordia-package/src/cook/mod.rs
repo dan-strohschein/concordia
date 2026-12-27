@@ -10,9 +10,16 @@
 //! - **Any other file** (scenes, templates, graphs, input maps) ships as is, and its string
 //!   literals are followed: `asset:` references, project paths, `res://` sources the registries
 //!   know, and template names.
+//! - **Constant effect descriptions** in a module's sources and in shipped text (what scripts pass
+//!   to `create_effect`) are lowered to effect artifacts: what they name ships, and the shader
+//!   contributor compiles their kernels.
+//! - **Plugins:** the shipped ones' manifests, assets, lock entries and the project folders they
+//!   may read (`crate::plugins`).
 //! - **Editor-only files never ship:** hidden folders (`.claude`, `.concordia`), the Studio
-//!   folder, sidecars, and the manifest's `[studio]`, `[gen]`, `[import]` and module `source`s.
+//!   folder, sidecars, module builds (`crate::code` packs them), plugins that don't ship, and the
+//!   manifest's `[studio]`, `[gen]`, `[import]` and module `source`s.
 
+mod effects;
 mod scan;
 mod strip;
 
@@ -24,9 +31,11 @@ use concordia_assets::{
     artifact_entry, file_entry, project_paths, read_data_doc, read_registry, source_key,
 };
 use concordia_core::id::AssetId;
+use concordia_evolve::{EVOLVE_LOCK, EVOLVE_TOML};
 
 use crate::error::{PackageError, io};
 use crate::pack::{Entries, check_name};
+use crate::plugins::{Plugins, ShippedPlugin};
 
 /// The manifest's file name.
 const MANIFEST: &str = "concordia.toml";
@@ -35,6 +44,7 @@ const MANIFEST: &str = "concordia.toml";
 const TEMPLATE_DIR: &str = "templates/";
 const TEMPLATE_SUFFIX: &str = ".template.ron";
 const DATA_SUFFIX: &str = ".data.ron";
+const EFFECT_SUFFIX: &str = ".vfx.ron";
 
 /// Adds entries the asset walk can't find (19.2's precompiled shaders): called once the reach
 /// is known, with the database the cook used.
@@ -43,6 +53,15 @@ pub trait CookContributor {
     fn name(&self) -> &str;
     /// The entries to add; their names may not start with `file/` or `asset/`.
     fn contribute(&self, reach: &Reach, db: &mut AssetDb) -> Result<Entries, String>;
+}
+
+/// An effect a constant describes, as the effect importer would write it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptEffect {
+    /// The first file holding the description.
+    pub origin: String,
+    /// The effect artifact.
+    pub artifact: Vec<u8>,
 }
 
 /// What the cook reached.
@@ -54,6 +73,8 @@ pub struct Reach {
     pub assets: PackedAssets,
     /// Files a reference named that were left out as editor-only.
     pub stripped: BTreeSet<String>,
+    /// Effects described by constants in scripts and data, each once.
+    pub script_effects: Vec<ScriptEffect>,
     /// Problems that didn't stop the cook (a module's missing build, an unknown asset).
     pub warnings: Vec<String>,
 }
@@ -100,9 +121,11 @@ pub fn cook(
         .and_then(|n| n.as_str())
         .unwrap_or_default()
         .to_owned();
-    let mut walk = Walk::new(root, db, &manifest);
+    let plugins = Plugins::open(root, &manifest)?;
+    let mut walk = Walk::new(root, db, &manifest, &plugins);
     walk.push_file(&entry_scene);
-    walk.roots(&manifest);
+    walk.roots(&manifest, &plugins);
+    walk.plugin_files(&plugins)?;
     walk.run()?;
     let Walk {
         mut entries,
@@ -111,7 +134,7 @@ pub fn cook(
     } = walk;
     entries.insert(
         file_entry(MANIFEST),
-        strip::player_manifest(&manifest)?.into_bytes(),
+        strip::player_manifest(&manifest, &plugins)?.into_bytes(),
     );
     reach.files.insert(MANIFEST.to_owned());
     let index = reach.assets.encode().map_err(|e| PackageError::Asset {
@@ -182,11 +205,11 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn new(root: &'a Path, db: &'a mut AssetDb, manifest: &toml::Table) -> Self {
+    fn new(root: &'a Path, db: &'a mut AssetDb, manifest: &toml::Table, plugins: &Plugins) -> Self {
         let mut walk = Self {
             root,
             db,
-            editor_only: strip::EditorOnly::new(manifest),
+            editor_only: strip::EditorOnly::new(manifest, plugins, module_builds(manifest)),
             templates: BTreeMap::new(),
             sources: BTreeMap::new(),
             registries: Vec::new(),
@@ -242,8 +265,8 @@ impl<'a> Walk<'a> {
     }
 
     /// The manifest's file names, the scripts' literals and the registries.
-    fn roots(&mut self, manifest: &toml::Table) {
-        let shipped: toml::Table = strip::player_manifest(manifest)
+    fn roots(&mut self, manifest: &toml::Table, plugins: &Plugins) {
+        let shipped: toml::Table = strip::player_manifest(manifest, plugins)
             .ok()
             .and_then(|t| toml::from_str(&t).ok())
             .unwrap_or_default();
@@ -263,12 +286,7 @@ impl<'a> Walk<'a> {
 
     /// Each gameplay module: its build (warned about when missing) and its sources' literals.
     fn script_roots(&mut self, manifest: &toml::Table) {
-        let modules = manifest
-            .get("scripts")
-            .and_then(|s| s.get("module"))
-            .and_then(|m| m.as_array())
-            .cloned()
-            .unwrap_or_default();
+        let modules = script_modules(manifest);
         let paths = project_paths(self.root);
         for module in modules {
             let path = module
@@ -276,13 +294,14 @@ impl<'a> Walk<'a> {
                 .and_then(|p| p.as_str())
                 .unwrap_or_default();
             let file = module_file(&module, path);
+            let graph = module.get("kind").and_then(|k| k.as_str()) == Some("graph");
             match self.root.join(&file).is_file() {
-                // As built, for now: 19.5 precompiles WASM and links native modules in.
-                true => self.push_file(&file),
-                false => self.reach.warnings.push(format!(
-                    "[[scripts.module]] {path:?} is not built, so it isn't packed (19.5 ships \
-                     game code: WASM precompiled, native modules linked into the player)"
-                )),
+                true if graph => self.push_file(&file),
+                true => {}
+                false => self
+                    .reach
+                    .warnings
+                    .push(format!("[[scripts.module]] {path:?} is not built")),
             }
             let Some(source) = module.get("source").and_then(|s| s.as_str()) else {
                 continue;
@@ -298,9 +317,94 @@ impl<'a> Walk<'a> {
                 };
                 for literal in scan::string_literals(&text) {
                     self.push_literal(&literal);
+                    self.included_effect(rel, &literal);
+                }
+                self.lower_effects(rel, &text);
+            }
+        }
+    }
+
+    /// Lowers the effects `text` (from the file `origin`) describes, and reaches their assets.
+    fn lower_effects(&mut self, origin: &str, text: &str) {
+        for described in effects::described_effects(text) {
+            let artifact = match described {
+                Ok(artifact) => artifact,
+                Err(e) => {
+                    self.reach.warnings.push(format!(
+                        "{origin}: an effect description isn't a valid constant ({e}); if the \
+                         game builds it at run time, its shaders won't be in the package"
+                    ));
+                    continue;
+                }
+            };
+            for dep in scan::asset_ids_in(&artifact) {
+                self.push(Node::Asset(dep));
+            }
+            let effects = &mut self.reach.script_effects;
+            if effects.iter().all(|e| e.artifact != artifact) {
+                effects.push(ScriptEffect {
+                    origin: origin.to_owned(),
+                    artifact,
+                });
+            }
+        }
+    }
+
+    /// Lowers the `.vfx.ron` file the source `rel` includes as `literal`, relative to itself.
+    fn included_effect(&mut self, rel: &str, literal: &str) {
+        if !literal.ends_with(EFFECT_SUFFIX) {
+            return;
+        }
+        let dir = self.root.join(rel).parent().map(|d| d.join(literal));
+        let Some(path) = dir.and_then(|p| p.canonicalize().ok()) else {
+            return;
+        };
+        let inside = self
+            .root
+            .canonicalize()
+            .is_ok_and(|root| path.starts_with(root));
+        if inside && let Ok(text) = std::fs::read_to_string(&path) {
+            self.lower_effects(rel, &text);
+        }
+    }
+
+    /// The shipped plugins' manifests and content, the folders they may read, and their lock.
+    fn plugin_files(&mut self, plugins: &Plugins) -> Result<(), PackageError> {
+        self.reach.warnings.extend(plugins.warnings.iter().cloned());
+        let Some(lock) = plugins.lock_text() else {
+            return Ok(());
+        };
+        self.ship(EVOLVE_LOCK, lock.into_bytes());
+        let paths = project_paths(self.root);
+        for plugin in &plugins.shipped {
+            self.ship_plugin_file(plugin, EVOLVE_TOML)?;
+            for rel in plugin.content() {
+                match plugin.in_project {
+                    true => self.push_file(&format!("{}/{rel}", plugin.dir)),
+                    false => self.ship_plugin_file(plugin, &rel)?,
+                }
+            }
+            for dir in plugin.readable() {
+                for rel in paths.iter().filter(|p| strip::within(p, &dir)) {
+                    self.push_file(rel);
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Ships `plugin`'s file `rel` (relative to its folder) as it is.
+    fn ship_plugin_file(&mut self, plugin: &ShippedPlugin, rel: &str) -> Result<(), PackageError> {
+        let path = plugin.plugin.dir.join(rel);
+        let bytes = std::fs::read(&path).map_err(|e| io(&path, e))?;
+        self.follow_text(rel, &bytes);
+        self.ship(&format!("{}/{rel}", plugin.dir), bytes);
+        Ok(())
+    }
+
+    fn ship(&mut self, rel: &str, bytes: Vec<u8>) {
+        self.entries.insert(file_entry(rel), bytes);
+        self.reach.files.insert(rel.to_owned());
     }
 
     /// Follows `literal` if it names an asset, a project file, a known source or a template.
@@ -365,9 +469,8 @@ impl<'a> Walk<'a> {
         }
         let path = self.root.join(rel);
         let bytes = std::fs::read(&path).map_err(|e| io(&path, e))?;
-        self.follow_text(&bytes);
-        self.entries.insert(file_entry(rel), bytes);
-        self.reach.files.insert(rel.to_owned());
+        self.follow_text(rel, &bytes);
+        self.ship(rel, bytes);
         Ok(())
     }
 
@@ -415,7 +518,7 @@ impl<'a> Walk<'a> {
             packed.artifacts.insert(sub, kind);
         }
         if let Ok(source) = std::fs::read(self.root.join(&rel)) {
-            self.follow_text(&source);
+            self.follow_text(&rel, &source);
         }
         self.reach.assets.assets.insert(id, packed);
         Ok(())
@@ -428,14 +531,38 @@ impl<'a> Walk<'a> {
             .unwrap_or_default()
     }
 
-    /// Follows the string literals of `bytes` when they are UTF-8 text.
-    fn follow_text(&mut self, bytes: &[u8]) {
+    /// Follows the string literals of `rel`'s `bytes`, and lowers the effects they describe, when
+    /// they are UTF-8 text.
+    fn follow_text(&mut self, rel: &str, bytes: &[u8]) {
         if let Ok(text) = std::str::from_utf8(bytes) {
             for literal in scan::string_literals(text) {
                 self.push_literal(&literal);
             }
+            if !rel.ends_with(EFFECT_SUFFIX) {
+                self.lower_effects(rel, text);
+            }
         }
     }
+}
+
+/// The manifest's `[[scripts.module]]` entries.
+fn script_modules(manifest: &toml::Table) -> Vec<toml::Value> {
+    manifest
+        .get("scripts")
+        .and_then(|s| s.get("module"))
+        .and_then(|m| m.as_array())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The WASM and native modules' build files, as the manifest names them and as they are on disk.
+fn module_builds(manifest: &toml::Table) -> BTreeSet<String> {
+    script_modules(manifest)
+        .iter()
+        .filter(|m| m.get("kind").and_then(|k| k.as_str()) != Some("graph"))
+        .filter_map(|m| Some((m, m.get("path")?.as_str()?)))
+        .flat_map(|(m, path)| [path.to_owned(), module_file(m, path)])
+        .collect()
 }
 
 /// The file a `[[scripts.module]]` loads (a native library gets the platform's extension).
@@ -464,7 +591,7 @@ fn collect_strings(value: &toml::Value, out: &mut Vec<String>) {
 }
 
 /// Whether `rel` is a plain relative path: not absolute, no `..`, no empty segment.
-fn is_relative(rel: &str) -> bool {
+pub(crate) fn is_relative(rel: &str) -> bool {
     let path = PathBuf::from(rel);
     !rel.is_empty()
         && !path.is_absolute()

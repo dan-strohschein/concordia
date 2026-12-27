@@ -225,7 +225,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **Integration pass (2026-12-27):**
     - `concordia_package::ShaderContributor` compiles every listed request for the host's target into `shader/<digest>` entries, and `PackSet` is the player's `ShaderStore`. `concordia_render::inventory::reached_from` turns the cook's reach into `ReachedMaterial`s and `ReachedEffect`s, loaded as the renderer loads them.
     - Tests: `cook_compiles_every_variant_the_game_uses` (the fixed list, a shader-graph material, that material on particles, an effect's kernels), `replays_request_nothing_the_static_list_lacks` (Lamplight's scripted replay and a frame, recorded, at the default quality only) and `player_renders_with_no_slangc`.
-    - **Left:** the cook doesn't run the recording discovery pass itself, and no test plays every quality tier (19.8's gate work). D16's import half is open: an effect a script builds in code isn't turned into an asset at import, so the cook covers only effects its walk reaches.
+    - **Left:** the cook doesn't run the recording discovery pass itself, and no test plays every quality tier (19.8's gate work). D16's import half moved to 19.5: until then an effect a script builds in code isn't turned into an asset at import, so the cook covers only effects its walk reaches.
 
 ### Phase 19.3: Cooking assets (wave 2, with 19.4)
 - **Objective:** a package holds exactly the derived data the game loads.
@@ -288,15 +288,29 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **Integration pass (2026-12-27):** `package_project(root, db, out, &PackageOptions)` cooks for the host, writes `package.ron` and the pack, and puts the player binary beside them (a hard link where the file system allows). 19.8 must copy the binary before it strips or signs it, or it changes the build's own.
 
 ### Phase 19.5: Scripts and plugins (wave 3)
-- **Objective:** a game's code ships inside its build.
+- **Objective:** a game's code, and the effects it builds, ship inside its build.
 - **Deliverables:**
   - Packaging a game with native modules builds its own player binary with the modules linked statically (ADR-0061's static path, D2).
   - WASM modules ship precompiled for the target engine configuration.
   - Only enabled plugins ship.
+  - **D16's import half** (moved here from the integration pass by the author, 2026-12-27): constant effect descriptions in scripts are lowered to effect assets at import, as 21.55 does for shader code, so the cook reaches them and compiles their kernels. An effect still built at run time gets the D3 error naming it.
 - **Tests (end of step):**
   - `native_modules_link_into_the_player`: no dynamic library in the bundle, and the replay still matches.
   - `wasm_modules_ship_precompiled`.
   - `enabled_plugins_are_bundled_and_disabled_ones_are_not`.
+  - `a_constant_effect_in_a_script_is_cooked`: its kernels are in the pack, and the packaged game plays it.
+  - `an_effect_built_at_run_time_is_an_error_that_names_it`.
+- **Status:** built 2026-12-27 (wave 3).
+- **As built:**
+  - **Native code (D2):** a game with a native `[[scripts.module]]` or plugin gets its own player. `concordia_package`'s `native.rs` writes a small crate to `<project>/.concordia/player` (its own workspace, the engine's profiles and lockfile), whose `main` is `concordia_player::run(GameCode::new().module::<…>(path)…)`, and builds it with the user's cargo into `.concordia/build/player`. It needs an engine checkout: `PlayerBuild::engine`, `$CONCORDIA_ENGINE_SRC`, or the one the packager was built from. A game without native code ships the stock player and needs no Rust. `export_module!` now names the module `ConcordiaModule`, so the crate can link it; a native module needs its `source` to be packaged.
+  - **Same hashes:** the built player prints its modules' descriptions (`--describe-code`), from which the packager computes the fingerprint `concordia run` gives the library; the pack's `code.index` carries it. A player without the code a package needs refuses it, naming the module.
+  - **WASM:** `WasmBackend::portable` compiles for the platform's baseline CPU, so the artifact runs on other machines; `script/<path>` and `plugin/<id>` entries hold the module's hash, the engine configuration and the code. Another configuration is an error naming both. No `.wasm` ships.
+  - **Plugins:** enabled ones with a run-time native or WASM module ship with their content files, the project folders their `fs.read` grant names and a trimmed `evolve.lock`. The others stay listed as disabled, without files. Unapproved native plugin code stops the packaging. Process, editor and tool modules don't ship.
+  - **D16:** "import" is the cook's scan, for native and Godot projects alike (a Godot script's particles are ported to Rust with constant text). It finds effect descriptions by shape in module sources and shipped text, lowers them with `ScriptEffectBuilder`, ships what they name and compiles their kernels. The script still calls `create_effect`, and its kernels are in the pack. A description that doesn't read is a cook warning. At run time a missing kernel is a logged error naming the effect, its emitter and the shader.
+  - **Left:** the lowered effects aren't written as editable `.vfx.ron` assets; text a script puts together at run time isn't lowered; graph modules (`.graph.ron`) still ship as files and compile in the player; packaging is for the host only.
+  - **With 19.8's bundles:** `Packaged::player` is the binary that ships (the stock one or the game's own); `bundle_project` takes the executable and its notices from it. Building a game's own player writes its third-party notices beside it.
+  - **`PackageOptions` gained `native`** (`NativeCode::default()` builds what a game needs), which 19.8's and 19.9's callers must set.
+  - **Tests:** `concordia-player` `tests/code.rs` (the five above) and `concordia-script-wasm` `tests/wasm.rs` (`a_precompiled_module_runs_as_the_compiled_one`, `a_precompiled_module_for_another_engine_is_refused`).
 
 ### Phase 19.6: Saves and settings (wave 2)
 - **Objective:** a game can keep the player's progress and preferences.

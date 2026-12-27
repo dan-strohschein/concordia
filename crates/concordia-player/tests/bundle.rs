@@ -9,24 +9,17 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use concordia_package::{
-    ASSET_LICENCES_FILE, Bundle, BundleOptions, Layout, NOTICES_FILE, PackageOptions,
-    bundle_project,
+    ASSET_LICENCES_FILE, Bundle, BundleOptions, NOTICES_FILE, NativeCode, bundle_project,
 };
 
-use common::{compiler, lamplight, scratch};
+use common::{lamplight, linked_code, package_options, scratch};
 
-/// The project in `src` bundled for this machine into `out`.
-fn bundle(src: &Path, out: &Path) -> Bundle {
+/// The project in `src` bundled for this machine into `out`, its native code from `native`.
+fn bundle(src: &Path, out: &Path, native: NativeCode) -> Bundle {
     let project = concordia_app::Project::load(src).unwrap();
     let mut db = project.asset_db().unwrap().expect("[assets] is on");
     let options = BundleOptions {
-        package: PackageOptions {
-            player: PathBuf::from(env!("CARGO_BIN_EXE_concordia-player")),
-            backend: None,
-            version: "1.0.0".into(),
-            layout: Layout::Packed,
-            compiler: Some(compiler()),
-        },
+        package: package_options(native),
         icon: None,
         identifier: None,
     };
@@ -62,7 +55,7 @@ fn two_bundles_of_one_project_are_byte_identical() {
     let src = lamplight(&dir.path().join("src"));
     let [first, second] = ["first", "second"].map(|name| {
         let out = dir.path().join(name);
-        bundle(&src, &out);
+        bundle(&src, &out, linked_code());
         contents(&out)
     });
     assert!(first.keys().eq(second.keys()));
@@ -78,7 +71,7 @@ fn two_bundles_of_one_project_are_byte_identical() {
 fn the_asset_licence_report_ships_with_the_game() {
     let dir = scratch();
     let src = lamplight(&dir.path().join("src"));
-    let made = bundle(&src, &dir.path().join("out"));
+    let made = bundle(&src, &dir.path().join("out"), linked_code());
     let shipped = &made.packaged.reach.assets.assets;
     assert!(shipped.len() > 50, "{}", shipped.len());
     for asset in shipped.values() {
@@ -102,7 +95,14 @@ fn the_asset_licence_report_ships_with_the_game() {
 #[cfg(any(target_os = "linux", windows))]
 fn unpacked(dir: &Path) -> PathBuf {
     let src = lamplight(&dir.join("src"));
-    let made = bundle(&src, &dir.join("out"));
+    let made = bundle(&src, &dir.join("out"), common::player_build());
+    let notices = made.packaged.dir.join(NOTICES_FILE);
+    let beside = concordia_package::player_notices_path(&made.packaged.player);
+    assert_eq!(
+        std::fs::read(notices).unwrap(),
+        std::fs::read(beside).unwrap(),
+        "the bundle carries the notices of the player built for the game"
+    );
     let to = dir.join("any folder at all");
     std::fs::create_dir_all(&to).unwrap();
     // Windows' own tar reads zips.
@@ -192,7 +192,7 @@ fn windows_bundle_runs_from_any_folder() {
 fn macos_bundle_has_a_valid_layout_and_signature() {
     let dir = scratch();
     let src = lamplight(&dir.path().join("src"));
-    let made = bundle(&src, &dir.path().join("out"));
+    let made = bundle(&src, &dir.path().join("out"), linked_code());
     let contents = made.root.join("Contents");
     assert_eq!(made.root.extension().unwrap(), "app");
     assert_eq!(made.executable, contents.join("MacOS/m2-lamplight"));

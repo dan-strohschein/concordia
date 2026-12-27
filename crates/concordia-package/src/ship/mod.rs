@@ -78,11 +78,11 @@ pub fn bundle_project(
     let plan = Plan::new(os, game, version, std::env::consts::ARCH)?;
     // Checked before the cook, which takes minutes.
     let icon = Icon::load(options.icon.as_deref())?;
-    let notices = player_notices(&options.package.player)?;
 
     clear_old(&out.join(&plan.root), &plan)?;
     let data = out.join(&plan.data);
     let packaged = package_project(root, db, &data, &options.package)?;
+    let notices = player_notices(&packaged.player)?;
     let licences = licences::report(root, &packaged.reach)?;
     write(&data.join(NOTICES_FILE), notices.as_bytes())?;
     write(
@@ -93,7 +93,7 @@ pub fn bundle_project(
     warnings.extend(licences.warning());
 
     let executable = out.join(&plan.executable);
-    take_player(&options.package.player, &data, &executable)?;
+    take_player(&packaged.player, &data, &executable)?;
     match os {
         Os::Linux => {}
         Os::Windows => warnings.extend(brand_exe(&executable, &icon)?),

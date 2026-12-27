@@ -6,10 +6,7 @@ use std::path::Path;
 
 /// BLAKE3 (hex) of a native module's description JSON and, when it names one, every `.rs` file
 /// under its source folder (relative path and contents, in path order).
-pub(crate) fn native_fingerprint(
-    description: &[u8],
-    source: Option<&Path>,
-) -> Result<String, String> {
+pub fn native_fingerprint(description: &[u8], source: Option<&Path>) -> Result<String, String> {
     let mut hasher = blake3::Hasher::new();
     hasher.update(description);
     if let Some(dir) = source {

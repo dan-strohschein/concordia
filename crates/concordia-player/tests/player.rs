@@ -6,148 +6,15 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
 
-use concordia_api::{Engine, EngineConfig};
-use concordia_package::{Layout, PackageOptions, Packaged, package_project};
-use concordia_player::{GAME_DIR, Launch, STATE_DIR};
-use concordia_runtime::Playback;
-use concordia_save::{Os, PlatformEnv};
-use concordia_shaders::{RecordingCompiler, ShaderCompiler};
-use serde_json::{Value, json};
-
-use common::{compiler, lamplight, scratch};
-
-/// Lamplight's main scene.
-const TOWN: &str = "scenes/town.scene.ron";
-
-/// Scripted input: the title screen's keys, then a walk (tick, key, pressed).
-const INPUTS: [(u64, &str, bool); 8] = [
-    (5, "ArrowDown", true),
-    (6, "ArrowDown", false),
-    (20, "Enter", true),
-    (21, "Enter", false),
-    (40, "W", true),
-    (100, "W", false),
-    (110, "D", true),
-    (150, "D", false),
-];
-
-/// Lamplight packaged for the host from a copy in `dir/src` into the bundle `dir/bundle`.
-fn packaged(dir: &Path) -> Packaged {
-    let src = lamplight(&dir.join("src"));
-    let project = concordia_app::Project::load(&src).unwrap();
-    let mut db = project.asset_db().unwrap().expect("[assets] is on");
-    let options = PackageOptions {
-        player: PathBuf::from(env!("CARGO_BIN_EXE_concordia-player")),
-        backend: None,
-        version: "1.0.0".into(),
-        layout: Layout::Packed,
-        compiler: Some(compiler()),
-    };
-    package_project(&src, &mut db, &dir.join("bundle"), &options).unwrap()
-}
-
-/// A Linux-style platform whose per-user folders sit in `data`.
-fn env_in(data: &Path) -> PlatformEnv {
-    PlatformEnv {
-        os: Os::Linux,
-        home: Some(data.to_owned()),
-        xdg_data_home: Some(data.to_owned()),
-        appdata: None,
-    }
-}
-
-/// `config`, reproducible: fixed ids and one job thread.
-fn reproducible(mut config: EngineConfig) -> EngineConfig {
-    config.deterministic_ids = Some(5);
-    config.threads = std::num::NonZeroUsize::MIN;
-    config.journal.sync = false;
-    config
-}
-
-/// What `concordia run` builds for `root` (file watching on), headless.
-fn run_config(root: &Path) -> EngineConfig {
-    run_config_with(root, compiler())
-}
-
-/// [`run_config`], compiling shaders with `compiler`.
-fn run_config_with(root: &Path, compiler: Arc<dyn ShaderCompiler>) -> EngineConfig {
-    let project = concordia_app::Project::load(root)
-        .unwrap()
-        .with_file_watching(true)
-        .with_shader_compiler(compiler);
-    reproducible(project.engine_config_for(Playback::Headless).unwrap())
-}
-
-/// What the player builds for the package installed at `install`, its per-user folders in
-/// `data`, headless.
-fn player_config(install: &Path, data: &Path) -> EngineConfig {
-    let launch = Launch::prepare(install, &env_in(data)).unwrap();
-    reproducible(launch.engine_config(Playback::Headless).unwrap())
-}
-
-/// Opens the town, plays the scripted input and returns the world hash every 30 ticks.
-async fn play_scripted(config: EngineConfig) -> Vec<String> {
-    play_scripted_then(config, |_, _| async {}).await
-}
-
-/// [`play_scripted`], then `after` with the engine and session before the engine stops.
-async fn play_scripted_then<F, Fut>(config: EngineConfig, after: F) -> Vec<String>
-where
-    F: FnOnce(concordia_api::EngineHandle, concordia_core::id::SessionId) -> Fut,
-    Fut: std::future::Future<Output = ()>,
-{
-    let handle = Engine::new(config).unwrap().spawn();
-    let session = handle.open_session().await.unwrap();
-    let call = |method: &'static str, params: Value| {
-        let handle = handle.clone();
-        async move {
-            handle
-                .call(session, method, params)
-                .await
-                .unwrap_or_else(|e| panic!("{method}: {}", e.message))
-        }
-    };
-    call("scene.open", json!({ "path": TOWN })).await;
-    let events: Vec<Value> = INPUTS
-        .iter()
-        .map(|(tick, key, pressed)| {
-            json!({"tick": tick, "event": {"Key": {"key": key, "pressed": pressed}}})
-        })
-        .collect();
-    call("input.inject", json!({ "events": events })).await;
-    let mut hashes = Vec::new();
-    for _ in 0..6 {
-        let stepped = call("sim.step", json!({"ticks": 30})).await;
-        hashes.push(stepped["world_hash"].as_str().unwrap().to_owned());
-    }
-    after(handle, session).await;
-    hashes
-}
-
-/// Every file and folder under `root`: its size and modification time.
-fn snapshot(root: &Path) -> BTreeMap<PathBuf, (u64, Option<SystemTime>)> {
-    let mut out = BTreeMap::new();
-    let mut stack = vec![root.to_owned()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap().map(Result::unwrap) {
-            let meta = entry.metadata().unwrap();
-            let path = entry.path();
-            out.insert(
-                path.strip_prefix(root).unwrap().to_owned(),
-                (meta.len(), meta.modified().ok()),
-            );
-            if meta.is_dir() {
-                stack.push(path);
-            }
-        }
-    }
-    out
-}
+use common::{
+    compiler, frame, lamplight, packaged, play_scripted, play_scripted_then, player_config,
+    run_config, run_config_with, scratch, snapshot,
+};
+use concordia_player::{GAME_DIR, STATE_DIR};
+use concordia_shaders::RecordingCompiler;
+use serde_json::json;
 
 /// A Lamplight replay from scripted input gives the same world hashes in the packaged player as
 /// in `concordia run` on the project (each on its own copy of the game).
@@ -263,22 +130,6 @@ async fn player_never_writes_to_its_install_folder() {
         user.join(STATE_DIR).join("journal").is_dir(),
         "the journal is in the per-user folder"
     );
-}
-
-/// The play world rendered at the end of the scripted replay, as RGBA.
-async fn frame(handle: concordia_api::EngineHandle, s: concordia_core::id::SessionId) -> Vec<u8> {
-    use base64::Engine as _;
-    let shot = handle
-        .call(
-            s,
-            "capture.screenshot",
-            json!({"world": "play", "width": 320, "height": 180}),
-        )
-        .await
-        .unwrap_or_else(|e| panic!("capture.screenshot: {}", e.message));
-    base64::engine::general_purpose::STANDARD
-        .decode(shot["image"]["data_base64"].as_str().unwrap())
-        .unwrap()
 }
 
 /// The packaged player renders with no shader compiler: with `SLANG_DIR` pointing nowhere, its

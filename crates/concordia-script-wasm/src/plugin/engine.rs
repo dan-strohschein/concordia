@@ -2,14 +2,15 @@
 //! [`WasmPluginHost`], each sandboxed by the grants `evolve.lock` records for it.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use concordia_api::{ApiError, ApiErrorKind, MethodRegistry};
 use concordia_core::ddc::Ddc;
 use concordia_evolve::{
-    LoadedPlugin, ModuleKind, PluginCaller, PluginCalls, PluginHost, PluginSpec, Policy, ReloadCtx,
-    content_hash, register_plugin_methods,
+    LoadedPlugin, ModuleKind, PluginCaller, PluginCalls, PluginHost, PluginId, PluginSpec, Policy,
+    ReloadCtx, content_hash, register_plugin_methods,
 };
 use concordia_evolve_api::{GeneratedFile, HostApi, ImportedAsset, PluginDesc, PluginError};
 use concordia_reflect::TypeRegistry;
@@ -18,11 +19,13 @@ use concordia_terra::World;
 use serde_json::{Value, json};
 
 use super::{PluginComponent, PluginConfig};
-use crate::{WasmBackend, WasmConfig};
+use crate::{PrecompiledWasm, WasmBackend, WasmConfig};
 
 /// Loads WASM plugins for the engine; its backend is created on the first load.
 pub struct WasmPluginHost {
     cache: Option<PathBuf>,
+    /// A packaged game's plugins; then nothing is read from disk or compiled.
+    packaged: Option<BTreeMap<PluginId, PrecompiledWasm>>,
     backend: OnceLock<Result<WasmBackend, String>>,
 }
 
@@ -30,6 +33,7 @@ impl std::fmt::Debug for WasmPluginHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WasmPluginHost")
             .field("cache", &self.cache)
+            .field("packaged", &self.packaged)
             .finish_non_exhaustive()
     }
 }
@@ -39,8 +43,17 @@ impl WasmPluginHost {
     pub fn new(cache: Option<PathBuf>) -> Self {
         Self {
             cache,
+            packaged: None,
             backend: OnceLock::new(),
         }
+    }
+
+    /// Loads only `plugins`, which a package holds precompiled (M19 19.5). The packager checked
+    /// each plugin's content against its grants, so the lock's grants apply as recorded.
+    #[must_use]
+    pub fn with_packaged(mut self, plugins: BTreeMap<PluginId, PrecompiledWasm>) -> Self {
+        self.packaged = Some(plugins);
+        self
     }
 
     fn backend(&self) -> Result<&WasmBackend, ApiError> {
@@ -59,6 +72,9 @@ impl WasmPluginHost {
     /// Loads `plugin`'s WASM module under the grants its lock entry records for its current
     /// content (none without one, or when the content changed since).
     fn component(&self, plugin: &PluginSpec<'_>) -> Result<Arc<PluginComponent>, ApiError> {
+        if let Some(packaged) = &self.packaged {
+            return self.packaged_component(packaged, plugin);
+        }
         let module = plugin
             .manifest
             .modules
@@ -75,6 +91,24 @@ impl WasmPluginHost {
         let policy = policy(plugin)?;
         self.backend()?
             .load_plugin(&wasm, PluginConfig::new(plugin.root, policy))
+            .map_err(|e| failed(e.to_string()))
+    }
+
+    /// `plugin`'s module from the package, under the grants its lock entry records.
+    fn packaged_component(
+        &self,
+        packaged: &BTreeMap<PluginId, PrecompiledWasm>,
+        plugin: &PluginSpec<'_>,
+    ) -> Result<Arc<PluginComponent>, ApiError> {
+        let module = packaged
+            .get(plugin.id)
+            .ok_or_else(|| failed(format!("plugin {} is not in this package", plugin.id)))?;
+        let policy = match plugin.lock.get(plugin.id) {
+            Some(entry) => Policy::for_content(plugin.lock, plugin.id, &entry.hash),
+            None => Policy::none(plugin.id.clone()),
+        };
+        self.backend()?
+            .load_precompiled_plugin(module, PluginConfig::new(plugin.root, policy))
             .map_err(|e| failed(e.to_string()))
     }
 }

@@ -16,6 +16,7 @@ setup = "workspace-bins"
 # Tests that must not share the machine with each other (see their overrides).
 [test-groups]
 m5-gate = { max-threads = 1 }
+game-player = { max-threads = 1 }
 
 # concordia-tests' gates and integration tests share one binary (`integration`); a file's tests
 # are selected by their module prefix, e.g. `test(/^canyon::/)`.
@@ -27,6 +28,13 @@ m5-gate = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = "test(=derive_rejects_unsupported_input) | (binary_id(concordia-tests::integration) & test(/^(m0_headless_mcp|m1_mcp_screenshot|m1_mcp_coverage|m3s?_[a-z_]+)::/))"
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# M19 19.5 builds a game's own player (the engine, once per target folder) with cargo; the tests
+# share that folder, so they run one at a time.
+[[profile.default.overrides]]
+filter = "(binary_id(concordia-player::code) & test(=native_modules_link_into_the_player)) | (binary_id(concordia-player::bundle) & test(/_bundle_runs_from_any_folder$/))"
+test-group = "game-player"
+slow-timeout = { period = "60s", terminate-after = 40 }
 
 # M6's gate (`just gate-tests M6`) drives the workspace binaries (built once by `bins.rs`) and starts
 # several MCP servers per item; its replay item records and verifies four sessions.

@@ -9,16 +9,21 @@ use concordia_assets::AssetDb;
 use concordia_rhi::Backend;
 use concordia_shaders::{ShaderCompiler, Target};
 
+use crate::code::CodeContributor;
 use crate::cook::{Reach, cook};
 use crate::error::{PackageError, io};
+use crate::native::{NativeCode, game_player};
 use crate::package::{ENGINE_VERSION, Layout, PACKAGE_FORMAT, PackageManifest, write_package};
+use crate::plugins::Plugins;
 use crate::shaders::{SHADER_PREFIX, ShaderContributor};
 
 /// How to package a project.
 #[derive(Clone)]
 pub struct PackageOptions {
-    /// The player binary copied into the bundle.
+    /// The stock player binary, copied into the bundle of a game without native code.
     pub player: PathBuf,
+    /// Where the player for a game with native modules or plugins comes from.
+    pub native: NativeCode,
     /// The GPU backend to cook shaders for (`None`: the project's on this host).
     pub backend: Option<Backend>,
     /// The game's version (`package.ron`).
@@ -33,6 +38,7 @@ impl std::fmt::Debug for PackageOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PackageOptions")
             .field("player", &self.player)
+            .field("native", &self.native)
             .field("backend", &self.backend)
             .field("version", &self.version)
             .field("layout", &self.layout)
@@ -49,6 +55,8 @@ impl std::fmt::Debug for PackageOptions {
 pub struct Packaged {
     /// The bundle folder.
     pub dir: PathBuf,
+    /// The player binary copied into it: the stock one, or the one built for this game.
+    pub player: PathBuf,
     /// Its `package.ron`.
     pub manifest: PackageManifest,
     /// What the cook reached.
@@ -79,11 +87,9 @@ pub fn package_project(
     if options.version.trim().is_empty() {
         return Err(PackageError::Manifest("the game's version is empty".into()));
     }
-    let player_name = options
-        .player
-        .file_name()
-        .filter(|_| options.player.is_file())
-        .ok_or_else(|| io(&options.player, "the player binary is not a file"))?;
+    if !options.player.is_file() {
+        return Err(io(&options.player, "the player binary is not a file"));
+    }
     let project =
         concordia_runtime::Project::load(root).map_err(|e| PackageError::Cook(e.to_string()))?;
     let backend = match options.backend {
@@ -104,7 +110,8 @@ pub fn package_project(
         concordia_runtime::effective_closure_budget(project.closure_budget()),
         compiler,
     );
-    let cooked = cook(root, db, &[&shaders])?;
+    let (player, code) = game_code(root, &project, options, &ddc)?;
+    let cooked = cook(root, db, &[&shaders, &code])?;
     let manifest = PackageManifest {
         format: PACKAGE_FORMAT,
         game: cooked.game.clone(),
@@ -115,10 +122,10 @@ pub fn package_project(
         packs: Vec::new(),
     };
     let manifest = write_package(out, manifest, &cooked.entries, options.layout)?;
-    let player = out.join(player_name);
-    copy_player(&options.player, &player)?;
+    copy_player(&player, &out.join(player.file_name().unwrap_or_default()))?;
     Ok(Packaged {
         dir: out.to_path_buf(),
+        player,
         manifest,
         shaders: cooked
             .entries
@@ -140,4 +147,32 @@ fn copy_player(from: &Path, to: &Path) -> Result<(), PackageError> {
         Ok(()) => Ok(()),
         Err(_) => std::fs::copy(from, to).map(|_| ()).map_err(|e| io(to, e)),
     }
+}
+
+/// The player binary `project` ships, and the cook's contributor for the rest of its code.
+fn game_code(
+    root: &Path,
+    project: &concordia_runtime::Project,
+    options: &PackageOptions,
+    ddc: &Path,
+) -> Result<(PathBuf, CodeContributor), PackageError> {
+    let path = root.join("concordia.toml");
+    let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
+    let manifest = toml::from_str(&text).map_err(|e| io(&path, e))?;
+    let plugins = Plugins::open(root, &manifest)?;
+    let scripts = project.scripts();
+    let player = game_player(
+        root,
+        scripts.as_ref(),
+        &plugins,
+        &options.player,
+        &options.native,
+    )?;
+    let code = CodeContributor {
+        scripts,
+        plugins,
+        index: player.index,
+        ddc: ddc.to_path_buf(),
+    };
+    Ok((player.binary, code))
 }

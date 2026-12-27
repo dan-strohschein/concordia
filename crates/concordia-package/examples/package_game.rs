@@ -10,7 +10,7 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use clap::Parser;
-use concordia_package::{BundleOptions, Layout, PackageOptions, bundle_project};
+use concordia_package::{BundleOptions, Layout, NativeCode, PackageOptions, bundle_project};
 
 #[derive(Debug, Parser)]
 struct Args {
@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let options = BundleOptions {
         package: PackageOptions {
             player: args.player,
+            native: NativeCode::default(),
             backend: None,
             version: args.version,
             layout: Layout::Packed,
