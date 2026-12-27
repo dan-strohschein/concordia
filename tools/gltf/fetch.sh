@@ -21,7 +21,7 @@ while read -r path expected; do
     continue
   fi
   mkdir -p "$(dirname "$file")"
-  curl --fail --location --silent --show-error --output "$file.part" "$raw/$path"
+  curl --fail --location --silent --show-error --retry 5 --retry-all-errors --output "$file.part" "$raw/$path"
   actual="$(sha256 "$file.part")"
   if [[ "$actual" != "$expected" ]]; then
     rm -f "$file.part"
