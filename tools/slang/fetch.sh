@@ -17,6 +17,7 @@ host() {
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) echo "macos-aarch64" ;;
     Linux-x86_64) echo "linux-x86_64" ;;
+    MINGW64_NT*-x86_64 | MSYS_NT*-x86_64) echo "windows-x86_64" ;;
     *) echo "error: no pinned Slang build for $(uname -s)-$(uname -m); build Slang from source and set SLANG_DIR" >&2; exit 2 ;;
   esac
 }
@@ -36,7 +37,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 echo "downloading Slang $version ($platform)" >&2
 curl --fail --location --silent --show-error --output "$tmp/slang.tar.gz" "$url"
-actual="$(shasum -a 256 "$tmp/slang.tar.gz" | cut -d' ' -f1)"
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
+actual="$(sha256 "$tmp/slang.tar.gz" | cut -d' ' -f1)"
 if [[ "$actual" != "$sha" ]]; then
   echo "error: SHA-256 mismatch for $url: expected $sha, got $actual" >&2
   exit 1

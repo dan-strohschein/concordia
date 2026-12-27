@@ -103,6 +103,13 @@ pub(crate) unsafe fn create_raw(
                 ash::khr::wayland_surface::Instance::new(entry, raw)
                     .create_wayland_surface(&info, None)
             }
+            SurfaceTarget::Win32 { hinstance, hwnd } => {
+                needs(instance, c"VK_KHR_win32_surface", &target)?;
+                let info = vk::Win32SurfaceCreateInfoKHR::default()
+                    .hinstance(hinstance.as_ptr() as vk::HINSTANCE)
+                    .hwnd(hwnd.as_ptr() as vk::HWND);
+                ash::khr::win32_surface::Instance::new(entry, raw).create_win32_surface(&info, None)
+            }
             SurfaceTarget::MetalLayer(layer) => {
                 needs(instance, c"VK_EXT_metal_surface", &target)?;
                 let info = vk::MetalSurfaceCreateInfoEXT::default().layer(layer.as_ptr());

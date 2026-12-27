@@ -80,6 +80,13 @@ pub enum NativeView {
         /// The `wl_surface*`.
         surface: NonNull<c_void>,
     },
+    /// Windows: the `HINSTANCE` and the `HWND`.
+    Win32 {
+        /// The `HINSTANCE` of the module that made the window.
+        hinstance: NonNull<c_void>,
+        /// The `HWND`.
+        hwnd: NonNull<c_void>,
+    },
 }
 
 impl NativeView {
@@ -104,6 +111,10 @@ impl NativeView {
             (W::Wayland(w), D::Wayland(d)) => Some(Self::Wayland {
                 display: d.display,
                 surface: w.surface,
+            }),
+            (W::Win32(w), _) => Some(Self::Win32 {
+                hinstance: NonNull::new(w.hinstance?.get() as *mut c_void)?,
+                hwnd: NonNull::new(w.hwnd.get() as *mut c_void)?,
             }),
             _ => None,
         }

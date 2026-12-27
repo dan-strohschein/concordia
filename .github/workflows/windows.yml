@@ -1,0 +1,118 @@
+name: windows
+
+# M19 19.7 (D5, D6): the workspace built with MSVC and its tests on Windows x86_64, on Mesa's
+# software Vulkan (lavapipe) through the Khronos loader, on demand only (Actions → windows → Run
+# workflow, or `gh workflow run windows --ref <branch>`). There is no real-GPU Windows run in M19.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: nextest filter expression for the workspace's tests (all by default)
+        type: string
+        default: all()
+      render_filter:
+        description: nextest filter expression for the renderer's tests (all by default)
+        type: string
+        default: all()
+  # TEMPORARY (19.7 bring-up): a dispatch needs the workflow on main; removed before review.
+  push:
+    branches: [m19-19.7]
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Pinned downloads, checked by SHA-256 (the supply-chain rule for binaries cargo-deny can't see).
+  # Mesa's lavapipe for Windows (MIT), built with MSVC by pal1000/mesa-dist-win.
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+  MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+  # The Khronos Vulkan loader and vulkaninfo (Apache-2.0), from LunarG's runtime components.
+  VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
+  VULKAN_RT_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
+
+jobs:
+  windows:
+    name: windows (MSVC, lavapipe)
+    runs-on: windows-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Vulkan tests fail rather than skip without lavapipe; tests needing Metal (a real GPU) skip.
+      CONCORDIA_REQUIRE_VULKAN: "1"
+      CONCORDIA_BACKEND: vulkan
+      CONCORDIA_GOLDEN_KEEP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
+        run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just,cargo-nextest,wasm-tools
+      - name: Vulkan (Mesa lavapipe for Windows, the Khronos loader)
+        run: |
+          vk="$RUNNER_TEMP/vulkan"; mkdir -p "$vk"
+          curl --fail --location --silent --show-error --output "$vk/mesa.7z" "$MESA_URL"
+          echo "$MESA_SHA256  $vk/mesa.7z" | sha256sum -c -
+          curl --fail --location --silent --show-error --output "$vk/rt.zip" "$VULKAN_RT_URL"
+          echo "$VULKAN_RT_SHA256  $vk/rt.zip" | sha256sum -c -
+          7z x -y -o"$vk/mesa" "$vk/mesa.7z" > /dev/null
+          unzip -q -o "$vk/rt.zip" -d "$vk/rt"
+          icd=$(find "$vk/mesa/x64" -name 'lvp_icd*.json' | head -n1)
+          loader=$(dirname "$(find "$vk/rt" -path '*x64/vulkan-1.dll' | head -n1)")
+          test -n "$icd" && test -n "$loader"
+          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
+          echo "$(cygpath -w "$loader")" >> "$GITHUB_PATH"
+      - name: Vulkan devices
+        run: vulkaninfo --summary
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/toolchain/slang
+          key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
+      - name: Slang toolchain
+        run: just slang-fetch
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/gltf-sample-assets
+          key: gltf-${{ hashFiles('tests/fixtures/gltf-sample-assets/manifest.ron') }}
+      - name: glTF sample assets
+        run: just gltf-assets
+      - name: WASM and native fixtures, Lamplight's modules
+        run: just lamplight-build
+      - name: Build the workspace (MSVC)
+        run: cargo build --workspace --all-targets
+      - name: Workspace tests (all but the renderer's)
+        run: >-
+          cargo nextest run --workspace --exclude concordia-render --profile ci --no-fail-fast
+          -E "$FILTER"
+        env:
+          FILTER: ${{ inputs.filter || 'all()' }}
+      - name: Renderer tests on lavapipe, one at a time
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo nextest run -p concordia-render --profile lavapipe --no-fail-fast
+          --test-threads 1 -E "$RENDER_FILTER"
+        env:
+          RENDER_FILTER: ${{ inputs.render_filter || 'all()' }}
+      # TODO(19.7): `player_runs_on_windows_lavapipe` (the packaged Lamplight replay's hashes match
+      # the Mac's) runs here once the integration pass's packaged player is on main.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-results
+          path: |
+            target/nextest/ci/junit.xml
+            target/golden-failures/
+          if-no-files-found: ignore
