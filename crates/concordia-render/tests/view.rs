@@ -5,6 +5,10 @@ mod common;
 
 use std::sync::Arc;
 
+/// How often, 50 ms apart, a test polls for rendered frames: 60 s, as software Vulkan needs over 10 s
+/// for the first one.
+const WAIT_POLLS: usize = 1200;
+
 use concordia_api::{Engine, EngineConfig, EngineModule};
 use concordia_assets::AssetsModule;
 use concordia_core::id::SessionId;
@@ -314,7 +318,7 @@ fn queued_viewport_frames_coalesce_to_the_newest_view() {
         );
     }
     let mut seqs = Vec::new();
-    for _ in 0..100 {
+    for _ in 0..WAIT_POLLS {
         std::thread::sleep(std::time::Duration::from_millis(50));
         let stats = h.ok("viewport.stats", json!({}));
         seqs = stats["frames"]
@@ -341,9 +345,9 @@ fn queued_viewport_frames_coalesce_to_the_newest_view() {
     drop(h);
 }
 
-/// Polls `viewport.stats` until frame `seq` has been rendered and submitted (up to 10 s).
+/// Polls `viewport.stats` until frame `seq` has been rendered and submitted (up to 60 s).
 fn wait_until_submitted(h: &mut Harness, seq: u64) {
-    for _ in 0..200 {
+    for _ in 0..WAIT_POLLS {
         let stats = h.ok("viewport.stats", json!({}));
         let done = stats["frames"]
             .as_array()
@@ -412,9 +416,9 @@ fn a_playing_viewport_redraws_on_each_simulation_tick_without_being_asked() {
     h.ok("sim.pause", json!({}));
 }
 
-/// Polls `viewport.stats` until at least `n` frames have rendered (up to 10 s).
+/// Polls `viewport.stats` until at least `n` frames have rendered (up to 60 s).
 fn wait_until_rendered(h: &mut Harness, n: usize) {
-    for _ in 0..200 {
+    for _ in 0..WAIT_POLLS {
         let stats = h.ok("viewport.stats", json!({}));
         let rendered = stats["frames"]
             .as_array()

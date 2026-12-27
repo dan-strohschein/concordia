@@ -1903,7 +1903,11 @@ fn plugin_package_refuses_its_own_content_and_prints_where_and_what() {
     assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
 
     let first = ok(&fx.cli(&["package", "plugins/hello"]));
-    let default = dir.join("target/package/acme.hello-0.2.1.tar");
+    // Collected, so it's written with the platform's separators, as the command prints it.
+    let default: PathBuf = dir
+        .join("target/package/acme.hello-0.2.1.tar")
+        .components()
+        .collect();
     assert_eq!(
         first,
         format!(

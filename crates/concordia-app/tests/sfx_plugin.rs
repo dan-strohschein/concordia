@@ -177,7 +177,7 @@ const FIXED_MATERIAL: &str =
 /// A process script that ignores its request and writes [`FIXED_MATERIAL`].
 fn fixed_script() -> String {
     format!(
-        "import json, sys\njob = json.load(sys.stdin)\nwith open(job[\"out\"], \"w\") as f:\n    \
+        "import json, sys\njob = json.load(sys.stdin)\nwith open(job[\"out\"], \"w\", newline=\"\\n\") as f:\n    \
          f.write({FIXED_MATERIAL:?})\nprint(json.dumps({{\"info\": {{\"script\": \"fixed\"}}}}))\n"
     )
 }

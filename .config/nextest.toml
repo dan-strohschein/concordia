@@ -195,10 +195,11 @@ path = "junit.xml"
 
 # The vulkan workflow's renderer on lavapipe, Vulkan's CPU renderer: at M4's end its VSM and
 # occlusion tests ran 95-152 s, and a slow runner pushed five past the 2-minute guard.
+# Windows runners are slower still: 41 tests ran past 5 minutes in M19 19.7's runs.
 [profile.lavapipe]
 fail-fast = false
 retries = 0
-slow-timeout = { period = "60s", terminate-after = 5 }
+slow-timeout = { period = "60s", terminate-after = 12 }
 
 # On lavapipe a path tracer test process compiles its GPU kernels with LLVM before it traces: 3 to 7
 # minutes a test beside others on the Windows runner (M19 19.7).

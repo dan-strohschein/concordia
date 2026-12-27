@@ -154,8 +154,12 @@ jobs:
         run: >-
           cargo nextest run --workspace --profile lavapipe --no-fail-fast
           --partition "hash:$SHARD"
-          -E "not package(concordia-render) and not package(concordia-pathtrace) and ($FILTER)"
+          -E "not package(concordia-render) and not package(concordia-pathtrace) and not ($TIMED) and ($FILTER)"
         env:
+          # Budgets in real time, which a shared runner's debug build can't meet; they run elsewhere.
+          TIMED: >-
+            test(=filtering_100k_entities_adds_almost_nothing) or test(=a_busy_canvas_draws_within_budget)
+            or test(=replay_m1_physics::replay_runs_headless_faster_than_realtime)
           SHARD: ${{ matrix.shard }}
           FILTER: ${{ inputs.filter || 'all()' }}
       - name: Path tracer tests (each compiles its kernels, so two at a time)
