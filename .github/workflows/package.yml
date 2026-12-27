@@ -39,8 +39,10 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608,8388608
       # Pinned downloads, checked by SHA-256; keep them equal to windows.yml's.
       # Mesa's lavapipe for Windows (MIT), built with MSVC by pal1000/mesa-dist-win.
-      MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
-      MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+      # Not 26.2 or later: their shaders read through null pointers in branches no thread takes
+      # (76 of 139 shadow tests crash on 26.2.8, 1 on 26.0.8).
+      MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.0.8/mesa3d-26.0.8-release-msvc.7z
+      MESA_SHA256: a438c26c2752726916e455f9ad121f8a7e3cfecf8626251abf8e5b3e129d8497
       # The Khronos Vulkan loader (Apache-2.0), from LunarG's runtime components.
       VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
       VULKAN_RT_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
