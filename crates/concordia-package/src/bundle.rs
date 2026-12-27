@@ -55,6 +55,8 @@ impl std::fmt::Debug for PackageOptions {
 pub struct Packaged {
     /// The bundle folder.
     pub dir: PathBuf,
+    /// The player binary copied into it: the stock one, or the one built for this game.
+    pub player: PathBuf,
     /// Its `package.ron`.
     pub manifest: PackageManifest,
     /// What the cook reached.
@@ -125,6 +127,7 @@ pub fn package_project(
     copy_player(&player, &out.join(player_name))?;
     Ok(Packaged {
         dir: out.to_path_buf(),
+        player,
         manifest,
         shaders: cooked
             .entries
