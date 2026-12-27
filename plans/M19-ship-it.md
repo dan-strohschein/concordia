@@ -214,6 +214,24 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `cook_strips_editor_only_data`: Studio, `.claude`, import provenance, and sidecars' editor fields.
   - `two_cooks_are_byte_identical`.
   - `pack_source_never_imports`.
+- **Status:** built 2026-12-26 (wave 2, with 19.4).
+- **As built:**
+  - **`concordia_package::cook(root, &mut AssetDb, contributors)`** → `Cooked { entries, reach, game, entry_scene }`. The database is the project's own (opened with the tools' importers); each reached asset goes through the new `AssetDb::artifact_list`, which imports it again when its DDC entry is stale.
+  - **Reach rules:**
+    - **Roots:** `[scene] main`, every manifest string that names a project file, the string literals of each `[[scripts.module]] source`, and every `asset-registry.ron` with the files it lists, plus each data document's `source`. These are the by-name lists: `[assets]` has no load-by-name key, so the registries take that role.
+    - **Imported files** (those with a sidecar) ship as their DDC artifacts only. The cook follows their source text's literals and the `asset:` references inside their artifacts (material parents and textures, cue sounds, model sub-assets).
+    - **Other files** (scenes, templates, graphs, input maps, buses) ship as they are. The cook follows their literals: `asset:` references, project paths, `res://` sources and template names (the catalog names templates by file stem).
+  - **Stripped:**
+    - hidden folders (`.claude`, `.concordia`, `.git`), the Studio folder (`[studio] dir`), `target` and `node_modules`;
+    - sidecars: the importer, settings and provenance stay behind, and `assets.index` (`PackedAssets`) keeps only each asset's path, artifact kinds and sub-asset ids;
+    - from the manifest: `[studio]`, `[gen]`, `[import]` and each module's `source`.
+
+    A reference to an editor-only file is listed in `Reach::stripped`. An unbuilt module is a warning (game code is 19.5's).
+  - **`concordia_assets::PackSource`** (over `PackEntries`, which `PackSet` implements) is an `AssetSource` with `load_artifact`, `load`, `load_prefab_doc`, `file` and `id_at`. It never imports: a missing entry is `AssetError::NotPacked`, which names the asset.
+  - **The shader hook:** the `CookContributor` trait. 19.2's enumerator adds `shader/…` entries in the integration pass. Reserved or clashing names are refused.
+  - **Lamplight:** 56 assets and 8 files, 153 entries, 27.3 MB raw and 1.32 MB packed (its WASM and native modules are unbuilt in the test copy).
+  - **Tests:** `tests/cook.rs` holds the five tests above plus `cook_includes_everything_lamplights_scenes_reach`.
+  - **Left for the integration pass:** `player_reads_assets_only_through_the_pack`; making the player's `AssetDb` users read through `PackSource`.
 
 ### Phase 19.4: The chunked pack (wave 2, with 19.3)
 - **Objective:** a read-only archive format that grows to many packs without a version change (D7).
@@ -227,6 +245,21 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `pack_bytes_are_deterministic`.
   - `a_second_pack_overlays_the_base`: a fixture with two packs.
   - `player_reads_assets_only_through_the_pack`.
+- **Status:** built 2026-12-26 (wave 2, with 19.3); `player_reads_assets_only_through_the_pack` waits for the integration pass.
+- **As built:**
+  - **The crate:** `crates/concordia-package`.
+  - **`.cpak` layout:**
+    1. the header `CPAK\0\0\0\x01`;
+    2. the unique blobs, sorted by blake3 hash, each deflated (`flate2`'s pure-Rust backend, fixed level 6) or stored when deflating doesn't shrink it;
+    3. a postcard index: names to hashes, and blobs to offset, lengths and codec;
+    4. a footer: the index's offset, its length, its blake3 hash and `CPAKEND1`.
+  - **Reading:** `PackFile` maps the pack with `memmap2` and checks every entry against its hash on read (`PackageError::Corrupt` names the entry). A bad header, footer or index is `PackageError::Format`.
+  - **`--loose`** (`Layout::Loose`): a folder with `pack-index.ron` and `objects/<hex>`.
+  - **Overlays:** `PackSet` reads later packs over earlier ones.
+  - **`package.ron`:** `PackageManifest` holds `format`, `game`, `version`, `engine_version`, `backend`, `entry_scene` and `packs`, checked when read or written (plain, distinct pack names, base first). `write_package` writes the one base pack (`base.cpak`, or the folder `base`) and `open_package` reads it back.
+  - **Entry names:** `file/<path>`, `asset/<uuid>[#sub]`, `assets.index`, and the contributors' own.
+  - **New workspace dependencies:** `flate2` and `memmap2`, both already in the lockfile.
+  - **Tests:** `tests/pack.rs` holds the four tests above.
 
 ### Phase 19.5: Scripts and plugins (wave 3)
 - **Objective:** a game's code ships inside its build.

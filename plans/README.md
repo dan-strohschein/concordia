@@ -195,6 +195,7 @@ examples/             # small sample projects used by tests and docs
 | `concordia-script-guest` | guest SDK for `wasm32-wasip2` gameplay components | M2 |
 | `concordia-save` | save games and user settings (ADR-0445): per-user folders, atomic slot files as versioned RON, settings with defaults, the play world's save cache seeding and its handler for script save commands, `[saves]` | M21 (21.26) |
 | `concordia-runtime` | the play-time composition (ADR-0400 D1): `concordia.toml`, `Project` and `engine_config`, the play-time modules, `Player`; links no editor or agent crate. `concordia-app` builds on it and adds the tools through `ProjectTools` | M19 (19.1a) |
+| `concordia-package` | packaging (ADR-0400): the cook (reach from the manifest's scenes, derived data only, editor-only data stripped, deterministic), the chunked pack (`.cpak`: content-addressed blake3 entries, deflate per entry, memory-mapped; `--loose` folders), `PackSet` overlays and `package.ron` | M19 (19.3, 19.4) |
 | `concordia-import-fbx` (+ `ufbx-sys`) | FBX import via ufbx (MIT, vendored v0.23.1), into the glTF importer's asset types | M2 (2.3d) |
 | `concordia-import-obj` | Wavefront OBJ/MTL import via `tobj` (MIT): objects and groups as meshes, `usemtl` materials as parts, into the glTF importer's asset types | M15 (15.2a) |
 | `concordia-translate` | logic-translation tooling (GDScript and Blueprint front ends in M5; C# in M17) | M5 |

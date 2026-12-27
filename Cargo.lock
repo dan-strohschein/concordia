@@ -1566,6 +1566,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-package"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-api",
+ "concordia-app",
+ "concordia-assets",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "flate2",
+ "memmap2",
+ "postcard",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "concordia-pathtrace"
 version = "0.0.0"
 dependencies = [
