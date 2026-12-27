@@ -29,6 +29,13 @@ pub enum SurfaceTarget {
         /// The `wl_surface*`.
         surface: NonNull<c_void>,
     },
+    /// A Win32 window: its `HINSTANCE` and `HWND` (Vulkan).
+    Win32 {
+        /// The `HINSTANCE` of the module that made the window.
+        hinstance: NonNull<c_void>,
+        /// The `HWND`.
+        hwnd: NonNull<c_void>,
+    },
     /// No window: images are presented into nothing (Vulkan's `VK_EXT_headless_surface`; tests).
     Headless,
 }

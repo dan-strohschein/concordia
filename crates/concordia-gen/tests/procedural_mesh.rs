@@ -574,7 +574,7 @@ fn every_example_recipe_restores_to_its_recorded_hash() {
             .ancestors()
             .find(|a| a.join("concordia.toml").is_file());
         let ctx = GenContext::new(project.unwrap_or(&examples));
-        let name = path.strip_prefix(&examples).unwrap().display().to_string();
+        let name = concordia_core::paths::slashed(path.strip_prefix(&examples).unwrap());
         match concordia_gen::restore::regenerate(&registry, &recipe, &ctx) {
             Ok(_) => checked.push(name),
             Err(e) => failed.push(format!("{name}: {e}")),

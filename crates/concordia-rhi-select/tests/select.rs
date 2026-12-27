@@ -38,6 +38,13 @@ fn auto_is_metal_on_macos_and_vulkan_elsewhere() {
     );
 }
 
+/// M19 19.7 (D5): Windows draws with the Vulkan backend.
+#[cfg(windows)]
+#[test]
+fn auto_is_vulkan_on_windows() {
+    assert_eq!(BackendChoice::Auto.resolve(), Backend::Vulkan);
+}
+
 #[test]
 fn the_env_beats_the_project_setting_which_beats_auto() {
     assert_eq!(BACKEND_ENV, "CONCORDIA_BACKEND");

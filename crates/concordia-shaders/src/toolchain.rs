@@ -29,7 +29,9 @@ impl SlangToolchain {
 
     /// The toolchain unpacked at `dir` (containing `bin/slangc`).
     pub fn at(dir: &Path) -> Result<Self, ShaderError> {
-        let slangc = dir.join("bin/slangc");
+        let slangc = dir
+            .join("bin")
+            .join(format!("slangc{}", std::env::consts::EXE_SUFFIX));
         if !slangc.is_file() {
             return Err(ShaderError::Toolchain(format!(
                 "no slangc at {}; run `just slang-fetch` or set SLANG_DIR",

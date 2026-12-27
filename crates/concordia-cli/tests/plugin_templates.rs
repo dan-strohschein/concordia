@@ -7,14 +7,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{concordia, stderr, stdout};
-
-fn engine_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use common::{concordia, engine_root, stderr, stdout};
 
 /// One cargo output folder for every run, so the SDK isn't rebuilt per test run.
 fn shared_target() -> PathBuf {

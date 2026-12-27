@@ -95,7 +95,11 @@ fn finish(
         });
     }
     let code = match request.target {
-        Target::Msl => ShaderCode::Msl(std::fs::read_to_string(out).map_err(|e| io(out, e))?),
+        Target::Msl => {
+            let msl = std::fs::read_to_string(out).map_err(|e| io(out, e))?;
+            // Slang on Windows ends lines with CRLF; the code is the same on every host.
+            ShaderCode::Msl(msl.replace("\r\n", "\n"))
+        }
         Target::SpirV => {
             let words = words(&std::fs::read(out).map_err(|e| io(out, e))?)?;
             crate::spirv_caps::refuse_unenabled(&words, &request.path)?;

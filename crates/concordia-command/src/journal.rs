@@ -1,7 +1,7 @@
 //! The append-only command journal: one JSON object per line, versioned with `v`.
 
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use concordia_core::id::{SessionId, TxnId};
@@ -179,7 +179,7 @@ pub struct Journal {
 impl Journal {
     /// Reads a journal; a missing file is empty.
     pub fn load(path: &Path) -> Result<Loaded, JournalError> {
-        match std::fs::read_to_string(path) {
+        match concordia_core::fs::read_lockable(path) {
             Ok(text) => parse(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Loaded::default()),
             Err(e) => Err(io(path, &e)),
@@ -196,8 +196,9 @@ impl Journal {
         }
         let file = OpenOptions::new()
             .read(true)
-            .append(true)
+            .write(true)
             .create(true)
+            .truncate(false)
             .open(path)
             .map_err(|e| io(path, &e))?;
         let mut journal = Self {
@@ -209,11 +210,15 @@ impl Journal {
         Ok((journal, loaded))
     }
 
-    /// Reads the file and cuts a truncated tail (or ends an unterminated last line).
+    /// Reads the file and cuts a truncated tail (or ends an unterminated last line). It reads
+    /// through the locked handle: Windows refuses any other one while the lock is held.
     fn recover(&mut self) -> Result<Loaded, JournalError> {
-        let loaded = Self::load(&self.path)?;
-        let len = self.file.metadata().map_err(|e| io(&self.path, &e))?.len();
-        if len > loaded.valid_len {
+        let mut text = String::new();
+        self.file
+            .read_to_string(&mut text)
+            .map_err(|e| io(&self.path, &e))?;
+        let loaded = parse(&text)?;
+        if text.len() as u64 > loaded.valid_len {
             self.file
                 .set_len(loaded.valid_len)
                 .map_err(|e| io(&self.path, &e))?;
@@ -256,8 +261,12 @@ impl Journal {
         Ok(value)
     }
 
+    /// Writes at the file's end; the caller holds the lock, so no other journal moves the end.
     fn write_unlocked(&mut self, bytes: &[u8]) -> Result<(), JournalError> {
-        self.file.write_all(bytes).map_err(|e| io(&self.path, &e))?;
+        self.file
+            .seek(SeekFrom::End(0))
+            .and_then(|_| self.file.write_all(bytes))
+            .map_err(|e| io(&self.path, &e))?;
         if self.sync {
             self.file.sync_data().map_err(|e| io(&self.path, &e))?;
         }

@@ -131,6 +131,10 @@ fn metal_refuses_other_platforms_surface_targets() {
             display: a,
             surface: a,
         },
+        SurfaceTarget::Win32 {
+            hinstance: a,
+            hwnd: a,
+        },
         SurfaceTarget::Headless,
     ] {
         // SAFETY: refused before anything behind the pointers is touched.

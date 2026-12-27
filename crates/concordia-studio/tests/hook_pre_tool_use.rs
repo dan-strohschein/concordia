@@ -119,6 +119,17 @@ fn edit_via_dotdot_or_symlink_escape_is_denied() {
     std::fs::create_dir_all(dir.path().join("content")).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(outside.path(), dir.path().join("content/link")).unwrap();
+    // A junction: a symlink needs a privilege on Windows.
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(dir.path().join("content").join("link"))
+            .arg(outside.path())
+            .status()
+            .unwrap()
+            .success()
+    );
     let linked = dir.path().join("content/link/escape.txt");
     let input = pre(
         Some("writer"),

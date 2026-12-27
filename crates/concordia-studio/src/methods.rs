@@ -405,7 +405,7 @@ fn view(engine_root: &std::path::Path, board: &TaskBoard, task: &Task) -> TaskVi
         .and_then(|p| {
             p.strip_prefix(engine_root)
                 .ok()
-                .map(|p| p.to_string_lossy().into_owned())
+                .map(concordia_core::paths::slashed)
         })
         .unwrap_or_default();
     TaskView {

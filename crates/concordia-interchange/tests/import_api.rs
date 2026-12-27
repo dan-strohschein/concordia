@@ -168,11 +168,7 @@ impl Rig {
 fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        let rel = path
-            .strip_prefix(root)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        let rel = concordia_core::paths::slashed(path.strip_prefix(root).unwrap());
         if rel.starts_with(".concordia") {
             continue;
         }

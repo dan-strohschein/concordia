@@ -210,7 +210,7 @@ impl StudioJournal {
 
     /// Entries after `since` (all when none); an incomplete last line is ignored.
     pub fn read(&self, since: Option<u64>) -> Result<Vec<JournalEntry>, StudioError> {
-        let text = match std::fs::read_to_string(&self.path) {
+        let text = match concordia_core::fs::read_lockable(&self.path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(StudioError::io(&self.path, &e)),
@@ -226,7 +226,7 @@ impl StudioJournal {
 
     /// The last complete entry's `seq` (0 when empty).
     pub fn last_seq(&self) -> Result<u64, StudioError> {
-        match std::fs::read_to_string(&self.path) {
+        match concordia_core::fs::read_lockable(&self.path) {
             Ok(text) => Ok(complete_lines(&text).count() as u64),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
             Err(e) => Err(StudioError::io(&self.path, &e)),

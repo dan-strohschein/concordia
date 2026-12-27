@@ -753,6 +753,49 @@ fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
     }
 }
 
+/// M19 19.7 (D5, D6): the workspace on Windows with MSVC, its tests on Mesa lavapipe through the
+/// Khronos loader (both pinned by SHA-256), the renderer's one at a time, on demand only.
+#[test]
+fn windows_workflow_runs_the_workspace_on_lavapipe_on_demand() {
+    assert_contains_all(
+        ".github/workflows/windows.yml",
+        &[
+            "workflow_dispatch",
+            "runs-on: windows-latest",
+            "MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/",
+            "MESA_SHA256: ",
+            "VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/",
+            "VULKAN_RT_SHA256: ",
+            "sha256sum -c -",
+            "HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers",
+            "vulkaninfo --summary",
+            "CONCORDIA_REQUIRE_VULKAN: \"1\"",
+            "CONCORDIA_BACKEND: vulkan",
+            "just slang-fetch",
+            "just gltf-assets",
+            "just lamplight-build",
+            "cargo build --workspace --all-targets",
+            "VALIDATION_URL: https://conda.anaconda.org/conda-forge/win-64/vulkan-validation-layers-",
+            "VALIDATION_SHA256: ",
+            "HKLM\\SOFTWARE\\Khronos\\Vulkan\\ExplicitLayers",
+            "cargo nextest run --workspace --profile lavapipe --no-fail-fast",
+            "not package(concordia-render) and not package(concordia-pathtrace)",
+            "cargo nextest run -p concordia-pathtrace --profile lavapipe --no-fail-fast",
+            "cargo nextest run -p concordia-render --profile lavapipe --no-fail-fast",
+            "--test-threads 1",
+            "player_runs_on_windows_lavapipe",
+        ],
+    );
+    let workflow =
+        std::fs::read_to_string(repo_root().join(".github/workflows/windows.yml")).unwrap();
+    for automatic in ["pull_request", "push:", "schedule"] {
+        assert!(
+            !workflow.contains(automatic),
+            "the Windows workflow runs only on demand (D6); found {automatic:?}"
+        );
+    }
+}
+
 /// M19 19.8 (D12): Lamplight packaged on each platform's own runner, the bundle's tests run there
 /// and the archives uploaded, on demand only; the Windows downloads are pinned by SHA-256.
 #[test]

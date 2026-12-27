@@ -1,6 +1,6 @@
 //! Atomic file writes (readers never see a partial file).
 
-use concordia_core::fs::{Visibility, write_atomically};
+use concordia_core::fs::{Visibility, read_lockable, write_atomically};
 
 #[test]
 fn write_creates_parents_and_replaces_whole_contents() {
@@ -50,4 +50,18 @@ fn concurrent_readers_never_see_a_partial_file() {
         write_atomically(&file, big.as_bytes(), Visibility::Default).unwrap();
     }
     reader.join().unwrap();
+}
+
+/// A read beside a writer's lock never fails (Windows refuses an unlocked one).
+#[test]
+fn a_read_waits_for_a_writer_holding_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("log.jsonl");
+    let mut writer = std::fs::File::create(&path).unwrap();
+    writer.lock().unwrap();
+    std::io::Write::write_all(&mut writer, b"one\n").unwrap();
+    let reader = std::thread::spawn(move || read_lockable(&path));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    writer.unlock().unwrap();
+    assert_eq!(reader.join().unwrap().unwrap(), "one\n");
 }

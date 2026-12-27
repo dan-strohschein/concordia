@@ -1,5 +1,6 @@
 //! A minimal MCP client over a child process with a cleared environment (no API keys).
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -41,6 +42,22 @@ impl rmcp::ClientHandler for Handler {
     }
 }
 
+/// The variables a server needs. Windows loads its system libraries (sockets, random numbers)
+/// through `SystemRoot`, and finds the temporary folder in `TEMP` and `TMP`.
+const NEEDED: [&str; 6] = ["PATH", "HOME", "SLANG_DIR", "SystemRoot", "TEMP", "TMP"];
+
+/// This process's environment without anything a server doesn't need (API keys above all):
+/// [`NEEDED`] and `CONCORDIA_*`.
+pub fn clean_env() -> Vec<(OsString, OsString)> {
+    // By name, not by listing: Windows spells some differently (`Path`) but looks up either way.
+    let needed = NEEDED
+        .iter()
+        .filter_map(|key| Some((OsString::from(key), std::env::var_os(key)?)));
+    let own =
+        std::env::vars_os().filter(|(key, _)| key.to_string_lossy().starts_with("CONCORDIA_"));
+    needed.chain(own).collect()
+}
+
 /// A running MCP server child process plus a connected client.
 pub struct McpClient {
     service: RunningService<RoleClient, Handler>,
@@ -48,8 +65,8 @@ pub struct McpClient {
 }
 
 impl McpClient {
-    /// Spawns `bin args...` with only `PATH`, `HOME`, `SLANG_DIR` and `CONCORDIA_*` in its
-    /// environment (no API keys reach the server).
+    /// Spawns `bin args...` with only [`clean_env`] in its environment (no API keys reach the
+    /// server).
     pub async fn spawn(bin: &Path, args: &[&str]) -> Result<Self, String> {
         Self::spawn_with(bin, args, ClientConfig::default()).await
     }
@@ -57,15 +74,7 @@ impl McpClient {
     /// Like [`McpClient::spawn`] with custom client info (e.g. an older protocol version).
     pub async fn spawn_with(bin: &Path, args: &[&str], info: ClientConfig) -> Result<Self, String> {
         let mut command = tokio::process::Command::new(bin);
-        command.args(args).env_clear();
-        for (key, value) in std::env::vars_os() {
-            let name = key.to_string_lossy();
-            if matches!(name.as_ref(), "PATH" | "HOME" | "SLANG_DIR")
-                || name.starts_with("CONCORDIA_")
-            {
-                command.env(key, value);
-            }
-        }
+        command.args(args).env_clear().envs(clean_env());
         let (transport, _stderr) = TokioChildProcess::builder(command)
             .stderr(Stdio::inherit())
             .spawn()

@@ -26,11 +26,12 @@ const NOTED_EXTENSIONS: [&CStr; 7] = [
 /// `VK_KHR_surface`, which every platform surface extension needs.
 pub(crate) const SURFACE: &CStr = c"VK_KHR_surface";
 /// Platform surface extensions, enabled when the loader has them (with `VK_KHR_surface`).
-pub(crate) const PLATFORM_SURFACES: [&CStr; 5] = [
+pub(crate) const PLATFORM_SURFACES: [&CStr; 6] = [
     c"VK_EXT_headless_surface",
     c"VK_KHR_xlib_surface",
     c"VK_KHR_xcb_surface",
     c"VK_KHR_wayland_surface",
+    c"VK_KHR_win32_surface",
     c"VK_EXT_metal_surface",
 ];
 const PORTABILITY_ENUMERATION: &CStr = c"VK_KHR_portability_enumeration";

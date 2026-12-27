@@ -13,6 +13,8 @@ The root of the dependency graph: typed UUID ids and generators, glam math re-ex
 - `math::{Vec2, Vec3, Vec4, Quat, Mat4, Affine3A}`, `math::Ray` (validated, unit direction; `intersect_plane`), `math::screen::{project, deproject, is_behind}` (reverse-Z world↔screen projection in logical pixels, M21 21.28; the one copy `pointer_ray`, `camera_ray` and gameplay's `ScreenView` use), `math::camera` (glam view/projection constructors; Metal uses `rh::proj::directx`)
 - `transient` (M21 21.8, ADR-0440): `TransientId` (`transient:<mesh|material|texture>/<serial ≥ 1>`, canonical digits; `new`, `kind`, `serial`, serde as its text), `TransientKind`, `TRANSIENT_PREFIX`, `TransientIdError`, and `find_transient(&serde_json::Value)` → the first transient reference with its JSON Pointer (what the edit world's commands and the scene writer refuse).
 
+- `paths` (M19 19.7): `slashed` (path text with `/`), `leaves_root` (the one "stays below its root" check; `/x` isn't absolute on Windows), `canonicalize` (no `\\?\` prefix). `fs::read_lockable` reads a file that others write under a file lock; `process::alive` works on Unix and Windows.
+
 ## Invariants
 - No dependencies on other Concordia crates.
 - Generated ids are UUIDv7; parsing accepts v7 (engine) and v5 (imported content, `plans/README.md`) and rejects everything else.

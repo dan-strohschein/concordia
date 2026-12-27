@@ -1,9 +1,10 @@
 //! Scopes: MCP tool name patterns and project path patterns (shared with enforcement in phase 3.5).
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use concordia_api::MethodRegistry;
+use concordia_core::paths::leaves_root;
 use concordia_core::suggest::did_you_mean;
 use globset::{Glob, GlobMatcher};
 
@@ -91,12 +92,7 @@ fn matcher(pattern: &str) -> Result<GlobMatcher, StudioError> {
 /// Checks that a path pattern stays inside the project (relative, no `..`, no `~`).
 pub fn check_project_pattern(pattern: &str) -> Result<(), StudioError> {
     let path = Path::new(pattern);
-    let escapes = pattern.is_empty()
-        || pattern.starts_with('~')
-        || path.is_absolute()
-        || path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)));
+    let escapes = pattern.is_empty() || pattern.starts_with('~') || leaves_root(path);
     match escapes {
         true => Err(StudioError::PathOutsideProject {
             file: String::new(),

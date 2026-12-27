@@ -414,7 +414,7 @@ mod tests {
                 "nextest",
                 "run",
                 "--manifest-path",
-                "/port/Cargo.toml",
+                &*Path::new("/port").join("Cargo.toml").to_string_lossy(),
                 "--workspace"
             ]
         );

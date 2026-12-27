@@ -11,7 +11,7 @@ repo="$(awk -F'"' '/^    repository:/ { print $2; exit }' "$MANIFEST")"
 raw="${repo/github.com/raw.githubusercontent.com}/$commit"
 dest="$ROOT/target/gltf-sample-assets/$commit"
 
-sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
 # Lines look like:  "Models/Box/glTF-Binary/Box.glb": "<64 hex>",
 grep -E '^ +"Models/[^"]+": "[0-9a-f]{64}",$' "$MANIFEST" | sed -E 's/^ +"([^"]+)": "([0-9a-f]{64})",$/\1 \2/' |
@@ -21,7 +21,7 @@ while read -r path expected; do
     continue
   fi
   mkdir -p "$(dirname "$file")"
-  curl --fail --location --silent --show-error --output "$file.part" "$raw/$path"
+  curl --fail --location --silent --show-error --retry 5 --retry-all-errors --output "$file.part" "$raw/$path"
   actual="$(sha256 "$file.part")"
   if [[ "$actual" != "$expected" ]]; then
     rm -f "$file.part"

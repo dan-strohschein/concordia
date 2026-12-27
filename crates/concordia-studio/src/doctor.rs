@@ -33,10 +33,18 @@ impl DoctorEnv {
         }
     }
 
-    /// `program` on the search path.
+    /// `program` on the search path (on Windows an `.exe`, or the `.cmd` that npm installs).
     pub fn find(&self, program: &str) -> Option<PathBuf> {
+        let suffixes: &[&str] = match cfg!(windows) {
+            true => &[".exe", ".cmd"],
+            false => &[""],
+        };
         std::env::split_paths(self.path.as_ref()?)
-            .map(|dir| dir.join(program))
+            .flat_map(|dir| {
+                suffixes
+                    .iter()
+                    .map(move |s| dir.join(format!("{program}{s}")))
+            })
             .find(|path| path.is_file())
     }
 

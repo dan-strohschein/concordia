@@ -119,7 +119,8 @@ fn key_presses_become_typed_text() {
 }
 
 /// Window handles become native views for the GPU surface: AppKit on macOS, Xlib, XCB and
-/// Wayland on Linux (M4 4.1v(b)); others (or missing displays) have none.
+/// Wayland on Linux (M4 4.1v(b)), Win32 on Windows (M19 19.7); others (or missing displays) have
+/// none.
 #[test]
 fn window_handles_become_native_views_per_platform() {
     use concordia_platform::NativeView;
@@ -183,12 +184,24 @@ fn window_handles_become_native_views_per_platform() {
         None,
         "mismatched window and display"
     );
+    let mut win32 = rwh::Win32WindowHandle::new(NonZeroIsize::new(16).unwrap());
     assert_eq!(
         view(
-            rwh::RawWindowHandle::Win32(rwh::Win32WindowHandle::new(NonZeroIsize::new(1).unwrap())),
+            rwh::RawWindowHandle::Win32(win32),
             rwh::RawDisplayHandle::Windows(rwh::WindowsDisplayHandle::new()),
         ),
         None,
-        "no Windows surfaces yet"
+        "a Win32 window without its HINSTANCE can't make a surface"
+    );
+    win32.hinstance = NonZeroIsize::new(8);
+    assert_eq!(
+        view(
+            rwh::RawWindowHandle::Win32(win32),
+            rwh::RawDisplayHandle::Windows(rwh::WindowsDisplayHandle::new()),
+        ),
+        Some(NativeView::Win32 {
+            hinstance: b,
+            hwnd: NonNull::new(16usize as *mut c_void).unwrap()
+        })
     );
 }

@@ -48,7 +48,10 @@ impl ShaderRoots {
             .filter_map(|(name, dir)| Some((name, dir, path.strip_prefix(dir).ok()?)))
             .max_by_key(|(_, dir, _)| dir.components().count())
             .map(|(name, _, rel)| format!("{name}:{}", slashed(rel)))
-            .ok_or_else(|| ShaderError::Key(format!("{} is under no shader root", path.display())))
+            .ok_or_else(|| {
+                let path = concordia_core::paths::slashed(&path);
+                ShaderError::Key(format!("{path} is under no shader root"))
+            })
     }
 
     /// The logical key of `request`.

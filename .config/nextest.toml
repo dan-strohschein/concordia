@@ -36,6 +36,12 @@ filter = "(binary_id(concordia-player::code) & test(=native_modules_link_into_th
 test-group = "game-player"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
+# The other bundle tests package Lamplight whole, twice for the byte comparison: 94-105 s in release
+# on a CI runner, near the 2-minute guard.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-player::bundle)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # M6's gate (`just gate-tests M6`) drives the workspace binaries (built once by `bins.rs`) and starts
 # several MCP servers per item; its replay item records and verifies four sessions.
 [[profile.default.overrides]]
@@ -189,10 +195,27 @@ path = "junit.xml"
 
 # The vulkan workflow's renderer on lavapipe, Vulkan's CPU renderer: at M4's end its VSM and
 # occlusion tests ran 95-152 s, and a slow runner pushed five past the 2-minute guard.
+# Windows runners are slower still: 41 tests ran past 5 minutes in M19 19.7's runs.
 [profile.lavapipe]
 fail-fast = false
 retries = 0
-slow-timeout = { period = "60s", terminate-after = 5 }
+slow-timeout = { period = "60s", terminate-after = 12 }
+
+# On lavapipe a path tracer test process compiles its GPU kernels with LLVM before it traces: 3 to 7
+# minutes a test beside others on the Windows runner (M19 19.7).
+[[profile.lavapipe.overrides]]
+filter = "package(concordia-pathtrace)"
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+# Photon's kernels take over a minute to compile there, and some of its tests make several renderers.
+[[profile.lavapipe.overrides]]
+filter = "package(concordia-render) & test(/^gi::photon::/)"
+slow-timeout = { period = "60s", terminate-after = 15 }
+
+# The canyon's 22 M source triangles on a CPU rasterizer.
+[[profile.lavapipe.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^(canyon|m4_meshlet_geometry|m4_fallbacks)::/)"
+slow-timeout = { period = "60s", terminate-after = 30 }
 
 # The path tracer's texture tests build its GPU kernels per test process (a second one for shader
 # graphs, M18 18.27c); the Vulkan driver compiles each in ~30 s when its shader cache misses, and

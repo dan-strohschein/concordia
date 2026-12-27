@@ -76,6 +76,7 @@ fn a_corrupt_entry_is_detected() {
         "{err}"
     );
     assert!(err.to_string().contains("file/only"), "{err}");
+    drop(set); // Windows can't rewrite a mapped file.
 
     // A damaged index or a truncated pack is refused when opened.
     let len = bytes.len();

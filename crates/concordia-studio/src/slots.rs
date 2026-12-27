@@ -142,7 +142,7 @@ impl Slots {
     }
 
     fn read_table(&self) -> Result<Table, StudioError> {
-        match std::fs::read_to_string(&self.path) {
+        match concordia_core::fs::read_lockable(&self.path) {
             Ok(text) => Ok(parse(&text)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Table::new()),
             Err(e) => Err(StudioError::io(&self.path, &e)),

@@ -231,11 +231,11 @@ impl Viewer {
         Ok(attached??)
     }
 
-    /// Makes the window (X11 or Wayland) the engine's viewport surface, on Vulkan.
+    /// Makes the window (X11, Wayland or Win32) the engine's viewport surface, on Vulkan.
     #[cfg(not(target_os = "macos"))]
     fn attach(&mut self, view: NativeView) -> Result<(), PlayError> {
         let target = vulkan_target(view).ok_or_else(|| {
-            PlayError::Failed("this window has no X11 or Wayland handle to draw into".into())
+            PlayError::Failed("this window has no X11, Wayland or Win32 handle to draw into".into())
         })?;
         let attached = self.runtime.block_on(
             self.handle
@@ -401,7 +401,7 @@ impl WindowApp for Viewer {
     }
 }
 
-/// The Vulkan surface target for a Linux window (`None` for an AppKit view, which Metal draws
+/// The Vulkan surface target for a Linux or Windows window (`None` for an AppKit view, which Metal draws
 /// into through its own layer).
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn vulkan_target(view: NativeView) -> Option<concordia_rhi::SurfaceTarget> {
@@ -411,6 +411,7 @@ fn vulkan_target(view: NativeView) -> Option<concordia_rhi::SurfaceTarget> {
         NativeView::Xlib { display, window } => Some(T::Xlib { display, window }),
         NativeView::Xcb { connection, window } => Some(T::Xcb { connection, window }),
         NativeView::Wayland { display, surface } => Some(T::Wayland { display, surface }),
+        NativeView::Win32 { hinstance, hwnd } => Some(T::Win32 { hinstance, hwnd }),
     }
 }
 
@@ -516,7 +517,7 @@ mod tests {
     use concordia_rhi::SurfaceTarget;
     use std::ptr::NonNull;
 
-    /// Linux windows become Vulkan surface targets; AppKit views go through a Metal layer instead.
+    /// Linux and Windows windows become Vulkan surface targets; AppKit views go through a Metal layer instead.
     #[test]
     fn linux_native_views_become_vulkan_surface_targets() {
         let (a, b) = (
@@ -551,6 +552,16 @@ mod tests {
             Some(SurfaceTarget::Wayland {
                 display: a,
                 surface: b
+            })
+        );
+        assert_eq!(
+            vulkan_target(NativeView::Win32 {
+                hinstance: a,
+                hwnd: b
+            }),
+            Some(SurfaceTarget::Win32 {
+                hinstance: a,
+                hwnd: b
             })
         );
         assert_eq!(vulkan_target(NativeView::AppKit(a)), None);

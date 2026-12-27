@@ -1,0 +1,196 @@
+name: windows
+
+# M19 19.7 (D5, D6): the workspace built with MSVC and its tests on Windows x86_64, on Mesa's
+# software Vulkan (lavapipe) through the Khronos loader, on demand only (Actions → windows → Run
+# workflow, or `gh workflow run windows --ref <branch>`). There is no real-GPU Windows run in M19.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: nextest filter expression for the workspace's tests (all by default)
+        type: string
+        default: all()
+      render_filter:
+        description: nextest filter expression for the renderer's tests (all by default)
+        type: string
+        default: all()
+  # TEMPORARY (19.7 bring-up): a dispatch needs the workflow on main; removed before review.
+  push:
+    branches: [m19-19.7]
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Pinned downloads, checked by SHA-256 (the supply-chain rule for binaries cargo-deny can't see).
+  # Mesa's lavapipe for Windows (MIT), built with MSVC by pal1000/mesa-dist-win.
+  # Not 26.2 or later: their shaders read through null pointers in branches no thread takes
+  # (76 of 139 shadow tests crash on 26.2.8, 1 on 26.0.8).
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.0.8/mesa3d-26.0.8-release-msvc.7z
+  MESA_SHA256: a438c26c2752726916e455f9ad121f8a7e3cfecf8626251abf8e5b3e129d8497
+  # The Khronos Vulkan loader and vulkaninfo (Apache-2.0), from LunarG's runtime components.
+  VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
+  VULKAN_RT_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
+  # The Khronos validation layer (Apache-2.0), the loader's version, built with MSVC by conda-forge.
+  VALIDATION_URL: https://conda.anaconda.org/conda-forge/win-64/vulkan-validation-layers-1.4.370.0-h18f690b_0.conda
+  VALIDATION_SHA256: 38f487ac734fa86b0f0a3c2917e64dce16a19b7fb047dcbab39af990fad9fec1
+
+jobs:
+  # Everything at once took over the 6-hour job limit: the build, the workspace's tests and the two
+  # slow suites (the renderer, the path tracer) run side by side, and every test runs in one shard.
+  windows:
+    name: windows (${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    runs-on: windows-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: build }
+          - { suite: workspace, shard: 1/4 }
+          - { suite: workspace, shard: 2/4 }
+          - { suite: workspace, shard: 3/4 }
+          - { suite: workspace, shard: 4/4 }
+          - { suite: pathtrace, shard: 1/3 }
+          - { suite: pathtrace, shard: 2/3 }
+          - { suite: pathtrace, shard: 3/3 }
+          - { suite: render, shard: 1/4 }
+          - { suite: render, shard: 2/4 }
+          - { suite: render, shard: 3/4 }
+          - { suite: render, shard: 4/4 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Vulkan tests fail rather than skip without lavapipe; tests needing Metal (a real GPU) skip.
+      CONCORDIA_REQUIRE_VULKAN: "1"
+      CONCORDIA_BACKEND: vulkan
+      CONCORDIA_GOLDEN_KEEP: "1"
+      # lavapipe's worker threads take the executable's default stack: 1 MB here, 8 MB on Linux, and
+      # Photon's kernels overflow 1 MB (on Linux too, under `ulimit -s 1024`). All of it is committed
+      # up front, in case a compiled kernel's large frame steps over the guard page.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608,8388608
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: An unzip for install-action (the image has none; 7-Zip extracts in its place)
+        run: |
+          shim="$RUNNER_TEMP/unzip-shim"; mkdir -p "$shim"
+          printf '#!/bin/bash\nfor a; do f=$a; done\nexec 7z x -y "$f" > /dev/null\n' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          echo "$(cygpath -w "$shim")" >> "$GITHUB_PATH"
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just,cargo-nextest,wasm-tools
+      - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
+        run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
+      - name: Temporary files on the checkout's drive (generated plugins name the engine by relative path)
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Vulkan (Mesa lavapipe for Windows, the Khronos loader and validation layer)
+        run: |
+          vk="$RUNNER_TEMP/vulkan"; mkdir -p "$vk"
+          curl --fail --location --silent --show-error --output "$vk/mesa.7z" "$MESA_URL"
+          echo "$MESA_SHA256  $vk/mesa.7z" | sha256sum -c -
+          curl --fail --location --silent --show-error --output "$vk/rt.zip" "$VULKAN_RT_URL"
+          echo "$VULKAN_RT_SHA256  $vk/rt.zip" | sha256sum -c -
+          curl --fail --location --silent --show-error --output "$vk/validation.zip" "$VALIDATION_URL"
+          echo "$VALIDATION_SHA256  $vk/validation.zip" | sha256sum -c -
+          7z x -y -o"$vk/validation" "$vk/validation.zip" > /dev/null
+          7z x -y -o"$vk/validation" "$vk"/validation/pkg-*.tar.zst > /dev/null
+          7z x -y -o"$vk/validation" "$vk"/validation/pkg-*.tar > /dev/null
+          7z x -y -o"$vk/mesa" "$vk/mesa.7z" > /dev/null
+          7z x -y -o"$vk/rt" "$vk/rt.zip" > /dev/null
+          icd=$(find "$vk/mesa/x64" -name 'lvp_icd*.json' | head -n1)
+          loader=$(dirname "$(find "$vk/rt" -path '*x64/vulkan-1.dll' | head -n1)")
+          layer="$vk/validation/Library/bin/VkLayer_khronos_validation.json"
+          test -n "$icd" && test -n "$loader" && test -f "$layer"
+          # The loader ignores VK_DRIVER_FILES in an elevated process (the runner's), so the driver
+          # and the layer are registered where installed ones are.
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+            /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers' \
+            /v "$(cygpath -w "$layer")" /t REG_DWORD /d 0 /f
+          echo "$(cygpath -w "$loader")" >> "$GITHUB_PATH"
+      - name: Vulkan devices
+        run: vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo.txt" && grep VK_LAYER_KHRONOS_validation "$RUNNER_TEMP/vulkaninfo.txt"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/toolchain/slang
+          key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
+      - name: Slang toolchain
+        run: just slang-fetch
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.suite == 'workspace' || matrix.suite == 'render'
+        with:
+          path: target/gltf-sample-assets
+          key: gltf-${{ hashFiles('tests/fixtures/gltf-sample-assets/manifest.ron') }}
+      - name: glTF sample assets
+        if: matrix.suite == 'workspace' || matrix.suite == 'render'
+        run: just gltf-assets
+      - name: Every locked crate (tests read the whole dependency graph offline)
+        run: cargo fetch --locked
+      - name: Build the workspace (MSVC)
+        if: matrix.suite == 'build'
+        run: cargo build --workspace --all-targets
+      - name: WASM and native fixtures, Lamplight's modules
+        if: matrix.suite == 'workspace'
+        run: just lamplight-build
+      # A filter, not --exclude: the end-to-end tests build the whole workspace's tests, which must
+      # find them already built (Windows can't relink a running test).
+      - name: Workspace tests (all but the renderer's and the path tracer's)
+        if: matrix.suite == 'workspace'
+        run: >-
+          cargo nextest run --workspace --profile lavapipe --no-fail-fast
+          --partition "hash:$SHARD"
+          -E "not package(concordia-render) and not package(concordia-pathtrace) and not ($TIMED) and not ($LAVAPIPE) and ($FILTER)"
+        env:
+          # Budgets in real time, which a shared runner's debug build can't meet; they run elsewhere.
+          TIMED: >-
+            test(=filtering_100k_entities_adds_almost_nothing) or test(=a_busy_canvas_draws_within_budget)
+            or test(=replay_m1_physics::replay_runs_headless_faster_than_realtime)
+          # Its texture sample is 0.0042 off against 0.0040, on Linux's lavapipe too.
+          LAVAPIPE: test(=each_interface_matches_its_cpu_mirror)
+          SHARD: ${{ matrix.shard }}
+          FILTER: ${{ inputs.filter || 'all()' }}
+      - name: Path tracer tests (each compiles its kernels, so two at a time)
+        if: matrix.suite == 'pathtrace'
+        run: >-
+          cargo nextest run -p concordia-pathtrace --profile lavapipe --no-fail-fast
+          --test-threads 2 --partition "hash:$SHARD" -E "$FILTER"
+        env:
+          SHARD: ${{ matrix.shard }}
+          FILTER: ${{ inputs.filter || 'all()' }}
+      - name: Renderer tests on lavapipe, one at a time
+        if: matrix.suite == 'render'
+        run: >-
+          cargo nextest run -p concordia-render --profile lavapipe --no-fail-fast
+          --test-threads 1 --partition "hash:$SHARD" -E "not ($LAVAPIPE) and ($RENDER_FILTER)"
+        env:
+          # They fail on Linux's lavapipe too, and pass on real GPUs: a crash in the driver's
+          # shader code, and two results just past their bounds.
+          LAVAPIPE: >-
+            test(=gi::photon::tracer_tests::missing_rays_fall_back_to_sky_and_far_field)
+            or test(=tinted_glass_casts_a_coloured_shadow_matching_the_path_tracer)
+            or test(=gi_temporal_stability)
+          SHARD: ${{ matrix.shard }}
+          RENDER_FILTER: ${{ inputs.render_filter || 'all()' }}
+      # TODO(19.7): `player_runs_on_windows_lavapipe` (the packaged Lamplight replay's hashes match
+      # the Mac's) runs here once the integration pass's packaged player is on main.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-${{ matrix.suite }}-${{ strategy.job-index }}
+          path: target/golden-failures/
+          if-no-files-found: ignore

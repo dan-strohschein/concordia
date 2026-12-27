@@ -19,7 +19,7 @@ pub(super) fn is_blueprint(script: &str) -> bool {
 pub(super) fn load(engine: &Engine, source: &str, script: &str) -> Result<BlueprintDump, ApiError> {
     let root = folder(engine, source)?;
     let rel = std::path::Path::new(script);
-    if rel.is_absolute() || rel.components().any(|c| c.as_os_str() == "..") {
+    if concordia_core::paths::leaves_root(rel) {
         return Err(invalid(format!("{script}: give a path inside the bundle")).at("/script"));
     }
     let text = std::fs::read_to_string(root.join(rel))

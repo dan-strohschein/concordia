@@ -9,12 +9,9 @@ fn spawn(dir: &tempfile::TempDir, clear_env: bool) -> std::process::Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_concordia-mcp"));
     command.args(["--project", dir.path().to_str().unwrap()]);
     if clear_env {
-        command.env_clear();
-        for key in ["PATH", "HOME"] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
+        command
+            .env_clear()
+            .envs(concordia_tests::mcp_client::clean_env());
     }
     command
         .env("CONCORDIA_LOG", "trace")
