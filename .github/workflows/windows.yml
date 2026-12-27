@@ -72,8 +72,10 @@ jobs:
       CONCORDIA_REQUIRE_VULKAN: "1"
       CONCORDIA_BACKEND: vulkan
       CONCORDIA_GOLDEN_KEEP: "1"
-      # lavapipe's worker threads take the executable's default stack: 1 MB here, 8 MB on Linux.
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608
+      # lavapipe's worker threads take the executable's default stack: 1 MB here, 8 MB on Linux, and
+      # Photon's kernels overflow 1 MB (on Linux too, under `ulimit -s 1024`). All of it is committed
+      # up front, in case a compiled kernel's large frame steps over the guard page.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/STACK:8388608,8388608
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned toolchain
@@ -178,16 +180,19 @@ jobs:
         run: |
           exe=$(cargo test -p concordia-render --lib --no-run --message-format=json \
             | jq -r 'select(.executable != null and .target.kind[0] == "lib") | .executable' | tail -n1)
-          exe=$(cygpath -u "$exe"); small="${exe%.exe}-1mb.exe"
-          # SizeOfStackReserve: 8 bytes at offset 72 of the PE32+ optional header.
-          python - "$(cygpath -w "$exe")" "$(cygpath -w "$small")" <<'PY'
+          exe=$(cygpath -u "$exe"); small="${exe%.exe}-1mb.exe"; lazy="${exe%.exe}-lazy.exe"
+          # SizeOfStackReserve and SizeOfStackCommit: 8 bytes each at offset 72 of the PE32+
+          # optional header (1 MB and 4 KB are the linker's defaults).
+          cat > "$RUNNER_TEMP/stack.py" <<'PY'
           import struct, sys
           data = bytearray(open(sys.argv[1], "rb").read())
           at = struct.unpack_from("<I", data, 0x3C)[0] + 24 + 72
-          print("stack reserve", struct.unpack_from("<Q", data, at)[0])
-          struct.pack_into("<Q", data, at, 1 << 20)
+          print("stack reserve, commit:", struct.unpack_from("<QQ", data, at))
+          struct.pack_into("<QQ", data, at, int(sys.argv[3]), 4096)
           open(sys.argv[2], "wb").write(data)
           PY
+          python "$RUNNER_TEMP/stack.py" "$(cygpath -w "$exe")" "$(cygpath -w "$small")" 1048576
+          python "$RUNNER_TEMP/stack.py" "$(cygpath -w "$exe")" "$(cygpath -w "$lazy")" 8388608
           cd crates/concordia-render
           run() { # label, executable, test, settings...
             local label=$1 bin=$2 test=$3; shift 3
@@ -197,7 +202,8 @@ jobs:
           }
           for test in vsm::bin::tests::binning_pairs_by_class \
             gi::photon::tracer_tests::missing_rays_fall_back_to_sky_and_far_field; do
-            run "8 MB stack" "$exe" "$test" A=1
+            run "8 MB stack, committed" "$exe" "$test" A=1
+            run "8 MB stack, grown on demand" "$lazy" "$test" A=1
             run "1 MB stack" "$small" "$test" A=1
             run "1 MB stack, one llvmpipe thread" "$small" "$test" LP_NUM_THREADS=1
             run "1 MB stack, no LLVM optimisation" "$small" "$test" GALLIVM_PERF=nopt
