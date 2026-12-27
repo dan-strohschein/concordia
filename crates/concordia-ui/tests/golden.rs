@@ -861,9 +861,10 @@ fn capture_screenshot_draws_the_ui_unless_asked_not_to() {
     config.deterministic_ids = Some(9);
     config.modules = vec![
         Arc::new(UiModule::new()),
-        Arc::new(concordia_render::RenderModule::new(Arc::new(
-            concordia_rhi_metal::new_headless,
-        ))),
+        Arc::new(concordia_render::RenderModule::new(
+            Arc::new(concordia_rhi_metal::new_headless),
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )),
     ];
     let mut engine = concordia_api::Engine::new(config).unwrap();
     let s = engine.open_session();
@@ -917,9 +918,10 @@ fn capture_screenshot_places_world_ui_with_its_camera() {
     config.deterministic_ids = Some(9);
     config.modules = vec![
         Arc::new(UiModule::new()),
-        Arc::new(concordia_render::RenderModule::new(Arc::new(
-            concordia_rhi_metal::new_headless,
-        ))),
+        Arc::new(concordia_render::RenderModule::new(
+            Arc::new(concordia_rhi_metal::new_headless),
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )),
     ];
     let mut engine = concordia_api::Engine::new(config).unwrap();
     let s = engine.open_session();

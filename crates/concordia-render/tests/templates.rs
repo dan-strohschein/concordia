@@ -15,7 +15,10 @@ fn engine() -> (tempfile::TempDir, Engine, concordia_core::id::SessionId) {
     let mut config = EngineConfig::new(dir.path());
     let modules: Vec<Arc<dyn EngineModule>> = vec![
         Arc::new(AssetsModule::new(dir.path())),
-        Arc::new(RenderModule::new(Arc::new(common::open_device))),
+        Arc::new(RenderModule::new(
+            Arc::new(common::open_device),
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )),
     ];
     config.modules = modules;
     let mut engine = Engine::new(config).unwrap();
@@ -110,7 +113,10 @@ fn templates_carry_a_representation() {
     let mut config = EngineConfig::new(dir.path());
     config.modules = vec![
         Arc::new(AssetsModule::new(dir.path())),
-        Arc::new(RenderModule::new(Arc::new(common::open_device))),
+        Arc::new(RenderModule::new(
+            Arc::new(common::open_device),
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )),
     ];
     let mut engine = Engine::new(config).unwrap();
     let s = engine.open_session();

@@ -28,7 +28,10 @@ impl Harness {
         let mut config = EngineConfig::new(dir.path());
         let modules: Vec<Arc<dyn EngineModule>> = vec![
             Arc::new(AssetsModule::new(dir.path())),
-            Arc::new(RenderModule::new(Arc::new(common::open_device))),
+            Arc::new(RenderModule::new(
+                Arc::new(common::open_device),
+                Arc::new(concordia_testkit::shaders::shader_compiler()),
+            )),
         ];
         config.modules = modules;
         let mut engine = Engine::new(config).unwrap();

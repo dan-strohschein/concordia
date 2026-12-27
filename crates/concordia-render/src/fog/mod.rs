@@ -6,7 +6,7 @@
 
 mod api;
 mod froxel;
-mod media;
+pub(crate) mod media;
 mod settings;
 mod volume;
 

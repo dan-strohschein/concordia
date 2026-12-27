@@ -4,7 +4,10 @@ use concordia_api::{
     ApiError, DebugGeometry, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel,
 };
 use concordia_reflect::{RegistryError, TypeRegistry};
+use std::sync::Arc;
+
 use concordia_rhi::DeviceFactory;
+use concordia_shaders::ShaderCompiler;
 use concordia_terra::{World, register_component};
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +59,7 @@ impl Default for ClothSettings {
 pub struct ClothModule {
     settings: ClothSettings,
     device: Option<DeviceFactory>,
+    compiler: Option<Arc<dyn ShaderCompiler>>,
 }
 
 impl std::fmt::Debug for ClothModule {
@@ -63,6 +67,7 @@ impl std::fmt::Debug for ClothModule {
         f.debug_struct("ClothModule")
             .field("settings", &self.settings)
             .field("device", &self.device.is_some())
+            .field("compiler", &self.compiler.is_some())
             .finish()
     }
 }
@@ -70,7 +75,19 @@ impl std::fmt::Debug for ClothModule {
 impl ClothModule {
     /// The module with `settings`, solving on GPUs from `device` (none: always the CPU).
     pub fn new(settings: ClothSettings, device: Option<DeviceFactory>) -> Self {
-        Self { settings, device }
+        Self {
+            settings,
+            device,
+            compiler: None,
+        }
+    }
+
+    /// The module compiling the GPU solver's kernels with `compiler` (none: always the CPU).
+    pub fn with_shader_compiler(self, compiler: Arc<dyn ShaderCompiler>) -> Self {
+        Self {
+            compiler: Some(compiler),
+            ..self
+        }
     }
 }
 
@@ -81,7 +98,7 @@ impl EngineModule for ClothModule {
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(EngineState {
-            solvers: crate::play::Solvers::new(self.device.clone()),
+            solvers: crate::play::Solvers::new(self.device.clone(), self.compiler.clone()),
             brush: None,
         }))
     }
@@ -110,13 +127,13 @@ impl EngineModule for ClothModule {
             return Ok(PlaySetup::default());
         }
         let library = crate::play::load(engine, world);
-        let ddc = engine.project().join(".concordia/ddc");
         // A device is made only for a play world that wears a garment.
-        let backend = match library.is_empty() {
-            true => Backend::Cpu,
-            false => engine.state_mut::<EngineState>().map_or(Backend::Cpu, |s| {
-                s.solvers.backend(self.settings.backend, &ddc)
-            }),
+        let backend = match (library.is_empty(), engine.state_mut::<EngineState>()) {
+            (false, Some(s)) => s
+                .solvers
+                .backend(self.settings.backend)
+                .map_err(|e| ApiError::new(concordia_api::ApiErrorKind::Internal, e.to_string()))?,
+            _ => Backend::Cpu,
         };
         crate::play::setup(library, backend)
     }

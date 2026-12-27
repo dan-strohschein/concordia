@@ -6,7 +6,6 @@
 //! (`InactiveInHierarchy`, ADR-0442) keep their cloth but aren't solved until active again.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 use std::sync::Arc;
 
 use concordia_anim::{AnimLibrary, Pose, Skeleton, skin_vertices};
@@ -18,40 +17,50 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_physics::{LayerMask, PhysicsQueries};
 use concordia_rhi::DeviceFactory;
 use concordia_scene::builtin::{Parent, world_transform};
+use concordia_shaders::ShaderCompiler;
 use concordia_terra::{
     InactiveInHierarchy, Phase, QueryFilter, Schedule, SystemCtx, Without, World, system,
 };
 
 use crate::{
     Backend, BackendChoice, BodyProxies, Cloth, ClothError, ClothState, ClothStatus, ClothWind,
-    ColliderSource, EXTENSION, Garment, PROXIES_EXTENSION, Primitive, Simulation, Surroundings,
-    Tether, Wind, WornGarment, derived,
+    ColliderSource, EXTENSION, Garment, GpuSolver, PROXIES_EXTENSION, Primitive, Simulation,
+    Surroundings, Tether, Wind, WornGarment, derived,
 };
 
 /// How far around the cloth world colliders are looked for (m).
 const REACH: f32 = 0.5;
 
-/// The engine's cloth solvers: the device factory and the GPU backend once built.
+/// The engine's cloth solvers: the device factory, the shader compiler and the GPU backend once
+/// built.
 pub(crate) struct Solvers {
     factory: Option<DeviceFactory>,
+    compiler: Option<Arc<dyn ShaderCompiler>>,
     gpu: Option<Option<Backend>>,
 }
 
 impl Solvers {
-    pub(crate) fn new(factory: Option<DeviceFactory>) -> Self {
-        Self { factory, gpu: None }
+    pub(crate) fn new(
+        factory: Option<DeviceFactory>,
+        compiler: Option<Arc<dyn ShaderCompiler>>,
+    ) -> Self {
+        Self {
+            factory,
+            compiler,
+            gpu: None,
+        }
     }
 
-    /// The backend for `choice`; the GPU solver is built once per engine, its kernels cached in
-    /// the DDC at `ddc`.
-    pub(crate) fn backend(&mut self, choice: BackendChoice, ddc: &Path) -> Backend {
+    /// The backend for `choice`; the GPU solver is built once per engine. A kernel a packaged
+    /// game's shaders lack is an error naming it (D3), never a quiet fall back to the CPU.
+    pub(crate) fn backend(&mut self, choice: BackendChoice) -> Result<Backend, ClothError> {
         if choice == BackendChoice::cpu {
-            return Backend::Cpu;
+            return Ok(Backend::Cpu);
         }
         if self.gpu.is_none() {
-            self.gpu = Some(self.build(ddc));
+            self.gpu = Some(self.build()?);
         }
-        match self.gpu.clone().flatten() {
+        Ok(match self.gpu.clone().flatten() {
             Some(gpu) => gpu,
             None => {
                 if choice == BackendChoice::gpu {
@@ -59,19 +68,21 @@ impl Solvers {
                 }
                 Backend::Cpu
             }
-        }
+        })
     }
 
-    fn build(&self, ddc: &Path) -> Option<Backend> {
-        let device = (self.factory.as_ref()?)().ok()?;
-        let toolchain = concordia_shaders::SlangToolchain::locate().ok()?;
-        let compiler = concordia_shaders::CachedCompiler::new(
-            concordia_shaders::SlangcCompiler::new(toolchain),
-            Ddc::new(ddc.to_path_buf()),
-        );
-        match Backend::auto(Some((Arc::from(device), &compiler))) {
-            Backend::Cpu => None,
-            gpu => Some(gpu),
+    fn build(&self) -> Result<Option<Backend>, ClothError> {
+        let (Some(factory), Some(compiler)) = (self.factory.as_ref(), self.compiler.as_ref())
+        else {
+            return Ok(None);
+        };
+        let Ok(device) = factory() else {
+            return Ok(None);
+        };
+        match GpuSolver::new(Arc::from(device), compiler.as_ref()) {
+            Ok(gpu) => Ok(Some(Backend::Gpu(Arc::new(gpu)))),
+            Err(e @ ClothError::MissingShader(_)) => Err(e),
+            Err(_) => Ok(None),
         }
     }
 }

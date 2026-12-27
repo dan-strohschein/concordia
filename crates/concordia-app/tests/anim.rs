@@ -1389,7 +1389,8 @@ fn source_stage(
     factory: concordia_render::DeviceFactory,
     source: Option<std::sync::Arc<HeldPose>>,
 ) -> Stage {
-    let render = concordia_render::RenderModule::new(factory);
+    let compiler = std::sync::Arc::new(concordia_testkit::shaders::shader_compiler());
+    let render = concordia_render::RenderModule::new(factory, compiler);
     let render = match source {
         Some(source) => render.with_pose_source(source),
         None => render,

@@ -26,6 +26,8 @@ pub use concordia_rhi::DeviceFactory;
 /// Provides `capture.reference`.
 pub struct PathTraceModule {
     device: Option<DeviceFactory>,
+    /// Compiles the GPU tracer's kernels (none: always the CPU).
+    compiler: Option<Arc<dyn concordia_shaders::ShaderCompiler>>,
     /// Lays out 3D text (M21 21.19; none: text is left out).
     text: Option<Arc<dyn TextLayout>>,
 }
@@ -39,7 +41,22 @@ impl std::fmt::Debug for PathTraceModule {
 impl PathTraceModule {
     /// A module tracing on devices from `device` (None: always the CPU).
     pub fn new(device: Option<DeviceFactory>) -> Self {
-        Self { device, text: None }
+        Self {
+            device,
+            compiler: None,
+            text: None,
+        }
+    }
+
+    /// Compiles the GPU tracer's kernels with `compiler` (the project's `slangc`).
+    pub fn with_shader_compiler(
+        self,
+        compiler: Arc<dyn concordia_shaders::ShaderCompiler>,
+    ) -> Self {
+        Self {
+            compiler: Some(compiler),
+            ..self
+        }
     }
 
     /// Lays out 3D text with `text` (the UI's `WorldText`), as the renderer does.
@@ -63,6 +80,7 @@ impl EngineModule for PathTraceModule {
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(State {
             factory: self.device.clone(),
+            compiler: self.compiler.clone(),
             tracer: None,
             text: self.text.clone(),
         }))
@@ -318,10 +336,7 @@ fn backend(
     if want == ReferenceBackend::cpu {
         return Ok((Backend::Cpu, ReferenceBackend::cpu));
     }
-    let ddc = engine.project().join(".concordia/ddc");
-    let gpu = engine
-        .state_mut::<State>()
-        .and_then(|state| state.tracer(&ddc));
+    let gpu = engine.state_mut::<State>().and_then(State::tracer);
     match (gpu, want) {
         (Some(gpu), _) => Ok((Backend::Gpu(gpu), ReferenceBackend::gpu)),
         (None, ReferenceBackend::gpu) => Err(ApiError::new(
@@ -336,26 +351,23 @@ fn backend(
 /// The module's state: the device factory and the GPU tracer once built (or why it couldn't be).
 pub(crate) struct State {
     factory: Option<DeviceFactory>,
+    compiler: Option<Arc<dyn concordia_shaders::ShaderCompiler>>,
     tracer: Option<Option<Arc<GpuTracer>>>,
     text: Option<Arc<dyn TextLayout>>,
 }
 
 impl State {
-    fn tracer(&mut self, ddc: &std::path::Path) -> Option<Arc<GpuTracer>> {
+    fn tracer(&mut self) -> Option<Arc<GpuTracer>> {
         if self.tracer.is_none() {
-            self.tracer = Some(self.build(ddc));
+            self.tracer = Some(self.build());
         }
         self.tracer.clone().flatten()
     }
 
-    fn build(&self, ddc: &std::path::Path) -> Option<Arc<GpuTracer>> {
+    fn build(&self) -> Option<Arc<GpuTracer>> {
+        let compiler = Arc::clone(self.compiler.as_ref()?);
         let device = (self.factory.as_ref()?)().ok()?;
-        let toolchain = concordia_shaders::SlangToolchain::locate().ok()?;
-        let compiler = concordia_shaders::CachedCompiler::new(
-            concordia_shaders::SlangcCompiler::new(toolchain),
-            concordia_core::ddc::Ddc::new(ddc.to_path_buf()),
-        );
-        match GpuTracer::new(Arc::from(device), Arc::new(compiler)) {
+        match GpuTracer::new(Arc::from(device), compiler) {
             Ok(t) => Some(Arc::new(t)),
             Err(e) => {
                 tracing::warn!(target: "concordia::pathtrace", error = %e, "the GPU path tracer is unavailable; tracing on the CPU");

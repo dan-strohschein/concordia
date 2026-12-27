@@ -137,6 +137,24 @@ fn compile_with(
     )
 }
 
+/// The request compiling `entry` (a `stage`) of render shader `file` for `target`, resolving
+/// imports in `dirs` (the renderer's compiles and the shader inventory share it).
+pub(crate) fn render_request(
+    (file, entry, stage): (&str, &str, Stage),
+    target: Target,
+    defines: BTreeMap<String, String>,
+    dirs: Vec<PathBuf>,
+) -> CompileRequest {
+    CompileRequest {
+        path: shader_dir().join(file),
+        entry: entry.into(),
+        stage,
+        target,
+        defines,
+        include_dirs: dirs,
+    }
+}
+
 /// [`compile_with`] resolving imports in `dirs`.
 fn compile_in(
     device: &dyn Device,
@@ -147,15 +165,12 @@ fn compile_in(
     defines: BTreeMap<String, String>,
     dirs: Vec<PathBuf>,
 ) -> Result<ShaderModule, RenderError> {
-    let target = Target::from(device.caps().backend);
-    let request = CompileRequest {
-        path: shader_dir().join(file),
-        entry: entry.into(),
-        stage,
-        target,
+    let request = render_request(
+        (file, entry, stage),
+        Target::from(device.caps().backend),
         defines,
-        include_dirs: dirs,
-    };
+        dirs,
+    );
     compiler
         .compile(&request)
         .map_err(|e| RenderError::Shader(e.to_string()))

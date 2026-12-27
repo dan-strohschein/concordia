@@ -100,11 +100,12 @@ impl GpuSolver {
             return Err(gpu("the device has no bindless buffers"));
         }
         let compile = |entry: &str| kernel(device.as_ref(), compiler, entry);
+        let [predict, links, tethers, finish] = KERNELS;
         let kernels = Kernels {
-            predict: compile("predict")?,
-            links: compile("project_links")?,
-            tethers: compile("project_tethers")?,
-            finish: compile("finish")?,
+            predict: compile(predict)?,
+            links: compile(links)?,
+            tethers: compile(tethers)?,
+            finish: compile(finish)?,
         };
         Ok(Self { device, kernels })
     }
@@ -143,21 +144,39 @@ impl GpuSolver {
 }
 
 /// Compiles one entry point of `cloth.slang` as a compute pipeline.
+/// The solver's kernels in `cloth.slang`: predict, links, tethers, finish.
+const KERNELS: [&str; 4] = ["predict", "project_links", "project_tethers", "finish"];
+
+/// The compile of kernel `entry` for `target`.
+fn request(entry: &str, target: Target) -> CompileRequest {
+    CompileRequest {
+        path: shader_dir().join("cloth.slang"),
+        entry: entry.into(),
+        stage: Stage::Compute,
+        target,
+        defines: Default::default(),
+        include_dirs: vec![concordia_shaders::builtin_dir()],
+    }
+}
+
+/// Every request the GPU solver makes for `target` (the shader inventory's, M19 19.2).
+pub fn shader_requests(target: Target) -> Vec<CompileRequest> {
+    KERNELS.map(|entry| request(entry, target)).to_vec()
+}
+
 fn kernel(
     device: &dyn Device,
     compiler: &dyn ShaderCompiler,
     entry: &str,
 ) -> Result<Pipeline, ClothError> {
     let module = compiler
-        .compile(&CompileRequest {
-            path: shader_dir().join("cloth.slang"),
-            entry: entry.into(),
-            stage: Stage::Compute,
-            target: Target::from(device.caps().backend),
-            defines: Default::default(),
-            include_dirs: vec![concordia_shaders::builtin_dir()],
-        })
-        .map_err(gpu)?;
+        .compile(&request(entry, Target::from(device.caps().backend)))
+        .map_err(|e| match e {
+            concordia_shaders::ShaderError::MissingVariant(_) => {
+                ClothError::MissingShader(e.to_string())
+            }
+            e => gpu(e),
+        })?;
     let threads = module.reflection.threads_per_group;
     if threads != Some([THREADS, 1, 1]) {
         return Err(gpu(format!("{entry}: {threads:?} threads per group")));

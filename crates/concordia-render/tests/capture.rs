@@ -23,12 +23,26 @@ struct Harness {
 
 impl Harness {
     fn with(factory: DeviceFactory) -> Self {
-        Self::configured(RenderModule::new(factory), None)
+        Self::configured(
+            RenderModule::new(
+                factory,
+                Arc::new(concordia_testkit::shaders::shader_compiler()),
+            ),
+            None,
+        )
     }
 
     /// An engine whose render module is `render`, logging into `ring` when given.
     fn configured(render: RenderModule, ring: Option<Arc<LogRing>>) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::configured_in(tempfile::tempdir().unwrap(), render, ring)
+    }
+
+    /// [`Harness::configured`] with the project at `dir`.
+    fn configured_in(
+        dir: tempfile::TempDir,
+        render: RenderModule,
+        ring: Option<Arc<LogRing>>,
+    ) -> Self {
         let mut config = EngineConfig::new(dir.path());
         config.log_ring = ring;
         let modules: Vec<Arc<dyn EngineModule>> = vec![
@@ -157,7 +171,11 @@ fn a_priming_capture_reports_the_frame_render_stats_records() {
     if !has_gpu() {
         return;
     }
-    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let render = RenderModule::new(
+        Arc::new(common::open_device),
+        Arc::new(concordia_testkit::shaders::shader_compiler()),
+    )
+    .with_perf_mode(true);
     let mut h = Harness::configured(render, None);
     let camera = h.cube_scene();
     h.ok(
@@ -217,7 +235,11 @@ fn render_module_registers_components_and_the_method() {
     }));
     assert!(h.engine.methods().get("capture.screenshot").is_some());
     assert!(h.engine.registry().get_by_name("Camera").is_some());
-    let _ = RenderModule::new(Arc::new(common::open_device)).methods();
+    let _ = RenderModule::new(
+        Arc::new(common::open_device),
+        Arc::new(concordia_testkit::shaders::shader_compiler()),
+    )
+    .methods();
 }
 
 #[test]
@@ -227,7 +249,14 @@ fn capture_screenshot_schema_is_reflect_generated() {
 
 #[test]
 fn compiled_shaders_are_kept_in_the_project_ddc_for_the_next_start() {
-    let Some(mut h) = Harness::gpu() else { return };
+    if !has_gpu() {
+        return;
+    }
+    // The development compiler `concordia-app` injects (M19 19.2): `slangc` behind the DDC.
+    let dir = tempfile::tempdir().unwrap();
+    let compiler = concordia_shaders::dev_compiler(&dir.path().join(".concordia/ddc")).unwrap();
+    let render = RenderModule::new(Arc::new(common::open_device), compiler);
+    let mut h = Harness::configured_in(dir, render, None);
     h.cube_scene();
     h.ok("capture.screenshot", json!({"width": 32, "height": 32}));
     let ddc = h.dir.path().join(".concordia/ddc");
@@ -313,7 +342,11 @@ fn render_stats_reports_post_passes() {
     if !has_gpu() {
         return;
     }
-    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let render = RenderModule::new(
+        Arc::new(common::open_device),
+        Arc::new(concordia_testkit::shaders::shader_compiler()),
+    )
+    .with_perf_mode(true);
     let mut h = Harness::configured(render, None);
     let camera = h.cube_scene();
     let off = timed_post(&mut h);
@@ -384,7 +417,11 @@ fn render_stats_reports_each_pass_in_perf_mode() {
     if !has_gpu() {
         return;
     }
-    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let render = RenderModule::new(
+        Arc::new(common::open_device),
+        Arc::new(concordia_testkit::shaders::shader_compiler()),
+    )
+    .with_perf_mode(true);
     let mut h = Harness::configured(render, None);
     h.cube_scene();
     h.ok("capture.screenshot", json!({"width": 320, "height": 180}));
@@ -538,7 +575,11 @@ fn closure_budget_downgrades_gracefully_and_reports_it() {
     let budget = ClosureBudget::new(1).unwrap();
     let factory: DeviceFactory = Arc::new(common::open_device);
     let mut h = Harness::configured(
-        RenderModule::new(factory.clone()).with_closure_budget(Some(budget)),
+        RenderModule::new(
+            factory.clone(),
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )
+        .with_closure_budget(Some(budget)),
         Some(ring),
     );
     let paint = h.material("paint.material.ron", CAR_PAINT);
@@ -968,7 +1009,11 @@ fn perf_frames_are_all_rendered_and_reported_by_seq() {
     if !has_gpu() {
         return;
     }
-    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let render = RenderModule::new(
+        Arc::new(common::open_device),
+        Arc::new(concordia_testkit::shaders::shader_compiler()),
+    )
+    .with_perf_mode(true);
     let mut h = Harness::configured(render, None);
     h.cube_scene();
     for seq in 1..=12u64 {

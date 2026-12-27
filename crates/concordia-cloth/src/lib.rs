@@ -36,7 +36,7 @@ pub use components::{ClothStatus, ClothWind, WornGarment};
 pub use concordia_assets::{Embedded, Embedding};
 pub use embed::embed;
 pub use error::ClothError;
-pub use gpu::{GpuCloth, GpuSolver};
+pub use gpu::{GpuCloth, GpuSolver, shader_requests};
 pub use maps::{Map, Maps, VertexMaps, project_max_distance};
 pub use methods::{
     ClothCreate, ClothCreateParams, ClothInspect, ClothInspectParams, ClothProxies,

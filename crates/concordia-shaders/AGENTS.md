@@ -9,6 +9,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - `ShaderReflection` (`threads_per_group`, `bindings`, `push`), `StructLayout`, `FieldLayout`
 - `CachedCompiler`, `ShaderCache` (implemented by `concordia_core::ddc::Ddc`), `cache_key`, `dependencies`
 - `shader_struct!`, `ShaderStruct`, `check_layout`
+- Precompiled shaders (M19 19.2, ADR-0400 D3): `ShaderRoots` (named shader folders; `with(name, dir)`, `key(&CompileRequest) -> RequestKey`), `RequestKey` (the logical key: `file` and `modules` as `root:relative`, entry, stage, target, defines; no absolute path; `digest()` is a pack's entry name, pinned by `tests/precompiled.rs`), `ShaderStore` (`get(&RequestKey) -> Option<Vec<u8>>`, a cooked pack implements it; `MemoryStore`; `module_bytes`), `PrecompiledCompiler` (answers from a store; a miss is `ShaderError::MissingVariant` naming the key; a module of the other target is refused), `RecordingCompiler` (the discovery pass: `recorded()` -> `Recorded { keys, unkeyed }`), `UnavailableCompiler` (fails every compile, for builds with none), `dev_compiler(ddc)` (the one place the engine locates `slangc`: `CachedCompiler` over the project DDC). `ShaderCompiler` is implemented for `Arc<T>` and `Box<T>`.
 - `ShaderLibrary` (`load`, `get`, `on_files_changed` → `ReloadOutcome`); nothing in the engine calls it yet (the renderer compiles through `ShaderCompiler`; M7 Phase 7.0e, ADR-0162, plans the wiring)
 - `builtin_dir()` (`shaders/bindless.slang`; `shaders/wrap.slang`: `wrap(a, n)` for `int`, `int2`, `int3`, the Euclidean remainder in [0, n), M8 8.12b; `shaders/fog_medium.slang`: `FogMedium`, `fog_extinction`, `fog_optical_depth`, `fog_distance_for_depth`, `fog_phase`, `concordia_render_types::Fog` step for step, shared by the renderer's froxel volume and the path tracer, M9 9.8a2; `shaders/dispatch.slang`: `dispatch_index(SV_DispatchThreadID, size)` and `dispatch_group(SV_GroupID)`, the flat index of a dispatch folded by `concordia_rhi::dispatch_rows`, M5)
 - `conformance::SlangShaders::new(Target)` (feature `conformance`): the RHI conformance suite's `ShaderProvider`, shared by every backend (M4 4.1v(a))
@@ -37,6 +38,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 ## Don'ts
 - Don't declare global constant buffers for push constants (Slang orders a file's globals before imported ones).
 - Don't call `slangc` outside `SlangcCompiler`.
+- Don't locate the toolchain in a module: take an injected `Arc<dyn ShaderCompiler>` (`dev_compiler` is built once by the composition; 19.2).
 - Don't build a bare `SlangcCompiler` in a test that only needs compiled shaders; use `concordia_testkit::shaders::shader_compiler()`.
 
 **SPIR-V capabilities the device doesn't enable are refused (M21 21.115).** `SlangcCompiler` runs `spirv_caps::refuse_unenabled` on every SPIR-V output: Float16, Int16, Int8 and the 16-bit storage capabilities fail with `ShaderError::Capability` naming the shader, because `concordia-rhi-vulkan` never enables `shaderFloat16`/`shaderInt16`/`shaderInt8` (only `shaderInt64`). Avoid `half`, `f16tof32`/`f32tof16` and 16-bit integer types; decode packed halves with 32-bit ops (`tonemap.slang`'s `half_bits_to_float`). If the device ever enables one, remove it from `UNENABLED`. A module cached in a DDC before this check is served unchecked; CI starts cold.
@@ -48,7 +50,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - M21 21.115: the SPIR-V specification (`OpCapability`, capability enumerants) and the Vulkan specification's SPIR-V environment appendix (capabilities and the features they require).
 
 ## Status
-M1 phase 1.3; mesh and amplification stages M4 4.1v(c) (SPIR-V) and 4.3b (MSL).
+M19 19.2 (precompiled shaders, the request key); M1 phase 1.3; mesh and amplification stages M4 4.1v(c) (SPIR-V) and 4.3b (MSL).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

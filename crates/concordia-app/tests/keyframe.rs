@@ -140,7 +140,8 @@ fn preview_stage(factory: Option<concordia_render::DeviceFactory>) -> (Stage, Ar
     let mut config = EngineConfig::new(dir.path());
     config.modules = vec![Arc::new(assets), anim.clone(), rig.clone()];
     if let Some(factory) = factory {
-        let render = concordia_render::RenderModule::new(factory)
+        let compiler = Arc::new(concordia_testkit::shaders::shader_compiler());
+        let render = concordia_render::RenderModule::new(factory, compiler)
             .with_pose_source(anim.pose_source())
             .with_pose_source(rig.pose_source());
         config.modules.push(Arc::new(render));

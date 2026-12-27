@@ -80,6 +80,12 @@ impl TonemapFeatures {
             .collect()
     }
 
+    /// Every combination a game draws, the empty one first: the frame's features in any mix,
+    /// alone and with the display adjustment (the editor's `bloom` view left out; 19.2).
+    pub(crate) fn played() -> impl Iterator<Item = Self> {
+        (0..16).flat_map(|f| [Self(f), Self(f | Self::ADJUST.0)])
+    }
+
     /// Every combination the renderer draws, the empty one first: the frame's features in any
     /// mix, then the `bloom` view alone, then the display adjustment alone and with every other
     /// frame feature.

@@ -57,6 +57,16 @@ pub trait ProjectTools: Clone + Default + std::fmt::Debug + Send + Sync + 'stati
         Ok(())
     }
 
+    /// The shader compiler the build's modules share when none is injected
+    /// ([`ProjectWith::with_shader_compiler`]); none by default (19.2).
+    fn shader_compiler(
+        &self,
+        project: &ProjectWith<Self>,
+    ) -> Option<Arc<dyn concordia_shaders::ShaderCompiler>> {
+        let _ = project;
+        None
+    }
+
     /// `[plugins]`' native host with the build's linked plugins.
     fn link_plugins(&self, native: NativeHost) -> Result<NativeHost, AppError> {
         Ok(native)

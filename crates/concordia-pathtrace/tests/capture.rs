@@ -319,9 +319,10 @@ fn with_a_device_auto_traces_on_the_gpu_and_matches_the_cpu() {
         );
         return;
     }
-    let mut h = Harness::new(PathTraceModule::new(Some(Arc::new(
-        concordia_rhi_metal::new_headless,
-    ))));
+    let mut h = Harness::new(
+        PathTraceModule::new(Some(Arc::new(concordia_rhi_metal::new_headless)))
+            .with_shader_compiler(Arc::new(concordia_testkit::shaders::shader_compiler())),
+    );
     h.cube_scene();
     let params = |backend: &str| json!({"width": 32, "height": 18, "spp": 64, "backend": backend});
     let gpu = h.call("capture.reference", params("auto")).unwrap();
