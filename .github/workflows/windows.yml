@@ -79,7 +79,10 @@ jobs:
           icd=$(find "$vk/mesa/x64" -name 'lvp_icd*.json' | head -n1)
           loader=$(dirname "$(find "$vk/rt" -path '*x64/vulkan-1.dll' | head -n1)")
           test -n "$icd" && test -n "$loader"
-          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
+          # The loader ignores VK_DRIVER_FILES in an elevated process (the runner's), so the driver
+          # is registered where installed drivers are.
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+            /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
           echo "$(cygpath -w "$loader")" >> "$GITHUB_PATH"
       - name: Vulkan devices
         run: vulkaninfo --summary
