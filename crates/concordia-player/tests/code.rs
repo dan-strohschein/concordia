@@ -291,6 +291,29 @@ fn enabled_plugins_are_bundled_and_disabled_ones_are_not() {
     assert!(refused.to_string().contains(HELLO_NATIVE), "{refused}");
 }
 
+/// The engine's own plugins, which `concordia new` enables, only import and generate content: the
+/// game packages without them or their approval, and plays with them listed as disabled.
+#[test]
+fn the_engines_authoring_plugins_do_not_ship() {
+    let dir = scratch();
+    let src = dir.path().join("src");
+    plugin_game(&src, false);
+    concordia_app::enable_first_party(&src, "2026-12-27T00:00:00Z").unwrap();
+    let native = NativeCode::Linked(BTreeMap::new());
+    let packaged = package(&src, &dir.path().join("bundle"), native);
+    let stray: Vec<_> = entries(&packaged)
+        .into_iter()
+        .filter(|n| n.contains("concordia.obj") || n.contains("concordia.sfx"))
+        .collect();
+    assert!(stray.is_empty(), "{stray:?} must not ship");
+
+    let config = player_config_with(&packaged.dir, &dir.path().join("data"), GameCode::new());
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    let listed = engine.call(session, "plugin.list", json!({})).unwrap();
+    assert!(listed.to_string().contains("concordia.obj"), "{listed}");
+}
+
 /// A game whose script (`tests/effect_script`) shows an effect it describes by a constant or,
 /// with `built`, one it puts together at run time.
 fn effect_game(root: &Path, built: bool) {
