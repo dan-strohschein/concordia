@@ -10,19 +10,17 @@ use crate::error::GenError;
 
 /// A finished process.
 #[derive(Debug)]
-pub(crate) struct Finished {
+pub struct Finished {
     /// Its exit code (none when killed by a signal).
     pub code: Option<i32>,
+    /// What it printed.
     pub stdout: String,
+    /// What it printed as errors.
     pub stderr: String,
 }
 
 /// Runs `command` with `stdin`, waiting at most `limit`.
-pub(crate) fn run(
-    command: &[OsString],
-    stdin: &[u8],
-    limit: Duration,
-) -> Result<Finished, GenError> {
+pub fn run(command: &[OsString], stdin: &[u8], limit: Duration) -> Result<Finished, GenError> {
     let (program, args) = command
         .split_first()
         .ok_or_else(|| GenError::invalid("command", "is empty"))?;
@@ -95,7 +93,7 @@ fn kill_group(child: &mut std::process::Child) {
 }
 
 /// The last `n` lines of `text`, for error messages.
-pub(crate) fn tail(text: &str, n: usize) -> String {
+pub fn tail(text: &str, n: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }

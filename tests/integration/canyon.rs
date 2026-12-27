@@ -4,8 +4,8 @@
 //! (phase 4.6's done criterion) it renders 2560 × 1440 from 1706 × 960. Its triangle count and
 //! culling-hole tests are the M4 gate's (`tests/gates/m4_meshlet_geometry.rs`).
 
+use concordia_gen::GenContext;
 use concordia_gen::canyon::{CameraKey, Canyon as Spec, Family};
-use concordia_gen::{GenContext, ProviderRegistry};
 use concordia_render::Culling;
 use concordia_tests::canyon::{
     self, Canyon, PATHS, draw_paths, first_difference, perf_scene, renderer, without_draws,
@@ -29,7 +29,7 @@ fn canyon_is_deterministic_for_its_seeds() {
         recorded, want,
         "one recipe per canyon mesh, and the sky map"
     );
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let project = canyon::project();
     let ctx = GenContext::new(&project);
     std::thread::scope(|s| {

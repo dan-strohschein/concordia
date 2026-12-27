@@ -34,6 +34,7 @@ concordia-plugin-obj = { path = "crates/concordia-plugin-obj" }
 concordia-plugin-sfx = { path = "crates/concordia-plugin-sfx" }
 concordia-command = { path = "crates/concordia-command" }
 concordia-gen = { path = "crates/concordia-gen" }
+concordia-gen-api = { path = "crates/concordia-gen-api" }
 concordia-bvh = { path = "crates/concordia-bvh" }
 concordia-sdf = { path = "crates/concordia-sdf" }
 concordia-photon = { path = "crates/concordia-photon" }
@@ -83,6 +84,7 @@ concordia-material-graph = { path = "crates/concordia-material-graph" }
 concordia-nav = { path = "crates/concordia-nav" }
 concordia-assert = { path = "crates/concordia-assert" }
 concordia-replay = { path = "crates/concordia-replay" }
+concordia-runtime = { path = "crates/concordia-runtime" }
 concordia-reflect-derive = { path = "crates/concordia-reflect-derive" }
 concordia-render = { path = "crates/concordia-render" }
 concordia-render-types = { path = "crates/concordia-render-types" }

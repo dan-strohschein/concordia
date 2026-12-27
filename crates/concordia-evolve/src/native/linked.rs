@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use concordia_assets::Importer;
 use concordia_evolve_api::{Plugin, PluginId, Registrar, run_plugin};
-use concordia_gen::ContentProvider;
+use concordia_gen_api::ContentProvider;
 use concordia_script::{Batch, LinkedModule, ModuleDesc, RunOutput, TickContext};
 
 /// A plugin compiled into the binary, with the in-process bodies of the importers and gen

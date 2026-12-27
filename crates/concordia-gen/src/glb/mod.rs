@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use concordia_assets::MeshData;
 use serde_json::{Value, json};
 
-use crate::error::GenError;
+use crate::GenError;
 
 pub use clip::{GlbChannel, GlbClip};
 pub use skin::{GlbJoint, GlbSkin};

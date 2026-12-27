@@ -184,6 +184,7 @@ examples/             # small sample projects used by tests and docs
 | `concordia-replay` | the replay engine module (`[replay]`): input log v0 with checkpoint hashes and divergence reports (M2 2.8, ADR-0072); format v1 with per-tick hashes, stills for field diffs, re-blessing and A/B runs (ADR-0086), and playtest assertions (`assert.eval`) (M3) | M2 (2.8) |
 | `concordia-studio` | Agent Studio: role configs, team, task board, `studio sync` → Claude Code files; the default roster and engine skills live in its `roster/` (a project gets its own editable `studio/`) | M3 |
 | `concordia-gen` | generated content: the provider interface and registry, `[gen]` with `gen.list` / `gen.run` (provenance in sidecars), procedural meshes as GLB (3.7a); sfx, music, textures (3.7b); the Blender bridge (a separate Blender process, ADR-0085) and `[[gen.plugin]]` out-of-process providers (3.7c); seeded rocks, canyon strips and the M4 canyon spec, output hashes in provenance and `gen.restore` (M4 4.4c, ADR-0085 amended) | M3 |
+| `concordia-gen-api` | the content-provider interface `concordia-gen` and the plugin hosts share: `ContentProvider`, `ProviderRegistry`, `PluginProvider`, `[gen]`'s settings, wearers' skins (split from `concordia-gen` so play-time crates link no generator) | M19 (19.1a) |
 | `concordia-graph` | visual graphs stored as text, compiler to fast code | M4 |
 | `concordia-ai` | runtime AI: behavior trees, utility AI, optional LLM planner plugins | M4 |
 | `concordia-import-unreal` | Unreal `.ixbundle` importer targeting the interchange format | M5 |
@@ -193,6 +194,7 @@ examples/             # small sample projects used by tests and docs
 | `concordia-script-native` | native script backend: dylib modules with copy-on-load hot reload, static path, mutable-statics source check (ADR-0061) | M2 (2.6c) |
 | `concordia-script-guest` | guest SDK for `wasm32-wasip2` gameplay components | M2 |
 | `concordia-save` | save games and user settings (ADR-0445): per-user folders, atomic slot files as versioned RON, settings with defaults, the play world's save cache seeding and its handler for script save commands, `[saves]` | M21 (21.26) |
+| `concordia-runtime` | the play-time composition (ADR-0400 D1): `concordia.toml`, `Project` and `engine_config`, the play-time modules, `Player`; links no editor or agent crate. `concordia-app` builds on it and adds the tools through `ProjectTools` | M19 (19.1a) |
 | `concordia-import-fbx` (+ `ufbx-sys`) | FBX import via ufbx (MIT, vendored v0.23.1), into the glTF importer's asset types | M2 (2.3d) |
 | `concordia-import-obj` | Wavefront OBJ/MTL import via `tobj` (MIT): objects and groups as meshes, `usemtl` materials as parts, into the glTF importer's asset types | M15 (15.2a) |
 | `concordia-translate` | logic-translation tooling (GDScript and Blueprint front ends in M5; C# in M17) | M5 |

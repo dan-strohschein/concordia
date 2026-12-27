@@ -16,6 +16,7 @@ concordia-api.workspace = true
 concordia-assets.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
+concordia-gen-api.workspace = true
 concordia-reflect.workspace = true
 glam.workspace = true
 hound.workspace = true

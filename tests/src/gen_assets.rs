@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use concordia_gen::{GenContext, ProviderRegistry};
+use concordia_gen::GenContext;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -37,7 +37,7 @@ pub fn write_provider_assets(
     dir: &Path,
     assets: &[GenAsset],
 ) -> Result<Vec<GeneratedFile>, String> {
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let mut out = Vec::with_capacity(assets.len());
     for asset in assets {
         let provider = registry

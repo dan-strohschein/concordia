@@ -15,6 +15,7 @@ workspace = true
 concordia-api.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
+concordia-evolve-api.workspace = true
 concordia-reflect.workspace = true
 blake3.workspace = true
 globset = "0.4.21"

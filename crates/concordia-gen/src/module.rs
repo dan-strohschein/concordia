@@ -2,7 +2,7 @@
 
 use concordia_api::{EngineModule, MethodInfo};
 
-use crate::registry::ProviderRegistry;
+use crate::ProviderRegistry;
 
 /// Serves `gen.list` and `gen.run`; enabled by `[gen]` in `concordia.toml`.
 #[derive(Debug, Clone)]
@@ -12,19 +12,15 @@ pub struct GenModule {
 
 impl GenModule {
     /// The module with the procedural providers, Blender, and the plugins `config` lists.
-    pub fn new(config: &crate::config::GenConfig) -> Self {
+    pub fn new(config: &crate::GenConfig) -> Self {
         if let Some(hint) = config.legacy_hint() {
             tracing::warn!(target: "concordia::gen", "{hint}");
         }
         let blender =
             crate::blender::BlenderProvider::new(config.blender.clone().unwrap_or_default());
         let registry = config.plugin.iter().fold(
-            ProviderRegistry::procedural().with(std::sync::Arc::new(blender)),
-            |r, p| {
-                r.with(std::sync::Arc::new(crate::plugin::PluginProvider::new(
-                    p.clone(),
-                )))
-            },
+            crate::procedural().with(std::sync::Arc::new(blender)),
+            |r, p| r.with(std::sync::Arc::new(crate::PluginProvider::new(p.clone()))),
         );
         Self { registry }
     }

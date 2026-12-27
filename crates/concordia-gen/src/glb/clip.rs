@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use concordia_assets::{ChannelPath, Interpolation};
 
-use crate::error::GenError;
+use crate::GenError;
 
 /// One animated property of one joint.
 #[derive(Debug, Clone, PartialEq)]

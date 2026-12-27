@@ -36,7 +36,7 @@ pub struct Manifest {
     pub replay: Option<ReplaySection>,
     /// `[gen]`: generated content (`gen.list`, `gen.run`; M3 3.7).
     #[serde(rename = "gen")]
-    pub generators: Option<concordia_gen::GenConfig>,
+    pub generators: Option<concordia_gen_api::GenConfig>,
     /// `[anim]`; animation components and play processors exist only if this section exists (needs `[assets]`).
     pub anim: Option<AnimSection>,
     /// `[rig]`; `RigInstance`, the rig processors and the `.rig.ron` importer exist only if this

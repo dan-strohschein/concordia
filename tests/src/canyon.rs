@@ -10,7 +10,6 @@ use std::sync::Arc;
 use concordia_assets::{AssetDb, MeshRenderer};
 use concordia_core::id::SystemIdGen;
 use concordia_core::math::Vec3;
-use concordia_gen::ProviderRegistry;
 use concordia_gen::restore::RestoreReport;
 use concordia_perf::PerfScene;
 use concordia_render::{
@@ -75,7 +74,7 @@ pub fn restore(db: &AssetDb) -> RestoreReport {
     let sources: Vec<String> = db.list().into_iter().map(|a| a.path).collect();
     concordia_gen::restore::restore(
         &project(),
-        &ProviderRegistry::procedural(),
+        &concordia_gen::procedural(),
         &sources,
         RESTORE_THREADS,
     )

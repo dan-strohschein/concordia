@@ -1,0 +1,27 @@
+//! The play-time composition (M19 19.1a, ADR-0400 D1): a project's manifest (`concordia.toml`),
+//! the engine modules a game plays with, and windowed play as Engine API calls. It links no
+//! editor or agent crate; `concordia-app` builds on it and adds the tools through
+//! [`ProjectTools`].
+
+mod clipboard;
+mod error;
+mod manifest;
+mod player;
+mod project;
+mod reports;
+mod settings;
+mod tools;
+
+pub use clipboard::{Clipboard, NoClipboard};
+pub use error::{AppError, FirstPartyError};
+pub use manifest::{
+    AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,
+    Manifest, NavSection, NetRole, NetSection, PhysicsSection, ProjectSection, RenderSection,
+    SaveLocation, SavesSection, SceneSection, ScriptModuleKind, ScriptsSection, SimSection,
+    StudioSection, UiSection,
+};
+pub use player::{ApiCall, Player};
+pub use project::{Playback, Project, ProjectWith, play_importers};
+pub use reports::ReportsModule;
+pub use settings::AppliedSettingsModule;
+pub use tools::{PlayTools, ProjectTools, Stage};

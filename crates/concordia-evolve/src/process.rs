@@ -1,7 +1,7 @@
 //! Process modules (M6 6.7b): out-of-process gen providers, run by `concordia-gen`'s one
 //! `[[gen.plugin]]` runner (`PluginProvider`) after the D3 approval gate.
 
-use concordia_gen::{GenKind, PluginConfig, PluginProvider};
+use concordia_gen_api::{GenKind, PluginConfig, PluginProvider};
 use serde_json::Value;
 
 use crate::{GenDecl, HostError, Lockfile, ModuleDecl, PluginDir, ProcessDecl};

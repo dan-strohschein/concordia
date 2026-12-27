@@ -536,7 +536,7 @@ fn urn_generation_is_bit_identical_across_platforms() {
 /// `gen.restore` works on every OS, not only where the files were first made.
 #[test]
 fn every_example_recipe_restores_to_its_recorded_hash() {
-    use concordia_gen::{GenContext, ProviderRegistry};
+    use concordia_gen::GenContext;
     fn sidecars(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         let mut entries: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
@@ -557,7 +557,7 @@ fn every_example_recipe_restores_to_its_recorded_hash() {
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut paths = Vec::new();
     sidecars(&examples, &mut paths);
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let (mut checked, mut failed) = (Vec::new(), Vec::new());
     for path in paths {
         let sidecar = concordia_assets::Sidecar::read(&path).unwrap();

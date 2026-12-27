@@ -1422,3 +1422,32 @@ fn scripts_memory_cap_is_configurable_and_checked() {
         assert!(err.to_string().contains("memory_mib"), "{err}");
     }
 }
+
+/// M19 19.1a: the tools join the play-time set at their places, which keeps its order.
+#[test]
+fn app_adds_the_tools_to_the_runtime_play_set_in_order() {
+    let manifest = "[project]\nname = \"t\"\n[assets]\n[studio]\ndir = \"studio\"\n[gen]\n";
+    let (dir, project) = project_with(manifest);
+    let names =
+        |modules: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>| -> Vec<&'static str> {
+            modules.iter().map(|m| m.name()).collect()
+        };
+    let app = names(project.unwrap().modules().unwrap());
+    let play = names(
+        concordia_runtime::Project::load(dir.path())
+            .unwrap()
+            .modules()
+            .unwrap(),
+    );
+    for tool in ["import", "translate", "studio", "gen"] {
+        assert!(app.contains(&tool), "{tool} missing: {app:?}");
+    }
+    let assets = app.iter().position(|n| *n == "assets").unwrap();
+    assert_eq!(&app[assets + 1..assets + 3], ["import", "translate"]);
+    let without_tools: Vec<&str> = app
+        .iter()
+        .copied()
+        .filter(|n| !["import", "translate", "studio", "gen"].contains(n))
+        .collect();
+    assert_eq!(without_tools, play);
+}

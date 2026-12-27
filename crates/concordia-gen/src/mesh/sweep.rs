@@ -7,7 +7,7 @@ use concordia_assets::MeshData;
 use concordia_core::math::polygon::{ear_clip, signed_area2};
 
 use super::build::Builder;
-use crate::error::GenError;
+use crate::GenError;
 
 /// A profile point: (radius, y) and its outward normal in the (radius, y) plane.
 type ProfilePoint = ([f32; 2], [f32; 2]);

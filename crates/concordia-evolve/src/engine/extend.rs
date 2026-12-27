@@ -12,7 +12,9 @@ use concordia_assets::{
 use concordia_evolve_api::{
     GenDesc, ImportedAsset, ImporterDesc, PluginDesc, PluginError, PluginId,
 };
-use concordia_gen::{ContentProvider, GenContext, GenError, GenKind, Generated, ProviderRegistry};
+use concordia_gen_api::{
+    ContentProvider, GenContext, GenError, GenKind, Generated, ProviderRegistry,
+};
 use semver::Version;
 use serde_json::{Value, json};
 

@@ -9,10 +9,10 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-pub use crate::config::BlenderConfig;
-use crate::error::GenError;
+pub use crate::BlenderConfig;
+use crate::GenError;
 use crate::process::{run, tail};
-use crate::provider::{ContentProvider, GenContext, GenKind, Generated};
+use crate::{ContentProvider, GenContext, GenKind, Generated};
 
 /// The bridge script Blender runs (also kept in the repository as `tools/blender-bridge/`).
 const BRIDGE: &str = include_str!("../../../tools/blender-bridge/bridge.py");

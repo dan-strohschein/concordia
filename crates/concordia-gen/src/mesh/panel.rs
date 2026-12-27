@@ -7,7 +7,7 @@ use concordia_reflect::Reflect;
 use glam::{DMat3, DMat4, DVec3};
 use serde::{Deserialize, Serialize};
 
-use crate::error::GenError;
+use crate::GenError;
 use crate::skin::WearerSkin;
 
 /// The most joints a panel hangs from (a vertex holds four weights).

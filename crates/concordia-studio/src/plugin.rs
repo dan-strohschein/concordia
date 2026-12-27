@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use concordia_evolve_api::PluginOffer;
+
 use crate::error::StudioError;
 use crate::role::{RoleFile, RoleId};
 use crate::scope::ToolCatalog;
@@ -21,19 +23,6 @@ pub struct PluginStudio {
     /// Skill names the plugin ships.
     #[serde(default)]
     pub skills: Vec<String>,
-}
-
-/// What a loaded plugin offers Studio: its role and skill files by name, and its engine tools.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PluginOffer {
-    /// The plugin id, e.g. `acme.hello`.
-    pub id: String,
-    /// Role files (Markdown with frontmatter) by name.
-    pub roles: BTreeMap<String, String>,
-    /// Skill files (`SKILL.md` text) by name.
-    pub skills: BTreeMap<String, String>,
-    /// The MCP tool names of its methods.
-    pub tools: Vec<String>,
 }
 
 /// The synced name of plugin `id`'s role or skill `name`: `plugin-<id>-<name>`, with the id's

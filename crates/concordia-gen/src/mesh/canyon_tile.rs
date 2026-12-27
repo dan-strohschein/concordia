@@ -4,8 +4,8 @@
 use concordia_assets::MeshData;
 
 use super::build::{Builder, normalize};
+use crate::GenError;
 use crate::canyon::{Canyon, LENGTH, WIDTH};
-use crate::error::GenError;
 
 /// Cells per axis, at most.
 const MAX_CELLS: u32 = 4096;

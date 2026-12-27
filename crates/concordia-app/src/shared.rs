@@ -11,7 +11,7 @@ use concordia_api::transport::remote::RemoteEngine;
 use concordia_api::transport::ws::{self, WsServer};
 use concordia_api::{Engine, EngineConfig, EngineHandle, EngineLink, EngineModule, MethodRegistry};
 
-use crate::error::AppError;
+use concordia_runtime::AppError;
 
 /// How long a start waits for another process that is starting the engine.
 const START_WAIT: Duration = Duration::from_secs(10);

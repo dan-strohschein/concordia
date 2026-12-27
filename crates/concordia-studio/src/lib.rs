@@ -40,7 +40,7 @@ pub use journal::{
     Change, JournalEntry, JournalEvent, STUDIO_JOURNAL_PATH, STUDIO_JOURNAL_VERSION, StudioJournal,
 };
 pub use methods::{RoleView, TaskView};
-pub use module::{StudioModule, offer_plugin, withdraw_plugin};
+pub use module::StudioModule;
 pub use plugin::{PluginOffer, PluginStudio, plugin_name};
 pub use policy::{
     Decision, HUMAN_ONLY_PLUGIN_VERBS, POLICY_PATH, PathGate, Policy, RolePolicy, TaskBudgets,

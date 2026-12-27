@@ -11,6 +11,7 @@ mod id;
 mod import;
 mod names;
 mod registrar;
+mod studio;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
@@ -24,6 +25,7 @@ pub use id::{IdError, MAX_ID_LEN, PluginId};
 pub use import::{GeneratedFile, ImportedArtifact, ImportedAsset};
 pub use registrar::Registrar;
 pub use run::run_plugin;
+pub use studio::{PluginOffer, PluginOffers};
 
 mod run;
 

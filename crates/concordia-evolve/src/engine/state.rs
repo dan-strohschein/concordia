@@ -105,7 +105,7 @@ impl Plugins {
                 return Err(e);
             }
         };
-        concordia_studio::offer_plugin(engine, studio_offer(plugin.desc()));
+        offer_to_studio(engine, plugin.desc());
         self.failed.remove(id);
         let loaded = Loaded {
             plugin,
@@ -127,7 +127,9 @@ impl Plugins {
                 }
                 super::extend::remove(engine, loaded.plugin.desc());
                 super::extend::remove_in_process(engine, loaded.in_process);
-                concordia_studio::withdraw_plugin(engine, id.as_str());
+                if let Some(offers) = engine.state_mut::<concordia_evolve_api::PluginOffers>() {
+                    offers.remove(id.as_str());
+                }
                 engine.methods().remove_owner(id.as_str())
             }
             None => Vec::new(),
@@ -265,21 +267,15 @@ pub(crate) fn project_error(error: ProjectError) -> ApiError {
     ApiError::new(ApiErrorKind::InvalidParams, error.to_string())
 }
 
-/// What a plugin offers Agent Studio: its role and skill files and its tools (D5).
-fn studio_offer(desc: &concordia_evolve_api::PluginDesc) -> concordia_studio::PluginOffer {
-    let files = |list: &[concordia_evolve_api::StudioFile]| {
-        list.iter()
-            .map(|f| (f.name.clone(), f.contents.clone()))
-            .collect()
-    };
-    concordia_studio::PluginOffer {
-        id: desc.id.to_string(),
-        roles: files(&desc.studio_roles),
-        skills: files(&desc.studio_skills),
-        tools: desc
-            .methods
-            .iter()
-            .map(|m| m.name.replace('.', "_"))
-            .collect(),
+/// Records what a loaded plugin offers Agent Studio (D5); Studio reads it when `[studio]` is on.
+fn offer_to_studio(engine: &mut Engine, desc: &concordia_evolve_api::PluginDesc) {
+    let offer = concordia_evolve_api::PluginOffer::from_desc(desc);
+    match engine.state_mut::<concordia_evolve_api::PluginOffers>() {
+        Some(offers) => offers.insert(offer),
+        None => {
+            let mut offers = concordia_evolve_api::PluginOffers::default();
+            offers.insert(offer);
+            engine.insert_state(offers);
+        }
     }
 }

@@ -6,10 +6,10 @@ use concordia_api::{ApiError, ApiErrorKind, Engine, EngineModule, MethodInfo, To
 
 use crate::error::StudioError;
 use crate::methods;
-use crate::plugin::PluginOffer;
 use crate::roster::Roster;
 use crate::scope::ToolCatalog;
 use crate::task::{BoardError, TaskBoard, TaskStore};
+use concordia_evolve_api::{PluginOffer, PluginOffers};
 
 /// Adds the task board and the `task.*` / `studio.*` methods for a project.
 #[derive(Debug, Clone)]
@@ -42,7 +42,6 @@ impl EngineModule for StudioModule {
             studio: self.root.join(&self.dir),
             dir: self.dir.clone(),
             board: TaskBoard::new(TaskStore::new(&self.root, &self.dir)),
-            plugins: std::collections::BTreeMap::new(),
         }))
     }
 }
@@ -53,23 +52,6 @@ pub(crate) struct StudioState {
     pub(crate) studio: PathBuf,
     pub(crate) dir: PathBuf,
     pub(crate) board: TaskBoard,
-    /// What loaded plugins offer the team, by plugin id (D5).
-    pub(crate) plugins: std::collections::BTreeMap<String, PluginOffer>,
-}
-
-/// Offers a loaded plugin's roles and skills to the team (no-op without `[studio]`); they join
-/// only where `team.toml` lists them.
-pub fn offer_plugin(engine: &mut Engine, offer: PluginOffer) {
-    if let Some(state) = engine.state_mut::<StudioState>() {
-        state.plugins.insert(offer.id.clone(), offer);
-    }
-}
-
-/// Withdraws plugin `id`'s offer (it was disabled).
-pub fn withdraw_plugin(engine: &mut Engine, id: &str) {
-    if let Some(state) = engine.state_mut::<StudioState>() {
-        state.plugins.remove(id);
-    }
 }
 
 pub(crate) fn state(engine: &mut Engine) -> Result<&mut StudioState, ApiError> {
@@ -81,9 +63,13 @@ pub(crate) fn state(engine: &mut Engine) -> Result<&mut StudioState, ApiError> {
 /// The roster, re-read from `studio/` on every call so edits apply at once.
 pub(crate) fn roster(engine: &mut Engine) -> Result<Roster, ApiError> {
     let catalog = ToolCatalog::from_methods(engine.methods());
+    // What loaded plugins offer the team (D5), as the plugin hosts recorded it.
+    let offers: Vec<PluginOffer> = engine
+        .state::<PluginOffers>()
+        .map(|o| o.iter().cloned().collect())
+        .unwrap_or_default();
     let state = state(engine)?;
     let (studio, dir) = (state.studio.clone(), state.dir.clone());
-    let offers: Vec<PluginOffer> = state.plugins.values().cloned().collect();
     if !studio.join("team.toml").is_file() {
         return Err(ApiError::new(
             ApiErrorKind::SceneIo,

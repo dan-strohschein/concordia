@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use glam::{DMat4, DQuat, DVec3};
 
-use crate::error::GenError;
+use crate::GenError;
 
 /// The mesh node's name, which no joint may take (node names must stay unique).
 pub(crate) const MESH_NODE: &str = "mesh";

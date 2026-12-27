@@ -8,7 +8,7 @@ use std::sync::Arc;
 use concordia_api::{ApiError, MethodRegistry};
 use concordia_assets::Importer;
 use concordia_evolve_api::{GeneratedFile, ImportedAsset, PluginDesc, PluginError};
-use concordia_gen::ContentProvider;
+use concordia_gen_api::ContentProvider;
 use concordia_reflect::TypeRegistry;
 use concordia_script::ScriptHost;
 use concordia_terra::World;

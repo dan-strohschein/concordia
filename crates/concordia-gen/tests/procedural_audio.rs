@@ -1,11 +1,10 @@
 //! Synthesized sound (M3 phase 3.7b): sound-effect presets and scored music, as 48 kHz mono
 //! 16-bit WAV.
 
-use concordia_gen::ProviderRegistry;
 use serde_json::{Value, json};
 
 fn generate(provider: &str, request: Value, seed: u64) -> (Vec<i16>, Value) {
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let p = registry
         .get(provider)
         .unwrap_or_else(|| panic!("{provider}"));
@@ -96,7 +95,7 @@ fn score_render_has_expected_length_and_loop_points() {
         (&info["loop_start"], &info["loop_end"]),
         (&json!(96_000), &json!(192_000))
     );
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     let out = registry
         .get("music")
         .unwrap()
@@ -115,7 +114,7 @@ fn score_render_has_expected_length_and_loop_points() {
 /// Requests are validated, naming the field.
 #[test]
 fn bad_sound_requests_are_refused() {
-    let registry = ProviderRegistry::procedural();
+    let registry = concordia_gen::procedural();
     for (provider, request, field) in [
         (
             "sfx",

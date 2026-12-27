@@ -1,6 +1,6 @@
 //! Mono 16-bit 48 kHz WAV output, normalized to a peak, and a seeded noise source.
 
-use crate::error::GenError;
+use crate::GenError;
 
 /// The rate every generated sound uses.
 pub(crate) const RATE: u32 = 48_000;
