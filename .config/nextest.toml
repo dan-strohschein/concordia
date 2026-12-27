@@ -36,6 +36,12 @@ filter = "(binary_id(concordia-player::code) & test(=native_modules_link_into_th
 test-group = "game-player"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
+# The other bundle tests package Lamplight whole, twice for the byte comparison: 94-105 s in release
+# on a CI runner, near the 2-minute guard.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-player::bundle)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # M6's gate (`just gate-tests M6`) drives the workspace binaries (built once by `bins.rs`) and starts
 # several MCP servers per item; its replay item records and verifies four sessions.
 [[profile.default.overrides]]
