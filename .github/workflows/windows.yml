@@ -51,8 +51,6 @@ jobs:
       CONCORDIA_GOLDEN_KEEP: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
-        run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
       - name: Install pinned toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -61,6 +59,8 @@ jobs:
       - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: just,cargo-nextest,wasm-tools
+      - name: Git's bash first on PATH (just runs recipes with bash; System32's is WSL's)
+        run: echo "C:\\Program Files\\Git\\bin" >> "$GITHUB_PATH"
       - name: Vulkan (Mesa lavapipe for Windows, the Khronos loader)
         run: |
           vk="$RUNNER_TEMP/vulkan"; mkdir -p "$vk"
@@ -92,6 +92,7 @@ jobs:
       - name: WASM and native fixtures, Lamplight's modules
         run: just lamplight-build
       - name: Build the workspace (MSVC)
+        id: build
         run: cargo build --workspace --all-targets
       - name: Workspace tests (all but the renderer's)
         run: >-
@@ -100,7 +101,7 @@ jobs:
         env:
           FILTER: ${{ inputs.filter || 'all()' }}
       - name: Renderer tests on lavapipe, one at a time
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >-
           cargo nextest run -p concordia-render --profile lavapipe --no-fail-fast
           --test-threads 1 -E "$RENDER_FILTER"
