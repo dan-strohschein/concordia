@@ -98,10 +98,11 @@ jobs:
         run: just lamplight-build
       - name: The player
         run: cargo build --release --locked -p concordia-player
+      # Outside target/, which the build cache restores with an earlier run's leftovers.
       - name: Package Lamplight
         run: >-
           cargo run --release --locked -p concordia-cli -- package
-          --project examples/m2-lamplight --out target/dist --game-version "$VERSION"
+          --project examples/m2-lamplight --out "$RUNNER_TEMP/dist" --game-version "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
       # Runs the unpacked bundle on Linux and Windows; checks the signature on macOS; two bundles
@@ -113,6 +114,6 @@ jobs:
           name: lamplight-${{ matrix.platform }}
           # The archives only: an artifact drops the executable bit of loose files.
           path: |
-            target/dist/*.zip
-            target/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*.zip
+            ${{ runner.temp }}/dist/*.tar.gz
           if-no-files-found: error

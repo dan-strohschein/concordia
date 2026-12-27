@@ -130,9 +130,11 @@ fn assert_plays(player: &mut std::process::Command, cwd: &Path, data: &Path) {
         .current_dir(cwd)
         .output()
         .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{}: {stderr}", out.status);
-    assert!(stderr.contains("playing the main scene"), "{stderr}");
+    // Both streams: some releases of `xvfb-run` send the player's stderr to stdout.
+    let said = [&out.stdout[..], &out.stderr[..]].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert!(out.status.success(), "{}: {said}", out.status);
+    assert!(said.contains("playing the main scene"), "{said}");
     let log = data.join("m2-lamplight").join(concordia_player::LOG_FILE);
     let log = std::fs::read_to_string(log).unwrap();
     assert!(!log.contains("ERROR"), "{log}");
