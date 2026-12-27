@@ -340,6 +340,19 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `windows_bundle_runs_from_any_folder`.
   - `notices_cover_every_linked_crate_and_vendored_library`.
   - `the_asset_licence_report_ships_with_the_game`.
+- **Status:** built 2026-12-27 (wave 3). The macOS and Windows run tests and `package.yml` have not run yet: they need those platforms and the workflow on main.
+- **As built:**
+  - **`concordia_package::bundle_project(root, db, out, &BundleOptions { package, icon, identifier })`** → `Bundle`, over `package_project`, for this machine's platform only (D12). 19.9 calls it, not `package_project`.
+    - **macOS:** `<game>.app` (`Contents/MacOS/<game>`, the package in `Contents/Resources`, `Info.plist`, `icon.icns`), `codesign`ed ad hoc, in `<game>-<version>-macos-aarch64.zip`.
+    - **Linux:** the folder `<game>-<version>-linux-x86_64` and its `.tar.gz`.
+    - **Windows:** the folder `<game>-<version>-windows-x86_64` and its `.zip`. The copied `.exe` gets an icon resource and the windowed subsystem (no console). A player that already has resources keeps them, with a warning.
+    - The bundle's player is a copy named after the game, so signing and icons never touch the build's binary. Archives have fixed times, order, owners and modes. It isn't stripped of symbols.
+  - **Notices** (`THIRD-PARTY-NOTICES.txt`): `generate_notices` walks the player's normal dependencies for the host with `cargo metadata`, and adds the engine, the vendored libraries, `concordia-ui`'s fonts, what crates bundle themselves and the Rust standard library.
+    - Crates published without a text get their project's own from `notices/notices.toml` and `notices/texts/`, tied to the licence they declare. Anything else without one is an error naming it.
+    - **Packaging without Rust:** a player's notices sit beside it as `<player>.notices.txt` (`write_player_notices`); without that file they're generated from the checkout the player was built in, else packaging stops. **19.5's per-game player must write its own**, with its own manifest and package name, or the game's extra crates go unlisted.
+  - **The asset licence report** (`ASSET-LICENSES.md`), made at package time: a row for every shipped asset and file, from `LICENSE.md` tables, licence files, sidecar provenance and imports' `license-report.ron`. Assets with no stated licence are listed and warned about, not refused.
+  - **`package.yml`:** dispatch only. On each platform it builds the release player, packages Lamplight with the `package_game` example, runs `concordia-player`'s `tests/bundle.rs` and uploads the archives. The Windows job needs 19.7 (#669) on main.
+  - **Left:** the bundle's run test plays the main scene for a few seconds; the replay with matching hashes on each platform is the gate's. An icon key in `concordia.toml` is 19.9's to choose (`BundleOptions::icon` takes a PNG).
 
 ### Phase 19.9: Packaging for agents and the editor (wave 3)
 - **Objective:** an agent or the author can package a game and read what happened.

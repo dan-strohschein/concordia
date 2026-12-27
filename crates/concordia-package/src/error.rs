@@ -38,6 +38,12 @@ pub enum PackageError {
     /// The project couldn't be cooked.
     #[error("cook: {0}")]
     Cook(String),
+    /// The third-party notices are incomplete or can't be made; it names each crate or library.
+    #[error("third-party notices: {0}")]
+    Notices(String),
+    /// A platform bundle couldn't be laid out, signed or archived.
+    #[error("bundle: {0}")]
+    Bundle(String),
     /// An asset step of the cook failed.
     #[error("cook: {context}: {source}")]
     Asset {
