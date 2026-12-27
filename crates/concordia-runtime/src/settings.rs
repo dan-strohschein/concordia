@@ -1,6 +1,7 @@
 //! Applied user settings (M21 21.33; Unreal's `UGameUserSettings::ApplySettings`): after each
-//! simulation advance, the play world's [`AppliedSettings`] (seeded from the saved settings by
-//! `[saves]`, changed by scripts' apply commands) reach the renderer, here, the composition root
+//! simulation advance and at each poll (so `settings.set` applies while paused, M19 19.6), the
+//! play world's [`AppliedSettings`] (seeded from the saved settings by `[saves]`, changed by
+//! scripts' apply commands and `settings.set`) reach the renderer, here, the composition root
 //! that sees both: the resolution scale and the frame-rate limit. A stopped session puts the
 //! defaults back. Window mode, resolution, vsync, quality and volume are not applied yet.
 
@@ -26,17 +27,13 @@ impl EngineModule for AppliedSettingsModule {
     }
 
     fn after_sim(&self, engine: &mut concordia_api::Engine) {
-        let followed = engine.state::<Followed>().and_then(|f| f.0);
-        let applied = engine
-            .world(WorldSel::play)
-            .ok()
-            .and_then(|w| w.resource::<AppliedSettings>())
-            .filter(|a| Some(a.generation) != followed)
-            .cloned();
-        if let Some(applied) = applied {
-            apply(engine, &applied.settings);
-            engine.insert_state(Followed(Some(applied.generation)));
-        }
+        follow(engine);
+    }
+
+    /// Settings applied between ticks (the Engine API's `settings.set`, M19 19.6) take effect
+    /// before the next request, even while paused.
+    fn poll(&self, engine: &mut concordia_api::Engine) {
+        follow(engine);
     }
 
     fn stop_play(&self, engine: &mut concordia_api::Engine, _: &mut World) {
@@ -44,6 +41,21 @@ impl EngineModule for AppliedSettingsModule {
             apply(engine, &UserSettings::default());
             engine.insert_state(Followed(None));
         }
+    }
+}
+
+/// Applies the play world's settings when their generation moved since the last application.
+fn follow(engine: &mut concordia_api::Engine) {
+    let followed = engine.state::<Followed>().and_then(|f| f.0);
+    let applied = engine
+        .world(WorldSel::play)
+        .ok()
+        .and_then(|w| w.resource::<AppliedSettings>())
+        .filter(|a| Some(a.generation) != followed)
+        .cloned();
+    if let Some(applied) = applied {
+        apply(engine, &applied.settings);
+        engine.insert_state(Followed(Some(applied.generation)));
     }
 }
 

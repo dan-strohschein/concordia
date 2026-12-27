@@ -298,6 +298,14 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Tests (end of step):**
   - `save_methods_take_an_actor_and_stay_in_the_user_folder`.
   - `packaged_player_saves_in_the_per_user_folder`.
+- **Status:** built 2026-12-26 (wave 2, batch 2).
+- **As built:**
+  - **The methods** (`concordia-save/src/methods.rs`, served by `SavesModule`, so they exist in projects with `[saves]` and become MCP tools there): `save.write {slot, user?, format?, text? | base64?, actor?}` → `{file}`, `save.read {slot, user?}` → `{exists, format, text, base64}`, `save.list {user?}` → `{slots, users}`, `save.delete {slot, user?, actor?}` → `{deleted}`, `settings.get {}` → `{settings, applied}` (saved, and the play world's in effect) and `settings.set {settings, apply?, actor?}` → `{file}`. Text formats take `text`, `Bytes` takes `base64`.
+  - **One path for writes:** each write is a checked `SaveOp` carried out by the new `SaveStore::apply` (which `PlaySaves` now uses for script commands too), so names pass `check_slot` and files stay in the user folder; a bad name is `InvalidParams` at `/slot`. Writes are `MUTATES` (an actor, logged with it). They also reach a live play world's seeded `PlaySaveCache` (not in a replay), so the running game sees them; Engine API writes aren't recorded in replays (as `component.set` on the play world).
+  - **Settings:** `settings.set` checks and saves the whole `UserSettings` and, unless `apply: false`, puts them into effect through the play world's `AppliedSettings`. The one function for that is now `concordia_script::apply_settings`, shared by script `ApplySettings` commands, the loaded settings (`PlaySaves::seed`) and `settings.set`. `AppliedSettingsModule` also follows at each `poll`, so a paused game applies them before the next request.
+  - **The player:** 19.1b's `Launch::prepare` already forces `location = "user"` and keeps the log there; nothing was missing.
+  - **Not done:** the default Studio roles don't list the new tools: a role naming them needs `[saves]` in every Studio project (`studio init` and the role-budget, role-scope and shared-engine test manifests). MCP serves them as for any module.
+  - **Tests:** `concordia-save` `tests/methods.rs` (`save_methods_take_an_actor_and_stay_in_the_user_folder`, `settings_set_persists_and_applies_through_applied_settings`); `concordia-player` `tests/saves.rs` (`packaged_player_saves_in_the_per_user_folder`, the game installed as a project folder: the pack-backed player is the integration pass's, and saves don't depend on where assets come from).
 
 ### Phase 19.7: Windows on Vulkan (wave 2)
 - **Objective:** the engine builds, tests and runs on Windows x86_64 with the existing Vulkan backend (D5).

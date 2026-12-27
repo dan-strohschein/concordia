@@ -8,6 +8,7 @@
 mod document;
 mod error;
 mod folder;
+mod methods;
 mod module;
 mod play;
 mod reports;
@@ -19,6 +20,11 @@ pub use concordia_script_protocol::save::{
 pub use document::{SAVE_VERSION, SaveDocument, decode_save, encode_save};
 pub use error::SaveError;
 pub use folder::{Os, PlatformEnv, UserFolder};
+pub use methods::{
+    SaveDelete, SaveDeleteParams, SaveDeleteResult, SaveList, SaveListParams, SaveListResult,
+    SaveRead, SaveReadParams, SaveReadResult, SaveWrite, SaveWriteParams, SaveWriteResult,
+    SettingsGet, SettingsGetParams, SettingsGetResult, SettingsSet, SettingsSetParams,
+};
 pub use module::{SEED_SYSTEM, SavesModule, register_types};
 pub use play::{PlaySaves, SNAPSHOT_SOURCE};
 pub use reports::PendingCaptures;

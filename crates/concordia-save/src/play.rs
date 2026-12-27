@@ -9,10 +9,10 @@ use concordia_core::external::ExternalInputs;
 use concordia_script::{PlaySaveCache, SaveHandler};
 use concordia_script_protocol::QueuedSave;
 use concordia_script_protocol::report::ReportOp;
-use concordia_script_protocol::save::{AppliedSettings, SaveCache, SaveOp, UserSettings};
+use concordia_script_protocol::save::{SaveCache, SaveOp, UserSettings};
 use concordia_terra::World;
 
-use crate::{SaveError, SaveStore};
+use crate::SaveStore;
 
 /// The external input a play world's first save snapshot is logged as.
 pub const SNAPSHOT_SOURCE: &str = "save:snapshot";
@@ -78,29 +78,14 @@ impl PlaySaves {
         }
         cache
     }
-
-    fn write(&self, op: &SaveOp) -> Result<(), SaveError> {
-        match op {
-            SaveOp::Write { slot, user, data } => self.store.write(*user, slot, data),
-            SaveOp::Delete { slot, user } => self.store.delete(*user, slot).map(drop),
-            SaveOp::WriteSettings(settings) => self.store.write_settings(settings),
-            SaveOp::Report(report) => self.store.apply_report(report),
-        }
-    }
 }
 
 /// Puts the loaded settings into effect, as Unreal applies `UGameUserSettings` at start (M21
 /// 21.33); unreadable ones leave the defaults in effect.
 fn apply_loaded(world: &mut World, settings: UserSettings) {
-    let mut applied = world
-        .resource::<AppliedSettings>()
-        .cloned()
-        .unwrap_or_default();
-    if let Err(error) = applied.apply(settings) {
+    if let Err(error) = concordia_script::apply_settings(world, settings) {
         tracing::warn!(target: "concordia::saves", error, "saved settings not applied");
-        return;
     }
-    world.insert_resource(applied);
 }
 
 /// The recorded snapshot (an empty cache, with a warning, when the recording has none).
@@ -127,7 +112,7 @@ impl SaveHandler for PlaySaves {
         if let SaveOp::Report(ReportOp::Capture { path }) = &op {
             crate::reports::request_capture(world, path.clone());
         }
-        match self.write(&op) {
+        match self.store.apply(&op) {
             Ok(()) => {
                 tracing::info!(target: "concordia::saves", actor, tick, op = op.name(), "save written");
             }

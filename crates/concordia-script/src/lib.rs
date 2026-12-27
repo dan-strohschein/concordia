@@ -44,7 +44,7 @@ pub use play::{run_end_play, schedule_hosts};
 pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;
-pub use saves::{PlaySaveCache, SaveHandler, SaveService};
+pub use saves::{PlaySaveCache, SaveHandler, SaveService, apply_settings};
 pub use seed::processor_seed;
 pub use subsystems::{
     carry_subsystems, declare_subsystem, spawn_subsystems, subsystem_entity, subsystem_id,

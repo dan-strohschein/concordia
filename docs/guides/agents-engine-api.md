@@ -255,6 +255,12 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `input.cursor_mode` | | `{}` → `{mode}` (the OS cursor mode gameplay asked for with `ctx.set_cursor_mode`: `Visible`, `Hidden`, `Captured`, `Confined` or `ConfinedHidden`; `Visible` without a play world) |
 | `replay.record` | | `{action?: start\|stop, path?, checkpoint_every?, actor?}` → `{state, path, tick, inputs, checkpoints}` (projects with `[replay]`; start needs `path`) |
 | `replay.run` | | `{path, mode?: verify\|resimulate, force?, actor?}` → `{ok, ticks, matched, divergence, mismatches, checkpoints, world_hash, elapsed_ms}` |
+| `save.write` | yes | `{slot, user?, format?: Json\|Ron\|Text\|Bytes, text?, base64?, actor?}` → `{file}` (projects with `[saves]`; a slot in the game's per-user folder, written atomically; `text` for the text formats, `base64` for `Bytes`; a running game's save cache sees it at once; not recorded in replays) |
+| `save.read` | | `{slot, user?}` → `{exists, format, text, base64}` |
+| `save.list` | | `{user?}` → `{slots, users}` |
+| `save.delete` | yes | `{slot, user?, actor?}` → `{deleted}` (a missing slot is not an error) |
+| `settings.get` | | `{}` → `{settings, applied}` (the saved `UserSettings`, defaults when none; `applied`: the play world's settings in effect) |
+| `settings.set` | yes | `{settings, apply?, actor?}` → `{file}` (saves the whole settings, checked, and puts them into effect in the play world unless `apply: false`; the renderer follows before the next request) |
 | `script.build` | ✓ | `{path, actor?}` → `{module}`: builds the script module whose `source` crate holds `path` with the user's cargo, then reloads it; results on the `build` topic (**editor only, not an MCP tool**) |
 | `script.modules` | | `{}` → `{modules: [{path, kind, source, crate_dir, loaded, error}], building}` (**editor only, not an MCP tool**) |
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
