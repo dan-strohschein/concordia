@@ -25,9 +25,16 @@ const INDEX_MAGIC: &[u8] = b"concordia-packed-assets-1";
 
 /// Named entries of a package (its packs, later ones over the base): the bytes of `name`, or
 /// `None` when no pack holds it. Errors (a corrupt entry) are human-readable.
-pub trait PackEntries: Send {
+pub trait PackEntries: Send + Sync {
     /// The entry `name`'s bytes, checked against its hash.
     fn entry(&self, name: &str) -> Result<Option<Vec<u8>>, String>;
+}
+
+/// A shared package (the player's asset source and shader store read the same packs).
+impl<T: PackEntries + ?Sized> PackEntries for std::sync::Arc<T> {
+    fn entry(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        (**self).entry(name)
+    }
 }
 
 /// The entry name of asset `id`'s artifact at `sub` (empty: its main artifact).

@@ -2,12 +2,16 @@
 //! location = "user"`), through the Engine API's `save.*` and `settings.set`, and never in the
 //! install folder. The next launch reads the settings back.
 //!
-//! The game is installed as a project folder: the pack-backed player is the integration pass's
-//! (19.3/19.4), and the saves path doesn't depend on where assets come from.
+//! The game is a cooked package without shaders or a player binary, which saving doesn't need.
 
 use std::path::Path;
 
 use concordia_api::Engine;
+use concordia_assets::AssetDb;
+use concordia_core::id::SystemIdGen;
+use concordia_package::{
+    ENGINE_VERSION, Layout, PACKAGE_FORMAT, PackageManifest, cook, write_package,
+};
 use concordia_player::Launch;
 use concordia_runtime::Playback;
 use concordia_save::{Os, PlatformEnv};
@@ -15,12 +19,31 @@ use serde_json::json;
 
 const AGENT: &str = "agent:tester";
 
-/// A small game asking for project-folder saves, which the player moves to the user folder.
+/// The game's manifest: it asks for project-folder saves, which the player moves to the user
+/// folder.
+const MANIFEST: &str = "[project]\nname = \"saver\"\n\n[scene]\nmain = \"scenes/main.scene.ron\"\n\n[saves]\nlocation = \"project\"\ngame_id = \"saver-game\"\n";
+
+const SCENE: &str = "Scene(format: 1, id: \"0193a1c2-7e40-7000-8000-000000000001\", name: \"Main\", entities: [])\n";
+
+/// The small game cooked and packaged in `dir/game`.
 fn install(dir: &Path) -> std::path::PathBuf {
+    let src = dir.join("src");
+    std::fs::create_dir_all(src.join("scenes")).unwrap();
+    std::fs::write(src.join("concordia.toml"), MANIFEST).unwrap();
+    std::fs::write(src.join("scenes/main.scene.ron"), SCENE).unwrap();
+    let mut db = AssetDb::new(&src, Box::new(SystemIdGen)).unwrap();
+    let cooked = cook(&src, &mut db, &[]).unwrap();
+    let manifest = PackageManifest {
+        format: PACKAGE_FORMAT,
+        game: cooked.game.clone(),
+        version: "1.0.0".into(),
+        engine_version: ENGINE_VERSION.to_owned(),
+        backend: "vulkan".into(),
+        entry_scene: cooked.entry_scene.clone(),
+        packs: Vec::new(),
+    };
     let root = dir.join("game");
-    std::fs::create_dir_all(&root).unwrap();
-    let manifest = "[project]\nname = \"saver\"\n\n[saves]\nlocation = \"project\"\ngame_id = \"saver-game\"\n";
-    std::fs::write(root.join("concordia.toml"), manifest).unwrap();
+    write_package(&root, manifest, &cooked.entries, Layout::Packed).unwrap();
     root
 }
 

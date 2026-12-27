@@ -10,7 +10,10 @@ mod launch;
 mod dev;
 
 pub use error::PlayerError;
-pub use launch::{LOG_FILE, Launch, PlayerProject, PlayerTools, STATE_DIR, window_for};
+pub use launch::{
+    GAME_DIR, LOG_FILE, Launch, Package, PlayerProject, PlayerTools, STATE_DIR, install_dir,
+    window_for,
+};
 
 #[cfg(feature = "dev")]
 pub use dev::serve_engine_api;

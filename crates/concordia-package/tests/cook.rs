@@ -9,7 +9,10 @@ use concordia_assets::{
     ASSET_INDEX_ENTRY, AssetError, AssetKind, AssetRef, AssetSource, PackSource, artifact_entry,
     file_entry,
 };
-use concordia_package::{Layout, PackageManifest, cook, open_package, pack_bytes, write_package};
+use concordia_package::{
+    Layout, PackageManifest, ShaderContributor, cook, open_package, pack_bytes, write_package,
+};
+use concordia_shaders::{PrecompiledCompiler, RequestKey, ShaderCompiler, Target};
 
 fn names(cooked: &concordia_package::Cooked) -> Vec<&str> {
     cooked.entries.keys().map(String::as_str).collect()
@@ -298,4 +301,80 @@ fn pack_source_never_imports() {
         .collect();
     listed.sort();
     assert_eq!(listed, ["base.cpak", "package.ron"]);
+}
+
+/// A shader-graph material: its forward shader is generated.
+const DRIVEN: &str = r#"Material(
+    nodes: { "base": Slab(()), "dust": Slab(()), "h": Horizontal(a: "base", b: "dust", mix: 0.5) },
+    root: "h",
+    shader: (
+        nodes: { "n": (op: "noise.value", inputs: {"scale": Value(Float(2.0))}) },
+        drives: { "dust.roughness": Link("n", "out"), "h.mix": Link("n", "out") },
+    ),
+)
+"#;
+
+/// The cook compiles every shader the game can ask for: the engine's fixed list, a shader-graph
+/// material's generated shaders, that material on particles, and an effect's generated kernels.
+/// A player's compiler over the pack then serves each one, with the project gone.
+#[test]
+fn cook_compiles_every_variant_the_game_uses() {
+    const EFFECT: &str = include_str!("../../concordia-sparx/tests/fixtures/puff.vfx.ron");
+    let target = Target::SpirV;
+    let out = scratch();
+    let dir = scratch();
+    let root = dir.path();
+    tiny(root);
+    let mut toml = std::fs::read_to_string(root.join("concordia.toml")).unwrap();
+    toml.push_str("\n[vfx]\n\n[render]\n");
+    std::fs::write(root.join("concordia.toml"), toml).unwrap();
+    std::fs::write(root.join("materials/driven.material.ron"), DRIVEN).unwrap();
+    let mut db = app_db(root);
+    let driven = db
+        .import(Path::new("materials/driven.material.ron"))
+        .unwrap()
+        .id;
+    std::fs::create_dir_all(root.join("vfx")).unwrap();
+    let effect = EFFECT.replace("0193c1d4-0000-7000-8000-000000000001", &driven.to_string());
+    std::fs::write(root.join("vfx/puff.vfx.ron"), effect).unwrap();
+    let puff = db.import(Path::new("vfx/puff.vfx.ron")).unwrap().id;
+    let doc = format!(
+        "DataDoc(version: 1, type: \"Item\", fields: {{\"puff\": Str(\"asset:{puff}\")}})\n"
+    );
+    std::fs::write(root.join("data/byname.data.ron"), doc).unwrap();
+
+    let shaders = ShaderContributor::new(
+        target,
+        root.join(".concordia/ddc"),
+        concordia_runtime::effective_closure_budget(None),
+        std::sync::Arc::new(concordia_testkit::shaders::shader_compiler()),
+    );
+    let cooked = cook(root, &mut db, &[&shaders]).unwrap();
+    assert!(cooked.reach.assets.assets.contains_key(&puff), "the effect");
+    let requests = shaders.requests(&cooked.reach, &mut db).unwrap();
+    let roots = shaders.roots().unwrap();
+    let keys: Vec<RequestKey> = requests.iter().map(|r| roots.key(r).unwrap()).collect();
+    let generated = |root: &str| {
+        keys.iter()
+            .filter(|k| k.file.starts_with(root) || k.modules.iter().any(|m| m.starts_with(root)))
+            .count()
+    };
+    assert!(generated("material-shaders:") >= 2, "the shader graph's");
+    assert_eq!(generated("sparx-kernels:"), 2, "the emitter's two kernels");
+    assert!(keys.iter().any(|k| k.entry == "sparx_sprite_fs"));
+
+    write_package(
+        out.path(),
+        manifest(&cooked),
+        &cooked.entries,
+        Layout::Packed,
+    )
+    .unwrap();
+    let (_, set) = open_package(out.path()).unwrap();
+    let player = PrecompiledCompiler::new(roots, std::sync::Arc::new(set), "test");
+    for (request, key) in requests.iter().zip(&keys) {
+        player
+            .compile(request)
+            .unwrap_or_else(|e| panic!("{key}: {e}"));
+    }
 }

@@ -5,8 +5,10 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 
 ## Public entry points
 - `cook(root, &mut AssetDb, &[&dyn CookContributor])` → `Cooked { entries, reach, game, entry_scene }` (`bytes()`); `Reach { files, assets: PackedAssets, stripped, warnings }`. The database must be opened with the project's importers (the tools' `concordia_app::Project`'s `[assets]` module); stale DDC entries are imported again through `AssetDb::artifact_list`.
-- `CookContributor` (`name`, `contribute(&Reach, &mut AssetDb) -> Entries`): adds entries the asset walk can't find. **19.2's shader enumerator plugs in here** (entries under `shader/`); names starting `file/` or `asset/`, `assets.index` and clashes are refused.
+- `CookContributor` (`name`, `contribute(&Reach, &mut AssetDb) -> Entries`): adds entries the asset walk can't find. `ShaderContributor` (19.2) is the shaders': it compiles every request `concordia_runtime::shader_requests` lists for the reached materials and effects into `shader/<digest>` entries (`shader_entry`, `SHADER_PREFIX`). Names starting `file/` or `asset/`, `assets.index` and clashes are refused.
 - Packs: `pack_bytes`, `write_pack`, `PackFile::open` (memory-mapped), `write_loose`, `LoosePack::open`, the `Pack` trait (`get`, `names`), `PackSet` (`new`, `with`, `open_pack`, `get`, `names`; implements `concordia_assets::PackEntries`), `check_name`, `hash`.
+- `package_project(root, &mut AssetDb, out, &PackageOptions { player, backend, version, layout, compiler })` → `Packaged`: the whole path for the host (cook, shaders, `package.ron`, the pack, the player binary). 19.9's CLI and MCP build on it; platform bundles are 19.8's.
+- `PackSet` implements `concordia_shaders::ShaderStore`; `unpack_files(&PackSet, dir)` writes the `file/` entries to the per-user cache a player's engine reads and removes stale ones (`.concordia` stays).
 - `PackageManifest` (`package.ron`: `format`, `game`, `version`, `engine_version`, `backend`, `entry_scene`, `packs`; `read`, `write`, `validate`), `write_package(dir, manifest, entries, Layout)` (one base pack: `base.cpak`, or the folder `base` with `Layout::Loose`), `write_pack_as`, `open_package(dir)` → (manifest, `PackSet`). `ENGINE_VERSION`, `PACKAGE_FILE`, `BASE_PACK`.
 
 ## The pack format
@@ -24,6 +26,11 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 ## How to test
 `cargo nextest run -p concordia-package` (`tests/pack.rs` for 19.4, `tests/cook.rs` for 19.3; Lamplight's reach test opens it with `concordia-app`'s importers and imports it into a scratch copy).
 
+## Common tasks
+- **Ship something the asset walk can't find:** implement `CookContributor` and pass it to `cook` (`ShaderContributor` is the model); give its entries their own prefix.
+- **Make a shader variant ship:** list it in `concordia_render::inventory` (or `concordia_runtime::shader_requests` for another crate's kernels), never here.
+- **Package a project from a test or tool:** `package_project` with the project's own `AssetDb` (`concordia_app::Project::asset_db`).
+
 ## Don'ts
 - Don't read a project's sources from a packaged game: go through `PackSource`.
 - Don't add a timestamp, an absolute path or a hash-map order to anything packed.
@@ -32,7 +39,7 @@ Packaging a game (M19, ADR-0400): the cook (19.3) gathers exactly the derived da
 - BLAKE3 specification; RFC 1951 (deflate) through `flate2`'s pure-Rust backend; `memmap2`'s documentation. Pack layout designed from the general idea of content-addressed archives (Git's object store). No engine source read.
 
 ## Status
-M19 19.3 and 19.4 built 2026-12-26 (wave 2). The player's use of the pack (`player_reads_assets_only_through_the_pack`), the shader contributor and `concordia package` come in the integration pass, 19.5 and 19.9.
+M19 19.3 and 19.4 built 2026-12-26 (wave 2). The integration pass (2026-12-27) added the shader contributor, `package_project` and the player's use of the pack. WASM precompile and linked native modules are 19.5's (built modules ship as files for now), bundles 19.8's, the CLI and MCP 19.9's.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

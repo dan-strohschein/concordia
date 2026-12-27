@@ -61,7 +61,7 @@ fn shaped(base: &Path, project: &Path, target: Target) -> CompileRequest {
 }
 
 fn here() -> (PathBuf, PathBuf) {
-    ("/home/a/concordia".into(), "/home/a/game".into())
+    ("/work/a/concordia".into(), "/work/a/game".into())
 }
 
 #[test]
