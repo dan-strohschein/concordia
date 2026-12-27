@@ -214,6 +214,17 @@ fn replay_mismatch_has_its_own_code_and_a_force_hint() {
 }
 
 #[test]
+fn package_failed_has_code_32021_and_points_at_the_report() {
+    let err = ApiError::from_kind(ApiErrorKind::PackageFailed);
+    assert_eq!((err.code(), err.data.kind), (-32021, "PackageFailed"));
+    assert!(
+        err.data.suggestions[0].contains("package.report"),
+        "{err:?}"
+    );
+    assert!(ApiErrorKind::ALL.contains(&ApiErrorKind::PackageFailed));
+}
+
+#[test]
 fn capability_denied_has_code_32020_and_a_grant_suggestion() {
     assert!(ApiErrorKind::ALL.contains(&ApiErrorKind::CapabilityDenied));
     let err = ApiError::capability_denied("acme.hello", "fs.read", Some("assets/"));

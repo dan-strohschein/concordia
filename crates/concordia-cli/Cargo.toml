@@ -26,6 +26,7 @@ concordia-core.workspace = true
 concordia-evolve.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
+concordia-package.workspace = true
 concordia-platform.workspace = true
 concordia-reflect.workspace = true
 concordia-render.workspace = true

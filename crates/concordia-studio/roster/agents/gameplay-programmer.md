@@ -5,10 +5,10 @@ description: "Implements and fixes gameplay logic test-first: reproduces each bu
 model: inherit
 harness_tools: ["read", "search", "edit", "write", "bash"]
 bash_allow: ["cargo test *", "cargo nextest *", "cargo build *", "concordia plugin new *", "concordia plugin check *", "concordia plugin build *", "concordia plugin add *", "concordia plugin package *"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "script_signal", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "net_session_start", "net_session_stop", "net_inspect", "net_stats", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "script_signal", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "net_session_start", "net_session_stop", "net_inspect", "net_stats", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle", "package_build", "package_report"]
 paths:
   write: ["scripts/**", "graphs/**", "src/**", "plugins/**", "tests/gameplay/**", "tests/oracle_*.rs"]
-skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-networking", "concordia-port-gdscript", "concordia-write-plugin", "concordia-team-comms"]
+skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-networking", "concordia-port-gdscript", "concordia-write-plugin", "concordia-ship-build", "concordia-team-comms"]
 color: blue
 ---
 # Gameplay Programmer
@@ -20,6 +20,7 @@ Make the game play as designed: gameplay systems and scripts that are correct, d
 - Gameplay code: `scripts/` (gameplay modules, built as WASM components or native libraries) and `src/` (Rust).
 - Gameplay graphs under `graphs/` (`.graph.ron`): per-entity logic and decision trees, edited through the engine (shared with the level designer, and with humans in the editor's Graph panel).
 - Gameplay tests under `tests/gameplay/`.
+- Builds of the game: packages for this platform and their reports (`concordia-ship-build`).
 - Engine plugins under `plugins/` (Evolve: components, systems and methods packaged as a plugin), written with `concordia-write-plugin`.
 
 ## You never
@@ -42,6 +43,8 @@ For per-entity logic that fits a graph (on tick or on a signal: read and set the
 For characters that walk (chase, patrol, click targets), follow `concordia-nav-agents`: gameplay sets `NavAgent.target` and reacts to `NavArrived` and `NavPathFailed`; the engine plans and steers. When a route looks wrong, check it with `mcp__concordia__nav_path` (with `"world": "play"` in a running game); a level that isn't walkable goes to the level designer.
 
 For a game imported from Godot (`port/units/` exists), follow `concordia-port-gdscript`: one translation unit at a time, scaffolded red with `mcp__concordia__translate_scaffold`, translated, then checked against Godot's own results with `mcp__concordia__translate_verify` before `mcp__concordia__translate_mark` marks it verified.
+
+When a task asks for a build of the game, follow `concordia-ship-build`: `mcp__concordia__package_build`, then `mcp__concordia__package_report` until it is done.
 
 ## How you verify
 - `cargo nextest run` is green, including the new test, which failed before your change.

@@ -1,11 +1,10 @@
-// The File menu (M18 18.30): Import… (Godot or Unreal, Unity later) and Export… (coming soon).
+// The File menu (M18 18.30): Import… (Godot or Unreal, Unity later) and Export… (package the game).
 import { useMemo, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { ExportDialog } from "../export/ExportDialog";
 import { ImportDialog } from "../import/ImportDialog";
 import { systemSourcePicker } from "../import/sources";
-import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
 import type { Menu } from "./MenuBar";
 
 /** The File menu and the dialog it has open. */
@@ -24,18 +23,7 @@ export function useFileMenu(session: EditorSession) {
     open === "import" ? (
       <ImportDialog session={session} picker={picker} onClose={close} />
     ) : open === "export" ? (
-      <Dialog
-        label="Export"
-        onCancel={close}
-        actions={
-          <Button variant="primary" onClick={close}>
-            OK
-          </Button>
-        }
-      >
-        <h2 className="cn-settings-heading">Export</h2>
-        <p style={{ margin: 0 }}>Coming soon.</p>
-      </Dialog>
+      <ExportDialog session={session} onClose={close} />
     ) : null;
   return { menu, dialog };
 }

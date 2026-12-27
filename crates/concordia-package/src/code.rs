@@ -11,7 +11,7 @@ use concordia_script_wasm::{PrecompiledWasm, WasmBackend, WasmConfig};
 use concordia_scripting::{ScriptEntry, ScriptKind, ScriptsConfig, module_name};
 use serde::{Deserialize, Serialize};
 
-use crate::cook::{CookContributor, Reach};
+use crate::cook::{ContributeError, CookContributor, Reach};
 use crate::error::PackageError;
 use crate::pack::{Entries, PackSet};
 use crate::plugins::Plugins;
@@ -93,7 +93,7 @@ impl CookContributor for CodeContributor {
         "code"
     }
 
-    fn contribute(&self, _: &Reach, _: &mut AssetDb) -> Result<Entries, String> {
+    fn contribute(&self, _: &Reach, _: &mut AssetDb) -> Result<Entries, ContributeError> {
         let mut out = Entries::new();
         self.scripts(&mut out)?;
         self.plugins(&mut out)?;

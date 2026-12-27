@@ -24,6 +24,7 @@ concordia-import-model.workspace = true
 concordia-import-obj.workspace = true
 concordia-import-unreal.workspace = true
 concordia-interchange.workspace = true
+concordia-package.workspace = true
 concordia-pathtrace.workspace = true
 concordia-platform.workspace = true
 concordia-watch.workspace = true

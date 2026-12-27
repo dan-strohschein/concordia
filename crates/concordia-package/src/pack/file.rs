@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Codec, Entries, Hash, Pack, check_name, compress, decompress, hash};
+use super::{Codec, Entries, Hash, Pack, StoredBlob, check_name, compress, decompress, hash};
 use crate::error::{PackageError, io};
 
 /// The extension of a packed pack.
@@ -189,5 +189,13 @@ impl Pack for PackFile {
 
     fn names(&self) -> Vec<String> {
         self.names.keys().cloned().collect()
+    }
+
+    fn stored(&self, name: &str) -> Option<StoredBlob> {
+        let blob = &self.blobs[*self.names.get(name)?];
+        Some(StoredBlob {
+            hash: blob.hash,
+            bytes: blob.stored,
+        })
     }
 }

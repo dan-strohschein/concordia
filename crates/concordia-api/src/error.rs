@@ -60,11 +60,13 @@ pub enum ApiErrorKind {
     ReplayMismatch,
     /// A plugin used a capability it was not granted (ADR-0141).
     CapabilityDenied,
+    /// A game could not be packaged, or a package is being built (M19).
+    PackageFailed,
 }
 
 impl ApiErrorKind {
     /// Every kind (for exhaustive tests and docs).
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -92,6 +94,7 @@ impl ApiErrorKind {
         Self::ScriptFailed,
         Self::ReplayMismatch,
         Self::CapabilityDenied,
+        Self::PackageFailed,
     ];
 
     /// The JSON-RPC error code.
@@ -122,6 +125,7 @@ impl ApiErrorKind {
             Self::ScriptFailed => -32018,
             Self::ReplayMismatch => -32019,
             Self::CapabilityDenied => -32020,
+            Self::PackageFailed => -32021,
         }
     }
 
@@ -160,6 +164,7 @@ impl ApiErrorKind {
             Self::ScriptFailed => "ScriptFailed",
             Self::ReplayMismatch => "ReplayMismatch",
             Self::CapabilityDenied => "CapabilityDenied",
+            Self::PackageFailed => "PackageFailed",
         }
     }
 
@@ -192,6 +197,7 @@ impl ApiErrorKind {
             Self::ScriptFailed => "a script module failed",
             Self::ReplayMismatch => "the replay does not match this engine",
             Self::CapabilityDenied => "the plugin was not granted that capability",
+            Self::PackageFailed => "the game could not be packaged",
         }
     }
 
@@ -247,6 +253,7 @@ impl ApiErrorKind {
             Self::CapabilityDenied => {
                 "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
             }
+            Self::PackageFailed => "read package.report for the last build and any running one",
         }
     }
 }

@@ -27,6 +27,17 @@ pub trait Pack: Send + Sync {
     fn get(&self, name: &str) -> Result<Option<Vec<u8>>, PackageError>;
     /// Every entry name, sorted.
     fn names(&self) -> Vec<String>;
+    /// How entry `name` is stored, or `None` when this pack doesn't hold it.
+    fn stored(&self, name: &str) -> Option<StoredBlob>;
+}
+
+/// An entry's blob in a pack; entries with the same bytes share one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoredBlob {
+    /// Its content address.
+    pub hash: Hash,
+    /// Its bytes on disk (compressed, in a packed pack).
+    pub bytes: u64,
 }
 
 /// Longest entry name.

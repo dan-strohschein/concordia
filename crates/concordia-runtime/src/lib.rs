@@ -20,9 +20,9 @@ pub use error::{AppError, FirstPartyError, PlayError};
 pub use game_loop::{ClipboardFactory, GameLoop, LatencyBench, LoopMode, OnStart, run_game};
 pub use manifest::{
     AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,
-    Manifest, NavSection, NetRole, NetSection, PhysicsSection, ProjectSection, RenderSection,
-    SaveLocation, SavesSection, SceneSection, ScriptModuleKind, ScriptsSection, SimSection,
-    StudioSection, UiSection,
+    Manifest, NavSection, NetRole, NetSection, PackageSection, PhysicsSection, ProjectSection,
+    RenderSection, SaveLocation, SavesSection, SceneSection, ScriptModuleKind, ScriptsSection,
+    SimSection, StudioSection, UiSection,
 };
 pub use player::{ApiCall, Player};
 pub use project::{Playback, Project, ProjectWith, play_importers};

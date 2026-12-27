@@ -2,6 +2,18 @@
 
 use std::path::PathBuf;
 
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+/// A shader variant the game needs that isn't in its package.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect)]
+pub struct MissingVariant {
+    /// The variant: its file, entry, stage, target, defines and generated modules.
+    pub variant: String,
+    /// Why it is missing: the compiler's message.
+    pub reason: String,
+}
+
 /// A packaging step failed; each variant names what it was working on.
 #[derive(Debug, thiserror::Error)]
 pub enum PackageError {
@@ -38,6 +50,12 @@ pub enum PackageError {
     /// The project couldn't be cooked.
     #[error("cook: {0}")]
     Cook(String),
+    /// Shader variants the game needs don't compile.
+    #[error("{} of the game's shader variants don't compile; the first is {}", .0.len(), first(.0))]
+    MissingVariants(Vec<MissingVariant>),
+    /// There is no player to ship, or it isn't the one asked for.
+    #[error("player: {0}")]
+    Player(String),
     /// The game's code couldn't be built, packed or read.
     #[error("game code: {0}")]
     Code(String),
@@ -55,6 +73,14 @@ pub enum PackageError {
         /// The asset error.
         source: concordia_assets::AssetError,
     },
+}
+
+/// The first missing variant and why, for the error's one line.
+fn first(missing: &[MissingVariant]) -> String {
+    missing
+        .first()
+        .map(|m| format!("{}: {}", m.variant, m.reason))
+        .unwrap_or_default()
 }
 
 /// An [`PackageError::Io`] for `path`.

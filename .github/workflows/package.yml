@@ -100,12 +100,10 @@ jobs:
         run: cargo build --release --locked -p concordia-player
       - name: Package Lamplight
         run: >-
-          cargo run --release --locked -p concordia-package --example package_game --
-          --project examples/m2-lamplight --out target/dist --version "$VERSION"
-          --player "target/release/concordia-player$EXE"
+          cargo run --release --locked -p concordia-cli -- package
+          --project examples/m2-lamplight --out target/dist --game-version "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
-          EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
       # Runs the unpacked bundle on Linux and Windows; checks the signature on macOS; two bundles
       # are byte-identical and carry the licences everywhere.
       - name: The bundle's tests

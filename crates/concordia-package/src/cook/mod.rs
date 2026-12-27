@@ -17,7 +17,7 @@
 //!   may read (`crate::plugins`).
 //! - **Editor-only files never ship:** hidden folders (`.claude`, `.concordia`), the Studio
 //!   folder, sidecars, module builds (`crate::code` packs them), plugins that don't ship, and the
-//!   manifest's `[studio]`, `[gen]`, `[import]` and module `source`s.
+//!   manifest's `[studio]`, `[gen]`, `[import]`, `[package]` and module `source`s.
 
 mod effects;
 mod scan;
@@ -33,7 +33,7 @@ use concordia_assets::{
 use concordia_core::id::AssetId;
 use concordia_evolve::{EVOLVE_LOCK, EVOLVE_TOML};
 
-use crate::error::{PackageError, io};
+use crate::error::{MissingVariant, PackageError, io};
 use crate::pack::{Entries, check_name};
 use crate::plugins::{Plugins, ShippedPlugin};
 
@@ -52,7 +52,22 @@ pub trait CookContributor {
     /// Its name, for errors.
     fn name(&self) -> &str;
     /// The entries to add; their names may not start with `file/` or `asset/`.
-    fn contribute(&self, reach: &Reach, db: &mut AssetDb) -> Result<Entries, String>;
+    fn contribute(&self, reach: &Reach, db: &mut AssetDb) -> Result<Entries, ContributeError>;
+}
+
+/// Why a [`CookContributor`] couldn't add its entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContributeError {
+    /// Shader variants the game needs don't compile: every one, not only the first.
+    MissingVariants(Vec<MissingVariant>),
+    /// Anything else.
+    Failed(String),
+}
+
+impl From<String> for ContributeError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
 }
 
 /// An effect a constant describes, as the effect importer would write it.
@@ -161,9 +176,10 @@ fn add_contributed(
     db: &mut AssetDb,
 ) -> Result<(), PackageError> {
     let name = contributor.name();
-    let added = contributor
-        .contribute(reach, db)
-        .map_err(|e| PackageError::Cook(format!("{name}: {e}")))?;
+    let added = contributor.contribute(reach, db).map_err(|e| match e {
+        ContributeError::MissingVariants(missing) => PackageError::MissingVariants(missing),
+        ContributeError::Failed(e) => PackageError::Cook(format!("{name}: {e}")),
+    })?;
     for (entry, bytes) in added {
         check_name(&entry)?;
         let reserved =

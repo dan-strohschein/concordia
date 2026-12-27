@@ -12,6 +12,12 @@ publish.workspace = true
 name = "concordia-player"
 path = "src/main.rs"
 
+# The `--dev` player under its own name, so building one never replaces the stock player.
+[[bin]]
+name = "concordia-player-dev"
+path = "src/bin/concordia-player-dev.rs"
+required-features = ["dev"]
+
 [features]
 # The Engine API on localhost (ADR-0400 D8): `concordia package --dev` builds with it.
 dev = []
@@ -42,14 +48,18 @@ tracing.workspace = true
 base64.workspace = true
 blake3.workspace = true
 concordia-app.workspace = true
+concordia-mcp.workspace = true
 concordia-reflect.workspace = true
 concordia-rhi-select.workspace = true
 concordia-testkit = { workspace = true, features = ["shaders"] }
 concordia-tests = { path = "../../tests" }
 hello-native = { path = "../../examples/plugins/hello-native" }
+futures.workspace = true
 lamplight-fog = { path = "../../examples/m2-lamplight/scripts/lamplight-fog" }
+rmcp.workspace = true
 serde.workspace = true
 tempfile.workspace = true
+tokio-tungstenite.workspace = true
 
 [lints]
 workspace = true

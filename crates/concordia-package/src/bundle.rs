@@ -1,5 +1,4 @@
-//! The minimal `concordia package` path (M19 integration; 19.9 builds the CLI and MCP on it):
-//! cook a project for the host, compile its shaders, write `package.ron` and the pack, and copy
+//! One package folder (M19 integration): cook a project for the host, compile its shaders, write `package.ron` and the pack, and copy
 //! the player binary beside them. Platform wrappers (`.app`, tarball, zip) are 19.8's.
 
 use std::path::{Path, PathBuf};
@@ -16,12 +15,13 @@ use crate::native::{NativeCode, game_player};
 use crate::package::{ENGINE_VERSION, Layout, PACKAGE_FORMAT, PackageManifest, write_package};
 use crate::plugins::Plugins;
 use crate::shaders::{SHADER_PREFIX, ShaderContributor};
+use crate::stock::StockPlayer;
 
 /// How to package a project.
 #[derive(Clone)]
 pub struct PackageOptions {
-    /// The stock player binary, copied into the bundle of a game without native code.
-    pub player: PathBuf,
+    /// The stock player, copied into the bundle of a game without native code.
+    pub player: StockPlayer,
     /// Where the player for a game with native modules or plugins comes from.
     pub native: NativeCode,
     /// The GPU backend to cook shaders for (`None`: the project's on this host).
@@ -86,9 +86,6 @@ pub fn package_project(
 ) -> Result<Packaged, PackageError> {
     if options.version.trim().is_empty() {
         return Err(PackageError::Manifest("the game's version is empty".into()));
-    }
-    if !options.player.is_file() {
-        return Err(io(&options.player, "the player binary is not a file"));
     }
     let project =
         concordia_runtime::Project::load(root).map_err(|e| PackageError::Cook(e.to_string()))?;
