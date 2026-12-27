@@ -15,6 +15,7 @@ use concordia_physics::PhysicsModule;
 use concordia_render::{ClosureBudget, RenderModule};
 use concordia_replay::ReplayModule;
 use concordia_scripting::{ScriptEntry, ScriptKind, ScriptsConfig, ScriptsModule};
+use concordia_shaders::ShaderCompiler;
 use concordia_terra_crowd::CrowdModule;
 
 use crate::error::AppError;
@@ -47,6 +48,23 @@ pub struct ProjectWith<T: ProjectTools> {
     rig_units: RigUnits,
     /// What the build adds to the play-time modules.
     tools: T,
+    /// The shader compiler every module shares, chosen once (19.2).
+    compiler: CompilerSlot,
+}
+
+/// The project's shader compiler: injected, or the tools' once asked for.
+#[derive(Clone, Default)]
+struct CompilerSlot(std::sync::OnceLock<Option<Arc<dyn ShaderCompiler>>>);
+
+impl std::fmt::Debug for CompilerSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = match self.0.get() {
+            None => "unset",
+            Some(None) => "none",
+            Some(Some(_)) => "set",
+        };
+        f.write_str(state)
+    }
 }
 
 /// A project with the play-time modules alone.
@@ -122,6 +140,7 @@ impl<T: ProjectTools> ProjectWith<T> {
             user_folder: None,
             rig_units: RigUnits::default(),
             tools: T::default(),
+            compiler: CompilerSlot::default(),
         })
     }
 
@@ -275,6 +294,31 @@ impl<T: ProjectTools> ProjectWith<T> {
         self
     }
 
+    /// [`ProjectWith`] whose modules compile shaders with `compiler` (a packaged game's
+    /// `PrecompiledCompiler`), not the tools' (19.2).
+    pub fn with_shader_compiler(mut self, compiler: Arc<dyn ShaderCompiler>) -> Self {
+        self.compiler = CompilerSlot(Some(compiler).into());
+        self
+    }
+
+    /// The shader compiler the renderer, cloth, `vfx` and the tools share: the injected one, else
+    /// the tools' (`concordia-app`'s `slangc` behind the project DDC), asked for once.
+    pub fn shader_compiler(&self) -> Option<Arc<dyn ShaderCompiler>> {
+        self.compiler
+            .0
+            .get_or_init(|| self.tools.shader_compiler(self))
+            .clone()
+    }
+
+    /// [`ProjectWith::shader_compiler`], or one that fails every compile saying why there is none.
+    fn render_compiler(&self) -> Arc<dyn ShaderCompiler> {
+        self.shader_compiler().unwrap_or_else(|| {
+            Arc::new(concordia_shaders::UnavailableCompiler::new(
+                "this build has no shader compiler: run `just slang-fetch` or set SLANG_DIR",
+            ))
+        })
+    }
+
     /// [`ProjectWith`] whose `[rig]` module registers `units` (a project's own Rust units, R5); a
     /// name registered twice fails when the modules are built.
     pub fn with_rig_units(
@@ -377,15 +421,15 @@ impl<T: ProjectTools> ProjectWith<T> {
             None => module,
         };
         let backend = self.render_backend()?;
-        Ok(
-            match concordia_render::sparx::vfx_compiler(&self.root, backend) {
-                Ok(compiler) => module.with_compiler(compiler),
-                Err(e) => {
-                    tracing::warn!(target: "concordia::vfx", error = %e, "no Slang toolchain: vfx.validate generates kernels without compiling them");
-                    module
-                }
-            },
-        )
+        Ok(match self.shader_compiler() {
+            Some(compiler) => {
+                module.with_compiler(concordia_render::sparx::vfx_compiler(compiler, backend))
+            }
+            None => {
+                tracing::warn!(target: "concordia::vfx", "no shader compiler: vfx.validate generates kernels without compiling them");
+                module
+            }
+        })
     }
 
     /// Engine modules after the core module, in order (only those the manifest configures).
@@ -502,9 +546,10 @@ impl<T: ProjectTools> ProjectWith<T> {
         if self.manifest.render.is_some() {
             let backend = self.render_backend()?;
             let device = self.device_factory(backend);
+            let render = RenderModule::new(device.clone(), self.render_compiler());
             let render = match &vfx_telemetry {
-                Some(t) => RenderModule::new(device.clone()).with_vfx_telemetry(Arc::clone(t)),
-                None => RenderModule::new(device.clone()),
+                Some(t) => render.with_vfx_telemetry(Arc::clone(t)),
+                None => render,
             };
             // Previews first: an `anim.preview` wins over the rig's authored pose.
             let render = match &anim {
@@ -591,9 +636,12 @@ impl<T: ProjectTools> ProjectWith<T> {
                     Some(self.device_factory(backend))
                 }
             };
-            modules.push(Arc::new(concordia_cloth::ClothModule::new(
-                settings, device,
-            )));
+            let cloth = concordia_cloth::ClothModule::new(settings, device);
+            let cloth = match self.shader_compiler() {
+                Some(compiler) => cloth.with_shader_compiler(compiler),
+                None => cloth,
+            };
+            modules.push(Arc::new(cloth));
         }
         if let Some(d) = &self.manifest.destruction {
             modules.push(Arc::new(concordia_destruction::DestructionModule::new(

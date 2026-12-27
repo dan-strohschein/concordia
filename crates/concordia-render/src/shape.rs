@@ -432,37 +432,62 @@ mod tests {
         m
     }
 
-    /// Every shaped variant with a graph compiles for Metal, and to SPIR-V the Vulkan backend
-    /// accepts (checked without a device, so a Mac catches what Linux would refuse).
-    #[test]
-    fn shader_graph_variants_compile_for_metal_and_vulkan() {
-        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
+    /// The requests the shader inventory lists for `material` drawn opaque, masked and blended
+    /// (so every pass it can take is listed), for `target`, its modules written under `ddc`.
+    fn listed(
+        material: &Material,
+        target: concordia_shaders::Target,
+        ddc: &std::path::Path,
+    ) -> Vec<concordia_shaders::CompileRequest> {
+        use concordia_assets::AlphaMode;
+        let mut out = Vec::new();
+        for alpha_mode in [
+            AlphaMode::Opaque,
+            AlphaMode::Mask { cutoff: 0.5 },
+            AlphaMode::Blend,
+        ] {
+            let reached = crate::inventory::ReachedMaterial {
+                reference: "builtin:material/test".parse().unwrap(),
+                material: Material {
+                    alpha_mode,
+                    ..material.clone()
+                },
+                on_particles: false,
+            };
+            for r in crate::inventory::material_requests(
+                &reached,
+                concordia_material::ClosureBudget::new(concordia_material::ClosureBudget::MAX)
+                    .unwrap(),
+                target,
+                ddc,
+            )
+            .unwrap()
+            {
+                if !out.contains(&r) {
+                    out.push(r);
+                }
+            }
+        }
+        out
+    }
+
+    /// Compiles every listed request of `materials` for Metal and to SPIR-V the Vulkan backend
+    /// accepts (checked without a device, so a Mac catches what Linux would refuse); the entries
+    /// listed, per material.
+    fn compile_listed(
+        materials: &[(&str, Material)],
+    ) -> Vec<(String, std::collections::BTreeSet<String>)> {
+        use concordia_shaders::{ShaderCompiler, Target};
         let compiler = concordia_testkit::shaders::shader_compiler();
-        let materials = [
-            ("blend", driven(2.0)),
-            ("rim and tint", read_material(RIM_AND_TINT).unwrap()),
-            ("every field", read_material(EVERY_FIELD).unwrap()),
-            ("coated", coated_driven()),
-        ];
+        let ddc = tempfile::tempdir().unwrap();
         let mut refused = Vec::new();
+        let mut entries = Vec::new();
         for (name, material) in materials {
-            let shape = shape(&material).unwrap();
-            let graph = shape.shader().unwrap();
-            let dir = tempfile::tempdir().unwrap();
-            std::fs::write(dir.path().join("shader_graph.slang"), graph.code()).unwrap();
-            let mut dirs = crate::pipelines::include_dirs();
-            dirs.push(dir.path().to_path_buf());
-            for entry in ["fs", "card_capture_fs"] {
-                for target in [Target::Msl, Target::SpirV] {
-                    let request = CompileRequest {
-                        path: crate::shader_dir().join("forward.slang"),
-                        entry: entry.into(),
-                        stage: Stage::Fragment,
-                        target,
-                        defines: shape.defines(),
-                        include_dirs: dirs.clone(),
-                    };
-                    let what = format!("{name} {entry} {target:?}");
+            let mut seen = std::collections::BTreeSet::new();
+            for target in [Target::Msl, Target::SpirV] {
+                for request in listed(material, target, ddc.path()) {
+                    seen.insert(request.entry.clone());
+                    let what = format!("{name} {} {target:?}", request.entry);
                     match compiler.compile(&request).map_err(|e| e.to_string()) {
                         Err(e) => refused.push(format!("{what}: {e}")),
                         Ok(module) => {
@@ -473,8 +498,27 @@ mod tests {
                     }
                 }
             }
+            entries.push((name.to_string(), seen));
         }
         assert!(refused.is_empty(), "{}", refused.join("\n"));
+        entries
+    }
+
+    /// Every shaped variant with a graph the shader inventory lists compiles for Metal and to
+    /// SPIR-V the Vulkan backend accepts: the forward and capture fragments at least.
+    #[test]
+    fn shader_graph_variants_compile_for_metal_and_vulkan() {
+        let materials = [
+            ("blend", driven(2.0)),
+            ("rim and tint", read_material(RIM_AND_TINT).unwrap()),
+            ("every field", read_material(EVERY_FIELD).unwrap()),
+            ("coated", coated_driven()),
+        ];
+        for (name, entries) in compile_listed(&materials) {
+            for entry in ["fs", "card_capture_fs"] {
+                assert!(entries.contains(entry), "{name}: {entry} in {entries:?}");
+            }
+        }
     }
 
     /// Two slabs in a blend under a coverage, with every kind of field driven.
@@ -602,62 +646,29 @@ mod tests {
         assert!(panned.pass(PassDrives::Normals).unwrap().per_frame());
     }
 
-    /// Every pass variant (casters, pages, the prepass's normals) compiles for Metal and to
-    /// SPIR-V the Vulkan backend accepts, vertex and fragment stages alike.
+    /// Every pass variant the shader inventory lists (casters, pages, the prepass's normals)
+    /// compiles for Metal and to SPIR-V the Vulkan backend accepts, vertex and fragment stages
+    /// alike; together the materials take every mask pass.
     #[test]
     fn pass_variants_compile_for_metal_and_vulkan() {
         use crate::pipelines::MaskPass;
-        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
-        let compiler = concordia_testkit::shaders::shader_compiler();
-        let mut stages: Vec<(PassDrives, &str, Stage)> = MaskPass::ALL
-            .iter()
-            .flat_map(|p| {
-                let (vs, fs) = p.entries();
-                [
-                    (p.drives(), vs, Stage::Vertex),
-                    (p.drives(), fs, Stage::Fragment),
-                ]
-            })
-            .collect();
-        for fs in crate::pipelines::PREPASS_NORMALS_ENTRIES {
-            stages.push((PassDrives::Normals, fs, Stage::Fragment));
-        }
         let materials = [
             ("every kind", read_material(EVERY_KIND).unwrap()),
             ("panned checker", checker_cut(Some("0.5, 0.0"))),
             ("depth offset", depth_offset()),
         ];
-        let mut refused = Vec::new();
-        for (name, material) in materials {
-            let full = shape(&material).unwrap();
-            for (drives, entry, stage) in &stages {
-                let pass = full.pass(*drives).unwrap();
-                let dir = tempfile::tempdir().unwrap();
-                std::fs::write(dir.path().join("shader_graph.slang"), pass.code()).unwrap();
-                let mut dirs = crate::pipelines::include_dirs();
-                dirs.push(dir.path().to_path_buf());
-                for target in [Target::Msl, Target::SpirV] {
-                    let request = CompileRequest {
-                        path: crate::shader_dir().join("forward.slang"),
-                        entry: (*entry).into(),
-                        stage: *stage,
-                        target,
-                        defines: pass.defines(),
-                        include_dirs: dirs.clone(),
-                    };
-                    let what = format!("{name} {entry} {target:?}");
-                    match compiler.compile(&request).map_err(|e| e.to_string()) {
-                        Err(e) => refused.push(format!("{what}: {e}")),
-                        Ok(module) => {
-                            if let Err(log) = backend_accepts(&module.code) {
-                                refused.push(format!("{what}: {log}"));
-                            }
-                        }
-                    }
-                }
-            }
+        let listed = compile_listed(&materials);
+        let all: std::collections::BTreeSet<&str> = listed
+            .iter()
+            .flat_map(|(_, e)| e.iter().map(String::as_str))
+            .collect();
+        for pass in MaskPass::ALL {
+            let (vs, fs) = pass.entries();
+            assert!(all.contains(vs) && all.contains(fs), "{pass:?} in {all:?}");
         }
-        assert!(refused.is_empty(), "{}", refused.join("\n"));
+        for fs in crate::pipelines::PREPASS_NORMALS_ENTRIES {
+            assert!(all.contains(fs), "{fs} in {all:?}");
+        }
     }
 
     /// A masked slab whose Pixel Depth Offset follows a noise (M21 21.71).
@@ -779,51 +790,14 @@ mod tests {
         assert!(!plain.defines().contains_key("SHAPE_WPO"));
     }
 
-    /// The offset's vertex stages (forward, cascade casters, VSM pages) compile for Metal and to
-    /// SPIR-V the Vulkan backend accepts.
+    /// The offset's vertex stages the shader inventory lists (forward, cascade casters, VSM
+    /// pages) compile for Metal and to SPIR-V the Vulkan backend accepts.
     #[test]
     fn offset_vertex_stages_compile_for_metal_and_vulkan() {
-        use crate::pipelines::MaskPass;
-        use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
-        let compiler = concordia_testkit::shaders::shader_compiler();
-        let full = shape(&displaced(true)).unwrap();
-        let mut stages: Vec<(ShaderShape, &str, Stage)> = vec![(
-            full.shader().unwrap().vertex().unwrap(),
-            "vs",
-            Stage::Vertex,
-        )];
-        for p in MaskPass::ALL {
-            let (vs, fs) = p.entries();
-            let part = full.pass(p.drives()).unwrap();
-            stages.push((part.clone(), vs, Stage::Vertex));
-            stages.push((part, fs, Stage::Fragment));
+        let listed = compile_listed(&[("swaying", displaced(true))]);
+        for vs in ["vs", "shadow_material_vs", "vsm_page_material_vs"] {
+            assert!(listed[0].1.contains(vs), "{vs} in {:?}", listed[0].1);
         }
-        let mut refused = Vec::new();
-        for (part, entry, stage) in stages {
-            let dir = tempfile::tempdir().unwrap();
-            std::fs::write(dir.path().join("shader_graph.slang"), part.code()).unwrap();
-            let mut dirs = crate::pipelines::include_dirs();
-            dirs.push(dir.path().to_path_buf());
-            for target in [Target::Msl, Target::SpirV] {
-                let request = CompileRequest {
-                    path: crate::shader_dir().join("forward.slang"),
-                    entry: entry.into(),
-                    stage,
-                    target,
-                    defines: part.defines(),
-                    include_dirs: dirs.clone(),
-                };
-                match compiler.compile(&request) {
-                    Err(e) => refused.push(format!("{entry} {target:?}: {e}")),
-                    Ok(module) => {
-                        if let Err(log) = backend_accepts(&module.code) {
-                            refused.push(format!("{entry} {target:?}: {log}"));
-                        }
-                    }
-                }
-            }
-        }
-        assert!(refused.is_empty(), "{}", refused.join("\n"));
     }
 
     #[test]

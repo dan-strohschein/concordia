@@ -36,6 +36,7 @@ concordia-save.workspace = true
 concordia-scene.workspace = true
 concordia-script-protocol.workspace = true
 concordia-script-wasm.workspace = true
+concordia-shaders.workspace = true
 concordia-scripting.workspace = true
 concordia-sparx.workspace = true
 concordia-terra.workspace = true

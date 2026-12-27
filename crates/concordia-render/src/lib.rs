@@ -27,6 +27,7 @@ mod hzb;
 pub mod ibl;
 mod instance_params;
 mod instanced;
+pub mod inventory;
 mod lighting;
 #[cfg(test)]
 mod lut_check;

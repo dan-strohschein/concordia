@@ -107,22 +107,17 @@ fn unplaced(message: String) -> SlangProblem {
     }
 }
 
-/// The Slang material compiler for the project at `project`: `slangc` behind the project's DDC,
-/// for `backend`'s language. An error when the Slang toolchain isn't found.
+/// The Slang material compiler for the project at `project` over `compiler` (the project's), for
+/// `backend`'s language; generated modules go in the project DDC's `material-shaders`.
 pub fn slang_material_compiler(
+    compiler: Arc<dyn ShaderCompiler>,
     project: &std::path::Path,
     backend: concordia_rhi::Backend,
-) -> Result<Arc<dyn SlangCompile>, ShaderError> {
-    let toolchain = concordia_shaders::SlangToolchain::locate()?;
+) -> Arc<dyn SlangCompile> {
     let ddc = concordia_core::ddc::Ddc::new(project.join(".concordia/ddc"));
-    let dir = ddc.root().join("material-shaders");
-    let compiler = concordia_shaders::CachedCompiler::new(
-        concordia_shaders::SlangcCompiler::new(toolchain),
-        ddc,
-    );
-    Ok(Arc::new(SlangMaterialCompiler::new(
+    Arc::new(SlangMaterialCompiler::new(
         Box::new(compiler),
         Target::from(backend),
-        dir,
-    )))
+        ddc.root().join("material-shaders"),
+    ))
 }

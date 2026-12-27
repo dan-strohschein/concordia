@@ -80,12 +80,22 @@ pub struct KernelStore {
 impl KernelStore {
     /// The store inside a project DDC.
     pub fn in_ddc(ddc: &Ddc) -> Self {
-        Self::new(ddc.root().join("sparx-kernels"))
+        Self::in_ddc_root(ddc.root())
+    }
+
+    /// The store inside the project DDC rooted at `root` (where the DDC need not exist yet).
+    pub fn in_ddc_root(root: &std::path::Path) -> Self {
+        Self::new(root.join("sparx-kernels"))
     }
 
     /// A store at `dir`.
     pub fn new(dir: PathBuf) -> Self {
         Self { dir }
+    }
+
+    /// Its folder.
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
     }
 
     /// The file of `kernel`.
@@ -95,7 +105,7 @@ impl KernelStore {
 
     /// Writes `kernel` unless a kernel with its key is already stored (kernels with one key are
     /// interchangeable: they differ at most in the glue's file name).
-    fn ensure(&self, kernel: &GeneratedKernel) -> std::io::Result<PathBuf> {
+    pub fn ensure(&self, kernel: &GeneratedKernel) -> std::io::Result<PathBuf> {
         let path = self.path(kernel);
         if !path.is_file() {
             std::fs::create_dir_all(&self.dir)?;

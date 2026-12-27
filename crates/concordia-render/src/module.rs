@@ -13,7 +13,7 @@ use concordia_command::Actor;
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use concordia_rhi::RhiError;
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
+use concordia_shaders::ShaderCompiler;
 use concordia_terra::SimClock;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,8 @@ pub use concordia_rhi::DeviceFactory;
 /// Registers render components and `capture.screenshot`.
 pub struct RenderModule {
     factory: DeviceFactory,
+    /// Compiles (or, in a packaged game, looks up) every shader the renderer draws with (19.2).
+    compiler: Arc<dyn ShaderCompiler>,
     /// The project's closure budget (None: the platform's).
     closure_budget: Option<crate::ClosureBudget>,
     /// Time each pass of every frame (`render.stats` `passes`).
@@ -71,10 +73,12 @@ impl std::fmt::Debug for RenderModule {
 }
 
 impl RenderModule {
-    /// A module that renders on devices from `factory`.
-    pub fn new(factory: DeviceFactory) -> Self {
+    /// A module that renders on devices from `factory`, its shaders from `compiler` (the
+    /// project's `slangc` behind its DDC in development, the pack's in a packaged game).
+    pub fn new(factory: DeviceFactory, compiler: Arc<dyn ShaderCompiler>) -> Self {
         Self {
             factory,
+            compiler,
             closure_budget: None,
             perf_mode: false,
             draw_replay: false,
@@ -200,6 +204,7 @@ impl RenderModule {
 /// Engine-lifetime state: the device factory and, once something renders, the render thread.
 pub(crate) struct RenderState {
     factory: DeviceFactory,
+    compiler: Arc<dyn ShaderCompiler>,
     closure_budget: Option<crate::ClosureBudget>,
     perf_mode: bool,
     draw_replay: bool,
@@ -354,6 +359,7 @@ impl EngineModule for RenderModule {
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(RenderState {
             factory: self.factory.clone(),
+            compiler: Arc::clone(&self.compiler),
             closure_budget: self.closure_budget,
             perf_mode: self.perf_mode,
             draw_replay: self.draw_replay,
@@ -829,6 +835,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     if state.thread.is_none() {
         let (factory, budget) = (state.factory.clone(), state.closure_budget);
+        let compiler = Arc::clone(&state.compiler);
         let switches = (
             state.perf_mode,
             state.meshlets,
@@ -847,7 +854,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         state.thread = Some(
             RenderThread::spawn(
                 move || {
-                    let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
+                    let mut renderer = make_renderer(&factory, compiler, ddc, budget, switches)?;
                     renderer.set_draw_replay(draw_replay);
                     renderer.set_lod_threshold(lod_threshold)?;
 
@@ -871,10 +878,11 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render thread did not start"))
 }
 
-/// A renderer whose compiled shaders are cached in the project's DDC (`ddc`), so later starts
-/// skip the shader compiler, with the project's closure budget.
+/// A renderer compiling through `compiler`, its generated sources in the project's DDC (`ddc`),
+/// with the project's closure budget.
 fn make_renderer(
     factory: &DeviceFactory,
+    compiler: Arc<dyn ShaderCompiler>,
     ddc: std::path::PathBuf,
     closure_budget: Option<crate::ClosureBudget>,
     (perf_mode, meshlets, culling, temporal, shadows, gi, fog): (
@@ -888,11 +896,6 @@ fn make_renderer(
     ),
 ) -> Result<Renderer, RenderError> {
     let device = factory().map_err(RenderError::Gpu)?;
-    let toolchain = SlangToolchain::locate().map_err(|e| RenderError::Shader(e.to_string()))?;
-    let compiler = concordia_shaders::CachedCompiler::new(
-        SlangcCompiler::new(toolchain),
-        concordia_core::ddc::Ddc::new(ddc.clone()),
-    );
     let mut renderer = Renderer::new(Arc::from(device), Box::new(compiler))?;
     renderer.set_closure_budget(closure_budget);
     renderer.set_perf_mode(perf_mode);

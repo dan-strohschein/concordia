@@ -25,7 +25,12 @@ fn playing_without_garments_never_builds_a_gpu_solver() {
         ..ClothSettings::default()
     };
     let mut config = EngineConfig::new(dir.path());
-    config.modules = vec![Arc::new(ClothModule::new(settings, Some(factory)))];
+    let compiler = Arc::new(concordia_shaders::UnavailableCompiler::new(
+        "no device is made",
+    ));
+    config.modules = vec![Arc::new(
+        ClothModule::new(settings, Some(factory)).with_shader_compiler(compiler),
+    )];
     let mut engine = Engine::new(config).unwrap();
     let session = engine.open_session();
     let actor = "agent:tech-artist";

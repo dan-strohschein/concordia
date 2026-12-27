@@ -63,10 +63,12 @@ impl ProjectTools for AppTools {
             }
             Stage::Render { device, text } => {
                 // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
-                modules.push(Arc::new(
-                    concordia_pathtrace::PathTraceModule::new(Some(Arc::clone(device)))
-                        .with_text_layout(Arc::clone(text)),
-                ));
+                let module = concordia_pathtrace::PathTraceModule::new(Some(Arc::clone(device)))
+                    .with_text_layout(Arc::clone(text));
+                modules.push(Arc::new(match project.shader_compiler() {
+                    Some(compiler) => module.with_shader_compiler(compiler),
+                    None => module,
+                }));
             }
             Stage::Tools => {
                 if let Some(studio) = &project.manifest.studio {
@@ -78,6 +80,16 @@ impl ProjectTools for AppTools {
             }
         }
         Ok(())
+    }
+
+    /// `slangc` behind the project's DDC (19.2); none, logged, without the toolchain.
+    fn shader_compiler(
+        &self,
+        project: &Project,
+    ) -> Option<Arc<dyn concordia_shaders::ShaderCompiler>> {
+        concordia_shaders::dev_compiler(&project.root.join(".concordia/ddc"))
+            .inspect_err(|e| tracing::warn!(target: "concordia::app", error = %e, "no Slang toolchain: shaders won't compile"))
+            .ok()
     }
 
     fn link_plugins(&self, native: NativeHost) -> Result<NativeHost, AppError> {
@@ -95,17 +107,20 @@ fn slang_materials(project: &Project, assets: AssetsModule) -> Result<AssetsModu
     if project.manifest.render.is_none() {
         return Ok(assets);
     }
-    Ok(
-        match concordia_render::slang_material_compiler(&project.root, project.render_backend()?) {
-            Ok(compile) => assets.with_importer(Arc::new(
-                concordia_assets::MaterialImporter::with_compile(compile),
-            )),
-            Err(e) => {
-                tracing::warn!(target: "concordia::assets", error = %e, "no Slang toolchain: Slang materials are checked without compiling");
-                assets
-            }
-        },
-    )
+    let backend = project.render_backend()?;
+    Ok(match project.shader_compiler() {
+        Some(compiler) => {
+            let compile =
+                concordia_render::slang_material_compiler(compiler, &project.root, backend);
+            assets.with_importer(Arc::new(concordia_assets::MaterialImporter::with_compile(
+                compile,
+            )))
+        }
+        None => {
+            tracing::warn!(target: "concordia::assets", "no Slang toolchain: Slang materials are checked without compiling");
+            assets
+        }
+    })
 }
 
 /// How long the file watcher waits for a burst of writes (an editor's save) to settle.

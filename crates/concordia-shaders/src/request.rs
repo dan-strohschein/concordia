@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::reflect::ShaderReflection;
 
 /// Pipeline stage of an entry point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Stage {
     /// Compute kernel.
     Compute,
@@ -59,7 +59,7 @@ mod tests {
 pub const SPIRV_DEFINE: &str = "CONCORDIA_SPIRV";
 
 /// Output language.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Target {
     /// Metal Shading Language (Metal backend).
     Msl,

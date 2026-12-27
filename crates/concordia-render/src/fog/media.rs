@@ -27,6 +27,18 @@ pub(crate) struct MediaVolume {
     pub(crate) rows: u32,
 }
 
+/// The drive of `program`'s graph that sets the density (`FOG_DENSITY_DRIVE`), when the kernel
+/// runs the graph (`shader`).
+pub(crate) fn density_drive(
+    program: &MaterialProgram,
+    shader: Option<&ShaderShape>,
+) -> Option<usize> {
+    program
+        .shader()
+        .and_then(|s| s.drives().iter().position(|d| d.target == FOG_DENSITY))
+        .filter(|_| shader.is_some())
+}
+
 /// The kernel injecting volumes of a material with `program` (shaped by `shader`).
 pub(crate) fn media_kernel(
     device: &dyn Device,
@@ -34,10 +46,7 @@ pub(crate) fn media_kernel(
     program: &MaterialProgram,
     shader: Option<&ShaderShape>,
 ) -> Result<Pipeline, RenderError> {
-    let density = program
-        .shader()
-        .and_then(|s| s.drives().iter().position(|d| d.target == FOG_DENSITY))
-        .filter(|_| shader.is_some());
+    let density = density_drive(program, shader);
     let defines: BTreeMap<String, String> = density
         .map(|d| ("FOG_DENSITY_DRIVE".to_string(), d.to_string()))
         .into_iter()

@@ -12,4 +12,7 @@ pub enum ClothError {
     /// The GPU solver failed (device, shader or submission).
     #[error("gpu: {0}")]
     Gpu(String),
+    /// A packaged game's shaders lack a cloth kernel (ADR-0400 D3).
+    #[error("{0}")]
+    MissingShader(String),
 }

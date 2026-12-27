@@ -107,7 +107,10 @@ impl Rig {
                 reason: "the lens needs no GPU".into(),
             })
         });
-        config.modules = vec![Arc::new(RenderModule::new(no_gpu))];
+        config.modules = vec![Arc::new(RenderModule::new(
+            no_gpu,
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        ))];
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut rig = Self {
@@ -224,7 +227,13 @@ fn gameplay_screen_view_matches_the_lens() {
     });
     let input = concordia_input::InputModule::new(concordia_input::InputMap::starter())
         .with_lens(Arc::new(concordia_render::world_ui_lens));
-    config.modules = vec![Arc::new(RenderModule::new(no_gpu)), Arc::new(input)];
+    config.modules = vec![
+        Arc::new(RenderModule::new(
+            no_gpu,
+            Arc::new(concordia_testkit::shaders::shader_compiler()),
+        )),
+        Arc::new(input),
+    ];
     let mut engine = Engine::new(config).unwrap();
     let session = engine.open_session();
     let mut rig = Rig {

@@ -58,6 +58,12 @@ pub enum ShaderError {
         /// The capability's SPIR-V name.
         capability: String,
     },
+    /// A precompiled build was asked for a variant its cook didn't compile (D3).
+    #[error("no precompiled shader for {0}: the package's cook missed this variant")]
+    MissingVariant(String),
+    /// A request has no logical key (a path under no shader root, a bad root).
+    #[error("shader key: {0}")]
+    Key(String),
     /// A Rust struct does not match its Slang counterpart.
     #[error("layout of {name}: {reason}")]
     Layout {

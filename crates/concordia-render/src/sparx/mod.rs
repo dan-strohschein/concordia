@@ -82,6 +82,24 @@ fn compile_request(kernel: &KernelRequest) -> CompileRequest {
     }
 }
 
+/// The shader requests of an emitter's two kernels for `target`, stored in `store` (the shader
+/// inventory's, M19 19.2: the same requests `SparxKernelCompiler` makes).
+pub fn kernel_requests(
+    kernels: &concordia_sparx::codegen::GeneratedKernels,
+    target: Target,
+    store: &concordia_sparx::codegen::KernelStore,
+) -> [CompileRequest; 2] {
+    [&kernels.spawn, &kernels.update].map(|kernel| {
+        compile_request(&KernelRequest {
+            path: store.path(kernel),
+            entry: kernel.entry.to_owned(),
+            stage: kernel.stage,
+            target: kernel_target(target),
+            defines: kernels.defines.clone(),
+        })
+    })
+}
+
 /// The shader target of a kernel target.
 pub fn shader_target(target: KernelTarget) -> Target {
     match target {
@@ -90,24 +108,18 @@ pub fn shader_target(target: KernelTarget) -> Target {
     }
 }
 
-/// The `vfx` module's kernel compiler for the project at `project`: `slangc` behind the
-/// project's DDC (so validation, reloads and the renderer share compiled kernels), targeting
-/// `backend`'s language. An error when the Slang toolchain isn't found.
+/// The `vfx` module's kernel compiler over `compiler` (the project's, so validation, reloads and
+/// the renderer share compiled kernels), targeting `backend`'s language.
 pub fn vfx_compiler(
-    project: &std::path::Path,
+    compiler: std::sync::Arc<dyn ShaderCompiler>,
     backend: concordia_rhi::Backend,
-) -> Result<concordia_sparx::engine::VfxCompiler, ShaderError> {
-    let toolchain = concordia_shaders::SlangToolchain::locate()?;
-    let compiler = concordia_shaders::CachedCompiler::new(
-        concordia_shaders::SlangcCompiler::new(toolchain),
-        concordia_core::ddc::Ddc::new(project.join(".concordia/ddc")),
-    );
-    Ok(concordia_sparx::engine::VfxCompiler {
+) -> concordia_sparx::engine::VfxCompiler {
+    concordia_sparx::engine::VfxCompiler {
         compiler: std::sync::Arc::new(concordia_sparx::codegen::CheckOnly(
             SparxKernelCompiler::new(compiler),
         )),
         target: kernel_target(Target::from(backend)),
-    })
+    }
 }
 
 /// The kernel target of a shader target (a device's backend gives the latter).

@@ -12,13 +12,13 @@ use crate::material_rows::{Row, material_rows};
 use crate::shape::ProgramShape;
 
 /// A material as authored, the program the GPU runs for it, and what fitting it did.
-struct Fitted {
+pub(crate) struct Fitted {
     source: Material,
-    program: MaterialProgram,
-    material: Material,
+    pub(crate) program: MaterialProgram,
+    pub(crate) material: Material,
     report: ClosureReport,
     /// The pipeline shape it draws with (`None`: the base shader).
-    shape: Option<ProgramShape>,
+    pub(crate) shape: Option<ProgramShape>,
 }
 
 /// The budget in effect and every material fitted to it.
@@ -217,7 +217,7 @@ impl Programs {
 }
 
 /// Fits and compiles one material, logging a downgrade.
-fn fit(
+pub(crate) fn fit(
     reference: &AssetRef,
     material: &Material,
     budget: ClosureBudget,
