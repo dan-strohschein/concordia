@@ -4,15 +4,20 @@
 //! a [`PackSet`], and never imports.
 
 mod bundle;
+mod code;
 mod cook;
 mod error;
+mod native;
 mod pack;
 mod package;
+mod plugins;
 mod shaders;
 
 pub use bundle::{PackageOptions, Packaged, backend_name, package_project};
-pub use cook::{CookContributor, Cooked, Reach, cook};
+pub use code::{CODE_INDEX, CodeIndex, PLUGIN_PREFIX, PackedCode, SCRIPT_PREFIX};
+pub use cook::{CookContributor, Cooked, Reach, ScriptEffect, cook};
 pub use error::PackageError;
+pub use native::{NativeCode, PlayerBuild};
 pub use pack::{
     Entries, Hash, LOOSE_INDEX, LoosePack, PACK_EXTENSION, Pack, PackFile, PackSet, check_name,
     hash, pack_bytes, write_loose, write_pack,

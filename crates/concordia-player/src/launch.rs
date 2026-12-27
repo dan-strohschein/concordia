@@ -8,16 +8,19 @@ use std::sync::Arc;
 
 use concordia_api::EngineConfig;
 use concordia_assets::{AssetsModule, PackSource};
-use concordia_package::{PackSet, PackageManifest, open_package, unpack_files};
+use concordia_evolve::{NativeHost, PluginId};
+use concordia_package::{PackSet, PackageManifest, PackedCode, open_package, unpack_files};
 use concordia_platform::WindowDesc;
 use concordia_runtime::{
     AppError, Playback, ProjectTools, ProjectWith, SaveLocation, SavesSection,
 };
 use concordia_save::{PlatformEnv, SaveStore, UserFolder};
 use concordia_script_protocol::save::{UserSettings, WindowMode};
+use concordia_script_wasm::WasmPluginHost;
+use concordia_scripting::ScriptsModule;
 use concordia_shaders::{PrecompiledCompiler, ShaderCompiler, ShaderStore};
 
-use crate::PlayerError;
+use crate::{GameCode, PlayerError};
 
 /// The log file, relative to the per-user folder.
 pub const LOG_FILE: &str = "logs/player.log";
@@ -39,6 +42,8 @@ pub struct Package {
     pub packs: Arc<PackSet>,
     /// The assets, read from the packs only.
     pub assets: Arc<PackSource>,
+    /// The game's precompiled WASM, and which native code its player must link.
+    pub code: PackedCode,
 }
 
 impl std::fmt::Debug for Package {
@@ -54,12 +59,14 @@ impl Package {
     /// Opens the package in `dir` (its `package.ron` and packs).
     pub fn open(dir: &Path) -> Result<Self, PlayerError> {
         let (manifest, packs) = open_package(dir)?;
+        let code = PackedCode::read(&packs)?;
         let packs = Arc::new(packs);
         let assets = Arc::new(PackSource::open(Box::new(Arc::clone(&packs)))?);
         Ok(Self {
             manifest,
             packs,
             assets,
+            code,
         })
     }
 
@@ -74,18 +81,21 @@ impl Package {
     }
 }
 
-/// What the player adds to the play-time modules: the package. Assets load only from its packs
-/// and shaders only from its precompiled modules (a missing one is an error naming it).
+/// What the player adds to the play-time modules: the package, and the native code linked into
+/// this binary. Assets load only from its packs, shaders and WASM only from its precompiled
+/// modules (a missing one is an error naming it).
 #[derive(Debug, Clone, Default)]
 pub struct PlayerTools {
     package: Option<Arc<Package>>,
+    code: GameCode,
 }
 
 impl PlayerTools {
-    /// Tools reading `package`.
-    pub fn new(package: Arc<Package>) -> Self {
+    /// Tools reading `package` and running `code`.
+    pub fn new(package: Arc<Package>, code: GameCode) -> Self {
         Self {
             package: Some(package),
+            code,
         }
     }
 
@@ -105,6 +115,34 @@ impl ProjectTools for PlayerTools {
             Some(p) => assets.with_pack(Arc::clone(&p.assets)),
             None => assets,
         })
+    }
+
+    fn extend_scripts(&self, scripts: ScriptsModule) -> Result<ScriptsModule, AppError> {
+        Ok(match &self.package {
+            Some(p) => scripts.with_packaged(self.code.scripts(&p.code)),
+            None => scripts,
+        })
+    }
+
+    fn extend_wasm_plugins(&self, wasm: WasmPluginHost) -> Result<WasmPluginHost, AppError> {
+        Ok(match &self.package {
+            Some(p) => wasm.with_packaged(p.code.plugins.clone()),
+            None => wasm,
+        })
+    }
+
+    fn link_plugins(&self, mut native: NativeHost) -> Result<NativeHost, AppError> {
+        let Some(package) = &self.package else {
+            return Ok(native);
+        };
+        for (id, make) in self.code.plugins(&package.code.index) {
+            let id = PluginId::new(id).map_err(|e| AppError::Manifest {
+                path: concordia_package::CODE_INDEX.into(),
+                message: e.to_string(),
+            })?;
+            native = native.link(id, make());
+        }
+        Ok(native)
     }
 
     fn shader_compiler(&self, project: &ProjectWith<Self>) -> Option<Arc<dyn ShaderCompiler>> {
@@ -140,11 +178,22 @@ pub struct Launch {
 
 impl Launch {
     /// Opens the game installed at `install` (the folder holding `package.ron`), with its
-    /// per-user folder resolved from `env`.
+    /// per-user folder resolved from `env`, for a game without native code.
     pub fn prepare(install: &Path, env: &PlatformEnv) -> Result<Self, PlayerError> {
+        Self::prepare_with(install, env, GameCode::new())
+    }
+
+    /// As [`Launch::prepare`], with the game's native `code`; an error when the game needs code
+    /// that isn't in it.
+    pub fn prepare_with(
+        install: &Path,
+        env: &PlatformEnv,
+        code: GameCode,
+    ) -> Result<Self, PlayerError> {
         let package = Arc::new(Package::open(install)?);
+        code.check(&package.code.index)?;
         let mut project = PlayerProject::from_manifest_text(install, &package.project_manifest()?)?
-            .with_tools(PlayerTools::new(Arc::clone(&package)));
+            .with_tools(PlayerTools::new(Arc::clone(&package), code));
         let saves = project.manifest.saves.clone().unwrap_or_default();
         let user = project.user_folder_in(
             &SavesSection {

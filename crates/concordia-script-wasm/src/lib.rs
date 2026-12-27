@@ -5,6 +5,8 @@
 //! - **Ahead of time:** components are compiled once and cached in the DDC, keyed by the wasm
 //!   hash, the Wasmtime version and the engine's compatibility hash; nothing is compiled or
 //!   interpreted while the game runs.
+//! - **Packaged games** load components the packager precompiled ([`PrecompiledWasm`]) and compile
+//!   nothing (M19 19.5).
 //! - **Deterministic:** Cranelift with NaN canonicalization, no threads, deterministic relaxed
 //!   SIMD, fuel per run (no epochs), a memory cap, and WASI virtualized to the simulation.
 //! - **Stateless:** every run instantiates a fresh instance from a pre-linked `InstancePre`
@@ -16,6 +18,7 @@ mod config;
 mod convert;
 mod edits;
 mod plugin;
+mod precompiled;
 mod queries;
 mod save;
 mod wasi;
@@ -32,4 +35,5 @@ pub use plugin::{
     EVOLVE_WORLD, OUT_OF_FUEL, PluginComponent, PluginConfig, WasmPluginHost, WorldError,
     WorldMatch, WorldVersion, imported_world,
 };
+pub use precompiled::PrecompiledWasm;
 pub use wasi::sim_nanos;

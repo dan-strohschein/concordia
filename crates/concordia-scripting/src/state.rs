@@ -9,10 +9,11 @@ use concordia_graph_script::{GraphBackend, GraphModule, Mode};
 use concordia_reflect::TypeRegistry;
 use concordia_script::{ModuleSource, ScriptBackend, ScriptHost, ScriptModule, TestBackend};
 use concordia_script_native::{NativeBackend, check_module_source};
-use concordia_script_wasm::{WasmBackend, WasmConfig};
+use concordia_script_wasm::WasmBackend;
 
 use crate::config::{ScriptEntry, ScriptKind, ScriptsConfig};
 use crate::fingerprint::native_fingerprint;
+use crate::packaged::PackagedScripts;
 
 /// Where a loaded module comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +72,8 @@ pub(crate) struct Scripts {
     /// Loaded graph modules by name (for traces).
     pub(crate) graphs: BTreeMap<String, Arc<GraphModule>>,
     pub(crate) linked_names: Vec<String>,
+    /// A packaged game's module code, used instead of the configured files.
+    pub(crate) packaged: Option<PackagedScripts>,
     pub(crate) loaded: Vec<Loaded>,
     /// Sources that failed to load, with why (reported by `script.reload`).
     pub(crate) failed: Vec<(Source, String)>,
@@ -95,6 +98,7 @@ impl Handle {
             graph: None,
             graphs: BTreeMap::new(),
             linked_names: Vec::new(),
+            packaged: None,
             loaded: Vec::new(),
             failed: Vec::new(),
             build: None,
@@ -131,6 +135,9 @@ impl Scripts {
                     hash: blake3::hash(&json).to_hex().to_string(),
                     graph: None,
                 })
+            }
+            Source::File(entry) if self.packaged.is_some() && entry.kind != ScriptKind::Graph => {
+                self.load_packaged(entry)
             }
             Source::File(entry) => {
                 let file = entry.file();
@@ -170,6 +177,28 @@ impl Scripts {
         }
     }
 
+    /// The package's build of `entry`, with the fingerprint the project's own engine gives it.
+    fn load_packaged(&mut self, entry: &ScriptEntry) -> Result<Build, String> {
+        let path = crate::build::module_name(entry, &self.config.root);
+        let packaged = self.packaged.clone().unwrap_or_default();
+        let (module, hash) = match entry.kind {
+            ScriptKind::Native => packaged.native(&path)?,
+            _ => {
+                let wasm = packaged.wasm(&path)?;
+                let module: Arc<dyn ScriptModule> = self
+                    .wasm()?
+                    .load_precompiled(wasm)
+                    .map_err(|e| format!("{path}: {e}"))?;
+                (module, wasm.wasm_hash().to_owned())
+            }
+        };
+        Ok(Build {
+            module,
+            hash,
+            graph: None,
+        })
+    }
+
     fn load_file(&mut self, entry: &ScriptEntry) -> Result<Arc<dyn ScriptModule>, String> {
         let file = entry.file();
         let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
@@ -190,18 +219,10 @@ impl Scripts {
         }
     }
 
-    /// The backends' settings: the project's fuel and memory cap.
-    fn wasm_config(&self) -> WasmConfig {
-        WasmConfig {
-            memory_cap: self.config.memory_cap,
-            ..WasmConfig::with_fuel(self.config.fuel)
-        }
-    }
-
     /// The graph backend, created on first use.
     fn graph(&mut self) -> Result<&GraphBackend, String> {
         if self.graph.is_none() {
-            let mode = Mode::Wasm(self.wasm_config());
+            let mode = Mode::Wasm(self.config.wasm_config());
             self.graph = Some(GraphBackend::new(mode).map_err(|e| e.to_string())?);
         }
         self.graph
@@ -212,7 +233,8 @@ impl Scripts {
     /// The WASM backend, created on first use.
     fn wasm(&mut self) -> Result<&WasmBackend, String> {
         if self.wasm.is_none() {
-            let mut backend = WasmBackend::new(self.wasm_config()).map_err(|e| e.to_string())?;
+            let mut backend =
+                WasmBackend::new(self.config.wasm_config()).map_err(|e| e.to_string())?;
             if let Some(dir) = &self.config.cache {
                 backend = backend.with_cache(concordia_core::ddc::Ddc::new(dir.clone()));
             }

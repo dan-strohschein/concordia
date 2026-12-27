@@ -55,14 +55,32 @@ impl WasmBackend {
         wasm: &[u8],
         config: PluginConfig,
     ) -> Result<Arc<PluginComponent>, ScriptError> {
-        let load = |e: String| ScriptError::Load(format!("plugin {}: {e}", config.policy.plugin()));
         let (component, _) = self.component(wasm)?;
-        let world = component_world(&component, self.engine())?;
+        self.link_plugin_component(&component, config)
+    }
+
+    /// As [`WasmBackend::load_plugin`], from a component a package holds precompiled.
+    pub fn load_precompiled_plugin(
+        &self,
+        module: &crate::PrecompiledWasm,
+        config: PluginConfig,
+    ) -> Result<Arc<PluginComponent>, ScriptError> {
+        let component = self.precompiled_component(module)?;
+        self.link_plugin_component(&component, config)
+    }
+
+    fn link_plugin_component(
+        &self,
+        component: &Component,
+        config: PluginConfig,
+    ) -> Result<Arc<PluginComponent>, ScriptError> {
+        let load = |e: String| ScriptError::Load(format!("plugin {}: {e}", config.policy.plugin()));
+        let world = component_world(component, self.engine())?;
         config
             .world
             .accepts(&world)
             .map_err(|e| load(e.to_string()))?;
-        let pre = self.link_plugin(&component, &world).map_err(load)?;
+        let pre = self.link_plugin(component, &world).map_err(load)?;
         let preopens = sandbox::preopens(&config.root, &config.policy).map_err(load)?;
         let parts = Parts {
             engine: self.engine().clone(),

@@ -8,7 +8,7 @@ use concordia_core::ddc::Ddc;
 use concordia_core::rng::SimRng;
 use concordia_script::conformance::{Rig, SESSION_SEED};
 use concordia_script::{ScriptFault, ScriptModule, processor_seed};
-use concordia_script_wasm::{Fuel, WasmBackend, WasmConfig, sim_nanos};
+use concordia_script_wasm::{Fuel, PrecompiledWasm, WasmBackend, WasmConfig, sim_nanos};
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -379,4 +379,58 @@ fn a_zero_table_cap_is_refused() {
         ..WasmConfig::default()
     };
     assert!(WasmBackend::new(config).is_err());
+}
+
+/// Reads `bytes` as the packager's artifact.
+fn trusted(bytes: &[u8]) -> Result<PrecompiledWasm, String> {
+    // SAFETY: the tests pass `precompile`'s own output, or bytes refused before any code loads.
+    unsafe { PrecompiledWasm::from_trusted(bytes) }.map_err(|e| e.to_string())
+}
+
+/// A module precompiled for any machine of this platform (M19 19.5) runs like the one compiled
+/// here.
+#[test]
+fn a_precompiled_module_runs_as_the_compiled_one() {
+    let artifact = WasmBackend::portable(fuel(BUDGET))
+        .unwrap()
+        .precompile(&fixture("conformance_guest"))
+        .unwrap();
+    let play = |module: Arc<dyn ScriptModule>| {
+        let mut rig = Rig::with_host(module, 1, &[], |_| {});
+        rig.spawn(&[("conf.Burn", json!({"iterations": 1000}))]);
+        rig.step(4);
+        assert!(rig.host.faults().is_empty());
+        rig.hash()
+    };
+    let packaged = WasmBackend::new(fuel(BUDGET))
+        .unwrap()
+        .load_precompiled(&trusted(&artifact).unwrap())
+        .unwrap();
+    let compiled = play(module(fuel(BUDGET), "conformance_guest"));
+    assert_eq!(play(packaged), compiled);
+}
+
+/// An artifact for another engine configuration, or bytes that aren't one, is an error saying so.
+#[test]
+fn a_precompiled_module_for_another_engine_is_refused() {
+    let artifact = WasmBackend::portable(WasmConfig::default())
+        .unwrap()
+        .precompile(&fixture("conformance_guest"))
+        .unwrap();
+    let other = WasmConfig {
+        nan_canonicalization: !WasmConfig::default().nan_canonicalization,
+        ..WasmConfig::default()
+    };
+    let refused = WasmBackend::new(other)
+        .unwrap()
+        .load_precompiled(&trusted(&artifact).unwrap())
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("another engine configuration") && refused.contains("NaN"),
+        "{refused}"
+    );
+    assert!(trusted(b"\0asm").unwrap_err().contains("not a precompiled"));
+    assert!(trusted(&artifact[..20]).is_err(), "a cut-off header");
 }

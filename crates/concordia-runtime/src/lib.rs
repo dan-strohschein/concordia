@@ -29,7 +29,7 @@ pub use project::{Playback, Project, ProjectWith, play_importers};
 pub use reports::ReportsModule;
 pub use settings::AppliedSettingsModule;
 pub use shaders::{
-    ReachedEffect, ReachedMaterial, effective_closure_budget, reached_from, shader_requests,
-    shader_roots,
+    ReachedEffect, ReachedMaterial, effective_closure_budget, reached_from, reached_with,
+    shader_requests, shader_roots,
 };
 pub use tools::{PlayTools, ProjectTools, Stage};

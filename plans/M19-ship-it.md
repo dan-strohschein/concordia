@@ -300,6 +300,16 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `enabled_plugins_are_bundled_and_disabled_ones_are_not`.
   - `a_constant_effect_in_a_script_is_cooked`: its kernels are in the pack, and the packaged game plays it.
   - `an_effect_built_at_run_time_is_an_error_that_names_it`.
+- **Status:** built 2026-12-27 (wave 3).
+- **As built:**
+  - **Native code (D2):** a game with a native `[[scripts.module]]` or plugin gets its own player. `concordia_package`'s `native.rs` writes a small crate to `<project>/.concordia/player` (its own workspace, the engine's profiles and lockfile), whose `main` is `concordia_player::run(GameCode::new().module::<…>(path)…)`, and builds it with the user's cargo into `.concordia/build/player`. It needs an engine checkout: `PlayerBuild::engine`, `$CONCORDIA_ENGINE_SRC`, or the one the packager was built from. A game without native code ships the stock player and needs no Rust. `export_module!` now names the module `ConcordiaModule`, so the crate can link it; a native module needs its `source` to be packaged.
+  - **Same hashes:** the built player prints its modules' descriptions (`--describe-code`), from which the packager computes the fingerprint `concordia run` gives the library; the pack's `code.index` carries it. A player without the code a package needs refuses it, naming the module.
+  - **WASM:** `WasmBackend::portable` compiles for the platform's baseline CPU, so the artifact runs on other machines; `script/<path>` and `plugin/<id>` entries hold the module's hash, the engine configuration and the code. Another configuration is an error naming both. No `.wasm` ships.
+  - **Plugins:** enabled ones with a run-time native or WASM module ship with their content files, the project folders their `fs.read` grant names and a trimmed `evolve.lock`. The others stay listed as disabled, without files. Unapproved native plugin code stops the packaging. Process, editor and tool modules don't ship.
+  - **D16:** "import" is the cook's scan, for native and Godot projects alike (a Godot script's particles are ported to Rust with constant text). It finds effect descriptions by shape in module sources and shipped text, lowers them with `ScriptEffectBuilder`, ships what they name and compiles their kernels. The script still calls `create_effect`, and its kernels are in the pack. A description that doesn't read is a cook warning. At run time a missing kernel is a logged error naming the effect, its emitter and the shader.
+  - **Left:** the lowered effects aren't written as editable `.vfx.ron` assets; text a script puts together at run time isn't lowered; graph modules (`.graph.ron`) still ship as files and compile in the player; packaging is for the host only.
+  - **`PackageOptions` gained `native`** (`NativeCode::default()` builds what a game needs), which 19.8's and 19.9's callers must set.
+  - **Tests:** `concordia-player` `tests/code.rs` (the five above) and `concordia-script-wasm` `tests/wasm.rs` (`a_precompiled_module_runs_as_the_compiled_one`, `a_precompiled_module_for_another_engine_is_refused`).
 
 ### Phase 19.6: Saves and settings (wave 2)
 - **Objective:** a game can keep the player's progress and preferences.

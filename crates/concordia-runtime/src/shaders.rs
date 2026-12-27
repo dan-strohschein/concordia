@@ -6,7 +6,7 @@ use std::path::Path;
 use concordia_render::{ClosureBudget, RenderError};
 use concordia_shaders::{CompileRequest, ShaderError, ShaderRoots, Target};
 
-pub use concordia_render::inventory::{ReachedEffect, ReachedMaterial, reached_from};
+pub use concordia_render::inventory::{ReachedEffect, ReachedMaterial, reached_from, reached_with};
 
 /// The roots of every request the play-time modules make in a project whose DDC is `ddc`: the
 /// renderer's and cloth's.

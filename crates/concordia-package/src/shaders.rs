@@ -72,8 +72,14 @@ impl ShaderContributor {
 
     /// Every request the game can make, from what the cook reached.
     pub fn requests(&self, reach: &Reach, db: &mut AssetDb) -> Result<Vec<CompileRequest>, String> {
-        let (materials, effects) = concordia_runtime::reached_from(db, &shaded_assets(reach))
-            .map_err(|e| e.to_string())?;
+        let described: Vec<(String, &[u8])> = reach
+            .script_effects
+            .iter()
+            .map(|e| (e.origin.clone(), e.artifact.as_slice()))
+            .collect();
+        let (materials, effects) =
+            concordia_runtime::reached_with(db, &shaded_assets(reach), &described)
+                .map_err(|e| e.to_string())?;
         concordia_runtime::shader_requests(
             self.target,
             &self.ddc,

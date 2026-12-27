@@ -78,18 +78,39 @@ pub fn reached_from(
     source: &mut dyn AssetSource,
     assets: &[(AssetRef, AssetKind)],
 ) -> Result<(Vec<ReachedMaterial>, Vec<ReachedEffect>), RenderError> {
+    reached_with(source, assets, &[])
+}
+
+/// [`reached_from`], with the effects `described` by scripts too (M19 19.5): each a name for
+/// messages and the effect's artifact.
+pub fn reached_with(
+    source: &mut dyn AssetSource,
+    assets: &[(AssetRef, AssetKind)],
+    described: &[(String, &[u8])],
+) -> Result<(Vec<ReachedMaterial>, Vec<ReachedEffect>), RenderError> {
     let fail = |r: &AssetRef| {
         let reference = r.to_string();
         move |message: String| RenderError::Asset { reference, message }
     };
-    let mut effects = Vec::new();
-    let mut particle_materials = BTreeSet::new();
+    let mut artifacts: Vec<(String, Vec<u8>)> = Vec::new();
     for (reference, _) in assets.iter().filter(|(_, k)| *k == AssetKind::VfxEffect) {
         let bytes = source
             .artifact(reference, AssetKind::VfxEffect)
             .map_err(fail(reference))?;
-        let effect: Effect =
-            postcard::from_bytes(&bytes).map_err(|e| fail(reference)(e.to_string()))?;
+        artifacts.push((reference.to_string(), bytes));
+    }
+    artifacts.extend(
+        described
+            .iter()
+            .map(|(n, bytes)| (n.clone(), bytes.to_vec())),
+    );
+    let mut effects = Vec::new();
+    let mut particle_materials = BTreeSet::new();
+    for (path, bytes) in artifacts {
+        let effect: Effect = postcard::from_bytes(&bytes).map_err(|e| RenderError::Asset {
+            reference: path.clone(),
+            message: e.to_string(),
+        })?;
         let mut modules = BTreeMap::new();
         for module in crate::assets::effect_modules(&effect) {
             let bytes = source
@@ -102,7 +123,7 @@ pub fn reached_from(
         particle_materials.extend(crate::assets::effect_materials(&effect));
         let inputs = crate::sparx::effects::kernel_inputs(&effect, &modules);
         effects.push(ReachedEffect {
-            path: reference.to_string(),
+            path,
             effect,
             inputs,
         });

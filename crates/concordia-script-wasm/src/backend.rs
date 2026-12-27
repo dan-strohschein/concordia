@@ -22,7 +22,7 @@ use crate::wasi::RunWasi;
 use crate::{WasmConfig, convert};
 
 /// The Wasmtime version components are compiled with (pinned in the workspace manifest).
-pub const WASMTIME_VERSION: &str = "51.0.1";
+pub const WASMTIME_VERSION: &str = "51.0.2";
 
 /// The DDC namespace of precompiled components (bump to invalidate every entry).
 const CACHE_NAMESPACE: &[u8] = b"concordia-script-wasm/component/v1";
@@ -86,13 +86,27 @@ pub fn engine_config(config: &WasmConfig) -> Config {
 impl WasmBackend {
     /// A backend with `config`.
     pub fn new(config: WasmConfig) -> Result<Self, ScriptError> {
+        Self::for_target(config, None)
+    }
+
+    /// A backend compiling for `target`'s baseline CPU, or for exactly this machine's.
+    pub(crate) fn for_target(
+        config: WasmConfig,
+        target: Option<&str>,
+    ) -> Result<Self, ScriptError> {
         if config.memory_cap == 0 || config.max_instances == 0 || config.max_table_elements == 0 {
             return Err(ScriptError::Load(
                 "memory_cap, max_instances and max_table_elements must be positive".into(),
             ));
         }
-        let engine = Engine::new(&engine_config(&config))
-            .map_err(|e| ScriptError::Load(format!("engine: {e}")))?;
+        let mut settings = engine_config(&config);
+        if let Some(target) = target {
+            settings
+                .target(target)
+                .map_err(|e| ScriptError::Load(format!("target {target}: {e}")))?;
+        }
+        let engine =
+            Engine::new(&settings).map_err(|e| ScriptError::Load(format!("engine: {e}")))?;
         let mut hasher = Blake3Hasher(blake3::Hasher::new());
         engine.precompile_compatibility_hash().hash(&mut hasher);
         let compat = *hasher.0.finalize().as_bytes();
@@ -125,13 +139,22 @@ impl WasmBackend {
     /// Loads a component from its bytes, from the DDC when it holds a precompiled copy.
     pub fn load_wasm(&self, wasm: &[u8]) -> Result<Arc<WasmModule>, ScriptError> {
         let (component, from_cache) = self.component(wasm)?;
+        self.link_gameplay(&component, from_cache)
+    }
+
+    /// Links `component` as a gameplay module; `from_cache` says it was already compiled.
+    pub(crate) fn link_gameplay(
+        &self,
+        component: &Component,
+        from_cache: bool,
+    ) -> Result<Arc<WasmModule>, ScriptError> {
         let mut linker = Linker::<RunState>::new(&self.engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker)
             .map_err(|e| ScriptError::Load(format!("link wasi: {e}")))?;
         Gameplay::add_to_linker::<RunState, HasSelf<RunState>>(&mut linker, |s| s)
             .map_err(|e| ScriptError::Load(format!("link host: {e}")))?;
         let pre = linker
-            .instantiate_pre(&component)
+            .instantiate_pre(component)
             .and_then(GameplayPre::new)
             .map_err(|e| ScriptError::Load(format!("instantiate: {e}")))?;
         Ok(Arc::new(WasmModule {
@@ -250,7 +273,7 @@ pub struct WasmModule {
 }
 
 impl WasmModule {
-    /// True if the precompiled component came from the DDC.
+    /// True if the component was already compiled (from the DDC, or precompiled for a package).
     pub fn from_cache(&self) -> bool {
         self.from_cache
     }

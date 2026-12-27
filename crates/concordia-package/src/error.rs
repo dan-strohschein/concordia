@@ -38,6 +38,9 @@ pub enum PackageError {
     /// The project couldn't be cooked.
     #[error("cook: {0}")]
     Cook(String),
+    /// The game's code couldn't be built, packed or read.
+    #[error("game code: {0}")]
+    Code(String),
     /// An asset step of the cook failed.
     #[error("cook: {context}: {source}")]
     Asset {
