@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use concordia_core::fs::{Visibility, write_atomically};
-use concordia_script_protocol::save::{SaveCache, SaveData, UserSettings, check_slot};
+use concordia_script_protocol::save::{SaveCache, SaveData, SaveOp, UserSettings, check_slot};
 
 use crate::document::{decode_save, encode_save};
 use crate::{SaveError, UserFolder};
@@ -47,6 +47,17 @@ impl SaveStore {
             encode_save(data).map_err(|m| SaveError::Invalid(format!("slot {slot}: {m}")))?;
         write_atomically(&path, text.as_bytes(), Visibility::Default)
             .map_err(|e| SaveError::io(&path, e))
+    }
+
+    /// Carries out a save command (a write, a delete, a settings write or a report), as scripts'
+    /// commands and the Engine API's `save.*` and `settings.set` do.
+    pub fn apply(&self, op: &SaveOp) -> Result<(), SaveError> {
+        match op {
+            SaveOp::Write { slot, user, data } => self.write(*user, slot, data),
+            SaveOp::Delete { slot, user } => self.delete(*user, slot).map(drop),
+            SaveOp::WriteSettings(settings) => self.write_settings(settings),
+            SaveOp::Report(report) => self.apply_report(report),
+        }
     }
 
     /// `slot` of `user`, or `None` when it doesn't exist (`LoadGameFromSlot`).

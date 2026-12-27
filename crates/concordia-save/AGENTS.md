@@ -5,11 +5,12 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 
 ## Public entry points
 - `UserFolder` (`at`, `dev(project)` = `<project>/.concordia/user`, `for_game(game_id, &PlatformEnv)`, `root`, `saves(user)`), `PlatformEnv` (`current`), `Os`
-- `SaveStore` (`write`, `read`, `exists`, `delete`, `list`, `users`, `snapshot`, `slot_path`, `read_settings`, `write_settings`, `settings_path`), `SLOT_EXTENSION` (`.sav.ron`), `SETTINGS_FILE` (`settings.ron`)
+- `SaveStore` (`apply` (a `SaveOp`: the one path script commands and the Engine API share), `write`, `read`, `exists`, `delete`, `list`, `users`, `snapshot`, `slot_path`, `read_settings`, `write_settings`, `settings_path`), `SLOT_EXTENSION` (`.sav.ron`), `SETTINGS_FILE` (`settings.ron`)
 - `SaveDocument`, `encode_save`, `decode_save`, `SAVE_VERSION` (1)
 - `PlaySaves` (`seed`; implements `concordia_script::SaveHandler`), `SNAPSHOT_SOURCE` (`save:snapshot`), `SavesModule` (`[saves]`; `register_types`: `SaveCache`, `UserSettings`), `SEED_SYSTEM` (`saves.seed`)
 - Re-exported from `concordia-script-protocol::save`: `SaveCache`, `UserSlots`, `SaveData`, `SaveFormat`, `UserSettings`, `WindowMode`, `check_slot`
 - `SaveError` (`Invalid`, `Io`, `Corrupt`, `NoUserFolder`)
+- M19 19.6, the Engine API (`src/methods.rs`, served by `SavesModule`): `save.write` (`text` for Json/Ron/Text, `base64` for Bytes), `save.read`, `save.list`, `save.delete`, `settings.get` (saved and applied) and `settings.set` (`apply` default true). Writes need an actor (logged), are checked as `SaveOp`s, go through `SaveStore::apply`, and reach a live, seeded, non-replay play world's `PlaySaveCache`; `settings.set` applies through `concordia_script::apply_settings` (the play world's `AppliedSettings`). Engine API writes are not recorded in replays.
 - M21 21.35: `carry_level` keeps the seeded `PlaySaveCache` across a level travel, so the folder isn't read again.
 
 ## Invariants
@@ -20,7 +21,7 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 - In a play world, `saves.seed` (first in `PrePhysics`) seeds `concordia_script::PlaySaveCache` on the first tick: live from `SaveStore::snapshot` (unreadable saves left out and logged; a bad settings file reads as the defaults), logged once in `ExternalInputs` as `save:snapshot` (the cache's JSON); in playback from that record, never from the folder. Scripts read the cache synchronously; their writes change it in `concordia-script`, then `PlaySaves::apply` writes the files (nothing in playback). A failed file write is logged; the cache keeps the write.
 
 ## How to test
-`cargo nextest run -p concordia-save` (`tests/store.rs`: formats, atomic writes, listing, names, settings, folders; `tests/play.rs`: seeding live and played back, writes, unreadable saves). The script path end to end: `cargo nextest run -p concordia-app -E 'test(/save_guest/)'` (needs `just wasm` for `save_guest.wasm`).
+`cargo nextest run -p concordia-save` (`tests/store.rs`: formats, atomic writes, listing, names, settings, folders; `tests/play.rs`: seeding live and played back, writes, unreadable saves; `tests/methods.rs`: the Engine API methods). The script path end to end: `cargo nextest run -p concordia-app -E 'test(/save_guest/)'` (needs `just wasm` for `save_guest.wasm`).
 
 ## Common tasks
 - **A new setting:** add the field to `UserSettings` (protocol crate) with its default and range in `check`; old files read it as the default.
@@ -39,7 +40,7 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 - M21 21.58 (ADR-0493): Epic's public docs on `FPaths::ProjectSavedDir`, `FPlatformProcess::UserDir`, `IPlatformFile` (`CreateDirectoryTree`, `CopyFile`, `IterateDirectory`) and `FFileHelper::SaveStringToFile`; Godot's `DirAccess`/`FileAccess` class reference. Report writes (`SaveStore::apply_report`, `write_report`, `user_path`, `files`) go only under `reports/` by checked relative paths, never through links; the snapshot lists the folder (`SaveCache.files`); captures are queued as `PendingCaptures` for the app's `ReportsModule`. Tests: `tests/reports.rs`.
 
 ## Status
-M21 21.26 (2026-12-12): built. M19 19.6 adds Engine API methods and settings applied to the window, renderer and mixer.
+M21 21.26 (2026-12-12): built. M19 19.6 (2026-12-26): the Engine API methods. Settings applied to the window (19.1b) and renderer (21.33); vsync and the mixer's volume are not applied yet.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
