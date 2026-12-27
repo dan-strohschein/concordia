@@ -1,6 +1,6 @@
 //! M19 19.6: the player's saves and settings go in the platform's per-user folder (`[saves]
 //! location = "user"`), through the Engine API's `save.*` and `settings.set`, and never in the
-//! install folder. The next launch reads the settings back.
+//! install folder. The next launch reads the save and the settings back.
 //!
 //! The game is a cooked package without shaders or a player binary, which saving doesn't need.
 
@@ -109,4 +109,10 @@ fn packaged_player_saves_in_the_per_user_folder() {
         next.settings.master_volume, 0.25,
         "the next launch reads them"
     );
+    let mut engine = Engine::new(next.engine_config(Playback::Headless).unwrap()).unwrap();
+    let s = engine.open_session();
+    let read = engine
+        .call(s, "save.read", json!({"slot": "slot1"}))
+        .unwrap();
+    assert_eq!(read["text"], "{\"level\": 3}", "and the save");
 }
