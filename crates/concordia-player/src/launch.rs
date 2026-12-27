@@ -1,14 +1,21 @@
-//! What the player opens: the game's project from its install folder, with `[saves]` in the
-//! platform's per-user folder (`location = "user"`), the engine's state and the log beside them,
-//! and the window the saved settings ask for.
+//! What the player opens: the game's package (`package.ron` and its packs) from its install
+//! folder, with `[saves]` in the platform's per-user folder (`location = "user"`), the engine's
+//! state, the log and the package's project files beside them, and the window the saved
+//! settings ask for. Assets and shaders come only from the pack: nothing imports or compiles.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use concordia_api::EngineConfig;
+use concordia_assets::{AssetsModule, PackSource};
+use concordia_package::{PackSet, PackageManifest, open_package, unpack_files};
 use concordia_platform::WindowDesc;
-use concordia_runtime::{Playback, ProjectTools, ProjectWith, SaveLocation, SavesSection};
+use concordia_runtime::{
+    AppError, Playback, ProjectTools, ProjectWith, SaveLocation, SavesSection,
+};
 use concordia_save::{PlatformEnv, SaveStore, UserFolder};
 use concordia_script_protocol::save::{UserSettings, WindowMode};
+use concordia_shaders::{PrecompiledCompiler, ShaderCompiler, ShaderStore};
 
 use crate::PlayerError;
 
@@ -19,13 +26,102 @@ pub const LOG_FILE: &str = "logs/player.log";
 /// folder.
 pub const STATE_DIR: &str = "engine";
 
-/// What the player adds to the play-time modules: nothing yet. The cooked pack's asset source
-/// goes in [`ProjectTools::extend_assets`] here (M19 19.3/19.4's integration), so assets come
-/// from the pack and never from an importer.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct PlayerTools;
+/// The package's project files (scenes, templates, game code) as the engine reads them,
+/// relative to the per-user folder; generated shader sources and other derived data the engine
+/// writes go in its `.concordia` folder.
+pub const GAME_DIR: &str = "game";
 
-impl ProjectTools for PlayerTools {}
+/// A game's opened package: its `package.ron`, its packs, and the asset source over them.
+pub struct Package {
+    /// `package.ron`.
+    pub manifest: PackageManifest,
+    /// The packs, base first.
+    pub packs: Arc<PackSet>,
+    /// The assets, read from the packs only.
+    pub assets: Arc<PackSource>,
+}
+
+impl std::fmt::Debug for Package {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Package")
+            .field("manifest", &self.manifest)
+            .field("assets", &self.assets)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Package {
+    /// Opens the package in `dir` (its `package.ron` and packs).
+    pub fn open(dir: &Path) -> Result<Self, PlayerError> {
+        let (manifest, packs) = open_package(dir)?;
+        let packs = Arc::new(packs);
+        let assets = Arc::new(PackSource::open(Box::new(Arc::clone(&packs)))?);
+        Ok(Self {
+            manifest,
+            packs,
+            assets,
+        })
+    }
+
+    /// The game's `concordia.toml`, as the cook stripped it.
+    pub fn project_manifest(&self) -> Result<String, PlayerError> {
+        let bytes = self.assets.file("concordia.toml")?;
+        String::from_utf8(bytes).map_err(|_| {
+            PlayerError::Package(concordia_package::PackageError::Manifest(
+                "the packed concordia.toml is not UTF-8".into(),
+            ))
+        })
+    }
+}
+
+/// What the player adds to the play-time modules: the package. Assets load only from its packs
+/// and shaders only from its precompiled modules (a missing one is an error naming it).
+#[derive(Debug, Clone, Default)]
+pub struct PlayerTools {
+    package: Option<Arc<Package>>,
+}
+
+impl PlayerTools {
+    /// Tools reading `package`.
+    pub fn new(package: Arc<Package>) -> Self {
+        Self {
+            package: Some(package),
+        }
+    }
+
+    /// The package, when there is one.
+    pub fn package(&self) -> Option<&Arc<Package>> {
+        self.package.as_ref()
+    }
+}
+
+impl ProjectTools for PlayerTools {
+    fn extend_assets(
+        &self,
+        _: &ProjectWith<Self>,
+        assets: AssetsModule,
+    ) -> Result<AssetsModule, AppError> {
+        Ok(match &self.package {
+            Some(p) => assets.with_pack(Arc::clone(&p.assets)),
+            None => assets,
+        })
+    }
+
+    fn shader_compiler(&self, project: &ProjectWith<Self>) -> Option<Arc<dyn ShaderCompiler>> {
+        let package = self.package.as_ref()?;
+        let roots = concordia_runtime::shader_roots(&project.root.join(".concordia/ddc"))
+            .inspect_err(
+                |e| tracing::error!(target: "concordia::player", error = %e, "no shader roots"),
+            )
+            .ok()?;
+        let store: Arc<dyn ShaderStore> = package.packs.clone();
+        Some(Arc::new(PrecompiledCompiler::new(
+            roots,
+            store,
+            package.manifest.engine_version.clone(),
+        )))
+    }
+}
 
 /// A project as the player plays it.
 pub type PlayerProject = ProjectWith<PlayerTools>;
@@ -33,7 +129,8 @@ pub type PlayerProject = ProjectWith<PlayerTools>;
 /// A game ready to play: its project, per-user folder and saved settings.
 #[derive(Debug, Clone)]
 pub struct Launch {
-    /// The project, its `[saves]` and engine state in the per-user folder.
+    /// The project: its files unpacked in the per-user folder, its `[saves]` and engine state
+    /// there too, its assets and shaders from the package.
     pub project: PlayerProject,
     /// The game's per-user folder.
     pub user: UserFolder,
@@ -42,10 +139,12 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// Opens the game installed at `install` (for now a project folder), with its per-user
-    /// folder resolved from `env`.
+    /// Opens the game installed at `install` (the folder holding `package.ron`), with its
+    /// per-user folder resolved from `env`.
     pub fn prepare(install: &Path, env: &PlatformEnv) -> Result<Self, PlayerError> {
-        let mut project = PlayerProject::load(install)?;
+        let package = Arc::new(Package::open(install)?);
+        let mut project = PlayerProject::from_manifest_text(install, &package.project_manifest()?)?
+            .with_tools(PlayerTools::new(Arc::clone(&package)));
         let saves = project.manifest.saves.clone().unwrap_or_default();
         let user = project.user_folder_in(
             &SavesSection {
@@ -57,6 +156,15 @@ impl Launch {
         if let Some(saves) = &mut project.manifest.saves {
             saves.location = SaveLocation::User;
         }
+        if let Some(render) = &mut project.manifest.render {
+            render.backend = package.manifest.backend.parse().map_err(|e| {
+                PlayerError::Package(concordia_package::PackageError::Manifest(format!(
+                    "backend: {e}"
+                )))
+            })?;
+        }
+        project.root = user.root().join(GAME_DIR);
+        unpack_files(&package.packs, &project.root)?;
         let project = project
             .with_user_folder(user.clone())
             .with_state_dir(user.root().join(STATE_DIR));
@@ -83,9 +191,23 @@ impl Launch {
         self.user.root().join(LOG_FILE)
     }
 
-    /// The scene the game opens with (`[scene] main`).
+    /// The scene the game opens with (the package's entry scene).
     pub fn scene(&self) -> Option<String> {
-        self.project.manifest.scene.main.clone()
+        self.project
+            .tools()
+            .package()
+            .map(|p| p.manifest.entry_scene.clone())
+    }
+}
+
+/// Where a packaged player finds its package: beside the binary, or in a macOS bundle's
+/// `Contents/Resources` when the binary is in `Contents/MacOS`.
+pub fn install_dir(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    let resources = dir.parent().map(|contents| contents.join("Resources"));
+    match resources {
+        Some(r) if dir.ends_with("Contents/MacOS") => Some(r),
+        _ => Some(dir.to_path_buf()),
     }
 }
 
@@ -124,5 +246,14 @@ mod tests {
             ..UserSettings::default()
         };
         assert_eq!(window_for(&base, &half).width, base.width);
+    }
+
+    /// The package sits beside the binary, or in a macOS bundle's `Resources`.
+    #[test]
+    fn the_install_folder_is_beside_the_binary() {
+        let flat = install_dir(Path::new("/games/lamp/concordia-player")).unwrap();
+        assert_eq!(flat, Path::new("/games/lamp"));
+        let app = install_dir(Path::new("/A/Lamp.app/Contents/MacOS/concordia-player")).unwrap();
+        assert_eq!(app, Path::new("/A/Lamp.app/Contents/Resources"));
     }
 }

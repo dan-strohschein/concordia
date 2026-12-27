@@ -3,11 +3,14 @@
 //! `package.ron`. A packaged game reads its assets through [`concordia_assets::PackSource`] over
 //! a [`PackSet`], and never imports.
 
+mod bundle;
 mod cook;
 mod error;
 mod pack;
 mod package;
+mod shaders;
 
+pub use bundle::{PackageOptions, Packaged, backend_name, package_project};
 pub use cook::{CookContributor, Cooked, Reach, cook};
 pub use error::PackageError;
 pub use pack::{
@@ -16,5 +19,6 @@ pub use pack::{
 };
 pub use package::{
     BASE_PACK, ENGINE_VERSION, Layout, PACKAGE_FILE, PACKAGE_FORMAT, PackageManifest, open_package,
-    write_pack_as, write_package,
+    unpack_files, write_pack_as, write_package,
 };
+pub use shaders::{SHADER_PREFIX, ShaderContributor, shader_entry};

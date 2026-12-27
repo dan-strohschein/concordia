@@ -1,4 +1,5 @@
-//! `concordia-player`: plays the game installed at `--project` in a window (M19 19.1b).
+//! `concordia-player`: plays a packaged game in a window (M19): the package beside the binary,
+//! or the one `--package` names.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,17 +8,18 @@ use std::time::Duration;
 
 use clap::Parser;
 use concordia_core::log::{LogConfig, init};
-use concordia_player::{Launch, PlayerError};
-use concordia_runtime::{GameLoop, Playback, run_game};
+use concordia_player::{Launch, PlayerError, install_dir};
+use concordia_runtime::{GameLoop, PlayError, Playback, run_game};
 use concordia_save::PlatformEnv;
 
 /// Plays a Concordia game.
 #[derive(Debug, Parser)]
 #[command(name = "concordia-player", version)]
 struct Args {
-    /// The game's folder (for now a project folder; a cooked pack in a packaged build).
-    #[arg(long, default_value = ".")]
-    project: PathBuf,
+    /// The folder holding the game's `package.ron` (default: beside this binary, or a macOS
+    /// bundle's `Contents/Resources`).
+    #[arg(long)]
+    package: Option<PathBuf>,
     /// Close the window after this many milliseconds (smoke tests).
     #[arg(long)]
     exit_after_ms: Option<u64>,
@@ -38,7 +40,16 @@ fn main() -> ExitCode {
 }
 
 fn play(args: &Args) -> Result<(), PlayerError> {
-    let launch = Launch::prepare(&args.project, &PlatformEnv::current())?;
+    let install = match &args.package {
+        Some(dir) => dir.clone(),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|exe| install_dir(&exe))
+            .ok_or_else(|| {
+                PlayerError::Play(PlayError::Failed("cannot find this binary's folder".into()))
+            })?,
+    };
+    let launch = Launch::prepare(&install, &PlatformEnv::current())?;
     let mut log = LogConfig::from_env();
     log.file = Some(launch.log_file());
     let log = init(&log)?;

@@ -185,7 +185,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `player_plays_a_project_like_run_does`: a Lamplight replay from scripted input gives the same world hashes in the player as in `concordia run`.
   - `player_never_writes_to_its_install_folder`.
   - `player_has_no_engine_api_unless_dev` (D8).
-- **Status:** built 2026-12-26 (wave 2, batch 1); `player_plays_a_project_like_run_does` waits for the integration pass (the pack).
+- **Status:** built 2026-12-26 (wave 2, batch 1); integration pass 2026-12-27.
 - **As built:**
   - **The game loop moved** from `concordia-cli/src/cmd/run.rs` to `concordia-runtime/src/game_loop.rs`: `run_game(EngineConfig, GameLoop)` with `LoopMode::{Play, Edit, Bench(LatencyBench)}`, a `ClipboardFactory` (`NoClipboard` by default) and an `OnStart` hook whose result lives until the window closes. `concordia run` builds its config as before (`concordia_app::Project`, file watching on, `Playback::Windowed`), passes the OS clipboard and keeps its flags, messages and log lines. **File watching** stays the caller's (`with_file_watching`), and the player's `ProjectTools` has no watcher. **The attach lock:** `concordia run` never took it (it is `SharedEngine`'s start-up lock, ADR-0082, in `concordia-app`), so there was nothing to switch off; the player links no `SharedEngine`.
   - **`crates/concordia-player`:** the `concordia-player` binary (`--project`, `--exit-after-ms`; with the `dev` feature, `--engine-api-port`, which serves `concordia_api::transport::ws` on localhost with a token, D8). `Launch::prepare(install, &PlatformEnv)` loads a `PlayerProject` (`ProjectWith<PlayerTools>`), resolves the per-user folder as `location = "user"` (`[saves] game_id`, else the project name), sets `[saves]` there when the manifest has it, keeps the engine's state there (`engine/`: scene journals and native module copies) and the log (`logs/player.log`), and reads `UserSettings`. **The pack seam:** `PlayerTools::extend_assets` (empty now) is where 19.3/19.4's pack-backed source goes.
@@ -193,6 +193,11 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **Engine and runtime additions:** `EngineConfig::journal_dir` (default `<project>/.concordia/journal`), `ProjectWith::with_state_dir`, `with_user_folder`, `user_folder_in`, and `LogConfig::file` in `concordia-core` (a log file beside stderr).
   - **The watcher split:** `concordia-platform`'s `FileWatcher` moved (`git mv`) to a new **`concordia-watch`** crate (with `WatchError`); `concordia-app` uses it for `[assets]` watching. Neither the runtime nor the player links `notify` (`notify`, `notify-debouncer-full` and `concordia-watch` are on the hygiene deny list).
   - **Tests:** `repo_hygiene::runtime_links_no_editor_or_agent_crates` (deny list extended) and `player_links_no_editor_or_agent_crates`; `concordia-player`'s `player_never_writes_to_its_install_folder` (a Lamplight copy whose DDC a tool run filled, standing in for the pack: playing leaves every file and folder as it was, and the journal lands in the per-user folder), `player_has_no_engine_api_unless_dev` (run with and without `--features dev`) and `player_plays_a_project_like_run_does` (**ignored until the pack**: without a model importer the player doesn't load Lamplight's skeletons from the project folder, so `AnimGraphState` and `Pose` differ at tick 0; with the tools' importers the same overrides give `concordia run`'s hashes); `concordia-runtime`'s `latency_bench_settings_are_checked`; `concordia-player`'s `saved_settings_shape_the_window`.
+  - **Integration pass (2026-12-27), the player plays a package:**
+    - `Launch::prepare(install, env)` opens `package.ron` and its packs (`Package`), found beside the binary or in a macOS bundle's `Contents/Resources` (`install_dir`), or given with `--package` (which replaces `--project`). It opens the package's entry scene.
+    - Assets come from `PackSource` (`AssetsModule::with_pack`; an import is refused, naming the file) and shaders from a `PrecompiledCompiler` over the packs.
+    - The project files (scenes, templates, input maps, game code) are unpacked into `game/` in the per-user folder, because those systems read files; generated shader sources go in its `.concordia`. The install folder is never written.
+    - Tests: `player_plays_a_project_like_run_does` is no longer ignored and plays a packaged Lamplight; `player_never_writes_to_its_install_folder` and 19.6's `packaged_player_saves_in_the_per_user_folder` run on real packages.
 
 ### Phase 19.2: One injected compiler, and precompiled shaders (wave 2)
 - **Objective:** the player renders with no shader compiler.
@@ -210,14 +215,17 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `a_missing_variant_is_an_error_that_names_it`.
   - `player_renders_with_no_slangc`: with `SLANG_DIR` pointing nowhere and the repository out of reach, a frame matches `concordia run`'s within the golden tolerance.
 
-- **Status:** built 2026-12-26 (wave 2, batch 1); the cook, replay-check and player tests wait for the integration pass.
+- **Status:** built 2026-12-26 (wave 2, batch 1); integration pass 2026-12-27.
 - **As built:**
   - **The injected compiler.** `RenderModule::new(factory, Arc<dyn ShaderCompiler>)`; `ClothModule::with_shader_compiler`, `PathTraceModule::with_shader_compiler`; `concordia_render::sparx::vfx_compiler(compiler, backend)` and `slang_material_compiler(compiler, project, backend)`. `concordia_shaders::dev_compiler(ddc)` is the one place that locates `slangc` (the five copies are gone). `concordia-runtime`: `ProjectWith::shader_compiler()` (injected by `with_shader_compiler`, else the `ProjectTools::shader_compiler` hook, asked once); `AppTools` returns `dev_compiler` over the project DDC, `PlayTools` none (the renderer then gets an `UnavailableCompiler`). `ShaderCompiler` is implemented for `Arc<T>` and `Box<T>`.
   - **The key.** `ShaderRoots` names shader folders; `RequestKey { file, entry, stage, target, defines, modules }` writes the file and include dirs `root:relative` (`render:forward.slang`, `material-shaders:<hash>`, `sparx-kernels:<key>.slang`), so a generated module is named by its hash; `digest()` is pinned. `ShaderStore::get(&RequestKey)`, `MemoryStore`, `PrecompiledCompiler` (a miss is `ShaderError::MissingVariant` naming file, entry, stage, target, defines and modules; another target's code is refused) and `RecordingCompiler` (`Recorded { keys, unkeyed }`). Code is stored per target: the module's `ShaderCode` (MSL text or SPIR-V words) as JSON.
   - **Static enumeration.** `concordia_render::inventory`: `shader_roots(ddc)`, `fixed_requests(target)` (every `[shader(..)]` entry of the render shaders less `*_check` harnesses and the editor-only `gi_view` and `dof_coc_view`, plus 31 `tonemap_post` mixes without the `bloom` view, `gi_trace` with `GI_RAY_QUERY`, `trace_hw` with `TRACE_RAY_QUERY`), `material_requests` (from the fitted `ProgramShape`, by domain), `effect_requests` (2 per distinct stack) and `requests(...)`, deduplicated by key. Requests are built by `pipelines::render_request`, shared with the renderer's compiles. The cook's one API is `concordia_runtime::shader_requests(target, ddc, budget, (materials, effects))` (the renderer's plus cloth's 4) with `concordia_runtime::shader_roots(ddc)`. Counts: 161 fixed renderer requests per target (Metal and Vulkan alike) plus cloth's 4, so 165, before materials and effects. `overlay`, `grid` and `hzb_view_fs` stay in: `Pipelines::new` compiles them at start (making them lazy would drop 5).
   - **Cloth (D3).** A `MissingVariant` kernel is `ClothError::MissingShader` and fails `start_play_in`; other GPU failures still fall back to the CPU.
   - **Tests:** `concordia-shaders` `tests/precompiled.rs` (`a_missing_variant_is_an_error_that_names_it`, `precompiled_compiler_serves_what_was_recorded`, `the_key_is_path_free_and_stable`, and 4 more); `concordia-render` `inventory::tests` (`the_fixed_list_covers_every_entry_for_both_targets`, `every_compile_site_names_a_listed_entry`, `a_shader_graph_material_is_listed`, `an_effect_adds_its_two_kernels_once`, `fixed_list_compiles_for_metal_and_vulkan`); `shape.rs`' three `*_compile_for_metal_and_vulkan` tests now compile what `inventory::material_requests` lists.
-  - **For the integration pass:** `cook_compiles_every_variant_the_game_uses`, `replays_request_nothing_the_static_list_lacks` and `player_renders_with_no_slangc` (they need 19.3's reachability walk, the pack's `ShaderStore` and 19.1b's player). The renderer still writes generated `shader_graph.slang` files into the DDC before compiling; the player must point `set_material_shader_dir` at a user-folder cache or skip the write.
+  - **Integration pass (2026-12-27):**
+    - `concordia_package::ShaderContributor` compiles every listed request for the host's target into `shader/<digest>` entries, and `PackSet` is the player's `ShaderStore`. `concordia_render::inventory::reached_from` turns the cook's reach into `ReachedMaterial`s and `ReachedEffect`s, loaded as the renderer loads them.
+    - Tests: `cook_compiles_every_variant_the_game_uses` (the fixed list, a shader-graph material, that material on particles, an effect's kernels), `replays_request_nothing_the_static_list_lacks` (Lamplight's scripted replay and a frame, recorded, at the default quality only) and `player_renders_with_no_slangc`.
+    - **Left:** the cook doesn't run the recording discovery pass itself, and no test plays every quality tier (19.8's gate work). D16's import half is open: an effect a script builds in code isn't turned into an asset at import, so the cook covers only effects its walk reaches.
 
 ### Phase 19.3: Cooking assets (wave 2, with 19.4)
 - **Objective:** a package holds exactly the derived data the game loads.
@@ -248,7 +256,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **The shader hook:** the `CookContributor` trait. 19.2's enumerator adds `shader/…` entries in the integration pass. Reserved or clashing names are refused.
   - **Lamplight:** 56 assets and 8 files, 153 entries, 27.3 MB raw and 1.32 MB packed (its WASM and native modules are unbuilt in the test copy).
   - **Tests:** `tests/cook.rs` holds the five tests above plus `cook_includes_everything_lamplights_scenes_reach`.
-  - **Left for the integration pass:** `player_reads_assets_only_through_the_pack`; making the player's `AssetDb` users read through `PackSource`.
+  - **Integration pass (2026-12-27):** `AssetDb::packed` serves the engine's `AssetDb` users from a `PackSource`, so the UI and script services read the pack too. A built `[[scripts.module]]` ships as a file until 19.5 precompiles WASM and links native modules in.
 
 ### Phase 19.4: The chunked pack (wave 2, with 19.3)
 - **Objective:** a read-only archive format that grows to many packs without a version change (D7).
@@ -262,7 +270,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `pack_bytes_are_deterministic`.
   - `a_second_pack_overlays_the_base`: a fixture with two packs.
   - `player_reads_assets_only_through_the_pack`.
-- **Status:** built 2026-12-26 (wave 2, with 19.3); `player_reads_assets_only_through_the_pack` waits for the integration pass.
+- **Status:** built 2026-12-26 (wave 2, with 19.3); integration pass 2026-12-27.
 - **As built:**
   - **The crate:** `crates/concordia-package`.
   - **`.cpak` layout:**
@@ -276,7 +284,8 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **`package.ron`:** `PackageManifest` holds `format`, `game`, `version`, `engine_version`, `backend`, `entry_scene` and `packs`, checked when read or written (plain, distinct pack names, base first). `write_package` writes the one base pack (`base.cpak`, or the folder `base`) and `open_package` reads it back.
   - **Entry names:** `file/<path>`, `asset/<uuid>[#sub]`, `assets.index`, and the contributors' own.
   - **New workspace dependencies:** `flate2` and `memmap2`, both already in the lockfile.
-  - **Tests:** `tests/pack.rs` holds the four tests above.
+  - **Tests:** `tests/pack.rs` holds the four tests above; `player_reads_assets_only_through_the_pack` is in `concordia-player`.
+  - **Integration pass (2026-12-27):** `package_project(root, db, out, &PackageOptions)` cooks for the host, writes `package.ron` and the pack, and puts the player binary beside them (a hard link where the file system allows). 19.8 must copy the binary before it strips or signs it, or it changes the build's own.
 
 ### Phase 19.5: Scripts and plugins (wave 3)
 - **Objective:** a game's code ships inside its build.

@@ -28,5 +28,8 @@ pub use player::{ApiCall, Player};
 pub use project::{Playback, Project, ProjectWith, play_importers};
 pub use reports::ReportsModule;
 pub use settings::AppliedSettingsModule;
-pub use shaders::{shader_requests, shader_roots};
+pub use shaders::{
+    ReachedEffect, ReachedMaterial, effective_closure_budget, reached_from, shader_requests,
+    shader_roots,
+};
 pub use tools::{PlayTools, ProjectTools, Stage};

@@ -275,11 +275,14 @@ impl<'a> Walk<'a> {
                 .get("path")
                 .and_then(|p| p.as_str())
                 .unwrap_or_default();
-            if !self.root.join(path).is_file() {
-                self.reach.warnings.push(format!(
+            let file = module_file(&module, path);
+            match self.root.join(&file).is_file() {
+                // As built, for now: 19.5 precompiles WASM and links native modules in.
+                true => self.push_file(&file),
+                false => self.reach.warnings.push(format!(
                     "[[scripts.module]] {path:?} is not built, so it isn't packed (19.5 ships \
                      game code: WASM precompiled, native modules linked into the player)"
-                ));
+                )),
             }
             let Some(source) = module.get("source").and_then(|s| s.as_str()) else {
                 continue;
@@ -433,6 +436,21 @@ impl<'a> Walk<'a> {
             }
         }
     }
+}
+
+/// The file a `[[scripts.module]]` loads (a native library gets the platform's extension).
+fn module_file(module: &toml::Value, path: &str) -> String {
+    let kind = match module.get("kind").and_then(|k| k.as_str()) {
+        Some("native") => concordia_scripting::ScriptKind::Native,
+        Some("graph") => concordia_scripting::ScriptKind::Graph,
+        _ => concordia_scripting::ScriptKind::Wasm,
+    };
+    let entry = concordia_scripting::ScriptEntry {
+        kind,
+        path: PathBuf::from(path),
+        source: None,
+    };
+    entry.file().to_string_lossy().replace('\\', "/")
 }
 
 /// Every string in `value`, depth first.

@@ -149,3 +149,60 @@ pub fn open_package(dir: &Path) -> Result<(PackageManifest, PackSet), PackageErr
     }
     Ok((manifest, set))
 }
+
+/// The prefix of a packed project file's entry.
+const FILE_PREFIX: &str = "file/";
+
+/// Writes the package's project files (`file/…` entries: scenes, templates, the manifest, game
+/// code) under `dir`, a per-user cache the game's engine reads them from, and removes files
+/// there the package no longer holds (`.concordia`, the engine's own data, stays). Unchanged
+/// files aren't rewritten. Returns how many files the package holds.
+pub fn unpack_files(set: &PackSet, dir: &Path) -> Result<usize, PackageError> {
+    let mut kept = std::collections::BTreeSet::new();
+    for name in set.names() {
+        let Some(rel) = name.strip_prefix(FILE_PREFIX) else {
+            continue;
+        };
+        check_name(rel)?;
+        let bytes = set
+            .get(&name)?
+            .ok_or_else(|| PackageError::Manifest(format!("{name} vanished while unpacking")))?;
+        let path = dir.join(rel);
+        if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
+            }
+            std::fs::write(&path, &bytes).map_err(|e| io(&path, e))?;
+        }
+        kept.insert(path);
+    }
+    remove_stale(dir, &kept)?;
+    Ok(kept.len())
+}
+
+/// Removes every file under `dir` outside `kept`, skipping `.concordia`.
+fn remove_stale(
+    dir: &Path,
+    kept: &std::collections::BTreeSet<std::path::PathBuf>,
+) -> Result<(), PackageError> {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(at) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path == dir.join(".concordia") {
+                continue;
+            }
+            match entry.file_type().map_err(|e| io(&path, e))?.is_dir() {
+                true => stack.push(path),
+                false if !kept.contains(&path) => {
+                    std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
+                }
+                false => {}
+            }
+        }
+    }
+    Ok(())
+}

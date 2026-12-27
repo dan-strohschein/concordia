@@ -1578,7 +1578,13 @@ dependencies = [
  "concordia-assets",
  "concordia-core",
  "concordia-reflect",
+ "concordia-render",
+ "concordia-rhi",
+ "concordia-runtime",
  "concordia-scene",
+ "concordia-scripting",
+ "concordia-shaders",
+ "concordia-testkit",
  "flate2",
  "memmap2",
  "postcard",
@@ -1587,6 +1593,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -1693,19 +1700,26 @@ dependencies = [
 name = "concordia-player"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "clap",
  "concordia-api",
  "concordia-app",
+ "concordia-assets",
  "concordia-core",
+ "concordia-package",
  "concordia-platform",
+ "concordia-rhi-select",
  "concordia-runtime",
  "concordia-save",
  "concordia-script-protocol",
+ "concordia-shaders",
+ "concordia-testkit",
  "concordia-tests",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
