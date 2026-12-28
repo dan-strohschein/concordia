@@ -39,7 +39,7 @@ jobs:
       - name: Toolchain, every platform's crates, Slang and the glTF sample assets
         run: |
           rustup toolchain install
-          cargo fetch
+          just fetch
           just slang-fetch
           just gltf-assets
       - name: Vulkan devices
