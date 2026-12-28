@@ -1,6 +1,6 @@
 //! What the solver units share (12.4b): reports, bone readings and angle errors.
 
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 
 use crate::format::{Axis, PoseSpace};
 use crate::program::{RigFrame, SolverGoal, SolverReport};
@@ -78,7 +78,7 @@ pub(crate) fn aim_error(frame: &mut RigFrame, j: usize, axis: Vec3, target: Vec3
     }
     let to = (to / scale).normalize();
     let along = rotate(bone.rotation, axis);
-    along.cross(to).length().atan2(along.dot(to))
+    portable::atan2f(along.cross(to).length(), along.dot(to))
 }
 
 fn rotate(q: Quat, v: Vec3) -> Vec3 {

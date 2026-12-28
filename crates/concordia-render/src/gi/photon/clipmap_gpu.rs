@@ -194,10 +194,13 @@ impl GpuClipmap {
             .write(device, &words(&instance_rows), "global sdf instances")?;
         self.bricks
             .write(device, &words(&brick_rows), "global sdf bricks")?;
-        let far = self.far_rows(instances);
+        let mut far = self.far_rows(instances);
+        self.far_count = (far.len() / INSTANCE_ROWS) as u32;
+        // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
+        // one keeps that read in bounds.
+        far.extend([[0; 4]; INSTANCE_ROWS]);
         self.far
             .write(device, &words(&far), "global sdf far field")?;
-        self.far_count = (far.len() / INSTANCE_ROWS) as u32;
         let mut list = CommandList::new("global sdf");
         let voxels = self.brick.pow(3);
         for (k, first_instance, first_brick, count) in jobs {

@@ -6,7 +6,7 @@
 //! [`CUBIC_LINE_TOLERANCE`] of the line between the keys it keeps.
 
 use concordia_assets::{Channel, ChannelPath, ClipData, Interpolation};
-use concordia_core::math::Quat;
+use concordia_core::math::{Quat, portable};
 
 use crate::clip::{PartSample, sample_channel};
 
@@ -106,7 +106,7 @@ fn line_error(times: &[f32], samples: &[PartSample], a: usize, b: usize, k: usiz
 pub fn rotation_angle(a: Quat, b: Quat) -> f32 {
     let (a, b) = (a.normalize(), b.normalize());
     let b = if a.dot(b) < 0.0 { -b } else { b };
-    2.0 * (a - b).length().atan2((a + b).length())
+    2.0 * portable::atan2f((a - b).length(), (a + b).length())
 }
 
 /// Bakes every channel of `clip` at `fps` (positive, finite) through its duration and records the

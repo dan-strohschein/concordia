@@ -12,7 +12,7 @@ use concordia_anim::{
     matrix_transform,
 };
 use concordia_assets::AssetRef;
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 use concordia_scene::builtin::Transform;
 
 use crate::engine::{BoundRig, ClipControls, RigClip, RigInstance, control_keys};
@@ -270,7 +270,7 @@ fn within_pose_tolerance(skeleton: &Skeleton, want: &Pose, got: &Pose) -> bool {
     a.into_iter().zip(b).all(|(a, b)| {
         let (a, b) = (matrix_transform(a), matrix_transform(b));
         let d = a.rotation.inverse() * b.rotation;
-        let turned = 2.0 * d.xyz().length().atan2(d.w.abs());
+        let turned = 2.0 * portable::atan2f(d.xyz().length(), d.w.abs());
         a.translation.distance(b.translation) <= POSE_POSITION && turned <= POSE_ROTATION
     })
 }

@@ -42,6 +42,12 @@ jobs:
       - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: just,cargo-nextest,wasm-tools
+      # The debug build of every test fills the runner's free space (since M21).
+      - name: Room for the build (the runner's Android, .NET and Haskell toolchains)
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
       - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev

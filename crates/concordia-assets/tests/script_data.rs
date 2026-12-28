@@ -5,11 +5,16 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use concordia_api::EngineModule;
 use concordia_assets::{
-    AssetsModule, DATA_DOC_VERSION, DataDoc, DataValue, ScriptData, write_data_doc,
+    ASSET_INDEX_ENTRY, AssetEntry, AssetKind, AssetRef, AssetRegistryDoc, AssetsModule,
+    DATA_DOC_VERSION, DataDoc, DataValue, MeshData, PackEntries, PackSource, PackedAsset,
+    PackedAssets, REGISTRY_FILE, REGISTRY_VERSION, ScriptData, artifact_entry, write_data_doc,
+    write_registry,
 };
+use concordia_core::id::AssetId;
 use concordia_script_protocol::query::DataService;
 use concordia_script_protocol::{HostWorld, QueryServices, WorldQuery};
 use concordia_terra::World;
@@ -202,6 +207,89 @@ fn every_play_world_gets_the_data_service() {
         .data("res://items/sword.tres")
         .unwrap_err();
     assert!(none.contains("[assets]"), "{none}");
+}
+
+/// A package's entries, by name.
+struct Entries(BTreeMap<String, Vec<u8>>);
+
+impl PackEntries for Entries {
+    fn entry(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.get(name).cloned())
+    }
+}
+
+/// A package of one asset, `packed` under `id`, with its artifacts' `entries`.
+fn pack(id: AssetId, packed: PackedAsset, entries: &[(String, Vec<u8>)]) -> Arc<PackSource> {
+    let index = PackedAssets {
+        assets: BTreeMap::from([(id, packed)]),
+    };
+    let mut all: BTreeMap<_, _> = entries.iter().cloned().collect();
+    all.insert(ASSET_INDEX_ENTRY.to_owned(), index.encode().unwrap());
+    Arc::new(PackSource::open(Box::new(Entries(all))).unwrap())
+}
+
+/// A packaged game registers no model importers: a script still reads a model's meshes.
+#[test]
+fn a_packaged_games_script_reads_a_models_meshes_without_its_importer() {
+    let dir = tempfile::tempdir().unwrap();
+    let id: AssetId = "0193a1c2-7e40-7000-8000-000000000003".parse().unwrap();
+    let part = "mesh/oak/0";
+    let packed = PackedAsset {
+        path: "imported/oak.glb".into(),
+        artifacts: BTreeMap::from([(part.to_owned(), AssetKind::Mesh)]),
+        sub_assets: BTreeMap::from([(part.to_owned(), id)]),
+    };
+    let mesh = MeshData {
+        positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        indices: vec![0, 1, 2],
+        ..MeshData::default()
+    };
+    let entry = (
+        artifact_entry(id, part),
+        postcard::to_allocvec(&mesh).unwrap(),
+    );
+    let module = AssetsModule::new(dir.path()).with_pack(pack(id, packed, &[entry]));
+    let mut world = World::new();
+    module.start_play(&mut world).unwrap();
+    let meshes = world.resource::<QueryServices>().unwrap().meshes.clone();
+    let model = AssetRef::Asset { id, sub: None };
+    let info = meshes.unwrap().mesh(&model).unwrap();
+    assert_eq!(info.surfaces.len(), 1);
+    assert_eq!(info.surfaces[0].vertices, 3);
+}
+
+/// A packaged game ships no import sidecars: a script's asset, named by its project path or by
+/// what it was imported from, is found in the package's index.
+#[test]
+fn a_packaged_games_script_finds_an_asset_without_its_sidecar() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = "imported/audio/hover.ogg";
+    let entry = AssetEntry {
+        source: "godot:res://audio/hover.ogg".into(),
+        path: path.into(),
+        class: "Audio".into(),
+    };
+    let registry = AssetRegistryDoc {
+        version: REGISTRY_VERSION,
+        entries: vec![entry],
+    };
+    std::fs::create_dir_all(dir.path().join("imported")).unwrap();
+    std::fs::write(
+        dir.path().join("imported").join(REGISTRY_FILE),
+        write_registry(&registry).unwrap(),
+    )
+    .unwrap();
+    let id: AssetId = "0193a1c2-7e40-7000-8000-000000000002".parse().unwrap();
+    let packed = PackedAsset {
+        path: path.into(),
+        ..PackedAsset::default()
+    };
+    let service = ScriptData::new(dir.path()).with_pack(pack(id, packed, &[]));
+    let found = AssetRef::Asset { id, sub: None };
+    assert_eq!(service.asset_ref("res://audio/hover.ogg").unwrap(), found);
+    assert_eq!(service.asset_ref(path).unwrap(), found);
+    let err = service.asset_ref("imported/audio/gone.ogg").unwrap_err();
+    assert!(err.contains("not in the package"), "{err}");
 }
 
 #[test]

@@ -30,6 +30,7 @@ async fn player_plays_a_project_like_run_does() {
         player, ran,
         "the player's world hashes match concordia run's"
     );
+    assert_eq!(ran, common::REPLAY_HASHES, "the same on every platform");
     assert!(
         ran.windows(2).any(|w| w[0] != w[1]),
         "the input changes the world: {ran:?}"

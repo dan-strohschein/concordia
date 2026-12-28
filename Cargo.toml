@@ -136,7 +136,9 @@ allocation-counter = "0.8.1"
 taffy = { version = "0.15.1", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree", "content_size"] }
 parley = { version = "0.13.0", default-features = false, features = ["std"] }
 swash = { version = "0.2.10", default-features = false, features = ["std", "scale", "render"] }
-glam = { version = "0.34", features = ["serde"] }
+# One code path on every CPU (scalar) and OS (libm), so a replay's hashes match across platforms: the
+# SIMD paths round differently on ARM and x86, and std's sin and cos differ between C libraries.
+glam = { version = "0.34", features = ["serde", "scalar-math", "libm"] }
 ryu = "1"
 rand_chacha = "0.10"
 rand_core = "0.10"

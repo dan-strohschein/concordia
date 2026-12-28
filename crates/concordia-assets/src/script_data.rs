@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use concordia_core::id::AssetId;
 use concordia_script_protocol::data::DataDoc;
@@ -18,6 +18,7 @@ use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS, so
 
 use crate::asset_registry::{REGISTRY_FILE, read_registry};
 use crate::data_doc::read_data_doc;
+use crate::pack_source::PackSource;
 
 /// The data document file suffix.
 const SUFFIX: &str = ".data.ron";
@@ -29,6 +30,8 @@ pub const MAX_TEXT_BYTES: u64 = 16 << 20;
 #[derive(Debug)]
 pub struct ScriptData {
     root: PathBuf,
+    /// The package assets are read from; `None` reads the project's import sidecars.
+    pack: Option<Arc<PackSource>>,
     state: Mutex<Loaded>,
 }
 
@@ -117,7 +120,39 @@ impl ScriptData {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
+            pack: None,
             state: Mutex::new(Loaded::default()),
+        }
+    }
+
+    /// Finds imported assets in `pack`'s index (a packaged game ships no import sidecars).
+    pub fn with_pack(mut self, pack: Arc<PackSource>) -> Self {
+        self.pack = Some(pack);
+        self
+    }
+
+    /// Whether the project file `path` was imported: the package has it, or it has a sidecar.
+    fn is_imported(&self, path: &str) -> bool {
+        match &self.pack {
+            Some(pack) => pack.id_at(Path::new(path)).is_some(),
+            None => self.sidecar(path).is_file(),
+        }
+    }
+
+    /// Where the import sidecar of the project file `path` is.
+    fn sidecar(&self, path: &str) -> PathBuf {
+        self.root.join(format!("{path}{}", crate::Sidecar::SUFFIX))
+    }
+
+    /// The id the project file `path` was imported under.
+    fn imported_id(&self, path: &str) -> Result<AssetId, String> {
+        match &self.pack {
+            Some(pack) => pack
+                .id_at(Path::new(path))
+                .ok_or_else(|| format!("{path} is not in the package")),
+            None => crate::Sidecar::read(&self.sidecar(path))
+                .map(|s| s.id)
+                .map_err(|e| format!("{path} has no readable import sidecar: {e}")),
         }
     }
 
@@ -168,13 +203,12 @@ impl ScriptData {
 }
 
 impl ScriptData {
-    /// The project path of the imported asset `reference` names: a registered source with an
-    /// import sidecar, else a project path.
+    /// The project path of the imported asset `reference` names: a registered source that was
+    /// imported, else a project path.
     fn resolve_asset(&self, loaded: &mut Loaded, reference: &str) -> Result<String, String> {
-        let root = self.root.clone();
         let registered = self
             .registry(loaded)
-            .find(reference, "imported asset", |e| has_sidecar(&root, &e.path));
+            .find(reference, "imported asset", |e| self.is_imported(&e.path));
         match registered {
             Some(found) => found,
             None if source_key(reference) != reference => Err(format!(
@@ -192,25 +226,21 @@ impl ScriptData {
     /// from a script's shader-code constant, `res://<script>.gd#<NAME>`), if one is.
     fn registered_whole(&self, reference: &str) -> Result<Option<AssetId>, String> {
         let mut loaded = self.lock();
-        let root = self.root.clone();
         let found = self
             .registry(&mut loaded)
-            .find(reference, "imported asset", |e| has_sidecar(&root, &e.path));
+            .find(reference, "imported asset", |e| self.is_imported(&e.path));
         match found {
             Some(file) => self.id_of(&mut loaded, &file?).map(Some),
             None => Ok(None),
         }
     }
 
-    /// The id in the sidecar of the asset at project path `path`, read once per session.
+    /// The id of the imported asset at project path `path`, read once per session.
     fn id_of(&self, loaded: &mut Loaded, path: &str) -> Result<AssetId, String> {
         if let Some(id) = loaded.ids.get(path) {
             return Ok(*id);
         }
-        let sidecar = self.root.join(format!("{path}{}", crate::Sidecar::SUFFIX));
-        let id = crate::Sidecar::read(&sidecar)
-            .map_err(|e| format!("{path} has no readable import sidecar: {e}"))?
-            .id;
+        let id = self.imported_id(path)?;
         loaded.ids.insert(path.to_owned(), id);
         Ok(id)
     }
@@ -299,12 +329,6 @@ impl DataService for ScriptData {
         loaded.texts.insert(path, text.clone());
         Ok(text)
     }
-}
-
-/// Whether the project file `path` was imported (it has an `.import.ron` sidecar).
-fn has_sidecar(root: &Path, path: &str) -> bool {
-    root.join(format!("{path}{}", crate::Sidecar::SUFFIX))
-        .is_file()
 }
 
 fn non_empty<'r>(reference: &'r str, what: &str) -> Result<&'r str, String> {

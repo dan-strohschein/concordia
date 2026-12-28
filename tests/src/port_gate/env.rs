@@ -25,8 +25,20 @@ impl PortEnv {
         Self::from_lookup(|name| std::env::var_os(name))
     }
 
-    /// Reads both variables through `lookup`; unset or empty ones fail together, with the fix.
+    /// Both folders from the process environment, for a gate that reads no `port/gate.ron`.
+    pub fn folders_from_env() -> Result<Self, PortGateError> {
+        Self::folders(|name| std::env::var_os(name))
+    }
+
+    /// Reads both variables through `lookup`, and requires the gate's expectations.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<OsString>) -> Result<Self, PortGateError> {
+        let port = Self::folders(lookup)?;
+        require(PROJECT_VAR, &port.project, MANIFEST)?;
+        Ok(port)
+    }
+
+    /// The two folders `lookup` names; unset or empty variables fail together, with the fix.
+    fn folders(lookup: impl Fn(&str) -> Option<OsString>) -> Result<Self, PortGateError> {
         let read = |name: &str| lookup(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         let (src, project) = (read(SRC_VAR), read(PROJECT_VAR));
         let (Some(src), Some(project)) = (src.clone(), project.clone()) else {
@@ -39,7 +51,6 @@ impl PortEnv {
         };
         require(SRC_VAR, &src, "project.godot")?;
         require(PROJECT_VAR, &project, "concordia.toml")?;
-        require(PROJECT_VAR, &project, MANIFEST)?;
         Ok(Self { src, project })
     }
 
@@ -122,6 +133,15 @@ mod tests {
                 vars: vec![PROJECT_VAR]
             }
         );
+    }
+
+    #[test]
+    fn a_gate_without_expectations_needs_only_the_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let (src, project) = port(dir.path());
+        std::fs::remove_file(project.join(MANIFEST)).unwrap();
+        let env = PortEnv::folders(lookup(&[(SRC_VAR, &src), (PROJECT_VAR, &project)])).unwrap();
+        assert_eq!(env.project(), project);
     }
 
     #[test]

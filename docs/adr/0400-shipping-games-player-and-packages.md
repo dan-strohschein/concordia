@@ -1,5 +1,5 @@
 # ADR-0400: Shipping games: a player runtime and cooked packages
-- Status: Accepted 2026-12-26 (approved by the author with M19 19.0; amended 2026-12-11 with D1–D13 in `plans/M19-ship-it.md`, and 2026-12-26 with D14–D18 and the 19.0 shader survey, `docs/m19-shader-survey.md`)
+- Status: Accepted 2026-12-26 (approved by the author with M19 19.0; amended 2026-12-11 with D1–D13 in `plans/M19-ship-it.md`, and 2026-12-26 with D14–D18 and the 19.0 shader survey, `docs/m19-shader-survey.md`, and 2026-12-27 with D19: Windows waits until after M17)
 - Date: 2026-12-06
 - Amends: `plans/later-backlog.md` §11 "Cooking and packaging" (moved into M19)
 - Builds on: ADR-0044 (assets, sidecars and the DDC), ADR-0061 (native script modules), ADR-0066 (audio playback modes)

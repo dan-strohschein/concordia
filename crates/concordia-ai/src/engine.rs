@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use concordia_anim::AnimGraphPlayer;
 use concordia_core::id::EntityId;
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 use concordia_core::rng::{SimRng, processor_seed};
 use concordia_nav::{NavAgent, NavArrived, NavPathFailed};
 use concordia_reflect::Reflect;
@@ -532,7 +532,7 @@ impl TaskHost for EngineHost<'_> {
                     let d = p - own.translation;
                     if d.x.abs() + d.z.abs() > 1e-6 {
                         let mut t = *own;
-                        t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
+                        t.rotation = Quat::from_rotation_y(portable::atan2f(d.x, d.z));
                         self.commands.insert(self.id, t);
                     }
                     Status::Success

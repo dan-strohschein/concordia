@@ -1,5 +1,5 @@
 # M19: Ship it (export a game as a standalone build)
-Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), approved by the author 2026-12-26 with D16–D18; ADR-0400 Accepted; **wave 1 (19.1a) built 2026-12-26** (`concordia-runtime`); wave 2 next · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D18 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
+Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), approved by the author 2026-12-26 with D16–D18; ADR-0400 Accepted; **19.1–19.6, 19.8 and 19.9 built and merged by 2026-12-27; the gate passes on Linux and the package workflow on macOS and Linux (2026-12-28). Left: the by-hand macOS check (D11).** 19.7 (Windows) waits until after M17 (D19) · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D18 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
 
 > Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18, and again on 2026-12-26 (19.0) against `main` at M21 21.134 (1f44cf9f). M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
 >
@@ -63,6 +63,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D16 | Effects scripts build at run time (2026-12-26) | **Constant effect descriptions in scripts are lowered to effect assets at import** (as 21.55 does for shader code), so their kernels are cooked; anything still built at run time gets the D3 error |
 | D17 | Quality levels and the closure budget (2026-12-26) | **One fixed closure budget in M19.** A player setting that lowers it goes to the backlog |
 | D18 | Metal start-up (2026-12-26) | **Ship MSL text.** A `.metallib` cache goes to the backlog |
+| D19 | Windows waits (2026-12-27) | **All Windows work (19.7) moves after M17's Unity import.** M19 closes on macOS and Linux. Replaces D15, and D4 and D12 for Windows |
 
 ## Scope / Non-goals
 **Scope**
@@ -330,7 +331,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **Not done:** the default Studio roles don't list the new tools: a role naming them needs `[saves]` in every Studio project (`studio init` and the role-budget, role-scope and shared-engine test manifests). MCP serves them as for any module.
   - **Tests:** `concordia-save` `tests/methods.rs` (`save_methods_take_an_actor_and_stay_in_the_user_folder`, `settings_set_persists_and_applies_through_applied_settings`); `concordia-player` `tests/saves.rs` (`packaged_player_saves_in_the_per_user_folder`, the game installed as a project folder: the pack-backed player is the integration pass's, and saves don't depend on where assets come from).
 
-### Phase 19.7: Windows on Vulkan (wave 2)
+### Phase 19.7: Windows on Vulkan (deferred until after M17, D19)
 - **Objective:** the engine builds, tests and runs on Windows x86_64 with the existing Vulkan backend (D5).
 - **Deliverables:**
   - The workspace builds with MSVC: fix the vendored C/C++ `-sys` crates, path handling, the window and surface code, and `concordia-rhi-select` choosing Vulkan on Windows.
@@ -339,6 +340,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Tests (end of step):**
   - The workspace suite is green on the Windows job.
   - `player_runs_on_windows_lavapipe`: the Lamplight replay's hashes match the Mac's.
+- **Status:** deferred 2026-12-27 (D19), not part of M19's gate. The work so far is draft PR #669: it builds on Windows and most of the suite passes on software Vulkan. Pick it up from there, then put Windows back in `package.yml`.
 
 ### Phase 19.8: Bundles, notices and the package workflow (wave 3)
 - **Objective:** something a player double-clicks, on each platform.
@@ -354,7 +356,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `windows_bundle_runs_from_any_folder`.
   - `notices_cover_every_linked_crate_and_vendored_library`.
   - `the_asset_licence_report_ships_with_the_game`.
-- **Status:** built 2026-12-27 (wave 3). The macOS and Windows run tests and `package.yml` have not run yet: they need those platforms and the workflow on main.
+- **Status:** built 2026-12-27 (wave 3). `package.yml` passes on macOS and Linux (2026-12-28); Windows waits for 19.7.
 - **As built:**
   - **`concordia_package::bundle_project(root, db, out, &BundleOptions { package, icon, identifier })`** → `Bundle`, over `package_project`, for this machine's platform only (D12). 19.9 calls it, not `package_project`.
     - **macOS:** `<game>.app` (`Contents/MacOS/<game>`, the package in `Contents/Resources`, `Info.plist`, `icon.icns`), `codesign`ed ad hoc, in `<game>-<version>-macos-aarch64.zip`.
@@ -403,7 +405,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
    4. Two packages of the same project are byte-identical.
    5. The bundle contains no source assets, Studio or agent files, and its notices and licence report are complete.
    6. A save written in one run is read back in the next.
-3. **Other platforms.** The CI `package` workflow produces the Linux and Windows bundles, and each plays the replay on lavapipe with matching hashes.
+3. **Other platforms.** The CI `package` workflow produces the macOS and Linux bundles, and each plays the replay with the recorded hashes. Windows joins with 19.7 (D19).
 4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
 5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
 
@@ -445,4 +447,10 @@ None: D1–D13 were settled with the author on 2026-12-11 and D14–D18 on 2026-
 The total is ~10 weeks (range 8–14) of agent time, shortened in wall time by the parallel waves. The shader inventory (19.2) and the Windows build (19.7) are the largest unknowns.
 
 ## As built
-(Filled in as each step lands.)
+Each phase's own notes are under it. The close (2026-12-28):
+- **The gate.** `just gate M19` runs `concordia-package`'s and `concordia-player`'s tests and packages a new project (`tests/gates/m19_new_project.rs`). `just gate-port M19` packages the reference port and plays it from the package (`tests/gates/port_m19.rs`).
+- **One maths on every platform.** The same replay hashed differently on macOS and Linux: glam's ARM and x86 paths round differently, and `sinf`, `cosf` and the like came from each system's C library. The workspace now builds glam with `scalar-math` and `libm`, and simulation code takes its functions from `concordia_core::math::portable` (checked by `the_simulation_uses_only_portable_maths`). Lamplight's recorded hashes (`REPLAY_HASHES`) match on both.
+  - Cost on the reference PC: none measurable on Lamplight's tick (7.7 ms); 1,000 animated characters on 8 threads go from 0.54 to 0.58 ms a tick, and their events and attachments from 2.4 to 3.1 ms; one rig solve from 3.2 to 4.5 µs.
+  - Whole frames on the 3090: three of four perf scenes unchanged. The lantern hall takes the same time per frame (98.1 and 98.7 ms, 65 ms of it CPU), but its GPU median rose from about 31.3 to 32.7 ms: with the CPU the bottleneck there, the card more often drops to a low-power clock. Why more often is not known.
+- **Found by packaging the port:** the engine's authoring plugins are left out of a package, and packaged scripts find assets by name and read models' meshes from the pack's index.
+- **The whole suite** (`just check full`, Linux, RTX 3090): 7,945 of 7,947 passed. One failure was an old flake, a restart countdown that could end just below zero (fixed); the other a timing test that passes on its own (the lint was running beside it).

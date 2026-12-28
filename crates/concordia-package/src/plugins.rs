@@ -1,13 +1,13 @@
 //! Which plugins ship (M19 19.5): the enabled ones with a run-time module, each with its
 //! `evolve.toml`, its assets and its lock entry. A plugin that is disabled, or only for the editor
-//! or tools, stays listed as disabled, so a scene holding its components still opens.
+//! or tools (the engine's own importers and generators), stays listed as disabled, so a scene holding its components still opens.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use concordia_evolve::{
-    Capability, LockEntry, Lockfile, ModuleKind, PluginDir, PluginId, PluginProject, PluginSource,
-    Scope, Target, Verdict, content_hash,
+    Capability, FIRST_PARTY_APPROVER, LockEntry, Lockfile, ModuleKind, PluginDir, PluginId,
+    PluginProject, PluginSource, Scope, Target, Verdict, content_hash,
 };
 
 use crate::cook::is_relative;
@@ -65,6 +65,22 @@ impl ShippedPlugin {
             _ => Vec::new(),
         }
     }
+}
+
+/// Whether `plugin` is one of the engine's own (`engine:first-party` approved it) that only imports
+/// or generates content: it is linked into the editor's engine, and a game has nothing to run.
+fn is_engine_authoring(plugin: &PluginDir, locked: Option<&LockEntry>) -> bool {
+    let provides = &plugin.manifest.provides;
+    let approved = locked.and_then(|e| e.approved.as_ref());
+    approved.is_some_and(|a| a.by == FIRST_PARTY_APPROVER)
+        && [
+            &provides.components,
+            &provides.resources,
+            &provides.systems,
+            &provides.methods,
+        ]
+        .iter()
+        .all(|names| names.is_empty())
 }
 
 fn is_content(rel: &str) -> bool {
@@ -128,6 +144,9 @@ impl Plugins {
         let fail = |e: String| PackageError::Cook(format!("plugin {id}: {e}"));
         let dir = project.plugin_dir(source);
         let plugin = PluginDir::open(&dir).map_err(|e| fail(e.to_string()))?;
+        if is_engine_authoring(&plugin, project.lock().get(id)) {
+            return Ok(None);
+        }
         if let Some(mixed) = plugin.manifest.mixed_kinds() {
             return Err(fail(mixed.message(id)));
         }

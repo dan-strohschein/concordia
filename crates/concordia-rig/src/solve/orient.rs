@@ -1,7 +1,7 @@
 //! Orientation solvers: aim, look-at and swing-twist limits (12.4a).
 
 use concordia_anim::blend_transform;
-use concordia_core::math::{Affine3A, Quat, Vec3, Vec4};
+use concordia_core::math::{Affine3A, Quat, Vec3, Vec4, portable};
 use concordia_scene::builtin::Transform;
 
 use super::cone::clamp_to_cone;
@@ -304,7 +304,7 @@ fn orient(rotation: Quat, aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) 
 fn frame_rotation(aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Quat {
     let swing = Quat::from_rotation_arc(aim_local, dir);
     let rolled = swing * up_local;
-    let roll = dir.dot(rolled.cross(up)).atan2(rolled.dot(up));
+    let roll = portable::atan2f(dir.dot(rolled.cross(up)), rolled.dot(up));
     (Quat::from_axis_angle(dir, roll) * swing).normalize()
 }
 
@@ -329,7 +329,7 @@ fn decompose(q: Quat, axis: Vec3) -> (Quat, Quat) {
 /// A canonical swing clamped to `max` radians about its own axis.
 fn clamp_swing(swing: Quat, max: f32) -> (Quat, bool) {
     let s = swing.xyz().length();
-    if s == 0.0 || 2.0 * s.atan2(swing.w) <= max {
+    if s == 0.0 || 2.0 * portable::atan2f(s, swing.w) <= max {
         return (swing, false);
     }
     (
@@ -340,7 +340,7 @@ fn clamp_swing(swing: Quat, max: f32) -> (Quat, bool) {
 
 /// A canonical twist about `axis` clamped to ±`max` radians.
 fn clamp_twist(twist: Quat, axis: Vec3, max: f32) -> (Quat, bool) {
-    let angle = 2.0 * twist.xyz().dot(axis).atan2(twist.w);
+    let angle = 2.0 * portable::atan2f(twist.xyz().dot(axis), twist.w);
     if angle.abs() <= max {
         return (twist, false);
     }
@@ -354,7 +354,7 @@ fn share(q: Quat, t: f32) -> Quat {
     if s == 0.0 {
         return Quat::IDENTITY;
     }
-    let angle = 2.0 * s.atan2(q.w);
+    let angle = 2.0 * portable::atan2f(s, q.w);
     Quat::from_axis_angle((q.xyz() / s).normalize(), angle * t)
 }
 
