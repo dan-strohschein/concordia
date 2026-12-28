@@ -335,6 +335,7 @@ gate milestone: ci
 # M6: 6.4's capability, fs-scope and net refusals and its WASM systems' 1/8-thread determinism
 # (items 3 and 6); 6.3's approval, tamper and library-hash refusals and its native systems' 1/8-thread
 # hashes (items 6 and 8); 6.5a's opaque round trip (item 5); 6.6b's reproducible package. Needs `just wasm` and `just native-fixtures`.
+# M19: the package's and the player's own tests (packaged Lamplight against `concordia run`; items 1-6).
 # Every `tests/gates/<prefix>_*.rs` module in the integration binary is picked up by its name, so
 # a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
 gate-tests milestone:
@@ -352,6 +353,7 @@ gate-tests milestone:
         m15) extra=" | (package(concordia-unwrap) & ((binary(unwrap) & test(/^(unwrap_is_identical_across_thread_counts|unwrap_output_hash_is_pinned)$/)) | binary(bars) | (binary(packing) & test(/^packing_is_identical_across_thread_counts$/)) | (binary(charts) & test(/^chart_counts_are_within_one_and_a_half_xatlas$/)))) | (package(concordia-import-gltf) & binary(uvs) & test(/^(default_settings_keep_artifacts_byte_identical|generated_uvs_are_identical_across_thread_counts)$/)) | (package(concordia-import-fbx) & binary(uvs) & test(/^default_settings_keep_artifacts_byte_identical$/))" ;; \
         m6) extra=" | (package(concordia-script-wasm) & binary(plugin) & test(/^(ungranted_capability_is_denied_with_the_grant_to_add|scoped_grant_allows_only_matching_methods|filesystem_access_is_limited_to_granted_dirs|hand_edited_fs_grants_outside_the_project_are_refused_at_load|net_grant_is_refused_in_m6|wasm_plugin_systems_are_deterministic_across_threads)$/)) | (package(concordia-evolve) & binary(native_host) & test(/^(unapproved_native_plugin_is_not_loaded|tampered_plugin_is_refused_until_reapproved|tampering_with_the_library_alone_is_refused|lock_with_matching_hash_but_no_approval_is_refused|bytes_loaded_are_the_bytes_approved|plugin_systems_hash_identically_at_1_and_8_threads)$/)) | (package(concordia-scene) & binary(opaque) & test(/^scene_with_missing_plugin_components_roundtrips_byte_identical$/)) | (package(concordia-cli) & binary(plugin_cli) & test(/^plugin_package_is_reproducible$/)) | (package(concordia-evolve) & binary(process) & test(/^(unapproved_process_module_is_not_run|changed_process_executable_needs_reapproval)$/))" ;; \
         m13) extra=" | (package(concordia-anim) & binary(graph_v1_baseline) & test(/^v1_graphs_keep_their_sampled_poses$/))" ;; \
+        m19) extra=" | package(concordia-player) | package(concordia-package)" ;; \
         *) extra="" ;; \
     esac; \
     cargo nextest run --workspace --no-tests=fail --no-fail-fast -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"

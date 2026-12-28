@@ -1023,7 +1023,9 @@ fn perf_frames_are_all_rendered_and_reported_by_seq() {
         );
     }
     let mut frames = Vec::new();
-    for _ in 0..500 {
+    // Software Vulkan first compiles the frames' pipelines, which takes a while.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
         let done = h.ok("render.perf_results", json!({}));
         frames.extend(done["frames"].as_array().unwrap().iter().cloned());
         if frames.len() >= 12 {

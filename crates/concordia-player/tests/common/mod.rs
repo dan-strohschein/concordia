@@ -32,6 +32,16 @@ pub const INPUTS: [(u64, &str, bool); 8] = [
     (150, "D", false),
 ];
 
+/// [`play_scripted`]'s world hashes for Lamplight, the same on every platform.
+pub const REPLAY_HASHES: [&str; 6] = [
+    "1294bb529bdb598f19088aa454014b41a54225f9cefa00d96d21146200b0f10b",
+    "6887b798a9550cfa177b7a608114b9fe6671e9a8cb8cea14b0776d8c70fc7085",
+    "2a07ba06145b747fbc0cc602563df352afb9cb3a650d69a3d819ecfa01c39ddf",
+    "e6100baee39edc3f479cec621c965128e791bbd7a53c46e8b323ff28ac290dbd",
+    "4986cc92c8b4dfd8a836c0c4f4c5c4e89bfb3328a9b5c488a55487ddc431223e",
+    "1083809107434d8e5e034382e135aed5b023e1caa34a45a2e47a1e82fbb620e2",
+];
+
 /// Lamplight in `dir/game`, with its rules and fog modules built in.
 pub fn lamplight(dir: &Path) -> PathBuf {
     let root = dir.join("game");

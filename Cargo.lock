@@ -2405,6 +2405,7 @@ dependencies = [
  "concordia-interchange",
  "concordia-mcp",
  "concordia-nav",
+ "concordia-package",
  "concordia-pathtrace",
  "concordia-perf",
  "concordia-physics",

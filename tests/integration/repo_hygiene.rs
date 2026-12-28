@@ -755,6 +755,7 @@ fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
 
 /// M19 19.8 (D12): Lamplight packaged on each platform's own runner, the bundle's tests run there
 /// and the archives uploaded, on demand only; the Windows downloads are pinned by SHA-256.
+/// Windows itself is left out until 19.7 (D19).
 #[test]
 fn package_workflow_bundles_lamplight_on_every_platform_on_demand() {
     let file = ".github/workflows/package.yml";
@@ -764,7 +765,6 @@ fn package_workflow_bundles_lamplight_on_every_platform_on_demand() {
             "workflow_dispatch",
             "os: macos-26",
             "os: ubuntu-24.04",
-            "os: windows-latest",
             "MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/",
             "$MESA_SHA256  $vk/mesa.7z",
             "VULKAN_RT_URL: https://sdk.lunarg.com/sdk/download/",

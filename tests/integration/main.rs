@@ -62,6 +62,8 @@ mod m13_godot_graphs;
 mod m15_uvs;
 #[path = "../gates/m16_post.rs"]
 mod m16_post;
+#[path = "../gates/m19_new_project.rs"]
+mod m19_new_project;
 #[path = "../gates/m1_live_check.rs"]
 mod m1_live_check;
 #[path = "../gates/m1_mcp_coverage.rs"]
@@ -137,6 +139,8 @@ mod m9_quality;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
 mod port_gate;
+#[path = "../gates/port_m19.rs"]
+mod port_m19;
 #[path = "../gates/port_m5.rs"]
 mod port_m5;
 mod quarry;

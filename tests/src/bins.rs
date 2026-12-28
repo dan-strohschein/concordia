@@ -12,33 +12,38 @@ use std::sync::OnceLock;
 use crate::repo_root;
 
 /// Binaries the end-to-end tests run.
-const BINS: [&str; 2] = ["concordia-mcp", "concordia"];
+const BINS: [&str; 3] = ["concordia-mcp", "concordia", "concordia-player"];
 
 fn ensure_built() {
     static BUILT: OnceLock<()> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
         let mut args = vec!["build", "-q", "--workspace", "--tests"];
         for bin in BINS {
             args.extend(["--bin", bin]);
         }
-        let mut command = Command::new(cargo);
-        // The test's own package variables (`CARGO_MANIFEST_DIR`, `CARGO_PKG_*`, ...) aren't set
-        // for the workspace build; a build script tracking them (`ring`'s
-        // `rerun-if-env-changed=CARGO_MANIFEST_DIR`) would otherwise see them change and
-        // rebuild, relinking test binaries under the running suite.
-        for (key, _) in std::env::vars_os() {
-            if key.to_str().is_some_and(is_package_variable) {
-                command.env_remove(key);
-            }
-        }
-        let status = command
-            .args(&args)
-            .current_dir(repo_root())
-            .status()
-            .unwrap_or_else(|e| panic!("cannot run cargo build: {e}"));
-        assert!(status.success(), "cargo {} failed", args.join(" "));
+        cargo(&args);
     });
+}
+
+/// Runs cargo with `args` in the repository; panics if it fails.
+fn cargo(args: &[&str]) {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let mut command = Command::new(cargo);
+    // The test's own package variables (`CARGO_MANIFEST_DIR`, `CARGO_PKG_*`, ...) aren't set
+    // for the workspace build; a build script tracking them (`ring`'s
+    // `rerun-if-env-changed=CARGO_MANIFEST_DIR`) would otherwise see them change and
+    // rebuild, relinking test binaries under the running suite.
+    for (key, _) in std::env::vars_os() {
+        if key.to_str().is_some_and(is_package_variable) {
+            command.env_remove(key);
+        }
+    }
+    let status = command
+        .args(args)
+        .current_dir(repo_root())
+        .status()
+        .unwrap_or_else(|e| panic!("cannot run cargo {}: {e}", args.join(" ")));
+    assert!(status.success(), "cargo {} failed", args.join(" "));
 }
 
 /// Whether `key` is one Cargo sets for a running test or build script, not for a build.
@@ -59,6 +64,27 @@ fn is_package_variable(key: &str) -> bool {
 pub fn workspace_bin(bin: &str) -> PathBuf {
     assert!(BINS.contains(&bin), "{bin} is not one of {BINS:?}");
     ensure_built();
+    built(bin)
+}
+
+/// The player of a `--dev` package (it serves the Engine API), built for a private port gate.
+pub fn concordia_player_dev_bin() -> PathBuf {
+    let bin = "concordia-player-dev";
+    cargo(&[
+        "build",
+        "-q",
+        "-p",
+        "concordia-player",
+        "--features",
+        "dev",
+        "--bin",
+        bin,
+    ]);
+    built(bin)
+}
+
+/// Where cargo put the binary `bin` (debug profile).
+fn built(bin: &str) -> PathBuf {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| repo_root().join("target"), PathBuf::from);
     let path = target
@@ -71,6 +97,11 @@ pub fn workspace_bin(bin: &str) -> PathBuf {
 /// The `concordia-mcp` binary.
 pub fn concordia_mcp_bin() -> PathBuf {
     workspace_bin("concordia-mcp")
+}
+
+/// The stock player binary.
+pub fn concordia_player_bin() -> PathBuf {
+    workspace_bin("concordia-player")
 }
 
 /// The `concordia` CLI binary.

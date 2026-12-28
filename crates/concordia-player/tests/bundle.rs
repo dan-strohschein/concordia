@@ -91,6 +91,40 @@ fn the_asset_licence_report_ships_with_the_game() {
     assert!(notices.contains("Jolt Physics"));
 }
 
+/// The bundle is the program, its data and its papers: no source asset, and none of the files a
+/// project keeps for agents, the Studio or the engine's caches.
+#[test]
+fn the_bundle_holds_no_sources_or_agent_files() {
+    const LEFT_BEHIND: [&str; 5] = [
+        ".claude/agents/gameplay-programmer.md",
+        ".claude/settings.json",
+        "studio/agents/gameplay-programmer.md",
+        ".mcp.json",
+        "CLAUDE.md",
+    ];
+    const SOURCES: [&str; 6] = [".glb", ".gltf", ".png", ".rs", ".ts", ".import.ron"];
+    let dir = scratch();
+    let src = lamplight(&dir.path().join("src"));
+    for file in LEFT_BEHIND {
+        let file = src.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "").unwrap();
+    }
+    let made = bundle(&src, &dir.path().join("out"), linked_code());
+    let (_, packs) = concordia_package::open_package(&made.packaged.dir).unwrap();
+    let files = contents(&made.root);
+    let names = files.keys().map(|p| p.to_string_lossy().replace('\\', "/"));
+    let mut names: Vec<String> = names.chain(packs.names()).collect();
+    names.sort();
+    assert!(names.len() > 50, "{names:?}");
+    for name in &names {
+        let agents = LEFT_BEHIND.iter().any(|f| name.ends_with(f));
+        assert!(!agents && !name.contains(".concordia"), "{name} ships");
+        let source = SOURCES.iter().any(|s| name.ends_with(s));
+        assert!(!source, "{name} is a source file");
+    }
+}
+
 /// Lamplight's archive unpacked in a folder with spaces in its name, far from the build.
 #[cfg(any(target_os = "linux", windows))]
 fn unpacked(dir: &Path) -> PathBuf {

@@ -63,6 +63,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D16 | Effects scripts build at run time (2026-12-26) | **Constant effect descriptions in scripts are lowered to effect assets at import** (as 21.55 does for shader code), so their kernels are cooked; anything still built at run time gets the D3 error |
 | D17 | Quality levels and the closure budget (2026-12-26) | **One fixed closure budget in M19.** A player setting that lowers it goes to the backlog |
 | D18 | Metal start-up (2026-12-26) | **Ship MSL text.** A `.metallib` cache goes to the backlog |
+| D19 | Windows waits (2026-12-27) | **All Windows work (19.7) moves after M17's Unity import.** M19 closes on macOS and Linux. Replaces D15, and D4 and D12 for Windows |
 
 ## Scope / Non-goals
 **Scope**
@@ -330,7 +331,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - **Not done:** the default Studio roles don't list the new tools: a role naming them needs `[saves]` in every Studio project (`studio init` and the role-budget, role-scope and shared-engine test manifests). MCP serves them as for any module.
   - **Tests:** `concordia-save` `tests/methods.rs` (`save_methods_take_an_actor_and_stay_in_the_user_folder`, `settings_set_persists_and_applies_through_applied_settings`); `concordia-player` `tests/saves.rs` (`packaged_player_saves_in_the_per_user_folder`, the game installed as a project folder: the pack-backed player is the integration pass's, and saves don't depend on where assets come from).
 
-### Phase 19.7: Windows on Vulkan (wave 2)
+### Phase 19.7: Windows on Vulkan (deferred until after M17, D19)
 - **Objective:** the engine builds, tests and runs on Windows x86_64 with the existing Vulkan backend (D5).
 - **Deliverables:**
   - The workspace builds with MSVC: fix the vendored C/C++ `-sys` crates, path handling, the window and surface code, and `concordia-rhi-select` choosing Vulkan on Windows.
@@ -339,6 +340,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Tests (end of step):**
   - The workspace suite is green on the Windows job.
   - `player_runs_on_windows_lavapipe`: the Lamplight replay's hashes match the Mac's.
+- **Status:** deferred 2026-12-27 (D19), not part of M19's gate. The work so far is draft PR #669: it builds on Windows and most of the suite passes on software Vulkan. Pick it up from there, then put Windows back in `package.yml`.
 
 ### Phase 19.8: Bundles, notices and the package workflow (wave 3)
 - **Objective:** something a player double-clicks, on each platform.
@@ -403,7 +405,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
    4. Two packages of the same project are byte-identical.
    5. The bundle contains no source assets, Studio or agent files, and its notices and licence report are complete.
    6. A save written in one run is read back in the next.
-3. **Other platforms.** The CI `package` workflow produces the Linux and Windows bundles, and each plays the replay on lavapipe with matching hashes.
+3. **Other platforms.** The CI `package` workflow produces the macOS and Linux bundles, and each plays the replay with the recorded hashes. Windows joins with 19.7 (D19).
 4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
 5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
 

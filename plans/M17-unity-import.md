@@ -15,6 +15,9 @@ Bring a Unity project over with little fuss, through M5's engine-neutral interch
 - M5 outline 5.8's Unity licence evidence (Asset Store cache, UPM manifests).
 - M5 outline 5.6's experimental `.uasset` reader (feature `experimental-uasset`), held here until its legal review (M5 OQ3).
 
+## After M17
+Windows support, M19's phase 19.7 (draft PR #669), comes next (author, 2026-12-27; M19 D19).
+
 ## Milestone gate (outline)
 M5 outline gate items 1 (`m5_unity_import`, renamed `m17_unity_import`), 3 (the translated PickupSpinner replay) and 4's Unity half, on Linux/Vulkan.
 
