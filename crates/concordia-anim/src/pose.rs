@@ -243,7 +243,14 @@ fn scale_ratio(to: Vec3, from: Vec3) -> Vec3 {
 }
 
 /// `w` of the way from transform `a` to `b`: lerp, shortest-path slerp, lerp (shared with `concordia-rig`, R17).
+/// At 0 it is exactly `a` and at 1 exactly `b`, which `slerp` only comes within rounding of.
 pub fn blend_transform(a: &Transform, b: &Transform, w: f32) -> Transform {
+    if w == 0.0 {
+        return *a;
+    }
+    if w == 1.0 {
+        return *b;
+    }
     Transform {
         translation: a.translation.lerp(b.translation, w),
         rotation: a.rotation.slerp(b.rotation, w),

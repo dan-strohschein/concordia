@@ -34,12 +34,12 @@ pub const INPUTS: [(u64, &str, bool); 8] = [
 
 /// [`play_scripted`]'s world hashes for Lamplight, the same on every platform.
 pub const REPLAY_HASHES: [&str; 6] = [
-    "1294bb529bdb598f19088aa454014b41a54225f9cefa00d96d21146200b0f10b",
-    "6887b798a9550cfa177b7a608114b9fe6671e9a8cb8cea14b0776d8c70fc7085",
-    "2a07ba06145b747fbc0cc602563df352afb9cb3a650d69a3d819ecfa01c39ddf",
-    "e6100baee39edc3f479cec621c965128e791bbd7a53c46e8b323ff28ac290dbd",
-    "4986cc92c8b4dfd8a836c0c4f4c5c4e89bfb3328a9b5c488a55487ddc431223e",
-    "1083809107434d8e5e034382e135aed5b023e1caa34a45a2e47a1e82fbb620e2",
+    "221f217aefb77250fdda62470fe1a78fb6dbcc9aed3308f08467a88989aec86a",
+    "d6315758ad97ab12a67019ffbebc7a8600027a50a4519fdde99531004a8d641f",
+    "038467897d002fb3517423a3d7bdeda292309befb608cbabec5824bd24959e08",
+    "02359cf9db57b75a9b130d0f0826ba527d242fd1a3a60cd74ea43d7551f5ca0d",
+    "0f50ee2de9fc19c97ef4b9709d1686a4ccd4a8fd041ac1f2d09b0ac1f85683a0",
+    "2b0bae1c42fa4849ddf7f0be7b168be4d8b6168c30cb55e64ab9674949f72dc5",
 ];
 
 /// Lamplight in `dir/game`, with its rules and fog modules built in.
