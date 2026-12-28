@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 use concordia_scene::builtin::{Transform, Velocity};
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +40,7 @@ impl Default for CacheSpec {
 /// `angle_between`, whose 2·acos of the dot is ~10⁻⁴ rad coarse near the cache's 0.1°).
 pub fn turn_between(a: Quat, b: Quat) -> f32 {
     let r = a.conjugate() * b;
-    2.0 * r.xyz().length().atan2(r.w.abs())
+    2.0 * portable::atan2f(r.xyz().length(), r.w.abs())
 }
 
 /// One part of the breakable on one tick, as recorded.

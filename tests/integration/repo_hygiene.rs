@@ -753,6 +753,63 @@ fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
     }
 }
 
+/// Replays give the same hashes on every platform, so what plays uses one maths everywhere: `glam`
+/// without SIMD, over libm, and `concordia_core::math::portable` for the C library's functions.
+#[test]
+fn the_simulation_uses_only_portable_maths() {
+    assert_contains_all(
+        "Cargo.toml",
+        &[r#"glam = { version = "0.34", features = ["serde", "scalar-math", "libm"] }"#],
+    );
+    const PLAYS: [&str; 16] = [
+        "ai",
+        "anim",
+        "core",
+        "destruction",
+        "input",
+        "nav",
+        "net-engine",
+        "physics",
+        "replication",
+        "rig",
+        "runtime",
+        "scene",
+        "script",
+        "scripting",
+        "terra-crowd",
+        "terra-sim",
+    ];
+    let platform = Regex::new(
+        r"\.(sin|cos|sin_cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|exp2|exp_m1|ln|ln_1p|log|log2|log10|powf|cbrt|hypot)\(",
+    )
+    .unwrap();
+    let mut found = Vec::new();
+    for name in PLAYS {
+        let mut stack = vec![repo_root().join(format!("crates/concordia-{name}/src"))];
+        while let Some(at) = stack.pop() {
+            for entry in std::fs::read_dir(at).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let code = text.split("#[cfg(test)]").next().unwrap();
+                    found.extend(
+                        code.lines()
+                            .filter(|l| !l.trim_start().starts_with("//") && platform.is_match(l))
+                            .map(|l| format!("{}: {}", path.display(), l.trim())),
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "use `math::portable`:\n{}",
+        found.join("\n")
+    );
+}
+
 /// M19 19.8 (D12): Lamplight packaged on each platform's own runner, the bundle's tests run there
 /// and the archives uploaded, on demand only; the Windows downloads are pinned by SHA-256.
 /// Windows itself is left out until 19.7 (D19).

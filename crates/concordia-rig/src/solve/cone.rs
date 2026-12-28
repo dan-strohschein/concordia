@@ -1,6 +1,6 @@
 //! The cone test and clamp shared by the IK joint limits and look-at.
 
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 
 /// Slack in radians for rounding: a direction this far past the cone still counts as inside.
 const CONE_SLACK: f32 = 1e-5;
@@ -52,5 +52,5 @@ fn turning_axis(reference: Vec3, dir: Vec3, turn_axis: Option<Vec3>) -> Vec3 {
 
 /// The angle in radians between two unit vectors (stable near 0 and π).
 fn angle_between(a: Vec3, b: Vec3) -> f32 {
-    a.cross(b).length().atan2(a.dot(b))
+    portable::atan2f(a.cross(b).length(), a.dot(b))
 }

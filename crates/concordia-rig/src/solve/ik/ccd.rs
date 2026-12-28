@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU32;
 
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 
 use super::chain::{EPSILON, direction_or, limit_at, validate_chain};
 use super::{ChainJoint, ChainResult, IkError, JointLimit};
@@ -100,7 +100,7 @@ fn step(
 /// 7e-4 rad to zero and stalls the solve short of tight tolerances.
 fn turn_between(from: Vec3, to: Vec3) -> (Vec3, f32) {
     let cross = from.cross(to);
-    let angle = cross.length().atan2(from.dot(to));
+    let angle = portable::atan2f(cross.length(), from.dot(to));
     match cross.try_normalize() {
         Some(axis) => (axis, angle),
         None => (Quat::from_rotation_arc(from, to).to_axis_angle().0, angle),

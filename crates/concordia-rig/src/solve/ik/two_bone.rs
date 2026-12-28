@@ -2,7 +2,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 
 use super::chain::{EPSILON, direction_or, validate_joint, validate_point};
 use super::{ChainJoint, IkError};
@@ -53,7 +53,8 @@ pub fn two_bone(
         .clamp((l1 - l2).abs(), l1 + l2);
     let (bend, pole_fallback) = bend_direction(axis, pole - root.position, upper);
     let angle = root_angle(l1, l2, reach);
-    let mid_position = root.position + (axis * angle.cos() + bend * angle.sin()) * l1;
+    let mid_position =
+        root.position + (axis * portable::cosf(angle) + bend * portable::sinf(angle)) * l1;
     let tip_position = root.position + axis * reach;
     let root_delta = frame_delta(
         upper,
@@ -141,9 +142,8 @@ fn root_angle(l1: f32, l2: f32, reach: f32) -> f32 {
     if reach < EPSILON {
         return FRAC_PI_2;
     }
-    ((l1 * l1 + reach * reach - l2 * l2) / (2.0 * l1 * reach))
-        .clamp(-1.0, 1.0)
-        .acos()
+    let cos = (l1 * l1 + reach * reach - l2 * l2) / (2.0 * l1 * reach);
+    portable::acosf(cos.clamp(-1.0, 1.0))
 }
 
 /// The rotation taking the old upper bone and bend plane onto the new ones (twist follows the plane).
@@ -161,9 +161,7 @@ fn frame_delta(old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec
         return swing;
     };
     let carried = swing * old_normal;
-    let twist = to
-        .dot(carried.cross(new_normal))
-        .atan2(carried.dot(new_normal));
+    let twist = portable::atan2f(to.dot(carried.cross(new_normal)), carried.dot(new_normal));
     Quat::from_axis_angle(to, twist) * swing
 }
 

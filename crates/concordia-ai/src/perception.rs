@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_core::math::{Ray, Vec3};
+use concordia_core::math::{Ray, Vec3, portable};
 use concordia_physics::{LayerMask, PhysicsQueries};
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::Transform;
@@ -237,7 +237,7 @@ fn sense_one(w: &World2, me: EntityId, p: &Perceiver, look: bool) -> Vec<Sensed>
     if look && p.sight_range > 0.0 {
         let eye = own.translation + Vec3::Y * p.eye_height;
         let forward = own.rotation * Vec3::Z;
-        let cos_half = (p.sight_fov.to_radians() / 2.0).cos();
+        let cos_half = portable::cosf(p.sight_fov.to_radians() / 2.0);
         for (&other, t) in &w.transforms {
             if other == me || !hostile(w, me, p, other) {
                 continue;

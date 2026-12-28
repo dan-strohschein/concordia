@@ -12,6 +12,7 @@ publish.workspace = true
 blake3.workspace = true
 glam.workspace = true
 libc = "0.2.191"
+libm.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
 rayon.workspace = true

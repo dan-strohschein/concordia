@@ -3,6 +3,7 @@
 //! `anim.tween` also plays [`Timelines`](crate::Timelines) (M21 21.30, `timeline.rs`), whose
 //! property tracks are these tweens.
 
+use concordia_core::math::portable;
 use concordia_reflect::{Reflect, TypeRegistry};
 use concordia_terra::{InactiveInHierarchy, Phase, Schedule, SystemCtx, Without, World, system};
 use serde::{Deserialize, Serialize};
@@ -51,16 +52,16 @@ fn ease_in(t: Transition, x: f32) -> f32 {
     use std::f32::consts::{FRAC_PI_2, TAU};
     match t {
         Transition::Linear => x,
-        Transition::Sine => 1.0 - (x * FRAC_PI_2).cos(),
+        Transition::Sine => 1.0 - portable::cosf(x * FRAC_PI_2),
         Transition::Quint => x.powi(5),
         Transition::Quart => x.powi(4),
         Transition::Quad => x * x,
         Transition::Expo if x == 0.0 => 0.0,
-        Transition::Expo => 2f32.powf(10.0 * (x - 1.0)) - 0.001,
+        Transition::Expo => portable::powf(2.0, 10.0 * (x - 1.0)) - 0.001,
         Transition::Elastic if x == 0.0 || x == 1.0 => x,
         Transition::Elastic => {
             let (p, v) = (0.3, x - 1.0);
-            -(2f32.powf(10.0 * v) * ((v - p / 4.0) * TAU / p).sin())
+            -(portable::powf(2.0, 10.0 * v) * portable::sinf((v - p / 4.0) * TAU / p))
         }
         Transition::Cubic => x.powi(3),
         Transition::Circ => 1.0 - (1.0 - x * x).sqrt(),
@@ -74,16 +75,16 @@ fn ease_out(t: Transition, x: f32) -> f32 {
     use std::f32::consts::{FRAC_PI_2, TAU};
     match t {
         Transition::Linear => x,
-        Transition::Sine => (x * FRAC_PI_2).sin(),
+        Transition::Sine => portable::sinf(x * FRAC_PI_2),
         Transition::Quint => (x - 1.0).powi(5) + 1.0,
         Transition::Quart => 1.0 - (x - 1.0).powi(4),
         Transition::Quad => -x * (x - 2.0),
         Transition::Expo if x == 1.0 => 1.0,
-        Transition::Expo => 1.001 * (1.0 - 2f32.powf(-10.0 * x)),
+        Transition::Expo => 1.001 * (1.0 - portable::powf(2.0, -10.0 * x)),
         Transition::Elastic if x == 0.0 || x == 1.0 => x,
         Transition::Elastic => {
             let p = 0.3;
-            2f32.powf(-10.0 * x) * ((x - p / 4.0) * TAU / p).sin() + 1.0
+            portable::powf(2.0, -10.0 * x) * portable::sinf((x - p / 4.0) * TAU / p) + 1.0
         }
         Transition::Cubic => (x - 1.0).powi(3) + 1.0,
         Transition::Circ => (1.0 - (x - 1.0).powi(2)).sqrt(),
@@ -102,16 +103,16 @@ fn ease_in_out(t: Transition, x: f32) -> f32 {
     let u = 2.0 * x;
     match t {
         Transition::Expo if x == 0.0 || x == 1.0 => x,
-        Transition::Expo if u < 1.0 => 2f32.powf(10.0 * (u - 1.0)) / 2.0 - 0.0005,
-        Transition::Expo => 0.5 * 1.0005 * (2.0 - 2f32.powf(-10.0 * (u - 1.0))),
+        Transition::Expo if u < 1.0 => portable::powf(2.0, 10.0 * (u - 1.0)) / 2.0 - 0.0005,
+        Transition::Expo => 0.5 * 1.0005 * (2.0 - portable::powf(2.0, -10.0 * (u - 1.0))),
         Transition::Elastic if x == 0.0 || x == 1.0 => x,
         Transition::Elastic => {
             let (p, v) = (0.45, u - 1.0);
-            let wave = ((v - p / 4.0) * TAU / p).sin();
+            let wave = portable::sinf((v - p / 4.0) * TAU / p);
             if u < 1.0 {
-                -0.5 * 2f32.powf(10.0 * v) * wave
+                -0.5 * portable::powf(2.0, 10.0 * v) * wave
             } else {
-                0.5 * 2f32.powf(-10.0 * v) * wave + 1.0
+                0.5 * portable::powf(2.0, -10.0 * v) * wave + 1.0
             }
         }
         Transition::Back => {
@@ -147,7 +148,9 @@ fn bounce_out(x: f32) -> f32 {
 /// Godot's damped spring.
 fn spring_out(x: f32) -> f32 {
     let s = 1.0 - x;
-    ((x * std::f32::consts::PI * (0.2 + 2.5 * x.powi(3))).sin() * s.powf(2.2) + x) * (1.0 + 1.2 * s)
+    (portable::sinf(x * std::f32::consts::PI * (0.2 + 2.5 * x.powi(3))) * portable::powf(s, 2.2)
+        + x)
+        * (1.0 + 1.2 * s)
 }
 
 /// Adds `anim.tween` to `FrameEnd`; every component in `registry` can be tweened.

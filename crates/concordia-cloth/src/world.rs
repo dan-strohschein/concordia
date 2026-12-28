@@ -2,7 +2,7 @@
 //! [`Primitive`]s. Bodies near the cloth come from Jolt's broad phase
 //! ([`PhysicsRuntime::bodies_in_box`]); each collider becomes round or convex primitives.
 
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Quat, Vec3, portable};
 use concordia_physics::{ColliderShape, LayerMask, NearbyBody, PhysicsRuntime, hull_triangles};
 
 use crate::{ClothError, ColliderSource, Plane, Primitive};
@@ -99,7 +99,7 @@ fn cylinder(centre: Vec3, r: Quat, half_height: f32, radius: f32) -> Result<Prim
     }
     for k in 0..CYLINDER_SIDES {
         let a = k as f32 * std::f32::consts::TAU / CYLINDER_SIDES as f32;
-        let n = r * Vec3::new(a.cos(), 0.0, a.sin());
+        let n = r * Vec3::new(portable::cosf(a), 0.0, portable::sinf(a));
         planes.push(Plane::new(n, n.dot(centre) + radius)?);
     }
     Primitive::convex(planes)

@@ -1,6 +1,7 @@
 //! Utility scoring (M4 4.12, M5): response curves, Mark's IAUS compensation factor (GDC 2015),
 //! momentum, and best or weighted-random top-N selection with a seeded RNG.
 
+use concordia_core::math::portable;
 use concordia_core::rng::SimRng;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -57,14 +58,14 @@ impl Curve {
                 slope,
                 x_shift,
                 y_shift,
-            } => slope * (x - x_shift).clamp(0.0, 1.0).powf(*exponent) + y_shift,
+            } => slope * portable::powf((x - x_shift).clamp(0.0, 1.0), *exponent) + y_shift,
             Self::Logistic {
                 steepness,
                 midpoint,
-            } => 1.0 / (1.0 + (-steepness * (x - midpoint)).exp()),
+            } => 1.0 / (1.0 + portable::expf(-steepness * (x - midpoint))),
             Self::Logit { scale } => {
                 let x = x.clamp(1e-4, 1.0 - 1e-4);
-                0.5 + scale * (x / (1.0 - x)).ln()
+                0.5 + scale * portable::logf(x / (1.0 - x))
             }
             Self::Piecewise { points } => piecewise(points, x),
         };

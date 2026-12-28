@@ -2,6 +2,7 @@
 //! `EAlphaBlendOption` shapes (the standard easing closed forms) or a custom curve.
 
 use concordia_assets::FadeCurve;
+use concordia_core::math::portable;
 
 use crate::curve::{Curve, CurveError, CurveKey, Interp, Tangent};
 use crate::tween::{Ease, Transition, ease};
@@ -73,6 +74,6 @@ fn exp_in(x: f32) -> f32 {
     if x <= 0.0 {
         0.0
     } else {
-        2f32.powf(10.0 * x - 10.0)
+        portable::powf(2.0, 10.0 * x - 10.0)
     }
 }

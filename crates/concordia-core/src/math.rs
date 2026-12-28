@@ -9,6 +9,11 @@ pub use glam::{
     Affine2, Affine3A, EulerRot, IVec2, IVec3, Mat3, Mat4, Quat, UVec2, UVec3, Vec2, Vec3, Vec4,
 };
 
+/// Float functions with the same bits on every platform. The simulation uses these, never `f32`'s
+/// own `sin`, `powf` and the like, which are the C library's.
+pub mod portable {
+    pub use libm::{acosf, atan2f, cosf, expf, logf, powf, sinf};
+}
 pub mod polygon;
 pub mod screen;
 
