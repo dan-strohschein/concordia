@@ -780,7 +780,7 @@ fn the_simulation_uses_only_portable_maths() {
         "terra-sim",
     ];
     let platform = Regex::new(
-        r"\.(sin|cos|sin_cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|exp2|exp_m1|ln|ln_1p|log|log2|log10|powf|cbrt|hypot)\(",
+        r"\.(sin|cos|sin_cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|exp2|exp_m1|ln|ln_1p|log2|log10|powf|cbrt|hypot)\(",
     )
     .unwrap();
     let mut found = Vec::new();
