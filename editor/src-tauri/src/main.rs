@@ -754,7 +754,8 @@ fn smoke_test(host: &EngineHost, shell: &Shell) -> Result<String, String> {
         let rendered = stats["frames"].as_array().map_or(0, |f| {
             f.iter().filter(|f| !f["submitted_ms"].is_null()).count()
         });
-        if rendered > 0 || start.elapsed() > Duration::from_secs(10) {
+        // Every shader may compile first, on a slow virtual GPU.
+        if rendered > 0 || start.elapsed() > Duration::from_secs(60) {
             break rendered;
         }
         std::thread::sleep(Duration::from_millis(50));

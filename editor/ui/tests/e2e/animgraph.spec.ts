@@ -230,8 +230,11 @@ test("the_live_preview_follows_variables_and_triggers", async ({ page, engine })
   await expect.poll(() => readFileSync(file, "utf8"), { timeout: 30_000 }).toMatch(/"speed": Float\(0\.25\)/);
   await expect(panel.getByRole("button", { name: "Apply to Defaults" })).toBeDisabled();
 
-  // A state's graph: the playing node's card shows its weight. A clip dragged in from the Asset
+  // A state's graph: the playing node's card shows its weight (so play Walk again: the last cross-fade
+  // out of it may be over). A clip dragged in from the Asset
   // Browser becomes a Sequence Player where it is dropped.
+  await panel.getByLabel("speed", { exact: true }).fill("1");
+  await expect(machine.getByTestId("state-Walk")).toHaveAttribute("data-live", "active", { timeout: 30_000 });
   await machine.getByTestId("state-Walk").dblclick();
   await expect(editor.getByLabel("walk weight")).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: join(shots, "state-live.png") });

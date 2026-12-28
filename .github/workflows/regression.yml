@@ -15,6 +15,10 @@ on:
         description: nextest filter expression, to re-run only some engine tests (skips doc tests and gates)
         type: string
         default: all()
+      e2e:
+        description: Playwright --grep pattern, to re-run only some editor tests (all by default)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -136,6 +140,8 @@ jobs:
           key: slang-${{ runner.os }}-${{ hashFiles('tools/slang/slang.toml') }}
       - name: Slang toolchain
         run: just slang-fetch
+      - name: The pinned toolchain everywhere (a test builds a WASM project outside this folder)
+        run: rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
       - name: Build the engine CLI
         run: cargo build -p concordia-cli -p concordia-player
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -153,7 +159,9 @@ jobs:
           pnpm exec playwright install chromium
       - name: End-to-end tests (Playwright, browser mode)
         working-directory: editor/ui
-        run: pnpm e2e
+        run: pnpm e2e --grep "$GREP"
+        env:
+          GREP: ${{ inputs.e2e }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
