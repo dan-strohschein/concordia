@@ -57,54 +57,58 @@ export const test = base.extend<{ engine: Engine; studio: boolean; sections: str
   sections: ["", { option: true }],
   /** The example project and scene (default: the physics stack). */
   project: [STACK, { option: true }],
-  engine: async ({ studio, sections, project }, use) => {
-    const dir = mkdtempSync(join(tmpdir(), "concordia-e2e-"));
-    // Skip local engine state (a stale connection file would be read before ours is written).
-    cpSync(join(repo, "examples", project.example), dir, {
-      recursive: true,
-      filter: (source) => !source.split(/[\\/]/).includes(".concordia"),
-    });
-    // The editor tests use the light pre-gate scene: the gate scene (16 lights, shadows, a sky) is
-    // tuned for render checks and costs CI's virtual GPU seconds per frame, which delays every call.
-    if (project.fixtureScene !== undefined)
-      cpSync(join(import.meta.dirname, "../fixtures/scenes", project.fixtureScene), join(dir, project.scene));
-    mergeDdc(SHARED_DDC, join(dir, ".concordia/ddc"));
-    if (sections !== "") appendFileSync(join(dir, "concordia.toml"), `\n${sections}`);
-    const binary = join(repo, "target/debug/concordia");
-    if (studio) execFileSync(binary, ["studio", "init", "--project", dir], { stdio: "ignore" });
-    const child: ChildProcess = spawn(binary, ["headless", "--ws", "--port", "0", "--project", dir], {
-      stdio: "ignore",
-    });
-    try {
-      const file = join(dir, ".concordia/headless.json");
-      await waitForFile(file, 20_000);
-      const info = JSON.parse(readFileSync(file, "utf8")) as { url: string; token: string };
-      const url = `${info.url}/?token=${info.token}`;
-      const agent = new EngineClient(await websocketTransport(url));
-      await agent.call("session.open", { client: "e2e-agent", actor: "agent:test#1" });
-      await agent.call("scene.open", { path: project.scene });
-      // The first capture builds the renderer's pipelines (with the shared DDC warm, ~4 s in a debug
-      // build on an M3 Pro; cold, ~20 s of slangc) and the engine serves calls one at a time; do it
-      // now, with room to finish, so it never lands inside a test's live window.
-      const warm = new EngineClient(await websocketTransport(url), { timeoutMs: 120_000 });
-      await warm.call("session.open", { client: "e2e-warmup", actor: "agent:test#1" });
-      await warm.call("capture.screenshot", { width: 64, height: 64 });
-      warm.close();
-      const idsByName = async () => {
-        const result = await agent.call<{ rows: { id: string; components: { Name?: string } }[] }>("query.run", {
-          with: ["Name"],
-          limit: 1000,
-        });
-        return Object.fromEntries(result.rows.map((r) => [r.components.Name ?? r.id, r.id]));
-      };
-      await use({ url, agent, idsByName, dir });
-      agent.close();
-    } finally {
-      child.kill();
-      mergeDdc(join(dir, ".concordia/ddc"), SHARED_DDC);
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
+  // Its own limit: with no shaders cached, the warm-up capture below can outlast a test's 60 s.
+  engine: [
+    async ({ studio, sections, project }, use) => {
+      const dir = mkdtempSync(join(tmpdir(), "concordia-e2e-"));
+      // Skip local engine state (a stale connection file would be read before ours is written).
+      cpSync(join(repo, "examples", project.example), dir, {
+        recursive: true,
+        filter: (source) => !source.split(/[\\/]/).includes(".concordia"),
+      });
+      // The editor tests use the light pre-gate scene: the gate scene (16 lights, shadows, a sky) is
+      // tuned for render checks and costs CI's virtual GPU seconds per frame, which delays every call.
+      if (project.fixtureScene !== undefined)
+        cpSync(join(import.meta.dirname, "../fixtures/scenes", project.fixtureScene), join(dir, project.scene));
+      mergeDdc(SHARED_DDC, join(dir, ".concordia/ddc"));
+      if (sections !== "") appendFileSync(join(dir, "concordia.toml"), `\n${sections}`);
+      const binary = join(repo, "target/debug/concordia");
+      if (studio) execFileSync(binary, ["studio", "init", "--project", dir], { stdio: "ignore" });
+      const child: ChildProcess = spawn(binary, ["headless", "--ws", "--port", "0", "--project", dir], {
+        stdio: "ignore",
+      });
+      try {
+        const file = join(dir, ".concordia/headless.json");
+        await waitForFile(file, 20_000);
+        const info = JSON.parse(readFileSync(file, "utf8")) as { url: string; token: string };
+        const url = `${info.url}/?token=${info.token}`;
+        const agent = new EngineClient(await websocketTransport(url));
+        await agent.call("session.open", { client: "e2e-agent", actor: "agent:test#1" });
+        await agent.call("scene.open", { path: project.scene });
+        // The first capture builds the renderer's pipelines (with the shared DDC warm, ~4 s in a debug
+        // build on an M3 Pro; cold, ~20 s of slangc) and the engine serves calls one at a time; do it
+        // now, with room to finish, so it never lands inside a test's live window.
+        const warm = new EngineClient(await websocketTransport(url), { timeoutMs: 120_000 });
+        await warm.call("session.open", { client: "e2e-warmup", actor: "agent:test#1" });
+        await warm.call("capture.screenshot", { width: 64, height: 64 });
+        warm.close();
+        const idsByName = async () => {
+          const result = await agent.call<{ rows: { id: string; components: { Name?: string } }[] }>("query.run", {
+            with: ["Name"],
+            limit: 1000,
+          });
+          return Object.fromEntries(result.rows.map((r) => [r.components.Name ?? r.id, r.id]));
+        };
+        await use({ url, agent, idsByName, dir });
+        agent.close();
+      } finally {
+        child.kill();
+        mergeDdc(join(dir, ".concordia/ddc"), SHARED_DDC);
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    { timeout: 180_000 },
+  ],
 });
 
 export const expect = test.expect;
