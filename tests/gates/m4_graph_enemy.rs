@@ -54,35 +54,31 @@ fn graph_authored_over_mcp_is_used_in_play() {
     );
 }
 
+/// Every tick's world hash matches the recording on every platform: one maths everywhere (M19) means
+/// only the module file (its hash depends on the machine that built it) and the platform may differ.
 #[test]
 fn snuffer_graph_replay_verifies_tick_for_tick() {
     let mut n = with_committed();
-    let text = std::fs::read_to_string(n.root().join(REPLAY)).unwrap();
-    let here = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    let run = match text.contains(&here) {
-        true => n.ok("replay.run", json!({"path": REPLAY})),
-        false => n.ok(
-            "replay.run",
-            json!({"path": REPLAY, "mode": "resimulate", "force": true}),
-        ),
-    };
+    let run = n.ok("replay.run", json!({"path": REPLAY, "force": true}));
     assert_eq!(run["ok"], true, "{run}");
     assert_eq!(run["ticks"], REPLAY_TICKS);
+    let differ: Vec<_> = run["mismatches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["field"] != "modules" && m["field"] != "platform")
+        .collect();
+    assert!(differ.is_empty(), "{differ:?}");
 }
 
-/// Exact on the platform the replay was recorded on; elsewhere floats may differ, so the run is
-/// forced past the platform and module checks (as `snuffer_graph_replay_verifies_tick_for_tick`;
-/// M8 8.12d: it failed on every Linux machine, the replay being recorded on macOS).
+/// The assertions hold over the same run (forced past the module file's hash, as above).
 #[test]
 fn snuffer_graph_replay_assertions_pass() {
     let mut n = with_committed();
-    let text = std::fs::read_to_string(n.root().join(REPLAY)).unwrap();
-    let here = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    let mut params = json!({"source": "replay", "path": REPLAY, "assertions": SNUFFER_ASSERTIONS});
-    if !text.contains(&here) {
-        params["force"] = json!(true);
-    }
-    let checked = n.ok("assert.eval", params);
+    let checked = n.ok(
+        "assert.eval",
+        json!({"source": "replay", "path": REPLAY, "assertions": SNUFFER_ASSERTIONS, "force": true}),
+    );
     assert_eq!(checked["ok"], true, "{checked:#}");
 }
 

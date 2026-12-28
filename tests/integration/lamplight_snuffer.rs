@@ -140,8 +140,8 @@ pub(crate) fn with_committed() -> Night {
     n
 }
 
-/// Records the committed replay anew and writes it into the repository. Run by hand after an
-/// intended change to the Snuffer, its scene or the rules.
+/// Records the committed replay anew and writes it into the repository. Run by hand, on any
+/// platform, after an intended change to the Snuffer, its scene, the rules or the engine's maths.
 #[test]
 #[ignore = "rewrites tests/replays/m4_snuffer.replay.ron; run by hand to re-bless"]
 fn rebless_the_committed_snuffer_replay() {
