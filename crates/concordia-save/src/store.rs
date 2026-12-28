@@ -169,9 +169,14 @@ impl SaveStore {
     /// The player's settings: defaults when there is no file (fields the file leaves out take
     /// their defaults too); a file that doesn't read or check is an error.
     pub fn read_settings(&self) -> Result<UserSettings, SaveError> {
+        Ok(self.saved_settings()?.unwrap_or_default())
+    }
+
+    /// The player's settings as [`SaveStore::read_settings`], or `None` when there is no file.
+    pub fn saved_settings(&self) -> Result<Option<UserSettings>, SaveError> {
         let path = self.settings_path();
         let Some(text) = read_if_exists(&path)? else {
-            return Ok(UserSettings::default());
+            return Ok(None);
         };
         let corrupt = |message: String| SaveError::Corrupt {
             path: path.clone(),
@@ -180,7 +185,7 @@ impl SaveStore {
         let settings: UserSettings =
             concordia_scene::read_document(&text).map_err(|e| corrupt(e.to_string()))?;
         settings.check().map_err(corrupt)?;
-        Ok(settings)
+        Ok(Some(settings))
     }
 
     /// Writes the player's settings, atomically, as canonical RON (checked first).

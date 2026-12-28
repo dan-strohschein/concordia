@@ -2,8 +2,8 @@
 //! simulation advance and at each poll (so `settings.set` applies while paused, M19 19.6), the
 //! play world's [`AppliedSettings`] (seeded from the saved settings by `[saves]`, changed by
 //! scripts' apply commands and `settings.set`) reach the renderer, here, the composition root
-//! that sees both: the resolution scale and the frame-rate limit. A stopped session puts the
-//! defaults back. Window mode, resolution, vsync, quality and volume are not applied yet.
+//! that sees both: the quality, the resolution scale and the frame-rate limit. A stopped session
+//! puts the defaults back. Window mode, resolution, vsync and volume are not applied yet.
 
 use concordia_api::{EngineModule, WorldSel};
 use concordia_script_protocol::save::{AppliedSettings, UserSettings};
@@ -65,11 +65,12 @@ fn apply(engine: &mut concordia_api::Engine, settings: &UserSettings) {
         return;
     }
     let results = [
+        concordia_render::set_quality(engine, settings.quality),
         concordia_render::set_resolution_scale(engine, settings.resolution_scale),
         concordia_render::set_frame_rate_limit(engine, settings.frame_rate_limit),
     ];
     for e in results.into_iter().filter_map(Result::err) {
         tracing::warn!(target: "concordia::settings", error = %e.message, "setting not applied");
     }
-    tracing::info!(target: "concordia::settings", resolution_scale = settings.resolution_scale, frame_rate_limit = settings.frame_rate_limit, "user settings applied");
+    tracing::info!(target: "concordia::settings", quality = settings.quality, resolution_scale = settings.resolution_scale, frame_rate_limit = settings.frame_rate_limit, "user settings applied");
 }

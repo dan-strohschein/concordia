@@ -168,10 +168,13 @@ fn a_wasm_module_dilates_time_logs_errors_applies_settings_and_edits_the_input_m
         Some((0.5, 30.0)),
         "the applied settings reached the renderer"
     );
+    let quality = |stage: &Stage| concordia_render::quality(&stage.engine).map(|q| q.level());
+    assert_eq!(quality(&stage), Some(1), "and the quality");
     stage.ok("sim.stop", json!({}));
     assert_eq!(
         concordia_render::display_settings(&stage.engine),
         Some((1.0, 0.0)),
         "a stopped session puts the defaults back"
     );
+    assert_eq!(quality(&stage), Some(3));
 }

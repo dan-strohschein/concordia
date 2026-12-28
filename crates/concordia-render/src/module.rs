@@ -215,6 +215,8 @@ pub(crate) struct RenderState {
     temporal: crate::temporal::Temporal,
     /// The player's resolution scale, as applied (M21 21.33).
     resolution_scale: crate::temporal::ResolutionScale,
+    /// The player's quality, as applied (M19): a ceiling on `gi` and the drawn resolution.
+    quality: crate::Quality,
     /// Paces play-viewport redraws to the applied frame-rate limit (M21 21.33).
     pacer: crate::pacing::FramePacer,
     /// The sun's shadows, as set by the project or `render.set_shadows`.
@@ -368,6 +370,7 @@ impl EngineModule for RenderModule {
             lod_threshold: self.lod_threshold,
             temporal: self.temporal,
             resolution_scale: Default::default(),
+            quality: Default::default(),
             pacer: Default::default(),
             shadows: self.shadows,
             gi: self.gi,
@@ -684,9 +687,54 @@ pub fn set_resolution_scale(engine: &mut Engine, scale: f32) -> Result<(), ApiEr
         .state_mut::<RenderState>()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     state.resolution_scale = scale;
-    match &state.thread {
-        Some(thread) => thread.set_resolution_scale(scale).map_err(api_error),
-        None => Ok(()),
+    state.send_scale()
+}
+
+/// Sets the player's quality level (0 low to 4 cinematic) for the rest of the session: a ceiling
+/// on the project's GI tier and, at low and medium, on a dense display's resolution (M19).
+pub fn set_quality(engine: &mut Engine, level: u8) -> Result<(), ApiError> {
+    let quality = crate::Quality::new(level)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    if state.quality == quality {
+        return Ok(());
+    }
+    state.quality = quality;
+    state.send_gi()?;
+    state.send_scale()
+}
+
+/// The quality level in effect.
+pub fn quality(engine: &Engine) -> Option<crate::Quality> {
+    engine.state::<RenderState>().map(|s| s.quality)
+}
+
+impl RenderState {
+    /// The scale frames render at: the player's, as the quality limits it on this display.
+    fn drawn_scale(&self) -> crate::temporal::ResolutionScale {
+        self.quality
+            .limit_scale(self.resolution_scale, self.viewport_scale)
+    }
+
+    fn send_scale(&self) -> Result<(), ApiError> {
+        match &self.thread {
+            Some(thread) => thread
+                .set_resolution_scale(self.drawn_scale())
+                .map_err(api_error),
+            None => Ok(()),
+        }
+    }
+
+    /// Sends the renderer the GI that runs: the project's, as the quality limits it.
+    fn send_gi(&self) -> Result<(), ApiError> {
+        match &self.thread {
+            Some(thread) => thread
+                .set_gi(self.quality.limit_gi(self.gi))
+                .map_err(api_error),
+            None => Ok(()),
+        }
     }
 }
 
@@ -790,11 +838,8 @@ pub(crate) fn set_gi(
     if let Some(s) = settings {
         state.gi.settings = s;
     }
-    let gi = state.gi;
-    if let Some(thread) = &state.thread {
-        thread.set_gi(gi).map_err(api_error)?;
-    }
-    Ok(gi)
+    state.send_gi()?;
+    Ok(state.gi)
 }
 
 /// Sets the sun's shadow technique, and sized lights' soft shadows when given, for the rest of the
@@ -842,14 +887,14 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             state.culling,
             state.temporal,
             state.shadows,
-            state.gi,
+            state.quality.limit_gi(state.gi),
             state.fog,
         );
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
         let draw_replay = state.draw_replay;
         let lod_threshold = state.lod_threshold;
-        let resolution_scale = state.resolution_scale;
+        let resolution_scale = state.drawn_scale();
         let text_layout = state.text_layout.clone();
         state.thread = Some(
             RenderThread::spawn(
@@ -1581,7 +1626,11 @@ pub(crate) fn queue_present(
     let (log, id) = queue_record(engine, &t);
     if let Some(state) = engine.state_mut::<RenderState>() {
         state.viewport = Some((t.width, t.height, t.world));
+        let drawn = state.drawn_scale();
         state.viewport_scale = t.scale;
+        if state.drawn_scale() != drawn {
+            state.send_scale()?;
+        }
         state.source = source;
     }
     let frame = ViewportFrame {

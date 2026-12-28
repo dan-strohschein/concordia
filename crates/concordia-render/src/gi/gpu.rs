@@ -306,7 +306,7 @@ pub struct GiProbes {
     instance_looks: Slot,
     lights: Slot,
     events: Slot,
-    /// The moved bounds (`GiInputs::moved`), two rows each.
+    /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
     /// The instance tree's first node and order entry.
     tlas: (u32, u32),
@@ -396,13 +396,11 @@ impl GiProbes {
             .map(|e| e.extend(0.0).to_array())
             .collect();
         self.events.write(device, &bytes(&events), "gi events")?;
-        let moved: Vec<[f32; 4]> = inputs
-            .moved
+        let near: Vec<u8> = super::moved::near_mask(&grid, &inputs.moved)
             .iter()
-            .flat_map(|(lo, hi)| [lo.extend(0.0).to_array(), hi.extend(0.0).to_array()])
+            .flat_map(|w| w.to_le_bytes())
             .collect();
-        self.moved
-            .write(device, &bytes(&moved), "gi moved bounds")?;
+        self.moved.write(device, &near, "gi moved probes")?;
         self.grid = Some(grid);
         let mut rows = self.param_rows(inputs, reset);
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
@@ -593,7 +591,7 @@ impl GiProbes {
             VIEW_BIAS,
         ]);
         rows[24] = origin_row(&g);
-        rows[25] = [self.moved.index, inputs.moved.len() as u32, 0, 0];
+        rows[25] = [self.moved.index, u32::from(!inputs.moved.is_empty()), 0, 0];
         rows
     }
 
@@ -683,7 +681,7 @@ impl GiProbes {
 pub type GiPasses = Vec<(&'static str, Vec<Command>)>;
 
 /// The world cell of the lattice's probe (0, 0, 0): rounded once, here, for the CPU and the GPU.
-fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
+pub(super) fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
     (grid.origin / grid.spacing).round().as_ivec3().to_array()
 }
 

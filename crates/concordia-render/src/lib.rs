@@ -50,6 +50,7 @@ pub mod post_stats;
 mod prepass;
 pub mod preview;
 mod programs;
+mod quality;
 mod readback;
 mod render_targets;
 mod renderer;
@@ -120,8 +121,8 @@ pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
     CaptureScreenshot, CaptureScreenshotParams, CaptureScreenshotResult, DeviceFactory,
     RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, capture_view_png,
-    detach_surface, display_settings, gpu_name, navigate, set_frame_rate_limit,
-    set_resolution_scale, viewport_control,
+    detach_surface, display_settings, gpu_name, navigate, quality, set_frame_rate_limit,
+    set_quality, set_resolution_scale, viewport_control,
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{
@@ -143,6 +144,7 @@ pub use post::dof::DofPush;
 pub use post::grade::TonemapPostPush;
 pub use post::motion_blur::MotionBlurPush;
 pub use prepass::PrepassImage;
+pub use quality::{Quality, QualityError};
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,
 };
