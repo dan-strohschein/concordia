@@ -35,7 +35,10 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 echo "downloading Slang $version ($platform)" >&2
-curl --fail --location --silent --show-error --output "$tmp/slang.tar.gz" "$url"
+# A stalled transfer is dropped and tried again, rather than hanging.
+curl --fail --location --silent --show-error \
+  --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 \
+  --output "$tmp/slang.tar.gz" "$url"
 actual="$(shasum -a 256 "$tmp/slang.tar.gz" | cut -d' ' -f1)"
 if [[ "$actual" != "$sha" ]]; then
   echo "error: SHA-256 mismatch for $url: expected $sha, got $actual" >&2
