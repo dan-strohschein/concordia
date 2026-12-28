@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use concordia_api::EngineModule;
 use concordia_assets::{
-    ASSET_INDEX_ENTRY, AssetEntry, AssetRef, AssetRegistryDoc, AssetsModule, DATA_DOC_VERSION,
-    DataDoc, DataValue, PackEntries, PackSource, PackedAsset, PackedAssets, REGISTRY_FILE,
-    REGISTRY_VERSION, ScriptData, write_data_doc, write_registry,
+    ASSET_INDEX_ENTRY, AssetEntry, AssetKind, AssetRef, AssetRegistryDoc, AssetsModule,
+    DATA_DOC_VERSION, DataDoc, DataValue, MeshData, PackEntries, PackSource, PackedAsset,
+    PackedAssets, REGISTRY_FILE, REGISTRY_VERSION, ScriptData, artifact_entry, write_data_doc,
+    write_registry,
 };
 use concordia_core::id::AssetId;
 use concordia_script_protocol::query::DataService;
@@ -208,16 +209,53 @@ fn every_play_world_gets_the_data_service() {
     assert!(none.contains("[assets]"), "{none}");
 }
 
-/// A package holding only an asset index.
-struct IndexOnly(PackedAssets);
+/// A package's entries, by name.
+struct Entries(BTreeMap<String, Vec<u8>>);
 
-impl PackEntries for IndexOnly {
+impl PackEntries for Entries {
     fn entry(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
-        match name == ASSET_INDEX_ENTRY {
-            true => self.0.encode().map(Some).map_err(|e| e.to_string()),
-            false => Ok(None),
-        }
+        Ok(self.0.get(name).cloned())
     }
+}
+
+/// A package of one asset, `packed` under `id`, with its artifacts' `entries`.
+fn pack(id: AssetId, packed: PackedAsset, entries: &[(String, Vec<u8>)]) -> Arc<PackSource> {
+    let index = PackedAssets {
+        assets: BTreeMap::from([(id, packed)]),
+    };
+    let mut all: BTreeMap<_, _> = entries.iter().cloned().collect();
+    all.insert(ASSET_INDEX_ENTRY.to_owned(), index.encode().unwrap());
+    Arc::new(PackSource::open(Box::new(Entries(all))).unwrap())
+}
+
+/// A packaged game registers no model importers: a script still reads a model's meshes.
+#[test]
+fn a_packaged_games_script_reads_a_models_meshes_without_its_importer() {
+    let dir = tempfile::tempdir().unwrap();
+    let id: AssetId = "0193a1c2-7e40-7000-8000-000000000003".parse().unwrap();
+    let part = "mesh/oak/0";
+    let packed = PackedAsset {
+        path: "imported/oak.glb".into(),
+        artifacts: BTreeMap::from([(part.to_owned(), AssetKind::Mesh)]),
+        sub_assets: BTreeMap::from([(part.to_owned(), id)]),
+    };
+    let mesh = MeshData {
+        positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        indices: vec![0, 1, 2],
+        ..MeshData::default()
+    };
+    let entry = (
+        artifact_entry(id, part),
+        postcard::to_allocvec(&mesh).unwrap(),
+    );
+    let module = AssetsModule::new(dir.path()).with_pack(pack(id, packed, &[entry]));
+    let mut world = World::new();
+    module.start_play(&mut world).unwrap();
+    let meshes = world.resource::<QueryServices>().unwrap().meshes.clone();
+    let model = AssetRef::Asset { id, sub: None };
+    let info = meshes.unwrap().mesh(&model).unwrap();
+    assert_eq!(info.surfaces.len(), 1);
+    assert_eq!(info.surfaces[0].vertices, 3);
 }
 
 /// A packaged game ships no import sidecars: a script's asset, named by its project path or by
@@ -246,11 +284,7 @@ fn a_packaged_games_script_finds_an_asset_without_its_sidecar() {
         path: path.into(),
         ..PackedAsset::default()
     };
-    let index = PackedAssets {
-        assets: BTreeMap::from([(id, packed)]),
-    };
-    let pack = Arc::new(PackSource::open(Box::new(IndexOnly(index))).unwrap());
-    let service = ScriptData::new(dir.path()).with_pack(pack);
+    let service = ScriptData::new(dir.path()).with_pack(pack(id, packed, &[]));
     let found = AssetRef::Asset { id, sub: None };
     assert_eq!(service.asset_ref("res://audio/hover.ogg").unwrap(), found);
     assert_eq!(service.asset_ref(path).unwrap(), found);

@@ -1150,14 +1150,20 @@ impl AssetDb {
         std::fs::read(file).ok()
     }
 
-    /// An imported asset's sub-asset paths and effective import settings (crate-internal).
+    /// An imported asset's sub-asset paths and effective import settings (crate-internal); a
+    /// packaged game has no importers, and its settings are null.
     pub(crate) fn subs_and_settings(
         &self,
         id: AssetId,
     ) -> Option<(Vec<String>, serde_json::Value)> {
         let record = self.records.get(&id)?;
-        let importer = self.importer_for(&record.path).ok()?;
-        let settings = self.effective_settings(importer.as_ref(), &record.sidecar.settings);
+        let settings = match self.is_packaged() {
+            true => serde_json::Value::Null,
+            false => {
+                let importer = self.importer_for(&record.path).ok()?;
+                self.effective_settings(importer.as_ref(), &record.sidecar.settings)
+            }
+        };
         Some((
             record.sidecar.sub_assets.keys().cloned().collect(),
             settings,
