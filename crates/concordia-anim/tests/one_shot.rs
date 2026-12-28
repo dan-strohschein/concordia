@@ -463,6 +463,16 @@ fn autorestart_replays_after_its_delay() {
     assert_eq!(run.shot_state().restart_in, None);
 }
 
+/// A delay the ticks don't divide ends at 0 seconds left, never below, then the shot replays.
+#[test]
+fn a_restart_countdown_stops_at_zero() {
+    let mut run = Run::new(&Shot::new("short").restarts(0.3, 0.0).graph());
+    run.fire("fire").ticks(4);
+    run.expect_xs(&[0.0, 0.0, 0.0]);
+    assert_eq!(run.shot_state().restart_in, Some(0.0));
+    run.expect_xs(&[1.0]);
+}
+
 #[test]
 fn abort_cancels_a_pending_restart_but_fire_resumes_it() {
     let mut run = Run::new(&Shot::new("short").restarts(0.5, 0.0).graph());

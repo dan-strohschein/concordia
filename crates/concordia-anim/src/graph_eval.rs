@@ -527,7 +527,7 @@ impl<'a> Eval<'a> {
     fn count_down_restart(&self, n: usize, shot: usize, dt: f32, state: &mut [NodeState]) {
         match state[n].restart_in {
             Some(left) if left <= DUE => self.start_shot(n, shot, state),
-            Some(left) => state[n].restart_in = Some(left - dt.abs()),
+            Some(left) => state[n].restart_in = Some((left - dt.abs()).max(0.0)),
             None => {}
         }
     }
