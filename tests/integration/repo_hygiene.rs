@@ -873,7 +873,7 @@ fn vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand() {
             "golden-vulkan-gpu",
             // M8 8.12d: `cargo metadata --offline` (the dependency tests) needs every platform's
             // crates downloaded, which a fresh runner hasn't done.
-            "cargo fetch",
+            "just fetch",
         ],
     );
     let workflow =
@@ -892,6 +892,18 @@ fn vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand() {
     }
 }
 
+/// Tests build these with `--offline`, so `just fetch` downloads what each one's lock file names.
+#[test]
+fn fetch_recipe_covers_every_lock_file_the_tests_build_offline() {
+    assert_contains_all(
+        "justfile",
+        &[
+            "\nfetch:\n    cargo fetch --locked\n",
+            "cargo fetch --locked --manifest-path tests/fixtures/m3-studio-game/scripts/player_controller/Cargo.toml",
+        ],
+    );
+}
+
 #[test]
 fn regression_workflow_covers_the_full_suite_on_demand() {
     assert_contains_all(
@@ -901,8 +913,15 @@ fn regression_workflow_covers_the_full_suite_on_demand() {
             "macos-",
             "ubuntu-24.04",
             "nextest run",
+            // Failed tests can be re-run without the whole suite; a filter skips the rest.
+            "-E \"$FILTER\"",
+            "if: inputs.filter == 'all()'",
             "--doc",
+            // The tests that run Cargo offline need every crate downloaded first.
+            "just fetch",
             "just wasm",
+            // Lamplight's tests load its modules from the example's build folder.
+            "just lamplight-build",
             "just gate-tests M-1",
             "just gate-tests M0",
             "just gate-tests M1",

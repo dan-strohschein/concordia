@@ -11,6 +11,10 @@ on:
         type: choice
         default: all
         options: [all, engine, editor]
+      filter:
+        description: nextest filter expression, to re-run only some engine tests (skips doc tests and gates)
+        type: string
+        default: all()
 
 permissions:
   contents: read
@@ -63,18 +67,26 @@ jobs:
           key: gltf-${{ hashFiles('tests/fixtures/gltf-sample-assets/manifest.ron') }}
       - name: glTF sample assets
         run: just gltf-assets
+      - name: Every platform's crates (some tests run Cargo offline)
+        run: just fetch
       - name: Build WASM fixtures
         run: just wasm
       - name: Build native module fixtures
         run: just native-fixtures
+      - name: Build Lamplight's modules into its project
+        run: just lamplight-build
       - name: Tests
-        run: cargo nextest run --workspace --profile ci --no-tests=fail
+        run: cargo nextest run --workspace --profile ci --no-tests=fail -E "$FILTER"
+        env:
+          FILTER: ${{ inputs.filter }}
       - name: GPU probe (built by the test step)
         if: always() && startsWith(matrix.os, 'macos')
         run: target/debug/concordia gpu-probe
       - name: Doc tests
+        if: inputs.filter == 'all()'
         run: cargo test --doc --workspace
       - name: Gates
+        if: inputs.filter == 'all()'
         run: |
           just gate-tests M-1
           just gate-tests M0

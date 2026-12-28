@@ -31,6 +31,11 @@ lint: fmt-check
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
     cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
+# Download every crate the tests build or inspect with `--offline`, for all platforms
+fetch:
+    cargo fetch --locked
+    cargo fetch --locked --manifest-path tests/fixtures/m3-studio-game/scripts/player_controller/Cargo.toml
+
 # Build and validate WASM guest fixtures
 wasm:
     cargo build --manifest-path {{guest}} --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
