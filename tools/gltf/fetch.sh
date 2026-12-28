@@ -21,7 +21,10 @@ while read -r path expected; do
     continue
   fi
   mkdir -p "$(dirname "$file")"
-  curl --fail --location --silent --show-error --output "$file.part" "$raw/$path"
+  # A stalled transfer is dropped and tried again, rather than hanging.
+  curl --fail --location --silent --show-error \
+    --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 \
+    --output "$file.part" "$raw/$path"
   actual="$(sha256 "$file.part")"
   if [[ "$actual" != "$expected" ]]; then
     rm -f "$file.part"
