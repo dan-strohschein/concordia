@@ -4,6 +4,11 @@
 use crate::gi::{Gi, GiTechnique, GiTier};
 use crate::temporal::ResolutionScale;
 
+/// Frames the low level's light probes share an update over (a quarter of the work a frame, for
+/// light that follows changes more slowly), and the most rays each traces.
+const LOW_PROBE_TURNS: u32 = 4;
+const LOW_PROBE_RAYS: u32 = 128;
+
 /// A quality level: 0 low, 1 medium, 2 high, 3 epic (the default), 4 cinematic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Quality(u8);
@@ -43,8 +48,12 @@ impl Quality {
         }
     }
 
-    /// `gi` at no more than the level's tier.
-    pub(crate) fn limit_gi(self, gi: Gi) -> Gi {
+    /// `gi` at no more than the level's tier, its probes taking turns at the low level.
+    pub(crate) fn limit_gi(self, mut gi: Gi) -> Gi {
+        if self.0 == 0 {
+            gi.settings.turns = gi.settings.turns.max(LOW_PROBE_TURNS);
+            gi.settings.rays = gi.settings.rays.min(LOW_PROBE_RAYS);
+        }
         let Some(ceiling) = self
             .gi_ceiling()
             .filter(|_| gi.technique == GiTechnique::photon)
@@ -95,7 +104,27 @@ mod tests {
             technique: GiTechnique::off,
             ..Gi::default()
         };
-        assert_eq!(Quality(0).limit_gi(off), off);
+        let limited = Quality(0).limit_gi(off);
+        assert_eq!((limited.technique, limited.tier), (off.technique, None));
+    }
+
+    /// Only low quality's probes take turns and trace fewer rays, and never cost more than the
+    /// project's own.
+    #[test]
+    fn low_quality_probes_take_turns() {
+        let rays = |level, own| {
+            let mut gi = photon(None);
+            gi.settings.rays = own;
+            Quality(level).limit_gi(gi).settings.rays
+        };
+        assert_eq!((rays(0, 256), rays(0, 32), rays(1, 256)), (128, 32, 256));
+        let turns = |level, own| {
+            let mut gi = photon(None);
+            gi.settings.turns = own;
+            Quality(level).limit_gi(gi).settings.turns
+        };
+        assert_eq!((turns(0, 1), turns(0, 8)), (4, 8));
+        assert_eq!((turns(1, 1), turns(3, 1)), (1, 1));
     }
 
     /// Low and medium draw a dense display's logical pixels, times the player's own scale.

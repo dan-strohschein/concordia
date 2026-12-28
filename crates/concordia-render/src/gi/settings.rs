@@ -30,6 +30,9 @@ pub struct GiSettings {
     pub spacing: f32,
     /// A fixed centre for the volume (`None`: it follows the camera).
     pub center: Option<[f32; 3]>,
+    /// Frames the probes share an update over (1..=8): each updates every `turns`th frame, so
+    /// light follows changes more slowly for less work a frame.
+    pub turns: u32,
 }
 
 impl Default for GiSettings {
@@ -39,6 +42,7 @@ impl Default for GiSettings {
             probes: [32, 8, 32],
             spacing: 1.5,
             center: None,
+            turns: 1,
         }
     }
 }
@@ -62,6 +66,9 @@ impl GiSettings {
         {
             return bad(format!("center {:?} must be finite", self.center));
         }
+        if !(1..=8).contains(&self.turns) {
+            return bad(format!("turns {} must be 1..=8", self.turns));
+        }
         Ok(())
     }
 }
@@ -74,6 +81,7 @@ struct RawGiSettings {
     probes: [u32; 3],
     spacing: f32,
     center: Option<[f32; 3]>,
+    turns: u32,
 }
 
 impl Default for RawGiSettings {
@@ -89,6 +97,7 @@ impl From<GiSettings> for RawGiSettings {
             probes: s.probes,
             spacing: s.spacing,
             center: s.center,
+            turns: s.turns,
         }
     }
 }
@@ -102,6 +111,7 @@ impl TryFrom<RawGiSettings> for GiSettings {
             probes: r.probes,
             spacing: r.spacing,
             center: r.center,
+            turns: r.turns,
         };
         s.validate().map_err(|e| e.to_string())?;
         Ok(s)

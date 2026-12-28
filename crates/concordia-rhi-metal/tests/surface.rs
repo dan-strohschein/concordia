@@ -58,6 +58,21 @@ fn clear(texture: concordia_rhi::Texture) -> CommandList {
     list
 }
 
+/// One frame in flight keeps two drawables (short latency); two keep three, so they can overlap.
+#[test]
+fn frames_in_flight_set_the_drawable_count() {
+    let Some(device) = device() else { return };
+    let layer = layer();
+    // SAFETY: the layer outlives the surface (destroyed below).
+    let surface = unsafe { device.create_surface(target(&layer), Format::Bgra8UnormSrgb) }.unwrap();
+    assert_eq!(layer.maximumDrawableCount(), 2);
+    for (frames, drawables) in [(2, 3), (3, 3), (1, 2)] {
+        device.set_surface_frames(surface, frames).unwrap();
+        assert_eq!(layer.maximumDrawableCount(), drawables, "{frames} frames");
+    }
+    device.destroy_surface(surface);
+}
+
 /// The engine renders on a long-lived thread: per-frame Metal objects must not pile up in a
 /// never-drained autorelease pool (they retain every resource the frame used).
 #[test]

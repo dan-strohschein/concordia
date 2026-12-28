@@ -779,6 +779,16 @@ impl Device for MetalDevice {
         Ok(Surface::from_raw(index, generation))
     }
 
+    fn set_surface_frames(&self, surface: Surface, frames: u32) -> Result<(), RhiError> {
+        let inner = &mut *self.lock()?;
+        inner
+            .surfaces
+            .get_mut(surface.index(), surface.generation())
+            .ok_or_else(|| stale("surface", surface.index(), surface.generation()))?
+            .set_frames(frames);
+        Ok(())
+    }
+
     fn acquire(
         &self,
         surface: Surface,

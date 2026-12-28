@@ -75,6 +75,7 @@ impl Method for RenderSetGi {
             probes: p.probes.unwrap_or(current.probes),
             spacing: p.spacing.unwrap_or(current.spacing),
             center: p.center.or(current.center),
+            turns: current.turns,
         };
         settings
             .validate()

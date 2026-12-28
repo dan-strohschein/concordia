@@ -26,10 +26,11 @@ pub(crate) struct Moved {
 }
 
 impl Moved {
-    /// Takes this frame's changed bounds; returns every bound still to relocate for.
-    pub(crate) fn frame(&mut self, changed: &[Bounds]) -> Vec<Bounds> {
-        self.bounds
-            .extend(changed.iter().map(|b| (*b, RELOCATE_UPDATES)));
+    /// Takes this frame's changed bounds; returns every bound still to relocate for. Probes that
+    /// update every `turns`th frame stay near a move that many times longer.
+    pub(crate) fn frame(&mut self, changed: &[Bounds], turns: u32) -> Vec<Bounds> {
+        let left = RELOCATE_UPDATES * turns.max(1);
+        self.bounds.extend(changed.iter().map(|b| (*b, left)));
         self.busy = match self.bounds.is_empty() {
             true => 0,
             false => self.busy.saturating_add(1),
@@ -98,11 +99,22 @@ mod tests {
         let mut moved = Moved::default();
         for frame in 0..RELOCATE_UPDATES {
             let changed: &[Bounds] = if frame == 0 { &[BOX] } else { &[] };
-            assert_eq!(moved.frame(changed), [BOX], "frame {frame}");
+            assert_eq!(moved.frame(changed, 1), [BOX], "frame {frame}");
             assert!(moved.catches_up(), "frame {frame}");
         }
-        assert!(moved.frame(&[]).is_empty());
+        assert!(moved.frame(&[], 1).is_empty());
         assert!(!moved.catches_up());
+    }
+
+    /// Probes that take turns still get every relocation a move asks for.
+    #[test]
+    fn turns_keep_a_move_longer() {
+        let mut moved = Moved::default();
+        moved.frame(&[BOX], 4);
+        let more = (0..100)
+            .take_while(|_| !moved.frame(&[], 4).is_empty())
+            .count();
+        assert_eq!(more + 1, 4 * RELOCATE_UPDATES as usize);
     }
 
     /// Motion that never stops keeps relocating probes, but stops costing extra updates; after a
@@ -112,15 +124,15 @@ mod tests {
         let mut moved = Moved::default();
         let caught_up = (0..600)
             .filter(|_| {
-                assert!(!moved.frame(&[BOX]).is_empty());
+                assert!(!moved.frame(&[BOX], 1).is_empty());
                 moved.catches_up()
             })
             .count();
         assert_eq!(caught_up, CATCH_UP_FRAMES as usize);
         for _ in 0..RELOCATE_UPDATES {
-            moved.frame(&[]);
+            moved.frame(&[], 1);
         }
-        moved.frame(&[BOX]);
+        moved.frame(&[BOX], 1);
         assert!(moved.catches_up());
     }
 

@@ -132,6 +132,9 @@ pub struct GiInputs {
     /// `changed`): probes whose grid points lie within them, grown by a spacing, relocate this
     /// update while the others keep their offsets (M9 9.0b5).
     pub moved: Vec<(Vec3, Vec3)>,
+    /// Updates the probes share the work over: each traces every `turns`th one, except while the
+    /// lattice settles, just after it scrolls in, and near a light that just appeared.
+    pub turns: u32,
 }
 
 impl Default for GiInputs {
@@ -147,6 +150,7 @@ impl Default for GiInputs {
             hysteresis: super::BASE_HYSTERESIS,
             relocate: true,
             moved: Vec::new(),
+            turns: 1,
         }
     }
 }
@@ -402,13 +406,20 @@ impl GiProbes {
             .collect();
         self.moved.write(device, &near, "gi moved probes")?;
         self.grid = Some(grid);
+        // Settling, scrolled-in and lit-up probes don't wait for their turn, so those updates
+        // dispatch every probe and skip on the GPU.
+        let slots = match reset || scrolled.is_some() || inputs.relocate {
+            false if inputs.light_events.is_empty() => turn_slots(grid.counts, inputs.turns),
+            _ => None,
+        };
         let mut rows = self.param_rows(inputs, reset);
+        rows[25][3] = u32::from(slots.is_some());
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
         if let Some(old) = scrolled {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
         }
         self.params.write(device, &words(&rows), "gi params")?;
-        self.commands(probes, rays, scrolled.is_some())
+        self.commands(slots.unwrap_or(probes), rays, scrolled.is_some())
     }
 
     /// Runs one update (uploads, traces, blends; waits for the GPU).
@@ -591,7 +602,12 @@ impl GiProbes {
             VIEW_BIAS,
         ]);
         rows[24] = origin_row(&g);
-        rows[25] = [self.moved.index, u32::from(!inputs.moved.is_empty()), 0, 0];
+        rows[25] = [
+            self.moved.index,
+            u32::from(!inputs.moved.is_empty()),
+            inputs.turns.max(1),
+            0,
+        ];
         rows
     }
 
@@ -689,6 +705,12 @@ pub(super) fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
 pub(super) fn origin_row(grid: &ProbeGrid) -> [u32; 4] {
     let [x, y, z] = origin_cell(grid);
     [x as u32, y as u32, z as u32, 0]
+}
+
+/// How many places hold the probes of one turn (`gi_dispatched`); `None` when there are no turns.
+fn turn_slots(counts: UVec3, turns: u32) -> Option<u64> {
+    (turns > 1)
+        .then(|| u64::from(counts.x.div_ceil(turns)) * u64::from(counts.y) * u64::from(counts.z))
 }
 
 /// A dispatch of `threads` threads, `group` per group, folded into rows (`valid` keeps the group

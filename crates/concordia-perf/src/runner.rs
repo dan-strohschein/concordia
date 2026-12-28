@@ -195,6 +195,14 @@ impl Session {
             }
             self.call("render.set_gi", params)?;
         }
+        if let Some(level) = scene.quality {
+            concordia_render::set_quality(&mut self.engine, level).map_err(|e| {
+                PerfError::Engine {
+                    method: "set_quality".into(),
+                    message: e.message,
+                }
+            })?;
+        }
         let warmup = match scene.play {
             Some(play) => {
                 self.start_play()?;

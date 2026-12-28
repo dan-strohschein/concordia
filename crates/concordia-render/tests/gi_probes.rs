@@ -461,3 +461,53 @@ fn relocation_after_a_move_is_local() {
         }
     }
 }
+
+/// Probes that take turns light a scene the same whether only the turn's probes are dispatched or
+/// all are and the rest skip (a light event far away asks for that), on a lattice whose rows don't
+/// divide into turns, with something moving; and every probe gets its turn.
+#[test]
+fn probes_taking_turns_match_a_full_dispatch() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let grid = ProbeGrid {
+        origin: Vec3::new(-1.5, -1.0, -1.25),
+        counts: UVec3::new(7, 5, 6),
+        spacing: 0.5,
+    };
+    let light = |events: Vec<Vec3>| {
+        let mut scene = GiScene::default();
+        let glow = mat_ref("glow");
+        let slab = Slab {
+            base_color: [0.5, 0.5, 0.5, 1.0],
+            metallic: 0.0,
+            emissive: [1.0, 1.0, 1.0],
+            emissive_strength: 1.0,
+            ..Default::default()
+        };
+        scene.add_material(&glow, &Material::from_slab(slab));
+        let room = room(&mut scene, &glow);
+        scene.update(&room);
+        let mut gi = probes(device.as_ref());
+        for frame in 0..24 {
+            let inputs = GiInputs {
+                grid,
+                rays: 32,
+                frame,
+                turns: 4,
+                light_events: events.clone(),
+                moved: vec![(Vec3::splat(-0.3), Vec3::splat(0.3))],
+                ..Default::default()
+            };
+            gi.update(device.as_ref(), &scene, &inputs).unwrap();
+        }
+        (0..grid.counts.element_product())
+            .map(|p| gi.irradiance(device.as_ref(), p).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let (turns, full) = (light(Vec::new()), light(vec![Vec3::splat(1e6)]));
+    for (probe, (a, b)) in turns.iter().zip(&full).enumerate() {
+        assert!(a.iter().all(|e| e.x > 0.0), "probe {probe} never updated");
+        assert_eq!(a, b, "probe {probe}");
+    }
+}

@@ -206,6 +206,9 @@ impl Device for RecordingDevice {
         // SAFETY: the caller upholds `create_surface`'s contract for the wrapped device.
         unsafe { self.inner.create_surface(target, format) }
     }
+    fn set_surface_frames(&self, surface: Surface, frames: u32) -> Result<(), RhiError> {
+        self.inner.set_surface_frames(surface, frames)
+    }
     fn acquire(
         &self,
         surface: Surface,

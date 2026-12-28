@@ -289,6 +289,12 @@ impl Viewer {
         self.attach(view)?;
         if let Some(player) = &mut self.player {
             *player = Player::with_clipboard(true, (self.clipboard)());
+            self.runtime.block_on(self.handle.run(|engine| {
+                concordia_render::set_frames_in_flight(
+                    engine,
+                    concordia_render::GAME_FRAMES_IN_FLIGHT,
+                )
+            }))??;
             return Ok(());
         }
         self.present()?;

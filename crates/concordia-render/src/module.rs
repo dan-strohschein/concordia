@@ -1431,6 +1431,26 @@ pub unsafe fn attach_surface(
     Ok(())
 }
 
+/// How many frames a game's window overlaps: the GPU works on one while the next is prepared, for
+/// a higher frame rate at up to a frame more input delay than the editor's one.
+pub const GAME_FRAMES_IN_FLIGHT: usize = 2;
+
+/// Sets how many presented frames may overlap (1, the default, has the least input delay).
+pub fn set_frames_in_flight(engine: &mut Engine, frames: usize) -> Result<(), ApiError> {
+    if !(1..=crate::Renderer::MAX_FRAMES_IN_FLIGHT).contains(&frames) {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!(
+                "frames in flight must be 1 to {}, not {frames}",
+                crate::Renderer::MAX_FRAMES_IN_FLIGHT
+            ),
+        ));
+    }
+    render_thread(engine)?
+        .set_frames_in_flight(frames)
+        .map_err(api_error)
+}
+
 /// Releases the native viewport surface (before its window goes away); harmless without one.
 pub fn detach_surface(engine: &mut Engine) -> Result<(), ApiError> {
     let state = engine

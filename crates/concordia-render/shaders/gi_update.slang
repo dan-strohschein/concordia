@@ -88,12 +88,12 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
 void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    uint total = gi_probe_count(v) * v.rays;
-    if (idx >= total) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    uint probe = idx / v.rays;
+    uint probe = gi_dispatched(v, u, idx / v.rays);
+    if (probe >= gi_probe_count(v)) return;
     uint r = idx % v.rays;
+    idx = probe * v.rays + r;
     if (skipped(v, u, probe)) return;
     Bvh b = bvh_from_rows(u[6], u[7]);
     BvhRay ray;
@@ -138,13 +138,28 @@ bool light_event(GiVolume v, uint4* u, uint probe) {
     return false;
 }
 
-// One probe in GI_ROUND_ROBIN updates each frame (round-robin), all of them while a lattice
-// settles, and any near a light that just appeared. At 4 the canyon's update fell from about 16 to
-// 4.9 ms, but the thin-wall test's leak rose from 1.9% to 2.25% at steady state (bound 2%), cause
-// not yet found (M4 4.8c; 4.8d), so it stays 1. Probes buried in geometry or seeing nothing stay
-// inactive until the lattice settles again (only then does relocation run), so they aren't traced
-// or blended otherwise.
-static const uint GI_ROUND_ROBIN = 1;
+// Whether it's `probe`'s turn: one in `turns` (row 25) updates each frame, spread over all three
+// axes. At 4 the canyon's update fell from about 16 to 4.9 ms, but the thin-wall test's leak rose
+// from 1.9% to 2.25% at steady state (bound 2%), cause not yet found (M4 4.8c; 4.8d), so only low
+// quality takes turns (M19).
+bool gi_turn(GiVolume v, uint4* u, uint probe) {
+    uint at = probe + probe / v.counts.x + probe / (v.counts.x * v.counts.y);
+    return at % u[25].z == u[4].w % u[25].z;
+}
+
+// The probe that dispatched slot `k` updates: `k` itself, or the `k`th place among those whose turn
+// it is (`gi_turn`) when only they are dispatched (row 25's w; `turn_slots` counts the places). A
+// place past its row's end gives an index past every probe.
+uint gi_dispatched(GiVolume v, uint4* u, uint k) {
+    if (u[25].w == 0) return k;
+    uint turns = u[25].z;
+    uint per_row = (v.counts.x + turns - 1) / turns;
+    uint row = k / per_row;
+    if (row >= v.counts.y * v.counts.z) return 0xffffffff;
+    uint before = (row * (v.counts.x + 1) + row / v.counts.y) % turns;
+    uint x = (u[4].w % turns + turns - before) % turns + (k % per_row) * turns;
+    return x < v.counts.x ? row * v.counts.x + x : 0xffffffff;
+}
 
 // Whether probe `index`'s grid point lies within moved bounds grown by a spacing (row 25's mask,
 // `gi/moved.rs`).
@@ -154,11 +169,14 @@ bool gi_near_moved(uint4* u, uint index) {
     return ((mask[index / 32] >> (index % 32)) & 1) != 0;
 }
 
+// All probes update while a lattice settles, and any near a light that just appeared; the rest take
+// turns. Probes buried in geometry or seeing nothing stay inactive until the lattice settles again
+// or something moves near them (only then does relocation run), so they aren't traced or blended.
 bool skipped(GiVolume v, uint4* u, uint probe) {
-    // Probes near moved geometry trace every update, active or not, so relocation reads fresh rays.
-    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe) || gi_near_moved(u, probe)) return false;
-    if (!gi_probe_active(v, probe)) return true;
-    return probe % GI_ROUND_ROBIN != u[4].w % GI_ROUND_ROBIN && !light_event(v, u, probe);
+    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe)) return false;
+    // Probes near moved geometry trace active or not, so relocation reads fresh rays.
+    if (!gi_probe_active(v, probe) && !gi_near_moved(u, probe)) return true;
+    return !gi_turn(v, u, probe) && !light_event(v, u, probe);
 }
 
 float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -185,10 +203,10 @@ void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
 [numthreads(8, 8, 1)]
 void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = dispatch_group(group);
-    if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
+    uint probe = gi_dispatched(v, u, dispatch_group(group));
+    if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
     load_rays(v, p, probe, tid.y * GI_IRR + tid.x, GI_IRR * GI_IRR);
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_IRR) * 2.0 - 1.0);
@@ -221,10 +239,10 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
 [numthreads(16, 16, 1)]
 void gi_blend_distance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = dispatch_group(group);
-    if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
+    uint probe = gi_dispatched(v, u, dispatch_group(group));
+    if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
     load_rays(v, p, probe, tid.y * GI_DIST + tid.x, GI_DIST * GI_DIST);
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_DIST) * 2.0 - 1.0);
@@ -271,8 +289,8 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint tile = push.pass == 0 ? GI_IRR_TILE : GI_DIST_TILE;
     uint n = tile - 2;
     uint per = tile * tile;
-    if (idx >= gi_probe_count(v) * per) return;
-    uint probe = idx / per;
+    uint probe = gi_dispatched(v, (uint4*)g_buffers.ptr[push.params], idx / per);
+    if (probe >= gi_probe_count(v)) return;
     uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
     if (t.x != 0 && t.y != 0 && t.x != tile - 1 && t.y != tile - 1) return;
     uint2 s = border_source(t, n);
@@ -289,11 +307,12 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_relocate(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
-    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    if (idx >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !gi_near_moved(u, idx)) return;
+    uint idx = gi_dispatched(v, u, dispatch_index(dtid, 64));
+    if (idx >= gi_probe_count(v)) return;
+    bool moved = gi_near_moved(u, idx) && gi_turn(v, u, idx);
+    if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !moved) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
     float near_back = GI_MISS, near_front = GI_MISS;

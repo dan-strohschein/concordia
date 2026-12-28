@@ -87,7 +87,7 @@ impl ProbeVolume {
         if self.probes.is_none() {
             self.probes = Some(GiProbes::new(frame.device, frame.compiler)?);
         }
-        let moved = self.moved.frame(&frame.changed);
+        let moved = self.moved.frame(&frame.changed, self.settings.turns);
         let mut inputs = GiInputs {
             moved,
             ..self.inputs(frame.world, frame.camera, frame.sky)
@@ -140,6 +140,7 @@ impl ProbeVolume {
             },
             relocate: false,
             moved: Vec::new(),
+            turns: self.settings.turns,
         }
     }
 }

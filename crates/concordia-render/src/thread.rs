@@ -103,6 +103,8 @@ enum Job {
     Gi(crate::gi::Gi),
     /// Change the fog volume (`render.set_fog`).
     Fog(crate::fog::FogSettings),
+    /// How many presented frames may overlap (`Renderer::set_frames_in_flight`).
+    FramesInFlight(usize),
     Attach {
         target: SurfaceTarget,
         reply: mpsc::Sender<Result<(), RenderError>>,
@@ -135,7 +137,8 @@ impl RenderThread {
             .name("concordia-render".into())
             .spawn(move || match make() {
                 Ok(mut renderer) => {
-                    // The editor viewport favours latency: its GPU frames are short.
+                    // The editor viewport favours latency: its GPU frames are short. A game's
+                    // window asks for more (`set_frames_in_flight`).
                     let _ = renderer.set_frames_in_flight(1);
                     let _ = ready.send(Ok(renderer.device().caps().device_name.clone()));
                     Worker::new(renderer, last).run(&queue);
@@ -235,6 +238,11 @@ impl RenderThread {
     /// Sets diffuse GI.
     pub(crate) fn set_gi(&self, gi: crate::gi::Gi) -> Result<(), RenderError> {
         self.send(Job::Gi(gi))
+    }
+
+    /// Sets how many presented frames may overlap; returns at once.
+    pub(crate) fn set_frames_in_flight(&self, frames: usize) -> Result<(), RenderError> {
+        self.send(Job::FramesInFlight(frames))
     }
 
     /// Makes `target` the viewport surface (replacing any earlier one).
@@ -600,6 +608,12 @@ impl Worker {
             }
             Job::Release(released) => {
                 self.release(&released);
+                latest
+            }
+            Job::FramesInFlight(frames) => {
+                if let Err(e) = self.renderer.set_frames_in_flight(frames) {
+                    tracing::warn!(target: "concordia::render", error = %e, "frames in flight not set");
+                }
                 latest
             }
             Job::Detach { reply } => {

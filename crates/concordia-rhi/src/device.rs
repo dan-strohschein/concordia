@@ -149,6 +149,11 @@ pub trait Device: Send + Sync {
         target: crate::SurfaceTarget,
         format: crate::Format,
     ) -> Result<crate::Surface, RhiError>;
+    /// Lets the CPU run `frames` presented frames ahead of the GPU on `surface`: a backend that
+    /// chooses its image count keeps one more than that. Others ignore it.
+    fn set_surface_frames(&self, _surface: crate::Surface, _frames: u32) -> Result<(), RhiError> {
+        Ok(())
+    }
     /// The surface's next image as a render-target texture, sized `width`×`height` pixels; `None`
     /// when every image is still in use (skip the frame). One image at a time: present it before
     /// acquiring again.

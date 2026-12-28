@@ -678,6 +678,9 @@ impl Renderer {
             )));
         }
         self.frames_in_flight = frames;
+        for surface in &self.surfaces {
+            self.device.set_surface_frames(*surface, frames as u32)?;
+        }
         Ok(())
     }
 
@@ -824,6 +827,8 @@ impl Renderer {
         // SAFETY: forwarded from the caller.
         let surface = unsafe { self.device.create_surface(target, SURFACE) }?;
         self.surfaces.push(surface);
+        self.device
+            .set_surface_frames(surface, self.frames_in_flight as u32)?;
         Ok(surface)
     }
 
