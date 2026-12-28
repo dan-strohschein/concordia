@@ -14,7 +14,7 @@ use concordia_platform::WindowDesc;
 use concordia_runtime::{
     AppError, Playback, ProjectTools, ProjectWith, SaveLocation, SavesSection,
 };
-use concordia_save::{PlatformEnv, SaveStore, UserFolder};
+use concordia_save::{Os, PlatformEnv, SaveStore, UserFolder};
 use concordia_script_protocol::save::{UserSettings, WindowMode};
 use concordia_script_wasm::WasmPluginHost;
 use concordia_scripting::ScriptsModule;
@@ -217,7 +217,7 @@ impl Launch {
         let project = project
             .with_user_folder(user.clone())
             .with_state_dir(user.root().join(STATE_DIR));
-        let settings = SaveStore::new(user.clone()).read_settings()?;
+        let settings = settings_for(&SaveStore::new(user.clone()), env.os)?;
         Ok(Self {
             project,
             user,
@@ -260,6 +260,21 @@ pub fn install_dir(exe: &Path) -> Option<PathBuf> {
     }
 }
 
+/// The saved settings; on the first launch, the platform's starting ones, saved so the player can
+/// change them. A Mac starts at low quality: its GPU traces rays in hardware but not fast enough
+/// for the high GI tier at a Retina display's full size.
+fn settings_for(store: &SaveStore, os: Os) -> Result<UserSettings, PlayerError> {
+    if let Some(saved) = store.saved_settings()? {
+        return Ok(saved);
+    }
+    let mut settings = UserSettings::default();
+    if os == Os::MacOs {
+        settings.quality = 0;
+        store.write_settings(&settings)?;
+    }
+    Ok(settings)
+}
+
 /// `window` with the saved window mode and resolution applied: either fullscreen mode opens
 /// borderless fullscreen (exclusive fullscreen isn't built), and a resolution of `[0, 0]` keeps
 /// the manifest's size.
@@ -295,6 +310,33 @@ mod tests {
             ..UserSettings::default()
         };
         assert_eq!(window_for(&base, &half).width, base.width);
+    }
+
+    /// A Mac's first launch saves low quality; later launches, and other platforms, keep what the
+    /// player has.
+    #[test]
+    fn a_macs_first_launch_starts_at_low_quality() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = |os| PlatformEnv {
+            os,
+            home: Some(dir.path().to_owned()),
+            xdg_data_home: Some(dir.path().to_owned()),
+            appdata: None,
+        };
+        let store = |os| SaveStore::new(UserFolder::for_game("lamp", &env(os)).unwrap());
+        let mac = store(Os::MacOs);
+        assert_eq!(settings_for(&mac, Os::MacOs).unwrap().quality, 0);
+        assert_eq!(mac.read_settings().unwrap().quality, 0, "saved");
+        let raised = UserSettings {
+            quality: 2,
+            ..UserSettings::default()
+        };
+        mac.write_settings(&raised).unwrap();
+        assert_eq!(settings_for(&mac, Os::MacOs).unwrap(), raised);
+        let linux = store(Os::Linux);
+        let default = settings_for(&linux, Os::Linux).unwrap();
+        assert_eq!(default, UserSettings::default());
+        assert!(linux.saved_settings().unwrap().is_none(), "nothing written");
     }
 
     /// The package sits beside the binary, or in a macOS bundle's `Resources`.

@@ -9,6 +9,7 @@ use concordia_core::math::{Mat4, UVec3, Vec3};
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
 
+use super::moved::Moved;
 use super::{GiInputs, GiLight, GiPasses, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
 use crate::{RenderError, RenderWorld};
 
@@ -18,14 +19,10 @@ use crate::{RenderError, RenderWorld};
 const WARMUP: u32 = 40;
 const WARMUP_FAST: u32 = 20;
 const WARMUP_SETTLE: u32 = 32;
-/// Updates that relocate the probes near geometry that moved (M9 9.0b5): relocation reads one
-/// update's rotated rays, so a few in a row settle the offsets.
-const RELOCATE_UPDATES: u32 = 8;
-/// The steady weight of the old value while geometry moved within the last `RELOCATE_UPDATES`
-/// updates: light the move lets in (a door opening) builds up bounce by bounce, and at the usual
+/// The steady weight of the old value while catching up with a move (`Moved::catches_up`): light the move lets in (a door opening) builds up bounce by bounce, and at the usual
 /// weight the last fifth of it took dozens of frames (M9 9.10a1's dynamics gate).
 const MOVED_HYSTERESIS: f32 = 0.5;
-/// Updates a frame while geometry moved within the last `RELOCATE_UPDATES` (each adds a bounce;
+/// Updates a frame while catching up with a move (each adds a bounce;
 /// the extra ones run at once, as the warm-up's do): one a frame left the bounce light a door lets
 /// in at 87% after 8 frames even with no hysteresis (M9 9.10a1).
 const MOVED_UPDATES: u32 = 3;
@@ -53,8 +50,8 @@ pub(crate) struct ProbeVolume {
     frame: u32,
     /// Lights seen last frame (new ones are light events).
     lights: BTreeSet<EntityId>,
-    /// Bounds of geometry that moved, and the updates left to relocate the probes near them.
-    moved: Vec<((Vec3, Vec3), u32)>,
+    /// What moved lately.
+    moved: Moved,
 }
 
 impl ProbeVolume {
@@ -90,10 +87,11 @@ impl ProbeVolume {
         if self.probes.is_none() {
             self.probes = Some(GiProbes::new(frame.device, frame.compiler)?);
         }
-        self.moved
-            .extend(frame.changed.iter().map(|b| (*b, RELOCATE_UPDATES)));
-        let mut inputs = self.inputs(frame.world, frame.camera, frame.sky);
-        self.age_moved();
+        let moved = self.moved.frame(&frame.changed);
+        let mut inputs = GiInputs {
+            moved,
+            ..self.inputs(frame.world, frame.camera, frame.sky)
+        };
         self.frame = self.frame.wrapping_add(1);
         let Some(probes) = self.probes.as_mut() else {
             return Ok(Vec::new());
@@ -104,7 +102,7 @@ impl ProbeVolume {
             inputs.moved.clear();
             warm_up(probes, frame.device, scene, &inputs)?;
         }
-        if !inputs.moved.is_empty() {
+        if self.moved.catches_up() && !inputs.moved.is_empty() {
             for k in 1..MOVED_UPDATES {
                 let extra = GiInputs {
                     frame: inputs
@@ -116,14 +114,6 @@ impl ProbeVolume {
             }
         }
         probes.prepare(frame.device, scene, &inputs)
-    }
-
-    /// Counts one update off each moved bound, forgetting those done.
-    fn age_moved(&mut self) {
-        self.moved.retain_mut(|(_, left)| {
-            *left -= 1;
-            *left > 0
-        });
     }
 
     /// The update's inputs from the render world and the camera.
@@ -144,12 +134,12 @@ impl ProbeVolume {
             lights: world.punctual.iter().map(GiLight::from_punctual).collect(),
             sky,
             light_events,
-            hysteresis: match self.moved.is_empty() {
-                true => super::BASE_HYSTERESIS,
-                false => MOVED_HYSTERESIS,
+            hysteresis: match self.moved.catches_up() {
+                true => MOVED_HYSTERESIS,
+                false => super::BASE_HYSTERESIS,
             },
             relocate: false,
-            moved: self.moved.iter().map(|(b, _)| *b).collect(),
+            moved: Vec::new(),
         }
     }
 }

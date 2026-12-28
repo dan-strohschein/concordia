@@ -256,7 +256,8 @@ pub struct UserSettings {
     pub frame_rate_limit: f32,
     /// Render resolution scale, 0.25 to 2.
     pub resolution_scale: f32,
-    /// Overall quality, 0 (low) to [`MAX_QUALITY`] (cinematic).
+    /// Overall quality, 0 (low) to [`MAX_QUALITY`] (cinematic): a ceiling on what the project
+    /// asks for.
     pub quality: u8,
     /// Master volume, 0 to 1.
     pub master_volume: f32,

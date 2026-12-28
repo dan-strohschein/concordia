@@ -138,6 +138,11 @@ impl ResolutionScale {
         self.0
     }
 
+    /// The applied scale over `by` (at least 1), no lower than the least scale.
+    pub(crate) fn divided(self, by: f32) -> Self {
+        Self((self.applied() / by.max(1.0)).max(0.25))
+    }
+
     /// The scale the renderer applies (above 1 renders natively).
     pub fn applied(self) -> f32 {
         self.0.min(1.0)

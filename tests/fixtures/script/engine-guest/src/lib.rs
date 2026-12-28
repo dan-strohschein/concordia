@@ -104,6 +104,7 @@ fn first(ctx: &mut RunCtx<'_>, id: concordia_script_guest::EntityId) -> Result<(
     let settings = UserSettings {
         frame_rate_limit: 30.0,
         resolution_scale: 0.5,
+        quality: 1,
         ..UserSettings::default()
     };
     ctx.apply_user_settings_unsaved(&settings)?;

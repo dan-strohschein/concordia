@@ -26,7 +26,7 @@ public static const float GI_BACKFACE = 0.2;
 //  22 the top level's acceleration-structure index (ray queries, M4 4.8c), 1 when used
 //  23 the old origin cell (int xyz) and 1 when the lattice scrolled this update (M4 4.8d)
 //  24 the origin cell (int xyz), rounded once on the CPU (M9 9.0b5)
-//  25 the moved bounds (buffer index, count; two float4 rows each) (M9 9.0b5)
+//  25 the probes near moved bounds (buffer index, any; one bit a slot) (M9 9.0b5)
 public struct GiVolume {
     public float3 origin; public float spacing;
     // The world cell of probe (0, 0, 0) (row 24): never rounded here, so the CPU agrees.

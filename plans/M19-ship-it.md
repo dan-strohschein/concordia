@@ -64,6 +64,8 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D17 | Quality levels and the closure budget (2026-12-26) | **One fixed closure budget in M19.** A player setting that lowers it goes to the backlog |
 | D18 | Metal start-up (2026-12-26) | **Ship MSL text.** A `.metallib` cache goes to the backlog |
 | D19 | Windows waits (2026-12-27) | **All Windows work (19.7) moves after M17's Unity import.** M19 closes on macOS and Linux. Replaces D15, and D4 and D12 for Windows |
+| D20 | `wayland-protocols-plasma` (2026-12-28) | **Including the LGPL text in the package's notices is enough** for this one dependency |
+| D21 | Quality on Macs (2026-12-28) | **A Mac's first launch starts at low quality:** low GI, and a Retina window drawn at half its pixels and scaled up. `UserSettings.quality` takes effect, so a player can raise it |
 
 ## Scope / Non-goals
 **Scope**
@@ -454,3 +456,7 @@ Each phase's own notes are under it. The close (2026-12-28):
   - Whole frames on the 3090: three of four perf scenes unchanged. The lantern hall takes the same time per frame (98.1 and 98.7 ms, 65 ms of it CPU), but its GPU median rose from about 31.3 to 32.7 ms: with the CPU the bottleneck there, the card more often drops to a low-power clock. Why more often is not known.
 - **Found by packaging the port:** the engine's authoring plugins are left out of a package, and packaged scripts find assets by name and read models' meshes from the pack's index.
 - **The whole suite** (`just check full`, Linux, RTX 3090): 7,945 of 7,947 passed. One failure was an old flake, a restart countdown that could end just below zero (fixed); the other a timing test that passes on its own (the lint was running beside it).
+- **Lamplight on a Mac (D11's first try, 2026-12-28): 2–3 FPS.** Two causes:
+  - **GI never left its catch-up mode in play.** While anything moves, each probe cascade ran three updates a frame, and every ray searched the list of moved bounds; Lamplight's villagers never stop. Now a mask of the probes near a move is built once an update, and the catch-up ends after 16 frames of unbroken motion (`gi/moved.rs`). GPU frame in play on the RTX 3090, median: 95.8 → 11.7 ms at 1280 × 720, 105.2 → 20.4 ms at 2560 × 1440. `lamplight-night` measures the edit world and never saw it; `lamplight-play` measures play.
+  - **Every GPU with ray-tracing hardware got the high GI tier at every Retina pixel.** `UserSettings.quality` is now a ceiling on the project's settings (0 low, 1 medium and 2 high GI; 3, the default, and 4 change nothing; 0 and 1 draw logical pixels), and a Mac starts at 0 (D21).
+  - A move that starts while something else has been moving for over 16 frames gets no catch-up; its bounce light follows at the usual adaptive blend.
