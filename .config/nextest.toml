@@ -42,6 +42,12 @@ slow-timeout = { period = "60s", terminate-after = 40 }
 filter = "binary_id(concordia-player::bundle)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The player's tests package a project first (every shader compiles from nothing), and the plugin
+# templates' test compiles both templates with cargo: all passed 2 minutes on a macOS CI runner.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-player::player) | (binary_id(concordia-cli::plugin_templates) & test(=plugin_new_native_and_wasm_templates_build_and_pass_their_tests))"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # M6's gate (`just gate-tests M6`) drives the workspace binaries (built once by `bins.rs`) and starts
 # several MCP servers per item; its replay item records and verifies four sessions.
 [[profile.default.overrides]]

@@ -36,6 +36,8 @@ jobs:
     # GPU tests (RHI conformance, goldens) must run on macOS; Linux skips them until Vulkan (ADR-0042).
     env:
       CONCORDIA_REQUIRE_GPU: ${{ startsWith(matrix.os, 'macos') && '1' || '0' }}
+      # Even line tables overfill the Linux runner's disk; panics still name their file and line.
+      CARGO_PROFILE_DEV_DEBUG: ${{ startsWith(matrix.os, 'macos') && 'line-tables-only' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned toolchain
@@ -50,7 +52,8 @@ jobs:
       - name: Room for the build (the runner's Android, .NET and Haskell toolchains)
         if: runner.os == 'Linux'
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /opt/hostedtoolcache/CodeQL
           df -h /
       - name: ALSA headers (cpal's Linux backend, M2 2.7a.2)
         if: runner.os == 'Linux'
@@ -79,6 +82,9 @@ jobs:
         run: cargo nextest run --workspace --profile ci --no-tests=fail -E "$FILTER"
         env:
           FILTER: ${{ inputs.filter }}
+      - name: Disk space left
+        if: always()
+        run: df -h .
       - name: GPU probe (built by the test step)
         if: always() && startsWith(matrix.os, 'macos')
         run: target/debug/concordia gpu-probe
