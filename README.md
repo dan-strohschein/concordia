@@ -25,8 +25,9 @@
 > (Metal and Vulkan, with meshlets, virtual shadow maps, temporal upscaling and Photon's dynamic GI
 > and reflections), destruction and cloth, the editor, Agent Studio, visual gameplay graphs, runtime
 > AI and the gameplay systems of M2 work today (see [Capabilities](#-capabilities-available-today)
-> and [Roadmap](#-roadmap)). It is not ready to
-> ship a game yet: exporting a standalone build is [M19](plans/M19-ship-it.md). It is ready to explore, break and help build.
+> and [Roadmap](#-roadmap)). `concordia package` exports a
+> game for macOS and Linux ([M19](plans/M19-ship-it.md)), but the engine is not ready for a commercial release. It is ready to
+> explore, break and help build.
 
 ---
 
@@ -377,7 +378,7 @@ more than Concordia can. Here is where we are going differently.
 | **High-end rendering** | 🛠️ Largely in (meshlets with GPU culling, virtual shadow maps, TAAU, Photon GI and reflections, froxel fog); meshlet LODs, GI performance and quality gaps next | ✅ Nanite, Lumen | ✅ HDRP | ➖ Improving |
 | **Game AI** | ✅ Behavior trees, utility, perception; deterministic and replayable | ✅ Behavior trees, EQS | ➖ Packages | ➖ Add-ons |
 | **Large-scale simulation** | 🛠️ Terra (Mass-style), in progress | ✅ Mass | ✅ DOTS/ECS | ➖ |
-| **Platforms** | macOS now; Linux from source (Vulkan); Windows game builds with M19 (Vulkan) | Everything | Everything | Everything |
+| **Platforms** | macOS now; Linux from source (Vulkan); Windows game builds after Unity import (Vulkan) | Everything | Everything | Everything |
 | **Maturity** | Pre-alpha | Decades | Decades | 10+ years |
 
 ✅ yes · ➖ partly · ❌ no · 🛠️ being built
@@ -445,7 +446,7 @@ What each engine has built in. ✅ supported · ❌ not built in · 🗓️ plan
 | Deterministic replay | ❌ | ❌ | ✅ |
 | Every edit attributed and undoable | ❌ | ❌ | ✅ |
 | **Shipping** | | | |
-| Standalone game export | ✅ | ✅ | 🗓️ |
+| Standalone game export | ✅ | ✅ | ✅ macOS, Linux |
 | macOS | ✅ | ✅ | ✅ |
 | Linux | ✅ | ✅ | ✅ |
 | Windows | ✅ | ✅ | 🗓️ |
@@ -605,9 +606,9 @@ curl -fsSL https://<launch-domain>/install.sh | sh     # plus .deb, .rpm and Fla
 
 </details>
 
-### 🪟 Windows (game builds with M19; the editor in mid-2027)
+### 🪟 Windows (game builds after Unity import; the editor in mid-2027)
 
-Windows game builds come with M19 (on Vulkan). The editor, an installer and Direct3D 12 follow in mid-2027. The plan:
+Windows game builds come after Unity import (on Vulkan). The editor, an installer and Direct3D 12 follow in mid-2027. The plan:
 
 ```powershell
 # Planned, not yet available
@@ -671,7 +672,7 @@ Every milestone ends in an executable gate test.
 | **M15** Automatic UVs | Our own deterministic unwrapper: `uv0` for meshes without UVs and a unique `uv1` on request, at import and over MCP (`asset.unwrap`, `asset.uv_stats`, `asset.uv_layout`); an OBJ importer; a `uv1` view | ✅ Done (2026-12-05). Gate green on Linux/Vulkan; speed misses on the largest meshes and other known gaps moved to M7 (7.0m), Mac checks on the pre-release list |
 | **M17** Unity import | Unity projects through M5's interchange and translation, with licence reports | Planned (split from M5, ADR-0127) |
 | **M18** Nightfall editor | The editor's look and workspace: ion cyan for you, synapse violet for agents, icons, sound, graphs and the task board as full-size tabs, a status bar | ✅ Done (2026-12-06) |
-| **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | Planned (recommended next after M6) |
+| **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | Built (2026-12-28); a last by-hand check on macOS is left |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
 

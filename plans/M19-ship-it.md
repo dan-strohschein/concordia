@@ -1,5 +1,5 @@
 # M19: Ship it (export a game as a standalone build)
-Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), approved by the author 2026-12-26 with D16–D18; ADR-0400 Accepted; **wave 1 (19.1a) built 2026-12-26** (`concordia-runtime`); wave 2 next · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D18 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
+Status: **19.0 built 2026-12-26** (the shader survey, `docs/m19-shader-survey.md`, and ADR-0400's amendment), approved by the author 2026-12-26 with D16–D18; ADR-0400 Accepted; **19.1–19.6, 19.8 and 19.9 built and merged by 2026-12-27; the gate passes on Linux and the package workflow on macOS and Linux (2026-12-28). Left: the by-hand macOS check (D11).** 19.7 (Windows) waits until after M17 (D19) · added by the author's decision, 2026-12-06; D1–D13 settled 2026-12-11; D14–D18 2026-12-26 · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, re-tightened against `main` at M21 21.134 on 2026-12-26 (19.0)** · Estimated effort: ~10 weeks (range 8–14), author plus agents
 
 > Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18, and again on 2026-12-26 (19.0) against `main` at M21 21.134 (1f44cf9f). M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
 >
@@ -356,7 +356,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
   - `windows_bundle_runs_from_any_folder`.
   - `notices_cover_every_linked_crate_and_vendored_library`.
   - `the_asset_licence_report_ships_with_the_game`.
-- **Status:** built 2026-12-27 (wave 3). The macOS and Windows run tests and `package.yml` have not run yet: they need those platforms and the workflow on main.
+- **Status:** built 2026-12-27 (wave 3). `package.yml` passes on macOS and Linux (2026-12-28); Windows waits for 19.7.
 - **As built:**
   - **`concordia_package::bundle_project(root, db, out, &BundleOptions { package, icon, identifier })`** → `Bundle`, over `package_project`, for this machine's platform only (D12). 19.9 calls it, not `package_project`.
     - **macOS:** `<game>.app` (`Contents/MacOS/<game>`, the package in `Contents/Resources`, `Info.plist`, `icon.icns`), `codesign`ed ad hoc, in `<game>-<version>-macos-aarch64.zip`.
@@ -447,4 +447,10 @@ None: D1–D13 were settled with the author on 2026-12-11 and D14–D18 on 2026-
 The total is ~10 weeks (range 8–14) of agent time, shortened in wall time by the parallel waves. The shader inventory (19.2) and the Windows build (19.7) are the largest unknowns.
 
 ## As built
-(Filled in as each step lands.)
+Each phase's own notes are under it. The close (2026-12-28):
+- **The gate.** `just gate M19` runs `concordia-package`'s and `concordia-player`'s tests and packages a new project (`tests/gates/m19_new_project.rs`). `just gate-port M19` packages the reference port and plays it from the package (`tests/gates/port_m19.rs`).
+- **One maths on every platform.** The same replay hashed differently on macOS and Linux: glam's ARM and x86 paths round differently, and `sinf`, `cosf` and the like came from each system's C library. The workspace now builds glam with `scalar-math` and `libm`, and simulation code takes its functions from `concordia_core::math::portable` (checked by `the_simulation_uses_only_portable_maths`). Lamplight's recorded hashes (`REPLAY_HASHES`) match on both.
+  - Cost on the reference PC: none measurable on Lamplight's tick (7.7 ms); 1,000 animated characters on 8 threads go from 0.54 to 0.58 ms a tick, and their events and attachments from 2.4 to 3.1 ms; one rig solve from 3.2 to 4.5 µs.
+  - Whole frames on the 3090: three of four perf scenes unchanged. The lantern hall takes the same time per frame (98.1 and 98.7 ms, 65 ms of it CPU), but its GPU median rose from about 31.3 to 32.7 ms: with the CPU the bottleneck there, the card more often drops to a low-power clock. Why more often is not known.
+- **Found by packaging the port:** the engine's authoring plugins are left out of a package, and packaged scripts find assets by name and read models' meshes from the pack's index.
+- **The whole suite** (`just check full`, Linux, RTX 3090): 7,945 of 7,947 passed. One failure was an old flake, a restart countdown that could end just below zero (fixed); the other a timing test that passes on its own (the lint was running beside it).
