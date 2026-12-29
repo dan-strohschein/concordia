@@ -121,9 +121,9 @@ public float3 gi_fibonacci(uint i, uint n) {
 }
 
 // The blend weight of the old value (`probe.rs` `hysteresis`).
-public float gi_hysteresis(float old, float sample, float base, bool light_event) {
+public float gi_hysteresis(float old, float sample, float noise, float base, bool light_event) {
     float scale = max(max(abs(old), abs(sample)), 1e-4);
-    float change = abs(sample - old) / scale;
+    float change = max(abs(sample - old) - 2.0 * noise, 0.0) / scale;
     float t = saturate((change - 0.08) / (0.2 - 0.08));
     float s = t * t * (3.0 - 2.0 * t);
     float h = lerp(base, min(0.3, base), s);

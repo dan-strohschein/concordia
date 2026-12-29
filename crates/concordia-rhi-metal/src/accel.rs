@@ -240,7 +240,7 @@ pub(crate) fn index(inner: &Inner, accel: AccelerationStructure) -> Result<u32, 
 /// Frees `accel` and its slot.
 pub(crate) fn destroy(inner: &mut Inner, accel: AccelerationStructure) {
     if let Some(entry) = inner.accels.remove(accel.index(), accel.generation()) {
-        inner.accel_table.release(entry.slot);
+        inner.accel_table.release(entry.slot, inner.last.clone());
     }
 }
 

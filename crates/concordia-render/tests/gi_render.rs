@@ -7,6 +7,7 @@ use common::{M1, Scene};
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::gi::{Gi, GiSettings, GiTechnique};
 use concordia_render::{Camera, Image, Msaa, SpotLight};
+use concordia_scene::builtin::Transform;
 
 const SIZE: (u32, u32) = (240, 160);
 
@@ -336,4 +337,76 @@ fn gi_software_bvh_fallback_matches_ray_query_path() {
         score.mean, score.p99
     );
     assert!(score.mean <= 0.02, "{score:?}");
+}
+
+/// Frames that overlap on the GPU light a scene in motion exactly as frames drawn one at a time:
+/// preparing a frame never changes what the ones still drawing read (M19).
+#[test]
+fn overlapping_frames_light_the_scene_like_separate_ones() {
+    let light = |frames: usize| {
+        let mut renderer = common::renderer()?;
+        renderer.set_frames_in_flight(frames).unwrap();
+        renderer
+            .set_gi(Gi {
+                tier: None,
+                technique: GiTechnique::probes,
+                settings: GiSettings {
+                    turns: 4,
+                    ..GiSettings::default()
+                },
+            })
+            .unwrap();
+        let mut scene = Scene::new();
+        let grey = scene.material("white", white());
+        let up = Quat::IDENTITY;
+        scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(20.0));
+        let boxes: Vec<_> = (0..6)
+            .map(|k| scene.mesh("cube", grey.clone(), Vec3::X * k as f32, up, Vec3::ONE))
+            .collect();
+        let lamp = scene.entity(Vec3::new(0.0, 3.0, 0.0), up, Vec3::ONE);
+        let point = concordia_render::PointLight {
+            intensity_lumens: 4000.0,
+            range: 14.0,
+            ..Default::default()
+        };
+        scene.world.insert(lamp, point).unwrap();
+        scene.camera(
+            Vec3::new(0.0, 6.0, 9.0),
+            Vec3::ZERO,
+            Camera {
+                exposure_ev100: 3.0,
+                msaa: Msaa::Off,
+                ..Camera::reference()
+            },
+        );
+        let request = concordia_render::RenderRequest {
+            camera: None,
+            view: None,
+            width: SIZE.0,
+            height: SIZE.1,
+            overlays: None,
+            view_mode: concordia_render::ViewMode::lit,
+            debug: Vec::new(),
+            rigs: Vec::new(),
+            ui: Default::default(),
+        };
+        for frame in 0..48 {
+            for (k, b) in boxes.iter().enumerate() {
+                let angle = frame as f32 * 0.1 + k as f32;
+                let at = Vec3::new(angle.sin(), 0.2, angle.cos()) * 3.0;
+                let mut placed = scene.world.get_mut::<Transform>(*b).unwrap();
+                placed.translation = at;
+            }
+            let world = concordia_render::RenderWorld::extract(&scene.world);
+            renderer
+                .render_offscreen(&world, &mut scene.assets, &request, Default::default())
+                .unwrap();
+        }
+        Some(scene.render(&mut renderer, SIZE.0, SIZE.1).rgba)
+    };
+    let (Some(one), Some(two)) = (light(1), light(2)) else {
+        return;
+    };
+    let worst = one.iter().zip(&two).map(|(a, b)| a.abs_diff(*b)).max();
+    assert_eq!(worst, Some(0), "overlapping changes the light");
 }

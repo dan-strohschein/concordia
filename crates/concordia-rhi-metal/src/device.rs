@@ -722,7 +722,8 @@ impl Device for MetalDevice {
         if let Some(entry) = inner.buffers.remove(buffer.index(), buffer.generation())
             && let Some(slot) = entry.bindless
         {
-            inner.buffer_table.release(slot);
+            let last = inner.last.clone();
+            inner.buffer_table.release(slot, last);
         }
     }
 
@@ -763,7 +764,8 @@ impl Device for MetalDevice {
         if let Some(entry) = inner.textures.remove(texture.index(), texture.generation())
             && let Some(slot) = entry.bindless
         {
-            table_for(&mut inner, &entry.desc).release(slot);
+            let last = inner.last.clone();
+            table_for(&mut inner, &entry.desc).release(slot, last);
         }
     }
 

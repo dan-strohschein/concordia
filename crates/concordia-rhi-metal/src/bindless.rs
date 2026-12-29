@@ -4,8 +4,9 @@
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBuffer, MTLDevice, MTLResourceOptions, MTLSamplerAddressMode, MTLSamplerDescriptor,
-    MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLTexture,
+    MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLDevice, MTLResourceOptions,
+    MTLSamplerAddressMode, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter,
+    MTLSamplerState, MTLTexture,
 };
 
 use concordia_rhi::StaticSampler;
@@ -16,6 +17,7 @@ use crate::BINDLESS_CAPACITY;
 
 pub(crate) type MtlBuffer = ProtocolObject<dyn MTLBuffer>;
 pub(crate) type MtlTexture = ProtocolObject<dyn MTLTexture>;
+pub(crate) type MtlCommands = ProtocolObject<dyn MTLCommandBuffer>;
 pub(crate) type MtlSampler = ProtocolObject<dyn MTLSamplerState>;
 
 /// One table of 8-byte entries plus its free slots; `fixed` entries follow the slots (static samplers).
@@ -24,6 +26,8 @@ pub(crate) type MtlSampler = ProtocolObject<dyn MTLSamplerState>;
 pub(crate) struct Table {
     raw: Retained<MtlBuffer>,
     free: Vec<u32>,
+    /// Released slots that submitted work may still read, and the last command buffer of that work.
+    dying: Vec<(u32, Retained<MtlCommands>)>,
     capacity: u32,
     base: usize,
 }
@@ -52,6 +56,7 @@ impl Table {
             raw,
             capacity,
             free: (0..capacity).rev().collect(),
+            dying: Vec::new(),
             base: 0,
         })
     }
@@ -65,6 +70,7 @@ impl Table {
             raw: self.raw.clone(),
             capacity,
             free: (0..capacity).rev().collect(),
+            dying: Vec::new(),
             base,
         }
     }
@@ -75,6 +81,7 @@ impl Table {
 
     /// Takes a slot and writes `value` (a GPU address or resource id) into it.
     pub(crate) fn insert(&mut self, value: u64) -> Result<u32, RhiError> {
+        self.reclaim();
         let slot = self.free.pop().ok_or_else(|| {
             RhiError::OutOfMemory(format!("bindless slot (capacity {})", self.capacity))
         })?;
@@ -82,7 +89,34 @@ impl Table {
         Ok(slot)
     }
 
-    pub(crate) fn release(&mut self, slot: u32) {
+    /// Frees `slot` once `last`, the last command buffer submitted, is done: until then it keeps
+    /// its entry, since the GPU reads the table as it runs.
+    pub(crate) fn release(&mut self, slot: u32, last: Option<Retained<MtlCommands>>) {
+        match last {
+            Some(last) => self.dying.push((slot, last)),
+            None => self.free(slot),
+        }
+        self.reclaim();
+    }
+
+    /// Frees the released slots whose work is done.
+    fn reclaim(&mut self) {
+        let done = |last: &MtlCommands| {
+            matches!(
+                last.status(),
+                MTLCommandBufferStatus::Completed | MTLCommandBufferStatus::Error
+            )
+        };
+        let (free, dying): (Vec<_>, Vec<_>) = std::mem::take(&mut self.dying)
+            .into_iter()
+            .partition(|(_, last)| done(last));
+        self.dying = dying;
+        for (slot, _) in free {
+            self.free(slot);
+        }
+    }
+
+    fn free(&mut self, slot: u32) {
         self.write(slot, 0);
         self.free.push(slot);
     }
@@ -101,7 +135,7 @@ impl Table {
     fn write_at(&self, entry: usize, value: u64) {
         let start = self.raw.contents().as_ptr().cast::<u64>();
         // SAFETY: callers keep `base + entry` inside the buffer (asserted above); the buffer is
-        // shared (CPU-visible) and only written between submissions.
+        // shared (CPU-visible), and an entry is only written while no submitted work reads it.
         unsafe { start.add(self.base + entry).write(value) };
     }
 }

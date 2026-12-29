@@ -511,3 +511,71 @@ fn probes_taking_turns_match_a_full_dispatch() {
         assert_eq!(a, b, "probe {probe}");
     }
 }
+
+/// Light beside a lamp stays steady: a probe's few rays find the lit surfaces around it only now
+/// and then, and mustn't make its light jump from update to update (M19).
+#[test]
+fn light_beside_a_lamp_stays_steady() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let grey = mat_ref("grey");
+    let mut scene = GiScene::default();
+    scene.add_material(&grey, &Material::from_slab(Slab::default()));
+    let mut post = |name: &str, size: [f32; 3], at: Vec3| {
+        let mesh = mesh_ref(name);
+        scene.add_mesh(&mesh, &shapes::cube(size)).unwrap();
+        GiInstance {
+            mesh,
+            material: grey.clone(),
+            world: Mat4::from_translation(at),
+        }
+    };
+    let instances = [
+        post("ground", [20.0, 0.2, 20.0], Vec3::new(0.0, -0.1, 0.0)),
+        post("cap", [0.5, 0.1, 0.5], Vec3::new(0.0, 3.1, 0.0)),
+    ];
+    scene.update(&instances);
+    let lamp = GiLight {
+        position: Vec3::new(0.0, 2.95, 0.0),
+        range: 14.0,
+        direction: Vec3::NEG_Y,
+        intensity: Vec3::splat(300.0),
+        spot: (0.0, 1.0),
+        shadowed: true,
+        falloff_exponent: 2.0,
+    };
+    let grid = ProbeGrid {
+        origin: Vec3::new(-3.0, 0.75, -3.0),
+        counts: UVec3::new(5, 3, 5),
+        spacing: 1.5,
+    };
+    let mut gi = probes(device.as_ref());
+    let mut last = Vec::<f32>::new();
+    let mut worst = 0.0f32;
+    for frame in 0..140 {
+        let inputs = GiInputs {
+            grid,
+            rays: 128,
+            frame,
+            lights: vec![lamp],
+            ..Default::default()
+        };
+        gi.update(device.as_ref(), &scene, &inputs).unwrap();
+        if frame < 100 {
+            continue;
+        }
+        let light: Vec<f32> = (0..grid.counts.element_product())
+            .map(|p| {
+                let e = gi.irradiance(device.as_ref(), p).unwrap();
+                e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32
+            })
+            .collect();
+        for (now, before) in light.iter().zip(&last) {
+            worst = worst.max((now - before).abs() / now.max(*before));
+        }
+        last = light;
+    }
+    println!("the largest change between updates: {worst:.4}");
+    assert!(worst < 0.05, "a probe's light jumped by {worst}");
+}

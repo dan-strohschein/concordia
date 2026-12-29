@@ -160,6 +160,8 @@ const PARAM_ROWS: usize = 26;
 /// Bordered tile sizes in texels (`gi.slang`).
 const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
+/// Updates of its own for which a probe follows a light that appeared near it without delay.
+const RECENT_UPDATES: u32 = 8;
 /// The sampling biases along the normal and toward the eye, in probe spacings.
 const NORMAL_BIAS: f32 = 0.2;
 const VIEW_BIAS: f32 = 0.1;
@@ -178,18 +180,30 @@ struct Kernels {
 }
 
 /// A bindless buffer GI writes from the CPU (Upload memory) or only the GPU (`Slot::gpu`, GPU
-/// memory), grown as needed.
+/// memory), grown as needed. Each CPU write goes to the next of `Slot::COPIES` buffers, so it never
+/// changes data an earlier frame still in flight reads; read `index` after the write.
 #[derive(Debug, Default)]
 pub(crate) struct Slot {
-    buffer: Option<Buffer>,
-    size: u64,
-    index: u32,
+    copies: [Copy; Slot::COPIES],
+    /// The copy last written.
+    at: usize,
     /// In GPU memory: written by shaders and copies only (M9 9.6c: the probes' atlases and rays,
     /// which spilled out of the CPU-visible heap once the radiance cache added cascades).
     gpu: bool,
 }
 
+/// One of a slot's buffers.
+#[derive(Debug, Default, Clone, Copy)]
+struct Copy {
+    buffer: Option<Buffer>,
+    size: u64,
+    index: u32,
+}
+
 impl Slot {
+    /// A frame being prepared and all the others that may be in flight.
+    const COPIES: usize = crate::Renderer::MAX_FRAMES_IN_FLIGHT;
+
     /// A slot only the GPU writes.
     pub(crate) fn gpu() -> Self {
         Self {
@@ -204,6 +218,11 @@ impl Slot {
         self.gpu
     }
 
+    /// Its size in bytes.
+    fn size(&self) -> u64 {
+        self.copies[self.at].size
+    }
+
     /// Holds at least `size` bytes, all zero (through a copy when in GPU memory; waits for it).
     pub(crate) fn zero(
         &mut self,
@@ -216,7 +235,7 @@ impl Slot {
         }
         self.ensure(device, size, label)?;
         let staging = device.create_buffer(&BufferDesc {
-            size: NonZeroU64::new(self.size).unwrap_or(NonZeroU64::MIN),
+            size: NonZeroU64::new(self.size()).unwrap_or(NonZeroU64::MIN),
             usage: BufferUsage::COPY_SRC,
             memory: MemoryLocation::Upload,
             label: format!("{label} zeros"),
@@ -227,10 +246,10 @@ impl Slot {
             src_offset: 0,
             dst: self.buffer()?,
             dst_offset: 0,
-            size: self.size,
+            size: self.size(),
         });
         let done = device
-            .write_buffer(staging, 0, &vec![0u8; self.size as usize])
+            .write_buffer(staging, 0, &vec![0u8; self.size() as usize])
             .map_err(RenderError::from)
             .and_then(|()| submit(device, &list));
         device.destroy_buffer(staging);
@@ -245,10 +264,11 @@ impl Slot {
         label: &str,
     ) -> Result<(), RenderError> {
         let size = size.max(16);
-        if self.buffer.is_some() && self.size >= size {
+        let copy = &mut self.copies[self.at];
+        if copy.buffer.is_some() && copy.size >= size {
             return Ok(());
         }
-        if let Some(b) = self.buffer.take() {
+        if let Some(b) = copy.buffer.take() {
             device.destroy_buffer(b);
         }
         let buffer = device.create_buffer(&BufferDesc {
@@ -263,21 +283,24 @@ impl Slot {
             },
             label: label.into(),
         })?;
-        self.index = device.buffer_index(buffer)?.0;
-        self.buffer = Some(buffer);
-        self.size = size;
+        *copy = Copy {
+            buffer: Some(buffer),
+            size,
+            index: device.buffer_index(buffer)?.0,
+        };
         Ok(())
     }
 
-    /// Writes `bytes` (growing first).
+    /// Writes `bytes` to the next copy (growing first).
     pub(crate) fn write(
         &mut self,
         device: &dyn Device,
         bytes: &[u8],
         label: &str,
     ) -> Result<(), RenderError> {
+        self.at = (self.at + 1) % Self::COPIES;
         self.ensure(device, bytes.len() as u64, label)?;
-        if let Some(b) = self.buffer
+        if let Some(b) = self.copies[self.at].buffer
             && !bytes.is_empty()
         {
             device.write_buffer(b, 0, bytes)?;
@@ -285,14 +308,14 @@ impl Slot {
         Ok(())
     }
 
-    /// Its bindless index (valid once written).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Its bindless index (valid once written, until the next write).
     pub(crate) fn index(&self) -> u32 {
-        self.index
+        self.copies[self.at].index
     }
 
     pub(crate) fn buffer(&self) -> Result<Buffer, RenderError> {
-        self.buffer
+        self.copies[self.at]
+            .buffer
             .ok_or_else(|| RenderError::Shader("a GI buffer was used before it existed".into()))
     }
 }
@@ -310,6 +333,9 @@ pub struct GiProbes {
     instance_looks: Slot,
     lights: Slot,
     events: Slot,
+    /// Where lights appeared lately, and the updates left in which probes near them follow any
+    /// change without judging its noise.
+    recent: Vec<(Vec3, u32)>,
     /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
     /// The instance tree's first node and order entry.
@@ -355,6 +381,7 @@ impl GiProbes {
             instance_looks: Slot::default(),
             lights: Slot::default(),
             events: Slot::default(),
+            recent: Vec::new(),
             moved: Slot::default(),
             tlas: (u32::MAX, 0),
             grid: None,
@@ -394,11 +421,7 @@ impl GiProbes {
         };
         self.lights
             .write(device, &bytes(&light_rows(&inputs.lights)), "gi lights")?;
-        let events: Vec<[f32; 4]> = inputs
-            .light_events
-            .iter()
-            .map(|e| e.extend(0.0).to_array())
-            .collect();
+        let events = self.events_of(inputs);
         self.events.write(device, &bytes(&events), "gi events")?;
         let near: Vec<u8> = super::moved::near_mask(&grid, &inputs.moved)
             .iter()
@@ -414,6 +437,7 @@ impl GiProbes {
         };
         let mut rows = self.param_rows(inputs, reset);
         rows[25][3] = u32::from(slots.is_some());
+        rows[11][2] = events.len() as u32;
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
         if let Some(old) = scrolled {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
@@ -487,13 +511,13 @@ impl GiProbes {
 
     /// The parameter block's bindless index (what sampling reads; valid after `prepare`).
     pub(crate) fn params_index(&self) -> u32 {
-        self.params.index
+        self.params.index()
     }
 
     /// Probe `probe`'s irradiance texels (8 × 8, rows first; physical lux).
     pub fn irradiance(&self, device: &dyn Device, probe: u32) -> Result<Vec<Vec3>, RenderError> {
         let tile = (IRR_TILE * IRR_TILE * 16) as usize;
-        let all = download(device, self.irradiance.buffer()?, self.irradiance.size)?;
+        let all = download(device, self.irradiance.buffer()?, self.irradiance.size())?;
         let start = probe as usize * tile;
         let texels = all
             .get(start..start + tile)
@@ -507,6 +531,23 @@ impl GiProbes {
                 Vec3::new(f(at), f(at + 4), f(at + 8))
             })
             .collect())
+    }
+
+    /// The light event rows (position, 1 when it's this update's): this update's lights first, then
+    /// the recent ones, which these join for the next update.
+    fn events_of(&mut self, inputs: &GiInputs) -> Vec<[f32; 4]> {
+        let new = inputs.light_events.iter();
+        let row = |at: &Vec3, new: f32| at.extend(new).to_array();
+        let rows = (new.clone().map(|e| row(e, 1.0)))
+            .chain(self.recent.iter().map(|(e, _)| row(e, 0.0)))
+            .collect();
+        let next = new
+            .map(|e| (*e, RECENT_UPDATES * inputs.turns.max(1)))
+            .chain(self.recent.iter().map(|(e, left)| (*e, left - 1)))
+            .filter(|(_, left)| *left > 0)
+            .collect();
+        self.recent = next;
+        rows
     }
 
     /// The scene's hierarchy, looks and per-instance looks.
@@ -551,10 +592,10 @@ impl GiProbes {
         rows[0] = f([g.origin.x, g.origin.y, g.origin.z, g.spacing]);
         rows[1] = [g.counts.x, g.counts.y, g.counts.z, inputs.rays];
         rows[2] = [
-            self.probes.index,
-            self.rays.index,
-            self.irradiance.index,
-            self.distance.index,
+            self.probes.index(),
+            self.rays.index(),
+            self.irradiance.index(),
+            self.distance.index(),
         ];
         if let Some(sun) = inputs.sun {
             rows[3] = f(sun.direction.extend(0.0).to_array());
@@ -563,19 +604,19 @@ impl GiProbes {
         }
         rows[4][3] = inputs.frame;
         rows[5] = [
-            self.lights.index,
+            self.lights.index(),
             inputs.lights.len() as u32,
-            self.looks.index,
-            self.instance_looks.index,
+            self.looks.index(),
+            self.instance_looks.index(),
         ];
         rows[6] = [
-            self.bvh[0].index,
-            self.bvh[1].index,
-            self.bvh[2].index,
-            self.bvh[3].index,
+            self.bvh[0].index(),
+            self.bvh[1].index(),
+            self.bvh[2].index(),
+            self.bvh[3].index(),
         ];
         rows[7] = [
-            self.bvh[4].index,
+            self.bvh[4].index(),
             self.tlas.0,
             self.tlas.1,
             u32::from(inputs.relocate),
@@ -586,7 +627,7 @@ impl GiProbes {
         }
         rows[11] = [
             u32::from(inputs.sky.is_some()),
-            self.events.index,
+            self.events.index(),
             inputs.light_events.len() as u32,
             u32::from(reset),
         ];
@@ -603,7 +644,7 @@ impl GiProbes {
         ]);
         rows[24] = origin_row(&g);
         rows[25] = [
-            self.moved.index,
+            self.moved.index(),
             u32::from(!inputs.moved.is_empty()),
             inputs.turns.max(1),
             0,
@@ -616,7 +657,7 @@ impl GiProbes {
         let k = self.kernels;
         let push = |pass: u32| {
             Command::PushConstants(
-                [self.params.index, pass, 0, 0]
+                [self.params.index(), pass, 0, 0]
                     .iter()
                     .flat_map(|w| w.to_le_bytes())
                     .collect(),

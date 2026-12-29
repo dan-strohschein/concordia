@@ -55,7 +55,7 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     }
     float4* lights = (float4*)g_buffers.ptr[push.lights];
     for (uint i = 0; i < push.light_count; i++) {
-        LightSample s = punctual_sample(lights, i, x, n);
+        LightSample s = punctual_sample(lights, i, x, n, 0.0);
         if (!s.reaches) continue;
         float3 to_light = x + s.l * s.dist - from;
         if (s.shadowed && !clip_visible_far(push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;

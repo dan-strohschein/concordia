@@ -81,15 +81,16 @@ const MIN_CLEARANCE: f32 = 0.2;
 const RELOCATE_MARGIN: f32 = 0.05;
 
 /// The weight of the old value when blending in `sample` (adaptive: lower when the value
-/// changes a lot, 0.5 at most on a light event).
-pub fn hysteresis(old: f32, sample: f32, base: f32, light_event: bool) -> f32 {
+/// changes a lot, 0.5 at most on a light event). `noise` is the sample's standard error: a change
+/// within two of it is no change.
+pub fn hysteresis(old: f32, sample: f32, noise: f32, base: f32, light_event: bool) -> f32 {
     let base = if base.is_finite() {
         base.clamp(0.0, 1.0)
     } else {
         BASE_HYSTERESIS
     };
     let scale = old.abs().max(sample.abs()).max(1e-4);
-    let change = (sample - old).abs() / scale;
+    let change = ((sample - old).abs() - 2.0 * noise).max(0.0) / scale;
     let t = if change.is_finite() {
         ((change - CHANGE_LOW) / (CHANGE_HIGH - CHANGE_LOW)).clamp(0.0, 1.0)
     } else {

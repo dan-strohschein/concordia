@@ -96,6 +96,7 @@ macro_rules! conformance_tests {
             depth_test_orders_overlapping_triangles,
             msaa4x_resolve_produces_antialiased_edge,
             barrier_between_compute_write_and_fragment_read_is_respected,
+            destroyed_buffer_keeps_its_slot_for_in_flight_work,
             transient_textures_aliased_in_same_heap_do_not_corrupt,
             timeline_fence_signals_monotonically,
             readback_of_frame_n_does_not_block_frame_n_plus_1_submission,

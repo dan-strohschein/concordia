@@ -232,6 +232,45 @@ pub fn compute_reads_bindless_buffer_by_index(device: &dyn Device, h: &Harness<'
     assert_eq!(words(&download(device, dst, 4)), [500_500]);
 }
 
+/// A buffer destroyed while submitted work has yet to read it through its bindless slot still reads
+/// as it was, though a new buffer wants a slot meanwhile.
+pub fn destroyed_buffer_keeps_its_slot_for_in_flight_work(device: &dyn Device, h: &Harness<'_>) {
+    const N: u32 = 65_536;
+    let values: Vec<u8> = (1..=1000u32).flat_map(u32::to_le_bytes).collect();
+    let src = upload(device, &values);
+    let busy = upload(device, &vec![0u8; N as usize * 4]);
+    let dst = upload(device, &[0u8; 4]);
+    let index = |b| device.buffer_index(b).unwrap().0;
+    let (fill, sum) = (compute(device, h, "fill"), compute(device, h, "sum"));
+    let mut list = CommandList::new("read late");
+    list.push(Command::SetPipeline(fill))
+        .push(push(&[index(busy), N], &[]));
+    for _ in 0..2000 {
+        list.push(Command::Dispatch {
+            groups: [N / 64, 1, 1],
+        })
+        .push(crate::transfer::compute_barrier(&[busy]));
+    }
+    list.push(Command::SetPipeline(sum))
+        .push(push(&[index(src), index(dst), 1000], &[]))
+        .push(Command::Dispatch { groups: [1, 1, 1] });
+    device
+        .submit(Submit {
+            queue: QueueKind::Graphics,
+            commands: &list,
+            wait: &[],
+            signal: &[],
+        })
+        .expect("submit");
+    device.destroy_buffer(src);
+    let usage = BufferUsage::STORAGE | BufferUsage::BINDLESS;
+    let next = buffer(device, 4000, usage, MemoryLocation::Upload);
+    device.write_buffer(next, 0, &[7u8; 4000]).expect("write");
+    device.wait_idle().expect("wait idle");
+    assert_eq!(words(&download(device, dst, 4)), [500_500]);
+    device.destroy_buffer(next);
+}
+
 /// One vertex-pulled triangle, no vertex buffers bound.
 pub fn triangle_renders_golden(device: &dyn Device, h: &Harness<'_>) {
     let color = target(device, SIZE, SampleCount::X1);
