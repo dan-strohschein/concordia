@@ -106,9 +106,11 @@ PositionQuery(
 
 ## Behavior graphs
 - A brain can name a Behavior `.graph.ron` instead of a `.bt.ron` (`ai.Brain { tree: "ai/guard.graph.ron" }`); play start compiles it to the same tree.
-- Nodes are the `behavior.*` set in `graph_list_nodes` (one per tree node above, plus `behavior.fail`). Composites order children by `child0`–`child3`; decorators have one `child`; parameters are constant inputs (`op`: eq, ne, lt, le, gt, ge, set, unset; `abort`: none, self, lower).
+- Nodes are the `behavior.*` set in `graph_list_nodes` (one per tree node above, plus `behavior.fail`). Composites take any number of children, in the order of `child0`, `child1`, …; decorators have one `child`; parameters are constant inputs (`op`: eq, ne, lt, le, gt, ge, set, unset; `abort`: none, self, lower).
 - The graph's variables are the blackboard keys (bool, i32/i64, f32, Vec3, EntityId, String). A wrong value or unknown key is a diagnostic naming the node and pin.
-- Utility selectors and their curves are written in `.bt.ron` for now.
+- **Weighing options:** `behavior.utility { momentum, top_n }` runs the `behavior.option { name, weight }` child that scores best. A score is the weight times the option's factors (`factor0`, `factor1`, …), each linked from a curve node: `utility.linear`, `polynomial`, `logistic`, `logit` or `piecewise`. A curve reads one of `key` (a number or bool), `value` (a constant) or `graph`.
+- **Your own scoring:** `graph` names a pure Function `.graph.ron` with one f32 output, whose inputs are blackboard keys of the same name and type (in `.bt.ron`: `input: Graph("ai/worry.graph.ron")`). Unset keys read as 0. If it is missing or doesn't fit the tree's keys, the tree doesn't load, and the log says why.
+- **From text to graph:** `ai.convert { path: "ai/guard.bt.ron" }` writes `ai/guard.graph.ron`, checked to compile to exactly the same tree, and leaves the original. Point `ai.Brain` at the graph to use it.
 
 ## Perception
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.

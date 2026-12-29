@@ -17,6 +17,7 @@ Text-first gameplay graphs (M4 4.9, D6): the `.graph.ron` format, the node libra
 - `layout` is cosmetic: it never changes `semantic_hash`.
 - Library ops are stable names; the core's are snapshotted (`library__core_library.snap`): a change there is an API change for every graph.
 - Every diagnostic names a code and, where it can, the node and pin to fix; suggestions come from `concordia_core::suggest::did_you_mean`.
+- A node may take any number of numbered pins (`NodeDef::more_exec_out`, `more_inputs`): `check` adds the ones a graph uses to that node's definition, so later passes see ordinary pins.
 - No pin name repeats on a node (signal fields that share a fixed pin's name become `field_<name>`).
 - The IR is scalar (vectors are components); `ir/eval.rs` defines every operation once (WASM semantics with NaN canonicalization: canonical NaN from arithmetic, `neg`/`abs` as bit operations, f32 min/max NaN-propagating with −0 < +0, integer ÷0 = 0 and MIN ÷ −1 = MIN, saturating float→int). The interpreter and constant folding use it; the emitter must match it bit for bit (`compiled_graph_matches_interpreter`).
 

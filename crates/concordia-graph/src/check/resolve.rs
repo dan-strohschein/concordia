@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::library::{flow, out, pure, req};
+use crate::library::{flow, out, pin_number, pure, req};
 use crate::{Graph, Input, Literal, Node, NodeDef, NodeLibrary, PinDecl, PinDef, PinType};
 
 use super::{Code, Diagnostic};
@@ -76,8 +76,30 @@ fn resolve_node(
             inputs: pins(id, &graph.signature.outputs, true)?,
             ..def.clone()
         }),
-        _ => Ok(def.clone()),
+        _ => Ok(with_used_pins(graph, id, node, def.clone())),
     }
+}
+
+/// `def` with the numbered pins this node uses beyond those it lists.
+fn with_used_pins(graph: &Graph, id: &str, node: &Node, mut def: NodeDef) -> NodeDef {
+    if let Some(more) = &def.more_inputs {
+        for pin in node.inputs.keys() {
+            if pin_number(pin, &more.name).is_some() && def.input(pin).is_none() {
+                def.inputs.push(PinDef {
+                    name: pin.clone(),
+                    ..more.clone()
+                });
+            }
+        }
+    }
+    if let Some(prefix) = &def.more_exec_out {
+        for link in graph.exec.iter().filter(|l| l.0 == id) {
+            if pin_number(&link.1, prefix).is_some() && !def.exec_out.contains(&link.1) {
+                def.exec_out.push(link.1.clone());
+            }
+        }
+    }
+    def
 }
 
 /// A placeholder never checks: it names the source node (its `source` JSON) to translate.

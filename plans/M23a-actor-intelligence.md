@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.4 done; 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.5 done; 23a.6 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -162,6 +162,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - Utility selectors, options and curves as nodes, and scores from a Function graph.
   - `ai.convert`: `.bt.ron` to `.graph.ron`, checked to compile back to the same tree.
 - **Tests:** `every_node_kind_round_trips_through_a_graph`, `a_function_graph_scores_an_option`, `old_four_child_graphs_still_load`.
+- **As built (2026-12-29):** options are `behavior.option` nodes whose factors link from curve nodes; a curve can read a Function graph. The existing graph tests cover four-child graphs. `behavior.custom` and clearing a key (`behavior.set_key` without a value) were missing from graphs and are there now. **For M23b:** the editor draws only the pins `exec_out` and `inputs` list, so it must also draw numbered ones (`more_exec_out`, `more_inputs`).
 
 ### Phase 23a.6: Behavior profiles and variants
 - **Objective:** D7, D9 and D16. The profile is the one place a developer says how an actor behaves.

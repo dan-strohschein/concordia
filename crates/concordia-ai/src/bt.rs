@@ -344,7 +344,7 @@ pub enum NodeKind {
 
 impl NodeKind {
     /// How many children it takes: `(min, max)`.
-    fn arity(&self) -> (usize, usize) {
+    pub(crate) fn arity(&self) -> (usize, usize) {
         match self {
             Self::Sequence
             | Self::Selector
