@@ -410,7 +410,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
    6. A save written in one run is read back in the next.
 3. **Other platforms.** The CI `package` workflow produces the macOS and Linux bundles, and each plays the replay with the recorded hashes. Windows joins with 19.7 (D19).
 4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
-5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
+5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**. **Passed 2026-12-29:** the author downloaded the build of 81db2d5b and everything on the checklist worked: title, play, sound, pause, the night's end, quitting and reopening.
 6. **60 fps on the author's Mac (D22).** **Met at 183c0cc8 (2026-12-29):** 59.7 fps on mains and on battery, 59.9 to 60.0 in every 10 seconds, with 0.1% and 0.2% of the gaps between frames uneven.
 
 ## Risks & mitigations

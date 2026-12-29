@@ -108,6 +108,7 @@ Left by M19's close (2026-12-29):
 - **Quality 1 shimmers on a Mac.** Its light probes don't take turns, so they keep the adaptive blend that took ray noise for real changes; low quality's fix (`GI_NEAREST_LIGHT`, even averaging) should reach it.
 - **Even frame pacing on Vulkan.** `Present::min_display` does nothing there, so a Linux game between 60 and 120 fps on a fast screen shows uneven frames. Look at `VK_EXT_present_timing`.
 - **The inspector's 500 ms budget on GitHub's Mac.** `agent_edit_appears_live_in_inspector` fails there and on `main`; M18's plan logged it first.
+- **The forward key's stopwatch test on GitHub's Linux runner** (`the_per_draw_key_costs_what_the_flags_did`): it failed there on `main` before M19's close (2026-12-28) and still does, at about three times the old key's time. Inlining the depth helpers took it from 2.4 to 1.7 ms on the reference PC, inside its limit; the runner didn't follow.
 - **Two Photon picture tests on GitHub's virtual Mac** (`view_modes_render_goldens`, `moved_pieces_are_missing_from_gi_a_known_gap`): they pass on real Macs.
 
 ## 12. Rendering and simulation beyond M4
