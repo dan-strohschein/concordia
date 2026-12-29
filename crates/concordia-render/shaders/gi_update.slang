@@ -62,8 +62,8 @@ float3 sky(float4* p, uint4* u, float3 d) {
     return sh9_irradiance_at(p + 12, d) / 3.14159265;
 }
 
-// How near a light a hit still gets brighter, in probe spacings: a few rays of a probe's find the
-// surfaces beside a lamp, and full inverse-square there makes its light jump every update.
+// How near a light a hit still gets brighter, in probe spacings, for probes taking turns: few of
+// their rays find the surfaces beside a lamp, and full inverse-square there makes light jump.
 static const float GI_NEAREST_LIGHT = 0.5;
 
 // Direct irradiance at `x` (normal `n`) from the sun and the lights, with shadow rays.
@@ -77,8 +77,9 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
         if (ndl > 0.0 && !blocked(u, b, from, l, GI_MISS)) e += p[4].rgb * ndl;
     }
     float4* lights = (float4*)g_buffers.ptr[u[5].x];
+    float nearest = u[25].z > 1 ? GI_NEAREST_LIGHT * p[0].w : 0.0;
     for (uint i = 0; i < u[5].y; i++) {
-        LightSample s = punctual_sample(lights, i, x, n, GI_NEAREST_LIGHT * p[0].w);
+        LightSample s = punctual_sample(lights, i, x, n, nearest);
         if (!s.reaches) continue;
         if (s.shadowed && blocked(u, b, from, s.l, s.dist - eps)) continue;
         e += s.e;

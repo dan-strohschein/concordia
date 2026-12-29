@@ -481,7 +481,7 @@ fn a_lamp_against_a_surface_stays_in_the_stored_range() {
     let peak = stored.iter().copied().fold(0.0, f32::max);
     println!("the brightest stored light: {peak}");
     assert!(
-        stored.iter().all(|l| l.is_finite() && *l <= 60_100.0),
+        stored.iter().all(|l| l.is_finite() && *l <= 65_472.0),
         "{peak}"
     );
     assert!(peak > 50_000.0, "the lamp reaches the limit: {peak}");

@@ -112,9 +112,9 @@ public float3 gi_octa_decode(float2 p) {
     return normalize(float3(xy, z));
 }
 
-// `light` as a 16-bit float texture can hold it. Past its range some GPUs store infinity, which
-// blending with earlier frames would never lose.
-public static const float GI_STORED_MAX = 6e4;
+// `light` as a 16-bit float texture can hold it, one step below the largest. Past its range some
+// GPUs store infinity, which blending with earlier frames would never lose.
+public static const float GI_STORED_MAX = 65472.0;
 public float3 gi_stored(float3 light) { return min(light, GI_STORED_MAX); }
 
 // Ray `i` of `n`: a spherical Fibonacci direction.
