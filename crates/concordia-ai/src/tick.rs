@@ -7,7 +7,8 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::choosing::WantedAction;
-use crate::utility::{Selection, UtilityOption, choose};
+use crate::history::Happened;
+use crate::utility::{Selection, UtilityOption, choose, score};
 use crate::{Abort, BbValue, BehaviorTree, Blackboard, CmpOp, NodeKind, ParallelPolicy, TaskKind};
 
 /// A node's result this tick.
@@ -62,16 +63,23 @@ impl NodeMem {
 }
 
 /// Stops every running node of `i`'s subtree.
-fn abort_subtree(tree: &BehaviorTree, state: &mut BtState, host: &mut dyn TaskHost, i: u32) {
+fn abort_subtree(
+    tree: &BehaviorTree,
+    state: &mut BtState,
+    host: &mut dyn TaskHost,
+    i: u32,
+    why: &'static str,
+) {
     for j in i..tree.nodes[i as usize].end {
         let mem = &mut state.nodes[j as usize];
         mem.done = 0;
         if mem.running {
             mem.finish();
-            if let NodeKind::Task(task) = &tree.nodes[j as usize].kind
-                && !builtin(task)
-            {
-                host.abort(j, task);
+            if let NodeKind::Task(task) = &tree.nodes[j as usize].kind {
+                if !builtin(task) {
+                    host.abort(j, task);
+                }
+                host.log(Happened::Stopped { node: j, why });
             }
         }
     }
@@ -82,7 +90,13 @@ pub(crate) fn stop(tree: &BehaviorTree, state: &mut BtState, host: &mut dyn Task
     if state.nodes.len() != tree.nodes.len() {
         return;
     }
-    abort_subtree(tree, state, host, 0);
+    abort_subtree(
+        tree,
+        state,
+        host,
+        0,
+        "switched off, or another brain or profile",
+    );
     for mem in &mut state.nodes {
         mem.choice = None;
     }
@@ -179,6 +193,8 @@ pub trait TaskHost {
     fn score_graph(&self, _path: &str, _bb: &Blackboard) -> f32 {
         0.0
     }
+    /// Hears what the tree does, for the actor's history.
+    fn log(&mut self, _happened: Happened) {}
     /// Whether running `TakeTurn` node `node` still has its turn.
     fn has_turn(&self, _node: u32) -> bool {
         true
@@ -229,12 +245,18 @@ impl Ticker<'_> {
         self.mem(i).finish();
     }
 
-    fn abort(&mut self, i: u32) {
-        abort_subtree(self.tree, self.state, self.host, i);
+    fn abort(&mut self, i: u32, why: &'static str) {
+        abort_subtree(self.tree, self.state, self.host, i, why);
     }
 
-    fn decide(&mut self, node: u32, choice: u32, reason: &str) {
+    fn decide(&mut self, node: u32, choice: u32, reason: &'static str, scores: Vec<f32>) {
         if self.mem(node).choice != Some(choice) {
+            self.host.log(Happened::Chose {
+                node,
+                child: choice,
+                how: reason,
+                scores,
+            });
             self.mem(node).choice = Some(choice);
             self.decisions.push(Decision {
                 node,
@@ -313,14 +335,14 @@ impl Ticker<'_> {
         if self.mem(i).running
             && let Some(j) = (0..k).find(|&j| self.interrupts(children[j]))
         {
-            self.abort(children[k]);
+            self.abort(children[k], "a branch before it took over");
             k = j;
         }
         while k < children.len() {
             match self.exec(children[k]) {
                 Status::Failure => k += 1,
                 status => {
-                    self.decide(i, k as u32, "selector");
+                    self.decide(i, k as u32, "selector", Vec::new());
                     if status == Status::Running {
                         let m = self.mem(i);
                         m.running = true;
@@ -401,7 +423,7 @@ impl Ticker<'_> {
                 return Status::Failure;
             }
         } else if !self.host.has_turn(i) {
-            self.abort(i + 1);
+            self.abort(i + 1, "its turn was taken back");
             self.finish(i);
             return Status::Failure;
         }
@@ -420,7 +442,7 @@ impl Ticker<'_> {
             PlaceNow::Coming => return Status::Running,
             PlaceNow::At(at) => at,
             PlaceNow::Gone => {
-                self.abort(i + 1);
+                self.abort(i + 1, "its place is gone");
                 self.finish(i);
                 return Status::Failure;
             }
@@ -476,7 +498,7 @@ impl Ticker<'_> {
         match outcome {
             Some(status) => {
                 for &c in &children {
-                    self.abort(c);
+                    self.abort(c, "the rest of its parallel ended");
                 }
                 self.finish(i);
                 status
@@ -500,7 +522,8 @@ impl Ticker<'_> {
             let Some(choice) = choose(options, (bb, &graph), selection, current, self.rng) else {
                 return Status::Failure;
             };
-            self.decide(i, choice.index as u32, "utility");
+            let scores = options.iter().map(|o| score(o, bb, &graph)).collect();
+            self.decide(i, choice.index as u32, "utility", scores);
             choice.index
         };
         self.run_chosen(i, children[k], k)
@@ -526,7 +549,7 @@ impl Ticker<'_> {
                 .unwrap_or(weights.len() - 1);
             // A fresh draw is always a decision, even if it repeats the last.
             self.mem(i).choice = None;
-            self.decide(i, k as u32, "random");
+            self.decide(i, k as u32, "random", Vec::new());
             k
         };
         self.run_chosen(i, children[k], k)
@@ -555,7 +578,7 @@ impl Ticker<'_> {
         let holds = self.holds(i);
         if self.mem(i).running {
             if abort == Abort::SelfOnly && !holds {
-                self.abort(i + 1);
+                self.abort(i + 1, "its condition no longer holds");
                 self.finish(i);
                 return Status::Failure;
             }
@@ -614,7 +637,7 @@ impl Ticker<'_> {
         if !self.mem(i).running {
             self.mem(i).start = now;
         } else if now - self.mem(i).start + EPS >= seconds {
-            self.abort(i + 1);
+            self.abort(i + 1, "its time was up");
             self.finish(i);
             return Status::Failure;
         }
@@ -649,6 +672,14 @@ impl Ticker<'_> {
             _ => self.host.update(i, task, self.bb),
         };
         self.mem(i).running = status == Status::Running;
+        match status {
+            Status::Running if starting => self.host.log(Happened::Started(i)),
+            Status::Running => {}
+            ended => {
+                let success = ended == Status::Success;
+                self.host.log(Happened::Ended { node: i, success });
+            }
+        }
         status
     }
 }

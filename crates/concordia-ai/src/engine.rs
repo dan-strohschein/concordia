@@ -30,6 +30,7 @@ use crate::circle::{Spot, Standing, add_places};
 use crate::danger::{Alarms, Danger, add_dangers, dangers};
 use crate::facing::{Moves, add_facing, turned};
 use crate::group::{Member, add_groups, mates};
+use crate::history::{HISTORY_TICKS, Happened, History, HistoryEntry};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
@@ -184,6 +185,9 @@ pub fn insert_ai_resources(world: &mut World) {
     if world.resource::<Trees>().is_none() {
         world.insert_resource(Trees::default());
     }
+    if world.resource::<History>().is_none() {
+        world.insert_resource(History::default());
+    }
     if world.resource::<Profiles>().is_none() {
         world.insert_resource(Profiles::default());
     }
@@ -253,6 +257,7 @@ pub(crate) fn add_ai_processors_with(
             .reads_resource::<Trees>()
             .reads_resource::<SimRng>()
             .writes_resource::<AiStats>()
+            .writes_resource::<History>()
             .writes_resource::<AiCursor>()
             .writes_resource::<RunningTrees>()
             .reads_resource::<LlmService>()
@@ -307,6 +312,8 @@ pub(crate) struct Shared {
     external: ExternalInputs,
     /// External outputs applied this tick (appended to the world's log, in order, afterwards).
     applied: Mutex<Vec<ExternalRecord>>,
+    /// What each agent did this tick.
+    history: Mutex<Vec<(EntityId, Vec<HistoryEntry>)>>,
 }
 
 fn think(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
@@ -335,6 +342,13 @@ fn think(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
         for r in applied {
             log.apply(r.tick, &r.source, &r.payload);
         }
+    }
+    let did = shared.history.into_inner();
+    if let Ok(history) = view.resource_mut::<History>() {
+        for (id, entries) in did.unwrap_or_else(PoisonError::into_inner) {
+            history.add(id, entries);
+        }
+        history.forget_before(shared.tick.saturating_sub(HISTORY_TICKS));
     }
     if let Ok(stats) = view.resource_mut::<AiStats>() {
         *stats = AiStats {
@@ -501,6 +515,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
             .cloned()
             .unwrap_or_default(),
         applied: Mutex::new(Vec::new()),
+        history: Mutex::new(Vec::new()),
     })
 }
 
@@ -576,6 +591,7 @@ fn think_one(
     if let Some(old) = shared.swapped.get(&id) {
         if let Ok(old) = shared.trees.get(old) {
             stop(old, state, &mut host);
+            host.report(old);
         }
         host.turns.held.clear();
         host.standing.spots.clear();
@@ -593,6 +609,7 @@ fn think_one(
         } else {
             run_tree(shared, &mut host, tree, bb, state);
         }
+        host.report(tree);
     }
     host.settle(state);
     host.finish();
@@ -694,6 +711,10 @@ pub(crate) struct EngineHost<'a> {
     pub(crate) moving: Moving,
     /// The agent's speed changed this think.
     pub(crate) pace_changed: bool,
+    /// What its tree did this think, with the reason the engine gave.
+    happened: Vec<(Happened, &'static str)>,
+    /// Why the task now ending failed.
+    why: &'static str,
 }
 
 impl<'a> EngineHost<'a> {
@@ -716,6 +737,8 @@ impl<'a> EngineHost<'a> {
             standing: shared.standing.get(&id).cloned().unwrap_or_default(),
             moving: shared.moving.get(&id).cloned().unwrap_or_default(),
             pace_changed: false,
+            happened: Vec::new(),
+            why: "",
         }
     }
 
@@ -728,6 +751,36 @@ impl<'a> EngineHost<'a> {
         self.moving.settle(state);
         self.turns.waiting = std::mem::take(&mut self.asked);
         self.turns.news = false;
+    }
+
+    /// Fails, and says why in the actor's history.
+    pub(crate) fn fail(&mut self, why: &'static str) -> Status {
+        self.why = why;
+        Status::Failure
+    }
+
+    /// Hands what `tree` did to the history.
+    fn report(&mut self, tree: &BehaviorTree) {
+        let tick = self.shared.tick;
+        let happened = std::mem::take(&mut self.happened);
+        let entries: Vec<HistoryEntry> = happened
+            .into_iter()
+            .map(|(what, why)| {
+                let node = match &what {
+                    Happened::Chose { node, .. }
+                    | Happened::Started(node)
+                    | Happened::Ended { node, .. }
+                    | Happened::Stopped { node, .. } => *node,
+                };
+                let kind = tree.nodes.get(node as usize).map(|n| kind_name(&n.kind));
+                HistoryEntry::new(tick, what, kind.unwrap_or_default(), why)
+            })
+            .collect();
+        if !entries.is_empty() {
+            let log = self.shared.history.lock();
+            log.unwrap_or_else(PoisonError::into_inner)
+                .push((self.id, entries));
+        }
     }
 
     /// Writes back the actions, queries, turns and places it waits for or has.
@@ -847,7 +900,7 @@ impl EngineHost<'_> {
     pub(crate) fn keep_up(&mut self, bb: &Blackboard, key: &str) -> Status {
         let Some(goal) = self.believed_point(bb, key) else {
             self.set_nav_target(None);
-            return Status::Failure;
+            return self.fail("it has no target");
         };
         if self.point(bb, key).is_some_and(|p| self.already_at(p)) {
             self.set_nav_target(None);
@@ -864,7 +917,7 @@ impl EngineHost<'_> {
         } else if self.arrival() == Some(true) {
             // As close as it can get, and that isn't close enough.
             self.set_nav_target(None);
-            return Status::Failure;
+            return self.fail("it can't get any closer");
         }
         Status::Running
     }
@@ -1025,14 +1078,14 @@ impl EngineHost<'_> {
             self.acting_changed = true;
             return match success {
                 true => Status::Success,
-                false => Status::Failure,
+                false => self.fail("the game said it failed"),
             };
         }
         let waited = self.shared.tick.saturating_sub(waiting.started) as f32 * self.shared.dt;
         if limit_seconds > 0.0 && waited + 1e-4 >= limit_seconds {
             tracing::warn!(target: "concordia::ai", entity = %self.id, action = %waiting.action, limit_seconds, "the game never answered this act with ai.ActDone; it fails");
             self.drop_act(node);
-            return Status::Failure;
+            return self.fail("the game never answered");
         }
         Status::Running
     }
@@ -1186,7 +1239,7 @@ impl TaskHost for EngineHost<'_> {
                 action, target_key, ..
             } => match self.allows(action) {
                 true => self.start_act(node, action, target_key, bb),
-                false => Status::Failure,
+                false => self.fail("the action is off or cooling down"),
             },
             TaskKind::UseAction {
                 target_key,
@@ -1238,7 +1291,7 @@ impl TaskHost for EngineHost<'_> {
             TaskKind::MoveTo {
                 key, follow: true, ..
             } => self.follow(bb, key),
-            TaskKind::MoveTo { .. } if self.path_failed() => Status::Failure,
+            TaskKind::MoveTo { .. } if self.path_failed() => self.fail("there is no way there"),
             TaskKind::MoveTo { .. } if self.arrival().is_some() => Status::Success,
             TaskKind::MoveTo { .. } => Status::Running,
             TaskKind::FaceTarget { key, turn_speed } => {
@@ -1296,6 +1349,11 @@ impl TaskHost for EngineHost<'_> {
 
     fn action_ready(&mut self, node: u32, wanted: WantedAction<'_>, bb: &Blackboard) -> bool {
         self.ready(node, wanted, bb)
+    }
+
+    fn log(&mut self, happened: Happened) {
+        self.happened
+            .push((happened, std::mem::take(&mut self.why)));
     }
 
     fn score_graph(&self, path: &str, bb: &Blackboard) -> f32 {

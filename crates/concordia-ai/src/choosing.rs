@@ -151,7 +151,11 @@ impl EngineHost<'_> {
         bb: &Blackboard,
     ) -> Status {
         if !self.ready(node, wanted, bb) {
-            return Status::Failure;
+            let waits = self.using.of(node).is_some();
+            return self.fail(match waits {
+                true => "it waits for its turn",
+                false => "no action is possible now",
+            });
         }
         self.close_in(node, wanted, bb)
     }
@@ -169,7 +173,7 @@ impl EngineHost<'_> {
             .is_some_and(|a| a.turn.is_some());
         if needs_turn && !self.turns.holds(node) {
             self.drop_use(node);
-            return Status::Failure;
+            return self.fail("its turn was taken back");
         }
         if self.acting.of(node).is_none() {
             return self.close_in(node, wanted, bb);
@@ -187,7 +191,7 @@ impl EngineHost<'_> {
         let action = self.using.of(node).map(str::to_owned);
         let (Some(name), Some((_, distance))) = (action, self.prey(key, bb)) else {
             self.drop_use(node);
-            return Status::Failure;
+            return self.fail("it lost its target");
         };
         let range = self
             .listed(&name)
@@ -209,7 +213,7 @@ impl EngineHost<'_> {
             // It stands as close as it gets, yet out of range.
             _ => {
                 self.drop_use(node);
-                Status::Failure
+                self.fail("it can't get in range")
             }
         }
     }

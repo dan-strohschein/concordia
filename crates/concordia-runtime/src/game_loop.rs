@@ -85,6 +85,8 @@ pub struct GameLoop {
     pub exit_after: Option<Duration>,
     /// The players' clipboard.
     pub clipboard: ClipboardFactory,
+    /// Debug layers drawn over the game (development only; F3 hides them).
+    pub debug_layers: Vec<String>,
     /// Runs once the engine is up (nothing by default).
     pub on_start: Option<OnStart>,
 }
@@ -99,6 +101,7 @@ impl GameLoop {
             mode: LoopMode::Play,
             exit_after: None,
             clipboard: || Box::new(NoClipboard),
+            debug_layers: Vec::new(),
             on_start: None,
         }
     }
@@ -126,6 +129,7 @@ pub fn run_game(config: EngineConfig, game: GameLoop) -> Result<(), PlayError> {
         mode,
         exit_after,
         clipboard,
+        debug_layers,
         on_start,
     } = game;
     let (handle, engine_thread) = Engine::new(config)?.spawn_with_thread();
@@ -166,6 +170,7 @@ pub fn run_game(config: EngineConfig, game: GameLoop) -> Result<(), PlayError> {
         failure: None,
         player,
         clipboard,
+        debug_layers,
     };
     let ran = run_window(&window, RunOptions { exit_after, stop }, &mut viewer);
     let failure = viewer.failure.take();
@@ -203,6 +208,7 @@ struct Viewer {
     /// Plays the scene (absent in edit and bench modes).
     player: Option<Player>,
     clipboard: ClipboardFactory,
+    debug_layers: Vec<String>,
 }
 
 impl Viewer {
@@ -288,7 +294,8 @@ impl Viewer {
         };
         self.attach(view)?;
         if let Some(player) = &mut self.player {
-            *player = Player::with_clipboard(true, (self.clipboard)());
+            *player = Player::with_clipboard(true, (self.clipboard)())
+                .with_debug_layers(self.debug_layers.clone());
             return Ok(());
         }
         self.present()?;

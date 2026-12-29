@@ -22,6 +22,7 @@ use crate::engine::{
     AiCast, AiDecision, AiRun, Trees, add_ai_processors_with, insert_ai_resources,
 };
 use crate::group::{Member, mates};
+use crate::history::AiHistory;
 use crate::loading::{LiveEdits, Loaded, load_query, load_tree};
 use crate::profile::SettingNow;
 use crate::profile_check::AiProfileCheck;
@@ -141,7 +142,21 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiQueryRun>(),
             MethodInfo::of::<AiConvert>(),
             MethodInfo::of::<AiProfileCheck>(),
+            MethodInfo::of::<AiHistory>(),
         ]
+    }
+
+    fn debug_layers(&self) -> Vec<&'static str> {
+        crate::debug::LAYERS.to_vec()
+    }
+
+    fn debug_geometry(
+        &self,
+        engine: &Engine,
+        world: WorldSel,
+        layer: &str,
+    ) -> Option<concordia_api::DebugGeometry> {
+        crate::debug::geometry(engine.world(world).ok()?, layer)
     }
 
     /// Reads profiles again that changed on disk during play.
@@ -203,7 +218,7 @@ impl EngineModule for AiModule {
     }
 }
 
-fn play(engine: &Engine) -> Result<&World, ApiError> {
+pub(crate) fn play(engine: &Engine) -> Result<&World, ApiError> {
     engine.world(WorldSel::play).map_err(|_| {
         ApiError::new(
             ApiErrorKind::NotPlaying,
@@ -451,7 +466,7 @@ impl Method for AiQueryRun {
 }
 
 /// Judges every point of `query` for `id` as the world stands.
-fn judge_all(
+pub(crate) fn judge_all(
     world: &World,
     id: EntityId,
     query: &PositionQuery,
