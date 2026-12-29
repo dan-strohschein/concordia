@@ -90,7 +90,13 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # beside the rest of the suite; its Rust twin (4.13b) runs two such nights in lockstep.
 [[profile.default.overrides]]
 filter = "binary_id(concordia-tests::integration) & test(/^(lamplight_snuffer|m4_graph_enemy)::/)"
-slow-timeout = { period = "60s", terminate-after = 8 }
+slow-timeout = { period = "60s", terminate-after = 16 }
+
+# Every shader-graph variant and path tracer kernel through Slang, for Metal and Vulkan: 78 s on
+# GitHub's Linux runner on a good day, past the 2-minute guard on a slow one (M19's close).
+[[profile.default.overrides]]
+filter = "test(=shape::tests::shader_graph_variants_compile_for_metal_and_vulkan) | test(=gpu::tests::shader_graph_kernels_compile_for_metal_and_vulkan)"
+slow-timeout = { period = "60s", terminate-after = 5 }
 
 # GPU timing comparisons need the GPU to themselves: the test claims every test thread so nothing
 # runs beside it, and perf tests may retry twice (M4 plan's perf rule; every attempt is logged).
