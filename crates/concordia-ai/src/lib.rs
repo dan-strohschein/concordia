@@ -1,16 +1,21 @@
 //! Runtime AI without an LLM (M4 4.12): a typed blackboard, event-driven behavior trees in a flat
 //! array, and utility scoring. Deterministic: randomness only from the caller's seeded RNG.
 
+mod act;
+mod agent;
 mod behavior_graph;
 mod blackboard;
 mod bt;
 mod engine;
+mod interest;
 mod llm;
 mod module;
 mod perception;
 mod tick;
 mod utility;
 
+pub use act::{Acting, AiActAborted, AiActDone, AiActStarted, WaitingAct};
+pub use agent::{Agent, AiTell, PREPARE, RunningTrees};
 pub use behavior_graph::compile_behavior;
 pub use blackboard::{BbType, BbValue, Blackboard, BlackboardError};
 pub use bt::{
@@ -20,6 +25,7 @@ pub use engine::{
     AiCast, AiConfig, AiCursor, AiDecision, AiRun, AiStats, Brain, THINK, Trees, add_ai_processors,
     insert_ai_resources,
 };
+pub use interest::{Interest, Interests, Notice, Pick};
 pub use llm::{
     DialogueRequest, LlmPoll, LlmProvider, LlmRequest, LlmService, LlmTicket, MockLlmProvider,
     MockReply, PlannerReply, PlannerRequest, action_schema, validate_reply,

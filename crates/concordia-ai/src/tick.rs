@@ -51,6 +51,42 @@ pub struct BtState {
     pub nodes: Vec<NodeMem>,
 }
 
+impl NodeMem {
+    /// Ends its activation (cooldowns and last choices are kept).
+    fn finish(&mut self) {
+        self.running = false;
+        self.cursor = 0;
+        self.count = 0;
+    }
+}
+
+/// Stops every running node of `i`'s subtree.
+fn abort_subtree(tree: &BehaviorTree, state: &mut BtState, host: &mut dyn TaskHost, i: u32) {
+    for j in i..tree.nodes[i as usize].end {
+        let mem = &mut state.nodes[j as usize];
+        mem.done = 0;
+        if mem.running {
+            mem.finish();
+            if let NodeKind::Task(task) = &tree.nodes[j as usize].kind
+                && !builtin(task)
+            {
+                host.abort(j, task);
+            }
+        }
+    }
+}
+
+/// Stops the whole tree. It decides afresh from its root next time; cooldowns keep counting.
+pub(crate) fn stop(tree: &BehaviorTree, state: &mut BtState, host: &mut dyn TaskHost) {
+    if state.nodes.len() != tree.nodes.len() {
+        return;
+    }
+    abort_subtree(tree, state, host, 0);
+    for mem in &mut state.nodes {
+        mem.choice = None;
+    }
+}
+
 impl BtState {
     /// A fresh state for `tree`.
     pub fn new(tree: &BehaviorTree) -> Self {
@@ -130,28 +166,12 @@ impl Ticker<'_> {
         self.tree.children(i).collect()
     }
 
-    /// Ends node `i`'s activation (cooldowns and last choices are kept).
     fn finish(&mut self, i: u32) {
-        let m = self.mem(i);
-        m.running = false;
-        m.cursor = 0;
-        m.count = 0;
+        self.mem(i).finish();
     }
 
-    /// Stops every running node of `i`'s subtree.
     fn abort(&mut self, i: u32) {
-        let tree = self.tree;
-        for j in i..tree.nodes[i as usize].end {
-            if self.state.nodes[j as usize].running {
-                if let NodeKind::Task(task) = &tree.nodes[j as usize].kind
-                    && !builtin(task)
-                {
-                    self.host.abort(j, task);
-                }
-                self.finish(j);
-            }
-            self.mem(j).done = 0;
-        }
+        abort_subtree(self.tree, self.state, self.host, i);
     }
 
     fn decide(&mut self, node: u32, choice: u32, reason: &str) {
