@@ -937,6 +937,7 @@ impl Material {
     }
 
     /// Whether it writes depth, `Auto` resolved by the alpha mode.
+    #[inline]
     pub fn writes_depth(&self) -> bool {
         match self.depth_write {
             DepthWrite::Auto => !self.alpha_mode.is_translucent(),
@@ -948,6 +949,7 @@ impl Material {
 
     /// Whether its opaque-enough pixels write depth in a pass before it blends
     /// ([`DepthWrite::Prepass`] on a translucent surface; M21 21.50).
+    #[inline]
     pub fn depth_prepass(&self) -> bool {
         self.depth_write == DepthWrite::Prepass && self.alpha_mode.is_translucent()
     }

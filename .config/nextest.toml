@@ -99,13 +99,6 @@ filter = "test(=pass_timer_overhead_under_2_percent)"
 threads-required = "num-test-threads"
 retries = 2
 
-# The forward key's cost per draw is two CPU times of 1-3 ms compared in a debug build, close to its
-# limit beside other tests: the same rule.
-[[profile.default.overrides]]
-filter = "test(=surface_state::tests::the_per_draw_key_costs_what_the_flags_did)"
-threads-required = "num-test-threads"
-retries = 2
-
 # M7 7.0b2's replay check compares two GPU times in the same frames: the same rule (in a full gate
 # run beside other GPU tests the replay read 3x the in-place draws; alone, 1.01-1.12x).
 [[profile.default.overrides]]

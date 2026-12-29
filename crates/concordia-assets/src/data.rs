@@ -288,6 +288,7 @@ pub enum AlphaMode {
 
 impl AlphaMode {
     /// Drawn after the opaque surfaces, back to front, blended over them.
+    #[inline]
     pub fn is_translucent(self) -> bool {
         matches!(
             self,
