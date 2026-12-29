@@ -136,7 +136,7 @@ impl EngineHost<'_> {
                 Status::Failure
             }
             Some(status) => status,
-            None if self.path_failed() => Status::Failure,
+            None if self.path_failed() => self.fail("there is no way there"),
             None => self.keep_up(bb, key),
         };
         if status == Status::Success {
@@ -170,8 +170,11 @@ impl EngineHost<'_> {
         self.chase.search = None;
         let whom = whom?;
         let sensed = self.last_sensed(whom);
-        if self.rests_from(whom) || (sensed.is_some() && sensed == self.chase.searched) {
-            return Some(Status::Failure);
+        if self.rests_from(whom) {
+            return Some(self.fail("it gave up on them and rests"));
+        }
+        if sensed.is_some() && sensed == self.chase.searched {
+            return Some(self.fail("it searched for them in vain"));
         }
         let under_way = self.chase.target == Some(whom)
             && self.seconds_since_tick(self.chase.last) <= SAME_CHASE;
@@ -179,7 +182,7 @@ impl EngineHost<'_> {
             if under_way {
                 self.give_up_on(whom, rules);
             }
-            return Some(Status::Failure);
+            return Some(self.fail("it is too far from home"));
         }
         if !under_way {
             self.chase.target = Some(whom);
@@ -191,14 +194,14 @@ impl EngineHost<'_> {
             && self.seconds_since_tick(self.chase.since) >= seconds
         {
             self.give_up_on(whom, rules);
-            return Some(Status::Failure);
+            return Some(self.fail("it gave up: the chase took too long"));
         }
         if !self.lost(whom) {
             return None;
         }
         match rules.lost_sight {
             LostSight::GoToLastSeen => None,
-            LostSight::Stop => Some(Status::Failure),
+            LostSight::Stop => Some(self.fail("it lost sight of them")),
             LostSight::Search { seconds, radius } => {
                 let there = self.believed_point(bb, key)?;
                 if !self.already_at(there) && self.arrival().is_none() && !self.path_failed() {
@@ -226,7 +229,7 @@ impl EngineHost<'_> {
             self.chase.search = None;
             self.chase.target = None;
             self.chase.searched = sensed;
-            return Status::Failure;
+            return self.fail("it searched for them in vain");
         }
         let there = |g: [f32; 3]| self.already_at(Vec3::from_array(g));
         if search.goal.is_none_or(there) || self.arrival().is_some() || self.path_failed() {

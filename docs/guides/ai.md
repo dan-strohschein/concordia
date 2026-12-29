@@ -163,6 +163,20 @@ PositionQuery(
 - The strongest hostile fills `target` and `target_position` when the tree declares them.
 - **Interests** let one actor track several things: `ai.Interests { by_name: { "ward": (notices: Sides(["town"]), pick: Nearest), "threat": (notices: OtherSides) } }`. Each fills `<name>` and `<name>_position`, where the tree declares them. `pick` is `Strongest` (default) or `Nearest` to where it was last sensed. `enabled: false` makes one let go.
 
+## Watching actors
+None of this changes the game, so a session plays the same with it on or off.
+- **What it did and why:** `ai.history { entity, seconds }` tells what an actor chose lately, with every option's score, and how its tasks ended: "it can't get in range", "a branch before it took over". It reads a running game without stepping it. Something that repeats is counted, not listed again.
+- **What it does now:** `ai.inspect`. `ai.trace` steps the game and lists each decision.
+- **Drawings in the level:** the debug layers below. To play with them, run `concordia run --debug-layers ai_senses,ai_turns`; F3 hides and shows them. In the editor, use `viewport.overlays { debug: [...] }`. A shipped game never draws them.
+
+| Layer | Shows |
+|---|---|
+| `ai_senses` | Sight cones (red while it senses someone) and hearing circles |
+| `ai_memory` | A line to each thing it remembers, where it last sensed it; fades with the memory. Yellow: where it searches |
+| `ai_turns` | Orange: it holds a turn on that entity. Pale yellow: it waits for one |
+| `ai_places` | Shared circles, and each actor's place on them |
+| `ai_queries` | The points its position query judges now: greener is better, red was dropped (first 8 actors) |
+
 ## LLM plans (opt-in)
 - A `Plan { goal, deadline_ticks, options, key }` task asks an `LlmProvider` to pick one of `options`; the answer must match a schema generated from the reflected `ai.PlannerReply`. It lands in `key`, or the task fails (invalid, failed or late) and the tree's fallback runs.
 - Requests never block the simulation: the provider works on its own threads and is polled.

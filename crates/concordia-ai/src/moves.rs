@@ -153,6 +153,9 @@ impl EngineHost<'_> {
             Status::Running => self.moving.note(step),
             _ => self.halt(),
         }
+        if status == Status::Failure {
+            return self.fail("it can't move there, or has nothing to move for");
+        }
         status
     }
 

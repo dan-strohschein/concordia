@@ -37,6 +37,12 @@ pub(crate) struct Args {
     /// Show the edit world from the editor camera instead of playing.
     #[arg(long)]
     edit: bool,
+    /// Play this scene instead of the project's main one.
+    #[arg(long, value_name = "PATH")]
+    scene: Option<String>,
+    /// Draw these debug layers over the game, for example `ai_senses,nav_paths` (F3 hides them).
+    #[arg(long, value_name = "LAYERS", value_delimiter = ',')]
+    debug_layers: Vec<String>,
 }
 
 pub(crate) fn run(args: &Args) -> Result<(), Failure> {
@@ -49,13 +55,15 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
         .engine_config_for(concordia_app::Playback::Windowed)
         .map_err(|e| Failure::usage(e.to_string()))?;
     let mode = mode(args)?;
+    let scene = args.scene.clone().or(project.manifest.scene.main.clone());
     let mut window = project.manifest.window.clone();
     window.fullscreen |= args.fullscreen;
     let game = GameLoop {
         mode,
         exit_after: args.exit_after_ms.map(Duration::from_millis),
         clipboard: || Box::new(concordia_app::OsClipboard::default()),
-        ..GameLoop::play("concordia run", window, project.manifest.scene.main.clone())
+        debug_layers: args.debug_layers.clone(),
+        ..GameLoop::play("concordia run", window, scene)
     };
     run_game(config, game).map_err(|e| match e {
         PlayError::Api(e) => api_failure(&e),

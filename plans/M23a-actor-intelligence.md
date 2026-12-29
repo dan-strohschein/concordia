@@ -185,6 +185,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - **A peaceful actor** in the test room: an animal that wanders, follows the player and runs from loud noises. It is built from a profile alone, with no engine code of its own.
   - `docs/guides/ai.md` and the crate's `AGENTS.md`.
 - **Tests:** `history_reads_do_not_change_the_world_hash`, `the_test_room_replays_exactly_at_1_and_8_threads`.
+- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on.
 - **Done criteria:** **checkpoint 1:** the author walks around the test room.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
