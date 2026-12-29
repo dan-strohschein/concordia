@@ -142,6 +142,26 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.custom": {
+    "category": "Behavior",
+    "docs": "A task the program that hosts the tree carries out; the engine fails it.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "name",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.custom",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.dodge": {
     "category": "Behavior",
     "docs": "Leaves every `ai.Danger` area it has noticed by the shortest way; fails if it stands in none.",
@@ -368,6 +388,43 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.option": {
+    "category": "Behavior",
+    "docs": "A choice of `behavior.utility`: its child, and how appealing it is: `weight` (1 if absent) × its factors (`factor0`, `factor1`, …), each linked from a `utility.` curve.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [
+      "child"
+    ],
+    "inputs": [
+      {
+        "name": "name",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "weight",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "factor0",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "more_inputs": {
+      "name": "factor",
+      "required": false,
+      "ty": "f32"
+    },
+    "op": "behavior.option",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.parallel": {
     "category": "Behavior",
     "docs": "Runs every child at once; `policy` `all` (default: succeed when all do) or `one`.",
@@ -389,6 +446,7 @@ expression: core.to_json()
         "ty": "String"
       }
     ],
+    "more_exec_out": "child",
     "op": "behavior.parallel",
     "outputs": [],
     "pure": false
@@ -489,6 +547,7 @@ expression: core.to_json()
         "ty": "String"
       }
     ],
+    "more_exec_out": "child",
     "op": "behavior.random",
     "outputs": [],
     "pure": false
@@ -542,6 +601,7 @@ expression: core.to_json()
       "child3"
     ],
     "inputs": [],
+    "more_exec_out": "child",
     "op": "behavior.selector",
     "outputs": [],
     "pure": false
@@ -561,13 +621,14 @@ expression: core.to_json()
       "child3"
     ],
     "inputs": [],
+    "more_exec_out": "child",
     "op": "behavior.sequence",
     "outputs": [],
     "pure": false
   },
   "behavior.set_key": {
     "category": "Behavior",
-    "docs": "Writes `value` (text, parsed by the key's type) to blackboard `key`.",
+    "docs": "Writes `value` (text, parsed by the key's type; absent: clears it) to blackboard `key`.",
     "dynamic": false,
     "event": false,
     "exec_in": [
@@ -582,7 +643,7 @@ expression: core.to_json()
       },
       {
         "name": "value",
-        "required": true,
+        "required": false,
         "ty": "String"
       }
     ],
@@ -772,6 +833,37 @@ expression: core.to_json()
       }
     ],
     "op": "behavior.time_limit",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.utility": {
+    "category": "Behavior",
+    "docs": "Runs the `behavior.option` child that scores best. `momentum` favours the current one (0.2: by a fifth); `top_n` picks at random among the best few, by score.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [
+      "child0",
+      "child1",
+      "child2",
+      "child3"
+    ],
+    "inputs": [
+      {
+        "name": "momentum",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "top_n",
+        "required": false,
+        "ty": "i32"
+      }
+    ],
+    "more_exec_out": "child",
+    "op": "behavior.utility",
     "outputs": [],
     "pure": false
   },
@@ -1771,6 +1863,226 @@ expression: core.to_json()
       }
     ],
     "op": "utility.curve",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "pure": true
+  },
+  "utility.linear": {
+    "category": "Utility",
+    "docs": "A factor of a `behavior.option`: `slope` × x + `intercept` (1 and 0 if absent), kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "value",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "graph",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "slope",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "intercept",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "utility.linear",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "pure": true
+  },
+  "utility.logistic": {
+    "category": "Utility",
+    "docs": "A factor of a `behavior.option`: an S from 0 to 1, crossing 0.5 at `midpoint` (0.5 if absent), as steep as `steepness` (10 if absent), kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "value",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "graph",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "steepness",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "midpoint",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "utility.logistic",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "pure": true
+  },
+  "utility.logit": {
+    "category": "Utility",
+    "docs": "A factor of a `behavior.option`: 0.5 + `scale` × ln(x ÷ (1 − x)) (0.1 if absent), kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "value",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "graph",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "scale",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "utility.logit",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "pure": true
+  },
+  "utility.piecewise": {
+    "category": "Utility",
+    "docs": "A factor of a `behavior.option`: straight lines through `points`, like `0 0, 0.5 1, 1 0`, kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "value",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "graph",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "points",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "utility.piecewise",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "pure": true
+  },
+  "utility.polynomial": {
+    "category": "Utility",
+    "docs": "A factor of a `behavior.option`: `slope` × (x − `x_shift`)^`exponent` + `y_shift` (1, 0, 2 and 0 if absent), kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "value",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "graph",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "exponent",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "slope",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "x_shift",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "y_shift",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "utility.polynomial",
     "outputs": [
       {
         "name": "out",

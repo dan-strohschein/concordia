@@ -102,6 +102,8 @@ pub enum Input {
     Constant(f32),
     /// A blackboard key (numbers; bools as 0 or 1; unset as 0).
     Key(String),
+    /// The f32 output of a pure Function graph (a project path); its inputs are blackboard keys.
+    Graph(String),
 }
 
 /// One factor of an option's score.
@@ -125,11 +127,19 @@ pub struct UtilityOption {
 }
 
 impl UtilityOption {
+    /// The Function graphs it reads.
+    pub fn graphs(&self) -> impl Iterator<Item = &str> {
+        self.considerations.iter().filter_map(|c| match &c.input {
+            Input::Graph(path) => Some(path.as_str()),
+            _ => None,
+        })
+    }
+
     /// The blackboard keys it reads.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.considerations.iter().filter_map(|c| match &c.input {
             Input::Key(k) => Some(k.as_str()),
-            Input::Constant(_) => None,
+            Input::Constant(_) | Input::Graph(_) => None,
         })
     }
 }
@@ -161,11 +171,13 @@ pub struct Choice {
 }
 
 /// An option's score: the product of its compensated considerations, times its weight.
-pub fn score(option: &UtilityOption, bb: &Blackboard) -> f32 {
+/// `graph` runs a Function graph.
+pub fn score(option: &UtilityOption, bb: &Blackboard, graph: &dyn Fn(&str) -> f32) -> f32 {
     let factors = option.considerations.iter().map(|c| {
         c.curve.eval(match &c.input {
             Input::Constant(v) => *v,
             Input::Key(k) => bb.get(k).and_then(|v| v.number()).unwrap_or(0.0),
+            Input::Graph(path) => graph(path),
         })
     });
     (combine(factors) * option.weight).max(0.0)
@@ -180,7 +192,7 @@ pub(crate) fn combine(factors: impl ExactSizeIterator<Item = f32>) -> f32 {
 /// The winner among `options` (`None`: every score is zero).
 pub fn choose(
     options: &[UtilityOption],
-    bb: &Blackboard,
+    (bb, graph): (&Blackboard, &dyn Fn(&str) -> f32),
     selection: &Selection,
     current: Option<usize>,
     rng: &mut SimRng,
@@ -199,7 +211,7 @@ pub fn choose(
             };
             Choice {
                 index,
-                score: score(o, bb) * bonus,
+                score: score(o, bb, graph) * bonus,
             }
         })
         .filter(|c| c.score > 0.0)

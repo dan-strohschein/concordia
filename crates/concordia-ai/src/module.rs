@@ -10,6 +10,7 @@ use concordia_api::{
 };
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
+use concordia_graph::{Diagnostic, NodeLibrary};
 use concordia_nav::{NavAgent, NavMeshes};
 use concordia_physics::PhysicsQueries;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
@@ -21,6 +22,7 @@ use serde_json::Value;
 use crate::engine::{AiCast, AiDecision, AiRun, Trees, add_ai_processors, insert_ai_resources};
 use crate::group::{Member, mates};
 use crate::query::{JudgedPoint, Level, Place};
+use crate::scorer::Scorer;
 use crate::{
     AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, LlmProvider, LlmService,
     NodeKind, PositionQuery, Queries, TaskKind,
@@ -117,6 +119,7 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiInspect>(),
             MethodInfo::of::<AiTrace>(),
             MethodInfo::of::<AiQueryRun>(),
+            MethodInfo::of::<AiConvert>(),
         ]
     }
 
@@ -128,12 +131,15 @@ impl EngineModule for AiModule {
             query.for_each(world, |id, b| paths.push((id, b.tree.clone())));
         }
         let mut trees = BTreeMap::new();
+        let mut scorers = BTreeMap::new();
         let mut failed = BTreeMap::new();
         for path in paths.iter().map(|(_, path)| path).chain(&self.preload) {
             if trees.contains_key(path) || failed.contains_key(path) {
                 continue;
             }
-            match load_tree(engine, path) {
+            let loaded = load_tree(engine, path)
+                .and_then(|tree| load_scorers(engine, &tree, &mut scorers).map(|()| tree));
+            match loaded {
                 Ok(tree) => {
                     trees.insert(path.clone(), tree);
                 }
@@ -164,7 +170,7 @@ impl EngineModule for AiModule {
             }
         }
         world.insert_resource(load_queries(engine, &trees));
-        world.insert_resource(Trees::with_failures(trees, failed));
+        world.insert_resource(Trees::with_failures(trees, failed).with_scorers(scorers));
         world.insert_resource(match &self.provider {
             Some(p) => LlmService::with_provider(p.clone()),
             None => LlmService::default(),
@@ -231,18 +237,49 @@ fn load_tree(engine: &Engine, path: &str) -> Result<BehaviorTree, String> {
 
 /// Reads a Behavior graph and compiles it to a tree.
 fn load_graph_tree(engine: &Engine, path: &str) -> Result<BehaviorTree, String> {
+    let graph = load_graph(engine, path)?;
+    crate::compile_behavior(&graph, &NodeLibrary::core())
+        .map_err(|d| format!("{path}: {}", lines(&d)))
+}
+
+/// Reads a `.graph.ron`.
+fn load_graph(engine: &Engine, path: &str) -> Result<concordia_graph::Graph, String> {
     let file = engine
         .project_file(path, ".graph.ron")
         .map_err(|e| e.message)?;
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
-    let graph = concordia_graph::read_graph(&text).map_err(|e| format!("{path}: {e}"))?;
-    crate::compile_behavior(&graph, &concordia_graph::NodeLibrary::core()).map_err(|diagnostics| {
-        let lines: Vec<String> = diagnostics
-            .iter()
-            .map(|d| format!("{:?} at {:?}/{:?}: {}", d.code, d.node_id, d.pin, d.message))
-            .collect();
-        format!("{path}: {}", lines.join("; "))
-    })
+    concordia_graph::read_graph(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Compiles the Function graphs `tree` scores with, and checks that its keys fill their inputs.
+fn load_scorers(
+    engine: &Engine,
+    tree: &BehaviorTree,
+    scorers: &mut BTreeMap<String, Scorer>,
+) -> Result<(), String> {
+    let options = tree.nodes.iter().filter_map(|n| match &n.kind {
+        NodeKind::UtilitySelector { options, .. } => Some(options),
+        _ => None,
+    });
+    for path in options.flatten().flat_map(|o| o.graphs()) {
+        if !scorers.contains_key(path) {
+            let graph = load_graph(engine, path)?;
+            let scorer = Scorer::new(&graph, &NodeLibrary::core());
+            scorers.insert(path.to_owned(), scorer.map_err(|e| format!("{path}: {e}"))?);
+        }
+        let fits = scorers[path].fits(&tree.keys);
+        fits.map_err(|e| format!("{path}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Diagnostics as one line of text.
+pub(crate) fn lines(diagnostics: &[Diagnostic]) -> String {
+    let lines: Vec<String> = diagnostics
+        .iter()
+        .map(|d| format!("{:?} at {:?}/{:?}: {}", d.code, d.node_id, d.pin, d.message))
+        .collect();
+    lines.join("; ")
 }
 
 fn play(engine: &Engine) -> Result<&World, ApiError> {
@@ -515,4 +552,59 @@ fn judge_all(
         .zip(points)
         .map(|(i, point)| query.judge(i, point, &places, &level))
         .collect())
+}
+
+/// `ai.convert`: write a `.bt.ron` as a Behavior graph that compiles back to the same tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiConvertParams {
+    /// The tree (`ai/guard.bt.ron`).
+    pub path: String,
+    /// The graph to write (default: beside it, `ai/guard.graph.ron`). It must not exist yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// The graph written.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiConvertResult {
+    /// Its project path. Name it in `ai.Brain { tree }` to use it.
+    pub path: String,
+    /// How many tree nodes it holds.
+    pub nodes: u32,
+}
+
+/// Turn a text behavior tree (`.bt.ron`) into a Behavior graph (`.graph.ron`) that compiles to the
+/// same tree. The original stays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiConvert;
+
+impl Method for AiConvert {
+    const NAME: &'static str = "ai.convert";
+    const MUTATES: bool = true;
+    type Params = AiConvertParams;
+    type Result = AiConvertResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: AiConvertParams,
+    ) -> Result<AiConvertResult, ApiError> {
+        const GRAPH: &str = ".graph.ron";
+        let invalid = |why: String| ApiError::new(ApiErrorKind::InvalidParams, why);
+        let Some(stem) = p.path.strip_suffix(".bt.ron") else {
+            return Err(invalid(format!("{} isn't a .bt.ron", p.path)).at("/path"));
+        };
+        let to = p.to.clone().unwrap_or_else(|| format!("{stem}{GRAPH}"));
+        if engine.project_file(&to, GRAPH)?.exists() {
+            return Err(invalid(format!("{to} already exists; name another in `to`")).at("/to"));
+        }
+        let tree = load_tree(engine, &p.path).map_err(|why| invalid(why).at("/path"))?;
+        let graph = crate::behavior_to_graph(&tree, &to).map_err(|why| invalid(why).at("/path"))?;
+        let text = concordia_graph::write_graph(&graph).map_err(|e| invalid(e.to_string()))?;
+        engine.write_text(ctx, Self::NAME, &to, GRAPH, &text)?;
+        Ok(AiConvertResult {
+            path: to,
+            nodes: tree.nodes.len() as u32,
+        })
+    }
 }

@@ -168,6 +168,11 @@ pub trait TaskHost {
     fn place(&self, _node: u32) -> PlaceNow {
         PlaceNow::Gone
     }
+    /// The output of the pure Function graph at `path`, its inputs read from the blackboard. A
+    /// host without graphs says 0.
+    fn score_graph(&self, _path: &str, _bb: &Blackboard) -> f32 {
+        0.0
+    }
     /// Whether running `TakeTurn` node `node` still has its turn.
     fn has_turn(&self, _node: u32) -> bool {
         true
@@ -465,7 +470,9 @@ impl Ticker<'_> {
             self.mem(i).cursor as usize
         } else {
             let current = self.mem(i).choice.map(|c| c as usize);
-            let Some(choice) = choose(options, self.bb, selection, current, self.rng) else {
+            let (host, bb) = (&*self.host, &*self.bb);
+            let graph = |path: &str| host.score_graph(path, bb);
+            let Some(choice) = choose(options, (bb, &graph), selection, current, self.rng) else {
                 return Status::Failure;
             };
             self.decide(i, choice.index as u32, "utility");

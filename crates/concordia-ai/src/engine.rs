@@ -34,6 +34,7 @@ use crate::llm::{
 use crate::moves::{Moving, Route, Step, is_move};
 use crate::perception::switched_off;
 use crate::query::Place;
+use crate::scorer::Scorer;
 use crate::tick::{PlaceNow, WantedPlace, WantedTurn, stop};
 use crate::turns::{Turn, Turns, add_turns};
 use crate::{
@@ -89,6 +90,7 @@ pub struct AiRun {
 pub struct Trees {
     trees: Arc<BTreeMap<String, Arc<BehaviorTree>>>,
     failed: Arc<BTreeMap<String, String>>,
+    scorers: Arc<BTreeMap<String, Scorer>>,
 }
 
 impl Trees {
@@ -105,7 +107,15 @@ impl Trees {
         Self {
             trees: Arc::new(trees.into_iter().map(|(k, t)| (k, Arc::new(t))).collect()),
             failed: Arc::new(failed),
+            scorers: Arc::default(),
         }
+    }
+
+    /// With the Function graphs the trees score with, by project path.
+    #[must_use]
+    pub fn with_scorers(mut self, scorers: BTreeMap<String, Scorer>) -> Self {
+        self.scorers = Arc::new(scorers);
+        self
     }
 
     /// The tree at `path`, or why there is none.
@@ -1161,6 +1171,11 @@ impl TaskHost for EngineHost<'_> {
             since: self.shared.tick,
         };
         self.turns.take(&mut self.asked, turn)
+    }
+
+    fn score_graph(&self, path: &str, bb: &Blackboard) -> f32 {
+        let scorer = self.shared.trees.scorers.get(path);
+        scorer.map_or(0.0, |s| s.score(bb))
     }
 
     fn has_turn(&self, node: u32) -> bool {

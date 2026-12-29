@@ -19,7 +19,9 @@ mod module;
 mod moves;
 mod perception;
 mod query;
+mod scorer;
 mod tick;
+mod to_graph;
 mod turns;
 mod utility;
 
@@ -58,8 +60,10 @@ pub use query::{
     Filter, Generator, JudgedPoint, Level, MAX_POINTS, Measure, Place, Places, PointScore,
     PositionQuery, Subject,
 };
+pub use scorer::Scorer;
 pub use tick::{
     BtState, Decision, NodeMem, PlaceNow, Status, TaskHost, Ticker, WantedPlace, WantedTurn,
 };
+pub use to_graph::behavior_to_graph;
 pub use turns::{TURNS, Turn, TurnOrder, TurnPool, TurnPools, Turns};
 pub use utility::{Choice, Consideration, Curve, Input, Selection, UtilityOption, choose, score};
