@@ -45,7 +45,9 @@ impl Project {
         let mut config = EngineConfig::new(dir.path());
         config.deterministic_ids = Some(7);
         config.journal.sync = false;
-        config.modules = vec![Arc::new(AiModule::default())];
+        config.modules = vec![Arc::new(
+            AiModule::default().with_preload(vec!["ai/fidget.bt.ron".into()]),
+        )];
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut p = Self {
@@ -317,4 +319,14 @@ fn replay_reproduces_llm_decisions_without_provider() {
         )
         .unwrap();
     assert_eq!(run["ok"], true, "{run}");
+}
+
+/// M23a G1: a preloaded tree is there for a brain that first appears in play.
+#[test]
+fn a_preloaded_tree_is_ready_though_no_brain_names_it() {
+    let mut p = Project::new();
+    p.ok("sim.step", json!({"ticks": 1}));
+    let world = p.engine.world(concordia_api::WorldSel::play).unwrap();
+    let trees = world.resource::<concordia_ai::Trees>().unwrap();
+    assert!(trees.get("ai/fidget.bt.ron").is_ok());
 }

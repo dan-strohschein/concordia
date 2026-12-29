@@ -24,6 +24,7 @@ use crate::{
 pub struct AiModule {
     config: AiConfig,
     provider: Option<Arc<dyn LlmProvider>>,
+    preload: Vec<String>,
 }
 
 impl std::fmt::Debug for AiModule {
@@ -31,6 +32,7 @@ impl std::fmt::Debug for AiModule {
         f.debug_struct("AiModule")
             .field("config", &self.config)
             .field("provider", &self.provider.is_some())
+            .field("preload", &self.preload)
             .finish()
     }
 }
@@ -40,8 +42,16 @@ impl AiModule {
     pub fn new(config: AiConfig) -> Self {
         Self {
             config,
-            provider: None,
+            ..Self::default()
         }
+    }
+
+    /// Also loading `trees` when play starts: brains that appear in play, or are swapped in, find
+    /// them without reading a file.
+    #[must_use]
+    pub fn with_preload(mut self, trees: Vec<String>) -> Self {
+        self.preload = trees;
+        self
     }
 
     /// With an LLM provider for `Plan` tasks (opt-in; a game's own choice, never a developer's
@@ -67,6 +77,13 @@ impl EngineModule for AiModule {
         register_component::<crate::Memory>(registry)?;
         register_component::<crate::AiNoise>(registry)?;
         register_component::<crate::AiDamaged>(registry)?;
+        register_component::<crate::Agent>(registry)?;
+        register_component::<crate::AiTell>(registry)?;
+        register_component::<crate::Interests>(registry)?;
+        register_component::<crate::Acting>(registry)?;
+        register_component::<crate::AiActStarted>(registry)?;
+        register_component::<crate::AiActDone>(registry)?;
+        register_component::<crate::AiActAborted>(registry)?;
         register_component::<AiDecision>(registry)?;
         register_component::<AiCast>(registry)?;
         register_component::<AiRun>(registry)
@@ -76,7 +93,7 @@ impl EngineModule for AiModule {
         vec![MethodInfo::of::<AiInspect>(), MethodInfo::of::<AiTrace>()]
     }
 
-    /// Loads each brain's tree (one that fails is logged and its brains stay idle), gives brains
+    /// Loads each brain's tree and the preloaded ones (one that fails is logged and its brains stay idle), gives brains
     /// their blackboard and state, and adds `ai.think`.
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         let mut paths = Vec::new();
@@ -85,7 +102,7 @@ impl EngineModule for AiModule {
         }
         let mut trees = BTreeMap::new();
         let mut failed = BTreeMap::new();
-        for (_, path) in &paths {
+        for path in paths.iter().map(|(_, path)| path).chain(&self.preload) {
             if trees.contains_key(path) || failed.contains_key(path) {
                 continue;
             }
@@ -198,6 +215,8 @@ pub struct AiInspectParams {
 pub struct AiInspectResult {
     /// The tree's project path.
     pub tree: String,
+    /// Whether its intelligence is on (`ai.Agent`).
+    pub enabled: bool,
     /// The blackboard (keys, values, version).
     pub blackboard: Value,
     /// Running nodes, root first.
@@ -240,6 +259,7 @@ impl Method for AiInspect {
                 .unwrap_or_default();
         Ok(AiInspectResult {
             tree: brain.tree.clone(),
+            enabled: world.get::<crate::Agent>(id).is_none_or(|a| a.enabled),
             blackboard,
             running,
             time: state.time,

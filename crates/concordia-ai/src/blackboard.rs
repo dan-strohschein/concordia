@@ -117,6 +117,15 @@ impl Blackboard {
         Self::with_keys(tree.keys.clone())
     }
 
+    /// Takes `tree`'s keys, keeping the values whose name and type it declares.
+    pub fn rebase(&mut self, tree: &crate::BehaviorTree) {
+        self.keys.clone_from(&tree.keys);
+        let keys = &self.keys;
+        self.values
+            .retain(|name, value| value.ty().is_some_and(|ty| keys.get(name) == Some(&ty)));
+        self.version += 1;
+    }
+
     /// The value of `key` (`None`: unset or undeclared).
     pub fn get(&self, key: &str) -> Option<&BbValue> {
         self.values.get(key)

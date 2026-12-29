@@ -16,14 +16,20 @@ use concordia_core::rng::{SimRng, processor_seed};
 use concordia_nav::{NavAgent, NavArrived, NavPathFailed};
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::Transform;
-use concordia_terra::{CommandBuffer, Phase, Schedule, SystemCtx, View, World, processor};
+use concordia_terra::{
+    CommandBuffer, Component, Phase, Schedule, SystemCtx, View, World, processor,
+};
 use serde::{Deserialize, Serialize};
 
+use crate::agent::{RunningTrees, add_prepare};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
+use crate::perception::switched_off;
+use crate::tick::stop;
 use crate::{
-    BbValue, BehaviorTree, Blackboard, BtState, NodeKind, Status, TaskHost, TaskKind, Ticker,
+    Acting, Agent, AiActAborted, AiActDone, AiActStarted, BbValue, BehaviorTree, Blackboard,
+    BtState, Memory, NodeKind, Status, TaskHost, TaskKind, Ticker,
 };
 
 /// The `ai.think` processor's name.
@@ -99,7 +105,9 @@ impl Trees {
             .get(path)
             .ok_or_else(|| match self.failed.get(path) {
                 Some(reason) => format!("{path} didn't load: {reason}"),
-                None => format!("no behavior tree {path} is loaded"),
+                None => format!(
+                    "no behavior tree {path} is loaded; list trees that first appear in play in [ai] preload"
+                ),
             })
     }
 }
@@ -139,6 +147,7 @@ impl Default for AiConfig {
 pub fn insert_ai_resources(world: &mut World) {
     world.insert_resource(AiStats::default());
     world.insert_resource(AiCursor::default());
+    world.insert_resource(RunningTrees::default());
     world.insert_resource(crate::perception::SenseCursor::default());
     if world.resource::<Trees>().is_none() {
         world.insert_resource(Trees::default());
@@ -151,8 +160,9 @@ pub fn insert_ai_resources(world: &mut World) {
     }
 }
 
-/// Adds `ai.sense` and then `ai.think` to `PostPhysics`.
+/// Adds `ai.prepare`, `ai.sense` and then `ai.think` to `PostPhysics`.
 pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
+    add_prepare(schedule);
     crate::perception::add_perception(schedule, config);
     schedule.add_processor(
         processor(THINK, Phase::PostPhysics)
@@ -162,12 +172,17 @@ pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
             .reads::<Transform>()
             .reads::<NavAgent>()
             .reads::<AnimGraphPlayer>()
+            .reads::<Agent>()
+            .reads::<Acting>()
+            .reads::<Memory>()
+            .receives::<AiActDone>()
             .receives::<NavArrived>()
             .receives::<NavPathFailed>()
             .reads_resource::<Trees>()
             .reads_resource::<SimRng>()
             .writes_resource::<AiStats>()
             .writes_resource::<AiCursor>()
+            .writes_resource::<RunningTrees>()
             .reads_resource::<LlmService>()
             .writes_resource::<ExternalInputs>()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| think(view, ctx, config)),
@@ -179,9 +194,19 @@ struct Shared {
     transforms: BTreeMap<EntityId, Transform>,
     navs: BTreeMap<EntityId, NavAgent>,
     anims: BTreeMap<EntityId, AnimGraphPlayer>,
-    arrived: BTreeSet<EntityId>,
+    /// Agents that arrived, and whether only at the closest reachable point.
+    arrived: BTreeMap<EntityId, bool>,
     failed: BTreeSet<EntityId>,
+    /// The game's answers to actions.
+    done: BTreeMap<EntityId, Vec<AiActDone>>,
     chosen: BTreeSet<EntityId>,
+    /// Agents whose intelligence is off.
+    off: BTreeSet<EntityId>,
+    /// Agents whose tree was swapped, with the one they ran before.
+    swapped: BTreeMap<EntityId, String>,
+    /// The chosen agents' actions and memories.
+    acting: BTreeMap<EntityId, Acting>,
+    memories: BTreeMap<EntityId, Memory>,
     trees: Trees,
     seed: u64,
     tick: u64,
@@ -246,11 +271,11 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     view.query::<&AnimGraphPlayer>().ok()?.for_each(|id, a| {
         anims.insert(id, a.clone());
     });
-    let arrived: BTreeSet<EntityId> = view
+    let arrived: BTreeMap<EntityId, bool> = view
         .signals::<NavArrived>()
         .ok()?
         .iter()
-        .map(|(id, _)| *id)
+        .map(|(id, a)| (*id, a.partial))
         .collect();
     let failed: BTreeSet<EntityId> = view
         .signals::<NavPathFailed>()
@@ -258,10 +283,18 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         .iter()
         .map(|(id, _)| *id)
         .collect();
+    let mut done: BTreeMap<EntityId, Vec<AiActDone>> = BTreeMap::new();
+    for (id, answer) in view.signals::<AiActDone>().ok()? {
+        done.entry(*id).or_default().push(answer.clone());
+    }
+    let off = switched_off(view);
+    let swapped = swapped_trees(view)?;
     let mut agents = Vec::new();
-    view.query::<&Brain>()
-        .ok()?
-        .for_each(|id, _| agents.push(id));
+    view.query::<&Brain>().ok()?.for_each(|id, _| {
+        if !off.contains(&id) {
+            agents.push(id);
+        }
+    });
     agents.sort();
     let cursor = view.resource::<AiCursor>().map_or(0, |c| c.0);
     let n = agents.len();
@@ -271,18 +304,28 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     chosen.extend(
         agents
             .iter()
-            .filter(|a| arrived.contains(a) || failed.contains(a)),
+            .filter(|a| arrived.contains_key(a) || failed.contains(a) || done.contains_key(a)),
     );
+    // Stopping isn't time-sliced: an actor switched off or given another tree stops this tick.
+    chosen.extend(swapped.keys());
+    chosen.extend(still_running(view, &off));
     if let Ok(c) = view.resource_mut::<AiCursor>() {
         c.0 = if n == 0 { 0 } else { (cursor + take) % n };
     }
+    let acting = components_of::<Acting>(view, &chosen);
+    let memories = components_of::<Memory>(view, &chosen);
     Some(Shared {
         transforms,
         navs,
         anims,
         arrived,
         failed,
+        done,
         chosen,
+        off,
+        swapped,
+        acting,
+        memories,
         trees,
         seed,
         tick: ctx.tick.0,
@@ -296,7 +339,53 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     })
 }
 
-/// One agent's tick: its tree over its blackboard, then its decisions as signals.
+/// Notes every brain's tree; the ones that changed since last tick, with their old tree.
+fn swapped_trees(view: &mut View<'_>) -> Option<BTreeMap<EntityId, String>> {
+    let mut running = std::mem::take(view.resource_mut::<RunningTrees>().ok()?);
+    let mut swapped = BTreeMap::new();
+    let mut brains = BTreeSet::new();
+    view.query::<&Brain>().ok()?.for_each(|id, brain| {
+        brains.insert(id);
+        if let Some(old) = running.note(id, &brain.tree) {
+            swapped.insert(id, old);
+        }
+    });
+    running.retain(&brains);
+    *view.resource_mut::<RunningTrees>().ok()? = running;
+    Some(swapped)
+}
+
+/// The agents of `off` whose tree still runs something.
+fn still_running(view: &mut View<'_>, off: &BTreeSet<EntityId>) -> Vec<EntityId> {
+    let ids: Vec<EntityId> = off.iter().copied().collect();
+    let mut running = Vec::new();
+    if let Ok(q) = view.query::<&BtState>() {
+        q.for_each_of(&ids, |id, state| {
+            if state.nodes.iter().any(|n| n.running) {
+                running.push(id);
+            }
+        });
+    }
+    running
+}
+
+/// Copies of component `T` of `ids`.
+fn components_of<T: Component + Clone>(
+    view: &mut View<'_>,
+    ids: &BTreeSet<EntityId>,
+) -> BTreeMap<EntityId, T> {
+    let ids: Vec<EntityId> = ids.iter().copied().collect();
+    let mut out = BTreeMap::new();
+    if let Ok(q) = view.query::<&T>() {
+        q.for_each_of(&ids, |id, value| {
+            out.insert(id, value.clone());
+        });
+    }
+    out
+}
+
+/// One agent's tick: it stops what a switch or swap ended, then its tree runs over its blackboard
+/// and its decisions go out as signals.
 fn think_one(
     shared: &Shared,
     commands: &mut CommandBuffer,
@@ -305,9 +394,36 @@ fn think_one(
     bb: &mut Blackboard,
     state: &mut BtState,
 ) {
-    let Ok(tree) = shared.trees.get(&brain.tree) else {
-        return;
-    };
+    let mut host = EngineHost::new(shared, commands, id);
+    let off = shared.off.contains(&id);
+    if let Some(old) = shared.swapped.get(&id) {
+        if let Ok(old) = shared.trees.get(old) {
+            stop(old, state, &mut host);
+        }
+        *state = BtState::default();
+        if let Ok(tree) = shared.trees.get(&brain.tree) {
+            bb.rebase(tree);
+        }
+    }
+    if let Ok(tree) = shared.trees.get(&brain.tree) {
+        if off {
+            stop(tree, state, &mut host);
+        } else {
+            run_tree(shared, &mut host, tree, bb, state);
+        }
+    }
+    host.finish();
+}
+
+/// Ticks an agent's tree and raises its decisions.
+fn run_tree(
+    shared: &Shared,
+    host: &mut EngineHost<'_>,
+    tree: &BehaviorTree,
+    bb: &mut Blackboard,
+    state: &mut BtState,
+) {
+    let id = host.id;
     // A time-sliced agent catches up on the ticks it skipped.
     let skipped = match state.last_tick {
         0 => 1,
@@ -316,20 +432,15 @@ fn think_one(
     state.last_tick = shared.tick;
     let mut rng = SimRng::new(processor_seed(shared.seed, shared.tick, THINK)).fork(stream(id));
     let mut decisions = Vec::new();
-    let mut host = EngineHost {
-        id,
-        shared,
-        own: shared.transforms.get(&id),
-        commands,
-        nav: shared.navs.get(&id).cloned(),
-    };
+    let dt = shared.dt * skipped as f32;
+    host.elapsed = dt;
     Ticker {
         tree,
         state,
         bb,
-        host: &mut host,
+        host: &mut *host,
         rng: &mut rng,
-        dt: shared.dt * skipped as f32,
+        dt,
         decisions: &mut decisions,
     }
     .tick();
@@ -385,8 +496,35 @@ struct EngineHost<'a> {
     own: Option<&'a Transform>,
     commands: &'a mut CommandBuffer,
     nav: Option<NavAgent>,
+    /// Seconds since the agent last thought.
+    elapsed: f32,
+    acting: Acting,
+    acting_changed: bool,
 }
 
+impl<'a> EngineHost<'a> {
+    fn new(shared: &'a Shared, commands: &'a mut CommandBuffer, id: EntityId) -> Self {
+        Self {
+            id,
+            shared,
+            own: shared.transforms.get(&id),
+            commands,
+            nav: shared.navs.get(&id).cloned(),
+            elapsed: shared.dt,
+            acting: shared.acting.get(&id).cloned().unwrap_or_default(),
+            acting_changed: false,
+        }
+    }
+
+    /// Writes back the actions it waits for.
+    fn finish(self) {
+        if self.acting_changed {
+            self.commands.insert(self.id, self.acting);
+        }
+    }
+}
+
+/// Moving and turning.
 impl EngineHost<'_> {
     /// The point a key names: a `Vec3`, or an entity's position.
     fn point(&self, bb: &Blackboard, key: &str) -> Option<Vec3> {
@@ -414,6 +552,150 @@ impl EngineHost<'_> {
         let nav = nav.clone();
         self.commands.insert(self.id, nav);
         true
+    }
+
+    /// Where the agent believes a key's target is: where it last sensed an entity it remembers,
+    /// else [`Self::point`].
+    fn believed_point(&self, bb: &Blackboard, key: &str) -> Option<Vec3> {
+        let remembered = match bb.get(key)? {
+            BbValue::Entity(e) => self
+                .shared
+                .memories
+                .get(&self.id)
+                .and_then(|m| m.entries.iter().find(|r| r.entity == *e)),
+            _ => None,
+        };
+        match remembered {
+            Some(r) => Some(Vec3::from_array(r.position)),
+            None => self.point(bb, key),
+        }
+    }
+
+    /// Walks after a target that may move. At the place it last sensed a target that has gone, it
+    /// waits until its memory fades.
+    fn follow(&mut self, bb: &Blackboard, key: &str) -> Status {
+        let Some(goal) = self.believed_point(bb, key) else {
+            self.set_nav_target(None);
+            return Status::Failure;
+        };
+        if self.point(bb, key).is_some_and(|p| self.already_at(p)) {
+            self.set_nav_target(None);
+            return Status::Success;
+        }
+        let Some(nav) = self.nav.as_ref() else {
+            return Status::Failure;
+        };
+        let aimed = nav
+            .target
+            .is_some_and(|t| nav.near(t, goal, nav.target_desired_distance));
+        if !aimed {
+            self.set_nav_target(Some(goal));
+        } else if self.shared.arrived.get(&self.id) == Some(&true) {
+            // As close as it can get, and that isn't close enough.
+            self.set_nav_target(None);
+            return Status::Failure;
+        }
+        Status::Running
+    }
+
+    /// Turns toward a key's target, at most `speed` degrees a second (0: at once).
+    fn turn(&mut self, bb: &Blackboard, key: &str, speed: f32, seconds: f32) -> Status {
+        let (Some(p), Some(own)) = (self.point(bb, key), self.own) else {
+            return Status::Failure;
+        };
+        let d = p - own.translation;
+        if d.x.abs() + d.z.abs() <= 1e-6 {
+            return Status::Success;
+        }
+        let goal = portable::atan2f(d.x, d.z);
+        let forward = own.rotation * Vec3::Z;
+        let now = portable::atan2f(forward.x, forward.z);
+        let left = wrap_angle(goal - now);
+        let step = speed.to_radians() * seconds;
+        let there = speed == 0.0 || left.abs() <= step + 1e-4;
+        let yaw = if there {
+            goal
+        } else {
+            now + step.copysign(left)
+        };
+        let mut t = *own;
+        t.rotation = Quat::from_rotation_y(yaw);
+        self.commands.insert(self.id, t);
+        if there {
+            Status::Success
+        } else {
+            Status::Running
+        }
+    }
+}
+
+/// `angle` in radians brought into −π to π.
+fn wrap_angle(angle: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    match angle {
+        a if a > PI => a - TAU,
+        a if a < -PI => a + TAU,
+        a => a,
+    }
+}
+
+/// Actions the game carries out (ADR-0302).
+impl EngineHost<'_> {
+    fn start_act(&mut self, node: u32, action: &str, target_key: &str, bb: &Blackboard) -> Status {
+        let target = match bb.get(target_key) {
+            Some(BbValue::Entity(e)) => Some(*e),
+            _ => None,
+        };
+        if !target_key.is_empty() && target.is_none() {
+            return Status::Failure;
+        }
+        let act = self.acting.start(node, action, self.shared.tick);
+        self.acting_changed = true;
+        self.commands.signal(
+            self.id,
+            AiActStarted {
+                act,
+                action: action.to_owned(),
+                target,
+            },
+        );
+        Status::Running
+    }
+
+    fn await_act(&mut self, node: u32, limit_seconds: f32) -> Status {
+        let Some(waiting) = self.acting.of(node) else {
+            return Status::Failure;
+        };
+        let answers = self.shared.done.get(&self.id);
+        if let Some(answer) = answers.and_then(|a| a.iter().find(|d| d.act == waiting.act)) {
+            self.acting.end(node);
+            self.acting_changed = true;
+            return match answer.success {
+                true => Status::Success,
+                false => Status::Failure,
+            };
+        }
+        let waited = self.shared.tick.saturating_sub(waiting.started) as f32 * self.shared.dt;
+        if limit_seconds > 0.0 && waited + 1e-4 >= limit_seconds {
+            tracing::warn!(target: "concordia::ai", entity = %self.id, action = %waiting.action, limit_seconds, "the game never answered this act with ai.ActDone; it fails");
+            self.drop_act(node);
+            return Status::Failure;
+        }
+        Status::Running
+    }
+
+    /// Stops waiting for `node`'s action and tells the game.
+    fn drop_act(&mut self, node: u32) {
+        if let Some(w) = self.acting.end(node) {
+            self.acting_changed = true;
+            self.commands.signal(
+                self.id,
+                AiActAborted {
+                    act: w.act,
+                    action: w.action,
+                },
+            );
+        }
     }
 }
 
@@ -513,7 +795,8 @@ impl TaskHost for EngineHost<'_> {
                 options,
                 ..
             } => self.submit(node, goal, *deadline_ticks, options, bb),
-            TaskKind::MoveTo { key } => match self.point(bb, key) {
+            TaskKind::MoveTo { key, follow: true } => self.follow(bb, key),
+            TaskKind::MoveTo { key, follow: false } => match self.point(bb, key) {
                 Some(p) if self.already_at(p) => Status::Success,
                 Some(p) if self.set_nav_target(Some(p)) => Status::Running,
                 _ => Status::Failure,
@@ -527,18 +810,13 @@ impl TaskHost for EngineHost<'_> {
                 }
                 None => Status::Failure,
             },
-            TaskKind::FaceTarget { key } => match (self.point(bb, key), self.own) {
-                (Some(p), Some(own)) => {
-                    let d = p - own.translation;
-                    if d.x.abs() + d.z.abs() > 1e-6 {
-                        let mut t = *own;
-                        t.rotation = Quat::from_rotation_y(portable::atan2f(d.x, d.z));
-                        self.commands.insert(self.id, t);
-                    }
-                    Status::Success
-                }
-                _ => Status::Failure,
-            },
+            // It turns from this tick on, however long ago the agent last thought.
+            TaskKind::FaceTarget { key, turn_speed } => {
+                self.turn(bb, key, *turn_speed, self.shared.dt)
+            }
+            TaskKind::Act {
+                action, target_key, ..
+            } => self.start_act(node, action, target_key, bb),
             TaskKind::CastSkill { skill, target_key } => {
                 let target = match bb.get(target_key) {
                     Some(BbValue::Entity(e)) => Some(*e),
@@ -571,8 +849,15 @@ impl TaskHost for EngineHost<'_> {
         match task {
             TaskKind::Plan { options, key, .. } => self.answer(node, options, key, bb),
             TaskKind::MoveTo { .. } if self.shared.failed.contains(&self.id) => Status::Failure,
-            TaskKind::MoveTo { .. } if self.shared.arrived.contains(&self.id) => Status::Success,
+            TaskKind::MoveTo { key, follow: true } => self.follow(bb, key),
+            TaskKind::MoveTo { .. } if self.shared.arrived.contains_key(&self.id) => {
+                Status::Success
+            }
             TaskKind::MoveTo { .. } => Status::Running,
+            TaskKind::FaceTarget { key, turn_speed } => {
+                self.turn(bb, key, *turn_speed, self.elapsed)
+            }
+            TaskKind::Act { limit_seconds, .. } => self.await_act(node, *limit_seconds),
             _ => Status::Failure,
         }
     }
@@ -582,6 +867,7 @@ impl TaskHost for EngineHost<'_> {
             TaskKind::MoveTo { .. } => {
                 self.set_nav_target(None);
             }
+            TaskKind::Act { .. } => self.drop_act(node),
             TaskKind::Plan { .. } => {
                 self.shared.llm.pending().remove(&(self.id, node));
             }

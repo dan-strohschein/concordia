@@ -2,7 +2,7 @@
 //! (`ai.Noise`, linear falloff), damage (`ai.Damaged`), and a memory that decays and forgets.
 //! The strongest remembered hostile goes to the blackboard's `target` / `target_position` keys.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Ray, Vec3, portable};
@@ -13,7 +13,8 @@ use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::THINK;
-use crate::{AiConfig, BbType, BbValue, Blackboard};
+use crate::interest::{choose, write_keys};
+use crate::{Agent, AiConfig, Blackboard, Interests, Pick};
 
 /// The `ai.sense` processor's name.
 pub const SENSE: &str = "ai.sense";
@@ -125,6 +126,8 @@ pub fn add_perception(schedule: &mut Schedule, config: AiConfig) {
             .reads::<Perceiver>()
             .reads::<Faction>()
             .reads::<Transform>()
+            .reads::<Agent>()
+            .reads::<Interests>()
             .writes::<Memory>()
             .writes::<Blackboard>()
             .receives::<AiNoise>()
@@ -148,6 +151,7 @@ struct Sensed {
 struct World2 {
     factions: BTreeMap<EntityId, String>,
     transforms: BTreeMap<EntityId, Transform>,
+    interests: BTreeMap<EntityId, Interests>,
     noises: Vec<(EntityId, AiNoise)>,
     damage: Vec<(EntityId, AiDamaged)>,
     physics: Option<PhysicsQueries>,
@@ -157,6 +161,7 @@ fn sense(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
     let mut w = World2 {
         factions: BTreeMap::new(),
         transforms: BTreeMap::new(),
+        interests: BTreeMap::new(),
         noises: view
             .signals::<AiNoise>()
             .map(<[_]>::to_vec)
@@ -177,34 +182,38 @@ fn sense(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
             w.transforms.insert(id, *t);
         });
     }
+    if let Ok(q) = view.query::<&Interests>() {
+        q.for_each(|id, i| {
+            w.interests.insert(id, i.clone());
+        });
+    }
+    let off = switched_off(view);
     let mut perceivers: Vec<(EntityId, Perceiver)> = Vec::new();
     if let Ok(q) = view.query::<&Perceiver>() {
         q.for_each(|id, p| perceivers.push((id, p.clone())));
     }
     perceivers.sort_by_key(|(id, _)| *id);
+    let notices: BTreeMap<EntityId, Perceiver> = perceivers.iter().cloned().collect();
+    perceivers.retain(|(id, _)| !off.contains(id));
     let looking = rotation(view, perceivers.len(), config.sight_per_tick as usize);
     let sensed: BTreeMap<EntityId, Vec<Sensed>> = perceivers
         .iter()
         .enumerate()
         .map(|(k, (id, p))| (*id, sense_one(&w, *id, p, looking(k))))
         .collect();
-    let memory_seconds: BTreeMap<EntityId, f32> = perceivers
-        .iter()
-        .map(|(id, p)| (*id, p.memory_seconds))
-        .collect();
     let tick = ctx.tick.0;
     if let Ok(q) = view.query::<(&mut Memory, &mut Blackboard)>() {
         q.for_each(|id, (memory, bb)| {
-            let Some(seconds) = memory_seconds.get(&id) else {
+            let Some(p) = notices.get(&id) else {
                 return;
             };
             remember(
                 memory,
                 sensed.get(&id).map_or(&[][..], Vec::as_slice),
-                ctx.dt / seconds.max(1e-3),
+                ctx.dt / p.memory_seconds.max(1e-3),
                 tick,
             );
-            to_blackboard(memory, bb);
+            to_blackboard(&w, id, p, memory, bb);
         });
     }
 }
@@ -217,6 +226,29 @@ fn rotation(view: &mut View<'_>, n: usize, per_tick: usize) -> impl Fn(usize) ->
         c.0 = if n == 0 { 0 } else { (start + take) % n };
     }
     move |k| n > 0 && (k + n - start) % n < take
+}
+
+/// Actors whose intelligence is off.
+pub(crate) fn switched_off(view: &mut View<'_>) -> BTreeSet<EntityId> {
+    let mut off = BTreeSet::new();
+    if let Ok(q) = view.query::<&Agent>() {
+        q.for_each(|id, a| {
+            if !a.enabled {
+                off.insert(id);
+            }
+        });
+    }
+    off
+}
+
+/// Whether `me` notices `other` at all: as a hostile, or for one of its interests.
+fn noticed(w: &World2, me: EntityId, p: &Perceiver, other: EntityId) -> bool {
+    hostile(w, me, p, other)
+        || w.interests.get(&me).is_some_and(|i| {
+            w.factions
+                .get(&other)
+                .is_some_and(|theirs| i.notice(w.factions.get(&me), theirs))
+        })
 }
 
 fn hostile(w: &World2, me: EntityId, p: &Perceiver, other: EntityId) -> bool {
@@ -239,7 +271,7 @@ fn sense_one(w: &World2, me: EntityId, p: &Perceiver, look: bool) -> Vec<Sensed>
         let forward = own.rotation * Vec3::Z;
         let cos_half = portable::cosf(p.sight_fov.to_radians() / 2.0);
         for (&other, t) in &w.transforms {
-            if other == me || !hostile(w, me, p, other) {
+            if other == me || !noticed(w, me, p, other) {
                 continue;
             }
             let target = t.translation + Vec3::Y * p.eye_height;
@@ -261,7 +293,7 @@ fn sense_one(w: &World2, me: EntityId, p: &Perceiver, look: bool) -> Vec<Sensed>
         }
     }
     for (source, noise) in &w.noises {
-        if *source == me || (w.factions.contains_key(source) && !hostile(w, me, p, *source)) {
+        if *source == me || (w.factions.contains_key(source) && !noticed(w, me, p, *source)) {
             continue;
         }
         let at = Vec3::from_array(noise.position);
@@ -339,25 +371,30 @@ fn remember(memory: &mut Memory, sensed: &[Sensed], fade: f32, tick: u64) {
     memory.entries.sort_by_key(|e| e.entity);
 }
 
-/// The strongest memory into `target` / `target_position`, where the tree declares them.
-fn to_blackboard(memory: &Memory, bb: &mut Blackboard) {
-    let best = memory
-        .entries
-        .iter()
-        .fold(None::<&Remembered>, |best, e| match best {
-            Some(b) if b.strength >= e.strength => Some(b),
-            _ => Some(e),
-        });
-    if bb.keys.get("target") == Some(&BbType::Entity) {
-        let _ = bb.set(
-            "target",
-            best.map_or(BbValue::None, |e| BbValue::Entity(e.entity)),
-        );
+/// Fills `target` and each interest's keys, where the tree declares them. An actor with interests
+/// may remember friends too, so only hostiles count for its `target`.
+fn to_blackboard(w: &World2, me: EntityId, p: &Perceiver, memory: &Memory, bb: &mut Blackboard) {
+    let own = w.factions.get(&me);
+    let from = w.transforms.get(&me).map_or(Vec3::ZERO, |t| t.translation);
+    let interests = w.interests.get(&me);
+    if interests.is_none_or(|i| !i.by_name.contains_key("target")) {
+        let counts = |e: &&Remembered| {
+            interests.is_none()
+                || e.sense == Sense::Damage
+                || !w.factions.contains_key(&e.entity)
+                || hostile(w, me, p, e.entity)
+        };
+        let best = choose(memory.entries.iter().filter(counts), Pick::Strongest, from);
+        write_keys(bb, "target", best);
     }
-    if bb.keys.get("target_position") == Some(&BbType::Vec3) {
-        let _ = bb.set(
-            "target_position",
-            best.map_or(BbValue::None, |e| BbValue::Vec3(e.position)),
-        );
+    for (name, interest) in interests.iter().flat_map(|i| &i.by_name) {
+        let counts = |e: &&Remembered| {
+            interest.enabled
+                && w.factions
+                    .get(&e.entity)
+                    .is_some_and(|theirs| interest.notices.takes(own, theirs))
+        };
+        let best = choose(memory.entries.iter().filter(counts), interest.pick, from);
+        write_keys(bb, name, best);
     }
 }

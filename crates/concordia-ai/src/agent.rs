@@ -1,0 +1,153 @@
+//! Actors during play (M23a 23a.1, ADR-0303): the switch that turns an actor's intelligence off
+//! and on, setting up brains that appear in play, and telling an actor something.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_core::id::EntityId;
+use concordia_reflect::Reflect;
+use concordia_terra::{Phase, Schedule, View, Without, processor};
+use serde::{Deserialize, Serialize};
+
+use crate::perception::SENSE;
+use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Trees};
+
+/// The `ai.prepare` processor's name.
+pub const PREPARE: &str = "ai.prepare";
+
+/// An actor's intelligence, as the game's scripts control it. An entity without one is on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Agent", category = "AI", default)]
+#[serde(default)]
+pub struct Agent {
+    /// Off: it stops its task, senses nothing and decides nothing. It keeps its blackboard and
+    /// memory; on again, it decides from the top of its tree.
+    pub enabled: bool,
+}
+
+impl Default for Agent {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// Signal: the game tells an actor something, by writing a blackboard key its tree declares.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, name = "ai.Tell", category = "AI", default)]
+pub struct AiTell {
+    /// The key.
+    pub key: String,
+    /// Its new value (`None` clears it).
+    pub value: BbValue,
+}
+
+/// The tree each brain ran last tick, so a swap can stop what the old one was doing. Derived from
+/// `ai.Brain`, so it isn't hashed.
+#[derive(Debug, Clone, Default)]
+pub struct RunningTrees(BTreeMap<EntityId, String>);
+
+impl RunningTrees {
+    /// Notes that `id` runs `tree`; the tree it ran before, if that was another.
+    pub(crate) fn note(&mut self, id: EntityId, tree: &str) -> Option<String> {
+        match self.0.get_mut(&id) {
+            Some(old) if old == tree => None,
+            Some(old) => Some(std::mem::replace(old, tree.to_owned())),
+            None => {
+                self.0.insert(id, tree.to_owned());
+                None
+            }
+        }
+    }
+
+    /// Forgets brains that `keep` doesn't hold.
+    pub(crate) fn retain(&mut self, keep: &BTreeSet<EntityId>) {
+        self.0.retain(|id, _| keep.contains(id));
+    }
+}
+
+/// Adds `ai.prepare` to `PostPhysics`, before `ai.sense`.
+pub(crate) fn add_prepare(schedule: &mut Schedule) {
+    let mut warned = BTreeSet::new();
+    schedule.add_processor(
+        processor(PREPARE, Phase::PostPhysics)
+            .reads::<Brain>()
+            .reads::<BtState>()
+            .reads::<Perceiver>()
+            .reads::<Memory>()
+            .writes::<Blackboard>()
+            .receives::<AiTell>()
+            .reads_resource::<Trees>()
+            .before(SENSE)
+            .run(move |view: &mut View<'_>, _| {
+                set_up_brains(view, &mut warned);
+                set_up_memories(view);
+                hear_tells(view);
+            }),
+    );
+}
+
+/// Gives a brain that appeared in play its blackboard and state; it thinks from the next tick.
+fn set_up_brains(view: &mut View<'_>, warned: &mut BTreeSet<String>) {
+    let mut without_blackboard = Vec::new();
+    if let Ok(q) = view.query_filtered::<&Brain, Without<Blackboard>>() {
+        q.for_each(|id, b| without_blackboard.push((id, b.tree.clone())));
+    }
+    let mut without_state = Vec::new();
+    if let Ok(q) = view.query_filtered::<&Brain, Without<BtState>>() {
+        q.for_each(|id, b| without_state.push((id, b.tree.clone())));
+    }
+    if without_blackboard.is_empty() && without_state.is_empty() {
+        return;
+    }
+    let trees = view.resource::<Trees>().cloned().unwrap_or_default();
+    let Ok(commands) = view.commands() else {
+        return;
+    };
+    for (id, path) in without_blackboard {
+        match trees.get(&path) {
+            Ok(tree) => commands.insert(id, Blackboard::for_tree(tree)),
+            Err(reason) if warned.insert(path) => {
+                tracing::warn!(target: "concordia::ai", entity = %id, %reason, "this brain can't think");
+            }
+            Err(_) => {}
+        }
+    }
+    for (id, path) in without_state {
+        if let Ok(tree) = trees.get(&path) {
+            commands.insert(id, BtState::new(tree));
+        }
+    }
+}
+
+/// Gives a perceiver that appeared in play its memory.
+fn set_up_memories(view: &mut View<'_>) {
+    let mut ids = Vec::new();
+    if let Ok(q) = view.query_filtered::<&Perceiver, Without<Memory>>() {
+        q.for_each(|id, _| ids.push(id));
+    }
+    if let Ok(commands) = view.commands() {
+        for id in ids {
+            commands.insert(id, Memory::default());
+        }
+    }
+}
+
+/// Writes what the game told its actors, in the order it was raised.
+fn hear_tells(view: &mut View<'_>) {
+    let mut told: BTreeMap<EntityId, Vec<AiTell>> = BTreeMap::new();
+    for (id, tell) in view.signals::<AiTell>().unwrap_or_default() {
+        told.entry(*id).or_default().push(tell.clone());
+    }
+    if told.is_empty() {
+        return;
+    }
+    let ids: Vec<EntityId> = told.keys().copied().collect();
+    if let Ok(q) = view.query::<&mut Blackboard>() {
+        q.for_each_of(&ids, |id, bb| {
+            for tell in told.remove(&id).unwrap_or_default() {
+                if let Err(error) = bb.set(&tell.key, tell.value) {
+                    tracing::warn!(target: "concordia::ai", entity = %id, %error, "ai.Tell ignored");
+                }
+            }
+        });
+    }
+}
