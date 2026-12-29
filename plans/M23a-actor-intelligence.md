@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 done, 23a.1 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -89,6 +89,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
 - **Objective:** settle the formats before code depends on them.
 - **Deliverables:** ADR-0300 to 0303 as Proposed; a spike of the profile format with six actors written out by hand: the arena's four kinds, its guard, and the peaceful animal.
 - **Done criteria:** the author has approved this plan.
+- **Status: done (2026-12-29).** The profiles load with the engine's own reader (`crates/concordia-ai/tests/profiles/`). The author settled four points: variants stack; a script's setting beats profile and variants until cleared; an actor switched back on keeps its facts but decides afresh; by default one that loses sight goes to the last place seen, then stops (ADR-0303).
 
 ### Phase 23a.1: Foundations (G1–G6)
 - **Objective:** scripts control who thinks and when; brains work for entities that appear in play, follow moving targets, and wait for a game's own actions.
@@ -154,7 +155,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
 - **Objective:** D7, D9 and D16. The profile is the one place a developer says how an actor behaves.
 - **Deliverables:**
   - `.profile.ron`: shared brain, side, speeds, senses, interests, call topics and range, roles, blackboard overrides, and a list of actions with range band, weight and cooldown. Actions are only names; the game gives them meaning (D3).
-  - **Settings with defaults, not engine rules:** whether and when to give up a chase, whether to search for something lost from sight, how waiters for a turn are ordered, and whether to pass calls on. Each can be switched off.
+  - **Settings with defaults, not engine rules:** whether and when to give up a chase, whether to search for something lost from sight, and whether to pass calls on. How waiters for a turn are ordered is set on the pool, not on each waiter (ADR-0300). Each can be switched off.
   - `ai.Agent { profile }`, which fills in the entity's AI components. A value set on the entity wins over the profile.
   - **Variants:** named changes to a profile, such as `hard`, `night` or `frightened`: limits, delays, senses, and which actions and branches are available. Scripts choose the variant for one actor or for all, in play. Difficulty is one use.
   - `ai.profile_check` (MCP): unknown actions, an action range longer than sight, a missing brain.
@@ -192,7 +193,7 @@ Then checkpoint 1.
 | Two sessions share one Mac | One heavy job at a time. AI builds pause when M19 needs measurements. |
 
 ## Open questions
-Two technical choices, each with a recommendation. Approval of this plan settles them. Earlier questions about giving up a chase, searching, waiting for a turn and hurting each other are gone: the first three are profile settings (23a.6), and the last is the game's.
+Two technical choices, each with a recommendation. Approval of this plan settles them. Earlier questions about giving up a chase, searching, waiting for a turn and hurting each other are gone: giving up and searching are profile settings (23a.6), the order of waiting is the pool's (ADR-0300), and the last is the game's.
 | # | Question | Recommendation |
 |---|---|---|
 | T1 | Which file does the visual editor edit: `.graph.ron` or `.bt.ron`? | **Decided 2026-12-29:** `.graph.ron`. It already has node names, positions and undo. `.bt.ron` keeps working and can be converted. |
