@@ -51,6 +51,17 @@ pub enum ParallelPolicy {
     One,
 }
 
+/// How fast an actor goes: its `ai.Moves` speeds, or its `NavAgent`'s own without them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Pace")]
+pub enum Pace {
+    /// Walking.
+    #[default]
+    Walk,
+    /// Running.
+    Run,
+}
+
 /// What a leaf does. Built in: `Wait`, `SetBlackboard`, `Succeed`, `Fail`; the rest go to the
 /// task host (the engine, or a test's).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -63,6 +74,70 @@ pub enum TaskKind {
         /// sensed it, and fails when it forgets.
         #[serde(default, skip_serializing_if = "is_default")]
         follow: bool,
+        /// How fast.
+        #[serde(default, skip_serializing_if = "is_default")]
+        pace: Pace,
+    },
+    /// Circle the entity or point in a key, watching it.
+    Strafe {
+        /// The key.
+        key: String,
+        /// Metres.
+        radius: f32,
+        /// Which way round, seen from above.
+        #[serde(default, skip_serializing_if = "is_default")]
+        clockwise: bool,
+        /// Seconds until it succeeds (0: never). It fails where the way is blocked.
+        #[serde(default, skip_serializing_if = "is_default")]
+        seconds: f32,
+    },
+    /// Step back from, or up to, the entity or point in a key, watching it. Succeeds once between
+    /// the distances.
+    KeepDistance {
+        /// The key.
+        key: String,
+        /// Metres.
+        min: f32,
+        /// Metres.
+        max: f32,
+    },
+    /// Leave every `ai.Danger` it has noticed, by the shortest way. Fails if it stands in none, or
+    /// has no way out.
+    Dodge,
+    /// Run from the entity or point in a key until `distance` away. Fails when cornered.
+    Flee {
+        /// The key.
+        key: String,
+        /// Metres.
+        distance: f32,
+    },
+    /// Walk an `ai.Route`, from its nearest point.
+    Patrol {
+        /// The `Entity` key holding the entity with the route (empty: the actor's own).
+        #[serde(default, skip_serializing_if = "is_default")]
+        route_key: String,
+    },
+    /// Walk to a random point.
+    Wander {
+        /// Metres from the middle.
+        radius: f32,
+        /// The key holding the middle (empty: where it stands as it starts).
+        #[serde(default, skip_serializing_if = "is_default")]
+        around_key: String,
+    },
+    /// Go to where the entity or point in a key is or was last sensed, then look around.
+    Investigate {
+        /// The key.
+        key: String,
+        /// Seconds to look around.
+        seconds: f32,
+    },
+    /// Follow the entity or point in a key whenever it is too far away. Never ends by itself.
+    StayNear {
+        /// The key.
+        key: String,
+        /// Metres.
+        distance: f32,
     },
     /// Wait some seconds.
     Wait {
@@ -170,6 +245,24 @@ fn one() -> u32 {
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
+}
+
+impl TaskKind {
+    /// Whether a move's distances and times make sense.
+    fn sizes_ok(&self) -> bool {
+        let above = |v: f32| v.is_finite() && v > 0.0;
+        let from = |v: f32| v.is_finite() && v >= 0.0;
+        match self {
+            Self::Strafe {
+                radius, seconds, ..
+            } => above(*radius) && from(*seconds),
+            Self::KeepDistance { min, max, .. } => from(*min) && above(*max) && min < max,
+            Self::Flee { distance, .. } | Self::StayNear { distance, .. } => above(*distance),
+            Self::Wander { radius, .. } => above(*radius),
+            Self::Investigate { seconds, .. } => from(*seconds),
+            _ => true,
+        }
+    }
 }
 
 /// A node's kind and parameters.
@@ -425,6 +518,17 @@ impl BehaviorTree {
                 NodeKind::Task(TaskKind::Share { group_key, .. }) if group_key.is_empty() => {
                     return fail("sharing needs a noticeboard key".into());
                 }
+                NodeKind::Task(task) if !task.sizes_ok() => {
+                    return fail(format!(
+                        "distances and times must be finite and above 0: {task:?}"
+                    ));
+                }
+                NodeKind::Task(TaskKind::Patrol { route_key })
+                    if !route_key.is_empty()
+                        && self.keys.get(route_key) != Some(&BbType::Entity) =>
+                {
+                    return fail(format!("a route's key {route_key:?} must be an Entity"));
+                }
                 NodeKind::Task(TaskKind::FaceTarget { turn_speed, .. })
                     if !(turn_speed.is_finite() && *turn_speed >= 0.0) =>
                 {
@@ -479,12 +583,21 @@ fn keys_of(kind: &NodeKind) -> Vec<&str> {
             | TaskKind::FaceTarget { key, .. }
             | TaskKind::FindPosition { key, .. }
             | TaskKind::Share { key, .. }
+            | TaskKind::Strafe { key, .. }
+            | TaskKind::KeepDistance { key, .. }
+            | TaskKind::Flee { key, .. }
+            | TaskKind::Investigate { key, .. }
+            | TaskKind::StayNear { key, .. }
             | TaskKind::SetBlackboard { key, .. },
         ) => vec![key],
         NodeKind::TakePlace { around, key, .. } => vec![around, key],
-        NodeKind::Task(TaskKind::Call { about_key, .. }) if !about_key.is_empty() => {
-            vec![about_key]
-        }
+        NodeKind::Task(
+            TaskKind::Call { about_key: key, .. }
+            | TaskKind::Patrol { route_key: key }
+            | TaskKind::Wander {
+                around_key: key, ..
+            },
+        ) if !key.is_empty() => vec![key],
         NodeKind::Task(TaskKind::CastSkill { target_key, .. }) => vec![target_key],
         NodeKind::Task(TaskKind::Act { target_key, .. }) if !target_key.is_empty() => {
             vec![target_key]

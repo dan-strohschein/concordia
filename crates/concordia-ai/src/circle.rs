@@ -24,6 +24,7 @@ const PULL_IN: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
 
 /// A place an actor has on a circle.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Spot")]
 pub struct Spot {
     /// The `TakePlace` node.
     pub node: u32,

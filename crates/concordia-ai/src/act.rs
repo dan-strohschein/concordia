@@ -39,6 +39,7 @@ pub struct AiActAborted {
 
 /// An action waiting for the game's answer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.WaitingAct")]
 pub struct WaitingAct {
     /// Its number.
     pub act: u64,

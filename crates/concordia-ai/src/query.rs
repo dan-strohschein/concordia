@@ -26,6 +26,7 @@ const SNAP: Vec3 = Vec3::new(0.25, 2.0, 0.25);
 
 /// Someone or somewhere a query is about.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Subject")]
 pub enum Subject {
     /// The actor that asks.
     #[default]
@@ -36,6 +37,7 @@ pub enum Subject {
 
 /// Makes the candidate points.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Generator")]
 pub enum Generator {
     /// Circles around a subject; each starts at world +Z and turns toward +X.
     Ring {
@@ -82,6 +84,7 @@ pub enum Generator {
 
 /// A number about a point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Measure")]
 pub enum Measure {
     /// Metres to a subject.
     Distance(Subject),
@@ -103,6 +106,7 @@ pub enum Measure {
 
 /// Drops points that don't fit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Filter")]
 pub enum Filter {
     /// Keeps points whose measure lies within bounds (a missing bound is open).
     Within {
@@ -138,6 +142,7 @@ pub enum Filter {
 /// One factor of a point's score.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
+#[reflect(name = "ai.PointScore")]
 pub struct PointScore {
     /// What is measured.
     pub measure: Measure,
@@ -183,6 +188,7 @@ fn yes() -> bool {
 
 /// Where a subject was when the query started.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Place")]
 pub struct Place {
     /// Its position.
     pub position: [f32; 3],
@@ -222,6 +228,7 @@ impl Place {
 
 /// The places a query is about, copied when it starts so every point is compared fairly.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Places")]
 pub struct Places {
     /// The asker.
     pub me: Place,
@@ -274,6 +281,17 @@ impl<'a> Level<'a> {
         }
     }
 
+    /// `point` moved onto the navmesh, if one can walk there from `from`. Without any navmesh, the
+    /// point itself.
+    pub(crate) fn reach(&self, from: Vec3, point: Vec3) -> Option<Vec3> {
+        if !self.has_navmesh {
+            return Some(point);
+        }
+        let mesh = self.mesh?;
+        let there = mesh.nearest_point_within(point, SNAP)?;
+        (mesh.nearest_point(from)?.island == there.island).then_some(there.position)
+    }
+
     /// `point` moved onto the navmesh; none beside it, or without one.
     pub(crate) fn snap(&self, point: Vec3) -> Option<Vec3> {
         let found = self.mesh?.nearest_point_within(point, SNAP)?;
@@ -283,6 +301,7 @@ impl<'a> Level<'a> {
 
 /// What became of one point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.JudgedPoint")]
 pub struct JudgedPoint {
     /// Its number, in the order the generator made it.
     pub index: u32,

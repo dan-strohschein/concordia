@@ -9,11 +9,14 @@ mod blackboard;
 mod bt;
 mod call;
 mod circle;
+mod danger;
 mod engine;
+mod facing;
 mod group;
 mod interest;
 mod llm;
 mod module;
+mod moves;
 mod perception;
 mod query;
 mod tick;
@@ -26,14 +29,16 @@ pub use asking::{Ask, Asking, BestPoint, QUERY, Queries, QueryCursor, QueryStats
 pub use behavior_graph::compile_behavior;
 pub use blackboard::{BbType, BbValue, Blackboard, BlackboardError};
 pub use bt::{
-    Abort, BehaviorTree, BtNode, CmpOp, NodeKind, ParallelPolicy, Spec, TaskKind, TreeError,
+    Abort, BehaviorTree, BtNode, CmpOp, NodeKind, Pace, ParallelPolicy, Spec, TaskKind, TreeError,
 };
 pub use call::{AiCalled, CALLS, Calls, Heard, HeardCall, KnownCall};
 pub use circle::{PLACES, Spot, Standing};
+pub use danger::{Alarm, Alarms, DANGERS, Danger, DangerShape, IN_DANGER};
 pub use engine::{
     AiCast, AiConfig, AiCursor, AiDecision, AiRun, AiStats, Brain, THINK, Trees, add_ai_processors,
     insert_ai_resources,
 };
+pub use facing::{FACE, Moves};
 pub use group::{GROUP_PREFIX, GROUPS, Group, GroupRoles, Member, Role, RoleSlot, WhenLost};
 pub use interest::{Interest, Interests, Notice, Pick};
 pub use llm::{
@@ -44,6 +49,7 @@ pub use module::{
     AiInspect, AiInspectParams, AiInspectResult, AiModule, AiQueryRun, AiQueryRunParams,
     AiQueryRunResult, AiTrace, AiTraceParams, AiTraceResult, RunningNode, TracedTick,
 };
+pub use moves::{Moving, Route, RouteOrder, Step};
 pub use perception::{
     AiDamaged, AiNoise, Faction, Memory, Perceiver, Remembered, SENSE, Sense, SenseCursor,
     add_perception,

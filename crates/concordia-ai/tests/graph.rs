@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_ai::{Abort, BbType, BbValue, CmpOp, NodeKind, TaskKind, compile_behavior};
+use concordia_ai::{Abort, BbType, BbValue, CmpOp, NodeKind, Pace, TaskKind, compile_behavior};
 use concordia_graph::{ExecLink, GraphKind, Input, Literal, Node, NodeLibrary};
 
 mod support;
@@ -36,6 +36,7 @@ fn bt_graph_kind_compiles_to_bt_runtime() {
         NodeKind::Task(TaskKind::MoveTo {
             key: "target_position".into(),
             follow: false,
+            pace: Pace::Walk
         })
     );
     assert_eq!(
@@ -137,6 +138,7 @@ fn new_task_settings_compile_from_a_graph() {
         NodeKind::Task(TaskKind::MoveTo {
             key: "target".into(),
             follow: true,
+            pace: Pace::Walk
         })
     );
 }
@@ -217,4 +219,82 @@ fn teamwork_compiles_from_a_graph() {
             key: "target_position".into(),
         }
     );
+}
+
+/// M23a 23a.4: every move is a node, and `run` sets `MoveTo`'s pace.
+#[test]
+fn moves_compile_from_a_graph() {
+    let float = |v| Input::Value(Literal::Float(v));
+    let node = |op: &str| Node::new(op).with_input("key", text("target"));
+    let key = || "target".to_owned();
+    let cases = [
+        (
+            node("behavior.strafe")
+                .with_input("radius", float(5.0))
+                .with_input("clockwise", Input::Value(Literal::Bool(true))),
+            TaskKind::Strafe {
+                key: key(),
+                radius: 5.0,
+                clockwise: true,
+                seconds: 0.0,
+            },
+        ),
+        (
+            node("behavior.keep_distance")
+                .with_input("min", float(3.0))
+                .with_input("max", float(6.0)),
+            TaskKind::KeepDistance {
+                key: key(),
+                min: 3.0,
+                max: 6.0,
+            },
+        ),
+        (Node::new("behavior.dodge"), TaskKind::Dodge),
+        (
+            node("behavior.flee").with_input("distance", float(9.0)),
+            TaskKind::Flee {
+                key: key(),
+                distance: 9.0,
+            },
+        ),
+        (
+            Node::new("behavior.patrol").with_input("route_key", text("target")),
+            TaskKind::Patrol { route_key: key() },
+        ),
+        (
+            Node::new("behavior.wander").with_input("radius", float(4.0)),
+            TaskKind::Wander {
+                radius: 4.0,
+                around_key: String::new(),
+            },
+        ),
+        (
+            node("behavior.investigate").with_input("seconds", float(2.0)),
+            TaskKind::Investigate {
+                key: key(),
+                seconds: 2.0,
+            },
+        ),
+        (
+            node("behavior.stay_near").with_input("distance", float(4.0)),
+            TaskKind::StayNear {
+                key: key(),
+                distance: 4.0,
+            },
+        ),
+        (
+            node("behavior.move_to").with_input("run", Input::Value(Literal::Bool(true))),
+            TaskKind::MoveTo {
+                key: key(),
+                follow: false,
+                pace: Pace::Run,
+            },
+        ),
+    ];
+    for (node, expected) in cases {
+        let mut g = guard();
+        g.nodes.insert(id(4), node);
+        let tree = compile_behavior(&g, &NodeLibrary::core()).unwrap();
+        assert_eq!(tree.nodes[2].kind, NodeKind::Task(expected));
+    }
 }

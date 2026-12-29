@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use concordia_ai::{
     Acting, Agent, AiActAborted, AiActDone, AiActStarted, AiConfig, AiNoise, AiTell, BbType,
     BbValue, BehaviorTree, Blackboard, Brain, BtState, Faction, Interest, Interests, Memory,
-    NodeKind, Notice, Perceiver, Pick, Spec, TaskKind, Trees, add_ai_processors,
+    NodeKind, Notice, Pace, Perceiver, Pick, Spec, TaskKind, Trees, add_ai_processors,
     insert_ai_resources,
 };
 use concordia_core::id::{DeterministicIdGen, EntityId};
@@ -56,6 +56,7 @@ fn follow() -> BehaviorTree {
     told(task(TaskKind::MoveTo {
         key: "goal".into(),
         follow: true,
+        pace: Pace::Walk,
     }))
 }
 
@@ -373,6 +374,7 @@ fn an_actor_switched_off_stops_and_keeps_nothing_running() {
         task(TaskKind::MoveTo {
             key: "goal".into(),
             follow: true,
+            pace: Pace::Walk,
         }),
         task(act(0.0)),
     ]);

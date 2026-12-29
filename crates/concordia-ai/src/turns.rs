@@ -19,6 +19,7 @@ pub const TURNS: &str = "ai.turns";
 
 /// Who goes first when a pool is full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.TurnOrder")]
 pub enum TurnOrder {
     /// Whoever has waited longest: a strict queue, so cheap turns never pass a costly one.
     #[default]
@@ -30,6 +31,7 @@ pub enum TurnOrder {
 /// A named limit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
+#[reflect(name = "ai.TurnPool")]
 pub struct TurnPool {
     /// The most that turns held at once may cost together (0: nobody gets one).
     pub limit: u32,
@@ -60,6 +62,7 @@ pub struct TurnPools {
 
 /// A turn someone waits for or holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Turn")]
 pub struct Turn {
     /// The `TakeTurn` node.
     pub node: u32,

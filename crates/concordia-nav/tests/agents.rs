@@ -959,3 +959,23 @@ fn malformed_crowd_agents_are_descriptive_errors() {
         }
     }
 }
+
+/// An agent that stopped 0.5 m short of its target, whose target then moves 0.3 m on, is 0.8 m
+/// away: it sets off again. A nudge that leaves it within 0.5 m doesn't move it.
+#[test]
+fn a_small_nudge_after_arriving_is_still_walked_to() {
+    let mut level = floor();
+    let id = agent(&mut level, on(-2.0, 0.0), going(on(2.0, 0.0), 3.0));
+    let mut rig = Rig::new(level, 8);
+    let to = |x| Some(Vec3::new(x, SURFACE, 0.0));
+    rig.step(200);
+    assert_eq!(rig.state(id).status, NavStatus::Arrived);
+    let stopped = rig.pos(id);
+    rig.agent(id).target = to(stopped.x + 0.45);
+    rig.step(30);
+    assert_eq!(rig.pos(id), stopped);
+    rig.agent(id).target = to(2.3);
+    rig.step(60);
+    assert_eq!(rig.state(id).status, NavStatus::Arrived);
+    assert!((2.3 - rig.pos(id).x) <= 0.5 + EPS, "{:?}", rig.pos(id));
+}
