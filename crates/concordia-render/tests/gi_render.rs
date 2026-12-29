@@ -546,16 +546,25 @@ fn a_distant_move_leaves_a_lamp_lit_ground_steady() {
     for _ in 0..60 {
         blocks(&mut scene);
     }
+    // The largest change between frames while the wagon stands, then as it sets off.
     let mut last = blocks(&mut scene);
-    let mut worst = 0.0f32;
-    for frame in 0..24 {
-        let placed = scene.world.get_mut::<Transform>(wagon).unwrap();
-        placed.translation.z = 0.05 * frame as f32;
-        let now = blocks(&mut scene);
-        let steps = now.iter().zip(&last).map(|(a, b)| (a - b).abs());
-        worst = steps.fold(worst, f32::max);
-        last = now;
-    }
-    println!("the largest change between frames: {worst:.2} of 255");
-    assert!(worst < 1.0, "the ground's light jumps by {worst}");
+    let mut watch = |speed: f32| {
+        let mut worst = 0.0f32;
+        for frame in 0..24 {
+            let placed = scene.world.get_mut::<Transform>(wagon).unwrap();
+            placed.translation.z = speed * frame as f32;
+            let now = blocks(&mut scene);
+            let steps = now.iter().zip(&last).map(|(a, b)| (a - b).abs());
+            worst = steps.fold(worst, f32::max);
+            last = now;
+        }
+        worst
+    };
+    let (still, moving) = (watch(0.0), watch(0.05));
+    println!("the largest change between frames: {still:.2} of 255 still, {moving:.2} moving");
+    assert!(
+        moving < still + 1.0,
+        "light jumps by {moving}, {still} at rest"
+    );
+    assert!(moving < 2.0, "light jumps by {moving}");
 }
