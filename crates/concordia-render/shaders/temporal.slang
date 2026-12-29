@@ -120,17 +120,25 @@ float edge_memory(uint kept, int2 at, float2 size) {
     return m;
 }
 
-// Whether any pixel of the 3 × 3 around `at` has a depth edge this frame (what `edge_memory` reaches).
+// How far around a pixel an edge is in sight (input pixels): one past `edge_memory`'s reach, as the
+// jitter moves edges by up to a pixel.
+static const int IN_SIGHT = 2;
+static const int SIGHT_ROW = 2 * IN_SIGHT + 3;
+
+// Whether a pixel within IN_SIGHT of `at` has a depth edge this frame.
 bool edge_in_sight(uint depth, int2 at, float2 size) {
-    float d[25];
-    [ForceUnroll]
-    for (int k = 0; k < 25; k++) { d[k] = load(depth, at + int2(k % 5 - 2, k / 5 - 2), size).r; }
-    for (int c = 0; c < 9; c++) {
-        int first = (c / 3) * 5 + c % 3;
-        float near[9];
-        [ForceUnroll]
-        for (int k = 0; k < 9; k++) { near[k] = d[first + (k / 3) * 5 + k % 3]; }
-        if (depth_edge(near)) return true;
+    float d[SIGHT_ROW * SIGHT_ROW];
+    for (int k = 0; k < SIGHT_ROW * SIGHT_ROW; k++) {
+        int2 o = int2(k % SIGHT_ROW, k / SIGHT_ROW) - (IN_SIGHT + 1);
+        d[k] = load(depth, at + o, size).r;
+    }
+    for (int y = 0; y <= 2 * IN_SIGHT; y++) {
+        for (int x = 0; x <= 2 * IN_SIGHT; x++) {
+            float near[9];
+            [ForceUnroll]
+            for (int k = 0; k < 9; k++) { near[k] = d[(y + k / 3) * SIGHT_ROW + x + k % 3]; }
+            if (depth_edge(near)) return true;
+        }
     }
     return false;
 }
