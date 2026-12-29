@@ -3,10 +3,24 @@
 Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, utility scoring, and perception. Everything is deterministic and replayable.
 
 ## Brains
-- Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each).
+- Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `preload`, below). Without it, no AI runs.
 - Give an entity `ai.Brain { tree: "ai/guard.bt.ron" }`. The `.bt.ron` file is an `ai.BehaviorTree`: declared blackboard `keys` and the nodes, depth first. Play start loads it and adds `ai.Blackboard` and `ai.BtState`.
-- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget, SetBlackboard, CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
+- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
 - Every choice raises `ai.Decision`: assert on it with `event("ai.Decision")`, and inspect a brain with `ai.inspect` and `ai.trace`.
+
+## Actors under the game's control
+The engine gives an actor the means to decide. The game's scripts say who, when and what it means.
+- **Appearing in play:** spawn an entity with `ai.Brain` and it thinks from the next tick. No file is read during play, so list trees that no placed brain names: `[ai] preload = ["ai/pup.graph.ron"]`. A brain whose tree isn't loaded stays idle, and the log says why.
+- **Off and on:** insert `ai.Agent { enabled: false }`. The actor stops its task that same tick, drops its walking goal and senses nothing new. It keeps its blackboard, and its memories fade as usual. On again, it decides from the top of its tree; cooldowns kept counting.
+- **Another brain:** insert a new `ai.Brain`. The old tree stops, and blackboard values whose name and type the new tree declares are kept.
+- **Telling it something:** raise `ai.Tell { key, value }` on the actor. A key the tree doesn't declare, or a value of another type, is refused with a warning. To read what it knows, read `ai.Blackboard`.
+- **`Act { action, target_key, limit_seconds }`** asks the game to do something: a bite, a greeting, a lever. The engine doesn't know what the name means.
+  1. The actor raises `ai.ActStarted { act, action, target }`.
+  2. The game carries it out, then raises `ai.ActDone { act, success }` on the actor with the same `act` number. The task succeeds or fails with it.
+  3. If the tree drops it first, or the actor is switched off, `ai.ActAborted { act, action }` says so once: stop what you were doing.
+  With no answer in `limit_seconds` (default 10; 0: never), the task fails and the log names the action.
+- Prefer `Act` to `CastSkill` and `RunGraph` in new brains: those succeed at once and can't tell how it went.
+- **Losing a target:** an actor that remembers its target follows it to where it last sensed it, waits there until the memory fades, then the `MoveTo` fails and the tree moves on.
 
 ## Behavior graphs
 - A brain can name a Behavior `.graph.ron` instead of a `.bt.ron` (`ai.Brain { tree: "ai/guard.graph.ron" }`); play start compiles it to the same tree.
@@ -18,6 +32,7 @@ Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, 
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.
 - Sight checks line of sight through physics. Raise `ai.Noise` on a noise's source and `ai.Damaged` on a victim. `ai.Memory` decays.
 - The strongest hostile fills `target` and `target_position` when the tree declares them.
+- **Interests** let one actor track several things: `ai.Interests { by_name: { "ward": (notices: Sides(["town"]), pick: Nearest), "threat": (notices: OtherSides) } }`. Each fills `<name>` and `<name>_position`, where the tree declares them. `pick` is `Strongest` (default) or `Nearest` to where it was last sensed. `enabled: false` makes one let go.
 
 ## LLM plans (opt-in)
 - A `Plan { goal, deadline_ticks, options, key }` task asks an `LlmProvider` to pick one of `options`; the answer must match a schema generated from the reflected `ai.PlannerReply`. It lands in `key`, or the task fails (invalid, failed or late) and the tree's fallback runs.

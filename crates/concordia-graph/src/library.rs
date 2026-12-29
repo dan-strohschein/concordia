@@ -461,7 +461,7 @@ fn core_nodes() -> Vec<NodeDef> {
 /// The behavior-tree node set beyond root, sequence, selector and succeed (M4 4.12e): composites
 /// (`child0`–`child3`), decorators (one `child`) and tasks, parameters as constant inputs.
 fn behavior_nodes() -> Vec<NodeDef> {
-    use PinType::{F32, I32, String};
+    use PinType::{Bool, F32, I32, String};
     let children: &[&str] = &["child0", "child1", "child2", "child3"];
     let composite = |op: &str, docs: &str, inputs| {
         flow(op, "Behavior", docs, (&["in"], children), inputs, vec![])
@@ -516,8 +516,8 @@ fn behavior_nodes() -> Vec<NodeDef> {
         ),
         task(
             "behavior.move_to",
-            "Walks to the entity or point in blackboard `key`.",
-            vec![text("key")],
+            "Walks to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
+            vec![text("key"), pin("follow", Bool, false)],
         ),
         task(
             "behavior.wait",
@@ -531,8 +531,8 @@ fn behavior_nodes() -> Vec<NodeDef> {
         ),
         task(
             "behavior.face",
-            "Turns toward the entity or point in blackboard `key`.",
-            vec![text("key")],
+            "Turns toward the entity or point in blackboard `key`, at `turn_speed` degrees a second (absent or 0: at once).",
+            vec![text("key"), pin("turn_speed", F32, false)],
         ),
         task(
             "behavior.set_key",
@@ -543,6 +543,15 @@ fn behavior_nodes() -> Vec<NodeDef> {
             "behavior.cast",
             "Casts `skill` at the entity in blackboard `target_key` (raises `ai.Cast`).",
             vec![text("skill"), text("target_key")],
+        ),
+        task(
+            "behavior.act",
+            "Asks the game to carry out `action`, aimed at the entity in blackboard `target_key` if given (raises `ai.ActStarted`), and waits up to `limit_seconds` (default 10; 0: for ever) for its `ai.ActDone`.",
+            vec![
+                text("action"),
+                opt_text("target_key"),
+                pin("limit_seconds", F32, false),
+            ],
         ),
         task(
             "behavior.run_graph",

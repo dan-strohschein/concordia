@@ -9,9 +9,9 @@
 1. **`Act { action, target_key, limit_seconds }`** is a task that the game carries out.
    - It raises `ai.ActStarted { act, action, target }` and runs.
    - The game answers `ai.ActDone { act, success }`, and the task succeeds or fails.
-   - When the tree drops it, or the actor is switched off, it raises `ai.ActAborted { act }` once.
+   - When the tree drops it, or the actor is switched off, it raises `ai.ActAborted { act, action }` once.
    - `act` is a number that only grows for each actor, so a late answer to an old action is ignored.
-2. After `limit_seconds` without an answer (default 10; 0 for no limit) the task fails, raises `ai.ActAborted`, and warns in development builds.
+2. After `limit_seconds` without an answer (default 10; 0 for no limit) the task fails, raises `ai.ActAborted`, and logs a warning that names the action.
 3. The engine has no health, damage, cooldown rules, attack timing or ground warnings. `ai.Damaged` stays: it only tells a brain that something hurt it.
 4. `Dodge` reads `ai.Danger`, an area the game raises. The engine doesn't know what causes it.
 5. `CastSkill` and `RunGraph` keep today's behaviour, so existing brains and replays don't change. The guide points new brains to `Act`.

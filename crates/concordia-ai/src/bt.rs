@@ -59,6 +59,10 @@ pub enum TaskKind {
     MoveTo {
         /// The key.
         key: String,
+        /// Keep up with a target that moves. An actor with a memory of it goes to where it last
+        /// sensed it, and fails when it forgets.
+        #[serde(default, skip_serializing_if = "is_default")]
+        follow: bool,
     },
     /// Wait some seconds.
     Wait {
@@ -74,6 +78,9 @@ pub enum TaskKind {
     FaceTarget {
         /// The key.
         key: String,
+        /// Degrees a second (0: at once). The task runs until it faces the target.
+        #[serde(default, skip_serializing_if = "is_default")]
+        turn_speed: f32,
     },
     /// Write a key.
     SetBlackboard {
@@ -88,6 +95,18 @@ pub enum TaskKind {
         skill: String,
         /// The key holding the target.
         target_key: String,
+    },
+    /// Ask the game to carry out an action: raises `ai.ActStarted` and runs until the game answers
+    /// `ai.ActDone`; dropped, it raises `ai.ActAborted`.
+    Act {
+        /// Its name (only the game knows what it means).
+        action: String,
+        /// The `Entity` key holding its target (empty: none). The task fails while the key is unset.
+        #[serde(default, skip_serializing_if = "is_default")]
+        target_key: String,
+        /// Seconds to wait for the answer before failing (0: for ever).
+        #[serde(default = "act_limit")]
+        limit_seconds: f32,
     },
     /// Ask a graph to run (raises `ai.Run`).
     RunGraph {
@@ -114,6 +133,15 @@ pub enum TaskKind {
         /// Its name.
         name: String,
     },
+}
+
+/// Seconds an `Act` waits by default.
+pub(crate) fn act_limit() -> f32 {
+    10.0
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// A node's kind and parameters.
@@ -304,10 +332,30 @@ impl BehaviorTree {
                 }
                 NodeKind::Cooldown { seconds }
                 | NodeKind::TimeLimit { seconds }
-                | NodeKind::Task(TaskKind::Wait { seconds })
-                    if !(seconds.is_finite() && *seconds >= 0.0) =>
-                {
+                | NodeKind::Task(
+                    TaskKind::Wait { seconds }
+                    | TaskKind::Act {
+                        limit_seconds: seconds,
+                        ..
+                    },
+                ) if !(seconds.is_finite() && *seconds >= 0.0) => {
                     return fail("seconds must be finite and non-negative".into());
+                }
+                NodeKind::Task(TaskKind::FaceTarget { turn_speed, .. })
+                    if !(turn_speed.is_finite() && *turn_speed >= 0.0) =>
+                {
+                    return fail("turn_speed must be finite and non-negative".into());
+                }
+                NodeKind::Task(TaskKind::Act { action, .. }) if action.is_empty() => {
+                    return fail("an act needs an action name".into());
+                }
+                NodeKind::Task(TaskKind::Act { target_key, .. })
+                    if !target_key.is_empty()
+                        && self.keys.get(target_key) != Some(&BbType::Entity) =>
+                {
+                    return fail(format!(
+                        "an act's target key {target_key:?} must be an Entity"
+                    ));
                 }
                 NodeKind::Task(TaskKind::Plan { options, key, .. })
                     if options.is_empty() || self.keys.get(key) != Some(&BbType::Text) =>
@@ -338,11 +386,14 @@ fn keys_of(kind: &NodeKind) -> Vec<&str> {
     match kind {
         NodeKind::Condition { key, .. } => vec![key],
         NodeKind::Task(
-            TaskKind::MoveTo { key }
-            | TaskKind::FaceTarget { key }
+            TaskKind::MoveTo { key, .. }
+            | TaskKind::FaceTarget { key, .. }
             | TaskKind::SetBlackboard { key, .. },
         ) => vec![key],
         NodeKind::Task(TaskKind::CastSkill { target_key, .. }) => vec![target_key],
+        NodeKind::Task(TaskKind::Act { target_key, .. }) if !target_key.is_empty() => {
+            vec![target_key]
+        }
         NodeKind::Task(TaskKind::Plan { key, .. }) => vec![key],
         NodeKind::UtilitySelector { options, .. } => {
             options.iter().flat_map(|o| o.keys()).collect()

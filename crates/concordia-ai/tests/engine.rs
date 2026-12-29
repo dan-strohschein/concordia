@@ -28,7 +28,10 @@ fn walker() -> BehaviorTree {
     BehaviorTree::build(
         keys,
         Spec::new(NodeKind::Sequence).children(vec![
-            Spec::new(NodeKind::Task(TaskKind::MoveTo { key: "goal".into() })),
+            Spec::new(NodeKind::Task(TaskKind::MoveTo {
+                key: "goal".into(),
+                follow: false,
+            })),
             Spec::new(NodeKind::Task(TaskKind::SetBlackboard {
                 key: "done".into(),
                 value: BbValue::Bool(true),

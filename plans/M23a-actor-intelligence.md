@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 done, 23a.1 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 and 23a.1 done; 23a.2, 23a.4 and 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -110,6 +110,12 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - `an_actor_tracks_a_ward_and_a_threat_at_once`
   - `a_project_without_ai_adds_no_ai_work`
   - Existing Lamplight and replay tests pass unchanged.
+- **As built (2026-12-29):**
+  - The new state is in new components (`ai.Agent`, `ai.Interests`, `ai.Acting`), because replays hash every field of the old ones.
+  - `ai.Agent` holds only `enabled` so far, and a swap is a new `ai.Brain.tree`. 23a.6 adds `profile`, `variants` and `overrides` to `ai.Agent`.
+  - A script tells an actor something with the signal `ai.Tell { key, value }`, which checks the key and its type.
+  - A `follow` that loses its target waits at the last sensed place until its memory fades, then fails (the author's default for lost sight). The other choices come with 23a.6.
+  - `[ai]` gained `preload`, and `sight_per_tick`, which the guide listed but the manifest refused.
 
 ### Phase 23a.2: Position queries
 - **Objective:** a brain can ask "where should I stand?"

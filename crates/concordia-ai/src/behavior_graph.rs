@@ -208,6 +208,23 @@ impl Params<'_> {
         }
     }
 
+    /// An optional number; one that is linked or of another type is an error.
+    fn opt_float(&self, pin: &str) -> Result<Option<f32>, Diagnostic> {
+        match self.node.inputs.contains_key(pin) {
+            true => self.float(pin).map(Some),
+            false => Ok(None),
+        }
+    }
+
+    /// An optional yes or no (absent: no).
+    fn opt_flag(&self, pin: &str) -> Result<bool, Diagnostic> {
+        match (self.node.inputs.contains_key(pin), self.literal(pin)) {
+            (false, _) => Ok(false),
+            (true, Some(Literal::Bool(b))) => Ok(*b),
+            _ => self.fail(pin, format!("`{pin}` must be a constant bool")),
+        }
+    }
+
     fn int(&self, pin: &str) -> Result<i64, Diagnostic> {
         match self.literal(pin) {
             Some(Literal::Int(i)) => Ok(*i),
@@ -323,6 +340,7 @@ impl Params<'_> {
         Ok(match self.node.op.as_str() {
             "behavior.move_to" => TaskKind::MoveTo {
                 key: self.key("key")?.0,
+                follow: self.opt_flag("follow")?,
             },
             "behavior.wait" => TaskKind::Wait {
                 seconds: self.float("seconds")?,
@@ -332,6 +350,17 @@ impl Params<'_> {
             },
             "behavior.face" => TaskKind::FaceTarget {
                 key: self.key("key")?.0,
+                turn_speed: self.opt_float("turn_speed")?.unwrap_or(0.0),
+            },
+            "behavior.act" => TaskKind::Act {
+                action: self.text("action")?,
+                target_key: match self.opt_text("target_key").filter(|k| !k.is_empty()) {
+                    Some(_) => self.key("target_key")?.0,
+                    None => String::new(),
+                },
+                limit_seconds: self
+                    .opt_float("limit_seconds")?
+                    .unwrap_or_else(crate::bt::act_limit),
             },
             "behavior.set_key" => {
                 let (key, ty) = self.key("key")?;

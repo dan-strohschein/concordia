@@ -3,6 +3,36 @@ source: crates/concordia-graph/tests/library.rs
 expression: core.to_json()
 ---
 {
+  "behavior.act": {
+    "category": "Behavior",
+    "docs": "Asks the game to carry out `action`, aimed at the entity in blackboard `target_key` if given (raises `ai.ActStarted`), and waits up to `limit_seconds` (default 10; 0: for ever) for its `ai.ActDone`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "action",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "target_key",
+        "required": false,
+        "ty": "String"
+      },
+      {
+        "name": "limit_seconds",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.act",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.cast": {
     "category": "Behavior",
     "docs": "Casts `skill` at the entity in blackboard `target_key` (raises `ai.Cast`).",
@@ -89,7 +119,7 @@ expression: core.to_json()
   },
   "behavior.face": {
     "category": "Behavior",
-    "docs": "Turns toward the entity or point in blackboard `key`.",
+    "docs": "Turns toward the entity or point in blackboard `key`, at `turn_speed` degrees a second (absent or 0: at once).",
     "dynamic": false,
     "event": false,
     "exec_in": [
@@ -101,6 +131,11 @@ expression: core.to_json()
         "name": "key",
         "required": true,
         "ty": "String"
+      },
+      {
+        "name": "turn_speed",
+        "required": false,
+        "ty": "f32"
       }
     ],
     "op": "behavior.face",
@@ -161,7 +196,7 @@ expression: core.to_json()
   },
   "behavior.move_to": {
     "category": "Behavior",
-    "docs": "Walks to the entity or point in blackboard `key`.",
+    "docs": "Walks to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
     "dynamic": false,
     "event": false,
     "exec_in": [
@@ -173,6 +208,11 @@ expression: core.to_json()
         "name": "key",
         "required": true,
         "ty": "String"
+      },
+      {
+        "name": "follow",
+        "required": false,
+        "ty": "bool"
       }
     ],
     "op": "behavior.move_to",

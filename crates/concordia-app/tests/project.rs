@@ -925,6 +925,14 @@ fn an_ai_section_adds_the_ai_module_with_its_budget() {
     assert!(names.contains(&"ai"), "{names:?}");
     std::fs::write(
         dir.path().join("concordia.toml"),
+        "[ai]\nsight_per_tick = 8\npreload = [\"ai/pup.bt.ron\"]\n",
+    )
+    .unwrap();
+    let ai = Project::load(dir.path()).unwrap().manifest.ai.unwrap();
+    assert_eq!(ai.sight_per_tick.get(), 8);
+    assert_eq!(ai.preload, ["ai/pup.bt.ron"]);
+    std::fs::write(
+        dir.path().join("concordia.toml"),
         "[ai]\nagents_per_tick = 0\n",
     )
     .unwrap();
@@ -932,6 +940,15 @@ fn an_ai_section_adds_the_ai_module_with_its_budget() {
         Project::load(dir.path()).is_err(),
         "a zero budget is refused"
     );
+}
+
+/// M23a: a game that doesn't want the engine's intelligence pays nothing for it.
+#[test]
+fn a_project_without_ai_adds_no_ai_work() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[physics]\n").unwrap();
+    let modules = Project::load(dir.path()).unwrap().modules().unwrap();
+    assert!(modules.iter().all(|m| m.name() != "ai"));
 }
 
 /// M9 9.0b6 (P8): a project renders with temporal anti-aliasing and virtual shadow maps unless it

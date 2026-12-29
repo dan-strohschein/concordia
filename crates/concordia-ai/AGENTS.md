@@ -16,10 +16,15 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 - Randomness only from the caller's `SimRng` (`RandomSelector`, `Selection::TopN`); everything else is a pure function of the inputs.
 - Curves clamp to [0, 1]; a consideration at 0 vetoes its option; scores use Mark's IAUS compensation.
 
+- Actors in play (M23a 23a.1, `agent.rs`, `act.rs`, `interest.rs`): `ai.prepare` runs before `ai.sense`; it sets up brains and perceivers that appear in play and applies `ai.Tell`. `ai.Agent { enabled }` switches an actor off and on; switching off and swapping `ai.Brain.tree` stop the running tree in the same tick, outside the time-slicing budget. `RunningTrees` (a resource, not hashed) remembers each brain's last tree to find swaps.
+- `Act` waits for the game: `ai.Acting` holds the unanswered ones, and `act` numbers only grow, so a late answer is ignored. An agent with an answer re-thinks that tick.
+- New state goes in **new** components: recorded replays hash every field of `ai.Brain`, `ai.Blackboard`, `ai.BtState`, `ai.Perceiver` and `ai.Memory`.
+- `MoveTo { follow }` aims at the remembered place of an entity the agent remembers, so it can't see through walls; only the arrival check uses the true position.
+
 - `ai.think` changes the world only through commands (`NavAgent.target`, `AnimGraphPlayer` triggers, `Transform` facing) and signals, from a parallel loop with per-piece buffers: results never depend on the thread count. Each agent's randomness is `processor_seed(sim seed, tick, "ai.think")` forked by its id.
 - Time slicing: `agents_per_tick` agents re-think per tick in rotation, plus every agent whose `MoveTo` heard `NavArrived`/`NavPathFailed` this tick; a skipped agent's tree clock catches up (`BtState::last_tick`).
 
-- Perception (4.12c): `ai.sense` runs before `ai.think`. Sight: `sight_per_tick` perceivers look a tick in rotation (cone around +Z, range, line of sight by `PhysicsQueries::raycast` from eye height; no physics, no occlusion); every perceiver hears `ai.Noise` (linear falloff to the noise's radius, capped by `hearing_range`) and feels `ai.Damaged`. Hostility: `notices` factions, or every faction but its own. Memory decays linearly over `memory_seconds`; the strongest entry fills `target` / `target_position` where the tree declares them.
+- Perception (4.12c): `ai.sense` runs before `ai.think`. Sight: `sight_per_tick` perceivers look a tick in rotation (cone around +Z, range, line of sight by `PhysicsQueries::raycast` from eye height; no physics, no occlusion); every perceiver hears `ai.Noise` (linear falloff to the noise's radius, capped by `hearing_range`) and feels `ai.Damaged`. Hostility: `notices` factions, or every faction but its own. Memory decays linearly over `memory_seconds`; the strongest entry fills `target` / `target_position` where the tree declares them. With `ai.Interests`, each interest fills its own keys, and only hostiles count for `target`.
 
 - LLM (4.12d): `LlmProvider` (submit/poll, never blocking), `MockLlmProvider`, `LlmService` (the world's provider and pending plans), `action_schema` (from the reflected `ai.PlannerReply`), `validate_reply`. A `Plan` task's answer is logged to `concordia_core::external::ExternalInputs` (failures too, as `!error: …`), in source order per tick; a replay plays the log back and never asks. No provider: `Plan` fails at once. `tests/deps.rs` keeps HTTP clients and model runtimes out of the default build.
 
@@ -43,7 +48,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 Colledanchise & Ögren, *Behavior Trees in Robotics and AI* (CRC 2018) for composite semantics; Champandard's AiGameDev articles on event-driven BTs (2007–2012) and UE's public behavior-tree documentation for abort modes (no code); Mark & Dill, "Improving AI Decision Modeling Through Utility Theory" (GDC 2010); Mark, "Building a Better Centaur: AI at Massive Scale" (GDC 2015) for the compensation factor; Graham, "An Introduction to Utility Theory" (Game AI Pro, 2013) for curves.
 
 ## Status
-M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime.
+M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1: actors the game controls in play.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
