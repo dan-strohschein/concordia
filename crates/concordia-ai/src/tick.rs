@@ -6,6 +6,7 @@ use concordia_core::rng::SimRng;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::choosing::WantedAction;
 use crate::utility::{Selection, UtilityOption, choose};
 use crate::{Abort, BbValue, BehaviorTree, Blackboard, CmpOp, NodeKind, ParallelPolicy, TaskKind};
 
@@ -158,6 +159,11 @@ pub trait TaskHost {
     /// Whether `TakeTurn` node `node` may start; if not, it waits in the pool's queue for as long
     /// as this is asked every time the actor thinks. A host without pools always says yes.
     fn take_turn(&mut self, _node: u32, _wanted: WantedTurn<'_>, _bb: &Blackboard) -> bool {
+        true
+    }
+    /// Whether `UseAction` node `node` has an action it can start now; it may have to wait for the
+    /// action's turn, as for [`Self::take_turn`]. A host without actions always says yes.
+    fn action_ready(&mut self, _node: u32, _wanted: WantedAction<'_>, _bb: &Blackboard) -> bool {
         true
     }
     /// Asks for a place for `TakePlace` node `node`; whether it can have one.
@@ -338,7 +344,7 @@ impl Ticker<'_> {
         }
     }
 
-    /// For a `TakeTurn` at `i`, or below it through conditions, cooldowns, loops and time limits:
+    /// For a `TakeTurn` or `UseAction` at `i`, or below it through conditions, cooldowns, loops and time limits:
     /// whether it could start now. If only the turn is missing, asks for it.
     fn turn_ready(&mut self, i: u32) -> Option<bool> {
         let tree = self.tree;
@@ -353,20 +359,39 @@ impl Ticker<'_> {
             )
         };
         let turn = i + (i..).take_while(passes).count() as u32;
-        let NodeKind::TakeTurn { pool, key, cost } = kind(turn) else {
+        if !matches!(
+            kind(turn),
+            NodeKind::TakeTurn { .. } | NodeKind::Task(TaskKind::UseAction { .. })
+        ) {
             return None;
-        };
+        }
         let open = (i..turn).all(|n| match kind(n) {
             NodeKind::Condition { .. } => self.holds(n),
             NodeKind::Cooldown { .. } => self.cooled(n),
             _ => true,
         });
-        let wanted = WantedTurn {
-            pool,
-            key,
-            cost: *cost,
-        };
-        Some(open && self.host.take_turn(turn, wanted, self.bb))
+        Some(
+            open && match kind(turn) {
+                NodeKind::TakeTurn { pool, key, cost } => {
+                    let cost = *cost;
+                    let wanted = WantedTurn { pool, key, cost };
+                    self.host.take_turn(turn, wanted, self.bb)
+                }
+                NodeKind::Task(TaskKind::UseAction {
+                    target_key,
+                    approach,
+                    ..
+                }) => {
+                    let approach = *approach;
+                    let wanted = WantedAction {
+                        target_key,
+                        approach,
+                    };
+                    self.host.action_ready(turn, wanted, self.bb)
+                }
+                _ => false,
+            },
+        )
     }
 
     /// Runs the child while the actor holds a turn.

@@ -131,6 +131,7 @@ fn impossible_numbers(layer: &Settings) -> Vec<ProfileProblem> {
     let give_up = &layer.give_up;
     numbers.push(("give_up.after_seconds".into(), limit(give_up.after_seconds)));
     numbers.push(("give_up.beyond_home".into(), limit(give_up.beyond_home)));
+    numbers.push(("give_up.rest_seconds".into(), give_up.rest_seconds));
     if let Some(LostSight::Search { seconds, radius }) = layer.lost_sight {
         numbers.push(("lost_sight.seconds".into(), Some(seconds)));
         numbers.push(("lost_sight.radius".into(), Some(radius)));
@@ -222,6 +223,11 @@ fn check_brain(settings: &Settings, tree: &BehaviorTree) -> Vec<ProfileProblem> 
             );
             problems.push(ProfileProblem::new(format!("interests.{name}"), problem));
         }
+    }
+    let chooses = |kind: &NodeKind| matches!(kind, NodeKind::Task(TaskKind::UseAction { .. }));
+    if settings.actions.is_empty() && tree.nodes.iter().any(|n| chooses(&n.kind)) {
+        let problem = "the brain chooses among the profile's actions, but it lists none";
+        problems.push(ProfileProblem::new("actions", problem));
     }
     let mut asked = BTreeSet::new();
     for node in &tree.nodes {

@@ -228,6 +228,28 @@ fn a_profile_alone_makes_an_actor() {
 }
 
 #[test]
+fn home_is_where_an_actor_first_appeared() {
+    let mut tree = brain();
+    tree.keys.insert("home".into(), BbType::Vec3);
+    let mut s = setup();
+    let trees = KINDS.map(|k| (profile(k).brain, tree.clone()));
+    s.world
+        .insert_resource(concordia_ai::Trees::from_trees(trees));
+    let id = s.bare();
+    s.edit::<concordia_scene::builtin::Transform>(id, |t| t.translation.x = 7.0);
+    s.agent(id, |a| a.profile = "goat".into());
+    s.step(5);
+    s.edit::<concordia_scene::builtin::Transform>(id, |t| t.translation.x = 9.0);
+    s.step(5);
+    assert_eq!(s.get::<concordia_ai::Home>(id).position, [7.0, 0.0, 0.0]);
+    assert_eq!(s.key(id, "home"), Some(BbValue::Vec3([7.0, 0.0, 0.0])));
+    let position = [1.0, 2.0, 3.0];
+    s.world.insert(id, concordia_ai::Home { position }).unwrap();
+    s.step(2);
+    assert_eq!(s.key(id, "home"), Some(BbValue::Vec3(position)));
+}
+
+#[test]
 fn a_profile_fills_only_what_the_entity_leaves_out() {
     let mut s = setup();
     let id = s.bare();

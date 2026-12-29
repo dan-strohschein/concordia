@@ -39,7 +39,7 @@ Profile(
 )
 ```
 - **Using one:** give an entity `ai.Agent { profile: "ai/goat.profile.ron" }`. It needs no `ai.Brain`: the engine fills in its AI components.
-- **Settings:** `side`, `moves`, `senses`, `interests`, `lost_sight`, `give_up`, `calls`, `pools`, `keys` (blackboard values), `actions`, and `brain` in a layer that changes it. Leave out what the engine's defaults cover. `lost_sight`, `give_up` and `actions` only fill `ai.Following` and `ai.Actions` so far; tasks don't use them yet.
+- **Settings:** `side`, `moves`, `senses`, `interests`, `lost_sight`, `give_up`, `calls`, `pools`, `keys` (blackboard values), `actions`, and `brain` in a layer that changes it. Leave out what the engine's defaults cover.
 - **Variants** are named changes. A script sets `ai.Agent.variants`, for example `["hard", "frightened"]`; they stack, and the last wins. To give every actor a variant, present and future, put `ai.Variants { variants: ["hard"] }` on any entity. Profiles without that variant ignore it.
 - **The script wins:** what a script sets in `ai.Agent.overrides` stays over every layer until it is cleared. A component changed directly counts too: it becomes an override the next time the actor's layers change. The same goes for what the scene sets on the entity, if it differs from the engine's default.
 - **Switching off:** a layer can't take an entry out, but `enabled: false` turns off an interest or action, and an answer can be `false`.
@@ -47,6 +47,25 @@ Profile(
 - **Appearing in play:** list profiles that no placed actor names in `[ai] preload`. Their brains, and those of their variants, load with them.
 - **Editing during play:** in the editor, a saved profile changes its actors at once. If it has a mistake, they keep their settings and the log says why. Shipped games never look.
 - **Checking:** `ai.profile_check { path }` names each mistake: a missing brain, a key the brain doesn't declare, an action that reaches farther than the actor sees. `ai.inspect` shows every setting in force and the layer it came from.
+
+### Choosing what to do
+List what a kind can do, and let the brain pick:
+```ron
+actions: {
+    "bite": (max_range: 1.4, weight: 3.0, cooldown: 1.2, turn: (pool: "strike", cost: 1)),
+    "leap": (min_range: 3.0, max_range: 6.0, cooldown: 6.0),
+}
+```
+- **`UseAction { target_key, approach, limit_seconds }`** draws one by weight from the actions that are on, off cooldown and in range, then runs it as an `Act`. With `approach`, it also takes actions up to that many metres out of range, and walks there first.
+- An action with a `turn` waits for it like `TakeTurn`. Put what the actor does meanwhile in a later branch of the same selector: `[UseAction, Strafe]`.
+- A cooldown counts from the action's end, also when it was interrupted.
+- `Act { action }` still names one itself. If the actor's list has that action, its switch and cooldown count, but not its range.
+
+### Following and giving up
+These apply to `MoveTo` with `follow`, and to walking into range.
+- **`lost_sight`:** after half a second without sensing its target, the actor goes to where it last sensed it and waits until the memory fades (`GoToLastSeen`, the default), stops at once (`Stop`), or looks around there (`Search(seconds: 6.0, radius: 8.0)`). It doesn't repeat a vain search until it senses the target again.
+- **`give_up`:** `after_seconds: At(10.0)` or `beyond_home: At(20.0)` ends a chase. The actor then leaves that target alone for `rest_seconds` (5 by default), and doesn't use actions on it either. If the target hurts it, the rest ends at once.
+- **Home** is where an actor with a profile first appeared. A script can move it: `ai.Home { position }`. A brain that declares the `Vec3` key `home` finds it there, so `MoveTo { key: "home" }` walks back.
 
 ## Taking turns
 A **pool** is a named limit on any entity: how many may strike the player at once, talk to the shopkeeper, or sit on a bench. Only the game knows what a turn is for.

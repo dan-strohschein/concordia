@@ -148,6 +148,11 @@ fn tasks() -> Vec<TaskKind> {
             target_key: String::new(),
             limit_seconds: 7.7,
         },
+        TaskKind::UseAction {
+            target_key: key("foe"),
+            approach: 6.5,
+            limit_seconds: 7.7,
+        },
         TaskKind::Call {
             topic: key("help"),
             about_key: key("foe"),

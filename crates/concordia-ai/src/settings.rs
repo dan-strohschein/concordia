@@ -41,7 +41,7 @@ pub enum Limit {
 }
 
 /// How an actor follows, from its profile.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "ai.Following", category = "AI", default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Following {
@@ -51,6 +51,19 @@ pub struct Following {
     pub after_seconds: Limit,
     /// Metres from home at which it gives up a chase.
     pub beyond_home: Limit,
+    /// Seconds it then leaves its target alone, unless the target hurts it.
+    pub rest_seconds: f32,
+}
+
+impl Default for Following {
+    fn default() -> Self {
+        Self {
+            lost_sight: LostSight::default(),
+            after_seconds: Limit::default(),
+            beyond_home: Limit::default(),
+            rest_seconds: 5.0,
+        }
+    }
 }
 
 /// The turn an action needs.
@@ -251,6 +264,8 @@ layer! {
         after_seconds: Limit,
         /// Metres from home at which it gives up.
         beyond_home: Limit,
+        /// Seconds it then leaves its target alone, unless the target hurts it.
+        rest_seconds: f32,
     }
 }
 

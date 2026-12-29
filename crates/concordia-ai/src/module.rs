@@ -106,6 +106,9 @@ impl EngineModule for AiModule {
         register_component::<crate::Given>(registry)?;
         register_component::<crate::Following>(registry)?;
         register_component::<crate::Actions>(registry)?;
+        register_component::<crate::Home>(registry)?;
+        register_component::<crate::Chase>(registry)?;
+        register_component::<crate::Using>(registry)?;
         registry.register::<crate::Profile>()?;
         register_component::<crate::Acting>(registry)?;
         register_component::<crate::Asking>(registry)?;

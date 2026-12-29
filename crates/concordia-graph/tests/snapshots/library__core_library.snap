@@ -836,6 +836,36 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.use_action": {
+    "category": "Behavior",
+    "docs": "Does one of the actor's own actions (`ai.Actions`, from its profile) to the entity in blackboard `target_key`: drawn by weight from those that are on, off cooldown and in range, or up to `approach` metres out of it (default 0), once its turn comes up. Then as `behavior.act`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "target_key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "approach",
+        "required": false,
+        "ty": "f32"
+      },
+      {
+        "name": "limit_seconds",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.use_action",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.utility": {
     "category": "Behavior",
     "docs": "Runs the `behavior.option` child that scores best. `momentum` favours the current one (0.2: by a fifth); `top_n` picks at random among the best few, by score.",
