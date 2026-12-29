@@ -116,6 +116,17 @@ pub struct Decision {
     pub reason: String,
 }
 
+/// What a `TakeTurn` node asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WantedTurn<'a> {
+    /// The pool's name.
+    pub pool: &'a str,
+    /// The blackboard key holding whose pool it is.
+    pub key: &'a str,
+    /// What the turn costs.
+    pub cost: u32,
+}
+
 /// Runs the tasks the tree doesn't run itself (movement, animation, signals: the engine).
 pub trait TaskHost {
     /// Starts task node `node`; its first status.
@@ -124,6 +135,15 @@ pub trait TaskHost {
     fn update(&mut self, node: u32, task: &TaskKind, bb: &mut Blackboard) -> Status;
     /// Stops a running task early.
     fn abort(&mut self, node: u32, task: &TaskKind);
+    /// Whether `TakeTurn` node `node` may start; if not, it waits in the pool's queue for as long
+    /// as this is asked every time the actor thinks. A host without pools always says yes.
+    fn take_turn(&mut self, _node: u32, _wanted: WantedTurn<'_>, _bb: &Blackboard) -> bool {
+        true
+    }
+    /// Whether running `TakeTurn` node `node` still has its turn.
+    fn has_turn(&self, _node: u32) -> bool {
+        true
+    }
 }
 
 /// One tick of one agent's tree.
@@ -197,6 +217,7 @@ impl Ticker<'_> {
             NodeKind::Cooldown { seconds } => self.cooldown(i, *seconds),
             NodeKind::Loop { count } => self.repeat(i, *count),
             NodeKind::TimeLimit { seconds } => self.time_limit(i, *seconds),
+            NodeKind::TakeTurn { .. } => self.take_turn(i),
             NodeKind::Inverter => match self.exec(i + 1) {
                 Status::Success => Status::Failure,
                 Status::Failure => Status::Success,
@@ -234,7 +255,7 @@ impl Ticker<'_> {
     }
 
     /// Children in order until one succeeds; a higher-priority `Lower` condition that starts to
-    /// hold interrupts the running child.
+    /// hold, or a turn that comes up, interrupts the running child.
     fn selector(&mut self, i: u32) -> Status {
         let children = self.children(i);
         let mut k = if self.mem(i).running {
@@ -243,7 +264,7 @@ impl Ticker<'_> {
             0
         };
         if self.mem(i).running
-            && let Some(j) = (0..k).find(|&j| self.lower_abort_holds(children[j]))
+            && let Some(j) = (0..k).find(|&j| self.interrupts(children[j]))
         {
             self.abort(children[k]);
             k = j;
@@ -266,6 +287,61 @@ impl Ticker<'_> {
         }
         self.finish(i);
         Status::Failure
+    }
+
+    /// Whether higher-priority child `c` should take over from the running one.
+    fn interrupts(&mut self, c: u32) -> bool {
+        match self.turn_ready(c) {
+            Some(ready) => ready,
+            None => self.lower_abort_holds(c),
+        }
+    }
+
+    /// For a `TakeTurn` at `i`, or below it through conditions, cooldowns, loops and time limits:
+    /// whether it could start now. If only the turn is missing, asks for it.
+    fn turn_ready(&mut self, i: u32) -> Option<bool> {
+        let tree = self.tree;
+        let kind = |n: u32| &tree.nodes[n as usize].kind;
+        let passes = |n: &u32| {
+            matches!(
+                kind(*n),
+                NodeKind::Condition { .. }
+                    | NodeKind::Cooldown { .. }
+                    | NodeKind::Loop { .. }
+                    | NodeKind::TimeLimit { .. }
+            )
+        };
+        let turn = i + (i..).take_while(passes).count() as u32;
+        let NodeKind::TakeTurn { pool, key, cost } = kind(turn) else {
+            return None;
+        };
+        let open = (i..turn).all(|n| match kind(n) {
+            NodeKind::Condition { .. } => self.holds(n),
+            NodeKind::Cooldown { .. } => self.cooled(n),
+            _ => true,
+        });
+        let wanted = WantedTurn {
+            pool,
+            key,
+            cost: *cost,
+        };
+        Some(open && self.host.take_turn(turn, wanted, self.bb))
+    }
+
+    /// Runs the child while the actor holds a turn.
+    fn take_turn(&mut self, i: u32) -> Status {
+        if !self.mem(i).running {
+            if self.turn_ready(i) != Some(true) {
+                return Status::Failure;
+            }
+        } else if !self.host.has_turn(i) {
+            self.abort(i + 1);
+            self.finish(i);
+            return Status::Failure;
+        }
+        let status = self.exec(i + 1);
+        self.mem(i).running = status == Status::Running;
+        status
     }
 
     fn lower_abort_holds(&self, c: u32) -> bool {
@@ -400,9 +476,15 @@ impl Ticker<'_> {
         status
     }
 
+    /// Whether cooldown node `i` lets its child start.
+    fn cooled(&self, i: u32) -> bool {
+        self.state.time + EPS >= self.state.nodes[i as usize].until
+    }
+
     fn cooldown(&mut self, i: u32, seconds: f32) -> Status {
         let now = self.state.time;
-        if !self.mem(i).running && now + EPS < self.mem(i).until {
+        // Waiting for a turn doesn't start the cooldown.
+        if !self.mem(i).running && (!self.cooled(i) || self.turn_ready(i) == Some(false)) {
             return Status::Failure;
         }
         let status = self.exec(i + 1);

@@ -14,6 +14,7 @@ mod module;
 mod perception;
 mod query;
 mod tick;
+mod turns;
 mod utility;
 
 pub use act::{Acting, AiActAborted, AiActDone, AiActStarted, WaitingAct};
@@ -45,5 +46,6 @@ pub use query::{
     Filter, Generator, JudgedPoint, Level, MAX_POINTS, Measure, Place, Places, PointScore,
     PositionQuery, Subject,
 };
-pub use tick::{BtState, Decision, NodeMem, Status, TaskHost, Ticker};
+pub use tick::{BtState, Decision, NodeMem, Status, TaskHost, Ticker, WantedTurn};
+pub use turns::{TURNS, Turn, TurnOrder, TurnPool, TurnPools, Turns};
 pub use utility::{Choice, Consideration, Curve, Input, Selection, UtilityOption, choose, score};

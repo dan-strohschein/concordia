@@ -146,6 +146,14 @@ impl Compiler<'_> {
                 },
                 &["child"],
             ),
+            "behavior.take_turn" => (
+                NodeKind::TakeTurn {
+                    pool: p.text("pool")?,
+                    key: p.key("key")?.0,
+                    cost: p.int("cost").unwrap_or(1).max(0) as u32,
+                },
+                &["child"],
+            ),
             "behavior.time_limit" => (
                 NodeKind::TimeLimit {
                     seconds: p.float("seconds")?,

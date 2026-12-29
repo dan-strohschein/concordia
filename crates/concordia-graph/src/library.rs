@@ -510,6 +510,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             vec![req("seconds", F32)],
         ),
         decorator(
+            "behavior.take_turn",
+            "Runs its child only while the actor holds a turn from `pool` on the entity in `key`; fails while it waits. `cost` (default 1) counts toward the pool's limit.",
+            vec![text("pool"), text("key"), pin("cost", I32, false)],
+        ),
+        decorator(
             "behavior.inverter",
             "Swaps its child's success and failure.",
             vec![],
