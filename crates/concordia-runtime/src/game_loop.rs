@@ -311,6 +311,15 @@ impl Viewer {
         Ok(())
     }
 
+    /// Tells the renderer the screen's refresh rate, for even frame pacing.
+    fn refresh(&self, hz: f64) -> Result<(), PlayError> {
+        let told = self.runtime.block_on(
+            self.handle
+                .run(move |engine| concordia_render::set_display_refresh(engine, hz)),
+        );
+        Ok(told??)
+    }
+
     /// Hands `event` to the player, through the engine handle.
     fn play(&mut self, event: &WindowEvent) -> Result<(), PlayError> {
         let Some(player) = &mut self.player else {
@@ -334,6 +343,7 @@ impl Viewer {
                 view,
                 ..
             } => self.opened(*width, *height, *view),
+            WindowEvent::DisplayRefresh { hz } if self.layer.is_some() => self.refresh(*hz),
             _ => Ok(()),
         };
         let result = opened.and_then(|()| self.play(&event));

@@ -209,6 +209,8 @@ pub struct Renderer {
     timeline: Option<concordia_rhi::Timeline>,
     in_flight: std::collections::VecDeque<InFlight>,
     frames_in_flight: usize,
+    /// The least time each presented frame stays on screen (`set_min_display`).
+    min_display: Option<std::time::Duration>,
     /// Transient heaps of retired frames, reused by later ones.
     recycle: Recycler,
     /// What the shadow maps currently hold (see `shadow_key`).
@@ -639,6 +641,7 @@ impl Renderer {
             timeline: None,
             in_flight: std::collections::VecDeque::new(),
             frames_in_flight: 2,
+            min_display: None,
             recycle: Recycler::default(),
             shadow_key: None,
             shadow_technique: Default::default(),
@@ -687,6 +690,11 @@ impl Renderer {
     /// Presented frames not yet known to be finished (diagnostics).
     pub fn frames_in_flight(&self) -> usize {
         self.in_flight.len()
+    }
+
+    /// Keeps each presented frame on screen for at least `time` (`Present::min_display`).
+    pub fn set_min_display(&mut self, time: Option<std::time::Duration>) {
+        self.min_display = time;
     }
 
     /// Whether background work (environment prefiltering) will change later frames.
@@ -5055,6 +5063,7 @@ impl Renderer {
                         signal: &signal,
                         on_presented: callbacks.presented,
                         on_gpu_time: callbacks.gpu_time,
+                        min_display: self.min_display,
                     },
                 )?,
                 _ => {

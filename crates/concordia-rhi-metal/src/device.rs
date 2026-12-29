@@ -861,7 +861,13 @@ impl Device for MetalDevice {
             if let Some(callback) = present.on_presented {
                 crate::surface::on_presented(&drawable, callback);
             }
-            command_buffer.presentDrawable(objc2::runtime::ProtocolObject::from_ref(&*drawable));
+            let shown = objc2::runtime::ProtocolObject::from_ref(&*drawable);
+            match present.min_display {
+                Some(least) => {
+                    command_buffer.presentDrawable_afterMinimumDuration(shown, least.as_secs_f64())
+                }
+                None => command_buffer.presentDrawable(shown),
+            }
             command_buffer.commit();
             inner.last = Some(command_buffer);
             Ok(())

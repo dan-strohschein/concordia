@@ -136,6 +136,11 @@ pub enum WindowEvent {
         /// Physical pixels per logical pixel.
         scale_factor: f64,
     },
+    /// The window is on a display of this refresh rate (after opening, and when it changes).
+    DisplayRefresh {
+        /// Refreshes per second.
+        hz: f64,
+    },
     /// Keyboard focus gained (true) or lost.
     Focused(bool),
     /// The user asked to close the window.
@@ -210,6 +215,7 @@ pub fn run_window(
         modifiers: Modifiers::default(),
         deadline: options.exit_after.map(|d| Instant::now() + d),
         stop: options.stop,
+        refresh_mhz: None,
         gamepads: Gamepads::new(),
         error: None,
     };
@@ -228,6 +234,8 @@ struct Runner<'a> {
     modifiers: Modifiers,
     deadline: Option<Instant>,
     stop: Option<Arc<AtomicBool>>,
+    /// The display's refresh rate (mHz) the app was last told.
+    refresh_mhz: Option<u32>,
     gamepads: Gamepads,
     error: Option<PlatformError>,
 }
@@ -285,6 +293,17 @@ impl Runner<'_> {
         Ok(opened)
     }
 
+    /// Tells the app its display's refresh rate when it is new.
+    fn sync_refresh(&mut self, event_loop: &ActiveEventLoop) {
+        let monitor = self.window.as_ref().and_then(Window::current_monitor);
+        let refresh = monitor.and_then(|m| m.refresh_rate_millihertz());
+        if let Some(mhz) = refresh.filter(|_| refresh != self.refresh_mhz) {
+            self.refresh_mhz = refresh;
+            let hz = f64::from(mhz) / 1000.0;
+            self.send(event_loop, WindowEvent::DisplayRefresh { hz });
+        }
+    }
+
     /// Sends every gamepad event since the last turn.
     fn poll_gamepads(&mut self, event_loop: &ActiveEventLoop) {
         for input in self.gamepads.poll() {
@@ -303,7 +322,10 @@ impl ApplicationHandler for Runner<'_> {
             return;
         }
         match self.open(event_loop) {
-            Ok(opened) => self.send(event_loop, opened),
+            Ok(opened) => {
+                self.send(event_loop, opened);
+                self.sync_refresh(event_loop);
+            }
             Err(e) => {
                 self.error = Some(e);
                 event_loop.exit();
@@ -326,6 +348,13 @@ impl ApplicationHandler for Runner<'_> {
         }
         if let Some(event) = convert(&event, self.scale()) {
             self.send(event_loop, event);
+        }
+        use winit::event::WindowEvent as W;
+        if matches!(
+            event,
+            W::Moved(_) | W::Resized(_) | W::ScaleFactorChanged { .. } | W::Focused(true)
+        ) {
+            self.sync_refresh(event_loop);
         }
         if let Some(text) = typed(&event, self.modifiers) {
             self.send(event_loop, WindowEvent::Input(InputEvent::Text(text)));

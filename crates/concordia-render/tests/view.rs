@@ -8,6 +8,7 @@ use std::sync::Arc;
 use concordia_api::{Engine, EngineConfig, EngineModule};
 use concordia_assets::AssetsModule;
 use concordia_core::id::SessionId;
+use concordia_core::math::Vec3;
 use concordia_render::{RenderModule, View};
 use serde_json::{Value, json};
 
@@ -1028,4 +1029,42 @@ fn overlays_list_every_debug_layer_the_modules_draw() {
     let mut h = Harness::with(vec![Arc::new(Overlapping)]);
     let out = h.ok("viewport.overlays", json!({"debug": ["overlapping"]}));
     assert_eq!(out["layers"], json!(["overlapping"]), "{out}");
+}
+
+/// The renderer hands each present how long frames stay on screen (M19 D22).
+#[test]
+fn presents_carry_the_least_time_on_screen() {
+    // Made first so it drops last: the renderer presents to it until it drops.
+    let layer = common::test_surface(64, 48);
+    let Some(device) = common::device() else {
+        return;
+    };
+    let device = Arc::new(concordia_testkit::recording::RecordingDevice::new(device));
+    let compiler = concordia_testkit::shaders::shader_compiler();
+    let mut r = concordia_render::Renderer::new(device.clone(), Box::new(compiler)).unwrap();
+    let mut s = common::Scene::new();
+    s.camera(
+        Vec3::new(0.0, 0.0, 4.0),
+        Vec3::ZERO,
+        concordia_render::Camera::reference(),
+    );
+    // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
+    let surface = unsafe { r.create_surface(layer.target) }.unwrap();
+    let world = concordia_render::RenderWorld::extract(&s.world);
+    let request = concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: 64,
+        height: 48,
+        overlays: None,
+        view_mode: Default::default(),
+        debug: Vec::new(),
+        rigs: Vec::new(),
+        ui: Default::default(),
+    };
+    for hold in [None, Some(std::time::Duration::from_millis(15)), None] {
+        r.set_min_display(hold);
+        assert!(r.present(&world, &mut s.assets, &request, surface).unwrap());
+        assert_eq!(device.min_display(), hold);
+    }
 }

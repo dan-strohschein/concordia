@@ -105,6 +105,8 @@ enum Job {
     Fog(crate::fog::FogSettings),
     /// How many presented frames may overlap (`Renderer::set_frames_in_flight`).
     FramesInFlight(usize),
+    /// The refresh rate (Hz) of the screen the viewport is on (`Cadence`).
+    Refresh(f64),
     /// Limit how often the viewport is drawn (`FramePacer`).
     Pace(crate::pacing::FramePacer),
     Attach {
@@ -247,6 +249,11 @@ impl RenderThread {
         self.send(Job::FramesInFlight(frames))
     }
 
+    /// Tells the thread its screen's refresh rate; returns at once.
+    pub(crate) fn set_refresh(&self, hz: f64) -> Result<(), RenderError> {
+        self.send(Job::Refresh(hz))
+    }
+
     /// Paces viewport frames by `pacer`; returns at once.
     pub(crate) fn set_pace(&self, pacer: crate::pacing::FramePacer) -> Result<(), RenderError> {
         self.send(Job::Pace(pacer))
@@ -337,6 +344,9 @@ struct Worker {
     last_frame: LastFrame,
     /// The frame-rate limit.
     pacer: crate::pacing::FramePacer,
+    /// How long frames stay on screen, and the GPU times (ms) that decide it.
+    cadence: crate::cadence::Cadence,
+    gpu_times: (mpsc::Sender<f64>, mpsc::Receiver<f64>),
 }
 
 impl Worker {
@@ -352,6 +362,8 @@ impl Worker {
             own_ids: 1 << 63,
             last_frame,
             pacer: Default::default(),
+            cadence: Default::default(),
+            gpu_times: mpsc::channel(),
         }
     }
 
@@ -626,6 +638,11 @@ impl Worker {
                 }
                 latest
             }
+            Job::Refresh(hz) => {
+                self.cadence.set_refresh(hz);
+                self.renderer.set_min_display(self.cadence.hold());
+                latest
+            }
             Job::Pace(pacer) => {
                 self.pacer = pacer;
                 latest
@@ -740,6 +757,17 @@ impl Worker {
         Ok(())
     }
 
+    /// Follows the finished frames' GPU times with how long frames stay on screen.
+    fn keep_cadence(&mut self) {
+        while let Ok(ms) = self.gpu_times.1.try_recv() {
+            if self.cadence.note(ms) {
+                let hold = self.cadence.hold();
+                tracing::info!(target: "concordia::render", ?hold, gpu_ms = ms, "frame hold changed");
+                self.renderer.set_min_display(hold);
+            }
+        }
+    }
+
     fn present(&mut self, frame: ViewportFrame) {
         let ViewportFrame {
             scene,
@@ -750,8 +778,10 @@ impl Worker {
         let Some(surface) = self.surface else {
             return remove_frame(&log, id);
         };
+        self.keep_cadence();
         let start = Instant::now();
         let number = self.renderer.frames() + 1;
+        let to_cadence = self.gpu_times.0.clone();
         let (to_log, to_stats) = (
             gpu_time_callback(log.clone(), id),
             stats::gpu_callback(self.last_frame.clone(), number),
@@ -759,6 +789,9 @@ impl Worker {
         let callbacks = FrameCallbacks {
             presented: Some(presented_callback(log.clone(), id)),
             gpu_time: Some(Box::new(move |ms| {
+                if let Some(ms) = ms.total_ms {
+                    let _ = to_cadence.send(ms);
+                }
                 to_log(ms.clone());
                 to_stats(ms);
             })),

@@ -21,6 +21,7 @@ pub struct RecordingDevice {
     submits: AtomicU64,
     pipelines_made: AtomicU64,
     pipelines_destroyed: AtomicU64,
+    min_display: std::sync::Mutex<Option<Duration>>,
 }
 
 impl std::fmt::Debug for RecordingDevice {
@@ -42,12 +43,18 @@ impl RecordingDevice {
             submits: AtomicU64::new(0),
             pipelines_made: AtomicU64::new(0),
             pipelines_destroyed: AtomicU64::new(0),
+            min_display: Default::default(),
         }
     }
 
     /// Host waits so far: `wait_idle`, `wait_timeline` and `read_buffer` calls.
     pub fn host_waits(&self) -> u64 {
         self.waits.load(Ordering::SeqCst)
+    }
+
+    /// The last present's `min_display`.
+    pub fn min_display(&self) -> Option<Duration> {
+        *self.min_display.lock().expect("not poisoned")
     }
 
     /// Submits so far.
@@ -218,6 +225,7 @@ impl Device for RecordingDevice {
         self.inner.acquire(surface, width, height)
     }
     fn present(&self, surface: Surface, present: Present<'_>) -> Result<(), RhiError> {
+        *self.min_display.lock().expect("not poisoned") = present.min_display;
         self.inner.present(surface, present)
     }
     fn destroy_surface(&self, surface: Surface) {

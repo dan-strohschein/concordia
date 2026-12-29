@@ -411,7 +411,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 3. **Other platforms.** The CI `package` workflow produces the macOS and Linux bundles, and each plays the replay with the recorded hashes. Windows joins with 19.7 (D19).
 4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
 5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
-6. **60 fps on the author's Mac (D22).** Measured there for each candidate build. At 5c5ef46e: 59.6 fps on mains, 59.7 on battery, no drop.
+6. **60 fps on the author's Mac (D22).** Measured there for each candidate build. At a0ebfb7f: 60.3 fps on mains, 62.9 on battery, no lasting drop, but uneven: 18% and 43% of the gaps between frames were a refresh early or late (0.1% at 5c5ef46e, which was slower). Frames on a fast screen are now held for whole refreshes (`Cadence`, `Present::min_display`): a steady 60 on a 120 Hz screen when the GPU can't keep 120. It works from GPU times alone, and Vulkan has no such hold yet. Still to be measured on the author's Mac.
 
 ## Risks & mitigations
 | Risk | Mitigation |

@@ -1463,6 +1463,18 @@ pub fn set_frames_in_flight(engine: &mut Engine, frames: usize) -> Result<(), Ap
         .map_err(api_error)
 }
 
+/// Tells the renderer the refresh rate (Hz) of the screen its window is on, so a game too heavy
+/// for a fast screen's full rate shows evenly spaced frames; 0 means unknown.
+pub fn set_display_refresh(engine: &mut Engine, hz: f64) -> Result<(), ApiError> {
+    if !hz.is_finite() || hz < 0.0 {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!("a refresh rate must be 0 (unknown) or more, not {hz}"),
+        ));
+    }
+    render_thread(engine)?.set_refresh(hz).map_err(api_error)
+}
+
 /// Releases the native viewport surface (before its window goes away); harmless without one.
 pub fn detach_surface(engine: &mut Engine) -> Result<(), ApiError> {
     let state = engine
