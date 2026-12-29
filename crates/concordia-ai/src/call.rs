@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_core::rng::{SimRng, processor_seed};
+use concordia_core::rng::SimRng;
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::Transform;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::thinking;
-use crate::engine::{THINK, base_seed, stream};
+use crate::agent::{seeded_delay, thinking};
+use crate::engine::THINK;
 use crate::perception::SENSE;
 use crate::{Agent, BbValue, Blackboard, Brain, Member, Memory, Remembered, Sense};
 
@@ -71,6 +71,7 @@ pub struct AiCalled {
 
 /// A call an actor will answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.HeardCall")]
 pub struct HeardCall {
     /// The call.
     pub call: AiCalled,
@@ -82,6 +83,7 @@ pub struct HeardCall {
 
 /// A call an actor has heard, so it doesn't answer it again when others pass it on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.KnownCall")]
 pub struct KnownCall {
     /// The topic.
     pub topic: String,
@@ -255,18 +257,10 @@ fn hear(
                     ..call.clone()
                 },
                 from: caller,
-                due: ctx.tick.0 + delay(view, ctx, *id, settings.delay),
+                due: ctx.tick.0 + seeded_delay(view, ctx, CALLS, *id, settings.delay),
             });
         }
     }
-}
-
-/// Ticks until `id` answers: seeded, at least one.
-fn delay(view: &View<'_>, ctx: &SystemCtx<'_>, id: EntityId, (least, most): (f32, f32)) -> u64 {
-    let seed = processor_seed(base_seed(view), ctx.tick.0, CALLS);
-    let least = least.max(0.0);
-    let extra = (most - least).max(0.0) * SimRng::new(seed).fork(stream(id)).next_f32();
-    (((least + extra) / ctx.dt).round() as u64).max(1)
 }
 
 /// Tells each hearer what it heard: its `call` keys, what it now believes, and what follows.

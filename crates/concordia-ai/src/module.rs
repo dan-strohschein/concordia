@@ -96,6 +96,11 @@ impl EngineModule for AiModule {
         register_component::<crate::Member>(registry)?;
         register_component::<crate::Standing>(registry)?;
         register_component::<crate::Calls>(registry)?;
+        register_component::<crate::Moves>(registry)?;
+        register_component::<crate::Moving>(registry)?;
+        register_component::<crate::Route>(registry)?;
+        register_component::<crate::Danger>(registry)?;
+        register_component::<crate::Alarms>(registry)?;
         register_component::<crate::Heard>(registry)?;
         register_component::<crate::AiCalled>(registry)?;
         register_component::<crate::Turns>(registry)?;

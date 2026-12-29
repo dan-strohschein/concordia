@@ -47,7 +47,13 @@ pub(crate) fn wants_plan(
         NavStatus::Moving if crowd => false,
         NavStatus::Moving => off_path(state, position) > agent.path_max_distance,
         NavStatus::Idle | NavStatus::Waiting => true,
-        NavStatus::Arrived | NavStatus::Failed => false,
+        // A target nudged by less than the arrival distance can still be out of it.
+        NavStatus::Arrived => {
+            !state.partial
+                && state.planned_for != Some(target)
+                && !agent.near(position, target, agent.target_desired_distance)
+        }
+        NavStatus::Failed => false,
     };
     if needs && state.status != NavStatus::Waiting {
         state.status = NavStatus::Waiting;

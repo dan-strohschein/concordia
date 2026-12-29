@@ -23,6 +23,7 @@ pub const GROUP_PREFIX: &str = "group.";
 
 /// What happens to a role whose holder is gone, switched off or has left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.WhenLost")]
 pub enum WhenLost {
     /// The member without a role nearest to where the holder was takes it.
     #[default]
@@ -34,6 +35,7 @@ pub enum WhenLost {
 /// A role a group hands out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
+#[reflect(name = "ai.Role")]
 pub struct Role {
     /// How many members have it.
     pub count: u32,
@@ -74,6 +76,7 @@ pub struct Member {
 
 /// One place for a holder of a role.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.RoleSlot")]
 pub struct RoleSlot {
     /// Who has it.
     pub holder: Option<EntityId>,

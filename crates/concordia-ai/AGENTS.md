@@ -21,6 +21,8 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 - Position queries (23a.2, `query.rs`, `asking.rs`): `PositionQuery::judge` judges one point, and both `ai.query` and `ai.query_run` use it. `ai.query` runs between `ai.sense` and `ai.think`, judges `query_points_per_tick` points a tick, and starts with the actor it stopped at. Scores share `utility::combine` with utility options.
 - Turns (23a.3, `turns.rs`): `ai.turns` hands them out in one serial step before `ai.think`. The holders' own `ai.Turns` are the only record of who holds what, so a despawned holder frees its turn by itself. A place in the queue lasts only while the tree asks for it each time it thinks (`EngineHost::settle`).
 - Together (23a.3): `ai.groups` (`group.rs`) settles roles and copies noticeboards into `group.*` keys; `Share` is an `ai.Tell` to the group. `ai.places` (`circle.rs`) matches spots to actors in angle order, turned by the circular mean of their offsets. `ai.calls` (`call.rs`) stores a call told to a hearer as a `Sense::Told` memory, which becomes a target only if the hearer is hostile to it or has an interest in it.
+- Moves (23a.4, `moves.rs`): each picks goals for navigation and keeps its `Step` in `ai.Moving`; every end and abort clears the goal. An arrival or failure counts only for the goal the agent has now (`arrival`, `path_failed`). `ai.face` (`facing.rs`) turns actors before `ai.think`; `FaceTarget` turns its own. `ai.dangers` (`danger.rs`) knows areas, never their cause.
+- Every reflected type is named `ai.<Name>`: a plain name clashes with a game's own type and stops it from loading (`tests/module.rs` checks).
 - New state goes in **new** components: recorded replays hash every field of `ai.Brain`, `ai.Blackboard`, `ai.BtState`, `ai.Perceiver` and `ai.Memory`.
 - `MoveTo { follow }` aims at the remembered place of an entity the agent remembers, so it can't see through walls; only the arrival check uses the true position.
 
@@ -51,7 +53,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 Colledanchise & Ögren, *Behavior Trees in Robotics and AI* (CRC 2018) for composite semantics; Champandard's AiGameDev articles on event-driven BTs (2007–2012) and UE's public behavior-tree documentation for abort modes (no code); Mark & Dill, "Improving AI Decision Modeling Through Utility Theory" (GDC 2010); Mark, "Building a Better Centaur: AI at Massive Scale" (GDC 2015) for the compensation factor; Graham, "An Introduction to Utility Theory" (Game AI Pro, 2013) for curves.
 
 ## Status
-M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1–23a.3: actors the game controls in play, position queries, turns, groups, places, calls.
+M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1–23a.3: actors the game controls in play, position queries, turns, groups, places, calls, moves.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

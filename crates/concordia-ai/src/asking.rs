@@ -42,6 +42,7 @@ impl Queries {
 
 /// The best point so far.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.BestPoint")]
 pub struct BestPoint {
     /// Where.
     pub position: [f32; 3],
@@ -51,6 +52,7 @@ pub struct BestPoint {
 
 /// A running position query.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Ask")]
 pub struct Ask {
     /// The task node that asked.
     pub node: u32,
