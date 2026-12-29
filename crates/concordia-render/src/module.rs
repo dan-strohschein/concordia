@@ -700,6 +700,7 @@ pub fn set_quality(engine: &mut Engine, level: u8) -> Result<(), ApiError> {
     }
     state.quality = quality;
     state.send_gi()?;
+    state.send_fog()?;
     state.send_scale()
 }
 
@@ -729,6 +730,16 @@ impl RenderState {
         match &self.thread {
             Some(thread) => thread
                 .set_gi(self.quality.limit_gi(self.gi))
+                .map_err(api_error),
+            None => Ok(()),
+        }
+    }
+
+    /// Sends the renderer the fog volume that runs: the session's, as the quality limits it.
+    fn send_fog(&self) -> Result<(), ApiError> {
+        match &self.thread {
+            Some(thread) => thread
+                .set_fog(self.quality.limit_fog(self.fog))
                 .map_err(api_error),
             None => Ok(()),
         }
@@ -810,10 +821,7 @@ pub(crate) fn set_fog(engine: &mut Engine, fog: crate::fog::FogSettings) -> Resu
         .state_mut::<RenderState>()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     state.fog = fog;
-    match &state.thread {
-        Some(thread) => thread.set_fog(fog).map_err(api_error),
-        None => Ok(()),
-    }
+    state.send_fog()
 }
 
 /// Diffuse GI as the session runs it.
@@ -889,7 +897,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             state.temporal,
             state.shadows,
             state.quality.limit_gi(state.gi),
-            state.fog,
+            state.quality.limit_fog(state.fog),
         );
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
