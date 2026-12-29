@@ -28,6 +28,7 @@ pub mod ibl;
 mod instance_params;
 mod instanced;
 pub mod inventory;
+mod light_switch;
 mod lighting;
 #[cfg(test)]
 mod lut_check;

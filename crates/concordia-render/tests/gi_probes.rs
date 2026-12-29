@@ -595,3 +595,119 @@ fn light_beside_a_lamp_stays_steady() {
         "light settles at {level} of the truth"
     );
 }
+
+/// Lighting a lamp or its burning out changes the light around it once, without back and forth
+/// (M19).
+#[test]
+fn light_changes_smoothly_when_a_lamp_switches() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let grey = mat_ref("grey");
+    let mut scene = GiScene::default();
+    scene.add_material(&grey, &Material::from_slab(Slab::default()));
+    let mut block = |name: &str, size: [f32; 3], at: Vec3| {
+        let mesh = mesh_ref(name);
+        scene.add_mesh(&mesh, &shapes::cube(size)).unwrap();
+        GiInstance {
+            mesh,
+            material: grey.clone(),
+            world: Mat4::from_translation(at),
+        }
+    };
+    let instances = [
+        block("ground", [20.0, 0.2, 20.0], Vec3::new(0.0, -0.1, 0.0)),
+        block("cap", [0.5, 0.1, 0.5], Vec3::new(1.5, 3.1, 0.0)),
+        block("other_cap", [0.5, 0.1, 0.5], Vec3::new(-1.5, 3.1, 0.0)),
+        block("wall", [6.0, 4.0, 0.2], Vec3::new(0.0, 2.0, -3.5)),
+    ];
+    scene.update(&instances);
+    let lamp = |x: f32, intensity: f32| GiLight {
+        position: Vec3::new(x, 2.95, 0.0),
+        range: 14.0,
+        direction: Vec3::NEG_Y,
+        intensity: Vec3::splat(intensity),
+        spot: (0.0, 1.0),
+        shadowed: true,
+        falloff_exponent: 2.0,
+    };
+    let grid = ProbeGrid {
+        origin: Vec3::new(-3.0, 0.75, -3.0),
+        counts: UVec3::new(5, 3, 5),
+        spacing: 1.5,
+    };
+    let count = grid.counts.element_product();
+    // The frames a switch is watched for.
+    const SHOWN: usize = 40;
+    const SWITCH: u32 = 240;
+    // Each probe's light from the frame before the second lamp goes from `from` to `to`, and its
+    // settled light long after.
+    let switch = |from: f32, to: f32, seed: u32| {
+        let mut gi = probes(device.as_ref());
+        let mut switching = Vec::<Vec<f32>>::new();
+        let mut settled = vec![0.0f32; count as usize];
+        for frame in 0..600 {
+            let now = if frame < SWITCH { from } else { to };
+            let inputs = GiInputs {
+                grid,
+                rays: 128,
+                frame: frame + seed,
+                lights: vec![lamp(-1.5, 300.0), lamp(1.5, now)],
+                light_changes: match frame {
+                    SWITCH => vec![(Vec3::new(1.5, 2.95, 0.0), 14.0)],
+                    _ => Vec::new(),
+                },
+                turns: 4,
+                relocate: frame < 40,
+                ..Default::default()
+            };
+            gi.update(device.as_ref(), &scene, &inputs).unwrap();
+            let shown = frame + 1 >= SWITCH && switching.len() <= SHOWN;
+            if !shown && frame < 560 {
+                continue;
+            }
+            let light = (0..count).map(|p| {
+                let e = gi.irradiance(device.as_ref(), p).unwrap();
+                e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32
+            });
+            match shown {
+                true => switching.push(light.collect()),
+                false => settled
+                    .iter_mut()
+                    .zip(light)
+                    .for_each(|(s, l)| *s += l / 40.0),
+            }
+        }
+        (switching, settled)
+    };
+    for (name, from, to) in [("lit", 0.0, 300.0), ("out", 300.0, 0.0)] {
+        // Per probe, how far its light went back and forth rather than straight to its new level;
+        // and how much of the change is still to come after half a second.
+        let (mut wobble, mut worst, mut left) = (0.0f32, 0.0f32, 0.0f32);
+        let seeds = [0, 10_000, 20_000];
+        for seed in seeds {
+            let (switching, settled) = switch(from, to, seed);
+            for p in 0..count as usize {
+                let steps = switching.windows(2).map(|w| w[1][p] - w[0][p]);
+                let path: f32 = steps.map(f32::abs).sum();
+                let straight = (switching[SHOWN][p] - switching[0][p]).abs();
+                let back = (path - straight) / settled[p];
+                wobble += back / (count as usize * seeds.len()) as f32;
+                worst = worst.max(back);
+            }
+            let total = |f: &[f32]| f.iter().sum::<f32>();
+            let gap = |f: &[f32]| (total(f) - total(&settled)).abs();
+            left += gap(&switching[30]) / gap(&switching[0]) / seeds.len() as f32;
+        }
+        println!("{name}: back and forth {wobble:.4}, worst {worst:.4}; {left:.3} left after 30");
+        assert!(
+            wobble < 0.01,
+            "{name}: light goes back and forth by {wobble}"
+        );
+        assert!(
+            worst < 0.15,
+            "{name}: a probe goes back and forth by {worst}"
+        );
+        assert!(left < 0.1, "{name}: {left} of the change is left");
+    }
+}

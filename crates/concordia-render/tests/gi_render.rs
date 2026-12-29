@@ -490,3 +490,72 @@ fn bounce_light_follows_a_lamp_that_switches() {
         "out: {out}, from {settled}"
     );
 }
+
+/// Something that starts to move doesn't make the light elsewhere jump at low quality, where a
+/// probe's few rays are too noisy to blend fast (M19).
+#[test]
+fn a_distant_move_leaves_a_lamp_lit_ground_steady() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    let gi = Gi {
+        tier: None,
+        technique: GiTechnique::probes,
+        settings: GiSettings {
+            rays: 128,
+            turns: 4,
+            ..GiSettings::default()
+        },
+    };
+    renderer.set_gi(gi).unwrap();
+    let mut scene = Scene::new();
+    let grey = scene.material("white", white());
+    let up = Quat::IDENTITY;
+    scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(40.0));
+    let cap = Vec3::new(0.5, 0.1, 0.5);
+    scene.mesh("cube", grey.clone(), Vec3::new(0.0, 3.1, -2.0), up, cap);
+    let wagon = scene.mesh("cube", grey, Vec3::new(9.0, 0.5, 0.0), up, Vec3::ONE);
+    let lamp = scene.entity(Vec3::new(0.0, 2.95, -2.0), up, Vec3::ONE);
+    let light = concordia_render::PointLight {
+        intensity_lumens: 2400.0,
+        range: 14.0,
+        ..Default::default()
+    };
+    scene.world.insert(lamp, light).unwrap();
+    scene.camera(
+        Vec3::new(0.0, 6.0, 4.0),
+        Vec3::new(0.0, 0.0, 0.0),
+        Camera {
+            exposure_ev100: 1.0,
+            msaa: Msaa::Off,
+            ..Camera::reference()
+        },
+    );
+    let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+    // The mean of each 16 × 16 block of the picture.
+    let mut blocks = |scene: &mut Scene| -> Vec<f32> {
+        let image = scene.render(&mut renderer, SIZE.0, SIZE.1).rgba;
+        let mean = |bx: usize, by: usize| {
+            let row = |y: usize| (0..16).map(move |x| (y * w + bx * 16 + x) * 4 + 1);
+            let at = (by * 16..by * 16 + 16).flat_map(row);
+            at.map(|k| f32::from(image[k])).sum::<f32>() / 256.0
+        };
+        let rows = (0..h / 16).flat_map(|y| (0..w / 16).map(move |x| (x, y)));
+        rows.map(|(x, y)| mean(x, y)).collect()
+    };
+    for _ in 0..60 {
+        blocks(&mut scene);
+    }
+    let mut last = blocks(&mut scene);
+    let mut worst = 0.0f32;
+    for frame in 0..24 {
+        let placed = scene.world.get_mut::<Transform>(wagon).unwrap();
+        placed.translation.z = 0.05 * frame as f32;
+        let now = blocks(&mut scene);
+        let steps = now.iter().zip(&last).map(|(a, b)| (a - b).abs());
+        worst = steps.fold(worst, f32::max);
+        last = now;
+    }
+    println!("the largest change between frames: {worst:.2} of 255");
+    assert!(worst < 1.0, "the ground's light jumps by {worst}");
+}

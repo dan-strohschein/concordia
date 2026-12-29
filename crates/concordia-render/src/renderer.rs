@@ -5339,6 +5339,7 @@ impl Renderer {
             // Only while lighting may have changed: a still world keeps its convergence.
             still_rejection: self.temporal_switches.still_rejection
                 && self.stillness.rejecting(job.max_count),
+            relit: self.stillness.relit(),
         };
         let metalfx = job
             .scaler

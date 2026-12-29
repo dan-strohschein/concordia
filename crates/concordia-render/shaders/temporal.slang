@@ -9,7 +9,7 @@ import bindless;
 // color: the internal HDR (alpha: the reactive mask, blended coverage); depth: reverse-Z; motion:
 // now minus then in UV; history / prev_depth: last frame's (sampled); out: the new history
 // (storage); flags: bit 0 there is history, bit 1 disocclusion test, bit 2 reactive mask, bit 3
-// still rejection; jitter:
+// still rejection, bit 4 a light just switched; jitter:
 // this frame's offset in input pixels (x right, y down); depth_terms linearize depth:
 // z = -(x·d + y) / (z·d + w).
 struct TaaPush {
@@ -28,6 +28,7 @@ static const uint HAS_HISTORY = 1;
 static const uint DISOCCLUSION = 2;
 static const uint REACTIVE = 4;
 static const uint STILL_REJECTION = 8;
+static const uint RELIT = 16;
 // A gap past this fraction of the depth (plus a little per pixel of motion) is a disocclusion.
 static const float DEPTH_GAP = 0.01;
 static const float DEPTH_GAP_PER_PIXEL = 0.002;
@@ -119,6 +120,21 @@ float edge_memory(uint kept, int2 at, float2 size) {
     return m;
 }
 
+// Whether any pixel of the 3 × 3 around `at` has a depth edge this frame (what `edge_memory` reaches).
+bool edge_in_sight(uint depth, int2 at, float2 size) {
+    float d[25];
+    [ForceUnroll]
+    for (int k = 0; k < 25; k++) { d[k] = load(depth, at + int2(k % 5 - 2, k / 5 - 2), size).r; }
+    for (int c = 0; c < 9; c++) {
+        int first = (c / 3) * 5 + c % 3;
+        float near[9];
+        [ForceUnroll]
+        for (int k = 0; k < 9; k++) { near[k] = d[first + (k / 3) * 5 + k % 3]; }
+        if (depth_edge(near)) return true;
+    }
+    return false;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
@@ -205,6 +221,10 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
             // The lighting changed under a still surface (a shadow slid off it): with no depth
             // edge here now or lately, nothing sub-pixel can be hiding, so clipping is safe.
             float memory = depth_edge(depths) ? 1.0 : edge_memory(push.prev_depth, at, push.input_size);
+            // When a light just switched, its old light would outline every edge: an edge in sight
+            // is clipped too, as the box holds both its sides. One only remembered may be a wire
+            // this frame's samples miss, and stays (M19).
+            if ((push.flags & RELIT) != 0 && edge_in_sight(push.depth, nearest, push.input_size)) memory = 0.0;
             stale = max(stale, 1.0 - saturate(memory / EDGE_FORGOTTEN));
             // Just stopped: history made while this surface moved was resampled every frame
             // (blurred), so it starts again once the surface slows by a pixel a frame or more

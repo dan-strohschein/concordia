@@ -17,6 +17,8 @@ const HAS_HISTORY: u32 = 1;
 const DISOCCLUSION: u32 = 2;
 const REACTIVE: u32 = 4;
 const STILL_REJECTION: u32 = 8;
+/// Bit 4: a light just switched, so depth edges are clipped too.
+const RELIT: u32 = 16;
 
 /// The two compute pipelines.
 #[derive(Debug, Clone, Copy)]
@@ -36,6 +38,8 @@ pub(crate) struct OwnTaau {
     pub(crate) reactive: bool,
     /// Still rejection (M10 10.5).
     pub(crate) still_rejection: bool,
+    /// Whether a light just switched (`Stillness::relit`).
+    pub(crate) relit: bool,
 }
 
 impl TemporalUpscaler for OwnTaau {
@@ -103,6 +107,7 @@ impl TemporalUpscaler for OwnTaau {
         } else {
             0
         };
+        flags |= if self.relit { RELIT } else { 0 };
         let (device, pipelines, i) = (self.device.clone(), self.pipelines, *inputs);
         graph.add_pass_recorded(
             "temporal.resolve",

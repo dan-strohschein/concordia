@@ -19,7 +19,10 @@ float3 rotated(float4* p, float3 d) {
 }
 
 // Ray `r` of a probe this frame.
-float3 ray_dir(float4* p, uint r, uint n) { return rotated(p, gi_fibonacci(r, n)); }
+float3 ray_dir(float4* p, uint r, uint n, bool held) {
+    float3 d = gi_fibonacci(r, n);
+    return held ? d : rotated(p, d);
+}
 
 // The nearest hit along `ray` (`any`: the first, for shadow rays): hardware ray queries against
 // the top level in parameter row 22 when built with GI_RAY_QUERY (M4 4.8c), else the software
@@ -103,7 +106,7 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     Bvh b = bvh_from_rows(u[6], u[7]);
     BvhRay ray;
     ray.o = gi_probe_position(v, probe);
-    ray.d = ray_dir(p, r, v.rays);
+    ray.d = ray_dir(p, r, v.rays, gi_held(v, u, probe));
     ray.tmin = 0.0;
     ray.tmax = GI_MISS;
     BvhHit h = cast(u, b, ray, false);
@@ -152,6 +155,16 @@ bool light_changed(GiVolume v, uint4* u, uint probe) {
         if (dot(d, d) < events[i].w * events[i].w) return true;
     }
     return false;
+}
+
+// How much of its light a probe with held rays keeps each update.
+static const float GI_HELD_HYSTERESIS = 0.3;
+
+// Whether `probe` keeps the same ray directions this update: one that takes turns, for its first
+// updates after a light near it switched. Its few rays then see the same surfaces each time, so its
+// light fades to the new level instead of jumping about as chance hits come and go.
+bool gi_held(GiVolume v, uint4* u, uint probe) {
+    return u[25].z > 1 && u[7].w == 0 && light_changed(v, u, probe);
 }
 
 // Whether it's `probe`'s turn: one in `turns` (row 25) updates each frame, spread over all three
@@ -207,9 +220,10 @@ groupshared float3 g_dir[GI_MAX_RAYS];
 
 // Loads probe `probe`'s rays into the group's memory (`lane` of `lanes` threads).
 void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
+    bool held = gi_held(v, (uint4*)p, probe);
     for (uint r = lane; r < v.rays; r += lanes) {
         g_ray[r] = gi_rays(v)[probe * v.rays + r];
-        g_dir[r] = ray_dir(p, r, v.rays);
+        g_dir[r] = ray_dir(p, r, v.rays, held);
     }
     GroupMemoryBarrierWithGroupSync();
 }
@@ -248,9 +262,8 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     mean /= float(GI_IRR * GI_IRR);
     float h = gi_hysteresis(mean.x, mean.y, v.base_hysteresis, light_event(v, u, probe));
     // Probes taking turns have few rays: beside a lamp their chance hits look like change every
-    // update, and light would jump. Once settled they average evenly, until a light changes.
-    bool settling = u[7].w != 0 || light_changed(v, u, probe);
-    if (u[25].z > 1 && !settling) h = v.base_hysteresis;
+    // update, and light would jump. Once settled they average evenly, and fade when a light changes.
+    if (u[25].z > 1 && u[7].w == 0) h = gi_held(v, u, probe) ? GI_HELD_HYSTERESIS : v.base_hysteresis;
     if (u[11].w != 0 || gi_probe_fresh(v, probe)) h = 0.0;
     gi_irr(v)[at] = float4(lerp(fresh, old, h), 1.0);
 }
@@ -336,13 +349,14 @@ void gi_relocate(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !moved) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
+    bool held = gi_held(v, (uint4*)p, idx);
     float near_back = GI_MISS, near_front = GI_MISS;
     float3 back_dir = float3(0.0), front_dir = float3(0.0);
     for (uint r = 0; r < v.rays; r++) {
         float w = gi_rays(v)[idx * v.rays + r].w;
         if (w >= GI_MISS * 0.5) continue;
         hits++;
-        float3 d = ray_dir(p, r, v.rays);
+        float3 d = ray_dir(p, r, v.rays, held);
         if (w < 0.0) {
             backs++;
             float t = -w / GI_BACKFACE;

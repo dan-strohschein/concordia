@@ -2,16 +2,14 @@
 //! the camera, warmed up when it resets, light events and relocation after moves. Probe GI runs
 //! one over its scene; Photon's radiance cache runs a cascade of them over its proxies.
 
-use std::collections::BTreeMap;
-
-use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, UVec3, Vec3};
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
 
 use super::moved::Moved;
 use super::{GiInputs, GiLight, GiPasses, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
-use crate::{PunctualLight, RenderError, RenderWorld};
+use crate::light_switch::Lights;
+use crate::{RenderError, RenderWorld};
 
 /// Updates run at once when the lattice resets (each adds a bounce): the first `WARMUP_FAST` with
 /// hysteresis 0.5, then until `WARMUP_SETTLE` with 0.9, then the steady weight, so the round-robin
@@ -40,61 +38,6 @@ pub(crate) struct VolumeFrame<'a> {
     pub sky: Option<[Vec3; 9]>,
     /// World bounds of what moved, came or went in `scene` this frame (`GiScene::update`).
     pub changed: Vec<(Vec3, Vec3)>,
-}
-
-/// Brightness a light gains or loses this many times over is a switch, not a flicker.
-const SWITCHED: f32 = 2.0;
-
-/// The lights a volume saw last, to notice the ones that come, go or switch.
-#[derive(Default)]
-struct Lights(BTreeMap<EntityId, Seen>);
-
-/// A light as last reported.
-#[derive(Clone, Copy)]
-struct Seen {
-    at: Vec3,
-    range: f32,
-    brightness: f32,
-}
-
-impl Lights {
-    /// Takes this frame's lights; returns where new ones are, and the place and range of each that
-    /// came, went or switched on or off.
-    fn frame(&mut self, lights: &[PunctualLight]) -> (Vec<Vec3>, Vec<(Vec3, f32)>) {
-        let mut before = std::mem::take(&mut self.0);
-        let (mut new, mut changed) = (Vec::new(), Vec::new());
-        for l in lights {
-            let mut now = Seen {
-                at: l.position,
-                range: l.range,
-                brightness: GiLight::from_punctual(l).intensity.max_element(),
-            };
-            let old = before.remove(&l.entity);
-            match old {
-                // Slow fades add up: compare with the brightness last reported.
-                Some(old) if !old.switched(now.brightness) => now.brightness = old.brightness,
-                _ => changed.push((now.at, now.range)),
-            }
-            if old.is_none() {
-                new.push(now.at);
-            }
-            self.0.insert(l.entity, now);
-        }
-        let gone = before.values().filter(|s| s.brightness > 0.0);
-        changed.extend(gone.map(|s| (s.at, s.range)));
-        (new, changed)
-    }
-}
-
-impl Seen {
-    /// Whether `brightness` is another state than the one last reported.
-    fn switched(&self, brightness: f32) -> bool {
-        let (low, high) = (
-            self.brightness.min(brightness),
-            self.brightness.max(brightness),
-        );
-        high > SWITCHED * low
-    }
 }
 
 /// A probe volume and its per-frame state.
@@ -148,6 +91,7 @@ impl ProbeVolume {
             ..self.inputs(frame.world, frame.camera, frame.sky)
         };
         self.frame = self.frame.wrapping_add(1);
+        let catches_up = self.catches_up();
         let Some(probes) = self.probes.as_mut() else {
             return Ok(Vec::new());
         };
@@ -157,7 +101,7 @@ impl ProbeVolume {
             inputs.moved.clear();
             warm_up(probes, frame.device, scene, &inputs)?;
         }
-        if self.moved.catches_up() && !inputs.moved.is_empty() {
+        if catches_up && !inputs.moved.is_empty() {
             for k in 1..MOVED_UPDATES {
                 let extra = GiInputs {
                     frame: inputs
@@ -169,6 +113,12 @@ impl ProbeVolume {
             }
         }
         probes.prepare(frame.device, scene, &inputs)
+    }
+
+    /// Whether the volume catches up with a move this frame. Not while probes take turns: their few
+    /// rays are too noisy to blend fast, and light everywhere would jump when anything sets off.
+    fn catches_up(&self) -> bool {
+        self.settings.turns <= 1 && self.moved.catches_up()
     }
 
     /// The update's inputs from the render world and the camera.
@@ -183,7 +133,7 @@ impl ProbeVolume {
             sky,
             light_events,
             light_changes,
-            hysteresis: match self.moved.catches_up() {
+            hysteresis: match self.catches_up() {
                 true => MOVED_HYSTERESIS,
                 false => super::BASE_HYSTERESIS,
             },
@@ -244,54 +194,5 @@ fn grid(s: &GiSettings, camera: &Mat4) -> ProbeGrid {
         origin,
         counts,
         spacing: s.spacing,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use concordia_core::id::{DeterministicIdGen, IdSource};
-    use concordia_core::math::Quat;
-
-    use super::*;
-
-    fn lamp(entity: EntityId, intensity_lumens: f32) -> PunctualLight {
-        PunctualLight {
-            entity,
-            position: Vec3::Y,
-            direction: Quat::IDENTITY * Vec3::NEG_Z,
-            kind: crate::PunctualKind::Point,
-            color: [1.0; 3],
-            intensity_lumens,
-            range: 9.0,
-            shadows: None,
-            source_radius: 0.0,
-            falloff_exponent: 2.0,
-            scales: Default::default(),
-        }
-    }
-
-    /// Lights that come, go, switch or fade are reported once, over their range; a flicker isn't.
-    #[test]
-    fn switched_lights_are_noticed() {
-        let id = DeterministicIdGen::new(3).next_id().unwrap();
-        let mut lights = Lights::default();
-        let changed = vec![(Vec3::Y, 9.0)];
-        let mut frame = |lumens: Option<f32>| {
-            let now: Vec<_> = lumens.map(|l| lamp(id, l)).into_iter().collect();
-            lights.frame(&now)
-        };
-        assert_eq!(frame(Some(0.0)), (vec![Vec3::Y], changed.clone()), "new");
-        assert_eq!(frame(Some(0.0)), (vec![], vec![]), "unlit still");
-        assert_eq!(frame(Some(2400.0)), (vec![], changed.clone()), "lit");
-        assert_eq!(frame(Some(1500.0)), (vec![], vec![]), "a flicker");
-        assert_eq!(
-            frame(Some(1100.0)),
-            (vec![], changed.clone()),
-            "a slow fade"
-        );
-        assert_eq!(frame(Some(0.0)), (vec![], changed.clone()), "burned out");
-        assert_eq!(frame(Some(2400.0)).1, changed, "lit again");
-        assert_eq!(frame(None), (vec![], changed), "gone");
-        assert_eq!(frame(None), (vec![], vec![]), "still gone");
     }
 }
