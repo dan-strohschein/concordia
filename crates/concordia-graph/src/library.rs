@@ -545,6 +545,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             vec![text("skill"), text("target_key")],
         ),
         task(
+            "behavior.find_position",
+            "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
+            vec![text("query"), text("key")],
+        ),
+        task(
             "behavior.act",
             "Asks the game to carry out `action`, aimed at the entity in blackboard `target_key` if given (raises `ai.ActStarted`), and waits up to `limit_seconds` (default 10; 0: for ever) for its `ai.ActDone`.",
             vec![

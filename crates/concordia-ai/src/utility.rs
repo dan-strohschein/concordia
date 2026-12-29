@@ -162,24 +162,19 @@ pub struct Choice {
 
 /// An option's score: the product of its compensated considerations, times its weight.
 pub fn score(option: &UtilityOption, bb: &Blackboard) -> f32 {
-    let n = option.considerations.len();
-    if n == 0 {
-        return option.weight.max(0.0);
-    }
-    let modification = 1.0 - 1.0 / n as f32;
-    let product: f32 = option
-        .considerations
-        .iter()
-        .map(|c| {
-            let x = match &c.input {
-                Input::Constant(v) => *v,
-                Input::Key(k) => bb.get(k).and_then(|v| v.number()).unwrap_or(0.0),
-            };
-            let s = c.curve.eval(x);
-            s + (1.0 - s) * modification * s
+    let factors = option.considerations.iter().map(|c| {
+        c.curve.eval(match &c.input {
+            Input::Constant(v) => *v,
+            Input::Key(k) => bb.get(k).and_then(|v| v.number()).unwrap_or(0.0),
         })
-        .product();
-    (product * option.weight).max(0.0)
+    });
+    (combine(factors) * option.weight).max(0.0)
+}
+
+/// The product of factors in [0, 1], each compensated for how many there are (1 for none).
+pub(crate) fn combine(factors: impl ExactSizeIterator<Item = f32>) -> f32 {
+    let modification = 1.0 - 1.0 / factors.len().max(1) as f32;
+    factors.map(|s| s + (1.0 - s) * modification * s).product()
 }
 
 /// The winner among `options` (`None`: every score is zero).

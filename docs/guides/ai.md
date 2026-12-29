@@ -3,9 +3,9 @@
 Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, utility scoring, and perception. Everything is deterministic and replayable.
 
 ## Brains
-- Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `preload`, below). Without it, no AI runs.
+- Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `query_points_per_tick`, default 256; `preload`, below). Without it, no AI runs.
 - Give an entity `ai.Brain { tree: "ai/guard.bt.ron" }`. The `.bt.ron` file is an `ai.BehaviorTree`: declared blackboard `keys` and the nodes, depth first. Play start loads it and adds `ai.Blackboard` and `ai.BtState`.
-- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
+- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, FindPosition and Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
 - Every choice raises `ai.Decision`: assert on it with `event("ai.Decision")`, and inspect a brain with `ai.inspect` and `ai.trace`.
 
 ## Actors under the game's control
@@ -21,6 +21,24 @@ The engine gives an actor the means to decide. The game's scripts say who, when 
   With no answer in `limit_seconds` (default 10; 0: never), the task fails and the log names the action.
 - Prefer `Act` to `CastSkill` and `RunGraph` in new brains: those succeed at once and can't tell how it went.
 - **Losing a target:** an actor that remembers its target follows it to where it last sensed it, waits there until the memory fades, then the `MoveTo` fails and the tree moves on.
+
+## Where should I stand?
+A **position query** (`.query.ron`) makes candidate points, drops the bad ones and scores the rest. The task `FindPosition { query, key }` runs one and writes the best point to a `Vec3` key; it fails if no point is left. Flanking, for example:
+```ron
+PositionQuery(
+    generator: Ring(around: Key("target"), radii: [3.0, 5.0], count: 12),
+    filters: [Within(measure: Angle(Key("target")), min: 60.0, max: 120.0), Reachable],
+    scores: [(measure: PathLength, range: (30.0, 0.0))],
+)
+```
+- **Subjects** are `Me` or `Key("name")`, a blackboard key holding an entity or a point.
+- **Generators:** `Ring`, `Grid`, `NavPoints` (within a radius, on the navmesh) and `HiddenFrom` (those out of someone's sight: cover, or a quiet corner). At most 1,024 points.
+- **Filters:** `Within { measure, min, max }`, `SeenBy`, `HiddenFrom`, `Reachable`.
+- **Measures:** `Distance`, `Angle` (0° in front of the subject, 180° behind), `PathLength`, `Sight`.
+- **Scores:** `range: (a, b)` says which measure counts as 0 and which as 1 (`(30.0, 0.0)`: nearer is better), then an optional `curve`. Scores multiply, as in utility selectors, so one 0 drops the point. Ties go to the earlier point.
+- In a level with a navmesh, points move onto it and those beside it are dropped (`on_navmesh: false` turns that off).
+- Queries run over ticks (`[ai] query_points_per_tick`) and compare every point with the places as they were at the start. Ask again if the world has moved on.
+- **To tune one:** `ai.query_run { entity, query }` lists every point with its measures and score, or why it was dropped. It reads the file afresh, so there's no need to restart play.
 
 ## Behavior graphs
 - A brain can name a Behavior `.graph.ron` instead of a `.bt.ron` (`ai.Brain { tree: "ai/guard.graph.ron" }`); play start compiles it to the same tree.

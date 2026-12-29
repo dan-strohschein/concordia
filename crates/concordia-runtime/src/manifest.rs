@@ -310,6 +310,8 @@ pub struct AiSection {
     pub agents_per_tick: std::num::NonZeroU32,
     /// Perceivers that look a tick (all still hear and feel).
     pub sight_per_tick: std::num::NonZeroU32,
+    /// Position-query points judged a tick (M23a).
+    pub query_points_per_tick: std::num::NonZeroU32,
     /// Behavior trees (`.bt.ron` or `.graph.ron`) that brains first use during play, loaded when
     /// play starts (M23a).
     pub preload: Vec<String>,
@@ -320,6 +322,8 @@ impl Default for AiSection {
         Self {
             agents_per_tick: std::num::NonZeroU32::new(64).unwrap_or(std::num::NonZeroU32::MIN),
             sight_per_tick: std::num::NonZeroU32::new(64).unwrap_or(std::num::NonZeroU32::MIN),
+            query_points_per_tick: std::num::NonZeroU32::new(256)
+                .unwrap_or(std::num::NonZeroU32::MIN),
             preload: Vec::new(),
         }
     }

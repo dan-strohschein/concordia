@@ -575,6 +575,7 @@ impl<T: ProjectTools> ProjectWith<T> {
             let config = concordia_ai::AiConfig {
                 agents_per_tick: ai.agents_per_tick.get(),
                 sight_per_tick: ai.sight_per_tick.get(),
+                query_points_per_tick: ai.query_points_per_tick.get(),
             };
             let module = concordia_ai::AiModule::new(config).with_preload(ai.preload.clone());
             modules.push(Arc::new(module));

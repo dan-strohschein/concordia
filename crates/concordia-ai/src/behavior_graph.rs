@@ -352,6 +352,10 @@ impl Params<'_> {
                 key: self.key("key")?.0,
                 turn_speed: self.opt_float("turn_speed")?.unwrap_or(0.0),
             },
+            "behavior.find_position" => TaskKind::FindPosition {
+                query: self.text("query")?,
+                key: self.key("key")?.0,
+            },
             "behavior.act" => TaskKind::Act {
                 action: self.text("action")?,
                 target_key: match self.opt_text("target_key").filter(|k| !k.is_empty()) {

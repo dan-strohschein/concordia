@@ -8,14 +8,21 @@ use concordia_api::{
     ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, EntityRef, Method, MethodInfo,
     PlaySetup, WorldSel,
 };
+use concordia_core::id::EntityId;
+use concordia_core::math::Vec3;
+use concordia_nav::{NavAgent, NavMeshes};
+use concordia_physics::PhysicsQueries;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
+use concordia_scene::builtin::Transform;
 use concordia_terra::{World, register_component};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::engine::{AiCast, AiDecision, AiRun, Trees, add_ai_processors, insert_ai_resources};
+use crate::query::{JudgedPoint, Level, Place};
 use crate::{
-    AiConfig, BehaviorTree, Blackboard, Brain, BtState, LlmProvider, LlmService, NodeKind,
+    AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, LlmProvider, LlmService,
+    NodeKind, PositionQuery, Queries, TaskKind,
 };
 
 /// Runtime AI for a project (`[ai]`), with an optional LLM provider the game ships (none by
@@ -81,6 +88,7 @@ impl EngineModule for AiModule {
         register_component::<crate::AiTell>(registry)?;
         register_component::<crate::Interests>(registry)?;
         register_component::<crate::Acting>(registry)?;
+        register_component::<crate::Asking>(registry)?;
         register_component::<crate::AiActStarted>(registry)?;
         register_component::<crate::AiActDone>(registry)?;
         register_component::<crate::AiActAborted>(registry)?;
@@ -90,7 +98,11 @@ impl EngineModule for AiModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![MethodInfo::of::<AiInspect>(), MethodInfo::of::<AiTrace>()]
+        vec![
+            MethodInfo::of::<AiInspect>(),
+            MethodInfo::of::<AiTrace>(),
+            MethodInfo::of::<AiQueryRun>(),
+        ]
     }
 
     /// Loads each brain's tree and the preloaded ones (one that fails is logged and its brains stay idle), gives brains
@@ -136,6 +148,7 @@ impl EngineModule for AiModule {
                 let _ = world.insert(id, crate::Memory::default());
             }
         }
+        world.insert_resource(load_queries(engine, &trees));
         world.insert_resource(Trees::with_failures(trees, failed));
         world.insert_resource(match &self.provider {
             Some(p) => LlmService::with_provider(p.clone()),
@@ -146,6 +159,44 @@ impl EngineModule for AiModule {
         add_ai_processors(&mut setup.schedule, self.config);
         Ok(setup)
     }
+}
+
+/// Loads every position query `trees` name; a query that fails, or that reads a key its tree
+/// doesn't declare, is logged.
+fn load_queries(engine: &Engine, trees: &BTreeMap<String, BehaviorTree>) -> Queries {
+    let mut queries: BTreeMap<String, Result<PositionQuery, String>> = BTreeMap::new();
+    for (tree_path, tree) in trees {
+        for node in &tree.nodes {
+            let NodeKind::Task(TaskKind::FindPosition { query: path, .. }) = &node.kind else {
+                continue;
+            };
+            let query = queries.entry(path.clone()).or_insert_with(|| {
+                load_query(engine, path).inspect_err(|reason| {
+                    tracing::warn!(target: "concordia::ai", query = %path, %reason, "position query not loaded");
+                })
+            });
+            let unknown = query
+                .iter()
+                .flat_map(|q| q.keys())
+                .find(|key| !matches!(tree.keys.get(*key), Some(BbType::Entity | BbType::Vec3)));
+            if let Some(key) = unknown {
+                tracing::warn!(target: "concordia::ai", query = %path, tree = %tree_path, key, "the query reads a key the tree doesn't declare as an Entity or Vec3; it will always fail");
+            }
+        }
+    }
+    Queries::new(queries)
+}
+
+/// Reads and checks a `.query.ron`.
+fn load_query(engine: &Engine, path: &str) -> Result<PositionQuery, String> {
+    let file = engine
+        .project_file(path, ".query.ron")
+        .map_err(|e| e.message)?;
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
+    let query: PositionQuery =
+        concordia_scene::read_document(&text).map_err(|e| format!("{path}: {e}"))?;
+    query.validate().map_err(|e| format!("{path}: {e}"))?;
+    Ok(query)
 }
 
 /// Reads and checks a tree: a `.bt.ron`, or a Behavior `.graph.ron` compiled to one.
@@ -346,4 +397,99 @@ impl Method for AiTrace {
             world_hash: hash,
         })
     }
+}
+
+/// Run a position query once for an actor in play and see every point: its score, or why it was
+/// dropped. Reads the file afresh, so edits show without restarting play; changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiQueryRun;
+
+/// `ai.query_run` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct AiQueryRunParams {
+    /// The actor that asks; the query's keys are read from its blackboard.
+    pub entity: EntityRef,
+    /// The query's project path (`ai/flank.query.ron`).
+    pub query: String,
+    /// The most points to list (default 100); the counts cover all.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// `ai.query_run` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiQueryRunResult {
+    /// The winning point.
+    pub best: Option<JudgedPoint>,
+    /// How many points the generator made.
+    pub made: u32,
+    /// How many were dropped.
+    pub dropped: u32,
+    /// The points, in the order they were made.
+    pub points: Vec<JudgedPoint>,
+}
+
+impl Method for AiQueryRun {
+    const NAME: &'static str = "ai.query_run";
+    const MUTATES: bool = false;
+    type Params = AiQueryRunParams;
+    type Result = AiQueryRunResult;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        p: AiQueryRunParams,
+    ) -> Result<AiQueryRunResult, ApiError> {
+        let invalid = |why: String| ApiError::new(ApiErrorKind::InvalidParams, why);
+        let query = load_query(engine, &p.query).map_err(|why| invalid(why).at("/query"))?;
+        let world = play(engine)?;
+        let id = p.entity.resolve(world)?;
+        let judged = judge_all(world, id, &query).map_err(invalid)?;
+        let kept = judged.iter().filter(|j| j.dropped.is_none());
+        let best = kept
+            .clone()
+            .fold(None::<&JudgedPoint>, |best, j| match best {
+                Some(b) if b.score >= j.score => Some(b),
+                _ => Some(j),
+            });
+        Ok(AiQueryRunResult {
+            best: best.cloned(),
+            made: judged.len() as u32,
+            dropped: (judged.len() - kept.count()) as u32,
+            points: judged
+                .iter()
+                .take(p.limit.unwrap_or(100) as usize)
+                .cloned()
+                .collect(),
+        })
+    }
+}
+
+/// Judges every point of `query` for `id` as the world stands.
+fn judge_all(
+    world: &World,
+    id: EntityId,
+    query: &PositionQuery,
+) -> Result<Vec<JudgedPoint>, String> {
+    let place = |id: EntityId| world.get::<Transform>(id).map(|t| Place::of(id, t));
+    let me = place(id).ok_or_else(|| format!("{id} has no Transform"))?;
+    let bb = world.get::<Blackboard>(id);
+    let places = query.places(me, |key| match bb?.get(key)? {
+        BbValue::Entity(e) => place(*e),
+        BbValue::Vec3(v) => Some(Place::point(Vec3::from_array(*v))),
+        _ => None,
+    })?;
+    let meshes = world.resource::<NavMeshes>().cloned().unwrap_or_default();
+    let level = Level::around(
+        Vec3::from_array(me.position),
+        world.get::<NavAgent>(id),
+        &meshes,
+        world.resource::<PhysicsQueries>(),
+    );
+    let points = query.points(&places);
+    Ok((0..)
+        .zip(points)
+        .map(|(i, point)| query.judge(i, point, &places, &level))
+        .collect())
 }

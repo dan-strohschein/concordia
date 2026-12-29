@@ -156,6 +156,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.find_position": {
+    "category": "Behavior",
+    "docs": "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "query",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.find_position",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.inverter": {
     "category": "Behavior",
     "docs": "Swaps its child's success and failure.",
