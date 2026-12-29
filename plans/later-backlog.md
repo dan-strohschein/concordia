@@ -168,6 +168,8 @@ Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine wo
 - **TODO: M20 20.15, the Phase 2 close** (deferred by the author, 2026-12-08): the gate `tests/gates/m20_blueprint.rs` (an agent builds a state machine through `animgraph.apply`; `animgraph.validate` refuses a bad expression with its column; the preview gives Idle, Walk once speed rises, Idle again on a trigger; undo restores the file), ADR-0422 Accepted, and the README. Also give the animator role the animgraph tools if its 50k budget allows.
 
 ## 14. Enemy AI, round two (after M21)
+**Planned as M23, Actor Intelligence (2026-12-29), widened to any actor:** [M23a](M23a-actor-intelligence.md), [M23b](M23b-behavior-editor.md) and [M23c](M23c-arena.md) replace this entry.
+
 The author's decision (2026-12-08): this is the next task once M20 is done, so the two never overlap. It builds on `concordia-ai` (M4 4.12: behavior trees, blackboard, utility, perception, Behavior graphs) and gets its own plan and ADR block when it starts.
 - **Environment queries (EQS-style):**
   - Generate candidate points (a grid, a ring, navmesh samples, cover points), filter them, then score them with tests (distance, line of sight to the target, path length, on the navmesh, a dot product).
