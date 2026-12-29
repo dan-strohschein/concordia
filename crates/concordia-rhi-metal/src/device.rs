@@ -88,6 +88,8 @@ pub(crate) struct Inner {
     /// Acceleration structures (M4 4.8c) and their resource-id table.
     pub(crate) accels: Slots<crate::accel::AccelEntry>,
     pub(crate) accel_table: Table,
+    /// Top-level builds the GPU may not have finished.
+    pub(crate) pending_accels: Vec<crate::accel::PendingBuild>,
     /// Static samplers referenced from the texture table (kept alive here).
     _samplers: Vec<Retained<MtlSampler>>,
     pub(crate) last: Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
@@ -166,6 +168,7 @@ impl MetalDevice {
             texture_table,
             volume_table,
             accels: Slots::default(),
+            pending_accels: Vec::new(),
             accel_table: Table::with_capacity(
                 &device,
                 "acceleration structure",
@@ -701,7 +704,14 @@ impl Device for MetalDevice {
     }
 
     fn wait_idle(&self) -> Result<(), RhiError> {
-        let last = self.lock()?.last.clone();
+        let (last, builds) = {
+            let inner = self.lock()?;
+            let builds: Vec<_> = inner.pending_accels.iter().map(|b| b.cb.clone()).collect();
+            (inner.last.clone(), builds)
+        };
+        for build in builds {
+            build.waitUntilCompleted();
+        }
         let Some(command_buffer) = last else {
             return Ok(());
         };

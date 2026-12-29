@@ -112,6 +112,11 @@ public float3 gi_octa_decode(float2 p) {
     return normalize(float3(xy, z));
 }
 
+// `light` as a 16-bit float texture can hold it. Past its range some GPUs store infinity, which
+// blending with earlier frames would never lose.
+public static const float GI_STORED_MAX = 6e4;
+public float3 gi_stored(float3 light) { return min(light, GI_STORED_MAX); }
+
 // Ray `i` of `n`: a spherical Fibonacci direction.
 public float3 gi_fibonacci(uint i, uint n) {
     float phi = 6.28318530718 * frac(float(i) * 0.61803398875);
@@ -121,9 +126,9 @@ public float3 gi_fibonacci(uint i, uint n) {
 }
 
 // The blend weight of the old value (`probe.rs` `hysteresis`).
-public float gi_hysteresis(float old, float sample, float noise, float base, bool light_event) {
+public float gi_hysteresis(float old, float sample, float base, bool light_event) {
     float scale = max(max(abs(old), abs(sample)), 1e-4);
-    float change = max(abs(sample - old) - 2.0 * noise, 0.0) / scale;
+    float change = abs(sample - old) / scale;
     float t = saturate((change - 0.08) / (0.2 - 0.08));
     float s = t * t * (3.0 - 2.0 * t);
     float h = lerp(base, min(0.3, base), s);

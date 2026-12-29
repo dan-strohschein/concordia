@@ -36,9 +36,7 @@ GateGaps(
             limit: 0.15,
             // Probe GI (the low tier) misses: its probes, not the volume (a translucent surface reads
             // them per pixel, as before 9.8b1).
-            hardware: {
-                "probes": (measured: 0.2422, plan: "M7 7.0d"),
-            },
+            hardware: {},
             // On the software path Photon's panel reads 25% over the tracer's (0.341 against
             // 0.271; 11% with hardware ray tracing).
             software: {

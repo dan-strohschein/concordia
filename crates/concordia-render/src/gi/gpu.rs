@@ -123,6 +123,9 @@ pub struct GiInputs {
     pub sky: Option<[Vec3; 9]>,
     /// Where lights appeared this frame (probes near them react at once).
     pub light_events: Vec<Vec3>,
+    /// Lights that switched on or off this frame (position, range): probes that take turns follow
+    /// what they reach closely for a few updates.
+    pub light_changes: Vec<(Vec3, f32)>,
     /// The old value's weight when nothing changes (a warm-up lowers it to converge fast).
     pub hysteresis: f32,
     /// Move probes out of geometry this update (the renderer does it while a lattice settles;
@@ -147,6 +150,7 @@ impl Default for GiInputs {
             lights: Vec::new(),
             sky: None,
             light_events: Vec::new(),
+            light_changes: Vec::new(),
             hysteresis: super::BASE_HYSTERESIS,
             relocate: true,
             moved: Vec::new(),
@@ -335,7 +339,7 @@ pub struct GiProbes {
     events: Slot,
     /// Where lights appeared lately, and the updates left in which probes near them follow any
     /// change without judging its noise.
-    recent: Vec<(Vec3, u32)>,
+    recent: Vec<(Vec3, f32, u32)>,
     /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
     /// The instance tree's first node and order entry.
@@ -533,21 +537,20 @@ impl GiProbes {
             .collect())
     }
 
-    /// The light event rows (position, 1 when it's this update's): this update's lights first, then
-    /// the recent ones, which these join for the next update.
+    /// The light event rows: new lights (position, 0), then those that changed lately (position,
+    /// range).
     fn events_of(&mut self, inputs: &GiInputs) -> Vec<[f32; 4]> {
-        let new = inputs.light_events.iter();
-        let row = |at: &Vec3, new: f32| at.extend(new).to_array();
-        let rows = (new.clone().map(|e| row(e, 1.0)))
-            .chain(self.recent.iter().map(|(e, _)| row(e, 0.0)))
-            .collect();
-        let next = new
-            .map(|e| (*e, RECENT_UPDATES * inputs.turns.max(1)))
-            .chain(self.recent.iter().map(|(e, left)| (*e, left - 1)))
-            .filter(|(_, left)| *left > 0)
-            .collect();
-        self.recent = next;
-        rows
+        let updates = RECENT_UPDATES * inputs.turns.max(1);
+        let changes = inputs.light_changes.iter();
+        self.recent.retain_mut(|(_, _, left)| {
+            *left -= 1;
+            *left > 0
+        });
+        self.recent
+            .extend(changes.map(|(at, range)| (*at, *range, updates)));
+        let new = inputs.light_events.iter().map(|at| at.extend(0.0));
+        let changed = self.recent.iter().map(|(at, range, _)| at.extend(*range));
+        new.chain(changed).map(|row| row.to_array()).collect()
     }
 
     /// The scene's hierarchy, looks and per-instance looks.

@@ -305,19 +305,16 @@ impl EngineModule for RenderModule {
         ]
     }
 
-    /// A native viewport showing the play world redraws on every simulation tick, unless the
-    /// frame-rate limit says the last redraw was too recent.
+    /// A native viewport showing the play world redraws on every simulation tick (the render
+    /// thread keeps the frame-rate limit).
     fn after_sim(&self, engine: &mut Engine) {
-        let Some(state) = engine.state_mut::<RenderState>() else {
+        let Some(state) = engine.state::<RenderState>() else {
             return;
         };
         let Some((width, height, Some(WorldSel::play))) = state.viewport.filter(|_| state.surface)
         else {
             return;
         };
-        if !state.pacer.admit(std::time::Instant::now()) {
-            return;
-        }
         let look = look_for(&state.source, state.camera.view());
         let scale = state.viewport_scale;
         let target = PresentTarget {
@@ -738,7 +735,7 @@ impl RenderState {
     }
 }
 
-/// Limits the play viewport's redraws to `fps` per second (0: no limit) for the rest of the
+/// Limits the viewport's frames to `fps` per second (0: no limit) for the rest of the
 /// session (M21 21.33; Unreal's `SetFrameRateLimit`).
 pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiError> {
     let state = engine
@@ -747,7 +744,11 @@ pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiErro
     state
         .pacer
         .set_limit(fps)
-        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+    match &state.thread {
+        Some(thread) => thread.set_pace(state.pacer).map_err(api_error),
+        None => Ok(()),
+    }
 }
 
 /// The primary GPU's name, once something has rendered (M21 21.58; Unreal's
@@ -916,6 +917,9 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             )
             .map_err(api_error)?,
         );
+        if let Some(thread) = &state.thread {
+            thread.set_pace(state.pacer).map_err(api_error)?;
+        }
     }
     state
         .thread

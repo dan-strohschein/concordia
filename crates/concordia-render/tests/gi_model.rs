@@ -148,7 +148,7 @@ fn run(frames: usize, sample: impl Fn(usize) -> f32, event: impl Fn(usize) -> bo
     (0..frames)
         .map(|f| {
             let s = sample(f);
-            let h = gi::hysteresis(value, s, 0.0, gi::BASE_HYSTERESIS, event(f));
+            let h = gi::hysteresis(value, s, gi::BASE_HYSTERESIS, event(f));
             value = value * h + s * (1.0 - h);
             value
         })
@@ -177,7 +177,7 @@ fn hysteresis_keeps_a_static_scene_stable_to_one_percent() {
     let mut worst = 0.0f32;
     for f in 0..200 {
         let s = 1.0 + 0.05 * (2.0 * ((f as f32 * 78.233).sin() * 43_758.547).fract().abs() - 1.0);
-        let h = gi::hysteresis(value, s, 0.0, gi::BASE_HYSTERESIS, false);
+        let h = gi::hysteresis(value, s, gi::BASE_HYSTERESIS, false);
         value = value * h + s * (1.0 - h);
         worst = worst.max((value - 1.0).abs());
     }
@@ -193,18 +193,8 @@ fn hysteresis_is_a_weight_in_0_1_on_any_input() {
         (-1.0, 2.0),
     ] {
         for event in [false, true] {
-            let h = gi::hysteresis(prev, s, 0.0, 0.97, event);
+            let h = gi::hysteresis(prev, s, 0.97, event);
             assert!((0.0..=1.0).contains(&h), "{prev} {s}: {h}");
         }
     }
-}
-
-/// A sample within two standard errors of the old value is noise, kept out as if nothing changed;
-/// one well outside is followed at once.
-#[test]
-fn hysteresis_ignores_changes_within_the_noise() {
-    let h = |sample, noise| gi::hysteresis(1.0, sample, noise, gi::BASE_HYSTERESIS, false);
-    assert_eq!(h(1.6, 0.3), gi::BASE_HYSTERESIS);
-    assert!(h(1.6, 0.0) < 0.31, "a clean change is real");
-    assert!(h(4.0, 0.3) < 0.31, "so is one past the noise");
 }

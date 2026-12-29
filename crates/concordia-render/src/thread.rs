@@ -105,6 +105,8 @@ enum Job {
     Fog(crate::fog::FogSettings),
     /// How many presented frames may overlap (`Renderer::set_frames_in_flight`).
     FramesInFlight(usize),
+    /// Limit how often the viewport is drawn (`FramePacer`).
+    Pace(crate::pacing::FramePacer),
     Attach {
         target: SurfaceTarget,
         reply: mpsc::Sender<Result<(), RenderError>>,
@@ -245,6 +247,11 @@ impl RenderThread {
         self.send(Job::FramesInFlight(frames))
     }
 
+    /// Paces viewport frames by `pacer`; returns at once.
+    pub(crate) fn set_pace(&self, pacer: crate::pacing::FramePacer) -> Result<(), RenderError> {
+        self.send(Job::Pace(pacer))
+    }
+
     /// Makes `target` the viewport surface (replacing any earlier one).
     ///
     /// # Safety
@@ -328,6 +335,8 @@ struct Worker {
     own_ids: u64,
     /// The last frame drawn, for `render.stats`.
     last_frame: LastFrame,
+    /// The frame-rate limit.
+    pacer: crate::pacing::FramePacer,
 }
 
 impl Worker {
@@ -342,10 +351,10 @@ impl Worker {
             log: None,
             own_ids: 1 << 63,
             last_frame,
+            pacer: Default::default(),
         }
     }
 
-    /// Handles jobs until the handle drops; presents only the newest queued viewport frame.
     /// Handles jobs until the handle drops; presents only the newest queued viewport frame. While
     /// the viewport shows a ticking simulation, it also presents between ticks, every display
     /// refresh (paced by the display), interpolating motion.
@@ -376,6 +385,7 @@ impl Worker {
             if latest.is_none() && !animating {
                 continue; // a capture or surface change: nothing new to show
             }
+            std::thread::sleep(self.pacer.wait(Instant::now()));
             self.hold_image(latest.as_ref());
             while let Ok(job) = queue.try_recv() {
                 latest = self.handle(job, latest);
@@ -614,6 +624,10 @@ impl Worker {
                 if let Err(e) = self.renderer.set_frames_in_flight(frames) {
                     tracing::warn!(target: "concordia::render", error = %e, "frames in flight not set");
                 }
+                latest
+            }
+            Job::Pace(pacer) => {
+                self.pacer = pacer;
                 latest
             }
             Job::Detach { reply } => {

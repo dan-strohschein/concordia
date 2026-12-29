@@ -513,7 +513,7 @@ fn probes_taking_turns_match_a_full_dispatch() {
 }
 
 /// Light beside a lamp stays steady: a probe's few rays find the lit surfaces around it only now
-/// and then, and mustn't make its light jump from update to update (M19).
+/// and then, and mustn't make its light jump from update to update, nor settle too dark (M19).
 #[test]
 fn light_beside_a_lamp_stays_steady() {
     let Some(device) = common::device() else {
@@ -550,32 +550,48 @@ fn light_beside_a_lamp_stays_steady() {
         counts: UVec3::new(5, 3, 5),
         spacing: 1.5,
     };
-    let mut gi = probes(device.as_ref());
-    let mut last = Vec::<f32>::new();
-    let mut worst = 0.0f32;
-    for frame in 0..140 {
-        let inputs = GiInputs {
-            grid,
-            rays: 128,
-            frame,
-            lights: vec![lamp],
-            ..Default::default()
-        };
-        gi.update(device.as_ref(), &scene, &inputs).unwrap();
-        if frame < 100 {
-            continue;
+    // Each probe's light over the last updates: its mean, and its largest change between updates.
+    let settle = |rays: u32| {
+        let mut gi = probes(device.as_ref());
+        let mut last = Vec::<f32>::new();
+        let mut sums = vec![0.0f32; grid.counts.element_product() as usize];
+        let mut worst = 0.0f32;
+        for frame in 0..480 {
+            let inputs = GiInputs {
+                grid,
+                rays,
+                frame,
+                lights: vec![lamp],
+                turns: 4,
+                relocate: frame < 40,
+                ..Default::default()
+            };
+            gi.update(device.as_ref(), &scene, &inputs).unwrap();
+            if frame < 320 {
+                continue;
+            }
+            let light: Vec<f32> = (0..grid.counts.element_product())
+                .map(|p| {
+                    let e = gi.irradiance(device.as_ref(), p).unwrap();
+                    e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32
+                })
+                .collect();
+            for (now, before) in light.iter().zip(&last) {
+                worst = worst.max((now - before).abs() / now.max(*before));
+            }
+            sums.iter_mut()
+                .zip(&light)
+                .for_each(|(s, l)| *s += l / 160.0);
+            last = light;
         }
-        let light: Vec<f32> = (0..grid.counts.element_product())
-            .map(|p| {
-                let e = gi.irradiance(device.as_ref(), p).unwrap();
-                e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32
-            })
-            .collect();
-        for (now, before) in light.iter().zip(&last) {
-            worst = worst.max((now - before).abs() / now.max(*before));
-        }
-        last = light;
-    }
-    println!("the largest change between updates: {worst:.4}");
+        (sums, worst)
+    };
+    let ((few, worst), (many, _)) = (settle(128), settle(512));
+    let level = few.iter().sum::<f32>() / many.iter().sum::<f32>();
+    println!("the largest change between updates: {worst:.4}; brightness {level:.3} of the truth");
     assert!(worst < 0.05, "a probe's light jumped by {worst}");
+    assert!(
+        (level - 1.0).abs() < 0.05,
+        "light settles at {level} of the truth"
+    );
 }

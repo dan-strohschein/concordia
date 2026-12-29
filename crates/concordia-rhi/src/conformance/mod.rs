@@ -104,6 +104,7 @@ macro_rules! conformance_tests {
             invalid_descriptors_and_stale_handles_are_errors,
             destroyed_pipeline_outlives_in_flight_work,
             ray_queries_hit_a_built_scene,
+            rebuilt_scenes_keep_overlapping_frames_apart,
             acceleration_structure_misuse_is_reported,
             static_samplers_filter_and_address_as_named,
             additive_blend_sums_overlapping_draws,

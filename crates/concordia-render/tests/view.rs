@@ -881,6 +881,52 @@ fn viewport_present_from_a_scene_camera_redraws_after_each_tick() {
     drop(h);
 }
 
+/// The frame-rate limit holds for every frame shown, those drawn between ticks too (M19).
+#[test]
+fn the_frame_rate_limit_covers_frames_between_ticks() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
+    let Some(mut h) = Harness::gpu() else { return };
+    h.two_cubes();
+    scene_camera(&mut h, 0);
+    // SAFETY: the layer outlives the engine (dropped after `h`).
+    unsafe { concordia_render::attach_surface(&mut h.engine, layer.target) }.unwrap();
+    h.ok("sim.play", json!({}));
+    let size = json!({"width": 64, "height": 48, "world": "play"});
+    h.ok("viewport.present", size);
+    // Plays for `ms`; returns how many frames were drawn.
+    let play = |h: &mut Harness, ms: u128| {
+        h.ok("viewport.stats", json!({"clear": true}));
+        let start = std::time::Instant::now();
+        while start.elapsed().as_millis() < ms {
+            h.engine.poll(std::time::Instant::now());
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+        let stats = h.ok("viewport.stats", json!({}));
+        let frames = stats["frames"].as_array().unwrap();
+        frames
+            .iter()
+            .filter(|f| !f["submitted_ms"].is_null())
+            .count()
+    };
+    // The first frame waits for its shaders.
+    let _ = (0..20).any(|_| play(&mut h, 500) > 5);
+    let mut frames_at = |limit: f32| {
+        concordia_render::set_frame_rate_limit(&mut h.engine, limit).unwrap();
+        play(&mut h, 200);
+        play(&mut h, 1000)
+    };
+    let (free, limited) = (frames_at(0.0), frames_at(10.0));
+    println!("frames in a second: {free}, and {limited} limited to 10");
+    assert!(limited <= 11, "limited to 10: {limited}");
+    if free > 20 {
+        assert!(limited >= 5, "limited to 10: {limited}");
+    } else {
+        eprintln!("the display is asleep or throttled: only the upper bound was checked");
+    }
+    drop(h);
+}
+
 /// Hosts detach the viewport surface before its window goes away (4.1v(b): an X11 or Wayland
 /// window, unlike a retained `CAMetalLayer`, dies with its event loop). Afterwards nothing is
 /// drawn into it, `viewport.present` says no viewport is attached, and detaching again is fine.

@@ -394,7 +394,7 @@ fn overlapping_frames_light_the_scene_like_separate_ones() {
             for (k, b) in boxes.iter().enumerate() {
                 let angle = frame as f32 * 0.1 + k as f32;
                 let at = Vec3::new(angle.sin(), 0.2, angle.cos()) * 3.0;
-                let mut placed = scene.world.get_mut::<Transform>(*b).unwrap();
+                let placed = scene.world.get_mut::<Transform>(*b).unwrap();
                 placed.translation = at;
             }
             let world = concordia_render::RenderWorld::extract(&scene.world);
@@ -409,4 +409,84 @@ fn overlapping_frames_light_the_scene_like_separate_ones() {
     };
     let worst = one.iter().zip(&two).map(|(a, b)| a.abs_diff(*b)).max();
     assert_eq!(worst, Some(0), "overlapping changes the light");
+}
+
+/// Lighting a lamp and its burning out show in the bounce light within half a second at low
+/// quality, where probes take turns and otherwise average slowly (M19).
+#[test]
+fn bounce_light_follows_a_lamp_that_switches() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    let gi = Gi {
+        tier: None,
+        technique: GiTechnique::probes,
+        settings: GiSettings {
+            rays: 128,
+            turns: 4,
+            ..GiSettings::default()
+        },
+    };
+    renderer.set_gi(gi).unwrap();
+    let mut scene = Scene::new();
+    let grey = scene.material("white", white());
+    let up = Quat::IDENTITY;
+    scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(20.0));
+    // Seen from above, the slab's top gets the lamp's light only by way of the floor and wall.
+    scene.mesh(
+        "cube",
+        grey.clone(),
+        Vec3::new(0.0, 2.0, 0.0),
+        up,
+        Vec3::new(3.0, 0.2, 3.0),
+    );
+    scene.mesh(
+        "cube",
+        grey,
+        Vec3::new(-3.0, 2.0, 0.0),
+        up,
+        Vec3::new(0.2, 4.0, 6.0),
+    );
+    let lamp = scene.entity(Vec3::new(0.0, 1.0, 0.0), up, Vec3::ONE);
+    scene.camera(
+        Vec3::new(1.0, 6.0, 0.5),
+        Vec3::new(0.0, 2.0, 0.0),
+        Camera {
+            exposure_ev100: -5.0,
+            msaa: Msaa::Off,
+            ..Camera::reference()
+        },
+    );
+    let mut shine = |intensity_lumens: f32, frames: u32| {
+        let light = concordia_render::PointLight {
+            intensity_lumens,
+            range: 14.0,
+            shadows: Some(Default::default()),
+            ..Default::default()
+        };
+        scene.world.insert(lamp, light).unwrap();
+        let mut image = Vec::new();
+        for _ in 0..frames {
+            image = scene.render(&mut renderer, SIZE.0, SIZE.1).rgba;
+        }
+        let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+        let at = |x: usize, y: usize| f64::from(image[(y * w + x) * 4 + 1]);
+        let middle =
+            (h * 3 / 8..h * 5 / 8).flat_map(|y| (w * 3 / 8..w * 5 / 8).map(move |x| (x, y)));
+        middle.clone().map(|(x, y)| at(x, y)).sum::<f64>() / middle.count() as f64
+    };
+    let dark = shine(0.0, 8);
+    let (soon, settled) = (shine(2400.0, 30), shine(2400.0, 300));
+    let (out, dark_again) = (shine(0.0, 30), shine(0.0, 300));
+    println!("dark {dark}; lit {soon}, then {settled}; out {out}, then {dark_again}");
+    assert!(settled > dark + 20.0, "the lamp's bounce light shows");
+    assert!(
+        (soon - settled).abs() < 0.1 * settled,
+        "lit: {soon} of {settled}"
+    );
+    // 0.15 on screen is about 2% of the light.
+    assert!(
+        out - dark < 0.15 * (settled - dark),
+        "out: {out}, from {settled}"
+    );
 }

@@ -4,6 +4,7 @@
 use concordia_core::math::{Quat, Vec3};
 use concordia_render_types::{candela, distance_window};
 
+use super::surface_cache::CacheTarget;
 use super::technique::{PhotonSettings, PhotonTechnique};
 use super::test_support::Boxes;
 use crate::{PointLight, Renderer};
@@ -445,4 +446,43 @@ fn gi_report_names_stale_and_missing_cards() {
             "an entity id: {e}"
         );
     }
+}
+
+/// A lamp almost touching the floor is brighter there than a 16-bit float holds. What the cards
+/// store stays inside its range on every GPU: past it some store infinity, which never fades (M19).
+#[test]
+fn a_lamp_against_a_surface_stays_in_the_stored_range() {
+    let Some(mut r) = photon() else {
+        return;
+    };
+    let mut boxes = Boxes::new();
+    let grey = boxes.material("grey", RHO, 0.0);
+    room(&mut boxes, &grey, Vec3::ZERO, Vec3::new(4.0, 3.0, 4.0));
+    let lamp = boxes.spawn_at(Vec3::new(2.0, 0.02, 2.0), Quat::IDENTITY);
+    let light = PointLight {
+        intensity_lumens: 5e6,
+        range: 8.0,
+        ..PointLight::default()
+    };
+    boxes.world.insert(lamp, light).unwrap();
+    for _ in 0..60 {
+        boxes.frame(&mut r, Vec3::new(2.0, 2.5, 3.5), Vec3::new(2.0, 0.0, 2.0));
+    }
+    let (texels, _) = r.read_screen_gi().expect("Photon gathered this frame");
+    let mut stored: Vec<f32> = texels.iter().map(|t| t[1]).collect();
+    let device = r.device().clone();
+    let cache = r.surface_cache().expect("the technique's cache");
+    for card in cache.cards() {
+        for target in [CacheTarget::Radiance, CacheTarget::Indirect] {
+            let texels = cache.read(device.as_ref(), target, card.rect).unwrap();
+            stored.extend(texels.iter().map(|t| t[1]));
+        }
+    }
+    let peak = stored.iter().copied().fold(0.0, f32::max);
+    println!("the brightest stored light: {peak}");
+    assert!(
+        stored.iter().all(|l| l.is_finite() && *l <= 60_100.0),
+        "{peak}"
+    );
+    assert!(peak > 50_000.0, "the lamp reaches the limit: {peak}");
 }

@@ -3,8 +3,9 @@
 
 use crate::accel::{AccelDesc, AccelInstance, TriangleGeometry};
 use crate::command::{Command, CommandList};
-use crate::device::Device;
+use crate::device::{Device, QueueKind, Submit};
 use crate::error::RhiError;
+use crate::handle::AccelerationStructure;
 use crate::resource::BufferUsage;
 
 use super::Harness;
@@ -32,9 +33,8 @@ fn translation(x: f32) -> [[f32; 4]; 3] {
     ]
 }
 
-/// A quad placed at x = 0 (id 0) and x = 10 (id 7): rays at x = 0 and 10 hit at t = 1, rays at
-/// x = 3 and 13 miss.
-pub fn ray_queries_hit_a_built_scene(device: &dyn Device, h: &Harness<'_>) {
+/// The quad as a bottom level; `None` where a device without ray tracing refuses it, as it must.
+fn quad(device: &dyn Device) -> Option<AccelerationStructure> {
     let vertices = upload_with(device, &quad_vertices(), BufferUsage::ACCEL_INPUT);
     let geometry = [TriangleGeometry {
         vertices,
@@ -50,9 +50,17 @@ pub fn ray_queries_hit_a_built_scene(device: &dyn Device, h: &Harness<'_>) {
             matches!(blas, Err(RhiError::Unsupported(_))),
             "without ray tracing a build is Unsupported: {blas:?}"
         );
-        return;
+        return None;
     }
-    let blas = blas.expect("a bottom level builds");
+    Some(blas.expect("a bottom level builds"))
+}
+
+/// A quad placed at x = 0 (id 0) and x = 10 (id 7): rays at x = 0 and 10 hit at t = 1, rays at
+/// x = 3 and 13 miss.
+pub fn ray_queries_hit_a_built_scene(device: &dyn Device, h: &Harness<'_>) {
+    let Some(blas) = quad(device) else {
+        return;
+    };
     let instances = [
         AccelInstance {
             geometry: blas,
@@ -88,6 +96,64 @@ pub fn ray_queries_hit_a_built_scene(device: &dyn Device, h: &Harness<'_>) {
     assert_eq!(got[7], 7, "ray 2 hits instance 7");
     assert_eq!(&got[9..12], &[0, u32::MAX, u32::MAX], "ray 3 misses");
     device.destroy_acceleration_structure(tlas);
+    device.destroy_acceleration_structure(blas);
+}
+
+/// A top level rebuilt and destroyed every frame, as a moving scene does, while earlier frames still
+/// draw: each frame's rays see its own (M19).
+pub fn rebuilt_scenes_keep_overlapping_frames_apart(device: &dyn Device, h: &Harness<'_>) {
+    const FRAMES: u32 = 8;
+    const N: u32 = 65_536;
+    let Some(blas) = quad(device) else {
+        return;
+    };
+    let busy = upload(device, &vec![0u8; N as usize * 4]);
+    let outs: Vec<_> = (0..FRAMES).map(|_| upload(device, &[0u8; 48])).collect();
+    let (fill, rays) = (compute(device, h, "fill"), compute(device, h, "accel"));
+    let index = |b| device.buffer_index(b).unwrap().0;
+    for (id, out) in (1..).zip(&outs) {
+        let instance = AccelInstance {
+            geometry: blas,
+            transform: translation(0.0),
+            id,
+            mask: 0xff,
+        };
+        let tlas = device
+            .build_acceleration_structure(&AccelDesc::Instances(&[instance]), "one frame's quad")
+            .expect("a top level builds");
+        let mut list = CommandList::new("a busy frame");
+        list.push(Command::SetPipeline(fill))
+            .push(push(&[index(busy), N], &[]));
+        for _ in 0..200 {
+            list.push(Command::Dispatch {
+                groups: [N / 64, 1, 1],
+            })
+            .push(crate::transfer::compute_barrier(&[busy]));
+        }
+        let scene = device.accel_index(tlas).expect("a bindless index").0;
+        list.push(Command::SetPipeline(rays))
+            .push(push(&[scene, index(*out)], &[]))
+            .push(Command::Dispatch { groups: [1, 1, 1] });
+        device
+            .submit(Submit {
+                queue: QueueKind::Graphics,
+                commands: &list,
+                wait: &[],
+                signal: &[],
+            })
+            .expect("submit");
+        device.destroy_acceleration_structure(tlas);
+    }
+    device.wait_idle().expect("wait idle");
+    let seen: Vec<u32> = outs
+        .iter()
+        .map(|out| words(&download(device, *out, 48))[1])
+        .collect();
+    assert_eq!(
+        seen,
+        (1..=FRAMES).collect::<Vec<_>>(),
+        "each frame's own quad"
+    );
     device.destroy_acceleration_structure(blas);
 }
 

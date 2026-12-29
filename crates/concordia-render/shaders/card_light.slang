@@ -67,5 +67,5 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     }
     float3 albedo = g_textures.tex[push.albedo].Load(int3(px, 0)).rgb;
     float3 emission = g_textures.tex[push.emission].Load(int3(px, 0)).rgb;
-    g_storage.tex[push.radiance][px] = float4(albedo / 3.14159265 * e + emission, 1.0);
+    g_storage.tex[push.radiance][px] = float4(gi_stored(albedo / 3.14159265 * e + emission), 1.0);
 }

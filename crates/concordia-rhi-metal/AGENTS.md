@@ -8,6 +8,7 @@ The Metal implementation of `concordia-rhi` (ADR-0040): `MetalDevice` over `objc
 - `probe()` → `RhiCaps` (used by `concordia gpu-probe`); `probe_record()` → `record::ProbeRecord` (the raw facts, `concordia gpu-probe --record`), and `record::caps_from_record` (pure: the family table, tested from fixtures on every OS)
 - `new_headless_masked(&CapsMask)` / `MetalDevice::system_default_masked`: a device with features hidden (testing fallback paths)
 - A released bindless slot keeps its entry until the last command buffer submitted before the release is done (`Table::release`; M19).
+- Top-level acceleration structures are only queued (`PendingBuild` keeps what the build reads; a failure shows at the next build); bottom levels wait. Waiting for both held Lamplight at 45 fps, then macOS lowered the GPU's clock and it fell to 19 (M19).
 - `slots` (shader buffer slots: 0 buffers, 1 textures, 2 storage textures, 3 push constants), `BINDLESS_CAPACITY`
 
 ## Invariants

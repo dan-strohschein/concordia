@@ -137,7 +137,7 @@ void gather_resolve(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
         if (h.w != TRACE_PENDING) { sum += h.rgb; }
     }
     // Irradiance is π × the mean radiance; a reflection is the mean radiance itself.
-    float3 e = sum * ((push.kind == 1 ? 1.0 : 3.14159265) / float(rays));
+    float3 e = gi_stored(sum * ((push.kind == 1 ? 1.0 : 3.14159265) / float(rays)));
     float3 x;
     float3 n;
     surface(p, uint2(px), x, n);

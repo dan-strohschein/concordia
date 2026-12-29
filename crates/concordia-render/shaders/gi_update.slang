@@ -131,14 +131,24 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     gi_rays(v)[idx] = float4(albedo / 3.14159265 * e + emission, h.t);
 }
 
-// Whether a light appeared within reach of `probe` this update, or (`lately`) in the last few.
-bool light_event(GiVolume v, uint4* u, uint probe, bool lately = false) {
+// Whether a light appeared within reach of `probe` this update (event rows with w = 0).
+bool light_event(GiVolume v, uint4* u, uint probe) {
     float4* events = (float4*)g_buffers.ptr[u[11].y];
     float3 at = gi_probe_position(v, probe);
     for (uint i = 0; i < u[11].z; i++) {
-        if (!lately && events[i].w == 0.0) continue;
         float3 d = events[i].xyz - at;
-        if (dot(d, d) <= 4.0 * v.spacing * v.spacing) return true;
+        if (events[i].w == 0.0 && dot(d, d) <= 4.0 * v.spacing * v.spacing) return true;
+    }
+    return false;
+}
+
+// Whether a light that reaches `probe` (event rows with its range in w) lately switched on or off.
+bool light_changed(GiVolume v, uint4* u, uint probe) {
+    float4* events = (float4*)g_buffers.ptr[u[11].y];
+    float3 at = gi_probe_position(v, probe);
+    for (uint i = 0; i < u[11].z; i++) {
+        float3 d = events[i].xyz - at;
+        if (dot(d, d) < events[i].w * events[i].w) return true;
     }
     return false;
 }
@@ -217,19 +227,13 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_IRR) * 2.0 - 1.0);
     float3 sum = float3(0.0);
     float wsum = 0.0;
-    // Every ray's luminance (count, sum, sum of squares), for how noisy this update is.
-    float3 lum = float3(0.0);
     for (uint r = 0; r < v.rays; r++) {
         float4 ray = g_ray[r];
         if (ray.w < 0.0) continue;
         float w = max(dot(td, g_dir[r]), 0.0);
         sum += ray.rgb * w;
         wsum += w;
-        float l = luminance(ray.rgb);
-        lum += float3(1.0, l, l * l);
     }
-    float count = max(lum.x, 1.0);
-    float noise = sqrt(max(lum.z / count - lum.y * lum.y / (count * count), 0.0) / count) * 3.14159265;
     // The cosine-weighted mean radiance is irradiance / π.
     float3 fresh = wsum > 0.0 ? sum / wsum * 3.14159265 : float3(0.0);
     uint at = probe * GI_IRR_TILE * GI_IRR_TILE + (tid.y + 1) * GI_IRR_TILE + tid.x + 1;
@@ -241,8 +245,12 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     float2 mean = float2(0.0);
     for (uint k = 0; k < GI_IRR * GI_IRR; k++) { mean += g_luma[k]; }
     mean /= float(GI_IRR * GI_IRR);
-    if (light_event(v, u, probe, true)) noise = 0.0;
-    float h = u[11].w != 0 || gi_probe_fresh(v, probe) ? 0.0 : gi_hysteresis(mean.x, mean.y, noise, v.base_hysteresis, light_event(v, u, probe));
+    float h = gi_hysteresis(mean.x, mean.y, v.base_hysteresis, light_event(v, u, probe));
+    // Probes taking turns have few rays: beside a lamp their chance hits look like change every
+    // update, and light would jump. Once settled they average evenly, until a light changes.
+    bool settling = u[7].w != 0 || light_changed(v, u, probe);
+    if (u[25].z > 1 && !settling) h = v.base_hysteresis;
+    if (u[11].w != 0 || gi_probe_fresh(v, probe)) h = 0.0;
     gi_irr(v)[at] = float4(lerp(fresh, old, h), 1.0);
 }
 

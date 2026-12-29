@@ -68,7 +68,7 @@ pub trait Device: Send + Sync {
     fn read_buffer(&self, buffer: Buffer, offset: u64, len: u64) -> Result<Vec<u8>, RhiError>;
     /// The bindless slot of a buffer created with `BufferUsage::BINDLESS`.
     fn buffer_index(&self, buffer: Buffer) -> Result<BindlessIndex, RhiError>;
-    /// Builds an acceleration structure (waits for the build); `Unsupported` unless
+    /// Builds an acceleration structure, finished before any work submitted after it runs; `Unsupported` unless
     /// `caps().ray_tracing`.
     fn build_acceleration_structure(
         &self,
