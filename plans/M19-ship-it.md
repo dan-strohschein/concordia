@@ -66,6 +66,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D19 | Windows waits (2026-12-27) | **All Windows work (19.7) moves after M17's Unity import.** M19 closes on macOS and Linux. Replaces D15, and D4 and D12 for Windows |
 | D20 | `wayland-protocols-plasma` (2026-12-28) | **Including the LGPL text in the package's notices is enough** for this one dependency |
 | D21 | Quality on Macs (2026-12-28) | **A Mac's first launch starts at low quality:** low GI, and a Retina window drawn at half its pixels and scaled up. `UserSettings.quality` takes effect, so a player can raise it |
+| D22 | Frame rate (2026-12-29) | **60 fps in play on the author's MacBook (M3 Pro, 18 GB) is part of the gate:** the packaged Lamplight at the quality its first launch chooses, 4 lamps lit, on mains and on battery. Measured over 60 seconds: at least 58 fps on average, with no lasting drop |
 
 ## Scope / Non-goals
 **Scope**
@@ -410,6 +411,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 3. **Other platforms.** The CI `package` workflow produces the macOS and Linux bundles, and each plays the replay with the recorded hashes. Windows joins with 19.7 (D19).
 4. **The reference port, local only (D14).** Package the reference port for the host and run its playthrough from the bundle, with the repository out of reach. The port is private, so this runs with the port check (`just gate-port M19`), not in CI. It is the gate's proof of the material, shader-graph and Sparx variants Lamplight doesn't have.
 5. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
+6. **60 fps on the author's Mac (D22).** Measured there for each candidate build. At 5c5ef46e: 59.6 fps on mains, 59.7 on battery, no drop.
 
 ## Risks & mitigations
 | Risk | Mitigation |
