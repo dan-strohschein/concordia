@@ -666,10 +666,10 @@ fn light_changes_smoothly_when_a_lamp_switches() {
             if !shown && frame < 560 {
                 continue;
             }
-            let light = (0..count).map(|p| {
-                let e = gi.irradiance(device.as_ref(), p).unwrap();
-                e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32
-            });
+            let probes = gi.irradiances(device.as_ref()).unwrap();
+            let light = probes[..count as usize]
+                .iter()
+                .map(|e| e.iter().map(|e| e.x).sum::<f32>() / e.len() as f32);
             match shown {
                 true => switching.push(light.collect()),
                 false => settled

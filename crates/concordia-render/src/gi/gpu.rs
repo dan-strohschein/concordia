@@ -520,20 +520,30 @@ impl GiProbes {
 
     /// Probe `probe`'s irradiance texels (8 × 8, rows first; physical lux).
     pub fn irradiance(&self, device: &dyn Device, probe: u32) -> Result<Vec<Vec3>, RenderError> {
+        let mut all = self.irradiances(device)?;
+        match (probe as usize) < all.len() {
+            true => Ok(all.swap_remove(probe as usize)),
+            false => Err(RenderError::Shader(format!(
+                "probe {probe} is outside the atlas"
+            ))),
+        }
+    }
+
+    /// Every probe's [`GiProbes::irradiance`], in one copy from the GPU.
+    pub fn irradiances(&self, device: &dyn Device) -> Result<Vec<Vec<Vec3>>, RenderError> {
         let tile = (IRR_TILE * IRR_TILE * 16) as usize;
         let all = download(device, self.irradiance.buffer()?, self.irradiance.size())?;
-        let start = probe as usize * tile;
-        let texels = all
-            .get(start..start + tile)
-            .ok_or_else(|| RenderError::Shader(format!("probe {probe} is outside the atlas")))?;
-        let f =
-            |i: usize| f32::from_le_bytes([texels[i], texels[i + 1], texels[i + 2], texels[i + 3]]);
-        Ok((0..64)
-            .map(|k| {
-                let (x, y) = (k % 8 + 1, k / 8 + 1);
-                let at = (y * IRR_TILE as usize + x) * 16;
-                Vec3::new(f(at), f(at + 4), f(at + 8))
-            })
+        let texel = |texels: &[u8], k: usize| {
+            let (x, y) = (k % 8 + 1, k / 8 + 1);
+            let at = (y * IRR_TILE as usize + x) * 16;
+            let f = |i: usize| {
+                f32::from_le_bytes([texels[i], texels[i + 1], texels[i + 2], texels[i + 3]])
+            };
+            Vec3::new(f(at), f(at + 4), f(at + 8))
+        };
+        Ok(all
+            .chunks_exact(tile)
+            .map(|texels| (0..64).map(|k| texel(texels, k)).collect())
             .collect())
     }
 
