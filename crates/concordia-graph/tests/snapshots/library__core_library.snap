@@ -156,6 +156,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.find_position": {
+    "category": "Behavior",
+    "docs": "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "query",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.find_position",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.inverter": {
     "category": "Behavior",
     "docs": "Swaps its child's success and failure.",
@@ -432,6 +457,38 @@ expression: core.to_json()
     "exec_out": [],
     "inputs": [],
     "op": "behavior.succeed",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.take_turn": {
+    "category": "Behavior",
+    "docs": "Runs its child only while the actor holds a turn from `pool` on the entity in `key`; fails while it waits. `cost` (default 1) counts toward the pool's limit.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [
+      "child"
+    ],
+    "inputs": [
+      {
+        "name": "pool",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "cost",
+        "required": false,
+        "ty": "i32"
+      }
+    ],
+    "op": "behavior.take_turn",
     "outputs": [],
     "pure": false
   },

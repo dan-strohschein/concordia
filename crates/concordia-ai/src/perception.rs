@@ -281,7 +281,13 @@ fn sense_one(w: &World2, me: EntityId, p: &Perceiver, look: bool) -> Vec<Sensed>
             {
                 continue;
             }
-            if blocked(w.physics.as_ref(), eye, to / distance, distance, other) {
+            if blocked(
+                w.physics.as_ref(),
+                eye,
+                to / distance,
+                distance,
+                Some(other),
+            ) {
                 continue;
             }
             out.push(Sensed {
@@ -326,19 +332,19 @@ fn sense_one(w: &World2, me: EntityId, p: &Perceiver, look: bool) -> Vec<Sensed>
 }
 
 /// Whether something other than `target` stands in the way (no physics: nothing does).
-fn blocked(
+pub(crate) fn blocked(
     physics: Option<&PhysicsQueries>,
     eye: Vec3,
     dir: Vec3,
     distance: f32,
-    target: EntityId,
+    target: Option<EntityId>,
 ) -> bool {
     let (Some(physics), Ok(ray)) = (physics, Ray::new(eye, dir)) else {
         return false;
     };
     physics
         .raycast(&ray, distance, LayerMask::ALL)
-        .is_some_and(|hit| hit.entity != target && hit.distance < distance - 0.05)
+        .is_some_and(|hit| Some(hit.entity) != target && hit.distance < distance - 0.05)
 }
 
 /// Decays every memory by `fade`, forgets the faded, then takes this tick's sensings.

@@ -109,6 +109,16 @@ fn new_task_settings_compile_from_a_graph() {
             limit_seconds: 2.0,
         })
     );
+    let find = Node::new("behavior.find_position")
+        .with_input("query", text("ai/flank.query.ron"))
+        .with_input("key", text("target_position"));
+    assert_eq!(
+        task(find).unwrap(),
+        NodeKind::Task(TaskKind::FindPosition {
+            query: "ai/flank.query.ron".into(),
+            key: "target_position".into(),
+        })
+    );
     let turn = Node::new("behavior.face")
         .with_input("key", text("target"))
         .with_input("turn_speed", value(Literal::Float(90.0)));
@@ -129,4 +139,33 @@ fn new_task_settings_compile_from_a_graph() {
             follow: true,
         })
     );
+}
+
+/// M23a 23a.3: a turn is a decorator; its cost defaults to 1.
+#[test]
+fn a_turn_compiles_from_a_graph() {
+    let turn = |cost: Option<i64>| {
+        let mut g = guard();
+        let mut node = Node::new("behavior.take_turn")
+            .with_input("pool", text("strike"))
+            .with_input("key", text("target"));
+        if let Some(cost) = cost {
+            node = node.with_input("cost", Input::Value(Literal::Int(cost)));
+        }
+        g.nodes.insert(id(4), node);
+        let wait = Node::new("behavior.wait");
+        let wait = wait.with_input("seconds", Input::Value(Literal::Float(1.0)));
+        g.nodes.insert(id(8), wait);
+        let child = ExecLink(id(4), "child".into(), id(8), "in".into());
+        g.exec.push(child);
+        compile_behavior(&g, &NodeLibrary::core()).map(|tree| tree.nodes[2].kind.clone())
+    };
+    let expected = |cost| NodeKind::TakeTurn {
+        pool: "strike".into(),
+        key: "target".into(),
+        cost,
+    };
+    assert_eq!(turn(None).unwrap(), expected(1));
+    assert_eq!(turn(Some(2)).unwrap(), expected(2));
+    assert!(turn(Some(0)).is_err(), "a turn costs something");
 }

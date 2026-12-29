@@ -510,6 +510,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             vec![req("seconds", F32)],
         ),
         decorator(
+            "behavior.take_turn",
+            "Runs its child only while the actor holds a turn from `pool` on the entity in `key`; fails while it waits. `cost` (default 1) counts toward the pool's limit.",
+            vec![text("pool"), text("key"), pin("cost", I32, false)],
+        ),
+        decorator(
             "behavior.inverter",
             "Swaps its child's success and failure.",
             vec![],
@@ -543,6 +548,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             "behavior.cast",
             "Casts `skill` at the entity in blackboard `target_key` (raises `ai.Cast`).",
             vec![text("skill"), text("target_key")],
+        ),
+        task(
+            "behavior.find_position",
+            "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
+            vec![text("query"), text("key")],
         ),
         task(
             "behavior.act",
