@@ -1,0 +1,15 @@
+// Peaceful: wanders, follows whoever feeds it, comes to dinner, runs from loud noises. No turns, no actions.
+Profile(
+    format: 1,
+    brain: "ai/grazer.graph.ron",
+    settings: (
+        side: "animals",
+        moves: (walk: 1.0, run: 4.0),
+        senses: (sight_fov: 300.0, eye_height: 0.8),
+        interests: { "friend": (notices: Sides(["town"]), pick: Nearest) },
+        lost_sight: Stop,
+        calls: (answers: { "dinner": true }, delay: (0.5, 3.0)),
+        keys: { "wander_radius": Float(8.0), "scared_by_loudness": Float(0.6) },
+    ),
+    variants: { "frightened": (interests: { "friend": (enabled: false) }, keys: { "scared_by_loudness": Float(0.2) }) },
+)
