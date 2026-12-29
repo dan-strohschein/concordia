@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: Planned (author decisions, 2026-12-29); **awaiting the author's approval** · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -195,8 +195,8 @@ Then checkpoint 1.
 Two technical choices, each with a recommendation. Approval of this plan settles them. Earlier questions about giving up a chase, searching, waiting for a turn and hurting each other are gone: the first three are profile settings (23a.6), and the last is the game's.
 | # | Question | Recommendation |
 |---|---|---|
-| T1 | Which file does the visual editor edit: `.graph.ron` or `.bt.ron`? | `.graph.ron`. It already has node names, positions and undo. `.bt.ron` keeps working and can be converted. |
-| T2 | Are debug drawings available in a shipped game? | No, only in development builds. |
+| T1 | Which file does the visual editor edit: `.graph.ron` or `.bt.ron`? | **Decided 2026-12-29:** `.graph.ron`. It already has node names, positions and undo. `.bt.ron` keeps working and can be converted. |
+| T2 | Are debug drawings available in a shipped game? | **Decided 2026-12-29:** no, only in development builds. |
 
 ## ADRs to write
 Block 0300–0319 (unused in the registry until now):
