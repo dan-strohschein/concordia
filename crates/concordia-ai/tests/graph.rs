@@ -169,3 +169,52 @@ fn a_turn_compiles_from_a_graph() {
     assert_eq!(turn(Some(2)).unwrap(), expected(2));
     assert!(turn(Some(0)).is_err(), "a turn costs something");
 }
+
+/// M23a 23a.3: places, calls and sharing are written as nodes.
+#[test]
+fn teamwork_compiles_from_a_graph() {
+    let task = |node: Node| {
+        let mut g = guard();
+        g.nodes.insert(id(4), node);
+        compile_behavior(&g, &NodeLibrary::core()).map(|tree| tree.nodes[2].kind.clone())
+    };
+    let call = Node::new("behavior.call").with_input("topic", text("help"));
+    let expected = |about_key: &str| {
+        NodeKind::Task(TaskKind::Call {
+            topic: "help".into(),
+            about_key: about_key.into(),
+        })
+    };
+    assert_eq!(task(call.clone()).unwrap(), expected(""));
+    let about = call.with_input("about_key", text("target"));
+    assert_eq!(task(about).unwrap(), expected("target"));
+    let share = Node::new("behavior.share")
+        .with_input("key", text("target"))
+        .with_input("group_key", text("enemy"));
+    assert_eq!(
+        task(share).unwrap(),
+        NodeKind::Task(TaskKind::Share {
+            key: "target".into(),
+            group_key: "enemy".into(),
+        })
+    );
+    let mut g = guard();
+    let place = Node::new("behavior.take_place")
+        .with_input("around", text("target"))
+        .with_input("radius", Input::Value(Literal::Float(4.0)))
+        .with_input("key", text("target_position"));
+    g.nodes.insert(id(4), place);
+    let walk = Node::new("behavior.move_to").with_input("key", text("target_position"));
+    g.nodes.insert(id(8), walk);
+    g.exec
+        .push(ExecLink(id(4), "child".into(), id(8), "in".into()));
+    let tree = compile_behavior(&g, &NodeLibrary::core()).unwrap();
+    assert_eq!(
+        tree.nodes[2].kind,
+        NodeKind::TakePlace {
+            around: "target".into(),
+            radius: 4.0,
+            key: "target_position".into(),
+        }
+    );
+}

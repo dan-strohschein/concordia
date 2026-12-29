@@ -515,6 +515,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             vec![text("pool"), text("key"), pin("cost", I32, false)],
         ),
         decorator(
+            "behavior.take_place",
+            "Runs its child while the actor has a place on a circle of `radius` metres around the entity in `around`, shared evenly with others there; keeps the place in Vec3 `key`.",
+            vec![text("around"), req("radius", F32), text("key")],
+        ),
+        decorator(
             "behavior.inverter",
             "Swaps its child's success and failure.",
             vec![],
@@ -553,6 +558,16 @@ fn behavior_nodes() -> Vec<NodeDef> {
             "behavior.find_position",
             "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
             vec![text("query"), text("key")],
+        ),
+        task(
+            "behavior.call",
+            "Calls out `topic`, about the entity in `about_key` if given; those in range who answer it hear of it.",
+            vec![text("topic"), pin("about_key", String, false)],
+        ),
+        task(
+            "behavior.share",
+            "Writes blackboard `key` on the group's noticeboard as `group_key`; members read it as `group.<group_key>`.",
+            vec![text("key"), text("group_key")],
         ),
         task(
             "behavior.act",

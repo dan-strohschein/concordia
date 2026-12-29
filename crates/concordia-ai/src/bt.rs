@@ -116,6 +116,22 @@ pub enum TaskKind {
         #[serde(default = "act_limit")]
         limit_seconds: f32,
     },
+    /// Call out a topic (raises `ai.Called`): those in range who answer it hear of it.
+    Call {
+        /// The topic (only the game knows what it means).
+        topic: String,
+        /// The `Entity` key holding whom it is about (empty: nobody). The task fails while the key
+        /// is unset.
+        #[serde(default, skip_serializing_if = "is_default")]
+        about_key: String,
+    },
+    /// Write a key's value on the actor's group's noticeboard (fails without a group).
+    Share {
+        /// The actor's own key.
+        key: String,
+        /// The noticeboard's key.
+        group_key: String,
+    },
     /// Ask a graph to run (raises `ai.Run`).
     RunGraph {
         /// The graph module.
@@ -217,6 +233,16 @@ pub enum NodeKind {
         #[serde(default = "one")]
         cost: u32,
     },
+    /// Runs its child while the actor has a place on a circle shared with everyone who takes one
+    /// around the same entity at the same radius; keeps the place's position in a key.
+    TakePlace {
+        /// The `Entity` key holding what the circle is around.
+        around: String,
+        /// Metres.
+        radius: f32,
+        /// The `Vec3` key the place is written to.
+        key: String,
+    },
     /// Swaps its child's success and failure.
     Inverter,
     /// A leaf.
@@ -237,6 +263,7 @@ impl NodeKind {
             | Self::Loop { .. }
             | Self::TimeLimit { .. }
             | Self::TakeTurn { .. }
+            | Self::TakePlace { .. }
             | Self::Inverter => (1, 1),
             Self::Task(_) => (0, 0),
         }
@@ -374,6 +401,30 @@ impl BehaviorTree {
                         "a turn needs a pool name, a cost of at least 1 and an Entity key ({key:?})"
                     ));
                 }
+                NodeKind::TakePlace {
+                    around,
+                    radius,
+                    key,
+                } if !(radius.is_finite() && *radius > 0.0)
+                    || self.keys.get(around) != Some(&BbType::Entity)
+                    || self.keys.get(key) != Some(&BbType::Vec3) =>
+                {
+                    return fail(format!(
+                        "a place needs an Entity key ({around:?}), a radius above 0 and a Vec3 key ({key:?})"
+                    ));
+                }
+                NodeKind::Task(TaskKind::Call { topic, about_key })
+                    if topic.is_empty()
+                        || (!about_key.is_empty()
+                            && self.keys.get(about_key) != Some(&BbType::Entity)) =>
+                {
+                    return fail(format!(
+                        "a call needs a topic, and an Entity key if it is about someone ({about_key:?})"
+                    ));
+                }
+                NodeKind::Task(TaskKind::Share { group_key, .. }) if group_key.is_empty() => {
+                    return fail("sharing needs a noticeboard key".into());
+                }
                 NodeKind::Task(TaskKind::FaceTarget { turn_speed, .. })
                     if !(turn_speed.is_finite() && *turn_speed >= 0.0) =>
                 {
@@ -427,8 +478,13 @@ fn keys_of(kind: &NodeKind) -> Vec<&str> {
             TaskKind::MoveTo { key, .. }
             | TaskKind::FaceTarget { key, .. }
             | TaskKind::FindPosition { key, .. }
+            | TaskKind::Share { key, .. }
             | TaskKind::SetBlackboard { key, .. },
         ) => vec![key],
+        NodeKind::TakePlace { around, key, .. } => vec![around, key],
+        NodeKind::Task(TaskKind::Call { about_key, .. }) if !about_key.is_empty() => {
+            vec![about_key]
+        }
         NodeKind::Task(TaskKind::CastSkill { target_key, .. }) => vec![target_key],
         NodeKind::Task(TaskKind::Act { target_key, .. }) if !target_key.is_empty() => {
             vec![target_key]

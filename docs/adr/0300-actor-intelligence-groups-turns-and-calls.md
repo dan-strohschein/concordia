@@ -7,7 +7,7 @@
 
 ## Decision
 1. **The rule for every feature.** Could a game with no combat use it, and could a game that doesn't want it ignore it? If not, it belongs in the game. No engine type, method or node is named after enemies or combat. Anything an actor does by itself is a setting with a written default that can be switched off. Without `[ai]`, no AI processor runs and no AI component is stored.
-2. **Groups.** `ai.Group` is a component on an entity: a shared blackboard and the roles it hands out. `ai.Member { group, role }` puts an actor in one group. Scenes, scripts or a call may add members. A member that despawns or is switched off leaves its role free.
+2. **Groups.** `ai.Group` is a component on an entity: a shared blackboard and the roles it hands out. `ai.Member { group, role }` puts an actor in one group. Scenes, scripts or a call may add members. Only what a brain shares reaches the others (author, 2026-12-29). When a holder despawns or is switched off, the role's own setting decides (author, 2026-12-29): `PassOn` (the default) gives it to the nearest member without a role, `StayVacant` leaves it empty.
 3. **Turn-taking.** A pool is a named limit on an entity: `ai.TurnPools` holds `name -> { limit, order, hold_seconds }`. The `TakeTurn { pool, cost }` decorator asks the pool on the entity in its target key.
    - Turns are handed out in one step per tick, outside the parallel brain loop, from requests sorted by the pool's order and then by entity id. The held cost never passes the limit.
    - `order` belongs to the pool, not to those waiting: they would otherwise disagree. `Fair` (the default) is a strict queue, so a costly turn is not passed over for ever by cheap ones. `Nearest` prefers whoever is closest.
@@ -16,7 +16,7 @@
    - A cost above the limit is never granted; `ai.profile_check` and a warning in play name it.
    - A pool nobody declared has no limit and warns once in development builds.
 4. **Places around something.** `TakePlace { around, radius, key }` shares out spots on a circle, so that the total walk is short and nobody crosses the circle. The same tool serves a pack and a crowd round a fire.
-5. **Calls.** `Call { topic }` raises `ai.Called { topic, position, about }`. An actor hears it within the caller's range and answers if its own profile lists the topic, after a delay drawn from `SimRng`. A hearer passes it on only if its profile says so (default: no).
+5. **Calls.** `Call { topic }` raises `ai.Called { topic, position, about }`. Walls don't stop it (author, 2026-12-29). An actor hears it within the caller's range and answers if its own profile lists the topic, after a delay drawn from `SimRng`. A hearer passes it on only if its profile says so (default: no). It learns where the caller last saw whom the call is about, not where they are now (author, 2026-12-29).
 
 ## Consequences
 - "Help", "dinner" and "strike" are only names; the engine never reads them.

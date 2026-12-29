@@ -55,6 +55,7 @@ fn places(me: Vec3) -> Places {
     Places {
         me: Place::point(me),
         keys: BTreeMap::from([("target".into(), there)]),
+        mates: Vec::new(),
     }
 }
 
