@@ -23,11 +23,11 @@
 > [!WARNING]
 > **Pre-alpha.** Concordia is under heavy, test-driven development. The headless core, the renderer
 > (Metal and Vulkan, with meshlets, virtual shadow maps, temporal upscaling and Photon's dynamic GI
-> and reflections), destruction and cloth, the editor, Agent Studio, visual gameplay graphs, runtime
-> AI and the gameplay systems of M2 work today (see [Capabilities](#-capabilities-available-today)
-> and [Roadmap](#-roadmap)). `concordia package` exports a
-> game for macOS and Linux ([M19](plans/M19-ship-it.md)), but the engine is not ready for a commercial release. It is ready to
-> explore, break and help build.
+> and reflections), destruction and cloth, the editor and its animation editors, Agent Studio, visual
+> gameplay graphs, runtime AI, plugins, and Godot and Unreal import work today (see [Capabilities](#-capabilities-available-today)
+> and [Roadmap](#-roadmap)). `concordia package` exports a game for macOS and Linux that runs
+> without the engine installed ([M19](plans/M19-ship-it.md)), but the engine is not ready for a
+> commercial release. It is ready to explore, break and help build.
 
 ---
 
@@ -163,6 +163,11 @@ rigs: rebuilt clean-room from public papers and talks.
 - **Audio:** our own mixer and spatial audio.
 - **Editor:** React panels around a native viewport in a Tauri shell, laid out like Godot (Metal on
   macOS; Vulkan in an X11 window on Linux). It edits the same live scene your agents do.
+- **Plugins:** WebAssembly, native or external programs that add components, importers, generators and
+  MCP tools, trusted only by a person's approval.
+- **Standalone builds:** one command, one MCP call or File → Export… turns a project into a game that
+  runs on its own: a `.app` for macOS or a folder for Linux, with cooked assets, precompiled shaders
+  and licence notices.
 
 ---
 
@@ -199,6 +204,14 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   behavior trees and team configs; binary data only in a content-addressed cache.
 - **Scripting:** native Rust modules and sandboxed WASM components (fuel limits, NaN
   canonicalization, AOT cache), hot reload with migration of changed components.
+- **What scripts can do (M21):** spawn prefabs and scenes by path, travel between levels or stream them,
+  trace and overlap the world, hear overlap events, drive animation, sounds, effects, materials, lights
+  and runtime meshes, build and paint UI, run timelines and tweens, slow or pause game time, keep
+  game-wide state in subsystems, and read data assets and noise.
+- **Input:** Enhanced Input-style actions with triggers, gamepads with dead zones and remapping, pinch
+  gestures, and listeners that can consume an event.
+- **Save games and settings:** save slots and user settings after Unreal's model, written atomically and
+  recorded in replays.
 - **Physics:** Jolt (rigid bodies, characters, sensors, contacts, raycasts, hull and compound
   colliders, impact events, bodies added mid-play), deterministic.
 - **Destruction:** offline fracture (`concordia-fracture`: a Manifold-based cutter with five
@@ -235,8 +248,11 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   `rig.apply` and `rig.evaluate`; the Studio animator owns rigs, clips and poses.
 - **Navigation and crowds:** Recast/Detour navmeshes, path following, click-to-move, crowds with
   avoidance, lane traffic.
-- **Audio:** an own mixer, buses, spatial emitters and cues; **UI:** in-game controls and text.
-- **Import:** glTF and FBX models and textures, procedural content generators.
+- **Audio:** an own mixer, buses, spatial emitters and cues, with pitch and bus per sound.
+- **In-game UI:** controls, rich text, fonts, style boxes, tabs, dropdowns, custom painting, UI materials
+  and render targets.
+- **Import:** glTF, FBX and OBJ models and textures, optional levels of detail, procedural content
+  generators.
 - **Bring your game (M5):** `concordia import godot <project>` and `concordia import unreal <bundle>`
   (`import.scan`, `import.run`, `import.report`, `import.licenses`) map scenes, materials, physics,
   animation, navigation, UI, audio, particles and environment as one undoable transaction, with an
@@ -249,6 +265,9 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   [`porting-from-godot.md`](docs/guides/porting-from-godot.md),
   [`importing-from-unreal.md`](docs/guides/importing-from-unreal.md) and
   [`porting-from-unreal.md`](docs/guides/porting-from-unreal.md).
+- **A deeper Godot import (M21):** binary `.res` files, `.gdshader` and VisualShader materials, decals,
+  particles, property tracks, themes, signal connections, collision groups and environments, with
+  shading, light units and tonemapping fitted to Godot's own measured output.
 
 </details>
 
@@ -263,6 +282,12 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   (haze, fuzz, subsurface, thin film); two UV sets with a set and a texture transform per slot
   (`KHR_texture_transform`, FBX's second set), triplanar projection in world or object space, and
   `uv`, `uv1` and `texel_density` view modes.
+- **Material graphs and Slang materials (M21):** a node-based material editor, plus hand-written Slang as
+  a checked escape hatch; World Position Offset, pixel depth offset, scene colour and depth, additive
+  and premultiplied blending, toon and custom lighting, sky and fog materials, and per-instance
+  parameters.
+- **In the scene (M21):** clustered decals, billboards and 3D text, scriptable instanced meshes, and
+  materials drawn into render targets.
 - **Automatic UVs:** our own deterministic unwrapper in Rust (chart growth, LSCM with an exact sparse
   solve, chart merging and a hole-filling packer) gives a mesh without UVs a `uv0` and, on request,
   any mesh a unique `uv1` for baking and painting: 0 flips and 0 overlaps, bounded stretch and
@@ -282,6 +307,8 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   `vfx.validate`/`vfx.stats`, deterministic replays, and a CPU reference simulator for tests.
 - **Anti-aliasing and upscaling:** own TAA and TAAU (jitter, history, exposure, motion vectors for
   rigid and skinned meshes), on by default; MetalFX on Apple GPUs.
+- **Post-processing (M16):** bloom and auto-exposure (both on by default), white balance and grading with
+  LUTs, depth of field, motion blur, lens effects and post-process materials.
 - **Photon global illumination** (`[render] gi = "photon"`, on by default; DDGI probes where the
   device can't run Photon):
   - mesh distance fields built offline (`concordia-sdf`) and a global distance-field clipmap on the GPU;
@@ -331,6 +358,13 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 - **Brains:** behavior trees from `.bt.ron` files over a typed blackboard: sequences, selectors,
   parallels, utility and random selectors, conditions that interrupt (abort modes), cooldowns, loops,
   time limits; tasks for movement (navigation), animation, facing, casting and running graphs.
+- **Actors in the game's hands (M23a):** scripts switch an actor's brain on, off or to another tree, tell
+  it things, and carry out the actions it asks for.
+- **Where to stand (M23a):** `.query.ron` position queries generate, filter and score points (distance,
+  line of sight, path length, angle), and `ai.query_run` shows agents every point's score.
+- **Acting together (M23a):** groups with roles and a shared noticeboard, turn-taking pools (such as two
+  attackers at a time), shared places around a target, and calls for help.
+- **Moves (M23a):** strafe, keep distance, dodge, flee, patrol, wander, investigate and stay near.
 - **Utility scoring:** response curves (linear, polynomial, logistic, logit, piecewise), IAUS
   compensation, momentum, seeded top-N selection.
 - **Perception:** sight cones with line of sight through physics, hearing with falloff, damage,
@@ -353,6 +387,63 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   output, agent activity, team questions, the Studio board and the Graph panel; rig control gizmos
   with a rig overlay and debug view, a RigInstance inspector, `.rig.ron` editing and auto-key. It edits the same live
   scene as your agents, through the same API.
+- **A tabbed workspace (M18):** scenes, code, graphs, materials, animations and the task board open as
+  full-size tabs, with separate colours for your work and your agents', icons, sounds and a status bar.
+- **Animation editors (M20):** a Sequence editor (skeleton tree, preview, timeline, notifies, curves and
+  bone layers) and an Animation Blueprint editor (blend graphs, state machines, transition rules and a
+  live preview), laid out as in Unreal. Agents make the same edits with `anim.*` and `animgraph.*`.
+- **Import and Export** from the File menu.
+
+</details>
+
+<details>
+<summary><b>🔌 Plugins</b></summary>
+
+- **Extend the engine without forking it (M6):** plugins add components, systems, importers, generators
+  and API methods, and their methods become MCP tools as soon as they are enabled.
+- **Three kinds:** sandboxed WebAssembly, native Rust, and external programs run per request.
+- **Trust is a person's decision:** native and external code runs only after a human approves its exact
+  hash; a WebAssembly plugin gets only the capabilities a human grants.
+- **Pinned and safe to remove:** plugins come from a folder or a pinned git commit, are locked in
+  `evolve.lock`, and a scene keeps a missing plugin's data byte for byte.
+- `concordia plugin new` writes a tested template. Guide: [`plugins.md`](docs/guides/plugins.md).
+
+</details>
+
+<details>
+<summary><b>🌐 Networking (early)</b></summary>
+
+- **Built so far (M22, waves 1 and 2):** encrypted QUIC sessions with join mid-game and reconnect, a server
+  in charge, replicated fields and RPCs declared with one attribute, ownership, relevance by distance,
+  dormancy and a byte budget per player.
+- **For agents:** `net.session.start`, `net.session.stop`, `net.inspect` (what each client sees, and why)
+  and `net.stats`. A server's replay reproduces the session, and hash checks name the first component
+  that differs.
+- **Not yet:** client prediction, lag compensation, playing with several clients from the editor, and a
+  packaged dedicated server.
+
+</details>
+
+<details>
+<summary><b>📦 Shipping a game</b></summary>
+
+- **`concordia package`** builds the game for the machine it runs on (macOS on Apple silicon, Linux
+  x86-64), with an archive to hand out and a report. Agents use `package_build` and `package_report` over
+  MCP; the editor has File → Export….
+- **Nothing to install for players:** no Rust, shader compiler, Node or source assets. Shaders are
+  compiled ahead of time and native scripts are linked into the game's own player.
+- **One pack:** only what the game's scenes reach is cooked in, compressed and with editor-only data
+  removed. Packaging the same project twice gives byte-identical packs.
+- **Saves, settings and logs** go to the player's own folder. Players can set quality, resolution
+  scale, a frame-rate limit and volumes; a Mac starts at low quality.
+- **Even frames:** on a fast screen, a game that can't reach its full rate is held to a steady one
+  (Metal only so far). The Lamplight sample plays at a steady 60 fps at low quality on an M3 Pro
+  MacBook.
+- **The same game everywhere:** a replay gives the same world hashes in the editor's engine and in
+  the package, on macOS and on Linux.
+- **Licences:** each build carries third-party notices and its assets' licence report.
+- **Not yet:** Windows builds (after Unity import), Apple signing and notarization (macOS asks players
+  to confirm the first launch), and packaging for one platform from another.
 
 </details>
 
@@ -376,7 +467,7 @@ more than Concordia can. Here is where we are going differently.
 | **Every edit attributed and undoable** | ✅ Command log | ➖ Editor undo | ➖ Editor undo | ➖ Editor undo |
 | **Deterministic replay** | ✅ Across thread counts | ➖ Replay system, not deterministic | ❌ | ❌ |
 | **High-end rendering** | 🛠️ Largely in (meshlets with GPU culling, virtual shadow maps, TAAU, Photon GI and reflections, froxel fog); meshlet LODs, GI performance and quality gaps next | ✅ Nanite, Lumen | ✅ HDRP | ➖ Improving |
-| **Game AI** | ✅ Behavior trees, utility, perception; deterministic and replayable | ✅ Behavior trees, EQS | ➖ Packages | ➖ Add-ons |
+| **Game AI** | ✅ Behavior trees, utility, perception, position queries, groups; deterministic and replayable | ✅ Behavior trees, EQS | ➖ Packages | ➖ Add-ons |
 | **Large-scale simulation** | 🛠️ Terra (Mass-style), in progress | ✅ Mass | ✅ DOTS/ECS | ➖ |
 | **Platforms** | macOS now; Linux from source (Vulkan); Windows game builds after Unity import (Vulkan) | Everything | Everything | Everything |
 | **Maturity** | Pre-alpha | Decades | Decades | 10+ years |
@@ -428,13 +519,13 @@ What each engine has built in. ✅ supported · ❌ not built in · 🗓️ plan
 | **Gameplay** | | | |
 | Visual scripting | ✅ Blueprints | ❌ | ✅ graphs |
 | Behaviour trees | ✅ | ❌ | ✅ |
-| Environment queries (EQS) | ✅ | ❌ | 🗓️ |
+| Environment queries (EQS) | ✅ | ❌ | ✅ |
 | Large-scale ECS simulation | ✅ Mass | ❌ | ✅ Terra |
 | In-game UI | ✅ | ✅ | ✅ |
 | Audio mixer and spatial audio | ✅ | ✅ | ✅ |
 | Save games and user settings | ✅ | ✅ | ✅ |
 | **Networking** | | | |
-| Replication and RPCs | ✅ | ✅ | 🗓️ |
+| Replication and RPCs | ✅ | ✅ | ✅ early |
 | Client prediction | ✅ | ❌ | 🗓️ |
 | Dedicated servers | ✅ | ✅ | 🗓️ |
 | **Tools and workflow** | | | |
@@ -454,7 +545,7 @@ What each engine has built in. ✅ supported · ❌ not built in · 🗓️ plan
 | Consoles | ✅ | ❌ | 🗓️ |
 | Web | ✅ experimental | ✅ | 🗓️ |
 
-Built-in features only: add-ons and marketplace plugins don't count. Godot's console ports, for example, come from third parties. Checked on 2026-12-12 against Unreal 5.9 and Godot 4.x.
+Built-in features only: add-ons and marketplace plugins don't count. Godot's console ports, for example, come from third parties. Unreal 5.9 and Godot 4.x were checked on 2026-12-12; Concordia's column was updated on 2026-12-29.
 
 ---
 
@@ -644,6 +735,13 @@ The agent guide to the Engine API is at [`docs/guides/agents-engine-api.md`](doc
 Bringing a game? See [`docs/guides/porting-from-godot.md`](docs/guides/porting-from-godot.md) and
 [`docs/guides/importing-from-unreal.md`](docs/guides/importing-from-unreal.md).
 
+Ready to share it? Build a standalone game for your own platform:
+
+```sh
+just players                                      # once: builds the player that games ship with
+concordia package --project my-game               # writes the game to my-game/dist
+```
+
 ---
 
 ## 🗺️ Roadmap
@@ -660,7 +758,7 @@ Every milestone ends in an executable gate test.
 | **M3** Closed loop & Studio v1 | Replays with playtest assertions, generated-content plugins, Studio v1 | ✅ Gates passed (closing once the author rechecks the windowed items) |
 | **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
 | **M5** Bring your game | Godot import and GDScript translation, Unreal exporter plugin and import with Blueprint translation, licence reports, UV sets and triplanar materials | ✅ Done (2026-12-04). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0k), the Mac and real-Unreal checks and the private port gate to the pre-release list; Unity moved to M17 |
-| **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | 🛠️ In progress (refined and approved 2026-12-05; wave 2) |
+| **M6** Evolve | Native, WebAssembly and external-program plugins whose APIs become MCP tools, with human approval and capability grants | ✅ Done (2026-12-06). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0p) |
 | **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M5 and M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) M12 (rig evaluation, 7.0i) and M5 (import and translation, 7.0k), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
 | **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Done (2026-11-30). Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d), a few Mac-only checks to pre-release testing |
@@ -672,7 +770,12 @@ Every milestone ends in an executable gate test.
 | **M15** Automatic UVs | Our own deterministic unwrapper: `uv0` for meshes without UVs and a unique `uv1` on request, at import and over MCP (`asset.unwrap`, `asset.uv_stats`, `asset.uv_layout`); an OBJ importer; a `uv1` view | ✅ Done (2026-12-05). Gate green on Linux/Vulkan; speed misses on the largest meshes and other known gaps moved to M7 (7.0m), Mac checks on the pre-release list |
 | **M17** Unity import | Unity projects through M5's interchange and translation, with licence reports | Planned (split from M5, ADR-0127) |
 | **M18** Nightfall editor | The editor's look and workspace: ion cyan for you, synapse violet for agents, icons, sound, graphs and the task board as full-size tabs, a status bar | ✅ Done (2026-12-06) |
-| **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | Built (2026-12-28); a last by-hand check on macOS is left |
+| **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | ✅ Done (2026-12-29). Gate green; Lamplight played from a clean macOS account at a steady 60 fps on an M3 Pro. Windows builds come after M17 |
+| **M20** Animation editors | Unreal-style Sequence and Animation Blueprint editors: timeline, notifies, curves, bone layers, blend graphs, state machines, live preview | ✅ Built (2026-12-08). The Blueprint editor's gate test is deferred to the backlog |
+| **M21** Port gaps | What porting a full Godot game showed was missing: material graphs and Slang materials, decals, script access to the whole engine, saves and settings, input, UI, and a far more faithful Godot import | ✅ Done (2026-12-26). Full regression green on Linux and Metal |
+| **M22** Networking | Dedicated servers, replication, RPCs, configurable prediction; 4 players first, growing to 100+ | 🛠️ In progress. Waves 1 and 2 built (sessions, replication, RPCs, relevance); prediction and play-testing, then the packaged server, are next |
+| **M23** Actor Intelligence | Smarter actors of any kind: behavior profiles, position queries, groups, turn-taking and richer moves (M23a), a behavior editor with live debugging (M23b), a playable arena (M23c) | 🛠️ In progress. Five of M23a's eight steps are built; M23b and M23c are planned |
+| **M25** Cinematics | A cinematics engine with faces, dialogue and capture (M25a), a script room for screenplays (M25b), a cinematics crew of agents (M25c) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
 
