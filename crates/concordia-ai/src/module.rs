@@ -89,6 +89,8 @@ impl EngineModule for AiModule {
         register_component::<crate::Interests>(registry)?;
         register_component::<crate::Acting>(registry)?;
         register_component::<crate::Asking>(registry)?;
+        register_component::<crate::TurnPools>(registry)?;
+        register_component::<crate::Turns>(registry)?;
         register_component::<crate::AiActStarted>(registry)?;
         register_component::<crate::AiActDone>(registry)?;
         register_component::<crate::AiActAborted>(registry)?;

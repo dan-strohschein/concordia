@@ -144,7 +144,10 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - `a_dead_despawned_or_switched_off_holder_gives_its_turn_back`
   - `pools_on_two_entities_are_separate`
   - `with_fair_turns_every_waiter_gets_one_in_the_end`
+  - `a_waiting_actor_keeps_doing_its_other_branch_until_its_turn_comes`
   - `a_call_reaches_only_those_in_range_who_answer_its_topic`, `a_call_does_not_chain_by_default`
+
+- **In two PRs:** (a) turn-taking, done 2026-12-29; (b) groups, places around something, calls, and the group measure.
 
 ### Phase 23a.4: Richer moves
 - **Objective:** common ways to move that any actor may use.

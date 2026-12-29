@@ -28,7 +28,8 @@ use crate::llm::{
 };
 use crate::perception::switched_off;
 use crate::query::Place;
-use crate::tick::stop;
+use crate::tick::{WantedTurn, stop};
+use crate::turns::{Turn, Turns, add_turns};
 use crate::{
     Acting, Agent, AiActAborted, AiActDone, AiActStarted, BbValue, BehaviorTree, Blackboard,
     BtState, Memory, NodeKind, Status, TaskHost, TaskKind, Ticker,
@@ -170,11 +171,12 @@ pub fn insert_ai_resources(world: &mut World) {
     }
 }
 
-/// Adds `ai.prepare`, `ai.sense`, `ai.query` and then `ai.think` to `PostPhysics`.
+/// Adds `ai.prepare`, `ai.sense`, `ai.query`, `ai.turns` and then `ai.think` to `PostPhysics`.
 pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
     add_prepare(schedule);
     crate::perception::add_perception(schedule, config);
     add_queries(schedule, config);
+    add_turns(schedule);
     schedule.add_processor(
         processor(THINK, Phase::PostPhysics)
             .reads::<Brain>()
@@ -186,6 +188,7 @@ pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
             .reads::<Agent>()
             .reads::<Acting>()
             .reads::<Asking>()
+            .reads::<Turns>()
             .reads_resource::<Queries>()
             .reads::<Memory>()
             .receives::<AiActDone>()
@@ -220,6 +223,7 @@ struct Shared {
     /// The chosen agents' actions and memories.
     acting: BTreeMap<EntityId, Acting>,
     asking: BTreeMap<EntityId, Asking>,
+    turns: BTreeMap<EntityId, Turns>,
     queries: Queries,
     memories: BTreeMap<EntityId, Memory>,
     trees: Trees,
@@ -328,6 +332,13 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
             }
         });
     }
+    if let Ok(q) = view.query::<&Turns>() {
+        q.for_each(|id, turns| {
+            if turns.news && !off.contains(&id) {
+                chosen.insert(id);
+            }
+        });
+    }
     // Stopping isn't time-sliced: an actor switched off or given another tree stops this tick.
     chosen.extend(swapped.keys());
     chosen.extend(still_running(view, &off));
@@ -336,6 +347,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     }
     let acting = components_of::<Acting>(view, &chosen);
     let asking = components_of::<Asking>(view, &chosen);
+    let turns = components_of::<Turns>(view, &chosen);
     let memories = components_of::<Memory>(view, &chosen);
     Some(Shared {
         transforms,
@@ -349,6 +361,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         swapped,
         acting,
         asking,
+        turns,
         queries: view.resource::<Queries>().cloned().unwrap_or_default(),
         memories,
         trees,
@@ -425,6 +438,7 @@ fn think_one(
         if let Ok(old) = shared.trees.get(old) {
             stop(old, state, &mut host);
         }
+        host.turns.held.clear();
         *state = BtState::default();
         if let Ok(tree) = shared.trees.get(&brain.tree) {
             bb.rebase(tree);
@@ -437,6 +451,7 @@ fn think_one(
             run_tree(shared, &mut host, tree, bb, state);
         }
     }
+    host.settle_turns(state);
     host.finish();
 }
 
@@ -527,6 +542,9 @@ struct EngineHost<'a> {
     acting_changed: bool,
     asking: Asking,
     asking_changed: bool,
+    turns: Turns,
+    /// Turns this think asked for.
+    asked: Vec<Turn>,
 }
 
 impl<'a> EngineHost<'a> {
@@ -542,16 +560,31 @@ impl<'a> EngineHost<'a> {
             acting_changed: false,
             asking: shared.asking.get(&id).cloned().unwrap_or_default(),
             asking_changed: false,
+            turns: shared.turns.get(&id).cloned().unwrap_or_default(),
+            asked: Vec::new(),
         }
     }
 
-    /// Writes back the actions and queries it waits for.
+    /// Keeps the turns whose branch still runs, and a place in the queue only for those it still
+    /// wants.
+    fn settle_turns(&mut self, state: &BtState) {
+        let running = |t: &Turn| state.nodes.get(t.node as usize).is_some_and(|n| n.running);
+        self.turns.held.retain(running);
+        self.turns.waiting = std::mem::take(&mut self.asked);
+        self.turns.news = false;
+    }
+
+    /// Writes back the actions, queries and turns it waits for.
     fn finish(self) {
         if self.acting_changed {
             self.commands.insert(self.id, self.acting);
         }
         if self.asking_changed {
             self.commands.insert(self.id, self.asking);
+        }
+        let before = self.shared.turns.get(&self.id);
+        if before.map_or(self.turns != Turns::default(), |b| *b != self.turns) {
+            self.commands.insert(self.id, self.turns);
         }
     }
 }
@@ -960,5 +993,23 @@ impl TaskHost for EngineHost<'_> {
             }
             _ => {}
         }
+    }
+
+    fn take_turn(&mut self, node: u32, wanted: WantedTurn<'_>, bb: &Blackboard) -> bool {
+        let Some(BbValue::Entity(on)) = bb.get(wanted.key) else {
+            return false;
+        };
+        let turn = Turn {
+            node,
+            on: *on,
+            pool: wanted.pool.to_owned(),
+            cost: wanted.cost,
+            since: self.shared.tick,
+        };
+        self.turns.take(&mut self.asked, turn)
+    }
+
+    fn has_turn(&self, node: u32) -> bool {
+        self.turns.holds(node)
     }
 }

@@ -11,7 +11,8 @@
 3. **Turn-taking.** A pool is a named limit on an entity: `ai.TurnPools` holds `name -> { limit, order, hold_seconds }`. The `TakeTurn { pool, cost }` decorator asks the pool on the entity in its target key.
    - Turns are handed out in one step per tick, outside the parallel brain loop, from requests sorted by the pool's order and then by entity id. The held cost never passes the limit.
    - `order` belongs to the pool, not to those waiting: they would otherwise disagree. `Fair` (the default) is a strict queue, so a costly turn is not passed over for ever by cheap ones. `Nearest` prefers whoever is closest.
-   - A turn returns when its branch ends or is dropped, when the holder dies, despawns or is switched off, and after `hold_seconds` (default 10).
+   - While an actor waits, `TakeTurn` fails, so a later branch of the same selector runs. The turn interrupts that branch when it comes. An actor stays in the queue only while its tree still asks.
+   - A turn returns when its branch ends or is dropped, when the holder despawns or is switched off (which is how a game tells the engine that an actor died), when the pool's entity despawns, and after `hold_seconds` (default 10).
    - A cost above the limit is never granted; `ai.profile_check` and a warning in play name it.
    - A pool nobody declared has no limit and warns once in development builds.
 4. **Places around something.** `TakePlace { around, radius, key }` shares out spots on a circle, so that the total walk is short and nobody crosses the circle. The same tool serves a pack and a crowd round a fire.

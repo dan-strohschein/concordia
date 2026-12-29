@@ -5,7 +5,7 @@ Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, 
 ## Brains
 - Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `query_points_per_tick`, default 256; `preload`, below). Without it, no AI runs.
 - Give an entity `ai.Brain { tree: "ai/guard.bt.ron" }`. The `.bt.ron` file is an `ai.BehaviorTree`: declared blackboard `keys` and the nodes, depth first. Play start loads it and adds `ai.Blackboard` and `ai.BtState`.
-- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, FindPosition and Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
+- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, TakeTurn (below), Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, FindPosition and Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
 - Every choice raises `ai.Decision`: assert on it with `event("ai.Decision")`, and inspect a brain with `ai.inspect` and `ai.trace`.
 
 ## Actors under the game's control
@@ -21,6 +21,26 @@ The engine gives an actor the means to decide. The game's scripts say who, when 
   With no answer in `limit_seconds` (default 10; 0: never), the task fails and the log names the action.
 - Prefer `Act` to `CastSkill` and `RunGraph` in new brains: those succeed at once and can't tell how it went.
 - **Losing a target:** an actor that remembers its target follows it to where it last sensed it, waits there until the memory fades, then the `MoveTo` fails and the tree moves on.
+
+## Taking turns
+A **pool** is a named limit on any entity: how many may strike the player at once, talk to the shopkeeper, or sit on a bench. Only the game knows what a turn is for.
+```ron
+"ai.TurnPools": (pools: { "strike": (limit: 2, order: Fair, hold_seconds: 10.0) })
+```
+The decorator `TakeTurn { pool, key, cost }` runs its branch only while the actor holds a turn from the pool on the entity in `key`. Put what the actor does meanwhile in a later branch of the same selector:
+```
+Selector
+  Condition (target is set)
+    TakeTurn (pool "strike", key "target")
+      Act "slash"
+  ...circle the target
+```
+- **While it waits,** `TakeTurn` fails and the later branch runs undisturbed. When its turn comes, it interrupts that branch at once. This works through conditions, cooldowns, loops and time limits between the selector and the `TakeTurn`, and waiting never starts a cooldown.
+- **A turn comes back** when its branch ends or is dropped, when its holder despawns, is switched off or gets another tree, when the pool's entity despawns, and after `hold_seconds` (0: never), which also stops the branch. The engine doesn't know when an actor is dead: switch it off (`ai.Agent`) or despawn it.
+- **`order`:** `Fair` (the default) is a strict queue, so a costly turn is never passed over by cheap ones. `Nearest` favours whoever is closest and passes over a turn that doesn't fit.
+- **`cost`** (default 1) counts toward `limit`. A turn that costs more than the limit never comes, and is logged. `limit: 0` gives nobody a turn.
+- A pool nobody declared has no limit, and is logged once.
+- `ai.Turns` on an actor shows what it waits for and holds. Asking takes a tick, so a turn starts the tick after.
 
 ## Where should I stand?
 A **position query** (`.query.ron`) makes candidate points, drops the bad ones and scores the rest. The task `FindPosition { query, key }` runs one and writes the best point to a `Vec3` key; it fails if no point is left. Flanking, for example:

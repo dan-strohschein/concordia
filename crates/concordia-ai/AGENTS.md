@@ -19,6 +19,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 - Actors in play (M23a 23a.1, `agent.rs`, `act.rs`, `interest.rs`): `ai.prepare` runs before `ai.sense`; it sets up brains and perceivers that appear in play and applies `ai.Tell`. `ai.Agent { enabled }` switches an actor off and on; switching off and swapping `ai.Brain.tree` stop the running tree in the same tick, outside the time-slicing budget. `RunningTrees` (a resource, not hashed) remembers each brain's last tree to find swaps.
 - `Act` waits for the game: `ai.Acting` holds the unanswered ones, and `act` numbers only grow, so a late answer is ignored. An agent with an answer re-thinks that tick.
 - Position queries (23a.2, `query.rs`, `asking.rs`): `PositionQuery::judge` judges one point, and both `ai.query` and `ai.query_run` use it. `ai.query` runs between `ai.sense` and `ai.think`, judges `query_points_per_tick` points a tick, and starts with the actor it stopped at. Scores share `utility::combine` with utility options.
+- Turns (23a.3, `turns.rs`): `ai.turns` hands them out in one serial step before `ai.think`. The holders' own `ai.Turns` are the only record of who holds what, so a despawned holder frees its turn by itself. A place in the queue lasts only while the tree asks for it each time it thinks (`settle_turns`).
 - New state goes in **new** components: recorded replays hash every field of `ai.Brain`, `ai.Blackboard`, `ai.BtState`, `ai.Perceiver` and `ai.Memory`.
 - `MoveTo { follow }` aims at the remembered place of an entity the agent remembers, so it can't see through walls; only the arrival check uses the true position.
 
@@ -49,7 +50,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 Colledanchise & Ögren, *Behavior Trees in Robotics and AI* (CRC 2018) for composite semantics; Champandard's AiGameDev articles on event-driven BTs (2007–2012) and UE's public behavior-tree documentation for abort modes (no code); Mark & Dill, "Improving AI Decision Modeling Through Utility Theory" (GDC 2010); Mark, "Building a Better Centaur: AI at Massive Scale" (GDC 2015) for the compensation factor; Graham, "An Introduction to Utility Theory" (Game AI Pro, 2013) for curves.
 
 ## Status
-M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1–23a.2: actors the game controls in play, position queries.
+M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1–23a.3: actors the game controls in play, position queries, turns.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

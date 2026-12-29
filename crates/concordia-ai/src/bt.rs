@@ -148,6 +148,10 @@ pub(crate) fn act_limit() -> f32 {
     10.0
 }
 
+fn one() -> u32 {
+    1
+}
+
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
@@ -202,6 +206,17 @@ pub enum NodeKind {
         /// Seconds.
         seconds: f32,
     },
+    /// Runs its child only while the actor holds a turn from a pool; fails while it waits for one.
+    /// Under a selector, the turn interrupts whatever lower branch ran meanwhile.
+    TakeTurn {
+        /// The pool's name in the entity's `ai.TurnPools`.
+        pool: String,
+        /// The `Entity` key holding whose pool it is.
+        key: String,
+        /// What the turn counts toward the pool's limit.
+        #[serde(default = "one")]
+        cost: u32,
+    },
     /// Swaps its child's success and failure.
     Inverter,
     /// A leaf.
@@ -221,6 +236,7 @@ impl NodeKind {
             | Self::Cooldown { .. }
             | Self::Loop { .. }
             | Self::TimeLimit { .. }
+            | Self::TakeTurn { .. }
             | Self::Inverter => (1, 1),
             Self::Task(_) => (0, 0),
         }
@@ -349,6 +365,15 @@ impl BehaviorTree {
                 ) if !(seconds.is_finite() && *seconds >= 0.0) => {
                     return fail("seconds must be finite and non-negative".into());
                 }
+                NodeKind::TakeTurn { pool, key, cost }
+                    if pool.is_empty()
+                        || *cost == 0
+                        || self.keys.get(key) != Some(&BbType::Entity) =>
+                {
+                    return fail(format!(
+                        "a turn needs a pool name, a cost of at least 1 and an Entity key ({key:?})"
+                    ));
+                }
                 NodeKind::Task(TaskKind::FaceTarget { turn_speed, .. })
                     if !(turn_speed.is_finite() && *turn_speed >= 0.0) =>
                 {
@@ -397,7 +422,7 @@ fn flatten(spec: Spec, nodes: &mut Vec<BtNode>) {
 /// The blackboard keys a node reads or writes.
 fn keys_of(kind: &NodeKind) -> Vec<&str> {
     match kind {
-        NodeKind::Condition { key, .. } => vec![key],
+        NodeKind::Condition { key, .. } | NodeKind::TakeTurn { key, .. } => vec![key],
         NodeKind::Task(
             TaskKind::MoveTo { key, .. }
             | TaskKind::FaceTarget { key, .. }
