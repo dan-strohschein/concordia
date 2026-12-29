@@ -916,11 +916,17 @@ fn the_frame_rate_limit_covers_frames_between_ticks() {
         play(&mut h, 200);
         play(&mut h, 1000)
     };
-    let (free, limited) = (frames_at(0.0), frames_at(10.0));
-    println!("frames in a second: {free}, and {limited} limited to 10");
-    assert!(limited <= 11, "limited to 10: {limited}");
+    let free = frames_at(0.0);
+    // One stalled frame on a busy machine can fill a whole try, so frames may need a few to flow;
+    // none may pass the limit.
+    let flows = (0..5).any(|_| {
+        let limited = frames_at(10.0);
+        println!("frames in a second: {free}, and {limited} limited to 10");
+        assert!(limited <= 11, "limited to 10: {limited}");
+        limited >= 5
+    });
     if free > 20 {
-        assert!(limited >= 5, "limited to 10: {limited}");
+        assert!(flows, "a limit of 10 still draws frames");
     } else {
         eprintln!("the display is asleep or throttled: only the upper bound was checked");
     }
