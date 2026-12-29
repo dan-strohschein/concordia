@@ -8,6 +8,8 @@ mod behavior_graph;
 mod blackboard;
 mod bt;
 mod call;
+mod chase;
+mod choosing;
 mod circle;
 mod danger;
 mod engine;
@@ -38,6 +40,8 @@ pub use bt::{
     Abort, BehaviorTree, BtNode, CmpOp, NodeKind, Pace, ParallelPolicy, Spec, TaskKind, TreeError,
 };
 pub use call::{AiCalled, CALLS, Calls, Heard, HeardCall, KnownCall};
+pub use chase::{Chase, HOME, Home, Rest, Searching};
+pub use choosing::{Picked, Using, WantedAction};
 pub use circle::{PLACES, Spot, Standing};
 pub use danger::{Alarm, Alarms, DANGERS, Danger, DangerShape, IN_DANGER};
 pub use engine::{

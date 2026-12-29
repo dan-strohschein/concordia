@@ -9,9 +9,12 @@ use concordia_reflect::Reflect;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, processor};
 use serde::{Deserialize, Serialize};
 
+use crate::chase::{Home, settle_homes};
 use crate::engine::{base_seed, stream};
 use crate::perception::{SENSE, switched_off};
+use crate::profile::Given;
 use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Settings, Trees};
+use concordia_scene::builtin::Transform;
 
 /// The `ai.prepare` processor's name.
 pub const PREPARE: &str = "ai.prepare";
@@ -115,6 +118,9 @@ pub(crate) fn add_prepare(schedule: &mut Schedule) {
             .reads::<BtState>()
             .reads::<Perceiver>()
             .reads::<Memory>()
+            .reads::<Given>()
+            .reads::<Home>()
+            .reads::<Transform>()
             .writes::<Blackboard>()
             .receives::<AiTell>()
             .reads_resource::<Trees>()
@@ -122,6 +128,7 @@ pub(crate) fn add_prepare(schedule: &mut Schedule) {
             .run(move |view: &mut View<'_>, _| {
                 set_up_brains(view, &mut warned);
                 set_up_memories(view);
+                settle_homes(view);
                 hear_tells(view);
             }),
     );

@@ -395,6 +395,18 @@ fn task(kind: &TaskKind) -> Node {
                 metres("limit_seconds", *limit_seconds),
             ],
         ),
+        TaskKind::UseAction {
+            target_key,
+            approach,
+            limit_seconds,
+        } => with(
+            "behavior.use_action",
+            [
+                ("target_key", Some(text(target_key))),
+                metres("approach", *approach),
+                metres("limit_seconds", *limit_seconds),
+            ],
+        ),
         TaskKind::Call { topic, about_key } => {
             let inputs = [
                 ("topic", Some(text(topic))),

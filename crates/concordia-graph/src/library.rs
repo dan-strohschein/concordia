@@ -719,6 +719,15 @@ fn behavior_nodes() -> Vec<NodeDef> {
             ],
         ),
         task(
+            "behavior.use_action",
+            "Does one of the actor's own actions (`ai.Actions`, from its profile) to the entity in blackboard `target_key`: drawn by weight from those that are on, off cooldown and in range, or up to `approach` metres out of it (default 0), once its turn comes up. Then as `behavior.act`.",
+            vec![
+                text("target_key"),
+                pin("approach", F32, false),
+                pin("limit_seconds", F32, false),
+            ],
+        ),
+        task(
             "behavior.run_graph",
             "Asks graph module `graph` to run (raises `ai.Run`).",
             vec![text("graph")],

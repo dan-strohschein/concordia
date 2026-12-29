@@ -24,6 +24,8 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{RunningTrees, add_prepare};
 use crate::asking::{Ask, Asking, Queries, QueryCursor, QueryStats, add_queries};
 use crate::call::{AiCalled, add_calls};
+use crate::chase::{Chase, Home};
+use crate::choosing::{Using, WantedAction};
 use crate::circle::{Spot, Standing, add_places};
 use crate::danger::{Alarms, Danger, add_dangers, dangers};
 use crate::facing::{Moves, add_facing, turned};
@@ -33,10 +35,11 @@ use crate::llm::{
 };
 use crate::loading::Inbox;
 use crate::moves::{Moving, Route, Step, is_move};
-use crate::perception::switched_off;
+use crate::perception::{AiDamaged, switched_off};
 use crate::profile::{Given, Profiles, add_profiles};
 use crate::query::Place;
 use crate::scorer::Scorer;
+use crate::settings::{Actions, Following};
 use crate::tick::{PlaceNow, WantedPlace, WantedTurn, stop};
 use crate::turns::{Turn, Turns, add_turns};
 use crate::{
@@ -238,6 +241,12 @@ pub(crate) fn add_ai_processors_with(
             .reads_resource::<NavMeshes>()
             .reads_resource::<Queries>()
             .reads::<Memory>()
+            .reads::<Following>()
+            .reads::<Chase>()
+            .reads::<Home>()
+            .reads::<Actions>()
+            .reads::<Using>()
+            .receives::<AiDamaged>()
             .receives::<AiActDone>()
             .receives::<NavArrived>()
             .receives::<NavPathFailed>()
@@ -282,7 +291,14 @@ pub(crate) struct Shared {
     pub(crate) alarms: BTreeMap<EntityId, Alarms>,
     pub(crate) meshes: NavMeshes,
     queries: Queries,
-    memories: BTreeMap<EntityId, Memory>,
+    pub(crate) memories: BTreeMap<EntityId, Memory>,
+    pub(crate) following: BTreeMap<EntityId, Following>,
+    chases: BTreeMap<EntityId, Chase>,
+    pub(crate) homes: BTreeMap<EntityId, Home>,
+    pub(crate) actions: BTreeMap<EntityId, Actions>,
+    using: BTreeMap<EntityId, Using>,
+    /// Who was hurt this tick, and by whom.
+    pub(crate) hurt: BTreeSet<(EntityId, EntityId)>,
     trees: Trees,
     pub(crate) seed: u64,
     pub(crate) tick: u64,
@@ -394,6 +410,23 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
             }
         });
     }
+    let hurt: BTreeSet<(EntityId, EntityId)> = view
+        .signals::<AiDamaged>()
+        .ok()?
+        .iter()
+        .map(|(id, by)| (*id, by.source))
+        .collect();
+    // A blow ends a rest at once, whoever's turn it is to think.
+    if !hurt.is_empty()
+        && let Ok(q) = view.query::<&Chase>()
+    {
+        q.for_each(|id, chase| {
+            let ends = chase.rests.iter().any(|r| hurt.contains(&(id, r.from)));
+            if ends && !off.contains(&id) {
+                chosen.insert(id);
+            }
+        });
+    }
     if let Ok(q) = view.query::<&Alarms>() {
         q.for_each(|id, alarms| {
             if !off.contains(&id) && alarms.noticed(ctx.tick.0).next().is_some() {
@@ -424,6 +457,11 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         members.insert(id, m.clone());
     });
     let memories = components_of::<Memory>(view, &chosen);
+    let following = components_of::<Following>(view, &chosen);
+    let chases = components_of::<Chase>(view, &chosen);
+    let homes = components_of::<Home>(view, &chosen);
+    let actions = components_of::<Actions>(view, &chosen);
+    let using = components_of::<Using>(view, &chosen);
     Some(Shared {
         transforms,
         navs,
@@ -447,6 +485,12 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         meshes: view.resource::<NavMeshes>().cloned().unwrap_or_default(),
         queries: view.resource::<Queries>().cloned().unwrap_or_default(),
         memories,
+        following,
+        chases,
+        homes,
+        actions,
+        using,
+        hurt,
         trees,
         seed,
         tick: ctx.tick.0,
@@ -527,6 +571,7 @@ fn think_one(
     state: &mut BtState,
 ) {
     let mut host = EngineHost::new(shared, commands, id);
+    host.end_rests();
     let off = shared.off.contains(&id);
     if let Some(old) = shared.swapped.get(&id) {
         if let Ok(old) = shared.trees.get(old) {
@@ -535,6 +580,8 @@ fn think_one(
         host.turns.held.clear();
         host.standing.spots.clear();
         host.moving.steps.clear();
+        host.chase = Chase::default();
+        host.using.picked.clear();
         *state = BtState::default();
         if let Ok(tree) = shared.trees.get(&brain.tree) {
             bb.rebase(tree);
@@ -634,13 +681,15 @@ pub(crate) struct EngineHost<'a> {
     pub(crate) nav: Option<NavAgent>,
     /// Seconds since the agent last thought.
     elapsed: f32,
-    acting: Acting,
+    pub(crate) acting: Acting,
     acting_changed: bool,
     asking: Asking,
     asking_changed: bool,
-    turns: Turns,
+    pub(crate) turns: Turns,
     /// Turns this think asked for.
-    asked: Vec<Turn>,
+    pub(crate) asked: Vec<Turn>,
+    pub(crate) chase: Chase,
+    pub(crate) using: Using,
     standing: Standing,
     pub(crate) moving: Moving,
     /// The agent's speed changed this think.
@@ -662,6 +711,8 @@ impl<'a> EngineHost<'a> {
             asking_changed: false,
             turns: shared.turns.get(&id).cloned().unwrap_or_default(),
             asked: Vec::new(),
+            chase: shared.chases.get(&id).cloned().unwrap_or_default(),
+            using: shared.using.get(&id).cloned().unwrap_or_default(),
             standing: shared.standing.get(&id).cloned().unwrap_or_default(),
             moving: shared.moving.get(&id).cloned().unwrap_or_default(),
             pace_changed: false,
@@ -690,6 +741,14 @@ impl<'a> EngineHost<'a> {
         let before = self.shared.turns.get(&self.id);
         if before.map_or(self.turns != Turns::default(), |b| *b != self.turns) {
             self.commands.insert(self.id, self.turns);
+        }
+        let before = self.shared.chases.get(&self.id);
+        if before.map_or(self.chase != Chase::default(), |b| *b != self.chase) {
+            self.commands.insert(self.id, self.chase);
+        }
+        let before = self.shared.using.get(&self.id);
+        if before.map_or(self.using != Using::default(), |b| *b != self.using) {
+            self.commands.insert(self.id, self.using);
         }
         let before = self.shared.standing.get(&self.id);
         if before.map_or(self.standing != Standing::default(), |b| {
@@ -785,7 +844,7 @@ impl EngineHost<'_> {
 
     /// Walks after a target that may move. At the place it last sensed a target that has gone, it
     /// waits until its memory fades.
-    fn follow(&mut self, bb: &Blackboard, key: &str) -> Status {
+    pub(crate) fn keep_up(&mut self, bb: &Blackboard, key: &str) -> Status {
         let Some(goal) = self.believed_point(bb, key) else {
             self.set_nav_target(None);
             return Status::Failure;
@@ -926,7 +985,13 @@ impl EngineHost<'_> {
 
 /// Actions the game carries out (ADR-0302).
 impl EngineHost<'_> {
-    fn start_act(&mut self, node: u32, action: &str, target_key: &str, bb: &Blackboard) -> Status {
+    pub(crate) fn start_act(
+        &mut self,
+        node: u32,
+        action: &str,
+        target_key: &str,
+        bb: &Blackboard,
+    ) -> Status {
         let target = match bb.get(target_key) {
             Some(BbValue::Entity(e)) => Some(*e),
             _ => None,
@@ -947,15 +1012,18 @@ impl EngineHost<'_> {
         Status::Running
     }
 
-    fn await_act(&mut self, node: u32, limit_seconds: f32) -> Status {
+    pub(crate) fn await_act(&mut self, node: u32, limit_seconds: f32) -> Status {
         let Some(waiting) = self.acting.of(node) else {
             return Status::Failure;
         };
         let answers = self.shared.done.get(&self.id);
         if let Some(answer) = answers.and_then(|a| a.iter().find(|d| d.act == waiting.act)) {
-            self.acting.end(node);
+            let success = answer.success;
+            if let Some(ended) = self.acting.end(node) {
+                self.cool(&ended.action);
+            }
             self.acting_changed = true;
-            return match answer.success {
+            return match success {
                 true => Status::Success,
                 false => Status::Failure,
             };
@@ -970,9 +1038,10 @@ impl EngineHost<'_> {
     }
 
     /// Stops waiting for `node`'s action and tells the game.
-    fn drop_act(&mut self, node: u32) {
+    pub(crate) fn drop_act(&mut self, node: u32) {
         if let Some(w) = self.acting.end(node) {
             self.acting_changed = true;
+            self.cool(&w.action);
             self.commands.signal(
                 self.id,
                 AiActAborted {
@@ -1115,7 +1184,25 @@ impl TaskHost for EngineHost<'_> {
             TaskKind::Share { key, group_key } => self.share(key, group_key, bb),
             TaskKind::Act {
                 action, target_key, ..
-            } => self.start_act(node, action, target_key, bb),
+            } => match self.allows(action) {
+                true => self.start_act(node, action, target_key, bb),
+                false => Status::Failure,
+            },
+            TaskKind::UseAction {
+                target_key,
+                approach,
+                ..
+            } => {
+                let approach = *approach;
+                self.start_use(
+                    node,
+                    WantedAction {
+                        target_key,
+                        approach,
+                    },
+                    bb,
+                )
+            }
             TaskKind::CastSkill { skill, target_key } => {
                 let target = match bb.get(target_key) {
                     Some(BbValue::Entity(e)) => Some(*e),
@@ -1148,10 +1235,10 @@ impl TaskHost for EngineHost<'_> {
     fn update(&mut self, node: u32, task: &TaskKind, bb: &mut Blackboard) -> Status {
         match task {
             TaskKind::Plan { options, key, .. } => self.answer(node, options, key, bb),
-            TaskKind::MoveTo { .. } if self.path_failed() => Status::Failure,
             TaskKind::MoveTo {
                 key, follow: true, ..
             } => self.follow(bb, key),
+            TaskKind::MoveTo { .. } if self.path_failed() => Status::Failure,
             TaskKind::MoveTo { .. } if self.arrival().is_some() => Status::Success,
             TaskKind::MoveTo { .. } => Status::Running,
             TaskKind::FaceTarget { key, turn_speed } => {
@@ -1159,6 +1246,18 @@ impl TaskHost for EngineHost<'_> {
             }
             TaskKind::FindPosition { key, .. } => self.await_query(node, key, bb),
             TaskKind::Act { limit_seconds, .. } => self.await_act(node, *limit_seconds),
+            TaskKind::UseAction {
+                target_key,
+                approach,
+                limit_seconds,
+            } => {
+                let approach = *approach;
+                let wanted = WantedAction {
+                    target_key,
+                    approach,
+                };
+                self.go_on_using(node, wanted, *limit_seconds, bb)
+            }
             task if is_move(task) => self.run_move(node, task, bb, false),
             _ => Status::Failure,
         }
@@ -1167,9 +1266,11 @@ impl TaskHost for EngineHost<'_> {
     fn abort(&mut self, node: u32, task: &TaskKind) {
         match task {
             TaskKind::MoveTo { .. } => {
+                self.drop_search();
                 self.set_nav_target(None);
             }
             TaskKind::Act { .. } => self.drop_act(node),
+            TaskKind::UseAction { .. } => self.drop_use(node),
             TaskKind::FindPosition { .. } => self.drop_query(node),
             TaskKind::Plan { .. } => {
                 self.shared.llm.pending().remove(&(self.id, node));
@@ -1191,6 +1292,10 @@ impl TaskHost for EngineHost<'_> {
             since: self.shared.tick,
         };
         self.turns.take(&mut self.asked, turn)
+    }
+
+    fn action_ready(&mut self, node: u32, wanted: WantedAction<'_>, bb: &Blackboard) -> bool {
+        self.ready(node, wanted, bb)
     }
 
     fn score_graph(&self, path: &str, bb: &Blackboard) -> f32 {

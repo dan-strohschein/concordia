@@ -569,6 +569,13 @@ impl Params<'_> {
                     .opt_float("limit_seconds")?
                     .unwrap_or_else(crate::bt::act_limit),
             },
+            "behavior.use_action" => TaskKind::UseAction {
+                target_key: self.key("target_key")?.0,
+                approach: self.opt_float("approach")?.unwrap_or_default(),
+                limit_seconds: self
+                    .opt_float("limit_seconds")?
+                    .unwrap_or_else(crate::bt::act_limit),
+            },
             "behavior.set_key" => {
                 let (key, ty) = self.key("key")?;
                 let value = match self.node.inputs.contains_key("value") {
