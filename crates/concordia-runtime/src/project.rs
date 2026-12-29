@@ -578,6 +578,10 @@ impl<T: ProjectTools> ProjectWith<T> {
                 query_points_per_tick: ai.query_points_per_tick.get(),
             };
             let module = concordia_ai::AiModule::new(config).with_preload(ai.preload.clone());
+            let module = match self.watch_files {
+                true => module.with_live_edits(),
+                false => module,
+            };
             modules.push(Arc::new(module));
         }
         if self.manifest.audio.is_some() {

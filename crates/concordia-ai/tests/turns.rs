@@ -211,7 +211,13 @@ fn a_dead_despawned_or_switched_off_holder_gives_its_turn_back() {
     assert!(second.len() == 1 && second != first, "{second:?}");
     // Switched off (how a game stops an actor that died).
     s.world
-        .insert(ids[second[0]], Agent { enabled: false })
+        .insert(
+            ids[second[0]],
+            Agent {
+                enabled: false,
+                ..Agent::default()
+            },
+        )
         .unwrap();
     s.step(2);
     let third = s.holders(&ids);

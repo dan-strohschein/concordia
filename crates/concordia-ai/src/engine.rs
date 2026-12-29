@@ -31,8 +31,10 @@ use crate::group::{Member, add_groups, mates};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
+use crate::loading::Inbox;
 use crate::moves::{Moving, Route, Step, is_move};
 use crate::perception::switched_off;
+use crate::profile::{Given, Profiles, add_profiles};
 use crate::query::Place;
 use crate::scorer::Scorer;
 use crate::tick::{PlaceNow, WantedPlace, WantedTurn, stop};
@@ -179,6 +181,9 @@ pub fn insert_ai_resources(world: &mut World) {
     if world.resource::<Trees>().is_none() {
         world.insert_resource(Trees::default());
     }
+    if world.resource::<Profiles>().is_none() {
+        world.insert_resource(Profiles::default());
+    }
     if world.resource::<LlmService>().is_none() {
         world.insert_resource(LlmService::default());
     }
@@ -187,10 +192,20 @@ pub fn insert_ai_resources(world: &mut World) {
     }
 }
 
-/// Adds `ai.prepare`, `ai.sense`, `ai.calls`, `ai.groups`, `ai.query`, `ai.turns`, `ai.places`,
+/// Adds `ai.profiles`, `ai.prepare`, `ai.sense`, `ai.calls`, `ai.groups`, `ai.query`, `ai.turns`, `ai.places`,
 /// `ai.dangers`, `ai.face` and
 /// then `ai.think` to `PostPhysics`.
 pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
+    add_ai_processors_with(schedule, config, None);
+}
+
+/// [`add_ai_processors`], with profiles edited during play arriving through `inbox`.
+pub(crate) fn add_ai_processors_with(
+    schedule: &mut Schedule,
+    config: AiConfig,
+    inbox: Option<Arc<Inbox>>,
+) {
+    add_profiles(schedule, inbox);
     add_prepare(schedule);
     crate::perception::add_perception(schedule, config);
     add_queries(schedule, config);
@@ -209,6 +224,7 @@ pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
             .reads::<NavAgent>()
             .reads::<AnimGraphPlayer>()
             .reads::<Agent>()
+            .reads::<Given>()
             .reads::<Acting>()
             .reads::<Asking>()
             .reads::<Turns>()
@@ -451,14 +467,18 @@ pub(crate) fn base_seed(view: &View<'_>) -> u64 {
     })
 }
 
-/// Notes every brain's tree; the ones that changed since last tick, with their old tree.
+/// Notes every brain's tree; those with another tree or profile than last tick, with their old tree.
 fn swapped_trees(view: &mut View<'_>) -> Option<BTreeMap<EntityId, String>> {
     let mut running = std::mem::take(view.resource_mut::<RunningTrees>().ok()?);
+    let mut profiles = BTreeMap::new();
+    view.query::<&Given>().ok()?.for_each(|id, given| {
+        profiles.insert(id, given.profile.clone());
+    });
     let mut swapped = BTreeMap::new();
     let mut brains = BTreeSet::new();
     view.query::<&Brain>().ok()?.for_each(|id, brain| {
         brains.insert(id);
-        if let Some(old) = running.note(id, &brain.tree) {
+        if let Some(old) = running.note(id, &brain.tree, profiles.get(&id).map_or("", |p| p)) {
             swapped.insert(id, old);
         }
     });

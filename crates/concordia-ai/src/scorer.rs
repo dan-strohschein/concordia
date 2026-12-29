@@ -76,7 +76,7 @@ impl Scorer {
             .iter()
             .map(input)
             .collect::<Result<_, _>>()?;
-        let compiled = compile_function(graph, lib).map_err(|d| crate::module::lines(&d))?;
+        let compiled = compile_function(graph, lib).map_err(|d| crate::loading::lines(&d))?;
         Ok(Self {
             inputs,
             function: compiled.ir,

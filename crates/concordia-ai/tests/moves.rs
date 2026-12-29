@@ -646,7 +646,13 @@ fn a_move_stopped_midway_leaves_no_goal_behind() {
             r.step(10);
             assert!(r.target(me).is_some(), "{name}");
             if switch_off {
-                r.put(me, Agent { enabled: false });
+                r.put(
+                    me,
+                    Agent {
+                        enabled: false,
+                        ..Agent::default()
+                    },
+                );
             } else {
                 let mut bb = r.world.get::<Blackboard>(me).unwrap().clone();
                 bb.set("ok", BbValue::Bool(true)).unwrap();

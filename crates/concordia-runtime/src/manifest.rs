@@ -312,8 +312,8 @@ pub struct AiSection {
     pub sight_per_tick: std::num::NonZeroU32,
     /// Position-query points judged a tick (M23a).
     pub query_points_per_tick: std::num::NonZeroU32,
-    /// Behavior trees (`.bt.ron` or `.graph.ron`) that brains first use during play, loaded when
-    /// play starts (M23a).
+    /// Behavior trees (`.bt.ron` or `.graph.ron`) and behavior profiles (`.profile.ron`) that
+    /// actors first use during play, loaded when play starts (M23a).
     pub preload: Vec<String>,
 }
 

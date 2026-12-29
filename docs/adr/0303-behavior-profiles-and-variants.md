@@ -1,12 +1,12 @@
 # ADR-0303: Behavior profiles and variants
-- Status: Proposed (M23a 23a.0, 2026-12-29)
+- Status: Accepted (M23a 23a.6, 2026-12-29)
 - Date: 2026-12-29
 
 ## Context
 How an actor behaves is spread over its brain, `ai.Perceiver`, `ai.Faction`, `NavAgent` and scripts. A new kind of actor means repeating all of them, and nothing can be changed in one place during play. The author wants a small file per kind that points to a shared brain, and changes to it that scripts can put on and take off.
 
 ## Decision
-1. **A `.profile.ron`** has a `format`, a `brain`, `settings` and named `variants`. Settings and variants are the same type, and every field in it is optional: `side`, `moves`, `senses`, `interests`, `lost_sight`, `give_up`, `calls`, `pools`, `roles`, `keys`, `actions`.
+1. **A `.profile.ron`** has a `format`, a `brain`, `settings` and named `variants`. Settings and variants are the same type, and every field in it is optional: `side`, `moves`, `senses`, `interests`, `lost_sight`, `give_up`, `calls`, `pools`, `keys`, `actions`, and `brain`, so a variant can change the brain. (`roles` was dropped: groups already hand them out, ADR-0300.)
 2. **`ai.Agent { profile, variants, overrides, enabled }`** gives an actor its profile.
 3. **Layers, lowest first:** engine defaults, the profile, its variants in the order they were put on, then `overrides` from the scene or a script. (Author, 2026-12-29: variants stack, and the script wins.)
    - A layer changes only the settings it names. `interests`, `pools`, `keys`, `calls.answers` and `actions` are maps by name, so a layer can change one entry.
@@ -20,7 +20,14 @@ How an actor behaves is spread over its brain, `ai.Perceiver`, `ai.Faction`, `Na
 8. **A new profile in play** follows the same steps as off and on. Blackboard values whose name and type the new brain declares are kept. Profiles and brains that may be used later are listed in `[ai] preload`, so nothing is read from disk during play.
 9. **Actions** are names with a range band, weight, cooldown and an optional turn. The brain picks among those allowed now, and `Act` hands the choice to the game (ADR-0302).
 
+10. **Everyone's variants** (`ai.Variants` on any entity) come after the profile and before the actor's own: difficulty, say.
+11. **Edits during play** (author, 2026-12-29): in development, actors follow a saved profile at once and keep their memory and overrides; one with a mistake changes nothing. Shipped games never read a file in play.
+12. **Choosing an action** (author, 2026-12-29): at random by weight, and a cooldown counts from the action's end, however it ended.
+13. **After giving up** (author, 2026-12-29), an actor leaves that target alone for a rest, 5 seconds by default. Being hurt by the target ends the rest at once.
+14. **Home** (author, 2026-12-29) is where an actor first appeared; a script can move it.
+
 ## Consequences
+- A value on the entity that equals the engine's default can't be told from one nobody set, so the profile fills it. `overrides` can force it.
 - "Hard", "night", "frightened" and a boss's second phase are the same feature.
 - The order of variants matters. `ai.inspect` shows each setting's value and the layer it came from.
 - A script override outlives the profile it was written for. That is the author's choice; `ai.inspect` makes it visible.

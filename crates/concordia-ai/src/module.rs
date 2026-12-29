@@ -10,7 +10,6 @@ use concordia_api::{
 };
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_graph::{Diagnostic, NodeLibrary};
 use concordia_nav::{NavAgent, NavMeshes};
 use concordia_physics::PhysicsQueries;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
@@ -19,13 +18,16 @@ use concordia_terra::{World, register_component};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::engine::{AiCast, AiDecision, AiRun, Trees, add_ai_processors, insert_ai_resources};
+use crate::engine::{
+    AiCast, AiDecision, AiRun, Trees, add_ai_processors_with, insert_ai_resources,
+};
 use crate::group::{Member, mates};
+use crate::loading::{LiveEdits, Loaded, load_query, load_tree};
+use crate::profile::SettingNow;
+use crate::profile_check::AiProfileCheck;
 use crate::query::{JudgedPoint, Level, Place};
-use crate::scorer::Scorer;
 use crate::{
-    AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, LlmProvider, LlmService,
-    NodeKind, PositionQuery, Queries, TaskKind,
+    AiConfig, BbValue, Blackboard, Brain, BtState, LlmProvider, LlmService, NodeKind, PositionQuery,
 };
 
 /// Runtime AI for a project (`[ai]`), with an optional LLM provider the game ships (none by
@@ -35,6 +37,7 @@ pub struct AiModule {
     config: AiConfig,
     provider: Option<Arc<dyn LlmProvider>>,
     preload: Vec<String>,
+    live: Option<Arc<LiveEdits>>,
 }
 
 impl std::fmt::Debug for AiModule {
@@ -43,6 +46,7 @@ impl std::fmt::Debug for AiModule {
             .field("config", &self.config)
             .field("provider", &self.provider.is_some())
             .field("preload", &self.preload)
+            .field("live", &self.live.is_some())
             .finish()
     }
 }
@@ -56,11 +60,19 @@ impl AiModule {
         }
     }
 
-    /// Also loading `trees` when play starts: brains that appear in play, or are swapped in, find
-    /// them without reading a file.
+    /// Also loading `trees` and profiles when play starts: actors that appear in play, or are
+    /// changed, find them without reading a file.
     #[must_use]
     pub fn with_preload(mut self, trees: Vec<String>) -> Self {
         self.preload = trees;
+        self
+    }
+
+    /// With profiles that follow their files during play (development only: a shipped game never
+    /// reads a file in play).
+    #[must_use]
+    pub fn with_live_edits(mut self) -> Self {
+        self.live = Some(Arc::default());
         self
     }
 
@@ -90,6 +102,11 @@ impl EngineModule for AiModule {
         register_component::<crate::Agent>(registry)?;
         register_component::<crate::AiTell>(registry)?;
         register_component::<crate::Interests>(registry)?;
+        register_component::<crate::Variants>(registry)?;
+        register_component::<crate::Given>(registry)?;
+        register_component::<crate::Following>(registry)?;
+        register_component::<crate::Actions>(registry)?;
+        registry.register::<crate::Profile>()?;
         register_component::<crate::Acting>(registry)?;
         register_component::<crate::Asking>(registry)?;
         register_component::<crate::TurnPools>(registry)?;
@@ -120,37 +137,38 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiTrace>(),
             MethodInfo::of::<AiQueryRun>(),
             MethodInfo::of::<AiConvert>(),
+            MethodInfo::of::<AiProfileCheck>(),
         ]
+    }
+
+    /// Reads profiles again that changed on disk during play.
+    fn poll(&self, engine: &mut Engine) {
+        if let Some(live) = &self.live {
+            live.poll(engine);
+        }
     }
 
     /// Loads each brain's tree and the preloaded ones (one that fails is logged and its brains stay idle), gives brains
     /// their blackboard and state, and adds `ai.think`.
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
-        let mut paths = Vec::new();
+        let mut brains = Vec::new();
         if let Ok(mut query) = world.query::<&Brain>() {
-            query.for_each(world, |id, b| paths.push((id, b.tree.clone())));
+            query.for_each(world, |id, b| brains.push((id, b.tree.clone())));
         }
-        let mut trees = BTreeMap::new();
-        let mut scorers = BTreeMap::new();
-        let mut failed = BTreeMap::new();
-        for path in paths.iter().map(|(_, path)| path).chain(&self.preload) {
-            if trees.contains_key(path) || failed.contains_key(path) {
-                continue;
-            }
-            let loaded = load_tree(engine, path)
-                .and_then(|tree| load_scorers(engine, &tree, &mut scorers).map(|()| tree));
-            match loaded {
-                Ok(tree) => {
-                    trees.insert(path.clone(), tree);
-                }
-                Err(reason) => {
-                    tracing::warn!(target: "concordia::ai", tree = %path, %reason, "behavior tree not loaded");
-                    failed.insert(path.clone(), reason);
-                }
-            }
+        let mut paths = Vec::new();
+        if let Ok(mut query) = world.query::<&crate::Agent>() {
+            query.for_each(world, |_, a| paths.push(a.profile.clone()));
         }
-        for (id, path) in paths {
-            let Some(tree) = trees.get(&path) else {
+        paths.retain(|profile| !profile.is_empty());
+        paths.extend(brains.iter().map(|(_, tree)| tree.clone()));
+        paths.extend(self.preload.iter().cloned());
+        let mut loaded = Loaded::default();
+        for path in &paths {
+            loaded.add(engine, path);
+        }
+        loaded.add_queries(engine);
+        for (id, path) in brains {
+            let Some(tree) = loaded.trees.get(&path) else {
                 continue;
             };
             if world.get::<Blackboard>(id).is_none() {
@@ -169,117 +187,17 @@ impl EngineModule for AiModule {
                 let _ = world.insert(id, crate::Memory::default());
             }
         }
-        world.insert_resource(load_queries(engine, &trees));
-        world.insert_resource(Trees::with_failures(trees, failed).with_scorers(scorers));
+        let inbox = self.live.as_ref().map(|live| live.start(engine, &loaded));
+        loaded.put_in(world);
         world.insert_resource(match &self.provider {
             Some(p) => LlmService::with_provider(p.clone()),
             None => LlmService::default(),
         });
         insert_ai_resources(world);
         let mut setup = PlaySetup::default();
-        add_ai_processors(&mut setup.schedule, self.config);
+        add_ai_processors_with(&mut setup.schedule, self.config, inbox);
         Ok(setup)
     }
-}
-
-/// Loads every position query `trees` name; a query that fails, or that reads a key its tree
-/// doesn't declare, is logged.
-fn load_queries(engine: &Engine, trees: &BTreeMap<String, BehaviorTree>) -> Queries {
-    let mut queries: BTreeMap<String, Result<PositionQuery, String>> = BTreeMap::new();
-    for (tree_path, tree) in trees {
-        for node in &tree.nodes {
-            let NodeKind::Task(TaskKind::FindPosition { query: path, .. }) = &node.kind else {
-                continue;
-            };
-            let query = queries.entry(path.clone()).or_insert_with(|| {
-                load_query(engine, path).inspect_err(|reason| {
-                    tracing::warn!(target: "concordia::ai", query = %path, %reason, "position query not loaded");
-                })
-            });
-            let unknown = query
-                .iter()
-                .flat_map(|q| q.keys())
-                .find(|key| !matches!(tree.keys.get(*key), Some(BbType::Entity | BbType::Vec3)));
-            if let Some(key) = unknown {
-                tracing::warn!(target: "concordia::ai", query = %path, tree = %tree_path, key, "the query reads a key the tree doesn't declare as an Entity or Vec3; it will always fail");
-            }
-        }
-    }
-    Queries::new(queries)
-}
-
-/// Reads and checks a `.query.ron`.
-fn load_query(engine: &Engine, path: &str) -> Result<PositionQuery, String> {
-    let file = engine
-        .project_file(path, ".query.ron")
-        .map_err(|e| e.message)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
-    let query: PositionQuery =
-        concordia_scene::read_document(&text).map_err(|e| format!("{path}: {e}"))?;
-    query.validate().map_err(|e| format!("{path}: {e}"))?;
-    Ok(query)
-}
-
-/// Reads and checks a tree: a `.bt.ron`, or a Behavior `.graph.ron` compiled to one.
-fn load_tree(engine: &Engine, path: &str) -> Result<BehaviorTree, String> {
-    if path.ends_with(".graph.ron") {
-        return load_graph_tree(engine, path);
-    }
-    let file = engine
-        .project_file(path, ".bt.ron")
-        .map_err(|e| e.message)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
-    let tree: BehaviorTree =
-        concordia_scene::read_document(&text).map_err(|e| format!("{path}: {e}"))?;
-    tree.validate().map_err(|e| format!("{path}: {e}"))?;
-    Ok(tree)
-}
-
-/// Reads a Behavior graph and compiles it to a tree.
-fn load_graph_tree(engine: &Engine, path: &str) -> Result<BehaviorTree, String> {
-    let graph = load_graph(engine, path)?;
-    crate::compile_behavior(&graph, &NodeLibrary::core())
-        .map_err(|d| format!("{path}: {}", lines(&d)))
-}
-
-/// Reads a `.graph.ron`.
-fn load_graph(engine: &Engine, path: &str) -> Result<concordia_graph::Graph, String> {
-    let file = engine
-        .project_file(path, ".graph.ron")
-        .map_err(|e| e.message)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
-    concordia_graph::read_graph(&text).map_err(|e| format!("{path}: {e}"))
-}
-
-/// Compiles the Function graphs `tree` scores with, and checks that its keys fill their inputs.
-fn load_scorers(
-    engine: &Engine,
-    tree: &BehaviorTree,
-    scorers: &mut BTreeMap<String, Scorer>,
-) -> Result<(), String> {
-    let options = tree.nodes.iter().filter_map(|n| match &n.kind {
-        NodeKind::UtilitySelector { options, .. } => Some(options),
-        _ => None,
-    });
-    for path in options.flatten().flat_map(|o| o.graphs()) {
-        if !scorers.contains_key(path) {
-            let graph = load_graph(engine, path)?;
-            let scorer = Scorer::new(&graph, &NodeLibrary::core());
-            scorers.insert(path.to_owned(), scorer.map_err(|e| format!("{path}: {e}"))?);
-        }
-        let fits = scorers[path].fits(&tree.keys);
-        fits.map_err(|e| format!("{path}: {e}"))?;
-    }
-    Ok(())
-}
-
-/// Diagnostics as one line of text.
-pub(crate) fn lines(diagnostics: &[Diagnostic]) -> String {
-    let lines: Vec<String> = diagnostics
-        .iter()
-        .map(|d| format!("{:?} at {:?}/{:?}: {}", d.code, d.node_id, d.pin, d.message))
-        .collect();
-    lines.join("; ")
 }
 
 fn play(engine: &Engine) -> Result<&World, ApiError> {
@@ -320,6 +238,10 @@ pub struct AiInspectResult {
     pub tree: String,
     /// Whether its intelligence is on (`ai.Agent`).
     pub enabled: bool,
+    /// Its behavior profile (empty: none).
+    pub profile: String,
+    /// The profile's settings in force, each with the layer it came from.
+    pub settings: Vec<SettingNow>,
     /// The blackboard (keys, values, version).
     pub blackboard: Value,
     /// Running nodes, root first.
@@ -360,7 +282,14 @@ impl Method for AiInspect {
         let blackboard =
             serde_json::to_value(world.get::<Blackboard>(id).cloned().unwrap_or_default())
                 .unwrap_or_default();
+        let given = world.get::<crate::Given>(id).cloned().unwrap_or_default();
+        let settings = world.resource::<crate::Profiles>().and_then(|p| {
+            let profile = p.get(&given.profile).ok()?;
+            Some(given.explain(profile))
+        });
         Ok(AiInspectResult {
+            profile: given.profile.clone(),
+            settings: settings.unwrap_or_default(),
             tree: brain.tree.clone(),
             enabled: world.get::<crate::Agent>(id).is_none_or(|a| a.enabled),
             blackboard,
