@@ -127,6 +127,26 @@ pub struct WantedTurn<'a> {
     pub cost: u32,
 }
 
+/// What a `TakePlace` node asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WantedPlace<'a> {
+    /// The blackboard key holding what the circle is around.
+    pub around: &'a str,
+    /// Its radius in metres.
+    pub radius: f32,
+}
+
+/// What has become of an actor's place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlaceNow {
+    /// It will have one shortly.
+    Coming,
+    /// Here.
+    At([f32; 3]),
+    /// What it was around is gone.
+    Gone,
+}
+
 /// Runs the tasks the tree doesn't run itself (movement, animation, signals: the engine).
 pub trait TaskHost {
     /// Starts task node `node`; its first status.
@@ -139,6 +159,14 @@ pub trait TaskHost {
     /// as this is asked every time the actor thinks. A host without pools always says yes.
     fn take_turn(&mut self, _node: u32, _wanted: WantedTurn<'_>, _bb: &Blackboard) -> bool {
         true
+    }
+    /// Asks for a place for `TakePlace` node `node`; whether it can have one.
+    fn take_place(&mut self, _node: u32, _wanted: WantedPlace<'_>, _bb: &Blackboard) -> bool {
+        false
+    }
+    /// The place of running `TakePlace` node `node`.
+    fn place(&self, _node: u32) -> PlaceNow {
+        PlaceNow::Gone
     }
     /// Whether running `TakeTurn` node `node` still has its turn.
     fn has_turn(&self, _node: u32) -> bool {
@@ -218,6 +246,14 @@ impl Ticker<'_> {
             NodeKind::Loop { count } => self.repeat(i, *count),
             NodeKind::TimeLimit { seconds } => self.time_limit(i, *seconds),
             NodeKind::TakeTurn { .. } => self.take_turn(i),
+            NodeKind::TakePlace {
+                around,
+                radius,
+                key,
+            } => {
+                let radius = *radius;
+                self.take_place(i, WantedPlace { around, radius }, key)
+            }
             NodeKind::Inverter => match self.exec(i + 1) {
                 Status::Success => Status::Failure,
                 Status::Failure => Status::Success,
@@ -340,6 +376,29 @@ impl Ticker<'_> {
             return Status::Failure;
         }
         let status = self.exec(i + 1);
+        self.mem(i).running = status == Status::Running;
+        status
+    }
+
+    /// Runs the child while the actor has a place, with the place's position in `key`.
+    fn take_place(&mut self, i: u32, wanted: WantedPlace<'_>, key: &str) -> Status {
+        if !self.mem(i).running && !self.host.take_place(i, wanted, self.bb) {
+            return Status::Failure;
+        }
+        self.mem(i).running = true;
+        let at = match self.host.place(i) {
+            PlaceNow::Coming => return Status::Running,
+            PlaceNow::At(at) => at,
+            PlaceNow::Gone => {
+                self.abort(i + 1);
+                self.finish(i);
+                return Status::Failure;
+            }
+        };
+        let status = match self.bb.set(key, BbValue::Vec3(at)) {
+            Ok(()) => self.exec(i + 1),
+            Err(_) => Status::Failure,
+        };
         self.mem(i).running = status == Status::Running;
         status
     }

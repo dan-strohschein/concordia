@@ -154,6 +154,14 @@ impl Compiler<'_> {
                 },
                 &["child"],
             ),
+            "behavior.take_place" => (
+                NodeKind::TakePlace {
+                    around: p.key("around")?.0,
+                    radius: p.float("radius")?,
+                    key: p.key("key")?.0,
+                },
+                &["child"],
+            ),
             "behavior.time_limit" => (
                 NodeKind::TimeLimit {
                     seconds: p.float("seconds")?,
@@ -363,6 +371,14 @@ impl Params<'_> {
             "behavior.find_position" => TaskKind::FindPosition {
                 query: self.text("query")?,
                 key: self.key("key")?.0,
+            },
+            "behavior.call" => TaskKind::Call {
+                topic: self.text("topic")?,
+                about_key: self.opt_text("about_key").unwrap_or_default(),
+            },
+            "behavior.share" => TaskKind::Share {
+                key: self.key("key")?.0,
+                group_key: self.text("group_key")?,
             },
             "behavior.act" => TaskKind::Act {
                 action: self.text("action")?,

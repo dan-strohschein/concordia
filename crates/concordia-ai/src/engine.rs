@@ -23,16 +23,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{RunningTrees, add_prepare};
 use crate::asking::{Ask, Asking, Queries, QueryCursor, QueryStats, add_queries};
+use crate::call::{AiCalled, add_calls};
+use crate::circle::{Spot, Standing, add_places};
+use crate::group::{Member, add_groups, mates};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
 use crate::perception::switched_off;
 use crate::query::Place;
-use crate::tick::{WantedTurn, stop};
+use crate::tick::{PlaceNow, WantedPlace, WantedTurn, stop};
 use crate::turns::{Turn, Turns, add_turns};
 use crate::{
-    Acting, Agent, AiActAborted, AiActDone, AiActStarted, BbValue, BehaviorTree, Blackboard,
-    BtState, Memory, NodeKind, Status, TaskHost, TaskKind, Ticker,
+    Acting, Agent, AiActAborted, AiActDone, AiActStarted, AiTell, BbValue, BehaviorTree,
+    Blackboard, BtState, Memory, NodeKind, Status, TaskHost, TaskKind, Ticker,
 };
 
 /// The `ai.think` processor's name.
@@ -171,12 +174,16 @@ pub fn insert_ai_resources(world: &mut World) {
     }
 }
 
-/// Adds `ai.prepare`, `ai.sense`, `ai.query`, `ai.turns` and then `ai.think` to `PostPhysics`.
+/// Adds `ai.prepare`, `ai.sense`, `ai.calls`, `ai.groups`, `ai.query`, `ai.turns`, `ai.places` and
+/// then `ai.think` to `PostPhysics`.
 pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
     add_prepare(schedule);
     crate::perception::add_perception(schedule, config);
     add_queries(schedule, config);
     add_turns(schedule);
+    add_groups(schedule);
+    add_places(schedule);
+    add_calls(schedule);
     schedule.add_processor(
         processor(THINK, Phase::PostPhysics)
             .reads::<Brain>()
@@ -189,6 +196,8 @@ pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
             .reads::<Acting>()
             .reads::<Asking>()
             .reads::<Turns>()
+            .reads::<Standing>()
+            .reads::<Member>()
             .reads_resource::<Queries>()
             .reads::<Memory>()
             .receives::<AiActDone>()
@@ -224,6 +233,9 @@ struct Shared {
     acting: BTreeMap<EntityId, Acting>,
     asking: BTreeMap<EntityId, Asking>,
     turns: BTreeMap<EntityId, Turns>,
+    standing: BTreeMap<EntityId, Standing>,
+    /// Everyone in a group.
+    members: BTreeMap<EntityId, Member>,
     queries: Queries,
     memories: BTreeMap<EntityId, Memory>,
     trees: Trees,
@@ -275,9 +287,7 @@ fn think(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
 /// agent whose task heard back: a signal lasts one tick).
 fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<Shared> {
     let trees = view.resource::<Trees>().ok()?.clone();
-    let seed = view.resource::<SimRng>().ok().map_or(0, |r| {
-        u64::from_le_bytes(r.seed()[..8].try_into().unwrap_or_default())
-    });
+    let seed = base_seed(view);
     let mut transforms = BTreeMap::new();
     view.query::<&Transform>().ok()?.for_each(|id, t| {
         transforms.insert(id, *t);
@@ -348,6 +358,11 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     let acting = components_of::<Acting>(view, &chosen);
     let asking = components_of::<Asking>(view, &chosen);
     let turns = components_of::<Turns>(view, &chosen);
+    let standing = components_of::<Standing>(view, &chosen);
+    let mut members = BTreeMap::new();
+    view.query::<&Member>().ok()?.for_each(|id, m| {
+        members.insert(id, m.clone());
+    });
     let memories = components_of::<Memory>(view, &chosen);
     Some(Shared {
         transforms,
@@ -362,6 +377,8 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         acting,
         asking,
         turns,
+        standing,
+        members,
         queries: view.resource::<Queries>().cloned().unwrap_or_default(),
         memories,
         trees,
@@ -374,6 +391,13 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
             .cloned()
             .unwrap_or_default(),
         applied: Mutex::new(Vec::new()),
+    })
+}
+
+/// The world's seed, as processors derive theirs from it.
+pub(crate) fn base_seed(view: &View<'_>) -> u64 {
+    view.resource::<SimRng>().ok().map_or(0, |r| {
+        u64::from_le_bytes(r.seed()[..8].try_into().unwrap_or_default())
     })
 }
 
@@ -439,6 +463,7 @@ fn think_one(
             stop(old, state, &mut host);
         }
         host.turns.held.clear();
+        host.standing.spots.clear();
         *state = BtState::default();
         if let Ok(tree) = shared.trees.get(&brain.tree) {
             bb.rebase(tree);
@@ -451,7 +476,7 @@ fn think_one(
             run_tree(shared, &mut host, tree, bb, state);
         }
     }
-    host.settle_turns(state);
+    host.settle(state);
     host.finish();
 }
 
@@ -499,7 +524,7 @@ fn run_tree(
 }
 
 /// A per-entity random stream.
-fn stream(id: EntityId) -> u64 {
+pub(crate) fn stream(id: EntityId) -> u64 {
     let uuid = id.as_uuid();
     u64::from_le_bytes(uuid.as_bytes()[8..].try_into().unwrap_or_default())
 }
@@ -545,6 +570,7 @@ struct EngineHost<'a> {
     turns: Turns,
     /// Turns this think asked for.
     asked: Vec<Turn>,
+    standing: Standing,
 }
 
 impl<'a> EngineHost<'a> {
@@ -562,19 +588,21 @@ impl<'a> EngineHost<'a> {
             asking_changed: false,
             turns: shared.turns.get(&id).cloned().unwrap_or_default(),
             asked: Vec::new(),
+            standing: shared.standing.get(&id).cloned().unwrap_or_default(),
         }
     }
 
-    /// Keeps the turns whose branch still runs, and a place in the queue only for those it still
-    /// wants.
-    fn settle_turns(&mut self, state: &BtState) {
-        let running = |t: &Turn| state.nodes.get(t.node as usize).is_some_and(|n| n.running);
-        self.turns.held.retain(running);
+    /// Keeps the turns and places whose branch still runs, and a spot in the queue only for turns
+    /// it still wants.
+    fn settle(&mut self, state: &BtState) {
+        let running = |node: u32| state.nodes.get(node as usize).is_some_and(|n| n.running);
+        self.turns.held.retain(|t| running(t.node));
+        self.standing.spots.retain(|s| running(s.node));
         self.turns.waiting = std::mem::take(&mut self.asked);
         self.turns.news = false;
     }
 
-    /// Writes back the actions, queries and turns it waits for.
+    /// Writes back the actions, queries, turns and places it waits for or has.
     fn finish(self) {
         if self.acting_changed {
             self.commands.insert(self.id, self.acting);
@@ -585,6 +613,12 @@ impl<'a> EngineHost<'a> {
         let before = self.shared.turns.get(&self.id);
         if before.map_or(self.turns != Turns::default(), |b| *b != self.turns) {
             self.commands.insert(self.id, self.turns);
+        }
+        let before = self.shared.standing.get(&self.id);
+        if before.map_or(self.standing != Standing::default(), |b| {
+            *b != self.standing
+        }) {
+            self.commands.insert(self.id, self.standing);
         }
     }
 }
@@ -707,7 +741,7 @@ fn wrap_angle(angle: f32) -> f32 {
 /// Position queries (ADR-0301).
 impl EngineHost<'_> {
     /// Where the agent believes a key's entity or point is, and where it faces.
-    fn place(&self, bb: &Blackboard, key: &str) -> Option<Place> {
+    fn place_of(&self, bb: &Blackboard, key: &str) -> Option<Place> {
         let position = self.believed_point(bb, key)?;
         match bb.get(key)? {
             BbValue::Entity(e) => {
@@ -723,7 +757,11 @@ impl EngineHost<'_> {
             return Status::Failure;
         };
         let me = Place::of(self.id, own);
-        let Ok(places) = query.places(me, |key| self.place(bb, key)) else {
+        let mates = mates(self.id, &self.shared.members)
+            .filter_map(|m| self.shared.transforms.get(&m))
+            .map(|t| t.translation.to_array())
+            .collect();
+        let Ok(places) = query.places(me, mates, |key| self.place_of(bb, key)) else {
             return Status::Failure;
         };
         self.asking.waiting.push(Ask {
@@ -753,6 +791,41 @@ impl EngineHost<'_> {
 
     fn drop_query(&mut self, node: u32) {
         self.asking_changed |= self.asking.end(node);
+    }
+}
+
+/// Acting together (ADR-0300).
+impl EngineHost<'_> {
+    fn call_out(&mut self, topic: &str, about_key: &str, bb: &Blackboard) -> Status {
+        let about = match bb.get(about_key) {
+            Some(BbValue::Entity(e)) => Some(*e),
+            _ => None,
+        };
+        if !about_key.is_empty() && about.is_none() {
+            return Status::Failure;
+        }
+        let believed = self.believed_point(bb, about_key);
+        let call = AiCalled {
+            topic: topic.to_owned(),
+            about,
+            about_position: believed.map(|p| p.to_array()),
+            ..AiCalled::default()
+        };
+        self.commands.signal(self.id, call);
+        Status::Success
+    }
+
+    fn share(&mut self, key: &str, group_key: &str, bb: &Blackboard) -> Status {
+        let member = self.shared.members.get(&self.id);
+        let Some(group) = member.and_then(|m| m.group) else {
+            return Status::Failure;
+        };
+        let tell = AiTell {
+            key: group_key.to_owned(),
+            value: bb.get(key).cloned().unwrap_or_default(),
+        };
+        self.commands.signal(group, tell);
+        Status::Success
     }
 }
 
@@ -932,6 +1005,8 @@ impl TaskHost for EngineHost<'_> {
                 self.turn(bb, key, *turn_speed, self.shared.dt)
             }
             TaskKind::FindPosition { query, .. } => self.start_query(node, query, bb),
+            TaskKind::Call { topic, about_key } => self.call_out(topic, about_key, bb),
+            TaskKind::Share { key, group_key } => self.share(key, group_key, bb),
             TaskKind::Act {
                 action, target_key, ..
             } => self.start_act(node, action, target_key, bb),
@@ -1011,5 +1086,30 @@ impl TaskHost for EngineHost<'_> {
 
     fn has_turn(&self, node: u32) -> bool {
         self.turns.holds(node)
+    }
+
+    fn take_place(&mut self, node: u32, wanted: WantedPlace<'_>, bb: &Blackboard) -> bool {
+        let Some(BbValue::Entity(around)) = bb.get(wanted.around) else {
+            return false;
+        };
+        if self.own.is_none() || !self.shared.transforms.contains_key(around) {
+            return false;
+        }
+        self.standing.spots.retain(|s| s.node != node);
+        self.standing.spots.push(Spot {
+            node,
+            around: *around,
+            radius: wanted.radius,
+            at: None,
+        });
+        true
+    }
+
+    fn place(&self, node: u32) -> PlaceNow {
+        match self.standing.spots.iter().find(|s| s.node == node) {
+            Some(Spot { at: Some(at), .. }) => PlaceNow::At(*at),
+            Some(_) => PlaceNow::Coming,
+            None => PlaceNow::Gone,
+        }
     }
 }

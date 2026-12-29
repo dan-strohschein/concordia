@@ -8,7 +8,7 @@ use concordia_reflect::Reflect;
 use concordia_terra::{Phase, Schedule, View, Without, processor};
 use serde::{Deserialize, Serialize};
 
-use crate::perception::SENSE;
+use crate::perception::{SENSE, switched_off};
 use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Trees};
 
 /// The `ai.prepare` processor's name.
@@ -62,6 +62,20 @@ impl RunningTrees {
     pub(crate) fn retain(&mut self, keep: &BTreeSet<EntityId>) {
         self.0.retain(|id, _| keep.contains(id));
     }
+}
+
+/// Actors with a brain that is switched on.
+pub(crate) fn thinking(view: &mut View<'_>) -> BTreeSet<EntityId> {
+    let off = switched_off(view);
+    let mut able = BTreeSet::new();
+    if let Ok(q) = view.query::<&Brain>() {
+        q.for_each(|id, _| {
+            if !off.contains(&id) {
+                able.insert(id);
+            }
+        });
+    }
+    able
 }
 
 /// Adds `ai.prepare` to `PostPhysics`, before `ai.sense`.

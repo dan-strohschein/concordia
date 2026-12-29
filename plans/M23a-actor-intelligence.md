@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.2 done; 23a.3 to 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.3 done; 23a.4 and 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -147,7 +147,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - `a_waiting_actor_keeps_doing_its_other_branch_until_its_turn_comes`
   - `a_call_reaches_only_those_in_range_who_answer_its_topic`, `a_call_does_not_chain_by_default`
 
-- **In two PRs:** (a) turn-taking, done 2026-12-29; (b) groups, places around something, calls, and the group measure.
+- **In two PRs:** (a) turn-taking, done 2026-12-29; (b) groups, places around something, calls, and the group measure, done 2026-12-29. The author settled what the plan left open: members share only what they choose to; each role says whether it passes on or stays vacant; calls pass through walls; an answer tells where the caller last saw them.
 
 ### Phase 23a.4: Richer moves
 - **Objective:** common ways to move that any actor may use.

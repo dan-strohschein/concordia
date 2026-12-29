@@ -33,6 +33,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.call": {
+    "category": "Behavior",
+    "docs": "Calls out `topic`, about the entity in `about_key` if given; those in range who answer it hear of it.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "topic",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "about_key",
+        "required": false,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.call",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.cast": {
     "category": "Behavior",
     "docs": "Casts `skill` at the entity in blackboard `target_key` (raises `ai.Cast`).",
@@ -446,6 +471,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.share": {
+    "category": "Behavior",
+    "docs": "Writes blackboard `key` on the group's noticeboard as `group_key`; members read it as `group.<group_key>`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "group_key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.share",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.succeed": {
     "category": "Behavior",
     "docs": "Succeeds at once.",
@@ -457,6 +507,38 @@ expression: core.to_json()
     "exec_out": [],
     "inputs": [],
     "op": "behavior.succeed",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.take_place": {
+    "category": "Behavior",
+    "docs": "Runs its child while the actor has a place on a circle of `radius` metres around the entity in `around`, shared evenly with others there; keeps the place in Vec3 `key`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [
+      "child"
+    ],
+    "inputs": [
+      {
+        "name": "around",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "radius",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.take_place",
     "outputs": [],
     "pure": false
   },

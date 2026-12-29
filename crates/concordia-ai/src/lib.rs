@@ -7,7 +7,10 @@ mod asking;
 mod behavior_graph;
 mod blackboard;
 mod bt;
+mod call;
+mod circle;
 mod engine;
+mod group;
 mod interest;
 mod llm;
 mod module;
@@ -25,10 +28,13 @@ pub use blackboard::{BbType, BbValue, Blackboard, BlackboardError};
 pub use bt::{
     Abort, BehaviorTree, BtNode, CmpOp, NodeKind, ParallelPolicy, Spec, TaskKind, TreeError,
 };
+pub use call::{AiCalled, CALLS, Calls, Heard, HeardCall, KnownCall};
+pub use circle::{PLACES, Spot, Standing};
 pub use engine::{
     AiCast, AiConfig, AiCursor, AiDecision, AiRun, AiStats, Brain, THINK, Trees, add_ai_processors,
     insert_ai_resources,
 };
+pub use group::{GROUP_PREFIX, GROUPS, Group, GroupRoles, Member, Role, RoleSlot, WhenLost};
 pub use interest::{Interest, Interests, Notice, Pick};
 pub use llm::{
     DialogueRequest, LlmPoll, LlmProvider, LlmRequest, LlmService, LlmTicket, MockLlmProvider,
@@ -46,6 +52,8 @@ pub use query::{
     Filter, Generator, JudgedPoint, Level, MAX_POINTS, Measure, Place, Places, PointScore,
     PositionQuery, Subject,
 };
-pub use tick::{BtState, Decision, NodeMem, Status, TaskHost, Ticker, WantedTurn};
+pub use tick::{
+    BtState, Decision, NodeMem, PlaceNow, Status, TaskHost, Ticker, WantedPlace, WantedTurn,
+};
 pub use turns::{TURNS, Turn, TurnOrder, TurnPool, TurnPools, Turns};
 pub use utility::{Choice, Consideration, Curve, Input, Selection, UtilityOption, choose, score};

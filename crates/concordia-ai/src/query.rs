@@ -18,6 +18,9 @@ use crate::utility::combine;
 /// The most points a query may make.
 pub const MAX_POINTS: usize = 1024;
 
+/// The distance to the nearest mate of someone who has none.
+const ALONE: f32 = 1e6;
+
 /// How far a point may move to land on the navmesh.
 const SNAP: Vec3 = Vec3::new(0.25, 2.0, 0.25);
 
@@ -84,6 +87,8 @@ pub enum Measure {
     Distance(Subject),
     /// Degrees between a subject's facing and the point (0: in front, 180: behind).
     Angle(Subject),
+    /// Metres to the nearest other member of the asker's group (a million if there is none).
+    NearestMate,
     /// Metres the asker walks to get there (an unreachable point is dropped).
     PathLength,
     /// 1 if a subject could see the point, else 0.
@@ -222,6 +227,9 @@ pub struct Places {
     pub me: Place,
     /// The others, by blackboard key.
     pub keys: BTreeMap<String, Place>,
+    /// Where the other members of the asker's group were.
+    #[serde(default)]
+    pub mates: Vec<[f32; 3]>,
 }
 
 impl Places {
@@ -264,6 +272,12 @@ impl<'a> Level<'a> {
             has_navmesh: !meshes.is_empty(),
             physics,
         }
+    }
+
+    /// `point` moved onto the navmesh; none beside it, or without one.
+    pub(crate) fn snap(&self, point: Vec3) -> Option<Vec3> {
+        let found = self.mesh?.nearest_point_within(point, SNAP)?;
+        Some(found.position)
     }
 }
 
@@ -330,6 +344,7 @@ impl PositionQuery {
     pub(crate) fn places(
         &self,
         me: Place,
+        mates: Vec<[f32; 3]>,
         find: impl Fn(&str) -> Option<Place>,
     ) -> Result<Places, String> {
         let keys = self
@@ -341,7 +356,7 @@ impl PositionQuery {
                 Ok((key.to_owned(), place))
             })
             .collect::<Result<_, String>>()?;
-        Ok(Places { me, keys })
+        Ok(Places { me, keys, mates })
     }
 
     /// The candidate points, in order.
@@ -488,7 +503,10 @@ impl Generator {
         match self {
             Self::Ring { radii, count, .. } => radii
                 .iter()
-                .flat_map(|r| (0..*count).map(move |k| on_circle(center, *r, k, *count)))
+                .flat_map(|r| {
+                    let step = std::f32::consts::TAU / *count as f32;
+                    (0..*count).map(move |k| on_circle(center, *r, k as f32 * step))
+                })
                 .collect(),
             Self::Grid {
                 half_extent,
@@ -509,8 +527,8 @@ impl Generator {
     }
 }
 
-fn on_circle(center: Vec3, radius: f32, k: u32, count: u32) -> Vec3 {
-    let angle = std::f32::consts::TAU * k as f32 / count as f32;
+/// The point at `angle` on a circle (0: world +Z, turning toward +X).
+pub(crate) fn on_circle(center: Vec3, radius: f32, angle: f32) -> Vec3 {
     center + Vec3::new(portable::sinf(angle), 0.0, portable::cosf(angle)) * radius
 }
 
@@ -531,14 +549,14 @@ impl Measure {
     fn subject(&self) -> Option<&Subject> {
         match self {
             Self::Distance(s) | Self::Angle(s) | Self::Sight { from: s, .. } => Some(s),
-            Self::PathLength => None,
+            Self::PathLength | Self::NearestMate => None,
         }
     }
 
     /// Cheap (0), a ray (1), a path (2).
     fn cost(&self) -> u8 {
         match self {
-            Self::Distance(_) | Self::Angle(_) => 0,
+            Self::Distance(_) | Self::Angle(_) | Self::NearestMate => 0,
             Self::Sight { .. } => 1,
             Self::PathLength => 2,
         }
@@ -622,6 +640,12 @@ impl Judge<'_> {
             Measure::Distance(to) => Ok(self.point.distance(self.place(to)?.at())),
             Measure::Angle(of) => self.angle(of),
             Measure::PathLength => self.path_length(),
+            Measure::NearestMate => {
+                let mates = self.places.mates.iter();
+                Ok(mates
+                    .map(|m| self.point.distance(Vec3::from_array(*m)))
+                    .fold(ALONE, f32::min))
+            }
             Measure::Sight { from, eye_height } => {
                 Ok(f32::from(u8::from(self.seen(from, *eye_height)?)))
             }
