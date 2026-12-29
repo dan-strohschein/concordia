@@ -11,6 +11,7 @@ use crate::{BbType, BbValue, Blackboard, Remembered};
 
 /// Which sides an interest notices.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Notice")]
 pub enum Notice {
     /// Every side but the actor's own.
     #[default]
@@ -31,6 +32,7 @@ impl Notice {
 
 /// How an interest chooses among everything it remembers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Pick")]
 pub enum Pick {
     /// The strongest memory.
     #[default]
@@ -42,6 +44,7 @@ pub enum Pick {
 /// One thing an actor tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
+#[reflect(name = "ai.Interest")]
 pub struct Interest {
     /// Whom it notices.
     pub notices: Notice,

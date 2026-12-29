@@ -515,14 +515,23 @@ fn behavior_nodes() -> Vec<NodeDef> {
             vec![text("pool"), text("key"), pin("cost", I32, false)],
         ),
         decorator(
+            "behavior.take_place",
+            "Runs its child while the actor has a place on a circle of `radius` metres around the entity in `around`, shared evenly with others there; keeps the place in Vec3 `key`.",
+            vec![text("around"), req("radius", F32), text("key")],
+        ),
+        decorator(
             "behavior.inverter",
             "Swaps its child's success and failure.",
             vec![],
         ),
         task(
             "behavior.move_to",
-            "Walks to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
-            vec![text("key"), pin("follow", Bool, false)],
+            "Walks (or with `run`, runs) to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
+            vec![
+                text("key"),
+                pin("follow", Bool, false),
+                pin("run", Bool, false),
+            ],
         ),
         task(
             "behavior.wait",
@@ -553,6 +562,61 @@ fn behavior_nodes() -> Vec<NodeDef> {
             "behavior.find_position",
             "Finds a place to stand with the position query `query` (a `.query.ron` path) and writes it to Vec3 `key`; fails if no point is left.",
             vec![text("query"), text("key")],
+        ),
+        task(
+            "behavior.call",
+            "Calls out `topic`, about the entity in `about_key` if given; those in range who answer it hear of it.",
+            vec![text("topic"), pin("about_key", String, false)],
+        ),
+        task(
+            "behavior.share",
+            "Writes blackboard `key` on the group's noticeboard as `group_key`; members read it as `group.<group_key>`.",
+            vec![text("key"), text("group_key")],
+        ),
+        task(
+            "behavior.strafe",
+            "Circles the entity or point in `key` at `radius` metres, watching it, for `seconds` (0 or absent: for ever).",
+            vec![
+                text("key"),
+                req("radius", F32),
+                pin("clockwise", Bool, false),
+                pin("seconds", F32, false),
+            ],
+        ),
+        task(
+            "behavior.keep_distance",
+            "Steps back from or up to the entity or point in `key`, watching it, until between `min` and `max` metres away.",
+            vec![text("key"), req("min", F32), req("max", F32)],
+        ),
+        task(
+            "behavior.dodge",
+            "Leaves every `ai.Danger` area it has noticed by the shortest way; fails if it stands in none.",
+            vec![],
+        ),
+        task(
+            "behavior.flee",
+            "Runs from the entity or point in `key` until `distance` metres away; fails when cornered.",
+            vec![text("key"), req("distance", F32)],
+        ),
+        task(
+            "behavior.patrol",
+            "Walks the `ai.Route` of the entity in `route_key` (absent: its own) from the nearest point.",
+            vec![pin("route_key", String, false)],
+        ),
+        task(
+            "behavior.wander",
+            "Walks to a random point within `radius` metres of the one in `around_key` (absent: where it stands).",
+            vec![req("radius", F32), pin("around_key", String, false)],
+        ),
+        task(
+            "behavior.investigate",
+            "Goes to where the entity or point in `key` is or was last sensed, then looks around for `seconds`.",
+            vec![text("key"), req("seconds", F32)],
+        ),
+        task(
+            "behavior.stay_near",
+            "Follows the entity or point in `key` whenever it is more than `distance` metres away; never ends by itself.",
+            vec![text("key"), req("distance", F32)],
         ),
         task(
             "behavior.act",

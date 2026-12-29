@@ -68,6 +68,8 @@ pub enum Sense {
     Hearing,
     /// Hurt by it.
     Damage,
+    /// Told of it by a call.
+    Told,
 }
 
 /// One remembered entity.
@@ -385,10 +387,11 @@ fn to_blackboard(w: &World2, me: EntityId, p: &Perceiver, memory: &Memory, bb: &
     let interests = w.interests.get(&me);
     if interests.is_none_or(|i| !i.by_name.contains_key("target")) {
         let counts = |e: &&Remembered| {
-            interests.is_none()
-                || e.sense == Sense::Damage
-                || !w.factions.contains_key(&e.entity)
-                || hostile(w, me, p, e.entity)
+            let sensed = e.sense != Sense::Told
+                && (interests.is_none()
+                    || e.sense == Sense::Damage
+                    || !w.factions.contains_key(&e.entity));
+            sensed || hostile(w, me, p, e.entity)
         };
         let best = choose(memory.entries.iter().filter(counts), Pick::Strongest, from);
         write_keys(bb, "target", best);

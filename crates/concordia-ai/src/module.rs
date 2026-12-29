@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::engine::{AiCast, AiDecision, AiRun, Trees, add_ai_processors, insert_ai_resources};
+use crate::group::{Member, mates};
 use crate::query::{JudgedPoint, Level, Place};
 use crate::{
     AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, LlmProvider, LlmService,
@@ -90,6 +91,18 @@ impl EngineModule for AiModule {
         register_component::<crate::Acting>(registry)?;
         register_component::<crate::Asking>(registry)?;
         register_component::<crate::TurnPools>(registry)?;
+        register_component::<crate::Group>(registry)?;
+        register_component::<crate::GroupRoles>(registry)?;
+        register_component::<crate::Member>(registry)?;
+        register_component::<crate::Standing>(registry)?;
+        register_component::<crate::Calls>(registry)?;
+        register_component::<crate::Moves>(registry)?;
+        register_component::<crate::Moving>(registry)?;
+        register_component::<crate::Route>(registry)?;
+        register_component::<crate::Danger>(registry)?;
+        register_component::<crate::Alarms>(registry)?;
+        register_component::<crate::Heard>(registry)?;
+        register_component::<crate::AiCalled>(registry)?;
         register_component::<crate::Turns>(registry)?;
         register_component::<crate::AiActStarted>(registry)?;
         register_component::<crate::AiActDone>(registry)?;
@@ -477,7 +490,15 @@ fn judge_all(
     let place = |id: EntityId| world.get::<Transform>(id).map(|t| Place::of(id, t));
     let me = place(id).ok_or_else(|| format!("{id} has no Transform"))?;
     let bb = world.get::<Blackboard>(id);
-    let places = query.places(me, |key| match bb?.get(key)? {
+    let members: BTreeMap<EntityId, Member> = world
+        .entities_with::<Member>()
+        .filter_map(|id| Some((id, world.get::<Member>(id)?.clone())))
+        .collect();
+    let mates = mates(id, &members)
+        .filter_map(place)
+        .map(|p| p.position)
+        .collect();
+    let places = query.places(me, mates, |key| match bb?.get(key)? {
         BbValue::Entity(e) => place(*e),
         BbValue::Vec3(v) => Some(Place::point(Vec3::from_array(*v))),
         _ => None,

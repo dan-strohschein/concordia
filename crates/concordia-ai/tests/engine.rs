@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 
 use concordia_ai::{
     AiConfig, AiDecision, AiStats, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState,
-    NodeKind, Spec, TaskKind, Trees, add_ai_processors,
+    NodeKind, Pace, Spec, TaskKind, Trees, add_ai_processors,
 };
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
@@ -31,6 +31,7 @@ fn walker() -> BehaviorTree {
             Spec::new(NodeKind::Task(TaskKind::MoveTo {
                 key: "goal".into(),
                 follow: false,
+                pace: Pace::Walk,
             })),
             Spec::new(NodeKind::Task(TaskKind::SetBlackboard {
                 key: "done".into(),

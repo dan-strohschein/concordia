@@ -5,7 +5,7 @@ Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, 
 ## Brains
 - Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `query_points_per_tick`, default 256; `preload`, below). Without it, no AI runs.
 - Give an entity `ai.Brain { tree: "ai/guard.bt.ron" }`. The `.bt.ron` file is an `ai.BehaviorTree`: declared blackboard `keys` and the nodes, depth first. Play start loads it and adds `ai.Blackboard` and `ai.BtState`.
-- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, TakeTurn (below), Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, FindPosition and Act (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
+- Nodes: Sequence, Selector, Parallel (`All`/`One`), UtilitySelector, RandomSelector (seeded); Condition (key compared with a value; `abort`: `None`, `SelfOnly`, `Lower`), Cooldown, Loop, TimeLimit, TakeTurn and TakePlace (below), Inverter; tasks MoveTo (`NavAgent.target`, done on `NavArrived`; `follow` keeps up with a moving target), Wait, PlayAnim (an `AnimGraphPlayer` trigger), FaceTarget (`turn_speed` in degrees a second; 0: at once), SetBlackboard, FindPosition, Act, Call, Share and the moves (below), CastSkill (`ai.Cast`), RunGraph (`ai.Run`), Plan (below).
 - Every choice raises `ai.Decision`: assert on it with `event("ai.Decision")`, and inspect a brain with `ai.inspect` and `ai.trace`.
 
 ## Actors under the game's control
@@ -42,6 +42,50 @@ Selector
 - A pool nobody declared has no limit, and is logged once.
 - `ai.Turns` on an actor shows what it waits for and holds. Asking takes a tick, so a turn starts the tick after.
 
+## Acting together
+**Groups.** Put `ai.Group { keys, roles }` on any entity, and `ai.Member { group }` on each actor in it. A scene, a script or an answered call can add members.
+```ron
+"ai.Group": (
+    keys: { "enemy": Entity },
+    roles: { "leader": (count: 1, when_lost: PassOn), "flanker": (count: 2) },
+)
+```
+- **The noticeboard** is the group entity's own `ai.Blackboard`. Members know only what somebody writes there: the task `Share { key, group_key }`, or `ai.Tell` from the game. A member reads it through keys its tree declares as `group.<key>`, such as `group.enemy`.
+- **Roles** go to members without one. A member reads its own as `group.role` (Text), and the number of members as `group.size` (Int). The game may set `ai.Member.role` itself.
+- **When a holder is lost** (gone, switched off, or out of the group), `when_lost` decides: `PassOn` (the default) gives the role to the free member nearest to where the holder was; `StayVacant` leaves it empty until the game sets it.
+
+**Places.** The decorator `TakePlace { around, radius, key }` runs its branch while the actor has a place on a circle around the entity in `around`, and keeps the place's position in the `Vec3` key. Everyone with the same centre and radius shares the circle evenly, in the order they already stand, so nobody crosses it. Put `MoveTo { key, follow: true }` inside. A place beside the navmesh is pulled in toward the centre.
+
+**Calls.** The task `Call { topic, about_key }` raises `ai.Called`; the game can raise it on any entity, such as a dinner bell. Give each actor that calls or answers an `ai.Calls`:
+```ron
+"ai.Calls": (range: 20.0, answers: { "help": true }, delay: (0.2, 1.0), pass_on: false, join: false)
+```
+- A call reaches those within the **caller's** `range` who answer its topic. Walls don't stop it. Each answers after its own seeded delay.
+- An answer writes the keys the tree declares among `call` (Text), `call_from` (Entity), `call_position` (Vec3), `call_about` (Entity) and `call_about_position` (Vec3). They stay until the next call, so clear `call` when done with it.
+- The hearer also remembers whom the call was about, **where the caller last knew it to be**. That memory fades like any other and becomes a target only if the hearer's own perception settings would make it one.
+- `pass_on` calls it out again for others, once per call. `join` puts an answerer without a group in the caller's.
+
+## Moving
+Tasks any actor with a `NavAgent` may use. A `key` holds an entity or a point; an entity the actor remembers is where it last sensed it.
+
+| Task | Does | Ends |
+|---|---|---|
+| `Strafe { key, radius, clockwise, seconds }` | Circles it, watching it | Succeeds after `seconds` (0: never); fails if the way is blocked |
+| `KeepDistance { key, min, max }` | Steps back or closer, watching it | Succeeds between the two; fails with no room |
+| `Dodge` | Leaves every danger it has noticed by the shortest way | Succeeds once out; fails with nothing to dodge or no way out |
+| `Flee { key, distance }` | Runs away | Succeeds that far away; **fails when cornered**, so the tree says what then |
+| `Patrol { route_key }` | Walks an `ai.Route { points, order, wait_seconds }`, its own or another entity's, from the nearest point | `Loop` and `BackAndForth` never end; `Once` succeeds |
+| `Wander { radius, around_key }` | Walks to a random point | Succeeds there |
+| `Investigate { key, seconds }` | Goes to where it was when the task began, then looks both ways | Succeeds after looking |
+| `StayNear { key, distance }` | Follows whenever it is farther away | Never; fails if there is nobody |
+
+**How an actor moves** is `ai.Moves { walk, run, turn, face_travel, can_dodge, reaction }`, all optional. `MoveTo` takes `pace: Walk` or `Run`; keeping a distance, dodging and fleeing run. An actor with `ai.Moves` faces where it walks at `turn` degrees a second (`face_travel: false` leaves that to the game). Without the component, only the moves that watch something turn it.
+
+**Danger.** Put `ai.Danger { shape: Circle(radius: 2.0) }` or `Rect(half_x: 4.0, half_z: 1.0)` on an entity for as long as its area is dangerous. An actor in it notices after its `reaction`, 0.2 to 0.3 s unless set. If its tree declares the `Bool` key `in_danger`, that turns true, so a condition with `abort: Lower` can interrupt whatever it is doing:
+```ron
+Condition(key: "in_danger", op: Eq, value: Bool(true), abort: Lower)  // child: Dodge
+```
+
 ## Where should I stand?
 A **position query** (`.query.ron`) makes candidate points, drops the bad ones and scores the rest. The task `FindPosition { query, key }` runs one and writes the best point to a `Vec3` key; it fails if no point is left. Flanking, for example:
 ```ron
@@ -54,7 +98,7 @@ PositionQuery(
 - **Subjects** are `Me` or `Key("name")`, a blackboard key holding an entity or a point.
 - **Generators:** `Ring`, `Grid`, `NavPoints` (within a radius, on the navmesh) and `HiddenFrom` (those out of someone's sight: cover, or a quiet corner). At most 1,024 points.
 - **Filters:** `Within { measure, min, max }`, `SeenBy`, `HiddenFrom`, `Reachable`.
-- **Measures:** `Distance`, `Angle` (0° in front of the subject, 180° behind), `PathLength`, `Sight`.
+- **Measures:** `Distance`, `Angle` (0° in front of the subject, 180° behind), `PathLength`, `Sight`, `NearestMate` (the nearest other member of the asker's group; a million if there is none).
 - **Scores:** `range: (a, b)` says which measure counts as 0 and which as 1 (`(30.0, 0.0)`: nearer is better), then an optional `curve`. Scores multiply, as in utility selectors, so one 0 drops the point. Ties go to the earlier point.
 - In a level with a navmesh, points move onto it and those beside it are dropped (`on_navmesh: false` turns that off).
 - Queries run over ticks (`[ai] query_points_per_tick`) and compare every point with the places as they were at the start. Ask again if the world has moved on.

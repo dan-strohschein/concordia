@@ -10,8 +10,8 @@ use concordia_scene::builtin::Transform;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 use serde::{Deserialize, Serialize};
 
+use crate::agent::thinking;
 use crate::engine::THINK;
-use crate::perception::switched_off;
 use crate::{Agent, Brain};
 
 /// The `ai.turns` processor's name.
@@ -19,6 +19,7 @@ pub const TURNS: &str = "ai.turns";
 
 /// Who goes first when a pool is full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.TurnOrder")]
 pub enum TurnOrder {
     /// Whoever has waited longest: a strict queue, so cheap turns never pass a costly one.
     #[default]
@@ -30,6 +31,7 @@ pub enum TurnOrder {
 /// A named limit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
+#[reflect(name = "ai.TurnPool")]
 pub struct TurnPool {
     /// The most that turns held at once may cost together (0: nobody gets one).
     pub limit: u32,
@@ -60,6 +62,7 @@ pub struct TurnPools {
 
 /// A turn someone waits for or holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.Turn")]
 pub struct Turn {
     /// The `TakeTurn` node.
     pub node: u32,
@@ -151,9 +154,9 @@ fn hand_out(view: &mut View<'_>, ctx: &SystemCtx<'_>, warned: &mut BTreeSet<Pool
     }
     let pool_of = |t: &Turn| pools.get(&t.on).and_then(|p| p.pools.get(&t.pool));
     let mut turns = before.clone();
-    let idle = idle_actors(view, &turns);
+    let able = thinking(view);
     for (id, t) in &mut turns {
-        take_back(view, ctx, t, idle.contains(id), pool_of);
+        take_back(view, ctx, t, !able.contains(id), pool_of);
     }
     let places = places(view, &turns);
     for (key, mut queue) in queues(&turns) {
@@ -193,20 +196,6 @@ fn hand_out(view: &mut View<'_>, ctx: &SystemCtx<'_>, warned: &mut BTreeSet<Pool
             }
         });
     }
-}
-
-/// Those of `turns` that are switched off or have no brain.
-fn idle_actors(view: &mut View<'_>, turns: &BTreeMap<EntityId, Turns>) -> BTreeSet<EntityId> {
-    let mut idle: BTreeSet<EntityId> = turns.keys().copied().collect();
-    let off = switched_off(view);
-    if let Ok(q) = view.query::<&Brain>() {
-        q.for_each(|id, _| {
-            if !off.contains(&id) {
-                idle.remove(&id);
-            }
-        });
-    }
-    idle
 }
 
 /// Drops an idle actor's turns, turns with entities that are gone, and those held too long.

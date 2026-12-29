@@ -33,6 +33,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.call": {
+    "category": "Behavior",
+    "docs": "Calls out `topic`, about the entity in `about_key` if given; those in range who answer it hear of it.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "topic",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "about_key",
+        "required": false,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.call",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.cast": {
     "category": "Behavior",
     "docs": "Casts `skill` at the entity in blackboard `target_key` (raises `ai.Cast`).",
@@ -117,6 +142,20 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.dodge": {
+    "category": "Behavior",
+    "docs": "Leaves every `ai.Danger` area it has noticed by the shortest way; fails if it stands in none.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [],
+    "op": "behavior.dodge",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.face": {
     "category": "Behavior",
     "docs": "Turns toward the entity or point in blackboard `key`, at `turn_speed` degrees a second (absent or 0: at once).",
@@ -181,6 +220,31 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.flee": {
+    "category": "Behavior",
+    "docs": "Runs from the entity or point in `key` until `distance` metres away; fails when cornered.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "distance",
+        "required": true,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.flee",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.inverter": {
     "category": "Behavior",
     "docs": "Swaps its child's success and failure.",
@@ -194,6 +258,61 @@ expression: core.to_json()
     ],
     "inputs": [],
     "op": "behavior.inverter",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.investigate": {
+    "category": "Behavior",
+    "docs": "Goes to where the entity or point in `key` is or was last sensed, then looks around for `seconds`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "seconds",
+        "required": true,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.investigate",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.keep_distance": {
+    "category": "Behavior",
+    "docs": "Steps back from or up to the entity or point in `key`, watching it, until between `min` and `max` metres away.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "min",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "max",
+        "required": true,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.keep_distance",
     "outputs": [],
     "pure": false
   },
@@ -221,7 +340,7 @@ expression: core.to_json()
   },
   "behavior.move_to": {
     "category": "Behavior",
-    "docs": "Walks to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
+    "docs": "Walks (or with `run`, runs) to the entity or point in blackboard `key`; `follow` keeps up with one that moves.",
     "dynamic": false,
     "event": false,
     "exec_in": [
@@ -236,6 +355,11 @@ expression: core.to_json()
       },
       {
         "name": "follow",
+        "required": false,
+        "ty": "bool"
+      },
+      {
+        "name": "run",
         "required": false,
         "ty": "bool"
       }
@@ -266,6 +390,26 @@ expression: core.to_json()
       }
     ],
     "op": "behavior.parallel",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.patrol": {
+    "category": "Behavior",
+    "docs": "Walks the `ai.Route` of the entity in `route_key` (absent: its own) from the nearest point.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "route_key",
+        "required": false,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.patrol",
     "outputs": [],
     "pure": false
   },
@@ -446,6 +590,91 @@ expression: core.to_json()
     "outputs": [],
     "pure": false
   },
+  "behavior.share": {
+    "category": "Behavior",
+    "docs": "Writes blackboard `key` on the group's noticeboard as `group_key`; members read it as `group.<group_key>`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "group_key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.share",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.stay_near": {
+    "category": "Behavior",
+    "docs": "Follows the entity or point in `key` whenever it is more than `distance` metres away; never ends by itself.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "distance",
+        "required": true,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.stay_near",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.strafe": {
+    "category": "Behavior",
+    "docs": "Circles the entity or point in `key` at `radius` metres, watching it, for `seconds` (0 or absent: for ever).",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "radius",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "clockwise",
+        "required": false,
+        "ty": "bool"
+      },
+      {
+        "name": "seconds",
+        "required": false,
+        "ty": "f32"
+      }
+    ],
+    "op": "behavior.strafe",
+    "outputs": [],
+    "pure": false
+  },
   "behavior.succeed": {
     "category": "Behavior",
     "docs": "Succeeds at once.",
@@ -457,6 +686,38 @@ expression: core.to_json()
     "exec_out": [],
     "inputs": [],
     "op": "behavior.succeed",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.take_place": {
+    "category": "Behavior",
+    "docs": "Runs its child while the actor has a place on a circle of `radius` metres around the entity in `around`, shared evenly with others there; keeps the place in Vec3 `key`.",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [
+      "child"
+    ],
+    "inputs": [
+      {
+        "name": "around",
+        "required": true,
+        "ty": "String"
+      },
+      {
+        "name": "radius",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "key",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.take_place",
     "outputs": [],
     "pure": false
   },
@@ -531,6 +792,31 @@ expression: core.to_json()
       }
     ],
     "op": "behavior.wait",
+    "outputs": [],
+    "pure": false
+  },
+  "behavior.wander": {
+    "category": "Behavior",
+    "docs": "Walks to a random point within `radius` metres of the one in `around_key` (absent: where it stands).",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [
+      "in"
+    ],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "radius",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "around_key",
+        "required": false,
+        "ty": "String"
+      }
+    ],
+    "op": "behavior.wander",
     "outputs": [],
     "pure": false
   },

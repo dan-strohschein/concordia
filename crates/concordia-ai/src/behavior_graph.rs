@@ -9,7 +9,7 @@ use concordia_graph::{
 };
 
 use crate::{
-    Abort, BbType, BbValue, BehaviorTree, CmpOp, NodeKind, ParallelPolicy, Spec, TaskKind,
+    Abort, BbType, BbValue, BehaviorTree, CmpOp, NodeKind, Pace, ParallelPolicy, Spec, TaskKind,
 };
 
 /// Checks and compiles a Behavior graph.
@@ -151,6 +151,14 @@ impl Compiler<'_> {
                     pool: p.text("pool")?,
                     key: p.key("key")?.0,
                     cost: p.int("cost").unwrap_or(1).max(0) as u32,
+                },
+                &["child"],
+            ),
+            "behavior.take_place" => (
+                NodeKind::TakePlace {
+                    around: p.key("around")?.0,
+                    radius: p.float("radius")?,
+                    key: p.key("key")?.0,
                 },
                 &["child"],
             ),
@@ -349,6 +357,10 @@ impl Params<'_> {
             "behavior.move_to" => TaskKind::MoveTo {
                 key: self.key("key")?.0,
                 follow: self.opt_flag("follow")?,
+                pace: match self.opt_flag("run")? {
+                    true => Pace::Run,
+                    false => Pace::Walk,
+                },
             },
             "behavior.wait" => TaskKind::Wait {
                 seconds: self.float("seconds")?,
@@ -363,6 +375,45 @@ impl Params<'_> {
             "behavior.find_position" => TaskKind::FindPosition {
                 query: self.text("query")?,
                 key: self.key("key")?.0,
+            },
+            "behavior.call" => TaskKind::Call {
+                topic: self.text("topic")?,
+                about_key: self.opt_text("about_key").unwrap_or_default(),
+            },
+            "behavior.share" => TaskKind::Share {
+                key: self.key("key")?.0,
+                group_key: self.text("group_key")?,
+            },
+            "behavior.strafe" => TaskKind::Strafe {
+                key: self.key("key")?.0,
+                radius: self.float("radius")?,
+                clockwise: self.opt_flag("clockwise")?,
+                seconds: self.opt_float("seconds")?.unwrap_or_default(),
+            },
+            "behavior.keep_distance" => TaskKind::KeepDistance {
+                key: self.key("key")?.0,
+                min: self.float("min")?,
+                max: self.float("max")?,
+            },
+            "behavior.dodge" => TaskKind::Dodge,
+            "behavior.flee" => TaskKind::Flee {
+                key: self.key("key")?.0,
+                distance: self.float("distance")?,
+            },
+            "behavior.patrol" => TaskKind::Patrol {
+                route_key: self.opt_text("route_key").unwrap_or_default(),
+            },
+            "behavior.wander" => TaskKind::Wander {
+                radius: self.float("radius")?,
+                around_key: self.opt_text("around_key").unwrap_or_default(),
+            },
+            "behavior.investigate" => TaskKind::Investigate {
+                key: self.key("key")?.0,
+                seconds: self.float("seconds")?,
+            },
+            "behavior.stay_near" => TaskKind::StayNear {
+                key: self.key("key")?.0,
+                distance: self.float("distance")?,
             },
             "behavior.act" => TaskKind::Act {
                 action: self.text("action")?,

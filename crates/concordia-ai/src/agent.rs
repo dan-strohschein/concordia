@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
+use concordia_core::rng::{SimRng, processor_seed};
 use concordia_reflect::Reflect;
-use concordia_terra::{Phase, Schedule, View, Without, processor};
+use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, processor};
 use serde::{Deserialize, Serialize};
 
-use crate::perception::SENSE;
+use crate::engine::{base_seed, stream};
+use crate::perception::{SENSE, switched_off};
 use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Trees};
 
 /// The `ai.prepare` processor's name.
@@ -62,6 +64,34 @@ impl RunningTrees {
     pub(crate) fn retain(&mut self, keep: &BTreeSet<EntityId>) {
         self.0.retain(|id, _| keep.contains(id));
     }
+}
+
+/// Ticks `id` waits before it reacts, between `least` and `most` seconds: seeded, at least one.
+pub(crate) fn seeded_delay(
+    view: &View<'_>,
+    ctx: &SystemCtx<'_>,
+    name: &str,
+    id: EntityId,
+    (least, most): (f32, f32),
+) -> u64 {
+    let seed = processor_seed(base_seed(view), ctx.tick.0, name);
+    let least = least.max(0.0);
+    let extra = (most - least).max(0.0) * SimRng::new(seed).fork(stream(id)).next_f32();
+    (((least + extra) / ctx.dt).round() as u64).max(1)
+}
+
+/// Actors with a brain that is switched on.
+pub(crate) fn thinking(view: &mut View<'_>) -> BTreeSet<EntityId> {
+    let off = switched_off(view);
+    let mut able = BTreeSet::new();
+    if let Ok(q) = view.query::<&Brain>() {
+        q.for_each(|id, _| {
+            if !off.contains(&id) {
+                able.insert(id);
+            }
+        });
+    }
+    able
 }
 
 /// Adds `ai.prepare` to `PostPhysics`, before `ai.sense`.

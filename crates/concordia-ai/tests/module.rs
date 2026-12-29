@@ -330,3 +330,21 @@ fn a_preloaded_tree_is_ready_though_no_brain_names_it() {
     let trees = world.resource::<concordia_ai::Trees>().unwrap();
     assert!(trees.get("ai/fidget.bt.ron").is_ok());
 }
+
+/// A game's scripts name their own types, and two alike can't be registered. So the engine's carry
+/// `ai.`, except these from before that rule.
+#[test]
+fn ai_types_leave_plain_names_to_games() {
+    const OLDER: [&str; 5] = ["BbType", "BbValue", "NodeMem", "Remembered", "Sense"];
+    let project = Project::new();
+    let registry = project.engine.registry();
+    let mut plain: Vec<&str> = registry
+        .names()
+        .filter(|name| {
+            let path = registry.get_by_name(name).unwrap().info().rust_path;
+            path.starts_with("concordia_ai::") && !name.starts_with("ai.")
+        })
+        .collect();
+    plain.sort_unstable();
+    assert_eq!(plain, OLDER);
+}
