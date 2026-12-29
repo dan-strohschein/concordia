@@ -1,0 +1,15 @@
+Template(
+    format: 1,
+    description: "Fetches the others, then stays behind them.",
+    traits: {},
+    components: {
+        "Name": "Caller",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.3),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 1.3, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 25.0),
+        "ai.Agent": (profile: "ai/caller.profile.ron"),
+        "room.Look": (mesh: "builtin:mesh/sphere", material: "asset:01a30f00-507b-792a-b41d-173015f2cd71", size: (0.7, 1.3, 0.7)),
+    },
+)

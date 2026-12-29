@@ -1,0 +1,28 @@
+// Calls the others to whoever it sees, then keeps out of reach.
+BehaviorTree(
+    keys: { "frightened": Bool, "home": Vec3, "in_danger": Bool, "threat": Entity },
+    nodes: [
+        (kind: Selector, end: 22),
+        (kind: Condition(key: "in_danger", op: Eq, value: Bool(true), abort: Lower), end: 5),
+        (kind: Selector, end: 5),
+        (kind: Task(Dodge), end: 4),
+        (kind: Task(Wait(seconds: 0.2)), end: 5),
+        (kind: Condition(key: "threat", op: IsSet, value: None, abort: Lower), end: 18),
+        (kind: Selector, end: 18),
+        (kind: Condition(key: "frightened", op: Eq, value: Bool(true), abort: Lower), end: 11),
+        (kind: Selector, end: 11),
+        (kind: Task(Flee(key: "threat", distance: 20.0)), end: 10),
+        (kind: Task(Wait(seconds: 0.4)), end: 11),
+        (kind: Sequence, end: 14),
+        (kind: Task(UseAction(target_key: "threat", approach: 0.0, limit_seconds: 3.0)), end: 13),
+        (kind: Task(Call(topic: "to_me", about_key: "threat")), end: 14),
+        (kind: Sequence, end: 17),
+        (kind: Task(KeepDistance(key: "threat", min: 12.0, max: 18.0)), end: 16),
+        (kind: Task(Wait(seconds: 0.4)), end: 17),
+        (kind: Task(Wait(seconds: 0.4)), end: 18),
+        (kind: Sequence, end: 21),
+        (kind: Task(Wander(radius: 4.0, around_key: "home")), end: 20),
+        (kind: Task(Wait(seconds: 1.5)), end: 21),
+        (kind: Task(Wait(seconds: 0.5)), end: 22),
+    ],
+)

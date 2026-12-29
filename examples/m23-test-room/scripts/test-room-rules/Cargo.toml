@@ -1,0 +1,26 @@
+[package]
+name = "test-room-rules"
+description = "The M23 test room's rules: the player, the keys, and actions that only show."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Export the native module C ABI from the cdylib (ADR-0061).
+dylib = []
+
+[dependencies]
+concordia-core.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

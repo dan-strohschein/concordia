@@ -1,0 +1,55 @@
+# The M23 test room: plain shapes, no combat, to walk around and judge how actors behave.
+[project]
+name = "m23-test-room"
+
+[scene]
+main = "scenes/test_room.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 23
+
+[journal]
+sync = true
+
+[window]
+title = "Test room"
+width = 1280
+height = 720
+resizable = true
+
+[input]
+map = "input/room.input.ron"
+
+[physics]
+gravity = [0.0, -9.81, 0.0]
+
+[assets]
+
+[audio]
+
+[ui]
+
+[nav]
+
+[render]
+
+# Nobody is in the scene when it opens, so every kind is loaded ahead.
+[ai]
+preload = [
+    "ai/swarmer.profile.ron",
+    "ai/brute.profile.ron",
+    "ai/archer.profile.ron",
+    "ai/caller.profile.ron",
+    "ai/guard.profile.ron",
+    "ai/goat.profile.ron",
+]
+
+[replay]
+
+# `just test-room-build` builds this into build/.
+[scripts]
+[[scripts.module]]
+kind = "wasm"
+path = "build/test_room_rules.wasm"
+source = "scripts/test-room-rules"
