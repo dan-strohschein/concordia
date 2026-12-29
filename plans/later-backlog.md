@@ -104,6 +104,12 @@ Found on 2026-12-08 by a whole-project `concordia import godot` of the reference
 - **Crash reporting** (after the packaging item). Minidumps plus symbol upload; backend pluggable and opt-in.
 - **Mod packaging** (after M2). WASM components plus content packs, sandboxed by the M2 scripting host; mod manifests as text.
 
+Left by M19's close (2026-12-29):
+- **Quality 1 shimmers on a Mac.** Its light probes don't take turns, so they keep the adaptive blend that took ray noise for real changes; low quality's fix (`GI_NEAREST_LIGHT`, even averaging) should reach it.
+- **Even frame pacing on Vulkan.** `Present::min_display` does nothing there, so a Linux game between 60 and 120 fps on a fast screen shows uneven frames. Look at `VK_EXT_present_timing`.
+- **The inspector's 500 ms budget on GitHub's Mac.** `agent_edit_appears_live_in_inspector` fails there and on `main`; M18's plan logged it first.
+- **Two Photon picture tests on GitHub's virtual Mac** (`view_modes_render_goldens`, `moved_pieces_are_missing_from_gi_a_known_gap`): they pass on real Macs.
+
 ## 12. Rendering and simulation beyond M4
 - **GPU texture bake from Slang shaders** (deferred from M3 3.7b, my recommendation under the author's standing approval). `concordia-gen`'s textures are CPU noise and patterns, deterministic on every platform. A shader bake (an offscreen compute pass through the RHI and `slangc`, golden-tested with FLIP) would tie a content tool to the GPU and the Slang toolchain. Revisit when a role needs procedural materials baked to images.
 - **Replay: restore mid-stream** (author decision R2 in the M3 refinement, 2026-11-23). M3's replays start every run at tick 0 and keep only component stills for diffs. Restoring needs every module that keeps play state outside the world (the Detour crowd's C++ state among them) to save and restore it. Revisit with M7's long sessions, as part of the author's planned full record and replay test system ("a Playwright for games").
