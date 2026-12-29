@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 and 23a.1 done; 23a.2, 23a.4 and 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.2 done; 23a.3 to 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -129,6 +129,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - `unreachable_points_are_dropped`
   - `queries_give_the_same_answer_at_1_and_8_threads`
   - `a_query_over_budget_finishes_on_a_later_tick`
+- **As built (2026-12-29):** the measure "distance from group members" waits for groups, so it moves to 23a.3. A query names the blackboard keys it is about, so `FindPosition` needs no target of its own. Budget: `[ai] query_points_per_tick`, default 256 (unmeasured until 23a.7).
 
 ### Phase 23a.3: Groups, turn-taking and calls
 - **Objective:** actors can act together. D1, D12 and D13 are what the arena does with it.
@@ -136,6 +137,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - `ai.Group` with a shared blackboard and roles, for actors placed together, or gathered by a script or a call.
   - **Turn-taking:** a `TakeTurn { pool, cost }` decorator. A pool is a named limit on any entity: who may strike the player, who may talk to them, who may sit on a bench. A turn returns when the branch ends, its holder dies, despawns or is switched off, or it times out. What an actor does while waiting is its own branch of the tree.
   - **Places around something:** spots shared out so nobody crosses the circle to reach theirs. It serves a pack around the player as well as a crowd around a fire.
+  - The position-query measure "distance from the nearest group member" (from 23a.2).
   - `Call { topic }` and `ai.Called`: heard within the profile's range, answered after a seeded delay, if the profile answers that topic. "Help" and "dinner" are the same to the engine. Whether hearers pass it on is a setting, off by default.
 - **Tests:**
   - `no_more_than_the_limit_hold_turns_in_a_pool`

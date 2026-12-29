@@ -3,6 +3,7 @@
 
 mod act;
 mod agent;
+mod asking;
 mod behavior_graph;
 mod blackboard;
 mod bt;
@@ -11,11 +12,13 @@ mod interest;
 mod llm;
 mod module;
 mod perception;
+mod query;
 mod tick;
 mod utility;
 
 pub use act::{Acting, AiActAborted, AiActDone, AiActStarted, WaitingAct};
 pub use agent::{Agent, AiTell, PREPARE, RunningTrees};
+pub use asking::{Ask, Asking, BestPoint, QUERY, Queries, QueryCursor, QueryStats};
 pub use behavior_graph::compile_behavior;
 pub use blackboard::{BbType, BbValue, Blackboard, BlackboardError};
 pub use bt::{
@@ -31,12 +34,16 @@ pub use llm::{
     MockReply, PlannerReply, PlannerRequest, action_schema, validate_reply,
 };
 pub use module::{
-    AiInspect, AiInspectParams, AiInspectResult, AiModule, AiTrace, AiTraceParams, AiTraceResult,
-    RunningNode, TracedTick,
+    AiInspect, AiInspectParams, AiInspectResult, AiModule, AiQueryRun, AiQueryRunParams,
+    AiQueryRunResult, AiTrace, AiTraceParams, AiTraceResult, RunningNode, TracedTick,
 };
 pub use perception::{
     AiDamaged, AiNoise, Faction, Memory, Perceiver, Remembered, SENSE, Sense, SenseCursor,
     add_perception,
+};
+pub use query::{
+    Filter, Generator, JudgedPoint, Level, MAX_POINTS, Measure, Place, Places, PointScore,
+    PositionQuery, Subject,
 };
 pub use tick::{BtState, Decision, NodeMem, Status, TaskHost, Ticker};
 pub use utility::{Choice, Consideration, Curve, Input, Selection, UtilityOption, choose, score};

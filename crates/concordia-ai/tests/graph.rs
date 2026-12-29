@@ -109,6 +109,16 @@ fn new_task_settings_compile_from_a_graph() {
             limit_seconds: 2.0,
         })
     );
+    let find = Node::new("behavior.find_position")
+        .with_input("query", text("ai/flank.query.ron"))
+        .with_input("key", text("target_position"));
+    assert_eq!(
+        task(find).unwrap(),
+        NodeKind::Task(TaskKind::FindPosition {
+            query: "ai/flank.query.ron".into(),
+            key: "target_position".into(),
+        })
+    );
     let turn = Node::new("behavior.face")
         .with_input("key", text("target"))
         .with_input("turn_speed", value(Literal::Float(90.0)));

@@ -22,10 +22,12 @@ use concordia_terra::{
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{RunningTrees, add_prepare};
+use crate::asking::{Ask, Asking, Queries, QueryCursor, QueryStats, add_queries};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
 use crate::perception::switched_off;
+use crate::query::Place;
 use crate::tick::stop;
 use crate::{
     Acting, Agent, AiActAborted, AiActDone, AiActStarted, BbValue, BehaviorTree, Blackboard,
@@ -132,6 +134,8 @@ pub struct AiConfig {
     pub agents_per_tick: u32,
     /// Perceivers that look a tick (sight rays serialize on physics; all still hear and feel).
     pub sight_per_tick: u32,
+    /// Position-query points judged a tick.
+    pub query_points_per_tick: u32,
 }
 
 impl Default for AiConfig {
@@ -139,6 +143,7 @@ impl Default for AiConfig {
         Self {
             agents_per_tick: 64,
             sight_per_tick: 64,
+            query_points_per_tick: 256,
         }
     }
 }
@@ -148,6 +153,11 @@ pub fn insert_ai_resources(world: &mut World) {
     world.insert_resource(AiStats::default());
     world.insert_resource(AiCursor::default());
     world.insert_resource(RunningTrees::default());
+    world.insert_resource(QueryCursor::default());
+    world.insert_resource(QueryStats::default());
+    if world.resource::<Queries>().is_none() {
+        world.insert_resource(Queries::default());
+    }
     world.insert_resource(crate::perception::SenseCursor::default());
     if world.resource::<Trees>().is_none() {
         world.insert_resource(Trees::default());
@@ -160,10 +170,11 @@ pub fn insert_ai_resources(world: &mut World) {
     }
 }
 
-/// Adds `ai.prepare`, `ai.sense` and then `ai.think` to `PostPhysics`.
+/// Adds `ai.prepare`, `ai.sense`, `ai.query` and then `ai.think` to `PostPhysics`.
 pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
     add_prepare(schedule);
     crate::perception::add_perception(schedule, config);
+    add_queries(schedule, config);
     schedule.add_processor(
         processor(THINK, Phase::PostPhysics)
             .reads::<Brain>()
@@ -174,6 +185,8 @@ pub fn add_ai_processors(schedule: &mut Schedule, config: AiConfig) {
             .reads::<AnimGraphPlayer>()
             .reads::<Agent>()
             .reads::<Acting>()
+            .reads::<Asking>()
+            .reads_resource::<Queries>()
             .reads::<Memory>()
             .receives::<AiActDone>()
             .receives::<NavArrived>()
@@ -206,6 +219,8 @@ struct Shared {
     swapped: BTreeMap<EntityId, String>,
     /// The chosen agents' actions and memories.
     acting: BTreeMap<EntityId, Acting>,
+    asking: BTreeMap<EntityId, Asking>,
+    queries: Queries,
     memories: BTreeMap<EntityId, Memory>,
     trees: Trees,
     seed: u64,
@@ -306,6 +321,13 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
             .iter()
             .filter(|a| arrived.contains_key(a) || failed.contains(a) || done.contains_key(a)),
     );
+    if let Ok(q) = view.query::<&Asking>() {
+        q.for_each(|id, asking| {
+            if asking.any_done() && !off.contains(&id) {
+                chosen.insert(id);
+            }
+        });
+    }
     // Stopping isn't time-sliced: an actor switched off or given another tree stops this tick.
     chosen.extend(swapped.keys());
     chosen.extend(still_running(view, &off));
@@ -313,6 +335,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         c.0 = if n == 0 { 0 } else { (cursor + take) % n };
     }
     let acting = components_of::<Acting>(view, &chosen);
+    let asking = components_of::<Asking>(view, &chosen);
     let memories = components_of::<Memory>(view, &chosen);
     Some(Shared {
         transforms,
@@ -325,6 +348,8 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         off,
         swapped,
         acting,
+        asking,
+        queries: view.resource::<Queries>().cloned().unwrap_or_default(),
         memories,
         trees,
         seed,
@@ -500,6 +525,8 @@ struct EngineHost<'a> {
     elapsed: f32,
     acting: Acting,
     acting_changed: bool,
+    asking: Asking,
+    asking_changed: bool,
 }
 
 impl<'a> EngineHost<'a> {
@@ -513,13 +540,18 @@ impl<'a> EngineHost<'a> {
             elapsed: shared.dt,
             acting: shared.acting.get(&id).cloned().unwrap_or_default(),
             acting_changed: false,
+            asking: shared.asking.get(&id).cloned().unwrap_or_default(),
+            asking_changed: false,
         }
     }
 
-    /// Writes back the actions it waits for.
+    /// Writes back the actions and queries it waits for.
     fn finish(self) {
         if self.acting_changed {
             self.commands.insert(self.id, self.acting);
+        }
+        if self.asking_changed {
+            self.commands.insert(self.id, self.asking);
         }
     }
 }
@@ -636,6 +668,58 @@ fn wrap_angle(angle: f32) -> f32 {
         a if a > PI => a - TAU,
         a if a < -PI => a + TAU,
         a => a,
+    }
+}
+
+/// Position queries (ADR-0301).
+impl EngineHost<'_> {
+    /// Where the agent believes a key's entity or point is, and where it faces.
+    fn place(&self, bb: &Blackboard, key: &str) -> Option<Place> {
+        let position = self.believed_point(bb, key)?;
+        match bb.get(key)? {
+            BbValue::Entity(e) => {
+                let t = self.shared.transforms.get(e)?;
+                Some(Place::entity(*e, position, t.rotation))
+            }
+            _ => Some(Place::point(position)),
+        }
+    }
+
+    fn start_query(&mut self, node: u32, path: &str, bb: &Blackboard) -> Status {
+        let (Ok(query), Some(own)) = (self.shared.queries.get(path), self.own) else {
+            return Status::Failure;
+        };
+        let me = Place::of(self.id, own);
+        let Ok(places) = query.places(me, |key| self.place(bb, key)) else {
+            return Status::Failure;
+        };
+        self.asking.waiting.push(Ask {
+            node,
+            query: path.to_owned(),
+            places,
+            next: 0,
+            best: None,
+            done: false,
+        });
+        self.asking_changed = true;
+        Status::Running
+    }
+
+    fn await_query(&mut self, node: u32, key: &str, bb: &mut Blackboard) -> Status {
+        let best = match self.asking.of(node) {
+            None => return Status::Failure,
+            Some(ask) if !ask.done => return Status::Running,
+            Some(ask) => ask.best,
+        };
+        self.drop_query(node);
+        match best.map(|b| bb.set(key, BbValue::Vec3(b.position))) {
+            Some(Ok(())) => Status::Success,
+            _ => Status::Failure,
+        }
+    }
+
+    fn drop_query(&mut self, node: u32) {
+        self.asking_changed |= self.asking.end(node);
     }
 }
 
@@ -814,6 +898,7 @@ impl TaskHost for EngineHost<'_> {
             TaskKind::FaceTarget { key, turn_speed } => {
                 self.turn(bb, key, *turn_speed, self.shared.dt)
             }
+            TaskKind::FindPosition { query, .. } => self.start_query(node, query, bb),
             TaskKind::Act {
                 action, target_key, ..
             } => self.start_act(node, action, target_key, bb),
@@ -857,6 +942,7 @@ impl TaskHost for EngineHost<'_> {
             TaskKind::FaceTarget { key, turn_speed } => {
                 self.turn(bb, key, *turn_speed, self.elapsed)
             }
+            TaskKind::FindPosition { key, .. } => self.await_query(node, key, bb),
             TaskKind::Act { limit_seconds, .. } => self.await_act(node, *limit_seconds),
             _ => Status::Failure,
         }
@@ -868,6 +954,7 @@ impl TaskHost for EngineHost<'_> {
                 self.set_nav_target(None);
             }
             TaskKind::Act { .. } => self.drop_act(node),
+            TaskKind::FindPosition { .. } => self.drop_query(node),
             TaskKind::Plan { .. } => {
                 self.shared.llm.pending().remove(&(self.id, node));
             }

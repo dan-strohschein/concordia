@@ -6,7 +6,7 @@
 A brain can walk to a point it already has, but can't ask where to stand. Flanking, taking cover, keeping a clear view and finding a quiet seat are the same question: make some candidate points, drop the bad ones, score the rest.
 
 ## Decision
-1. A `.query.ron` file holds one **generator** (`Ring`, `Grid`, `NavPoints`, `HiddenFrom`), then **filters**, then **scores** (distance, line of sight, path length, angle to the target's facing, distance from group members). Scores use the existing `Curve` and `Consideration` types from `utility.rs`; there is no second scoring system.
+1. A `.query.ron` file holds one **generator** (`Ring`, `Grid`, `NavPoints`, `HiddenFrom`), then **filters**, then **scores** (distance, line of sight, path length, angle to the target's facing, distance from group members). Scores use the existing `Curve` and the same way of combining factors as utility options (`utility.rs`); there is no second scoring system. A score names its own measure, because a `Consideration` reads only constants and blackboard keys. Distance from group members comes with groups (23a.3).
 2. `FindPosition { query, key }` runs one and writes the best point to `key`. It runs over ticks and fails if no point is left. Dropping the task drops the query.
 3. The `ai.query` processor has a fixed budget a tick, **counted in points**, never in milliseconds, and shares it among queries in entity order from a rotating start. Tests run cheapest first; rays and paths only for points still in.
 4. A query copies the positions of the asker, target and group when it starts, so points tested on different ticks are compared fairly. The world may have moved on; the brain asks again if it cares.

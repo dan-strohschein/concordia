@@ -96,6 +96,14 @@ pub enum TaskKind {
         /// The key holding the target.
         target_key: String,
     },
+    /// Find a place to stand: runs a position query over some ticks and writes its best point (fails
+    /// if none is left).
+    FindPosition {
+        /// The query's project path (`ai/flank.query.ron`).
+        query: String,
+        /// The `Vec3` key its best point is written to.
+        key: String,
+    },
     /// Ask the game to carry out an action: raises `ai.ActStarted` and runs until the game answers
     /// `ai.ActDone`; dropped, it raises `ai.ActAborted`.
     Act {
@@ -346,6 +354,11 @@ impl BehaviorTree {
                 {
                     return fail("turn_speed must be finite and non-negative".into());
                 }
+                NodeKind::Task(TaskKind::FindPosition { key, .. })
+                    if self.keys.get(key) != Some(&BbType::Vec3) =>
+                {
+                    return fail(format!("a found position's key {key:?} must be a Vec3"));
+                }
                 NodeKind::Task(TaskKind::Act { action, .. }) if action.is_empty() => {
                     return fail("an act needs an action name".into());
                 }
@@ -388,6 +401,7 @@ fn keys_of(kind: &NodeKind) -> Vec<&str> {
         NodeKind::Task(
             TaskKind::MoveTo { key, .. }
             | TaskKind::FaceTarget { key, .. }
+            | TaskKind::FindPosition { key, .. }
             | TaskKind::SetBlackboard { key, .. },
         ) => vec![key],
         NodeKind::Task(TaskKind::CastSkill { target_key, .. }) => vec![target_key],
