@@ -37,7 +37,7 @@ pub fn behavior_to_graph(tree: &BehaviorTree, name: &str) -> Result<Graph, Strin
                 None => "a graph can't hold this tree exactly".to_owned(),
             },
         ),
-        Err(d) => Err(crate::module::lines(&d)),
+        Err(d) => Err(crate::loading::lines(&d)),
     }
 }
 

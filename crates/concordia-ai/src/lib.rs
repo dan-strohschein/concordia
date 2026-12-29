@@ -15,11 +15,15 @@ mod facing;
 mod group;
 mod interest;
 mod llm;
+mod loading;
 mod module;
 mod moves;
 mod perception;
+mod profile;
+mod profile_check;
 mod query;
 mod scorer;
+mod settings;
 mod tick;
 mod to_graph;
 mod turns;
@@ -56,11 +60,19 @@ pub use perception::{
     AiDamaged, AiNoise, Faction, Memory, Perceiver, Remembered, SENSE, Sense, SenseCursor,
     add_perception,
 };
+pub use profile::{Given, PROFILE_FORMAT, PROFILES, Profile, Profiles, SettingNow, Variants};
+pub use profile_check::{
+    AiProfileCheck, AiProfileCheckParams, AiProfileCheckResult, ProfileProblem, check_profile,
+};
 pub use query::{
     Filter, Generator, JudgedPoint, Level, MAX_POINTS, Measure, Place, Places, PointScore,
     PositionQuery, Subject,
 };
 pub use scorer::Scorer;
+pub use settings::{
+    Action, ActionSettings, ActionTurn, Actions, CallsSettings, Following, GiveUpSettings,
+    InterestSettings, Limit, LostSight, MovesSettings, PoolSettings, SensesSettings, Settings,
+};
 pub use tick::{
     BtState, Decision, NodeMem, PlaceNow, Status, TaskHost, Ticker, WantedPlace, WantedTurn,
 };

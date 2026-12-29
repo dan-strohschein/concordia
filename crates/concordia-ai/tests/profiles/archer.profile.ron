@@ -13,5 +13,5 @@ Profile(
             "shoot": (min_range: 5.0, max_range: 22.0, weight: 2.0, cooldown: 2.5, turn: (pool: "shoot", cost: 1)),
         },
     ),
-    variants: { "night": (senses: (sight_range: 14.0)) },
+    variants: { "night": (senses: (sight_range: 14.0), actions: { "shoot": (max_range: 12.0) }) },
 )
