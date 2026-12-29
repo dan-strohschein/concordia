@@ -1,10 +1,10 @@
-# M23c: Enemy AI, the playable arena
+# M23c: Actor Intelligence, the playable arena
 Status: Planned (author decision, 2026-12-29) · Depends on: M23a, M23b, M11 (particles), M16 (post), M19 (packaging, for the final build) · Detail level: Outline; refined at 23c.0 · Size: large
 
-> Part three of M23 and its acceptance test. The author's decisions (D1–D15) are in [M23a](M23a-enemy-ai-engine.md).
+> Part three of M23 and its acceptance test. The author's decisions (D1–D16) are in [M23a](M23a-actor-intelligence.md).
 
 ## Goal & context
-A small, original combat arena that a person enjoys playing and that uses every new AI feature at least once. **All combat is written here, not in the engine** (D3): health, damage, wind-ups, ground warnings, interrupts and boss phases.
+A small, original combat arena that a person enjoys playing and that uses every new AI feature at least once. It is **one example** of what a developer can build. A fight is the hardest test of these tools, not their only purpose; M23a's test room covers a peaceful actor. **All combat is written here, not in the engine** (D3): health, damage, wind-ups, ground warnings, interrupts and boss phases.
 
 It has its own setting and names. Nothing in it comes from the reference port.
 
@@ -15,19 +15,19 @@ It has its own setting and names. Nothing in it comes from the reference port.
 ### The line-up (D14)
 | Who | How it fights | What it proves |
 |---|---|---|
-| Swarmer | Many, weak; surrounds and strikes in turn | Permits, surround slots |
-| Brute | Slow, heavy blows with a long wind-up and a warning on the ground; can be interrupted | `Act`, turn speed, permit cost |
+| Swarmer | Many, weak; surrounds and strikes in turn | Turn-taking, shared places |
+| Brute | Slow, heavy blows with a long wind-up and a warning on the ground; can be interrupted | `Act`, turn speed, turn cost |
 | Archer | Keeps its distance, uses cover, sidesteps | Queries, `KeepDistance`, `Strafe`, `Dodge` |
-| Caller | Shouts for help, then flees | Shouts, `Flee`, enemies spawned in play |
-| Guard | Fights beside the player | Allies, `Guard`, separate squads |
-| Boss | Three phases that change its moves as its health falls | Utility scoring, difficulty, the blackboard |
+| Caller | Shouts for help, then flees | Calls, `Flee`, actors spawned in play |
+| Guard | Fights beside the player | Two interests at once, `StayNear`, separate groups |
+| Boss | Three phases that change its moves as its health falls | Utility scoring, variants, the blackboard |
 
 ## Dependencies (what must already exist, from which milestone)
 - **M23a** and **M23b**. The brains are built with the editor where that is practical, which tests the editor too.
 - Ground warnings use the engine's existing decal materials, or flat shapes if decals prove too costly. 23c.0 measures both.
 
 ## Crates, modules & directories (created / touched)
-- `examples/m23-arena/`: scenes, cards, brains, queries, rules script, art.
+- `examples/m23-arena/`: scenes, profiles, brains, queries, rules script, art.
 - `tests/integration/m23_arena.rs`, `tests/replays/`, `tests/perf/scenes/m23-arena.perf.ron`.
 
 ## Phases
@@ -40,7 +40,7 @@ It has its own setting and names. Nothing in it comes from the reference port.
 - **Tests:** `a_warning_shows_before_every_heavy_strike`, `leaving_the_warning_area_avoids_the_hit`, `an_interrupt_during_the_wind_up_stops_the_strike`, `the_guard_and_player_cannot_hurt_each_other`.
 
 ### Phase 23c.2: The four kinds and the guard
-- **Deliverables:** cards, brains, tinted existing characters, one encounter per kind and one mixed.
+- **Deliverables:** profiles, brains, tinted existing characters, one encounter per kind and one mixed.
 - **Done criteria:** **checkpoint 4:** the author plays the group fights.
 
 ### Phase 23c.3: Waves, difficulty and the boss
