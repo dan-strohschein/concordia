@@ -167,6 +167,16 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.40, 21.58",
         apply: scene_fields_added,
     },
+    Deliberate {
+        what: "the M23 test room: a new example project with one scene",
+        pr: "#696 (M23a 23a.7)",
+        apply: test_room_scene,
+    },
+    Deliberate {
+        what: "following: scene component `Follow` (a camera that keeps its offset from a target)",
+        pr: "M22 22.3b",
+        apply: follow,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -340,6 +350,20 @@ fn input_map_edits(pins: &mut Pins, now: &Pins) {
 /// M21 21.45: `OwnedBy` joins the core components, as it is now.
 fn owned_by(pins: &mut Pins, now: &Pins) {
     add_schema_entries(pins, now, &["OwnedBy"]);
+}
+
+/// M23: the test room's scene, as it is now.
+fn test_room_scene(pins: &mut Pins, now: &Pins) {
+    let scene = "examples/m23-test-room/scenes/test_room.scene.ron";
+    if let Some(pin) = now.scenes.get(scene) {
+        assert!(pin["error"].is_null(), "{scene} doesn't open: {pin}");
+        pins.scenes.insert(scene.to_owned(), pin.clone());
+    }
+}
+
+/// M22 22.3b: `Follow` joins the schema index (component and type).
+fn follow(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["Follow"]);
 }
 
 /// M21 21.48: `TicksNever` and the bus-effect signal and types join the schema index, as they are
@@ -682,7 +706,7 @@ pub(super) fn assert_same(expected: &Pins, now: &Pins) {
         &now.initialize,
         &mut problems,
     );
-    problems.extend(tool_diffs(&expected.tools, &now.tools));
+    problems.extend(named_diffs("tools", &expected.tools, &now.tools));
     let mut schema = Vec::new();
     diffs(
         "schema_index",
@@ -709,10 +733,10 @@ pub(super) fn assert_same(expected: &Pins, now: &Pins) {
     );
 }
 
-/// Tools added, removed or changed, by name.
-fn tool_diffs(expected: &[Value], now: &[Value]) -> Vec<String> {
-    let by_name = |tools: &[Value]| -> BTreeMap<String, Value> {
-        let named = tools
+/// Entries of a list whose entries are all named: added, removed or changed, by name.
+fn named_diffs(path: &str, expected: &[Value], now: &[Value]) -> Vec<String> {
+    let by_name = |list: &[Value]| -> BTreeMap<String, Value> {
+        let named = list
             .iter()
             .map(|t| (t["name"].as_str().unwrap().to_owned(), t.clone()));
         named.collect()
@@ -720,21 +744,25 @@ fn tool_diffs(expected: &[Value], now: &[Value]) -> Vec<String> {
     let (a, b) = (by_name(expected), by_name(now));
     let mut out = Vec::new();
     for name in a.keys().filter(|n| !b.contains_key(*n)) {
-        out.push(format!("tools: {name} is gone"));
+        out.push(format!("{path}: {name} is gone"));
     }
     for name in b.keys().filter(|n| !a.contains_key(*n)) {
-        out.push(format!("tools: {name} is new"));
+        out.push(format!("{path}: {name} is new"));
     }
-    for (name, tool) in &a {
+    for (name, entry) in &a {
         if let Some(now) = b.get(name) {
-            diffs(&format!("tools/{name}"), tool, now, &mut out);
+            diffs(&format!("{path}/{name}"), entry, now, &mut out);
         }
     }
-    let names = |tools: &[Value]| tools.iter().map(|t| t["name"].clone()).collect::<Vec<_>>();
-    if out.is_empty() && names(expected) != names(now) {
-        out.push("tools: the order changed".to_owned());
+    if out.is_empty() && expected != now {
+        out.push(format!("{path}: the order or a repeated name changed"));
     }
     out
+}
+
+/// Whether every entry of `list` has a name.
+fn all_named(list: &[Value]) -> bool {
+    list.iter().all(|v| v["name"].is_string())
 }
 
 /// Each leaf where `a` and `b` differ, as `path: expected → now`, into `out` (at most
@@ -756,6 +784,9 @@ fn diffs(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
             for (i, (p, q)) in x.iter().zip(y).enumerate() {
                 diffs(&format!("{path}/{i}"), p, q, out);
             }
+        }
+        (Value::Array(x), Value::Array(y)) if all_named(x) && all_named(y) => {
+            out.extend(named_diffs(path, x, y));
         }
         _ => out.push(format!("{path}: {} → {}", clip(a), clip(b))),
     }
