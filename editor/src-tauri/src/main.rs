@@ -1,4 +1,4 @@
-//! `concordia-editor [--project <dir>] [--smoke-test] [--bench <out.json> [--bench-entities N]
+//! `concordia-editor [--project <dir>] [--smoke-test [--smoke-key <digit>]] [--bench <out.json> [--bench-entities N]
 //! [--bench-frames N]]`: the editor window over an in-process engine.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -444,6 +444,7 @@ fn main() {
         None => None,
     };
     let smoke = args.iter().any(|a| a == "--smoke-test");
+    let smoke_key = arg(&args, "--smoke-key").and_then(|k| k.chars().next());
     let bench_out = arg(&args, "--bench").map(PathBuf::from);
     let number =
         |name: &str, default: usize| arg(&args, name).map_or(Ok(default), |v| v.parse::<usize>());
@@ -531,7 +532,16 @@ fn main() {
                     app.handle().clone(),
                 );
                 std::thread::spawn(move || {
-                    let code = match wait_for_host(&slot).and_then(|h| smoke_test(&h, &shell)) {
+                    let tested = wait_for_host(&slot).and_then(|h| {
+                        let report = smoke_test(&h, &shell)?;
+                        match smoke_key {
+                            Some(key) => {
+                                Ok(format!("{report} {}", smoke_key_test(&h, &handle, key)?))
+                            }
+                            None => Ok(report),
+                        }
+                    });
+                    let code = match tested {
                         Ok(report) => {
                             println!("SMOKE ok {report}");
                             0
@@ -774,6 +784,58 @@ fn smoke_test(host: &EngineHost, shell: &Shell) -> Result<String, String> {
     Ok(format!(
         "queued={presented} rendered={rendered} capture_colors={colors}"
     ))
+}
+
+/// Plays, clicks in the picture and presses `key` with native events; the game must answer with
+/// new entities (the M23 test room's number keys do).
+#[cfg(target_os = "macos")]
+fn smoke_key_test(host: &EngineHost, app: &tauri::AppHandle, key: char) -> Result<String, String> {
+    use concordia_editor::native::{DragStep, post_digit, post_drag};
+    let window = app.get_webview_window("main").ok_or("no window")?;
+    window.set_focus().map_err(|e| e.to_string())?;
+    // The page's own Play button: the page only follows what it started.
+    window
+        .eval("document.querySelector('[aria-label=\"Run\"] button[aria-label=\"Play\"]').click()")
+        .map_err(|e| e.to_string())?;
+    let count = || {
+        let ask = serde_json::json!({"with": ["Transform"], "world": "play"});
+        let found = host.call("query.run", ask).ok()?;
+        found["rows"].as_array().map(Vec::len)
+    };
+    let before = wait_until(count).ok_or("the game never started")?;
+    // The page hears the answer to Play just after the engine does.
+    std::thread::sleep(Duration::from_millis(500));
+    let main = |act: fn(char), key| {
+        app.run_on_main_thread(move || act(key))
+            .map_err(|e| e.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok::<_, String>(())
+    };
+    main(|_| post_drag(DragStep::Down, None, false), key)?;
+    main(|_| post_drag(DragStep::Up(0.0), None, false), key)?;
+    main(|key| _ = post_digit(key, true), key)?;
+    main(|key| _ = post_digit(key, false), key)?;
+    let after = wait_until(|| count().filter(|n| *n > before))
+        .ok_or_else(|| format!("the game never heard {key}"))?;
+    Ok(format!("key_{key}_entities={before}->{after}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn smoke_key_test(_: &EngineHost, _: &tauri::AppHandle, _: char) -> Result<String, String> {
+    Err("--smoke-key needs macOS".into())
+}
+
+/// Asks every 50 ms until there is an answer, for ten seconds.
+#[cfg(target_os = "macos")]
+fn wait_until<T>(ask: impl Fn() -> Option<T>) -> Option<T> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(10) {
+        if let Some(found) = ask() {
+            return Some(found);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
 }
 
 fn distinct_colors(png_base64: &str) -> Result<usize, String> {

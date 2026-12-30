@@ -2,7 +2,8 @@
 // pan, wheel zoom; Alt+left-drag emulates the middle button), click-to-select through
 // `viewport.pick`, the Move/Rotate/Scale gizmos, debug view modes, the engine's debug layers and a render stats readout. In a browser
 // the picture is a streamed `capture.screenshot` from the editor's own view (ADR-0043 approach D). A pointer tool (the garment
-// brush) takes the left button while a panel provides one.
+// brush) takes the left button while a panel provides one. While the game plays, a click in the picture
+// also gives it the keyboard (`useGameKeys`).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
@@ -12,6 +13,7 @@ import { placeAsset } from "../files/place";
 import type { ProjectFile } from "../files/tree";
 import { isTyping } from "../ui/typing";
 import { useFly } from "./useFly";
+import { useGameKeys } from "./useGameKeys";
 import { FrameQueue } from "./frameQueue";
 import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
@@ -160,6 +162,7 @@ export function Viewport({
   // Fly mode (ADR-0383): while the right button is held, held flight keys move the camera.
   const fly = useFly(navigate, nav.flySpeed);
   const flying = fly.active;
+  const gameKeys = useGameKeys({ session, slot, playing: world === "play" && active, flying });
 
   const latest = useRef({ view, size, active });
   useEffect(() => {
@@ -270,6 +273,7 @@ export function Viewport({
   };
   const onMouseDown = (e: React.MouseEvent) => {
     const button = e.altKey && e.button === 0 ? 1 : e.button;
+    if (button === 0) gameKeys.take();
     if (pointerTool && button === 0) {
       drag.current = {
         x: e.clientX,
@@ -428,7 +432,12 @@ export function Viewport({
           />
         )}
         {status && <p className="cn-vp-status">{status}</p>}
-        <ViewportHud session={session} world={world} ortho={view !== undefined && "Orthographic" in view.projection} />
+        <ViewportHud
+          session={session}
+          world={world}
+          ortho={view !== undefined && "Orthographic" in view.projection}
+          gameKeys={gameKeys.taken}
+        />
       </div>
     </div>
   );

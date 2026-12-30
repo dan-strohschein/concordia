@@ -9,6 +9,10 @@ export const CONTROLS: readonly (readonly [string, string])[] = [
   ["Fly", "Hold the right button and move the mouse to look; W / A / S / D move, Q / E down and up, Shift faster"],
   ["Focus", "F: frame the selected entity"],
   ["Views", "View menu: front, right, top, isometric, orthographic"],
+  [
+    "Playing",
+    "While the game plays, click its picture to give it the keyboard; Esc or a click elsewhere gives it back",
+  ],
   ["Tools", "Click selects; Q / W / E / R: Select, Move, Rotate, Scale"],
 ];
 
