@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
 
+import { JsonRpcError } from "../api/client";
 import type { EditorSession } from "../engine/session";
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
@@ -45,12 +46,23 @@ export function Inspector(props: { session: EditorSession; entity: string | unde
 function EntityInspector({ session, entity }: { session: EditorSession; entity: string | undefined }) {
   const [sections, setSections] = useState<Section[]>([]);
   const [error, setError] = useState<string>();
+  // Something that came into the game while it plays isn't in the scene.
+  const [notInScene, setNotInScene] = useState<string>();
   // Coalesced: a drag's stream of change events costs two fetches, not one per event.
   const loader = useMemo(
     () =>
       new Coalescer(async () => {
         if (entity === undefined) return;
-        await load(session, entity).then(setSections, (e: unknown) => setError(String(e)));
+        await load(session, entity).then(
+          (next) => {
+            setSections(next);
+            setNotInScene(undefined);
+          },
+          (e: unknown) => {
+            if (e instanceof JsonRpcError && e.kind === "EntityNotFound") setNotInScene(entity);
+            else setError(String(e));
+          },
+        );
       }),
     [session, entity],
   );
@@ -65,6 +77,12 @@ function EntityInspector({ session, entity }: { session: EditorSession; entity: 
     [session, entity, refresh],
   );
   if (entity === undefined) return <p style={{ opacity: 0.6, padding: 8 }}>Select an entity.</p>;
+  if (notInScene === entity)
+    return (
+      <p style={{ opacity: 0.6, padding: 8 }}>
+        This isn't in the scene: the game made it while playing, so there is nothing to edit here.
+      </p>
+    );
   const commit = (name: string) => (value: unknown) => {
     session.setComponent(entity, name, value).then(refresh, (e: unknown) => setError(String(e)));
   };

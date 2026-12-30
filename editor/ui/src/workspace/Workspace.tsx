@@ -58,6 +58,8 @@ interface Props {
   mark: (id: string) => void;
   /** The scene viewport, told whether its tab shows. */
   scene: (active: boolean) => ReactNode;
+  /** The actor picked in the game. */
+  watched?: string | undefined;
   /** A dock's full-size view (Agent Activity, Team Questions), shown in its tab. */
   panel: (kind: PanelKind) => ReactNode;
   /** Editors the "+" menu can open. */
@@ -208,6 +210,8 @@ export function Workspace(props: Props) {
                     onOpenGraph={() => onChange((latest) => openTab(latest, { kind: "graph", path: tab.path }))}
                     onOpenBrain={(path) => onChange((latest) => openTab(latest, { kind: "behavior", path }))}
                     onAgentEdit={() => mark(id)}
+                    active={shown}
+                    watched={props.watched}
                   />
                 </Suspense>
               </section>

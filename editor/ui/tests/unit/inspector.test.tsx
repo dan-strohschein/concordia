@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { Inspector } from "../../src/inspector/Inspector";
-import { FakeEngine, oneEntity, schema } from "./support/engine";
+import { FakeEngine, oneEntity, RpcFailure, schema } from "./support/engine";
 
 async function setup(translation = [1, 2, 3]) {
   const engine = new FakeEngine(oneEntity({ translation }));
@@ -121,4 +121,17 @@ test("add component lists addable components and calls component.add; remove cal
     fireEvent.click(screen.getByRole("button", { name: "Remove Transform" }));
   });
   expect(engine.called("component.remove")).toEqual([{ entity: "e1", component: "Transform", actor: "human:local" }]);
+});
+
+test("something the game made while playing is said to be outside the scene", async () => {
+  const engine = new FakeEngine({
+    ...oneEntity({ translation: [0, 0, 0] }),
+    "entity.get": () => {
+      throw new RpcFailure(-32602, "no entity with id", { kind: "EntityNotFound" });
+    },
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  render(<Inspector session={session} entity="spawned" />);
+  expect(await screen.findByText(/the game made it while playing/)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });

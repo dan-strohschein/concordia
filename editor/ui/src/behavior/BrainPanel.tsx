@@ -13,7 +13,7 @@ import "../ui/styles";
 import { isTyping } from "../ui/typing";
 import { ApplyBrain } from "./ApplyBrain";
 import { above, below, type Brain, type BrainGraph, type BrainReading, cardsOf, matches } from "./brain";
-import { BrainCard, type CardData, FoldContext } from "./BrainCard";
+import { BrainCard, type CardData, FoldContext, LitContext } from "./BrainCard";
 import { BrainDetails } from "./BrainDetails";
 import { type Drop, dropAt } from "./drop";
 import {
@@ -34,6 +34,10 @@ import {
 import { CARD_WIDTH, layout, LOOSE_GAP, type Place } from "./layout";
 import { Palette, STEP_DRAG } from "./Palette";
 import { useReading } from "./useReading";
+import { useWatch } from "./useWatch";
+import { litOf, runs } from "./watch";
+import { WatchBar } from "./WatchBar";
+import { WatchDetails } from "./WatchDetails";
 
 const LOOSE_HEADING = "loose-heading";
 const MARK = "drop-mark";
@@ -118,6 +122,10 @@ interface Props {
   onOpenBrain?: (path: string) => void;
   /** Called when an agent's edit changed this brain (its workspace tab shows presence). */
   onAgentEdit?: () => void;
+  /** Whether the tab shows: an actor is watched only then. */
+  active?: boolean;
+  /** The actor picked in the game. */
+  watched?: string | undefined;
 }
 
 /** The steps the engine knows. */
@@ -147,7 +155,8 @@ interface Drag {
 /** Works out what a gesture does to the brain as it is now. */
 type Gesture = (brain: Brain, graph: BrainGraph) => Outcome;
 
-export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdit }: Props) {
+export function BrainPanel(props: Props) {
+  const { session, path, onOpenGraph, onOpenBrain, onAgentEdit, active = true, watched } = props;
   const { reading, error, again } = useReading<BrainReading>(session, "ai.brain_read", path, onAgentEdit);
   const library = useLibrary(session);
   const [notice, setNotice] = useState<string>();
@@ -171,6 +180,17 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
   const drawn = useMemo(
     () => (brain === undefined ? undefined : toFlow(brain, folded, selected, find, reading?.editable === true)),
     [brain, folded, selected, find, reading?.editable],
+  );
+  const watch = useWatch(session, path, active, watched);
+  // Actors number their steps as the brain they run does, not as it was edited since.
+  const [ran, setRan] = useState<readonly string[]>();
+  if (reading?.play === "current" && ran !== reading.order) setRan(reading.order);
+  const lit = useMemo(
+    () =>
+      brain === undefined || ran === undefined || watch.frame === undefined || !watch.there
+        ? undefined
+        : litOf(watch.frame, brain, ran),
+    [brain, ran, watch.frame, watch.there],
   );
   // A card just added, moved or pasted comes into view if it isn't.
   const canvas = useRef<HTMLDivElement>(null);
@@ -329,6 +349,10 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
       selectable: false,
       ...box({ x: drag.drop.mark.x, y: drag.drop.mark.y - 2, height: 4 }),
     });
+  const edges = drawn.edges.map((e) => {
+    const to = brain.cards[e.target];
+    return to !== undefined && runs(to, lit) ? { ...e, className: "cn-brain-link cn-brain-lit", zIndex: 1 } : e;
+  });
   const dropStep = (e: React.DragEvent) => {
     const op = e.dataTransfer.getData(STEP_DRAG);
     const at = flow?.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -382,6 +406,7 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
           }}
         />
       </div>
+      <WatchBar watch={watch} known={ran !== undefined} />
       {!editable && (
         <p className="cn-brain-banner">
           This text file opens to look at. Convert makes a graph from it that can be edited, and keeps this one.{" "}
@@ -416,39 +441,41 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
             </p>
           )}
           <FoldContext.Provider value={fold}>
-            <ReactFlow<FlowNode>
-              onInit={setFlow}
-              nodes={nodes}
-              edges={drawn.edges}
-              nodeTypes={nodeTypes}
-              colorMode="dark"
-              fitView
-              fitViewOptions={FIT}
-              minZoom={0.1}
-              nodesConnectable={false}
-              deleteKeyCode={null}
-              nodeDragThreshold={4}
-              onNodeDrag={(_, node) => {
-                const { x, y } = node.position;
-                setDrag({ id: node.id, x, y, drop: whereIs(node.id, x, y) });
-              }}
-              onNodeDragStop={(_, node) => {
-                setDrag(undefined);
-                const drop = whereIs(node.id, node.position.x, node.position.y);
-                if (drop !== undefined) act((b, g) => moveCard(b, g, library, node.id, drop));
-              }}
-              onNodeClick={(_, node) => {
-                panel.current?.focus();
-                setSelected(node.type === "card" ? node.id : undefined);
-              }}
-              onPaneClick={() => {
-                panel.current?.focus();
-                setSelected(undefined);
-              }}
-            >
-              <Background gap={20} size={1.6} />
-              <Controls showInteractive={false} />
-            </ReactFlow>
+            <LitContext.Provider value={lit}>
+              <ReactFlow<FlowNode>
+                onInit={setFlow}
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                colorMode="dark"
+                fitView
+                fitViewOptions={FIT}
+                minZoom={0.1}
+                nodesConnectable={false}
+                deleteKeyCode={null}
+                nodeDragThreshold={4}
+                onNodeDrag={(_, node) => {
+                  const { x, y } = node.position;
+                  setDrag({ id: node.id, x, y, drop: whereIs(node.id, x, y) });
+                }}
+                onNodeDragStop={(_, node) => {
+                  setDrag(undefined);
+                  const drop = whereIs(node.id, node.position.x, node.position.y);
+                  if (drop !== undefined) act((b, g) => moveCard(b, g, library, node.id, drop));
+                }}
+                onNodeClick={(_, node) => {
+                  panel.current?.focus();
+                  setSelected(node.type === "card" ? node.id : undefined);
+                }}
+                onPaneClick={() => {
+                  panel.current?.focus();
+                  setSelected(undefined);
+                }}
+              >
+                <Background gap={20} size={1.6} />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </LitContext.Provider>
           </FoldContext.Provider>
           <div className="cn-graph-check" data-ok={wrong === 0} role="status">
             {wrong === 0
@@ -461,6 +488,22 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
           path={path}
           graph={reading.graph}
           card={card}
+          watched={
+            lit !== undefined &&
+            watch.frame !== undefined &&
+            ran !== undefined && (
+              <WatchDetails
+                frame={watch.frame}
+                brain={brain}
+                order={ran}
+                names={watch.names}
+                onPick={(id) => {
+                  show.current = id;
+                  setSelected(id);
+                }}
+              />
+            )
+          }
           editing={
             !editable
               ? undefined
