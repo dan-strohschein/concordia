@@ -16,6 +16,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 | E5 | **The tree arranges itself.** Dragging a card changes its order or its parent, never just its position: the order is what a brain means. |
 | E6 | **Graph files are edited; a `.bt.ron` opens to look at,** with a Convert button (`ai.convert`) that keeps the original. |
 | E7 | **`ai.history` also records what an actor learns or forgets,** except positions, so stepping back can show what it knew. |
+| E8 | **Apply while a play session is being recorded asks first:** it says why, and offers "Apply and restart" or "Cancel". Cancel leaves the recording running. |
 
 ## Scope / Non-goals
 **In scope:** a `behavior:<path>` tab, a blackboard panel, a curve editor for scores, editing profiles and queries, Apply, live watching, and viewport overlays.
@@ -57,7 +58,12 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 ### Phase 23b.2: Editing a tree, and Apply
 - **Deliverables:** add from a searchable palette, drag to reorder or move to another parent, copy and paste, delete, undo and redo, a details panel with checked values, names and notes; `ai.apply` with its button, which shows when play runs an older brain.
 - **Tests:** Playwright builds a small brain from nothing, undoes it all and redoes it, and the saved file equals one made through the API; `applying_a_brain_keeps_what_actors_know`; `a_broken_brain_is_refused_and_actors_keep_theirs`.
-- **To settle here:** what Apply does while a recording runs, since a recording holds no file edits. Refusing is the simple answer.
+- **While a recording runs** (E8): Apply never stops it by itself. It says why the change can't go in (a recording holds inputs, not file edits) and offers **Apply and restart** or **Cancel**.
+  - Cancel changes nothing: play and the recording go on.
+  - Apply and restart saves the recording so far, starts play again from the beginning with the new brain, and records that under a new name, so nothing recorded is lost. The saved one replays with the brain it was made with, since a replay reads brains from their files.
+  - `ai.apply` does the same for agents: refused with the reason, unless `restart: true`.
+  - Profile edits reach actors during a recording today (23a), which has the same fault: they now wait until it ends.
+  - Tests: `applying_while_recording_asks_first`, `apply_and_restart_keeps_the_old_recording`, `a_profile_edit_waits_for_the_recording_to_end`.
 
 ### Phase 23b.3: Profiles, blackboard, scores and queries
 - **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch. The profile's brain opens from its form.

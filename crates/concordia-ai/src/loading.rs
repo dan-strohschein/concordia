@@ -84,9 +84,12 @@ impl Loaded {
         profiles.revision = self.revision;
         world.insert_resource(profiles);
         world.insert_resource(self.queries);
-        world.insert_resource(
-            Trees::with_failures(self.trees, self.failed).with_scorers(self.scorers),
-        );
+        let trees = Trees::with_failures(self.trees, self.failed).with_scorers(self.scorers);
+        let before = world.resource::<Trees>().cloned();
+        world.insert_resource(match before {
+            Some(before) => trees.after(&before),
+            None => trees,
+        });
     }
 }
 
@@ -139,11 +142,38 @@ impl LiveEdits {
         Arc::clone(&watched.inbox)
     }
 
+    /// Hands the brain at `path` as its file is now to the actors in play, between two ticks.
+    pub(crate) fn apply(&self, engine: &Engine, path: &str) -> Result<(), String> {
+        let checked = check_brain(engine, path)?;
+        let mut watched = locked(&self.0);
+        let Watched { loaded, inbox, .. } = &mut *watched;
+        loaded.failed.remove(path);
+        loaded.trees.insert(path.to_owned(), checked.tree);
+        loaded.scorers.extend(checked.scorers);
+        loaded.add_queries(engine);
+        *locked(&inbox.0) = Some(loaded.clone());
+        tracing::info!(target: "concordia::ai", tree = %path, "behavior tree applied during play");
+        Ok(())
+    }
+
+    /// Whether the brain at `path` in play does what `tree` does (`None`: it isn't in play).
+    pub(crate) fn plays(&self, path: &str, tree: Option<&BehaviorTree>) -> Option<bool> {
+        let watched = locked(&self.0);
+        if let Some(playing) = watched.loaded.trees.get(path) {
+            return Some(tree.is_some_and(|tree| same_brain(playing, tree)));
+        }
+        watched.loaded.failed.contains_key(path).then_some(false)
+    }
+
     /// Reads changed profiles again. One with a mistake is logged and stays as it was.
     pub(crate) fn poll(&self, engine: &Engine) {
         let mut watched = locked(&self.0);
         let recent = watched.looked.is_some_and(|t| t.elapsed() < LOOK_EVERY);
         if recent || watched.stamps.is_empty() || engine.world(WorldSel::play).is_err() {
+            return;
+        }
+        // A recording holds no file edits: they wait until it ends (ADR-0304).
+        if engine.recording().is_some() {
             return;
         }
         watched.looked = Some(Instant::now());
@@ -177,6 +207,36 @@ impl LiveEdits {
             *locked(&inbox.0) = Some(loaded.clone());
         }
     }
+}
+
+/// A brain read from its file, with all it needs.
+struct Checked {
+    tree: BehaviorTree,
+    scorers: BTreeMap<String, Scorer>,
+}
+
+/// Reads the brain at `path` and everything it names; the first mistake refuses it.
+fn check_brain(engine: &Engine, path: &str) -> Result<Checked, String> {
+    let tree = load_tree(engine, path)?;
+    let mut scorers = BTreeMap::new();
+    load_scorers(engine, &tree, &mut scorers)?;
+    for node in &tree.nodes {
+        if let NodeKind::Task(TaskKind::FindPosition { query, .. }) = &node.kind {
+            load_query(engine, query)?;
+        }
+    }
+    Ok(Checked { tree, scorers })
+}
+
+/// Whether actors in play can take the brain at `path`: its first mistake if not.
+pub(crate) fn brain_problem(engine: &Engine, path: &str) -> Option<String> {
+    check_brain(engine, path).err()
+}
+
+/// Whether two trees do the same: names don't count.
+fn same_brain(a: &BehaviorTree, b: &BehaviorTree) -> bool {
+    let same = |(a, b): (&crate::BtNode, &crate::BtNode)| a.kind == b.kind && a.end == b.end;
+    a.keys == b.keys && a.nodes.len() == b.nodes.len() && a.nodes.iter().zip(&b.nodes).all(same)
 }
 
 /// Reads and checks the profile at `path`.

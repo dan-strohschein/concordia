@@ -56,7 +56,7 @@ pub use method::{
     Audience, CallCtx, Method, MethodInfo, MethodRegistry, methods, params_schema, result_schema,
 };
 pub use methods::{EntityRef, WorldSel};
-pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
+pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup, RecordedAgain};
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;
 pub use ui_draw::{

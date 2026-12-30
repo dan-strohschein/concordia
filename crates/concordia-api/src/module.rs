@@ -43,6 +43,21 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         Vec::new()
     }
 
+    /// The recording of play this module is making now (its project-relative file), if any.
+    fn recording(&self, _engine: &crate::Engine) -> Option<String> {
+        None
+    }
+
+    /// Saves the recording it is making, starts play again from the open scene and records that
+    /// under a new name. Nothing changes on an error.
+    fn record_again(
+        &self,
+        _engine: &mut crate::Engine,
+        _ctx: &crate::CallCtx,
+    ) -> Result<RecordedAgain, ApiError> {
+        Err(ApiError::from_kind(crate::ApiErrorKind::NotPlaying))
+    }
+
     /// Read-only resources the module serves (`concordia://…`), which MCP lists after its own
     /// and reads through `resource.read`, e.g. the rig module's unit catalogue.
     fn resources(&self) -> Vec<crate::ModuleResource> {
@@ -188,6 +203,15 @@ impl fmt::Debug for LevelChange<'_> {
             .field("to", &self.to.len())
             .finish_non_exhaustive()
     }
+}
+
+/// A recording saved, and the one begun after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordedAgain {
+    /// The file the old recording was written to.
+    pub saved: String,
+    /// The file the new one will be written to.
+    pub recording: String,
 }
 
 /// One piece of code a module runs, identified by a content hash.

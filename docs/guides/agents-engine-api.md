@@ -288,7 +288,8 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `ai.inspect` | | `{entity}` → `{tree, enabled, profile, settings: [{setting, value, layer}], blackboard, running: [{node, kind}], time}` (an agent's brain in play: its tree, its profile's settings and the layer each came from, blackboard and running path; with `[ai]`) |
 | `ai.profile_check` | | `{path}` → `{problems: [{at, problem}]}` (what is wrong in a `.profile.ron` and its variants; with `[ai]`) |
 | `ai.history` | | `{entity, seconds?}` → `{tick, entries: [{tick, last_tick, times, node, kind, name, event, child, scores, why}]}` (what an actor in play chose, with each option's score, and how its tasks ended and why; default the last 5 s; doesn't step the game) |
-| `ai.brain_read` | | `{path}` → `{graph, order, problems, editable}` (a `.graph.ron` or `.bt.ron` brain as a graph; `order` lists its steps' node ids as `ai.history` numbers them; with `[ai]`) |
+| `ai.brain_read` | | `{path}` → `{graph, order, problems, editable, play}` (a `.graph.ron` or `.bt.ron` brain as a graph; `order` lists its steps' node ids as `ai.history` numbers them; `play` is `none`, `current` or `older`: what actors in play run; with `[ai]`) |
+| `ai.apply` | | `{path, restart?}` → `{restarted, saved, recording}` (hands a brain as its file is now to the actors in play; −32022 while play is recorded, unless `restart`, which saves the recording and starts play and a new recording from the beginning; development only; with `[ai]`) |
 | `ai.query_run` | | `{entity, query, limit?}` → `{best, made, dropped, points: [{index, position, score, measures, dropped}]}` (runs a `.query.ron` once for an actor in play and changes nothing; with `[ai]`) |
 | `ai.trace` | | `{entity, ticks}` → `{ticks: [{tick, decisions}], world_hash}` (steps play; the agent's `ai.Decision`s per tick) |
 | `graph.list_nodes` | | `{}` → `{nodes}` (every node a graph can use, by op: category, docs, purity, exec pins, typed data pins; components give `get./set.<C>[.<field>]`, signals `raise./on.<S>`) |
@@ -368,6 +369,7 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | −32019 | `ReplayMismatch` | open the scene and build the replay was recorded with (see `mismatches`), or pass `"force": true` |
 | −32020 | `CapabilityDenied` | a plugin used a capability it was not granted (`plugin`, `capability`, `scope`); a human runs the `concordia plugin grant <id> <capability>=<scope>` line in `suggestions`, then retries |
 | −32021 | `PackageFailed` | a package is already being built, or a build's report can't be read: ask `package.report` |
+| −32022 | `PlayRecorded` | play is being recorded and the call would spoil the recording: stop it with `replay.record`, or pass `restart: true` |
 | −32602 | `InvalidParams` | match `expected` at `pointer` |
 | `import.scan` | | `{format, source, dest}` → what a source project holds, counted by type with how each maps (projects with `[assets]`; writes nothing) |
 | `import.run` | yes | `{format, source, dest, actor?, scan_fab_cache?, fab_cache?}` → `{files_written, summary, entries, report, provenance, license_report, licenses}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`; writes `license-report.ron`/`.md` and never waits on them) |

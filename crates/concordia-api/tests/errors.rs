@@ -268,3 +268,11 @@ fn capability_denied_default_message_and_suggestion() {
         "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
     );
 }
+
+#[test]
+fn play_recorded_has_code_32022_and_says_how_to_go_on() {
+    let err = ApiError::from_kind(ApiErrorKind::PlayRecorded);
+    assert_eq!((err.code(), err.data.kind), (-32022, "PlayRecorded"));
+    assert!(ApiErrorKind::ALL.contains(&ApiErrorKind::PlayRecorded));
+    assert!(err.data.suggestions[0].contains("restart"));
+}

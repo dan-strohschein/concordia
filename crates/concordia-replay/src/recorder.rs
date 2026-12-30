@@ -1,9 +1,9 @@
 //! `replay.record`: starting a recording on a fresh play world, and writing it on stop.
 
-use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, WorldSel};
+use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, RecordedAgain, WorldSel};
 
 use crate::format::{Replay, write_replay};
-use crate::methods::{EXTENSION, ReplayRecordParams, ReplayRecordResult, actor_name};
+use crate::methods::{EXTENSION, RecordAction, ReplayRecordParams, ReplayRecordResult, actor_name};
 use crate::module::ReplayState;
 use crate::record::{Recording, RecordingHandle};
 use crate::verify::{current_header, fingerprints, mismatch_error, modules_mismatch};
@@ -92,6 +92,48 @@ pub(crate) fn stop(engine: &mut Engine, ctx: &CallCtx) -> Result<ReplayRecordRes
         "replay recorded"
     );
     Ok(status("stopped", rel, replay.ticks, counts))
+}
+
+/// Writes the recording, then starts another from the scene, set up the same, under a new name.
+pub(crate) fn again(engine: &mut Engine, ctx: &CallCtx) -> Result<RecordedAgain, ApiError> {
+    let handle = recording(engine)?;
+    let (old, checkpoint_every, task, stills) = {
+        let guard = handle.lock();
+        let recording = guard.as_ref().ok_or_else(not_recording)?;
+        let header = &recording.header;
+        let task = header.task.clone();
+        let old = recording.rel.clone();
+        (old, header.checkpoint_every, task, recording.has_stills())
+    };
+    // What would refuse the new one is found before the old one ends.
+    current_header(engine, actor_name(ctx), checkpoint_every, task.clone())?;
+    let saved = stop(engine, ctx)?.path;
+    let params = ReplayRecordParams {
+        action: Some(RecordAction::start),
+        path: Some(next_name(engine, &old)?),
+        checkpoint_every: Some(checkpoint_every),
+        actor: ctx.actor.clone(),
+        task,
+        stills: Some(stills),
+    };
+    let recording = start(engine, ctx, &params)?.path;
+    Ok(RecordedAgain { saved, recording })
+}
+
+/// The first free name after `rel`: `jump.replay.ron`, `jump-2.replay.ron`, `jump-3.replay.ron`.
+fn next_name(engine: &Engine, rel: &str) -> Result<String, ApiError> {
+    let stem = rel.strip_suffix(EXTENSION).unwrap_or(rel);
+    let numbered = stem
+        .rsplit_once('-')
+        .and_then(|(name, n)| Some((name, n.parse::<u32>().ok()?)));
+    let (name, mut n) = numbered.unwrap_or((stem, 1));
+    loop {
+        n = n.saturating_add(1);
+        let next = format!("{name}-{n}{EXTENSION}");
+        if n == u32::MAX || !engine.project_file(&next, EXTENSION)?.exists() {
+            return Ok(next);
+        }
+    }
 }
 
 /// The play session's recording handle.

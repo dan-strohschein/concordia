@@ -56,6 +56,11 @@ impl Recording {
         }
     }
 
+    /// Whether it keeps checkpoint stills.
+    pub(crate) fn has_stills(&self) -> bool {
+        self.stills.is_some()
+    }
+
     /// Takes the action states before tick 0 and the tick-0 checkpoint.
     pub(crate) fn begin(&mut self, world: &World) {
         self.last = world.resource::<ActionStates>().cloned();
