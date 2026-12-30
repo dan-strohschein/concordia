@@ -596,3 +596,24 @@ fn profile_check_reads_the_file_and_refuses_impossible_values() {
         .unwrap_err();
     assert!(error.message.contains("settings.moves.walk"), "{error:?}");
 }
+
+#[test]
+fn profile_check_names_a_brain_whose_query_is_broken() {
+    let mut p = Project::new(AiModule::default());
+    let find = Spec::new(NodeKind::Task(TaskKind::FindPosition {
+        query: "ai/spot.query.ron".into(),
+        key: "place".into(),
+    }));
+    let keys = [
+        ("place".to_owned(), BbType::Vec3),
+        ("stand_off".to_owned(), BbType::Float),
+    ];
+    let tree = BehaviorTree::build(keys.into(), find).unwrap();
+    let text = concordia_scene::write_document(&tree).unwrap();
+    std::fs::write(p.dir.path().join("ai/pup.bt.ron"), text).unwrap();
+    std::fs::write(p.dir.path().join("ai/spot.query.ron"), "PositionQuery(oops").unwrap();
+    let checked = p.ok("ai.profile_check", json!({"path": "ai/pup.profile.ron"}));
+    assert_eq!(checked["problems"].as_array().unwrap().len(), 1);
+    let problem = checked["problems"][0]["problem"].as_str().unwrap();
+    assert!(problem.contains("ai/spot.query.ron"), "{problem}");
+}

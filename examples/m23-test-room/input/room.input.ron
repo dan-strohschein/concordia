@@ -1,0 +1,22 @@
+InputMap(
+    actions: {
+        "archer": (kind: Button, bindings: [Key(Digit3)]),
+        "bell": (kind: Button, bindings: [Key(B)]),
+        "brute": (kind: Button, bindings: [Key(Digit2)]),
+        "caller": (kind: Button, bindings: [Key(Digit4)]),
+        "camera": (kind: Button, bindings: [Key(C)]),
+        "clear": (kind: Button, bindings: [Key(R)]),
+        "danger": (kind: Button, bindings: [Key(F)]),
+        "fifty": (kind: Button, bindings: [Key(Digit0)]),
+        "frighten": (kind: Button, bindings: [Key(G)]),
+        "goat": (kind: Button, bindings: [Key(Digit6)]),
+        "guard": (kind: Button, bindings: [Key(Digit5)]),
+        "noise": (kind: Button, bindings: [Key(N)]),
+        "swarmers": (kind: Button, bindings: [Key(Digit1)]),
+        "think": (kind: Button, bindings: [Key(T)]),
+        "walk": (kind: Axis2d, bindings: [
+            KeyAxis2d(up: W, down: S, left: A, right: D),
+            KeyAxis2d(up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight),
+        ]),
+    },
+)

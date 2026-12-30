@@ -1,0 +1,12 @@
+Template(
+    format: 1,
+    description: "What makes a loud noise: a spark of its own side, so animals can fear it and not the player. It stays a while, since actors forget what is gone.",
+    traits: {},
+    components: {
+        "Name": "Bang",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (0.4, 0.4, 0.4)),
+        "MeshRenderer": (mesh: "builtin:mesh/sphere", material: "asset:01a30f00-92a4-747d-a5c1-f56bd216fb71", cast_shadows: false),
+        "ai.Faction": (name: "loud"),
+        "room.Fades": (ticks: 240),
+    },
+)

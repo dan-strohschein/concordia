@@ -1,0 +1,15 @@
+// Keeps its distance and wants a clear line; searches for anyone it loses.
+Profile(
+    format: 1,
+    brain: "ai/shooter.bt.ron",
+    settings: (
+        side: "swarm",
+        moves: (walk: 2.0, run: 4.5),
+        senses: (sight_range: 24.0, sight_fov: 120.0, memory_seconds: 8.0),
+        interests: { "threat": (notices: Sides(["player", "town"]), pick: Nearest) },
+        lost_sight: Search(seconds: 6.0, radius: 6.0),
+        calls: (answers: { "to_me": true }),
+        actions: { "shoot": (min_range: 5.0, max_range: 14.0, cooldown: 2.5, turn: (pool: "shoot", cost: 1)) },
+    ),
+    variants: { "frightened": (keys: { "frightened": Bool(true) }) },
+)

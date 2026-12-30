@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.5 done; 23a.6 done; 23a.7 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.5 done; 23a.6 and 23a.7 built; checkpoint 1 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -185,7 +185,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - **A peaceful actor** in the test room: an animal that wanders, follows the player and runs from loud noises. It is built from a profile alone, with no engine code of its own.
   - `docs/guides/ai.md` and the crate's `AGENTS.md`.
 - **Tests:** `history_reads_do_not_change_the_world_hash`, `the_test_room_replays_exactly_at_1_and_8_threads`.
-- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on.
+- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room, a small project of its own (`examples/m23-test-room`, `just test-room`), built 2026-12-29. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on. Building it showed two things: 38 actors don't fit on one circle, so the pack's brain has an inner one behind a turn pool and an outer one; and `ai.profile_check` missed a broken position query, which it now names.
 - **Done criteria:** **checkpoint 1:** the author walks around the test room.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)

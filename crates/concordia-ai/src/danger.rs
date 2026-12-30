@@ -68,7 +68,9 @@ impl Danger {
         let l = local(t, p);
         l.y.abs() <= REACH
             && match self.shape {
-                DangerShape::Circle { radius } => l.x.hypot(l.z) < radius + margin,
+                DangerShape::Circle { radius } => {
+                    Vec3::new(l.x, 0.0, l.z).length() < radius + margin
+                }
                 DangerShape::Rect { half_x, half_z } => {
                     l.x.abs() < half_x + margin && l.z.abs() < half_z + margin
                 }

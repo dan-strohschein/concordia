@@ -1,0 +1,15 @@
+Template(
+    format: 1,
+    description: "An ally: stays near the player and goes for whoever threatens them.",
+    traits: {},
+    components: {
+        "Name": "Guard",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.4, height: 1.8),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.4, height: 1.8, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 25.0),
+        "ai.Agent": (profile: "ai/guard.profile.ron"),
+        "room.Look": (mesh: "builtin:mesh/cube", material: "asset:01a30f00-9732-7ca9-ab3f-1100728c2f7b", size: (0.7, 1.8, 0.6)),
+    },
+)
