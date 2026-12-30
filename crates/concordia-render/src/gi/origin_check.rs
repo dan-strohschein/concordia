@@ -81,3 +81,23 @@ fn origin_cell_agrees_between_cpu_and_gpu_on_half_cells() {
         );
     }
 }
+
+/// A CPU write never lands in a buffer that one of the frames in flight reads.
+#[test]
+fn each_write_keeps_the_frames_in_flight_unchanged() {
+    let Some(device) = test_gpu::device() else {
+        return;
+    };
+    let mut slot = super::gpu::Slot::default();
+    let used: Vec<u32> = (0..9u8)
+        .map(|k| {
+            slot.write(device.as_ref(), &[k; 64], "slot").unwrap();
+            slot.index()
+        })
+        .collect();
+    let frames = crate::Renderer::MAX_FRAMES_IN_FLIGHT;
+    for w in used.windows(frames) {
+        let distinct: std::collections::BTreeSet<_> = w.iter().collect();
+        assert_eq!(distinct.len(), frames, "{used:?}");
+    }
+}

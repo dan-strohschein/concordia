@@ -296,6 +296,12 @@ impl Viewer {
         if let Some(player) = &mut self.player {
             *player = Player::with_clipboard(true, (self.clipboard)())
                 .with_debug_layers(self.debug_layers.clone());
+            self.runtime.block_on(self.handle.run(|engine| {
+                concordia_render::set_frames_in_flight(
+                    engine,
+                    concordia_render::GAME_FRAMES_IN_FLIGHT,
+                )
+            }))??;
             return Ok(());
         }
         self.present()?;
@@ -310,6 +316,15 @@ impl Viewer {
             });
         }
         Ok(())
+    }
+
+    /// Tells the renderer the screen's refresh rate, for even frame pacing.
+    fn refresh(&self, hz: f64) -> Result<(), PlayError> {
+        let told = self.runtime.block_on(
+            self.handle
+                .run(move |engine| concordia_render::set_display_refresh(engine, hz)),
+        );
+        Ok(told??)
     }
 
     /// Hands `event` to the player, through the engine handle.
@@ -335,6 +350,7 @@ impl Viewer {
                 view,
                 ..
             } => self.opened(*width, *height, *view),
+            WindowEvent::DisplayRefresh { hz } if self.layer.is_some() => self.refresh(*hz),
             _ => Ok(()),
         };
         let result = opened.and_then(|()| self.play(&event));

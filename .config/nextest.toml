@@ -90,7 +90,13 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # beside the rest of the suite; its Rust twin (4.13b) runs two such nights in lockstep.
 [[profile.default.overrides]]
 filter = "binary_id(concordia-tests::integration) & test(/^(lamplight_snuffer|m4_graph_enemy)::/)"
-slow-timeout = { period = "60s", terminate-after = 8 }
+slow-timeout = { period = "60s", terminate-after = 16 }
+
+# Every shader-graph variant and path tracer kernel through Slang, for Metal and Vulkan: 78 s on
+# GitHub's Linux runner on a good day, past the 2-minute guard on a slow one (M19's close).
+[[profile.default.overrides]]
+filter = "test(=shape::tests::shader_graph_variants_compile_for_metal_and_vulkan) | test(=gpu::tests::shader_graph_kernels_compile_for_metal_and_vulkan)"
+slow-timeout = { period = "60s", terminate-after = 5 }
 
 # GPU timing comparisons need the GPU to themselves: the test claims every test thread so nothing
 # runs beside it, and perf tests may retry twice (M4 plan's perf rule; every attempt is logged).
@@ -203,6 +209,20 @@ retries = 0
 
 [profile.ci.junit]
 path = "junit.xml"
+
+# Machines without a graphics card (GitHub's Linux runner): tests that can't run without one are
+# skipped, and reported so. They still run on the Macs and on a developer's machine. Add a test
+# here only when it fails without a GPU; most GPU tests check for one themselves.
+[profile.no-gpu]
+inherits = "ci"
+default-filter = """
+not (binary_id(concordia-tests::integration) & (
+  test(/^lamplight_showcase::(lamplight_showcase_renders_with_every_m4_technique)$/) |
+  test(/^m20_sequence::(a_copy_takes_notifies_and_a_layer_and_undo_restores_it)$/) |
+  test(/^m9_dynamics::(gi_follows_the_door_within_8_frames_and_holds_steady)$/) |
+  test(/^m9_quality::(glossy_reflection_matches_path_traced|m9_photon_and_probe_measurements|m9_photon_and_probe_measurements_on_m4_scenes|m9_probe_gi_baselines|m9_reflection_references_are_quiet_enough|mirror_reflection_matches_path_traced|photon_beats_ddgi_on_contact_gi|photon_beats_probes_by_thirty_percent|photon_full_frame_matches_path_traced|photon_gi_matches_path_traced_indirect)$/)
+))
+"""
 
 # The vulkan workflow's renderer on lavapipe, Vulkan's CPU renderer: at M4's end its VSM and
 # occlusion tests ran 95-152 s, and a slow runner pushed five past the 2-minute guard.

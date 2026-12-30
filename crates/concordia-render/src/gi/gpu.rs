@@ -123,6 +123,9 @@ pub struct GiInputs {
     pub sky: Option<[Vec3; 9]>,
     /// Where lights appeared this frame (probes near them react at once).
     pub light_events: Vec<Vec3>,
+    /// Lights that switched on or off this frame (position, range): probes that take turns follow
+    /// what they reach closely for a few updates.
+    pub light_changes: Vec<(Vec3, f32)>,
     /// The old value's weight when nothing changes (a warm-up lowers it to converge fast).
     pub hysteresis: f32,
     /// Move probes out of geometry this update (the renderer does it while a lattice settles;
@@ -132,6 +135,9 @@ pub struct GiInputs {
     /// `changed`): probes whose grid points lie within them, grown by a spacing, relocate this
     /// update while the others keep their offsets (M9 9.0b5).
     pub moved: Vec<(Vec3, Vec3)>,
+    /// Updates the probes share the work over: each traces every `turns`th one, except while the
+    /// lattice settles, just after it scrolls in, and near a light that just appeared.
+    pub turns: u32,
 }
 
 impl Default for GiInputs {
@@ -144,9 +150,11 @@ impl Default for GiInputs {
             lights: Vec::new(),
             sky: None,
             light_events: Vec::new(),
+            light_changes: Vec::new(),
             hysteresis: super::BASE_HYSTERESIS,
             relocate: true,
             moved: Vec::new(),
+            turns: 1,
         }
     }
 }
@@ -156,6 +164,8 @@ const PARAM_ROWS: usize = 26;
 /// Bordered tile sizes in texels (`gi.slang`).
 const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
+/// Updates of its own for which a probe follows a light that appeared near it without delay.
+const RECENT_UPDATES: u32 = 8;
 /// The sampling biases along the normal and toward the eye, in probe spacings.
 const NORMAL_BIAS: f32 = 0.2;
 const VIEW_BIAS: f32 = 0.1;
@@ -174,18 +184,30 @@ struct Kernels {
 }
 
 /// A bindless buffer GI writes from the CPU (Upload memory) or only the GPU (`Slot::gpu`, GPU
-/// memory), grown as needed.
+/// memory), grown as needed. Each CPU write goes to the next of `Slot::COPIES` buffers, so it never
+/// changes data an earlier frame still in flight reads; read `index` after the write.
 #[derive(Debug, Default)]
 pub(crate) struct Slot {
-    buffer: Option<Buffer>,
-    size: u64,
-    index: u32,
+    copies: [Copy; Slot::COPIES],
+    /// The copy last written.
+    at: usize,
     /// In GPU memory: written by shaders and copies only (M9 9.6c: the probes' atlases and rays,
     /// which spilled out of the CPU-visible heap once the radiance cache added cascades).
     gpu: bool,
 }
 
+/// One of a slot's buffers.
+#[derive(Debug, Default, Clone, Copy)]
+struct Copy {
+    buffer: Option<Buffer>,
+    size: u64,
+    index: u32,
+}
+
 impl Slot {
+    /// A frame being prepared and all the others that may be in flight.
+    const COPIES: usize = crate::Renderer::MAX_FRAMES_IN_FLIGHT;
+
     /// A slot only the GPU writes.
     pub(crate) fn gpu() -> Self {
         Self {
@@ -200,6 +222,11 @@ impl Slot {
         self.gpu
     }
 
+    /// Its size in bytes.
+    fn size(&self) -> u64 {
+        self.copies[self.at].size
+    }
+
     /// Holds at least `size` bytes, all zero (through a copy when in GPU memory; waits for it).
     pub(crate) fn zero(
         &mut self,
@@ -212,7 +239,7 @@ impl Slot {
         }
         self.ensure(device, size, label)?;
         let staging = device.create_buffer(&BufferDesc {
-            size: NonZeroU64::new(self.size).unwrap_or(NonZeroU64::MIN),
+            size: NonZeroU64::new(self.size()).unwrap_or(NonZeroU64::MIN),
             usage: BufferUsage::COPY_SRC,
             memory: MemoryLocation::Upload,
             label: format!("{label} zeros"),
@@ -223,10 +250,10 @@ impl Slot {
             src_offset: 0,
             dst: self.buffer()?,
             dst_offset: 0,
-            size: self.size,
+            size: self.size(),
         });
         let done = device
-            .write_buffer(staging, 0, &vec![0u8; self.size as usize])
+            .write_buffer(staging, 0, &vec![0u8; self.size() as usize])
             .map_err(RenderError::from)
             .and_then(|()| submit(device, &list));
         device.destroy_buffer(staging);
@@ -241,10 +268,11 @@ impl Slot {
         label: &str,
     ) -> Result<(), RenderError> {
         let size = size.max(16);
-        if self.buffer.is_some() && self.size >= size {
+        let copy = &mut self.copies[self.at];
+        if copy.buffer.is_some() && copy.size >= size {
             return Ok(());
         }
-        if let Some(b) = self.buffer.take() {
+        if let Some(b) = copy.buffer.take() {
             device.destroy_buffer(b);
         }
         let buffer = device.create_buffer(&BufferDesc {
@@ -259,21 +287,24 @@ impl Slot {
             },
             label: label.into(),
         })?;
-        self.index = device.buffer_index(buffer)?.0;
-        self.buffer = Some(buffer);
-        self.size = size;
+        *copy = Copy {
+            buffer: Some(buffer),
+            size,
+            index: device.buffer_index(buffer)?.0,
+        };
         Ok(())
     }
 
-    /// Writes `bytes` (growing first).
+    /// Writes `bytes` to the next copy (growing first).
     pub(crate) fn write(
         &mut self,
         device: &dyn Device,
         bytes: &[u8],
         label: &str,
     ) -> Result<(), RenderError> {
+        self.at = (self.at + 1) % Self::COPIES;
         self.ensure(device, bytes.len() as u64, label)?;
-        if let Some(b) = self.buffer
+        if let Some(b) = self.copies[self.at].buffer
             && !bytes.is_empty()
         {
             device.write_buffer(b, 0, bytes)?;
@@ -281,14 +312,14 @@ impl Slot {
         Ok(())
     }
 
-    /// Its bindless index (valid once written).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Its bindless index (valid once written, until the next write).
     pub(crate) fn index(&self) -> u32 {
-        self.index
+        self.copies[self.at].index
     }
 
     pub(crate) fn buffer(&self) -> Result<Buffer, RenderError> {
-        self.buffer
+        self.copies[self.at]
+            .buffer
             .ok_or_else(|| RenderError::Shader("a GI buffer was used before it existed".into()))
     }
 }
@@ -306,6 +337,9 @@ pub struct GiProbes {
     instance_looks: Slot,
     lights: Slot,
     events: Slot,
+    /// Where lights appeared lately, and the updates left in which probes near them follow any
+    /// change without judging its noise.
+    recent: Vec<(Vec3, f32, u32)>,
     /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
     /// The instance tree's first node and order entry.
@@ -351,6 +385,7 @@ impl GiProbes {
             instance_looks: Slot::default(),
             lights: Slot::default(),
             events: Slot::default(),
+            recent: Vec::new(),
             moved: Slot::default(),
             tlas: (u32::MAX, 0),
             grid: None,
@@ -390,11 +425,7 @@ impl GiProbes {
         };
         self.lights
             .write(device, &bytes(&light_rows(&inputs.lights)), "gi lights")?;
-        let events: Vec<[f32; 4]> = inputs
-            .light_events
-            .iter()
-            .map(|e| e.extend(0.0).to_array())
-            .collect();
+        let events = self.events_of(inputs);
         self.events.write(device, &bytes(&events), "gi events")?;
         let near: Vec<u8> = super::moved::near_mask(&grid, &inputs.moved)
             .iter()
@@ -402,13 +433,21 @@ impl GiProbes {
             .collect();
         self.moved.write(device, &near, "gi moved probes")?;
         self.grid = Some(grid);
+        // Settling, scrolled-in and lit-up probes don't wait for their turn, so those updates
+        // dispatch every probe and skip on the GPU.
+        let slots = match reset || scrolled.is_some() || inputs.relocate {
+            false if inputs.light_events.is_empty() => turn_slots(grid.counts, inputs.turns),
+            _ => None,
+        };
         let mut rows = self.param_rows(inputs, reset);
+        rows[25][3] = u32::from(slots.is_some());
+        rows[11][2] = events.len() as u32;
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
         if let Some(old) = scrolled {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
         }
         self.params.write(device, &words(&rows), "gi params")?;
-        self.commands(probes, rays, scrolled.is_some())
+        self.commands(slots.unwrap_or(probes), rays, scrolled.is_some())
     }
 
     /// Runs one update (uploads, traces, blends; waits for the GPU).
@@ -476,26 +515,52 @@ impl GiProbes {
 
     /// The parameter block's bindless index (what sampling reads; valid after `prepare`).
     pub(crate) fn params_index(&self) -> u32 {
-        self.params.index
+        self.params.index()
     }
 
     /// Probe `probe`'s irradiance texels (8 × 8, rows first; physical lux).
     pub fn irradiance(&self, device: &dyn Device, probe: u32) -> Result<Vec<Vec3>, RenderError> {
+        let mut all = self.irradiances(device)?;
+        match (probe as usize) < all.len() {
+            true => Ok(all.swap_remove(probe as usize)),
+            false => Err(RenderError::Shader(format!(
+                "probe {probe} is outside the atlas"
+            ))),
+        }
+    }
+
+    /// Every probe's [`GiProbes::irradiance`], in one copy from the GPU.
+    pub fn irradiances(&self, device: &dyn Device) -> Result<Vec<Vec<Vec3>>, RenderError> {
         let tile = (IRR_TILE * IRR_TILE * 16) as usize;
-        let all = download(device, self.irradiance.buffer()?, self.irradiance.size)?;
-        let start = probe as usize * tile;
-        let texels = all
-            .get(start..start + tile)
-            .ok_or_else(|| RenderError::Shader(format!("probe {probe} is outside the atlas")))?;
-        let f =
-            |i: usize| f32::from_le_bytes([texels[i], texels[i + 1], texels[i + 2], texels[i + 3]]);
-        Ok((0..64)
-            .map(|k| {
-                let (x, y) = (k % 8 + 1, k / 8 + 1);
-                let at = (y * IRR_TILE as usize + x) * 16;
-                Vec3::new(f(at), f(at + 4), f(at + 8))
-            })
+        let all = download(device, self.irradiance.buffer()?, self.irradiance.size())?;
+        let texel = |texels: &[u8], k: usize| {
+            let (x, y) = (k % 8 + 1, k / 8 + 1);
+            let at = (y * IRR_TILE as usize + x) * 16;
+            let f = |i: usize| {
+                f32::from_le_bytes([texels[i], texels[i + 1], texels[i + 2], texels[i + 3]])
+            };
+            Vec3::new(f(at), f(at + 4), f(at + 8))
+        };
+        Ok(all
+            .chunks_exact(tile)
+            .map(|texels| (0..64).map(|k| texel(texels, k)).collect())
             .collect())
+    }
+
+    /// The light event rows: new lights (position, 0), then those that changed lately (position,
+    /// range).
+    fn events_of(&mut self, inputs: &GiInputs) -> Vec<[f32; 4]> {
+        let updates = RECENT_UPDATES * inputs.turns.max(1);
+        let changes = inputs.light_changes.iter();
+        self.recent.retain_mut(|(_, _, left)| {
+            *left -= 1;
+            *left > 0
+        });
+        self.recent
+            .extend(changes.map(|(at, range)| (*at, *range, updates)));
+        let new = inputs.light_events.iter().map(|at| at.extend(0.0));
+        let changed = self.recent.iter().map(|(at, range, _)| at.extend(*range));
+        new.chain(changed).map(|row| row.to_array()).collect()
     }
 
     /// The scene's hierarchy, looks and per-instance looks.
@@ -540,10 +605,10 @@ impl GiProbes {
         rows[0] = f([g.origin.x, g.origin.y, g.origin.z, g.spacing]);
         rows[1] = [g.counts.x, g.counts.y, g.counts.z, inputs.rays];
         rows[2] = [
-            self.probes.index,
-            self.rays.index,
-            self.irradiance.index,
-            self.distance.index,
+            self.probes.index(),
+            self.rays.index(),
+            self.irradiance.index(),
+            self.distance.index(),
         ];
         if let Some(sun) = inputs.sun {
             rows[3] = f(sun.direction.extend(0.0).to_array());
@@ -552,19 +617,19 @@ impl GiProbes {
         }
         rows[4][3] = inputs.frame;
         rows[5] = [
-            self.lights.index,
+            self.lights.index(),
             inputs.lights.len() as u32,
-            self.looks.index,
-            self.instance_looks.index,
+            self.looks.index(),
+            self.instance_looks.index(),
         ];
         rows[6] = [
-            self.bvh[0].index,
-            self.bvh[1].index,
-            self.bvh[2].index,
-            self.bvh[3].index,
+            self.bvh[0].index(),
+            self.bvh[1].index(),
+            self.bvh[2].index(),
+            self.bvh[3].index(),
         ];
         rows[7] = [
-            self.bvh[4].index,
+            self.bvh[4].index(),
             self.tlas.0,
             self.tlas.1,
             u32::from(inputs.relocate),
@@ -575,7 +640,7 @@ impl GiProbes {
         }
         rows[11] = [
             u32::from(inputs.sky.is_some()),
-            self.events.index,
+            self.events.index(),
             inputs.light_events.len() as u32,
             u32::from(reset),
         ];
@@ -591,7 +656,12 @@ impl GiProbes {
             VIEW_BIAS,
         ]);
         rows[24] = origin_row(&g);
-        rows[25] = [self.moved.index, u32::from(!inputs.moved.is_empty()), 0, 0];
+        rows[25] = [
+            self.moved.index(),
+            u32::from(!inputs.moved.is_empty()),
+            inputs.turns.max(1),
+            0,
+        ];
         rows
     }
 
@@ -600,7 +670,7 @@ impl GiProbes {
         let k = self.kernels;
         let push = |pass: u32| {
             Command::PushConstants(
-                [self.params.index, pass, 0, 0]
+                [self.params.index(), pass, 0, 0]
                     .iter()
                     .flat_map(|w| w.to_le_bytes())
                     .collect(),
@@ -689,6 +759,12 @@ pub(super) fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
 pub(super) fn origin_row(grid: &ProbeGrid) -> [u32; 4] {
     let [x, y, z] = origin_cell(grid);
     [x as u32, y as u32, z as u32, 0]
+}
+
+/// How many places hold the probes of one turn (`gi_dispatched`); `None` when there are no turns.
+fn turn_slots(counts: UVec3, turns: u32) -> Option<u64> {
+    (turns > 1)
+        .then(|| u64::from(counts.x.div_ceil(turns)) * u64::from(counts.y) * u64::from(counts.z))
 }
 
 /// A dispatch of `threads` threads, `group` per group, folded into rows (`valid` keeps the group

@@ -2,15 +2,13 @@
 //! the camera, warmed up when it resets, light events and relocation after moves. Probe GI runs
 //! one over its scene; Photon's radiance cache runs a cascade of them over its proxies.
 
-use std::collections::BTreeSet;
-
-use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, UVec3, Vec3};
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
 
 use super::moved::Moved;
 use super::{GiInputs, GiLight, GiPasses, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
+use crate::light_switch::Lights;
 use crate::{RenderError, RenderWorld};
 
 /// Updates run at once when the lattice resets (each adds a bounce): the first `WARMUP_FAST` with
@@ -48,8 +46,8 @@ pub(crate) struct ProbeVolume {
     settings: GiSettings,
     probes: Option<GiProbes>,
     frame: u32,
-    /// Lights seen last frame (new ones are light events).
-    lights: BTreeSet<EntityId>,
+    /// Last frame's lights.
+    lights: Lights,
     /// What moved lately.
     moved: Moved,
 }
@@ -87,12 +85,13 @@ impl ProbeVolume {
         if self.probes.is_none() {
             self.probes = Some(GiProbes::new(frame.device, frame.compiler)?);
         }
-        let moved = self.moved.frame(&frame.changed);
+        let moved = self.moved.frame(&frame.changed, self.settings.turns);
         let mut inputs = GiInputs {
             moved,
             ..self.inputs(frame.world, frame.camera, frame.sky)
         };
         self.frame = self.frame.wrapping_add(1);
+        let catches_up = self.catches_up();
         let Some(probes) = self.probes.as_mut() else {
             return Ok(Vec::new());
         };
@@ -102,7 +101,7 @@ impl ProbeVolume {
             inputs.moved.clear();
             warm_up(probes, frame.device, scene, &inputs)?;
         }
-        if self.moved.catches_up() && !inputs.moved.is_empty() {
+        if catches_up && !inputs.moved.is_empty() {
             for k in 1..MOVED_UPDATES {
                 let extra = GiInputs {
                     frame: inputs
@@ -116,16 +115,15 @@ impl ProbeVolume {
         probes.prepare(frame.device, scene, &inputs)
     }
 
+    /// Whether the volume catches up with a move this frame. Not while probes take turns: their few
+    /// rays are too noisy to blend fast, and light everywhere would jump when anything sets off.
+    fn catches_up(&self) -> bool {
+        self.settings.turns <= 1 && self.moved.catches_up()
+    }
+
     /// The update's inputs from the render world and the camera.
     fn inputs(&mut self, world: &RenderWorld, camera: &Mat4, sky: Option<[Vec3; 9]>) -> GiInputs {
-        let lights: BTreeSet<EntityId> = world.punctual.iter().map(|l| l.entity).collect();
-        let light_events = world
-            .punctual
-            .iter()
-            .filter(|l| !self.lights.contains(&l.entity))
-            .map(|l| l.position)
-            .collect();
-        self.lights = lights;
+        let (light_events, light_changes) = self.lights.frame(&world.punctual);
         GiInputs {
             grid: grid(&self.settings, camera),
             rays: self.settings.rays,
@@ -134,12 +132,14 @@ impl ProbeVolume {
             lights: world.punctual.iter().map(GiLight::from_punctual).collect(),
             sky,
             light_events,
-            hysteresis: match self.moved.catches_up() {
+            light_changes,
+            hysteresis: match self.catches_up() {
                 true => MOVED_HYSTERESIS,
                 false => super::BASE_HYSTERESIS,
             },
             relocate: false,
             moved: Vec::new(),
+            turns: self.settings.turns,
         }
     }
 }

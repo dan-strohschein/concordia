@@ -4,6 +4,7 @@
 mod assets;
 pub mod bloom;
 mod budget;
+mod cadence;
 mod camera;
 mod cloth;
 pub mod cluster;
@@ -28,6 +29,7 @@ pub mod ibl;
 mod instance_params;
 mod instanced;
 pub mod inventory;
+mod light_switch;
 mod lighting;
 #[cfg(test)]
 mod lut_check;
@@ -120,9 +122,10 @@ pub use lighting::candela;
 pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
     CaptureScreenshot, CaptureScreenshotParams, CaptureScreenshotResult, DeviceFactory,
-    RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, capture_view_png,
-    detach_surface, display_settings, gpu_name, navigate, quality, set_frame_rate_limit,
-    set_quality, set_resolution_scale, viewport_control,
+    GAME_FRAMES_IN_FLIGHT, RenderModule, ViewportControl, ViewportNavigateParams, attach_surface,
+    capture_view_png, detach_surface, display_settings, gpu_name, navigate, quality,
+    set_display_refresh, set_frame_rate_limit, set_frames_in_flight, set_quality,
+    set_resolution_scale, viewport_control,
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{

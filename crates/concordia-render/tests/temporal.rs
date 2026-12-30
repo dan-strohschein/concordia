@@ -613,6 +613,113 @@ fn sub_pixel_wires_keep_their_history_under_still_rejection() {
     }
 }
 
+/// Sets the scene's `lamp` to `lumens`.
+fn set_lamp(scene: &mut Scene, lamp: concordia_core::id::EntityId, lumens: f32) {
+    let light = concordia_render::PointLight {
+        intensity_lumens: lumens,
+        range: 14.0,
+        ..Default::default()
+    };
+    scene.world.insert(lamp, light).unwrap();
+}
+
+/// When a lamp burns out its light goes from depth edges too, and leaves no glowing outlines: a
+/// tenth of a second later under 2% of it is left, and hardly a pixel still glows (M19).
+#[test]
+fn a_lamp_that_goes_out_leaves_no_outlines() {
+    let Some(mut r) = renderer() else { return };
+    for upscale in [Upscale::X1, Upscale::X2] {
+        let mut scene = Scene::new();
+        let grey = scene.material(
+            "grey",
+            common::M1 {
+                base_color: [0.6, 0.6, 0.6, 1.0],
+                metallic: 0.0,
+                roughness: 0.8,
+                ..common::M1::default()
+            },
+        );
+        let one = Quat::IDENTITY;
+        scene.mesh("plane", grey.clone(), Vec3::ZERO, one, Vec3::splat(30.0));
+        for k in 0..12 {
+            let at = Vec3::new(-3.3 + 0.6 * k as f32, 1.0, -1.0 + 0.2 * (k % 3) as f32);
+            scene.mesh("cube", grey.clone(), at, one, Vec3::new(0.08, 2.0, 0.08));
+            let slat = Vec3::new(0.0, 0.15 * k as f32 + 0.2, -1.8);
+            scene.mesh("cube", grey.clone(), slat, one, Vec3::new(7.0, 0.05, 0.05));
+        }
+        let lamp = scene.entity(Vec3::new(0.0, 2.5, 1.0), one, Vec3::ONE);
+        scene.sun(Vec3::new(-0.4, -1.0, -0.3), 1.0);
+        scene.camera(
+            Vec3::new(0.0, 2.0, 5.0),
+            Vec3::new(0.0, 0.8, 0.0),
+            Camera {
+                exposure_ev100: 1.0,
+                ..Camera::reference()
+            },
+        );
+        r.set_temporal(own(upscale));
+        r.reset_motion_history();
+        let mut shine = |lumens: f32, frames: u32| {
+            set_lamp(&mut scene, lamp, lumens);
+            (0..frames)
+                .map(|_| scene.render(&mut r, SMALL.0, SMALL.1))
+                .last()
+                .unwrap()
+        };
+        let lit = shine(3000.0, 64);
+        let after = shine(0.0, 6);
+        let settled = shine(0.0, 200);
+        let light = |i: &Image| -> f64 {
+            let over = i.rgba.iter().zip(&settled.rgba);
+            over.map(|(a, b)| {
+                f64::from(srgb_decode(*a as f32 / 255.0) - srgb_decode(*b as f32 / 255.0)).max(0.0)
+            })
+            .sum()
+        };
+        let left = light(&after) / light(&lit);
+        let glows = |(a, b): (&[u8], &[u8])| a[1] > b[1].saturating_add(24);
+        let pixels = after.rgba.chunks(4).zip(settled.rgba.chunks(4));
+        let glowing = pixels.filter(|p| glows(*p)).count();
+        println!(
+            "{upscale:?}: {left:.4} of the light is left after 6 frames; {glowing} pixels glow"
+        );
+        assert!(
+            left < 0.02,
+            "{upscale:?}: outlines keep {left} of the lamp's light"
+        );
+        assert!(glowing < 1400, "{upscale:?}: {glowing} pixels still glow");
+    }
+    r.set_temporal(Temporal::default());
+}
+
+/// A lamp that switches barely dims the sub-pixel wires in front of it: in the next 16 frames they
+/// never fall below 90% of their true light, nor lose over 22% of what they had (M19).
+#[test]
+fn sub_pixel_wires_survive_a_lamp_that_switches() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _) = wire_wall(true, true);
+    let lamp = scene.entity(Vec3::new(0.0, 2.0, 2.0), Quat::IDENTITY, Vec3::ONE);
+    let reference = supersampled(&mut r, &mut scene, SMALL);
+    let bare = plain_frame(&mut r, &mut wire_wall(false, true).0, SMALL);
+    r.set_temporal(own(Upscale::X1));
+    r.reset_motion_history();
+    let mut shine = |lumens: f32, frames: usize| -> Vec<f32> {
+        set_lamp(&mut scene, lamp, lumens);
+        let shown = (0..frames).map(|_| scene.render(&mut r, SMALL.0, SMALL.1));
+        shown.map(|i| wire_light(&i, &reference, &bare)).collect()
+    };
+    let before = shine(3000.0, 32)[31];
+    let after = shine(0.0, 16);
+    println!("wires keep {before:.3}, then {after:.3?}");
+    let least = after.iter().copied().fold(f32::MAX, f32::min);
+    assert!(least > 0.9, "the wires keep {least} of their true light");
+    assert!(
+        least > 0.78 * before,
+        "the wires dim to {least} from {before}"
+    );
+    r.set_temporal(Temporal::default());
+}
+
 /// History moving a pixel or more a frame is fully clipped (4.6's Q5): a lit wall, the camera
 /// sliding 1.5 pixels a frame, goes dark when the sun goes out; the next frame is within 0.01 of
 /// the plain frame's mean luminance. With still rejection off, so only the motion clips it; the

@@ -1,8 +1,17 @@
 //! The player's overall quality (`UserSettings.quality`; Unreal's scalability levels): a ceiling
 //! on what the project asks for, so a level only ever makes frames cheaper.
 
+use crate::fog::FogSettings;
 use crate::gi::{Gi, GiTechnique, GiTier};
 use crate::temporal::ResolutionScale;
+
+/// Frames the low level's light probes share an update over (a quarter of the work a frame, for
+/// light that follows changes more slowly), and the most rays each traces.
+const LOW_PROBE_TURNS: u32 = 4;
+const LOW_PROBE_RAYS: u32 = 128;
+
+/// The low level's most froxels across, down and deep: a quarter of the default's work.
+const LOW_FROXELS: [u32; 3] = [80, 45, 64];
 
 /// A quality level: 0 low, 1 medium, 2 high, 3 epic (the default), 4 cinematic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,8 +52,12 @@ impl Quality {
         }
     }
 
-    /// `gi` at no more than the level's tier.
-    pub(crate) fn limit_gi(self, gi: Gi) -> Gi {
+    /// `gi` at no more than the level's tier, its probes taking turns at the low level.
+    pub(crate) fn limit_gi(self, mut gi: Gi) -> Gi {
+        if self.0 == 0 {
+            gi.settings.turns = gi.settings.turns.max(LOW_PROBE_TURNS);
+            gi.settings.rays = gi.settings.rays.min(LOW_PROBE_RAYS);
+        }
         let Some(ceiling) = self
             .gi_ceiling()
             .filter(|_| gi.technique == GiTechnique::photon)
@@ -55,6 +68,15 @@ impl Quality {
             tier: Some(gi.tier.map_or(ceiling, |t| t.min(ceiling))),
             ..gi
         }
+    }
+
+    /// `fog` on no finer a froxel grid than the level allows (translucent surfaces are lit from it
+    /// too).
+    pub(crate) fn limit_fog(self, mut fog: FogSettings) -> FogSettings {
+        if self.0 == 0 {
+            fog.grid = std::array::from_fn(|i| fog.grid[i].min(LOW_FROXELS[i]));
+        }
+        fog
     }
 
     /// The scale the scene renders at on a display of `density` physical pixels per logical one:
@@ -95,7 +117,43 @@ mod tests {
             technique: GiTechnique::off,
             ..Gi::default()
         };
-        assert_eq!(Quality(0).limit_gi(off), off);
+        let limited = Quality(0).limit_gi(off);
+        assert_eq!((limited.technique, limited.tier), (off.technique, None));
+    }
+
+    /// Only low quality's probes take turns and trace fewer rays, and never cost more than the
+    /// project's own.
+    #[test]
+    fn low_quality_probes_take_turns() {
+        let rays = |level, own| {
+            let mut gi = photon(None);
+            gi.settings.rays = own;
+            Quality(level).limit_gi(gi).settings.rays
+        };
+        assert_eq!((rays(0, 256), rays(0, 32), rays(1, 256)), (128, 32, 256));
+        let turns = |level, own| {
+            let mut gi = photon(None);
+            gi.settings.turns = own;
+            Quality(level).limit_gi(gi).settings.turns
+        };
+        assert_eq!((turns(0, 1), turns(0, 8)), (4, 8));
+        assert_eq!((turns(1, 1), turns(3, 1)), (1, 1));
+    }
+
+    /// Only low quality coarsens the froxel grid, and never makes a project's own finer.
+    #[test]
+    fn low_quality_coarsens_the_froxel_grid() {
+        let grid = |level, own| {
+            let fog = FogSettings {
+                grid: own,
+                ..FogSettings::default()
+            };
+            Quality(level).limit_fog(fog).grid
+        };
+        assert_eq!(grid(0, [160, 90, 64]), [80, 45, 64]);
+        assert_eq!(grid(0, [32, 100, 16]), [32, 45, 16]);
+        assert_eq!(grid(1, [160, 90, 64]), [160, 90, 64]);
+        assert_eq!(grid(3, [160, 90, 64]), [160, 90, 64]);
     }
 
     /// Low and medium draw a dense display's logical pixels, times the player's own scale.

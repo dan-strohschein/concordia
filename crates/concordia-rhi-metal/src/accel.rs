@@ -1,6 +1,7 @@
 //! Acceleration structures on Metal (M4 4.8c): primitive structures over triangles and instance
-//! structures over them (user-id instance descriptors), built synchronously, with a bindless table
-//! of resource ids that `raytracing.slang`'s `g_accels` reads at buffer slot 4.
+//! structures over them (user-id instance descriptors), with a bindless table of resource ids that
+//! `raytracing.slang`'s `g_accels` reads at buffer slot 4. Bottom levels build synchronously; top
+//! levels are only queued, ahead of the frame that reads them, so frames can overlap.
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -11,8 +12,8 @@ use objc2_metal::{
     MTLAccelerationStructureInstanceDescriptorType, MTLAccelerationStructureInstanceOptions,
     MTLAccelerationStructureTriangleGeometryDescriptor,
     MTLAccelerationStructureUserIDInstanceDescriptor, MTLAttributeFormat, MTLBuffer,
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLIndexType,
-    MTLInstanceAccelerationStructureDescriptor, MTLPackedFloat3, MTLPackedFloat4x3,
+    MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue, MTLDevice,
+    MTLIndexType, MTLInstanceAccelerationStructureDescriptor, MTLPackedFloat3, MTLPackedFloat4x3,
     MTLPrimitiveAccelerationStructureDescriptor, MTLResourceOptions,
 };
 
@@ -31,6 +32,44 @@ pub(crate) struct AccelEntry {
     pub(crate) children: Vec<AccelerationStructure>,
 }
 
+type MtlCommandBuffer = ProtocolObject<dyn MTLCommandBuffer>;
+
+/// A queued top-level build and what it reads, kept until the GPU has finished it.
+#[derive(Debug)]
+pub(crate) struct PendingBuild {
+    pub(crate) cb: Retained<MtlCommandBuffer>,
+    label: String,
+    _buffers: [Retained<ProtocolObject<dyn MTLBuffer>>; 2],
+    _bottoms: Vec<Retained<MtlAccel>>,
+}
+
+fn finished(cb: &MtlCommandBuffer) -> bool {
+    matches!(
+        cb.status(),
+        MTLCommandBufferStatus::Completed | MTLCommandBufferStatus::Error
+    )
+}
+
+/// `cb`'s failure, if it has one.
+fn check(cb: &MtlCommandBuffer, label: &str) -> Result<(), RhiError> {
+    match cb.error() {
+        Some(error) => Err(RhiError::DeviceLost(format!(
+            "building {label:?}: {}",
+            error.localizedDescription()
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Drops the queued builds the GPU has finished; reports one that failed.
+fn collect(inner: &mut Inner) -> Result<(), RhiError> {
+    let (done, waiting): (Vec<PendingBuild>, _) = std::mem::take(&mut inner.pending_accels)
+        .into_iter()
+        .partition(|b| finished(&b.cb));
+    inner.pending_accels = waiting;
+    done.iter().try_for_each(|b| check(&b.cb, &b.label))
+}
+
 /// The structure's table entry (its resource id).
 pub(crate) fn accel_entry(accel: &MtlAccel) -> u64 {
     resource_id(accel.gpuResourceID())
@@ -43,7 +82,8 @@ pub(crate) fn build(
     label: &str,
 ) -> Result<AccelerationStructure, RhiError> {
     concordia_rhi::validate_accel(desc)?;
-    let (descriptor, children, _keep): (Retained<MTLAccelerationStructureDescriptor>, _, _) =
+    collect(inner)?;
+    let (descriptor, children, rows): (Retained<MTLAccelerationStructureDescriptor>, _, _) =
         match desc {
             AccelDesc::Triangles(geometry) => (triangles(inner, geometry)?, Vec::new(), None),
             AccelDesc::Instances(instances) => {
@@ -51,7 +91,27 @@ pub(crate) fn build(
                 (d, children, Some(buffer))
             }
         };
-    let raw = encode_build(inner, &descriptor, label)?;
+    let (raw, scratch, cb) = encode_build(inner, &descriptor, label)?;
+    match rows {
+        // The queue runs this build before the frame recorded after it.
+        Some(rows) => {
+            let bottoms = children
+                .iter()
+                .filter_map(|c| inner.accels.get(c.index(), c.generation()))
+                .map(|e| e.raw.clone())
+                .collect();
+            inner.pending_accels.push(PendingBuild {
+                cb,
+                label: label.to_owned(),
+                _buffers: [scratch, rows],
+                _bottoms: bottoms,
+            });
+        }
+        None => {
+            cb.waitUntilCompleted();
+            check(&cb, label)?;
+        }
+    }
     let slot = inner.accel_table.insert(accel_entry(&raw))?;
     let (index, generation) = inner.accels.insert(AccelEntry {
         raw,
@@ -186,12 +246,21 @@ fn instances_desc(
     Ok((Retained::into_super(desc), children, buffer))
 }
 
-/// Allocates and builds `descriptor`, waiting for the GPU.
+/// Allocates `descriptor`'s structure and queues its build; returns it, its scratch buffer (which
+/// must outlive the build) and the build's command buffer.
+#[allow(clippy::type_complexity)]
 fn encode_build(
     inner: &Inner,
     descriptor: &MTLAccelerationStructureDescriptor,
     label: &str,
-) -> Result<Retained<MtlAccel>, RhiError> {
+) -> Result<
+    (
+        Retained<MtlAccel>,
+        Retained<ProtocolObject<dyn MTLBuffer>>,
+        Retained<MtlCommandBuffer>,
+    ),
+    RhiError,
+> {
     let sizes = inner
         .device
         .accelerationStructureSizesWithDescriptor(descriptor);
@@ -218,14 +287,7 @@ fn encode_build(
     );
     encoder.endEncoding();
     cb.commit();
-    cb.waitUntilCompleted();
-    if let Some(error) = cb.error() {
-        return Err(RhiError::DeviceLost(format!(
-            "building {label:?}: {}",
-            error.localizedDescription()
-        )));
-    }
-    Ok(raw)
+    Ok((raw, scratch, cb))
 }
 
 /// The bindless slot of `accel`.
@@ -240,7 +302,7 @@ pub(crate) fn index(inner: &Inner, accel: AccelerationStructure) -> Result<u32, 
 /// Frees `accel` and its slot.
 pub(crate) fn destroy(inner: &mut Inner, accel: AccelerationStructure) {
     if let Some(entry) = inner.accels.remove(accel.index(), accel.generation()) {
-        inner.accel_table.release(entry.slot);
+        inner.accel_table.release(entry.slot, inner.last.clone());
     }
 }
 

@@ -83,9 +83,12 @@ jobs:
       - name: Build Lamplight's modules into its project
         run: just lamplight-build
       - name: Tests
-        run: cargo nextest run --workspace --profile ci --no-tests=fail -E "$FILTER"
+        run: cargo nextest run --workspace --profile "$PROFILE" --no-tests="$NO_TESTS" -E "$FILTER"
         env:
           FILTER: ${{ inputs.filter }}
+          # The Linux runner has no graphics card: tests that need one are skipped there.
+          PROFILE: ${{ startsWith(matrix.os, 'macos') && 'ci' || 'no-gpu' }}
+          NO_TESTS: ${{ startsWith(matrix.os, 'macos') && 'fail' || 'warn' }}
       - name: Disk space left
         if: always()
         run: df -h .
@@ -109,7 +112,7 @@ jobs:
         if: always()
         with:
           name: junit-${{ matrix.os }}
-          path: target/nextest/ci/junit.xml
+          path: target/nextest/*/junit.xml
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

@@ -62,13 +62,20 @@ impl SurfaceEntry {
             .ok_or_else(|| RhiError::invalid("surface", "null layer"))?;
         layer.setDevice(Some(device));
         layer.setPixelFormat(pixel);
-        // Two drawables (Metal's minimum) keep input-to-display latency short.
-        layer.setMaximumDrawableCount(2);
-        Ok(Self {
+        let mut surface = Self {
             layer,
             format,
             current: None,
-        })
+        };
+        surface.set_frames(1);
+        Ok(surface)
+    }
+
+    /// Keeps one drawable more than `frames` in flight, within Metal's two (which keep
+    /// input-to-display latency short) and three (which let frames overlap).
+    pub(crate) fn set_frames(&mut self, frames: u32) {
+        let drawables = frames.saturating_add(1).clamp(2, 3);
+        self.layer.setMaximumDrawableCount(drawables as usize);
     }
 
     /// The next drawable at `width`×`height`, with the texture description to register it under.

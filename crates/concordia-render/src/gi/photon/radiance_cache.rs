@@ -30,7 +30,7 @@ impl Default for CacheSettings {
             rays: 128,
             probes: [32, 16, 32],
             spacing: 0.5,
-            center: None,
+            ..GiSettings::default()
         };
         Self {
             cascades: [fine, GiSettings::default()],

@@ -164,6 +164,7 @@ pub fn present_signals_timelines_and_reports_presentation(
         signal: &[(timeline, 7)],
         on_presented: Some(Box::new(move |at| tx.send(at).unwrap())),
         on_gpu_time: None,
+        min_display: Some(std::time::Duration::from_millis(15)),
     };
     device.present(surface, present).unwrap();
     device.wait_timeline(timeline, 7, WAIT).unwrap();

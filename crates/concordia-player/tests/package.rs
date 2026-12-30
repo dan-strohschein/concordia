@@ -9,7 +9,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::{TOWN, compiler, lamplight, linked_code, scratch};
+#[cfg(target_os = "linux")]
+use common::TOWN;
+use common::{compiler, lamplight, linked_code, scratch};
 use concordia_mcp::{ConcordiaServer, Options};
 use concordia_package::{NativeCode, PackageModule, PackageReport, PackageRequest, Packager};
 use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderError, ShaderModule};

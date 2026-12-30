@@ -80,7 +80,7 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         float slack = 2.0 * clip_voxel_at(push.clip, push.levels, hit);
         e += card_lookup(tables, hit, clip_normal_far(push.clip, push.levels, far, hit, 0.5 * slack), slack).rgb;
     }
-    e *= 3.14159265 / float(max(push.rays, 1u));
+    e = gi_stored(e * (3.14159265 / float(max(push.rays, 1u))));
     // Frames since the scene changed: a change restarts the blend, so GI follows it fast.
     float w = max(1.0 / float(max(asuint(rows[10]).z, 1u)), push.floor);
     float4 old = g_textures.tex[push.previous].Load(int3(px, 0));

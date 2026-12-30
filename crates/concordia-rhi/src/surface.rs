@@ -51,6 +51,9 @@ pub struct Present<'a> {
     pub on_presented: Option<PresentedCallback>,
     /// Called with the commands' GPU timing once they finish.
     pub on_gpu_time: Option<GpuTimeCallback>,
+    /// The least time the image before this one stays on screen, for even pacing. Vulkan shows
+    /// images at the next refresh whatever this says.
+    pub min_display: Option<std::time::Duration>,
 }
 
 /// Receives a submission's GPU timing once it completes.
@@ -91,6 +94,7 @@ impl<'a> Present<'a> {
             signal: &[],
             on_presented: None,
             on_gpu_time: None,
+            min_display: None,
         }
     }
 }
@@ -102,6 +106,7 @@ impl std::fmt::Debug for Present<'_> {
             .field("signal", &self.signal)
             .field("on_presented", &self.on_presented.is_some())
             .field("on_gpu_time", &self.on_gpu_time.is_some())
+            .field("min_display", &self.min_display)
             .finish()
     }
 }

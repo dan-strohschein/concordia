@@ -55,7 +55,7 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     }
     float4* lights = (float4*)g_buffers.ptr[push.lights];
     for (uint i = 0; i < push.light_count; i++) {
-        LightSample s = punctual_sample(lights, i, x, n);
+        LightSample s = punctual_sample(lights, i, x, n, 0.0);
         if (!s.reaches) continue;
         float3 to_light = x + s.l * s.dist - from;
         if (s.shadowed && !clip_visible_far(push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;
@@ -67,5 +67,5 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     }
     float3 albedo = g_textures.tex[push.albedo].Load(int3(px, 0)).rgb;
     float3 emission = g_textures.tex[push.emission].Load(int3(px, 0)).rgb;
-    g_storage.tex[push.radiance][px] = float4(albedo / 3.14159265 * e + emission, 1.0);
+    g_storage.tex[push.radiance][px] = float4(gi_stored(albedo / 3.14159265 * e + emission), 1.0);
 }

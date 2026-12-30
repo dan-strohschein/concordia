@@ -31,7 +31,9 @@ public float spot_attenuation(float cos_angle, float scale, float offset) {
 // whether it casts shadows. Probe GI and the surface cache share it (M9 9.4a).
 public struct LightSample { public bool reaches; public float3 e; public float3 l; public float dist; public bool shadowed; };
 
-public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n) {
+// Falloff stops rising within `nearest` metres of the light (0: never), for sparse samples that
+// would otherwise flicker as they hit or miss the bright surfaces beside it.
+public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n, float nearest) {
     LightSample s;
     s.reaches = false;
     s.e = float3(0.0);
@@ -46,7 +48,7 @@ public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n) {
     float ndl = dot(n, s.l);
     if (ndl <= 0.0) return s;
     float4 spot = lights[i * 4 + 3];
-    float att = distance_attenuation_pow(d2, pr.w, spot.w) * spot_attenuation(dot(-s.l, lights[i * 4 + 1].xyz), spot.x, spot.y);
+    float att = distance_attenuation_pow(max(d2, nearest * nearest), pr.w, spot.w) * spot_attenuation(dot(-s.l, lights[i * 4 + 1].xyz), spot.x, spot.y);
     if (att <= 0.0) return s;
     s.reaches = true;
     s.dist = sqrt(d2);

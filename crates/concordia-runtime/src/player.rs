@@ -138,7 +138,7 @@ impl Player {
                 self.viewport(api)?;
             }
             WindowEvent::Focused(false) => self.release_all(api)?,
-            WindowEvent::Focused(true) => {}
+            WindowEvent::Focused(true) | WindowEvent::DisplayRefresh { .. } => {}
             WindowEvent::CloseRequested => {
                 api("sim.stop", json!({}))?;
             }

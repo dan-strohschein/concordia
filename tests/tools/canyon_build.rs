@@ -265,6 +265,7 @@ fn write_perf_scene(
         shadows: None,
         soft_shadows: None,
         gi: None,
+        quality: None,
         play: None,
     };
     scene.validate()?;

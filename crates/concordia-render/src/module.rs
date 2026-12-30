@@ -305,19 +305,16 @@ impl EngineModule for RenderModule {
         ]
     }
 
-    /// A native viewport showing the play world redraws on every simulation tick, unless the
-    /// frame-rate limit says the last redraw was too recent.
+    /// A native viewport showing the play world redraws on every simulation tick (the render
+    /// thread keeps the frame-rate limit).
     fn after_sim(&self, engine: &mut Engine) {
-        let Some(state) = engine.state_mut::<RenderState>() else {
+        let Some(state) = engine.state::<RenderState>() else {
             return;
         };
         let Some((width, height, Some(WorldSel::play))) = state.viewport.filter(|_| state.surface)
         else {
             return;
         };
-        if !state.pacer.admit(std::time::Instant::now()) {
-            return;
-        }
         let look = look_for(&state.source, state.camera.view());
         let scale = state.viewport_scale;
         let target = PresentTarget {
@@ -703,6 +700,7 @@ pub fn set_quality(engine: &mut Engine, level: u8) -> Result<(), ApiError> {
     }
     state.quality = quality;
     state.send_gi()?;
+    state.send_fog()?;
     state.send_scale()
 }
 
@@ -736,9 +734,19 @@ impl RenderState {
             None => Ok(()),
         }
     }
+
+    /// Sends the renderer the fog volume that runs: the session's, as the quality limits it.
+    fn send_fog(&self) -> Result<(), ApiError> {
+        match &self.thread {
+            Some(thread) => thread
+                .set_fog(self.quality.limit_fog(self.fog))
+                .map_err(api_error),
+            None => Ok(()),
+        }
+    }
 }
 
-/// Limits the play viewport's redraws to `fps` per second (0: no limit) for the rest of the
+/// Limits the viewport's frames to `fps` per second (0: no limit) for the rest of the
 /// session (M21 21.33; Unreal's `SetFrameRateLimit`).
 pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiError> {
     let state = engine
@@ -747,7 +755,11 @@ pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiErro
     state
         .pacer
         .set_limit(fps)
-        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+    match &state.thread {
+        Some(thread) => thread.set_pace(state.pacer).map_err(api_error),
+        None => Ok(()),
+    }
 }
 
 /// The primary GPU's name, once something has rendered (M21 21.58; Unreal's
@@ -809,10 +821,7 @@ pub(crate) fn set_fog(engine: &mut Engine, fog: crate::fog::FogSettings) -> Resu
         .state_mut::<RenderState>()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     state.fog = fog;
-    match &state.thread {
-        Some(thread) => thread.set_fog(fog).map_err(api_error),
-        None => Ok(()),
-    }
+    state.send_fog()
 }
 
 /// Diffuse GI as the session runs it.
@@ -888,7 +897,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             state.temporal,
             state.shadows,
             state.quality.limit_gi(state.gi),
-            state.fog,
+            state.quality.limit_fog(state.fog),
         );
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
@@ -916,6 +925,9 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             )
             .map_err(api_error)?,
         );
+        if let Some(thread) = &state.thread {
+            thread.set_pace(state.pacer).map_err(api_error)?;
+        }
     }
     state
         .thread
@@ -1429,6 +1441,38 @@ pub unsafe fn attach_surface(
         state.surface = true;
     }
     Ok(())
+}
+
+/// How many frames a game's window overlaps: the GPU works on one while the next is prepared, for
+/// a higher frame rate at up to a frame more input delay than the editor's one.
+pub const GAME_FRAMES_IN_FLIGHT: usize = 2;
+
+/// Sets how many presented frames may overlap (1, the default, has the least input delay).
+pub fn set_frames_in_flight(engine: &mut Engine, frames: usize) -> Result<(), ApiError> {
+    if !(1..=crate::Renderer::MAX_FRAMES_IN_FLIGHT).contains(&frames) {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!(
+                "frames in flight must be 1 to {}, not {frames}",
+                crate::Renderer::MAX_FRAMES_IN_FLIGHT
+            ),
+        ));
+    }
+    render_thread(engine)?
+        .set_frames_in_flight(frames)
+        .map_err(api_error)
+}
+
+/// Tells the renderer the refresh rate (Hz) of the screen its window is on, so a game too heavy
+/// for a fast screen's full rate shows evenly spaced frames; 0 means unknown.
+pub fn set_display_refresh(engine: &mut Engine, hz: f64) -> Result<(), ApiError> {
+    if !hz.is_finite() || hz < 0.0 {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!("a refresh rate must be 0 (unknown) or more, not {hz}"),
+        ));
+    }
+    render_thread(engine)?.set_refresh(hz).map_err(api_error)
 }
 
 /// Releases the native viewport surface (before its window goes away); harmless without one.

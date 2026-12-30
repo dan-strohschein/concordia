@@ -19,7 +19,10 @@ float3 rotated(float4* p, float3 d) {
 }
 
 // Ray `r` of a probe this frame.
-float3 ray_dir(float4* p, uint r, uint n) { return rotated(p, gi_fibonacci(r, n)); }
+float3 ray_dir(float4* p, uint r, uint n, bool held) {
+    float3 d = gi_fibonacci(r, n);
+    return held ? d : rotated(p, d);
+}
 
 // The nearest hit along `ray` (`any`: the first, for shadow rays): hardware ray queries against
 // the top level in parameter row 22 when built with GI_RAY_QUERY (M4 4.8c), else the software
@@ -62,6 +65,10 @@ float3 sky(float4* p, uint4* u, float3 d) {
     return sh9_irradiance_at(p + 12, d) / 3.14159265;
 }
 
+// How near a light a hit still gets brighter, in probe spacings, for probes taking turns: few of
+// their rays find the surfaces beside a lamp, and full inverse-square there makes light jump.
+static const float GI_NEAREST_LIGHT = 0.5;
+
 // Direct irradiance at `x` (normal `n`) from the sun and the lights, with shadow rays.
 float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
     float3 e = float3(0.0);
@@ -73,8 +80,9 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
         if (ndl > 0.0 && !blocked(u, b, from, l, GI_MISS)) e += p[4].rgb * ndl;
     }
     float4* lights = (float4*)g_buffers.ptr[u[5].x];
+    float nearest = u[25].z > 1 ? GI_NEAREST_LIGHT * p[0].w : 0.0;
     for (uint i = 0; i < u[5].y; i++) {
-        LightSample s = punctual_sample(lights, i, x, n);
+        LightSample s = punctual_sample(lights, i, x, n, nearest);
         if (!s.reaches) continue;
         if (s.shadowed && blocked(u, b, from, s.l, s.dist - eps)) continue;
         e += s.e;
@@ -88,17 +96,17 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
 void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    uint total = gi_probe_count(v) * v.rays;
-    if (idx >= total) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    uint probe = idx / v.rays;
+    uint probe = gi_dispatched(v, u, idx / v.rays);
+    if (probe >= gi_probe_count(v)) return;
     uint r = idx % v.rays;
+    idx = probe * v.rays + r;
     if (skipped(v, u, probe)) return;
     Bvh b = bvh_from_rows(u[6], u[7]);
     BvhRay ray;
     ray.o = gi_probe_position(v, probe);
-    ray.d = ray_dir(p, r, v.rays);
+    ray.d = ray_dir(p, r, v.rays, gi_held(v, u, probe));
     ray.tmin = 0.0;
     ray.tmax = GI_MISS;
     BvhHit h = cast(u, b, ray, false);
@@ -127,24 +135,60 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     gi_rays(v)[idx] = float4(albedo / 3.14159265 * e + emission, h.t);
 }
 
-// Whether a light appeared within reach of `probe` this frame.
+// Whether a light appeared within reach of `probe` this update (event rows with w = 0).
 bool light_event(GiVolume v, uint4* u, uint probe) {
     float4* events = (float4*)g_buffers.ptr[u[11].y];
     float3 at = gi_probe_position(v, probe);
     for (uint i = 0; i < u[11].z; i++) {
         float3 d = events[i].xyz - at;
-        if (dot(d, d) <= 4.0 * v.spacing * v.spacing) return true;
+        if (events[i].w == 0.0 && dot(d, d) <= 4.0 * v.spacing * v.spacing) return true;
     }
     return false;
 }
 
-// One probe in GI_ROUND_ROBIN updates each frame (round-robin), all of them while a lattice
-// settles, and any near a light that just appeared. At 4 the canyon's update fell from about 16 to
-// 4.9 ms, but the thin-wall test's leak rose from 1.9% to 2.25% at steady state (bound 2%), cause
-// not yet found (M4 4.8c; 4.8d), so it stays 1. Probes buried in geometry or seeing nothing stay
-// inactive until the lattice settles again (only then does relocation run), so they aren't traced
-// or blended otherwise.
-static const uint GI_ROUND_ROBIN = 1;
+// Whether a light that reaches `probe` (event rows with its range in w) lately switched on or off.
+bool light_changed(GiVolume v, uint4* u, uint probe) {
+    float4* events = (float4*)g_buffers.ptr[u[11].y];
+    float3 at = gi_probe_position(v, probe);
+    for (uint i = 0; i < u[11].z; i++) {
+        float3 d = events[i].xyz - at;
+        if (dot(d, d) < events[i].w * events[i].w) return true;
+    }
+    return false;
+}
+
+// How much of its light a probe with held rays keeps each update.
+static const float GI_HELD_HYSTERESIS = 0.3;
+
+// Whether `probe` keeps the same ray directions this update: one that takes turns, for its first
+// updates after a light near it switched. Its few rays then see the same surfaces each time, so its
+// light fades to the new level instead of jumping about as chance hits come and go.
+bool gi_held(GiVolume v, uint4* u, uint probe) {
+    return u[25].z > 1 && u[7].w == 0 && light_changed(v, u, probe);
+}
+
+// Whether it's `probe`'s turn: one in `turns` (row 25) updates each frame, spread over all three
+// axes. At 4 the canyon's update fell from about 16 to 4.9 ms, but the thin-wall test's leak rose
+// from 1.9% to 2.25% at steady state (bound 2%), cause not yet found (M4 4.8c; 4.8d), so only low
+// quality takes turns (M19).
+bool gi_turn(GiVolume v, uint4* u, uint probe) {
+    uint at = probe + probe / v.counts.x + probe / (v.counts.x * v.counts.y);
+    return at % u[25].z == u[4].w % u[25].z;
+}
+
+// The probe that dispatched slot `k` updates: `k` itself, or the `k`th place among those whose turn
+// it is (`gi_turn`) when only they are dispatched (row 25's w; `turn_slots` counts the places). A
+// place past its row's end gives an index past every probe.
+uint gi_dispatched(GiVolume v, uint4* u, uint k) {
+    if (u[25].w == 0) return k;
+    uint turns = u[25].z;
+    uint per_row = (v.counts.x + turns - 1) / turns;
+    uint row = k / per_row;
+    if (row >= v.counts.y * v.counts.z) return 0xffffffff;
+    uint before = (row * (v.counts.x + 1) + row / v.counts.y) % turns;
+    uint x = (u[4].w % turns + turns - before) % turns + (k % per_row) * turns;
+    return x < v.counts.x ? row * v.counts.x + x : 0xffffffff;
+}
 
 // Whether probe `index`'s grid point lies within moved bounds grown by a spacing (row 25's mask,
 // `gi/moved.rs`).
@@ -154,11 +198,14 @@ bool gi_near_moved(uint4* u, uint index) {
     return ((mask[index / 32] >> (index % 32)) & 1) != 0;
 }
 
+// All probes update while a lattice settles, and any near a light that just appeared; the rest take
+// turns. Probes buried in geometry or seeing nothing stay inactive until the lattice settles again
+// or something moves near them (only then does relocation run), so they aren't traced or blended.
 bool skipped(GiVolume v, uint4* u, uint probe) {
-    // Probes near moved geometry trace every update, active or not, so relocation reads fresh rays.
-    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe) || gi_near_moved(u, probe)) return false;
-    if (!gi_probe_active(v, probe)) return true;
-    return probe % GI_ROUND_ROBIN != u[4].w % GI_ROUND_ROBIN && !light_event(v, u, probe);
+    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe)) return false;
+    // Probes near moved geometry trace active or not, so relocation reads fresh rays.
+    if (!gi_probe_active(v, probe) && !gi_near_moved(u, probe)) return true;
+    return !gi_turn(v, u, probe) && !light_event(v, u, probe);
 }
 
 float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -173,9 +220,10 @@ groupshared float3 g_dir[GI_MAX_RAYS];
 
 // Loads probe `probe`'s rays into the group's memory (`lane` of `lanes` threads).
 void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
+    bool held = gi_held(v, (uint4*)p, probe);
     for (uint r = lane; r < v.rays; r += lanes) {
         g_ray[r] = gi_rays(v)[probe * v.rays + r];
-        g_dir[r] = ray_dir(p, r, v.rays);
+        g_dir[r] = ray_dir(p, r, v.rays, held);
     }
     GroupMemoryBarrierWithGroupSync();
 }
@@ -185,10 +233,10 @@ void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
 [numthreads(8, 8, 1)]
 void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = dispatch_group(group);
-    if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
+    uint probe = gi_dispatched(v, u, dispatch_group(group));
+    if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
     load_rays(v, p, probe, tid.y * GI_IRR + tid.x, GI_IRR * GI_IRR);
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_IRR) * 2.0 - 1.0);
@@ -212,7 +260,11 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     float2 mean = float2(0.0);
     for (uint k = 0; k < GI_IRR * GI_IRR; k++) { mean += g_luma[k]; }
     mean /= float(GI_IRR * GI_IRR);
-    float h = u[11].w != 0 || gi_probe_fresh(v, probe) ? 0.0 : gi_hysteresis(mean.x, mean.y, v.base_hysteresis, light_event(v, u, probe));
+    float h = gi_hysteresis(mean.x, mean.y, v.base_hysteresis, light_event(v, u, probe));
+    // Probes taking turns have few rays: beside a lamp their chance hits look like change every
+    // update, and light would jump. Once settled they average evenly, and fade when a light changes.
+    if (u[25].z > 1 && u[7].w == 0) h = gi_held(v, u, probe) ? GI_HELD_HYSTERESIS : v.base_hysteresis;
+    if (u[11].w != 0 || gi_probe_fresh(v, probe)) h = 0.0;
     gi_irr(v)[at] = float4(lerp(fresh, old, h), 1.0);
 }
 
@@ -221,10 +273,10 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
 [numthreads(16, 16, 1)]
 void gi_blend_distance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = dispatch_group(group);
-    if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
+    uint probe = gi_dispatched(v, u, dispatch_group(group));
+    if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
     load_rays(v, p, probe, tid.y * GI_DIST + tid.x, GI_DIST * GI_DIST);
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_DIST) * 2.0 - 1.0);
@@ -271,8 +323,8 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint tile = push.pass == 0 ? GI_IRR_TILE : GI_DIST_TILE;
     uint n = tile - 2;
     uint per = tile * tile;
-    if (idx >= gi_probe_count(v) * per) return;
-    uint probe = idx / per;
+    uint probe = gi_dispatched(v, (uint4*)g_buffers.ptr[push.params], idx / per);
+    if (probe >= gi_probe_count(v)) return;
     uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
     if (t.x != 0 && t.y != 0 && t.x != tile - 1 && t.y != tile - 1) return;
     uint2 s = border_source(t, n);
@@ -289,20 +341,22 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_relocate(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
-    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    if (idx >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !gi_near_moved(u, idx)) return;
+    uint idx = gi_dispatched(v, u, dispatch_index(dtid, 64));
+    if (idx >= gi_probe_count(v)) return;
+    bool moved = gi_near_moved(u, idx) && gi_turn(v, u, idx);
+    if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !moved) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
+    bool held = gi_held(v, (uint4*)p, idx);
     float near_back = GI_MISS, near_front = GI_MISS;
     float3 back_dir = float3(0.0), front_dir = float3(0.0);
     for (uint r = 0; r < v.rays; r++) {
         float w = gi_rays(v)[idx * v.rays + r].w;
         if (w >= GI_MISS * 0.5) continue;
         hits++;
-        float3 d = ray_dir(p, r, v.rays);
+        float3 d = ray_dir(p, r, v.rays, held);
         if (w < 0.0) {
             backs++;
             float t = -w / GI_BACKFACE;

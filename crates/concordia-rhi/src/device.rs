@@ -68,7 +68,7 @@ pub trait Device: Send + Sync {
     fn read_buffer(&self, buffer: Buffer, offset: u64, len: u64) -> Result<Vec<u8>, RhiError>;
     /// The bindless slot of a buffer created with `BufferUsage::BINDLESS`.
     fn buffer_index(&self, buffer: Buffer) -> Result<BindlessIndex, RhiError>;
-    /// Builds an acceleration structure (waits for the build); `Unsupported` unless
+    /// Builds an acceleration structure, finished before any work submitted after it runs; `Unsupported` unless
     /// `caps().ray_tracing`.
     fn build_acceleration_structure(
         &self,
@@ -149,6 +149,11 @@ pub trait Device: Send + Sync {
         target: crate::SurfaceTarget,
         format: crate::Format,
     ) -> Result<crate::Surface, RhiError>;
+    /// Lets the CPU run `frames` presented frames ahead of the GPU on `surface`: a backend that
+    /// chooses its image count keeps one more than that. Others ignore it.
+    fn set_surface_frames(&self, _surface: crate::Surface, _frames: u32) -> Result<(), RhiError> {
+        Ok(())
+    }
     /// The surface's next image as a render-target texture, sized `width`×`height` pixels; `None`
     /// when every image is still in use (skip the frame). One image at a time: present it before
     /// acquiring again.

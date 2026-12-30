@@ -7,6 +7,7 @@ use common::{M1, Scene};
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::gi::{Gi, GiSettings, GiTechnique};
 use concordia_render::{Camera, Image, Msaa, SpotLight};
+use concordia_scene::builtin::Transform;
 
 const SIZE: (u32, u32) = (240, 160);
 
@@ -336,4 +337,234 @@ fn gi_software_bvh_fallback_matches_ray_query_path() {
         score.mean, score.p99
     );
     assert!(score.mean <= 0.02, "{score:?}");
+}
+
+/// Frames that overlap on the GPU light a scene in motion exactly as frames drawn one at a time:
+/// preparing a frame never changes what the ones still drawing read (M19).
+#[test]
+fn overlapping_frames_light_the_scene_like_separate_ones() {
+    let light = |frames: usize| {
+        let mut renderer = common::renderer()?;
+        renderer.set_frames_in_flight(frames).unwrap();
+        renderer
+            .set_gi(Gi {
+                tier: None,
+                technique: GiTechnique::probes,
+                settings: GiSettings {
+                    turns: 4,
+                    ..GiSettings::default()
+                },
+            })
+            .unwrap();
+        let mut scene = Scene::new();
+        let grey = scene.material("white", white());
+        let up = Quat::IDENTITY;
+        scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(20.0));
+        let boxes: Vec<_> = (0..6)
+            .map(|k| scene.mesh("cube", grey.clone(), Vec3::X * k as f32, up, Vec3::ONE))
+            .collect();
+        let lamp = scene.entity(Vec3::new(0.0, 3.0, 0.0), up, Vec3::ONE);
+        let point = concordia_render::PointLight {
+            intensity_lumens: 4000.0,
+            range: 14.0,
+            ..Default::default()
+        };
+        scene.world.insert(lamp, point).unwrap();
+        scene.camera(
+            Vec3::new(0.0, 6.0, 9.0),
+            Vec3::ZERO,
+            Camera {
+                exposure_ev100: 3.0,
+                msaa: Msaa::Off,
+                ..Camera::reference()
+            },
+        );
+        let request = concordia_render::RenderRequest {
+            camera: None,
+            view: None,
+            width: SIZE.0,
+            height: SIZE.1,
+            overlays: None,
+            view_mode: concordia_render::ViewMode::lit,
+            debug: Vec::new(),
+            rigs: Vec::new(),
+            ui: Default::default(),
+        };
+        for frame in 0..48 {
+            for (k, b) in boxes.iter().enumerate() {
+                let angle = frame as f32 * 0.1 + k as f32;
+                let at = Vec3::new(angle.sin(), 0.2, angle.cos()) * 3.0;
+                let placed = scene.world.get_mut::<Transform>(*b).unwrap();
+                placed.translation = at;
+            }
+            let world = concordia_render::RenderWorld::extract(&scene.world);
+            renderer
+                .render_offscreen(&world, &mut scene.assets, &request, Default::default())
+                .unwrap();
+        }
+        Some(scene.render(&mut renderer, SIZE.0, SIZE.1).rgba)
+    };
+    let (Some(one), Some(two)) = (light(1), light(2)) else {
+        return;
+    };
+    let worst = one.iter().zip(&two).map(|(a, b)| a.abs_diff(*b)).max();
+    assert_eq!(worst, Some(0), "overlapping changes the light");
+}
+
+/// Lighting a lamp and its burning out show in the bounce light within half a second at low
+/// quality, where probes take turns and otherwise average slowly (M19).
+#[test]
+fn bounce_light_follows_a_lamp_that_switches() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    let gi = Gi {
+        tier: None,
+        technique: GiTechnique::probes,
+        settings: GiSettings {
+            rays: 128,
+            turns: 4,
+            ..GiSettings::default()
+        },
+    };
+    renderer.set_gi(gi).unwrap();
+    let mut scene = Scene::new();
+    let grey = scene.material("white", white());
+    let up = Quat::IDENTITY;
+    scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(20.0));
+    // Seen from above, the slab's top gets the lamp's light only by way of the floor and wall.
+    scene.mesh(
+        "cube",
+        grey.clone(),
+        Vec3::new(0.0, 2.0, 0.0),
+        up,
+        Vec3::new(3.0, 0.2, 3.0),
+    );
+    scene.mesh(
+        "cube",
+        grey,
+        Vec3::new(-3.0, 2.0, 0.0),
+        up,
+        Vec3::new(0.2, 4.0, 6.0),
+    );
+    let lamp = scene.entity(Vec3::new(0.0, 1.0, 0.0), up, Vec3::ONE);
+    scene.camera(
+        Vec3::new(1.0, 6.0, 0.5),
+        Vec3::new(0.0, 2.0, 0.0),
+        Camera {
+            exposure_ev100: -5.0,
+            msaa: Msaa::Off,
+            ..Camera::reference()
+        },
+    );
+    let mut shine = |intensity_lumens: f32, frames: u32| {
+        let light = concordia_render::PointLight {
+            intensity_lumens,
+            range: 14.0,
+            shadows: Some(Default::default()),
+            ..Default::default()
+        };
+        scene.world.insert(lamp, light).unwrap();
+        let mut image = Vec::new();
+        for _ in 0..frames {
+            image = scene.render(&mut renderer, SIZE.0, SIZE.1).rgba;
+        }
+        let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+        let at = |x: usize, y: usize| f64::from(image[(y * w + x) * 4 + 1]);
+        let middle =
+            (h * 3 / 8..h * 5 / 8).flat_map(|y| (w * 3 / 8..w * 5 / 8).map(move |x| (x, y)));
+        middle.clone().map(|(x, y)| at(x, y)).sum::<f64>() / middle.count() as f64
+    };
+    let dark = shine(0.0, 8);
+    let (soon, settled) = (shine(2400.0, 30), shine(2400.0, 300));
+    let (out, dark_again) = (shine(0.0, 30), shine(0.0, 300));
+    println!("dark {dark}; lit {soon}, then {settled}; out {out}, then {dark_again}");
+    assert!(settled > dark + 20.0, "the lamp's bounce light shows");
+    assert!(
+        (soon - settled).abs() < 0.1 * settled,
+        "lit: {soon} of {settled}"
+    );
+    // 0.15 on screen is about 2% of the light.
+    assert!(
+        out - dark < 0.15 * (settled - dark),
+        "out: {out}, from {settled}"
+    );
+}
+
+/// Something that starts to move doesn't make the light elsewhere jump at low quality, where a
+/// probe's few rays are too noisy to blend fast (M19).
+#[test]
+fn a_distant_move_leaves_a_lamp_lit_ground_steady() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    let gi = Gi {
+        tier: None,
+        technique: GiTechnique::probes,
+        settings: GiSettings {
+            rays: 128,
+            turns: 4,
+            ..GiSettings::default()
+        },
+    };
+    renderer.set_gi(gi).unwrap();
+    let mut scene = Scene::new();
+    let grey = scene.material("white", white());
+    let up = Quat::IDENTITY;
+    scene.mesh("plane", grey.clone(), Vec3::ZERO, up, Vec3::splat(40.0));
+    let cap = Vec3::new(0.5, 0.1, 0.5);
+    scene.mesh("cube", grey.clone(), Vec3::new(0.0, 3.1, -2.0), up, cap);
+    let wagon = scene.mesh("cube", grey, Vec3::new(9.0, 0.5, 0.0), up, Vec3::ONE);
+    let lamp = scene.entity(Vec3::new(0.0, 2.95, -2.0), up, Vec3::ONE);
+    let light = concordia_render::PointLight {
+        intensity_lumens: 2400.0,
+        range: 14.0,
+        ..Default::default()
+    };
+    scene.world.insert(lamp, light).unwrap();
+    scene.camera(
+        Vec3::new(0.0, 6.0, 4.0),
+        Vec3::new(0.0, 0.0, 0.0),
+        Camera {
+            exposure_ev100: 1.0,
+            msaa: Msaa::Off,
+            ..Camera::reference()
+        },
+    );
+    let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+    // The mean of each 16 × 16 block of the picture.
+    let mut blocks = |scene: &mut Scene| -> Vec<f32> {
+        let image = scene.render(&mut renderer, SIZE.0, SIZE.1).rgba;
+        let mean = |bx: usize, by: usize| {
+            let row = |y: usize| (0..16).map(move |x| (y * w + bx * 16 + x) * 4 + 1);
+            let at = (by * 16..by * 16 + 16).flat_map(row);
+            at.map(|k| f32::from(image[k])).sum::<f32>() / 256.0
+        };
+        let rows = (0..h / 16).flat_map(|y| (0..w / 16).map(move |x| (x, y)));
+        rows.map(|(x, y)| mean(x, y)).collect()
+    };
+    for _ in 0..60 {
+        blocks(&mut scene);
+    }
+    // The largest change between frames while the wagon stands, then as it sets off.
+    let mut last = blocks(&mut scene);
+    let mut watch = |speed: f32| {
+        let mut worst = 0.0f32;
+        for frame in 0..24 {
+            let placed = scene.world.get_mut::<Transform>(wagon).unwrap();
+            placed.translation.z = speed * frame as f32;
+            let now = blocks(&mut scene);
+            let steps = now.iter().zip(&last).map(|(a, b)| (a - b).abs());
+            worst = steps.fold(worst, f32::max);
+            last = now;
+        }
+        worst
+    };
+    let (still, moving) = (watch(0.0), watch(0.05));
+    println!("the largest change between frames: {still:.2} of 255 still, {moving:.2} moving");
+    assert!(
+        moving < still + 1.0,
+        "light jumps by {moving}, {still} at rest"
+    );
+    assert!(moving < 2.0, "light jumps by {moving}");
 }

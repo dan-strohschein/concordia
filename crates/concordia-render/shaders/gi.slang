@@ -26,7 +26,8 @@ public static const float GI_BACKFACE = 0.2;
 //  22 the top level's acceleration-structure index (ray queries, M4 4.8c), 1 when used
 //  23 the old origin cell (int xyz) and 1 when the lattice scrolled this update (M4 4.8d)
 //  24 the origin cell (int xyz), rounded once on the CPU (M9 9.0b5)
-//  25 the probes near moved bounds (buffer index, any; one bit a slot) (M9 9.0b5)
+//  25 the probes near moved bounds (buffer index, any; one bit a slot) (M9 9.0b5); the updates
+//     the probes share the work over, and 1 when only this one's probes are dispatched (M19)
 public struct GiVolume {
     public float3 origin; public float spacing;
     // The world cell of probe (0, 0, 0) (row 24): never rounded here, so the CPU agrees.
@@ -110,6 +111,11 @@ public float3 gi_octa_decode(float2 p) {
     float2 xy = z >= 0.0 ? p : (1.0 - abs(p.yx)) * gi_sign(p);
     return normalize(float3(xy, z));
 }
+
+// `light` as a 16-bit float texture can hold it, one step below the largest. Past its range some
+// GPUs store infinity, which blending with earlier frames would never lose.
+public static const float GI_STORED_MAX = 65472.0;
+public float3 gi_stored(float3 light) { return min(light, GI_STORED_MAX); }
 
 // Ray `i` of `n`: a spherical Fibonacci direction.
 public float3 gi_fibonacci(uint i, uint n) {

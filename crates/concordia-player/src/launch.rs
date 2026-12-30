@@ -194,17 +194,14 @@ impl Launch {
         code.check(&package.code.index)?;
         let mut project = PlayerProject::from_manifest_text(install, &package.project_manifest()?)?
             .with_tools(PlayerTools::new(Arc::clone(&package), code));
-        let saves = project.manifest.saves.clone().unwrap_or_default();
-        let user = project.user_folder_in(
-            &SavesSection {
-                location: SaveLocation::User,
-                ..saves
-            },
-            env,
-        )?;
-        if let Some(saves) = &mut project.manifest.saves {
-            saves.location = SaveLocation::User;
-        }
+        // Every game has a player with settings, so `[saves]` is on even where the project left it
+        // out: its module is what applies the saved settings.
+        let saves = SavesSection {
+            location: SaveLocation::User,
+            ..project.manifest.saves.take().unwrap_or_default()
+        };
+        let user = project.user_folder_in(&saves, env)?;
+        project.manifest.saves = Some(saves);
         if let Some(render) = &mut project.manifest.render {
             render.backend = package.manifest.backend.parse().map_err(|e| {
                 PlayerError::Package(concordia_package::PackageError::Manifest(format!(

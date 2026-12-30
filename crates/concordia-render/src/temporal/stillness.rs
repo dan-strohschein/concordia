@@ -2,6 +2,7 @@
 //! turnover after something that changes lighting changed, so a still pose keeps its convergence.
 
 use crate::extract::{LightView, PunctualLight, RenderWorld, SkinView};
+use crate::light_switch::Lights;
 use crate::{Environment, Fog};
 
 /// The parts of a frame's world that light surfaces without moving them.
@@ -14,6 +15,10 @@ struct Lighting {
     fog: Option<Fog>,
 }
 
+/// Frames after a light switches in which depth edges drop its old light too. Any longer and
+/// sub-pixel wires would shimmer for longer.
+const RELIT_FRAMES: u32 = 2;
+
 /// What changed lighting last frame could compare, and the frames since anything did.
 #[derive(Debug)]
 pub(crate) struct Stillness {
@@ -21,6 +26,10 @@ pub(crate) struct Stillness {
     last: Option<Lighting>,
     /// Frames since the last change (`u32::MAX`: none seen).
     still: u32,
+    /// Last frame's lamps.
+    lamps: Lights,
+    /// Frames since a lamp came, went or switched (`u32::MAX`: none seen).
+    since_switch: u32,
 }
 
 impl Default for Stillness {
@@ -28,6 +37,8 @@ impl Default for Stillness {
         Self {
             last: None,
             still: u32::MAX,
+            lamps: Lights::default(),
+            since_switch: u32::MAX,
         }
     }
 }
@@ -57,6 +68,11 @@ impl Stillness {
         } else {
             self.still.saturating_add(1)
         };
+        let switched = !self.lamps.frame(&world.punctual).1.is_empty();
+        self.since_switch = match switched && self.last.is_some() {
+            true => 0,
+            false => self.since_switch.saturating_add(1),
+        };
         self.last = Some(now);
     }
 
@@ -65,6 +81,12 @@ impl Stillness {
     pub(crate) fn rejecting(&self, phases: f32) -> bool {
         debug_assert!(phases >= 1.0, "phases {phases}");
         (self.still as f32) < phases
+    }
+
+    /// Whether a lamp just switched: its old light must go from depth edges too, which still
+    /// rejection otherwise leaves alone.
+    pub(crate) fn relit(&self) -> bool {
+        self.since_switch < RELIT_FRAMES
     }
 
     /// Forgets last frame (camera cuts, scene loads): the next frame changes nothing.
@@ -156,12 +178,18 @@ mod tests {
         s.observe(&world(100.0, 0.0), false, false);
         s.observe(&world(100.0, 0.0), false, false);
         assert!(!s.rejecting(1.0), "still");
+        assert!(!s.relit(), "no lamp switched");
         s.observe(&world(400.0, 0.0), false, false);
         assert!(s.rejecting(1.0), "a lamp brightened");
+        assert!(s.relit(), "a lamp switched");
         s.observe(&world(400.0, 0.0), false, false);
         assert!(!s.rejecting(1.0), "still");
         s.observe(&world(400.0, 1.0), false, false);
         assert!(s.rejecting(1.0), "a rigid piece moved");
+        for _ in 0..RELIT_FRAMES {
+            s.observe(&world(300.0, 1.0), false, false);
+        }
+        assert!(!s.relit(), "a flicker isn't a switch");
     }
 
     #[test]

@@ -79,6 +79,10 @@ pub struct PerfScene {
     /// The GI to measure with (absent: the project's setting; M9 9.10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gi: Option<PerfGi>,
+    /// The player's quality level to measure at, 0 to 4 (absent: the default; M19). It limits the
+    /// GI; the size is this scene's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<u8>,
     /// Measure the play world, one tick per frame (absent: the edit world, which never simulates).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub play: Option<PerfPlay>,
@@ -111,6 +115,9 @@ impl PerfScene {
         }
         if self.soft_shadows.is_some() && self.shadows.is_none() {
             return fail("soft_shadows needs shadows (render.set_shadows sets both)".into());
+        }
+        if let Some(level) = self.quality {
+            concordia_render::Quality::new(level).map_err(|e| PerfError::Invalid(e.to_string()))?;
         }
         if let Some(t) = self.temporal {
             Upscale::try_from(f64::from(t.upscale))

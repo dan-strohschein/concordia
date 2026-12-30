@@ -27,9 +27,14 @@ const SCENE: &str = "Scene(format: 1, id: \"0193a1c2-7e40-7000-8000-000000000001
 
 /// The small game cooked and packaged in `dir/game`.
 fn install(dir: &Path) -> std::path::PathBuf {
+    install_with(dir, MANIFEST)
+}
+
+/// [`install`] with its own `concordia.toml`.
+fn install_with(dir: &Path, manifest: &str) -> std::path::PathBuf {
     let src = dir.join("src");
     std::fs::create_dir_all(src.join("scenes")).unwrap();
-    std::fs::write(src.join("concordia.toml"), MANIFEST).unwrap();
+    std::fs::write(src.join("concordia.toml"), manifest).unwrap();
     std::fs::write(src.join("scenes/main.scene.ron"), SCENE).unwrap();
     let mut db = AssetDb::new(&src, Box::new(SystemIdGen)).unwrap();
     let cooked = cook(&src, &mut db, &[]).unwrap();
@@ -115,4 +120,36 @@ fn packaged_player_saves_in_the_per_user_folder() {
         .call(s, "save.read", json!({"slot": "slot1"}))
         .unwrap();
     assert_eq!(read["text"], "{\"level\": 3}", "and the save");
+}
+
+/// A game without `[saves]` still plays with the player's saved settings, and can change them.
+#[test]
+fn a_game_without_saves_still_applies_the_players_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest =
+        "[project]\nname = \"saver-game\"\n\n[scene]\nmain = \"scenes/main.scene.ron\"\n";
+    let root = install_with(dir.path(), manifest);
+    let env = env_in(&dir.path().join("data"));
+    let first = Launch::prepare(&root, &env).unwrap();
+    let saved = concordia_script_protocol::save::UserSettings {
+        quality: 0,
+        ..Default::default()
+    };
+    concordia_save::SaveStore::new(first.user)
+        .write_settings(&saved)
+        .unwrap();
+
+    let launch = Launch::prepare(&root, &env).unwrap();
+    assert_eq!(launch.settings, saved);
+    let mut engine = Engine::new(launch.engine_config(Playback::Headless).unwrap()).unwrap();
+    let s = engine.open_session();
+    engine
+        .call(s, "scene.open", json!({"path": "scenes/main.scene.ron"}))
+        .unwrap();
+    engine.call(s, "sim.step", json!({"ticks": 1})).unwrap();
+    let play = engine.world(concordia_api::WorldSel::play).unwrap();
+    let applied = play
+        .resource::<concordia_script_protocol::save::AppliedSettings>()
+        .expect("the play world has the player's settings");
+    assert_eq!(applied.settings, saved);
 }

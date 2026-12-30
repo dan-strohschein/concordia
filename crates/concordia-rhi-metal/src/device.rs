@@ -88,6 +88,8 @@ pub(crate) struct Inner {
     /// Acceleration structures (M4 4.8c) and their resource-id table.
     pub(crate) accels: Slots<crate::accel::AccelEntry>,
     pub(crate) accel_table: Table,
+    /// Top-level builds the GPU may not have finished.
+    pub(crate) pending_accels: Vec<crate::accel::PendingBuild>,
     /// Static samplers referenced from the texture table (kept alive here).
     _samplers: Vec<Retained<MtlSampler>>,
     pub(crate) last: Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
@@ -166,6 +168,7 @@ impl MetalDevice {
             texture_table,
             volume_table,
             accels: Slots::default(),
+            pending_accels: Vec::new(),
             accel_table: Table::with_capacity(
                 &device,
                 "acceleration structure",
@@ -701,7 +704,14 @@ impl Device for MetalDevice {
     }
 
     fn wait_idle(&self) -> Result<(), RhiError> {
-        let last = self.lock()?.last.clone();
+        let (last, builds) = {
+            let inner = self.lock()?;
+            let builds: Vec<_> = inner.pending_accels.iter().map(|b| b.cb.clone()).collect();
+            (inner.last.clone(), builds)
+        };
+        for build in builds {
+            build.waitUntilCompleted();
+        }
         let Some(command_buffer) = last else {
             return Ok(());
         };
@@ -722,7 +732,8 @@ impl Device for MetalDevice {
         if let Some(entry) = inner.buffers.remove(buffer.index(), buffer.generation())
             && let Some(slot) = entry.bindless
         {
-            inner.buffer_table.release(slot);
+            let last = inner.last.clone();
+            inner.buffer_table.release(slot, last);
         }
     }
 
@@ -763,7 +774,8 @@ impl Device for MetalDevice {
         if let Some(entry) = inner.textures.remove(texture.index(), texture.generation())
             && let Some(slot) = entry.bindless
         {
-            table_for(&mut inner, &entry.desc).release(slot);
+            let last = inner.last.clone();
+            table_for(&mut inner, &entry.desc).release(slot, last);
         }
     }
 
@@ -777,6 +789,16 @@ impl Device for MetalDevice {
         let entry = unsafe { crate::surface::SurfaceEntry::new(&inner.device, target, format)? };
         let (index, generation) = inner.surfaces.insert(entry);
         Ok(Surface::from_raw(index, generation))
+    }
+
+    fn set_surface_frames(&self, surface: Surface, frames: u32) -> Result<(), RhiError> {
+        let inner = &mut *self.lock()?;
+        inner
+            .surfaces
+            .get_mut(surface.index(), surface.generation())
+            .ok_or_else(|| stale("surface", surface.index(), surface.generation()))?
+            .set_frames(frames);
+        Ok(())
     }
 
     fn acquire(
@@ -839,7 +861,13 @@ impl Device for MetalDevice {
             if let Some(callback) = present.on_presented {
                 crate::surface::on_presented(&drawable, callback);
             }
-            command_buffer.presentDrawable(objc2::runtime::ProtocolObject::from_ref(&*drawable));
+            let shown = objc2::runtime::ProtocolObject::from_ref(&*drawable);
+            match present.min_display {
+                Some(least) => {
+                    command_buffer.presentDrawable_afterMinimumDuration(shown, least.as_secs_f64())
+                }
+                None => command_buffer.presentDrawable(shown),
+            }
             command_buffer.commit();
             inner.last = Some(command_buffer);
             Ok(())
