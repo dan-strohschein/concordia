@@ -644,6 +644,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-anim",
  "concordia-api",
+ "concordia-command",
  "concordia-core",
  "concordia-graph",
  "concordia-nav",
@@ -1278,7 +1279,10 @@ dependencies = [
  "concordia-net-wire",
  "concordia-reflect",
  "concordia-replication",
+ "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
+ "concordia-terra-sim",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
