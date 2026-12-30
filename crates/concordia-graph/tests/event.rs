@@ -89,6 +89,7 @@ fn event_graph(nodes: Vec<(u32, Node)>, exec: &[(u32, &str, u32, &str)]) -> Grap
             .map(|(a, ap, b, bp)| ExecLink(nid(*a), (*ap).into(), nid(*b), (*bp).into()))
             .collect(),
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     }
 }
 

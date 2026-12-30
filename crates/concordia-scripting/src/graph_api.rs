@@ -132,7 +132,7 @@ impl Method for GraphRead {
     }
 }
 
-/// For each node, the actor of the last edit that changed its definition, position or exec links.
+/// For each node, the actor of the last edit that changed its definition, position, label or exec links.
 fn authors(history: &[concordia_api::DocumentEdit]) -> BTreeMap<String, String> {
     let graph_of = |t: &Option<String>| t.as_deref().and_then(|t| read_graph(t).ok());
     let mut authors = BTreeMap::new();
@@ -152,7 +152,8 @@ fn authors(history: &[concordia_api::DocumentEdit]) -> BTreeMap<String, String> 
     authors
 }
 
-/// Whether node `id` differs between the graphs (definition, position, or an exec link on it).
+/// Whether node `id` differs between the graphs (definition, position, label, or an exec link on
+/// it).
 fn node_changed(before: Option<&Graph>, after: &Graph, id: &str) -> bool {
     let Some(before) = before else {
         return true;
@@ -166,6 +167,7 @@ fn node_changed(before: Option<&Graph>, after: &Graph, id: &str) -> bool {
     };
     before.nodes.get(id) != after.nodes.get(id)
         || before.layout.get(id) != after.layout.get(id)
+        || before.labels.get(id) != after.labels.get(id)
         || links(before) != links(after)
 }
 

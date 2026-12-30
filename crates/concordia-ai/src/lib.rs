@@ -36,7 +36,7 @@ mod utility;
 pub use act::{Acting, AiActAborted, AiActDone, AiActStarted, WaitingAct};
 pub use agent::{Agent, AiTell, PREPARE, RunningTrees};
 pub use asking::{Ask, Asking, BestPoint, QUERY, Queries, QueryCursor, QueryStats};
-pub use behavior_graph::compile_behavior;
+pub use behavior_graph::{compile_behavior, step_order};
 pub use blackboard::{BbType, BbValue, Blackboard, BlackboardError};
 pub use bt::{
     Abort, BehaviorTree, BtNode, CmpOp, NodeKind, Pace, ParallelPolicy, Spec, TaskKind, TreeError,

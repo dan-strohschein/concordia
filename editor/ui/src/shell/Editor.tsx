@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Activity } from "../activity/Activity";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import { graphTab } from "../behavior/open";
 import { FileSystem } from "../files/FileSystem";
 import { FracturePanel } from "../fracture/FracturePanel";
 import { PAINT_LAYER } from "../garment/brush";
@@ -89,7 +90,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
   const fileMenu = useFileMenu(session);
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
-  const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
+  const openGraph = useCallback((path: string) => void graphTab(session, path).then(open), [session, open]);
   const openCode = useCallback((path: string) => open({ kind: "code", path }), [open]);
   const openMaterial = useCallback((path: string) => open({ kind: "material", path }), [open]);
   const openClip = useCallback((clip: string) => open({ kind: "anim", clip }), [open]);

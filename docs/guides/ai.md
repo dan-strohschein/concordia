@@ -158,6 +158,8 @@ PositionQuery(
 - **Weighing options:** `behavior.utility { momentum, top_n }` runs the `behavior.option { name, weight }` child that scores best. A score is the weight times the option's factors (`factor0`, `factor1`, …), each linked from a curve node: `utility.linear`, `polynomial`, `logistic`, `logit` or `piecewise`. A curve reads one of `key` (a number or bool), `value` (a constant) or `graph`.
 - **Your own scoring:** `graph` names a pure Function `.graph.ron` with one f32 output, whose inputs are blackboard keys of the same name and type (in `.bt.ron`: `input: Graph("ai/worry.graph.ron")`). Unset keys read as 0. If it is missing or doesn't fit the tree's keys, the tree doesn't load, and the log says why.
 - **From text to graph:** `ai.convert { path: "ai/guard.bt.ron" }` writes `ai/guard.graph.ron`, checked to compile to exactly the same tree, and leaves the original. Point `ai.Brain` at the graph to use it.
+- **Names and notes:** name a step so people and agents can follow a brain: `graph.apply` with `SetLabel { node, name, note }`, or `name: "Keep company"` on a `.bt.ron` node. `ai.history` gives the name. Names and notes never change what an actor does. A `.bt.ron` holds names only.
+- **Reading one as a tree:** `ai.brain_read { path }` takes either kind of file and gives its graph, its steps in the order they are tried (the numbers `ai.history` uses) and its problems.
 
 ## Perception
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.

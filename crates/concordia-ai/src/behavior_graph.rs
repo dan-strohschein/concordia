@@ -96,6 +96,27 @@ fn children<'g>(graph: &'g Graph, node: &str, pins: &[&str]) -> Vec<&'g str> {
         .collect()
 }
 
+/// The graph's tree nodes in the order they are tried, as [`compile_behavior`] numbers them. It
+/// goes as far as it can in a graph with mistakes.
+pub fn step_order(graph: &Graph) -> Vec<String> {
+    let root = graph.nodes.iter().find(|(_, n)| n.op == "behavior.root");
+    let mut order = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut next: Vec<&str> = root.map(|(id, _)| id.as_str()).into_iter().collect();
+    while let Some(id) = next.pop() {
+        let Some(node) = graph.nodes.get(id).filter(|_| seen.insert(id)) else {
+            continue;
+        };
+        if !["behavior.root", "behavior.option"].contains(&node.op.as_str()) {
+            order.push(id.to_owned());
+        }
+        let below = numbered_children(graph, id).into_iter();
+        let below: Vec<&str> = below.chain(children(graph, id, &["child"])).collect();
+        next.extend(below.into_iter().rev());
+    }
+    order
+}
+
 struct Compiler<'g> {
     graph: &'g Graph,
     keys: &'g BTreeMap<String, BbType>,
@@ -113,7 +134,14 @@ fn numbered_children<'g>(graph: &'g Graph, node: &str) -> Vec<&'g str> {
 }
 
 impl Compiler<'_> {
+    /// Node `id` and all below it, with its name.
     fn spec(&mut self, id: &str) -> Result<Spec, Diagnostic> {
+        let spec = self.nameless(id)?;
+        let label = self.graph.labels.get(id);
+        Ok(spec.named(label.map_or("", |l| &l.name)))
+    }
+
+    fn nameless(&mut self, id: &str) -> Result<Spec, Diagnostic> {
         if !self.visiting.insert(id.to_owned()) {
             return Err(diag(
                 Some(id),

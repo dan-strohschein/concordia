@@ -4,6 +4,7 @@
 // imported show an Import button; models can be dragged into the viewport. The listing refreshes
 // when a scene is saved or opened and when an asset is written or imported.
 import { isAnimGraph } from "../animgraph/files";
+import { isTree } from "../behavior/files";
 import { isCodeFile } from "../code/languages";
 import { useCallback, useEffect, useState } from "react";
 
@@ -43,13 +44,16 @@ const ICONS: Record<ProjectFile["kind"], IconName> = {
 /** Graphs are `.graph.ron` files (the engine lists them as other files). */
 export const isGraph = (path: string) => path.endsWith(".graph.ron");
 
+/** Files drawn as a graph: `.graph.ron` files and behavior trees. */
+const drawnAsGraph = (path: string) => isGraph(path) || isTree(path);
+
 /** Files the Inspector shows: materials and rigs. */
 const inspectable = (file: ProjectFile) => file.kind === "material" || isRigFile(file.path);
 
 interface FileSystemProps {
   session: EditorSession;
   onOpenScene: (path: string) => void;
-  /** Called when a `.graph.ron` is double-clicked (opened in the Graph panel). */
+  /** Called when a `.graph.ron` or a `.bt.ron` is double-clicked (opened in the Behavior or Graph panel). */
   onOpenGraph?: (path: string) => void;
   /** Called when another text file is double-clicked, or any with ⌥ (opened in a code tab). */
   onOpenCode?: (path: string) => void;
@@ -185,7 +189,7 @@ function File({
         onDoubleClick={(e) => {
           if (e.altKey && code) onOpenCode?.(file.path);
           else if (file.kind === "scene") onOpenScene(file.path);
-          else if (isGraph(file.path)) onOpenGraph?.(file.path);
+          else if (drawnAsGraph(file.path)) onOpenGraph?.(file.path);
           else if (file.kind === "material") onOpenMaterial?.(file.path);
           else if (isClipFile(file.path)) onOpenClip?.(file.path);
           else if (isAnimGraph(file.path)) onOpenAnimGraph?.(file.path);
@@ -212,7 +216,7 @@ function File({
         )}
         <Icon
           name={
-            isGraph(file.path)
+            drawnAsGraph(file.path)
               ? "graph"
               : isClipFile(file.path)
                 ? "anim"
@@ -220,7 +224,7 @@ function File({
                   ? "code"
                   : ICONS[file.kind]
           }
-          kind={isGraph(file.path) ? "graph" : KINDS[file.kind]}
+          kind={drawnAsGraph(file.path) ? "graph" : KINDS[file.kind]}
           size={14}
         />
         <span className="cn-row-label">{name}</span>

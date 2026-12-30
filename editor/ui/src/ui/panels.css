@@ -431,6 +431,192 @@
   filter: drop-shadow(0 0 4px var(--c-ion));
 }
 
+/* A brain's tab (ADR-0304): cards with what guards them on top, and the details beside them.
+   Row heights match `behavior/layout.ts`. */
+.cn-brain-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  flex: 1;
+  min-height: 0;
+}
+.cn-brain-card {
+  --node: var(--n-other);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-left: 4px solid var(--node);
+  border-radius: var(--radius-md);
+  color: var(--c-starlight);
+  font-size: var(--size-sm);
+}
+.cn-brain-card:hover,
+.cn-brain-card[data-selected="true"] {
+  border-color: var(--c-ion);
+  border-left-color: var(--node);
+  box-shadow: 0 0 0 1px var(--c-ion);
+}
+.cn-brain-card[data-state="invalid"] {
+  border-color: var(--c-plasma);
+}
+.cn-brain-card[data-loose="true"] {
+  border-style: dashed;
+}
+.cn-brain-card[data-dim="true"] {
+  opacity: 0.3;
+}
+.cn-brain-card i,
+.cn-brain-details i {
+  flex: none;
+  color: var(--c-haze);
+  font: var(--size-xs) var(--font-mono);
+}
+.cn-brain-guard,
+.cn-brain-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+.cn-brain-guard {
+  box-sizing: border-box;
+  height: 24px;
+  background: var(--c-hull);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--n-variable);
+  font-size: var(--size-xs);
+}
+.cn-brain-title {
+  height: 38px;
+}
+.cn-brain-guard > span,
+.cn-brain-title > b,
+.cn-brain-problem {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-brain-title > b {
+  font-weight: 600;
+}
+.cn-brain-note {
+  display: grid;
+  color: var(--c-ion);
+}
+.cn-brain-problem {
+  height: 26px;
+  padding: 0 8px;
+  border-top: 1px solid var(--c-rim);
+  color: var(--c-plasma);
+  font-size: var(--size-xs);
+  line-height: 25px;
+}
+/* Room for the fold button, so it never covers a number. */
+.cn-brain-card[data-folds="true"] > .cn-brain-guard,
+.cn-brain-card[data-folds="true"] > .cn-brain-title {
+  padding-right: 17px;
+}
+.cn-brain-fold {
+  position: absolute;
+  top: 50%;
+  right: -11px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  transform: translateY(-50%);
+  background: var(--c-hull);
+  border: 1px solid var(--c-rim);
+  border-radius: 11px;
+  color: var(--c-haze);
+  font: var(--size-xs) var(--font-mono);
+  cursor: pointer;
+}
+.cn-brain-fold:hover,
+.cn-brain-fold:focus-visible {
+  border-color: var(--c-ion);
+  color: var(--c-starlight);
+  outline: none;
+}
+.cn-graph .react-flow__handle.cn-brain-end {
+  opacity: 0;
+  pointer-events: none;
+}
+.cn-brain-loose {
+  color: var(--c-amber);
+  font-size: var(--size-sm);
+  white-space: nowrap;
+}
+.cn-brain-banner {
+  margin: 0;
+  padding: 6px var(--space-3);
+  background: var(--c-hull);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-haze);
+  font-size: var(--size-xs);
+}
+.cn-brain-banner.cn-graph-error {
+  color: var(--c-plasma);
+}
+.cn-brain-details {
+  padding: var(--space-3);
+  overflow-y: auto;
+  background: var(--c-hull);
+  border-left: 1px solid var(--c-rim);
+  font-size: var(--size-sm);
+}
+.cn-brain-details h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 4px;
+  font-size: var(--size-sm);
+}
+.cn-brain-details h4 {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--n-variable);
+  font-size: var(--size-xs);
+}
+.cn-brain-details section + section {
+  margin-top: var(--space-3);
+}
+.cn-brain-details p {
+  margin: 0 0 var(--space-2);
+}
+.cn-brain-kind {
+  color: var(--c-haze);
+}
+.cn-brain-note-text {
+  white-space: pre-wrap;
+}
+.cn-brain-rows {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+.cn-brain-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-brain-rows dt {
+  color: var(--c-haze);
+}
+.cn-brain-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
 /* The material editor (ADR-0385): the preview on the left, the settings on the right. */
 .cn-mat {
   display: grid;

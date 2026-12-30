@@ -772,8 +772,9 @@ impl<'a> EngineHost<'a> {
                     | Happened::Ended { node, .. }
                     | Happened::Stopped { node, .. } => *node,
                 };
-                let kind = tree.nodes.get(node as usize).map(|n| kind_name(&n.kind));
-                HistoryEntry::new(tick, what, kind.unwrap_or_default(), why)
+                let node = tree.nodes.get(node as usize);
+                let about = node.map(|n| (kind_name(&n.kind), n.name.clone()));
+                HistoryEntry::new(tick, what, about.unwrap_or_default(), why)
             })
             .collect();
         if !entries.is_empty() {

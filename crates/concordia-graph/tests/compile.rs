@@ -41,6 +41,7 @@ fn function(inputs: &[(&str, &str)], outputs: &[(&str, &str)], nodes: Vec<(u32, 
         nodes: nodes.into_iter().map(|(n, node)| (id(n), node)).collect(),
         exec: vec![],
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     }
 }
 

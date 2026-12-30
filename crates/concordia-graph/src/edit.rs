@@ -7,7 +7,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::format::v7;
-use crate::{ExecLink, Graph, GraphKind, Input, Literal, Node, Signature, Variable};
+use crate::{ExecLink, Graph, GraphKind, Input, Label, Literal, Node, Signature, Variable};
 
 /// One edit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -28,7 +28,19 @@ pub enum GraphEdit {
         /// Its position, `[x, y]`.
         at: [f32; 2],
     },
-    /// Removes a node, its layout and every link to or from it.
+    /// Names a node, or notes something about it (never changes what the graph means). Replaces
+    /// both; leave both empty to clear them.
+    SetLabel {
+        /// The node.
+        node: String,
+        /// A short name, on one line.
+        #[serde(default)]
+        name: String,
+        /// A longer note.
+        #[serde(default)]
+        note: String,
+    },
+    /// Removes a node, its layout, its label and every link to or from it.
     RemoveNode {
         /// The node.
         id: String,
@@ -119,6 +131,7 @@ pub fn new_graph(kind: GraphKind, id: String) -> Graph {
         nodes: BTreeMap::new(),
         exec: Vec::new(),
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     }
 }
 
@@ -182,10 +195,27 @@ fn apply(g: &mut Graph, edit: &GraphEdit, added: &mut Vec<String>) -> Result<(),
             exists(g, n)?;
             g.layout.insert(n.clone(), (at[0], at[1]));
         }
+        GraphEdit::SetLabel {
+            node: n,
+            name,
+            note,
+        } => {
+            exists(g, n)?;
+            let (name, note) = (name.trim().to_owned(), note.trim().to_owned());
+            if name.contains('\n') {
+                return Err("a name is one line; put the rest in the note".into());
+            }
+            let label = Label { name, note };
+            match label == Label::default() {
+                true => g.labels.remove(n),
+                false => g.labels.insert(n.clone(), label),
+            };
+        }
         GraphEdit::RemoveNode { id } => {
             exists(g, id)?;
             g.nodes.remove(id);
             g.layout.remove(id);
+            g.labels.remove(id);
             g.exec.retain(|e| e.0 != *id && e.2 != *id);
             for n in g.nodes.values_mut() {
                 n.inputs
