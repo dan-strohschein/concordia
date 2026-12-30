@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p test-room-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Download every crate the tests build or inspect with `--offline`, for all platforms
 fetch:
@@ -95,6 +95,11 @@ wasm:
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/shard_timer.wasm
     mkdir -p examples/m11-sparx/build
     cp {{wasm_dir}}/wasm32-wasip2/release/shard_timer.wasm examples/m11-sparx/build/shard_timer.wasm
+    # The M23 test room's rules (examples/m23-test-room, 23a.7).
+    cargo build -p test-room-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm
+    mkdir -p examples/m23-test-room/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm examples/m23-test-room/build/test_room_rules.wasm
     # Lamplight's rules module (examples/m2-lamplight, 2.10c).
     cargo build -p lamplight-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm
@@ -252,6 +257,16 @@ corpus:
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 
+# Build only the M23 test room's rules module into examples/m23-test-room/build
+test-room-build:
+    cargo build -p test-room-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    mkdir -p examples/m23-test-room/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm examples/m23-test-room/build/test_room_rules.wasm
+
+# Walk around the M23 test room (examples/m23-test-room) with the AI's drawings on (F3 hides them)
+test-room: test-room-build
+    cargo run --release -p concordia-cli -- run --project examples/m23-test-room --debug-layers ai_senses,ai_memory,ai_turns,ai_places
+
 # Build native module library fixtures (ADR-0061), in their own target dir so their features
 # never unify into the workspace build
 native-fixtures:
@@ -358,6 +373,7 @@ gate-tests milestone:
         m15) extra=" | (package(concordia-unwrap) & ((binary(unwrap) & test(/^(unwrap_is_identical_across_thread_counts|unwrap_output_hash_is_pinned)$/)) | binary(bars) | (binary(packing) & test(/^packing_is_identical_across_thread_counts$/)) | (binary(charts) & test(/^chart_counts_are_within_one_and_a_half_xatlas$/)))) | (package(concordia-import-gltf) & binary(uvs) & test(/^(default_settings_keep_artifacts_byte_identical|generated_uvs_are_identical_across_thread_counts)$/)) | (package(concordia-import-fbx) & binary(uvs) & test(/^default_settings_keep_artifacts_byte_identical$/))" ;; \
         m6) extra=" | (package(concordia-script-wasm) & binary(plugin) & test(/^(ungranted_capability_is_denied_with_the_grant_to_add|scoped_grant_allows_only_matching_methods|filesystem_access_is_limited_to_granted_dirs|hand_edited_fs_grants_outside_the_project_are_refused_at_load|net_grant_is_refused_in_m6|wasm_plugin_systems_are_deterministic_across_threads)$/)) | (package(concordia-evolve) & binary(native_host) & test(/^(unapproved_native_plugin_is_not_loaded|tampered_plugin_is_refused_until_reapproved|tampering_with_the_library_alone_is_refused|lock_with_matching_hash_but_no_approval_is_refused|bytes_loaded_are_the_bytes_approved|plugin_systems_hash_identically_at_1_and_8_threads)$/)) | (package(concordia-scene) & binary(opaque) & test(/^scene_with_missing_plugin_components_roundtrips_byte_identical$/)) | (package(concordia-cli) & binary(plugin_cli) & test(/^plugin_package_is_reproducible$/)) | (package(concordia-evolve) & binary(process) & test(/^(unapproved_process_module_is_not_run|changed_process_executable_needs_reapproval)$/))" ;; \
         m13) extra=" | (package(concordia-anim) & binary(graph_v1_baseline) & test(/^v1_graphs_keep_their_sampled_poses$/))" ;; \
+        m23a) extra=" | (package(concordia-app) & test(/::a_project_without_ai_adds_no_ai_work$/))" ;; \
         m19) extra=" | package(concordia-player) | package(concordia-package)" ;; \
         *) extra="" ;; \
     esac; \

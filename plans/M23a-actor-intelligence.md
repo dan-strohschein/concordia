@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.5 done; 23a.6 done; 23a.7 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; **done**: 23a.0 to 23a.7 built, checkpoint 1 passed and the gate green on the Mac the same day; the full regression runs at M23's end · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -185,19 +185,19 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - **A peaceful actor** in the test room: an animal that wanders, follows the player and runs from loud noises. It is built from a profile alone, with no engine code of its own.
   - `docs/guides/ai.md` and the crate's `AGENTS.md`.
 - **Tests:** `history_reads_do_not_change_the_world_hash`, `the_test_room_replays_exactly_at_1_and_8_threads`.
-- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on.
-- **Done criteria:** **checkpoint 1:** the author walks around the test room.
+- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room, a small project of its own (`examples/m23-test-room`, `just test-room`), built 2026-12-29. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on. Building it showed two things: 38 actors don't fit on one circle, so the pack's brain has an inner one behind a turn pool and an outer one; and `ai.profile_check` missed a broken position query, which it now names.
+- **Done criteria:** **checkpoint 1:** the author walks around the test room. **Passed 2026-12-29:** the author tried every option, and the actors behaved as expected.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate-tests M23a`:
-1. A scripted test-room session shows, from signals, a pack surrounding, taking turns, flanking, calling and fleeing, an ally guarding, and the animal wandering, following and running from a noise.
+1. A scripted test-room session shows, from what the actors do and `ai.history`, a pack surrounding, taking turns, flanking, calling and fleeing, an ally guarding, and the animal wandering, following and running from a noise.
 2. A turn limit is never broken over 60 s with 50 actors.
 3. The session replays exactly at 1 and 8 threads.
 4. A project without `[ai]` runs no AI processor and stores no AI component.
 5. No public type, method or node added by M23a is named after enemies or combat.
 6. Report only: AI time per tick with 50 actors in a release build on the M3 Pro. The target is **2 ms** of the 16.7 ms frame; it's a planning figure to be corrected by the first measurement.
 
-Then checkpoint 1.
+**Results (2026-12-29, `tests/gates/m23a_actors.rs`):** items 1 to 5 pass. Item 6: the AI takes a median of **1.41 ms** a tick (99th percentile 1.56 ms) with 50 actors, on 8 threads and on battery; shared waves count whole, so this errs high. The rest of the tick wasn't measured on its own.
 
 ## Risks & mitigations
 | Risk | Mitigation |

@@ -59,7 +59,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 Colledanchise & Ögren, *Behavior Trees in Robotics and AI* (CRC 2018) for composite semantics; Champandard's AiGameDev articles on event-driven BTs (2007–2012) and UE's public behavior-tree documentation for abort modes (no code); Mark & Dill, "Improving AI Decision Modeling Through Utility Theory" (GDC 2010); Mark, "Building a Better Centaur: AI at Massive Scale" (GDC 2015) for the compensation factor; Graham, "An Introduction to Utility Theory" (Game AI Pro, 2013) for curves.
 
 ## Status
-M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a 23a.1–23a.3: actors the game controls in play, position queries, turns, groups, places, calls, moves.
+M4 4.12a–e: the pure runtime, the engine module, perception, the LLM seam and Behavior graphs on the runtime. M23a (done, gate `tests/gates/m23a_actors.rs`): actors the game controls in play, position queries, turns, groups, places, calls, moves, graph nodes, profiles and variants, choosing actions, giving up, `ai.history` and debug layers.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

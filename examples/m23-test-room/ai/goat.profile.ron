@@ -1,0 +1,16 @@
+// Peaceful: wanders, follows the player, comes to dinner, runs from loud noises. No actions.
+Profile(
+    format: 1,
+    brain: "ai/grazer.bt.ron",
+    settings: (
+        side: "animals",
+        moves: (walk: 1.0, run: 4.5),
+        senses: (sight_range: 7.0, sight_fov: 300.0, hearing_range: 25.0, eye_height: 0.7, memory_seconds: 4.0),
+        interests: {
+            "friend": (notices: Sides(["player"]), pick: Nearest),
+            "scare": (notices: Sides(["loud"]), pick: Nearest),
+        },
+        calls: (answers: { "dinner": true }, delay: (0.3, 1.5)),
+    ),
+    variants: { "frightened": (interests: { "friend": (enabled: false) }) },
+)

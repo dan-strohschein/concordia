@@ -38,6 +38,9 @@ const LIFT: f32 = 0.05;
 /// Actors whose queries are drawn: judging every point is slow.
 const QUERY_ACTORS: usize = 8;
 
+/// Actors whose senses are drawn: more cones can't be told apart.
+const SENSES_ACTORS: usize = 8;
+
 type Rgba = [f32; 4];
 
 const CALM: Rgba = [0.2, 0.8, 0.3, 0.8];
@@ -134,7 +137,7 @@ fn senses(world: &World, pen: &mut Pen) {
     let now = world
         .resource::<concordia_terra::SimClock>()
         .map_or(0, |c| c.tick.0);
-    for (id, senses, center) in actors::<Perceiver>(world) {
+    for (id, senses, center) in actors::<Perceiver>(world).take(SENSES_ACTORS) {
         let memory = world.get::<Memory>(id);
         let alert = memory.is_some_and(|m| m.entries.iter().any(|e| now <= e.last_tick + 15));
         let color = if alert { ALERT } else { CALM };

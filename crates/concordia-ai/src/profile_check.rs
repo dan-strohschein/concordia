@@ -6,7 +6,7 @@ use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::loading::{load_profile, load_tree};
+use crate::loading::{load_profile, load_query, load_tree};
 use crate::settings::{Layer, Settings};
 use crate::{BbType, BehaviorTree, Limit, LostSight, NodeKind, Profile, TaskKind};
 
@@ -54,9 +54,20 @@ impl Method for AiProfileCheck {
         let profile = load_profile(engine, &p.path)
             .map_err(|why| ApiError::new(ApiErrorKind::InvalidParams, why).at("/path"))?;
         Ok(AiProfileCheckResult {
-            problems: check_profile(&profile, |path| load_tree(engine, path)),
+            problems: check_profile(&profile, |path| load_brain(engine, path)),
         })
     }
+}
+
+/// The brain at `path`, if it and every position query it names load.
+fn load_brain(engine: &Engine, path: &str) -> Result<BehaviorTree, String> {
+    let tree = load_tree(engine, path)?;
+    for node in &tree.nodes {
+        if let NodeKind::Task(TaskKind::FindPosition { query, .. }) = &node.kind {
+            load_query(engine, query)?;
+        }
+    }
+    Ok(tree)
 }
 
 /// Everything wrong in `profile`, whose brains `brain` loads. A variant's problems are only those

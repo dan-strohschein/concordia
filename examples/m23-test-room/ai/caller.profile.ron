@@ -1,0 +1,14 @@
+// Fetches the others, then stays behind them; never strikes, so it takes no turns.
+Profile(
+    format: 1,
+    brain: "ai/caller.bt.ron",
+    settings: (
+        side: "swarm",
+        moves: (walk: 2.0, run: 4.0),
+        senses: (sight_range: 22.0),
+        interests: { "threat": (notices: Sides(["player", "town"]), pick: Nearest) },
+        calls: (range: 30.0),
+        actions: { "howl": (max_range: 22.0, cooldown: 12.0) },
+    ),
+    variants: { "frightened": (keys: { "frightened": Bool(true) }) },
+)

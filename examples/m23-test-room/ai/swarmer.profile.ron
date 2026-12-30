@@ -1,0 +1,17 @@
+// Fast and weak: rushes in and takes short turns.
+Profile(
+    format: 1,
+    brain: "ai/skirmisher.bt.ron",
+    settings: (
+        side: "swarm",
+        moves: (walk: 2.0, run: 5.5, turn: 540.0),
+        senses: (sight_range: 18.0, hearing_range: 12.0),
+        interests: { "threat": (notices: Sides(["player", "town"]), pick: Nearest) },
+        calls: (answers: { "to_me": true }),
+        actions: {
+            "bite": (max_range: 1.6, weight: 3.0, cooldown: 1.2, turn: (pool: "strike", cost: 1)),
+            "leap": (min_range: 3.0, max_range: 5.0, weight: 1.0, cooldown: 6.0, turn: (pool: "strike", cost: 1)),
+        },
+    ),
+    variants: { "frightened": (keys: { "frightened": Bool(true) }) },
+)

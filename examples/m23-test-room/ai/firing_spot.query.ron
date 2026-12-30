@@ -1,0 +1,9 @@
+// Somewhere to shoot from: in sight of the target, off to its side, and not far to walk.
+PositionQuery(
+    generator: Ring(around: Key("threat"), radii: [8.0, 11.0], count: 16),
+    filters: [SeenBy(from: Key("threat")), Reachable],
+    scores: [
+        (measure: PathLength, range: (30.0, 0.0)),
+        (measure: Angle(Key("threat")), range: (0.0, 90.0)),
+    ],
+)

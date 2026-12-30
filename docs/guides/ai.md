@@ -2,6 +2,8 @@
 
 Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, utility scoring, and perception. Everything is deterministic and replayable.
 
+**See it work:** `just test-room` opens a room with six kinds of actor, built from profiles alone (`examples/m23-test-room`).
+
 ## Brains
 - Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `query_points_per_tick`, default 256; `preload`, below). Without it, no AI runs.
 - Give an entity `ai.Brain { tree: "ai/guard.bt.ron" }`. The `.bt.ron` file is an `ai.BehaviorTree`: declared blackboard `keys` and the nodes, depth first. Play start loads it and adds `ai.Blackboard` and `ai.BtState`.
@@ -46,7 +48,7 @@ Profile(
 - **Another profile:** the actor drops what it does and decides from the top. Blackboard values that the new brain also declares are kept. A change of variant interrupts nothing, unless it changes the brain.
 - **Appearing in play:** list profiles that no placed actor names in `[ai] preload`. Their brains, and those of their variants, load with them.
 - **Editing during play:** in the editor, a saved profile changes its actors at once. If it has a mistake, they keep their settings and the log says why. Shipped games never look.
-- **Checking:** `ai.profile_check { path }` names each mistake: a missing brain, a key the brain doesn't declare, an action that reaches farther than the actor sees. `ai.inspect` shows every setting in force and the layer it came from.
+- **Checking:** `ai.profile_check { path }` names each mistake: a missing brain or position query, a key the brain doesn't declare, an action that reaches farther than the actor sees. `ai.inspect` shows every setting in force and the layer it came from.
 
 ### Choosing what to do
 List what a kind can do, and let the brain pick:
@@ -99,7 +101,7 @@ Selector
 - **Roles** go to members without one. A member reads its own as `group.role` (Text), and the number of members as `group.size` (Int). The game may set `ai.Member.role` itself.
 - **When a holder is lost** (gone, switched off, or out of the group), `when_lost` decides: `PassOn` (the default) gives the role to the free member nearest to where the holder was; `StayVacant` leaves it empty until the game sets it.
 
-**Places.** The decorator `TakePlace { around, radius, key }` runs its branch while the actor has a place on a circle around the entity in `around`, and keeps the place's position in the `Vec3` key. Everyone with the same centre and radius shares the circle evenly, in the order they already stand, so nobody crosses it. Put `MoveTo { key, follow: true }` inside. A place beside the navmesh is pulled in toward the centre.
+**Places.** The decorator `TakePlace { around, radius, key }` runs its branch while the actor has a place on a circle around the entity in `around`, and keeps the place's position in the `Vec3` key. Everyone with the same centre and radius shares the circle evenly, in the order they already stand, so nobody crosses it. Put `MoveTo { key, follow: true }` inside. A place beside the navmesh is pulled in toward the centre. **A big crowd** needs a second, wider circle: wrap the inner `TakePlace` in a `TakeTurn` with its own pool, say `"close": (limit: 8, order: Nearest)`, and put a wider `TakePlace` in the next branch.
 
 **Calls.** The task `Call { topic, about_key }` raises `ai.Called`; the game can raise it on any entity, such as a dinner bell. Give each actor that calls or answers an `ai.Calls`:
 ```ron
@@ -159,7 +161,7 @@ PositionQuery(
 
 ## Perception
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.
-- Sight checks line of sight through physics. Raise `ai.Noise` on a noise's source and `ai.Damaged` on a victim. `ai.Memory` decays.
+- Sight checks line of sight through physics. Raise `ai.Noise` on a noise's source and `ai.Damaged` on a victim. `ai.Memory` decays, and an actor forgets at once what despawns, so let the source of a frightening noise stay for a while.
 - The strongest hostile fills `target` and `target_position` when the tree declares them.
 - **Interests** let one actor track several things: `ai.Interests { by_name: { "ward": (notices: Sides(["town"]), pick: Nearest), "threat": (notices: OtherSides) } }`. Each fills `<name>` and `<name>_position`, where the tree declares them. `pick` is `Strongest` (default) or `Nearest` to where it was last sensed. `enabled: false` makes one let go.
 
@@ -171,7 +173,7 @@ None of this changes the game, so a session plays the same with it on or off.
 
 | Layer | Shows |
 |---|---|
-| `ai_senses` | Sight cones (red while it senses someone) and hearing circles |
+| `ai_senses` | Sight cones (red while it senses someone) and hearing circles (first 8 actors) |
 | `ai_memory` | A line to each thing it remembers, where it last sensed it; fades with the memory. Yellow: where it searches |
 | `ai_turns` | Orange: it holds a turn on that entity. Pale yellow: it waits for one |
 | `ai_places` | Shared circles, and each actor's place on them |

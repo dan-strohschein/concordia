@@ -1,0 +1,15 @@
+Template(
+    format: 1,
+    description: "Peaceful: wanders, follows the player, comes to dinner, runs from loud noises.",
+    traits: {},
+    components: {
+        "Name": "Goat",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 0.8),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 0.8, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 30.0),
+        "ai.Agent": (profile: "ai/goat.profile.ron"),
+        "room.Look": (mesh: "builtin:mesh/cube", material: "asset:01a30f00-2db4-7889-ab18-78e952cb26d8", size: (0.5, 0.8, 1.0)),
+    },
+)
