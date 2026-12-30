@@ -61,6 +61,7 @@ pub fn run_end_play(
         tick: clock.map_or(concordia_core::time::Tick(0), |c| c.tick),
         dt: dt_exact as f32,
         dt_exact,
+        role: schedule.net_role(),
     };
     schedule.run(world, &ctx);
     hosts.iter().for_each(ScriptHost::emit_logs);

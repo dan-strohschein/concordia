@@ -35,6 +35,8 @@ pub struct SystemCtx<'a> {
     pub dt: f32,
     /// The same, at full precision (for timers and clocks).
     pub dt_exact: f64,
+    /// The network role of the schedule being run (a client-only system also runs standalone).
+    pub role: NetRunRole,
 }
 
 /// A unit of simulation logic that sees the whole world (an exclusive system).

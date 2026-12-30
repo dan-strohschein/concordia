@@ -53,6 +53,8 @@ M8 8.11c2: and the unit contact `normal` from `a` towards `b` (Jolt's manifold n
 
 M21 21.27: `cj_raycast` is replaced by `cj_cast_ray` (closest or all hits through a `CjQueryFilter`: layer mask, solids, sensors, characters' inner bodies, a sorted ignore list of user ids); new `cj_cast_shape` (sphere, capsule or box sweeps, `mReturnDeepestPoint` so a start inside a body hits at 0) and `cj_collide_shape` (overlaps, user ids). Hits are one per body, sorted by fraction then user. `cj_character_move` takes a `launch` speed (while launched the character isn't held down and stick-to-floor is off, until it falls again); `cj_character_state` returns the ground state, normal and user, the velocity, and wall/ceiling from active contacts (`mHadCollision && !mWasDiscarded`, the surface normal against the max slope). Bindings regenerated.
 
+M22 22.3-pre-b: `cj_character_save`/`cj_character_restore` (Jolt's character state and the launch flag; malformed bytes are refused and change nothing), `cj_body_set_velocity` and `cj_world_optimize` (for a world that follows poses and never steps); bindings regenerated.
+
 ## Engineering rules
 These apply to every change, by humans and agents alike.
 1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.

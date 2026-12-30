@@ -95,6 +95,14 @@ fn collect_hits(all: bool, mut query: impl FnMut(*mut j::CjRayHit, usize) -> usi
         .collect()
 }
 
+/// A saved state's bytes: asks `save` for the size, then for the bytes.
+fn saved_bytes(save: impl Fn(*mut u8, usize) -> usize) -> Vec<u8> {
+    let mut out = vec![0; save(std::ptr::null_mut(), 0)];
+    let written = save(out.as_mut_ptr(), out.len());
+    debug_assert_eq!(written, out.len());
+    out
+}
+
 /// A Jolt physics world (owned; destroyed on drop).
 #[derive(Debug)]
 pub(crate) struct JoltWorld(*mut j::CjWorld);
@@ -201,6 +209,19 @@ impl JoltWorld {
         let (p, r) = (position.to_array(), rotation.to_array());
         // SAFETY: valid world; arrays live for the call; the shim ignores non-finite input.
         unsafe { j::cj_body_teleport(self.0, body.0, p.as_ptr(), r.as_ptr(), reset) };
+    }
+
+    /// Sets a moving body's velocities.
+    pub(crate) fn set_velocity(&mut self, body: BodyId, linear: Vec3, angular: Vec3) {
+        let (l, a) = (linear.to_array(), angular.to_array());
+        // SAFETY: valid world; arrays live for the call; the shim ignores non-finite input.
+        unsafe { j::cj_body_set_velocity(self.0, body.0, l.as_ptr(), a.as_ptr()) };
+    }
+
+    /// Rebuilds the broad phase (a step does it as it goes).
+    pub(crate) fn optimize(&mut self) {
+        // SAFETY: valid world.
+        unsafe { j::cj_world_optimize(self.0) };
     }
 
     pub(crate) fn set_active(&mut self, body: BodyId, active: bool) {
@@ -340,12 +361,8 @@ impl JoltWorld {
     }
 
     pub(crate) fn save(&self) -> Vec<u8> {
-        // SAFETY: a null buffer only asks for the size.
-        let size = unsafe { j::cj_world_save(self.0, std::ptr::null_mut(), 0) };
-        let mut out = vec![0; size];
-        // SAFETY: out holds `size` bytes, the size the shim reported.
-        unsafe { j::cj_world_save(self.0, out.as_mut_ptr(), out.len()) };
-        out
+        // SAFETY: valid world; a null `out` only asks for the size, else it has room for `cap`.
+        saved_bytes(|out, cap| unsafe { j::cj_world_save(self.0, out, cap) })
     }
 
     pub(crate) fn restore(&mut self, data: &[u8]) -> bool {
@@ -398,6 +415,18 @@ impl JoltCharacter {
         let p = position.to_array();
         // SAFETY: valid character; the array lives for the call.
         unsafe { j::cj_character_teleport(self.0, p.as_ptr(), reset) };
+    }
+
+    /// What its next move depends on, as the shim's bytes.
+    pub(crate) fn save(&self) -> Vec<u8> {
+        // SAFETY: valid character; a null `out` only asks for the size, else it has room for `cap`.
+        saved_bytes(|out, cap| unsafe { j::cj_character_save(self.0, out, cap) })
+    }
+
+    /// Restores [`save`](Self::save)'s bytes; false (unchanged) if they are malformed.
+    pub(crate) fn restore(&mut self, data: &[u8]) -> bool {
+        // SAFETY: valid character; the slice lives for the call and the shim checks its contents.
+        unsafe { j::cj_character_restore(self.0, data.as_ptr(), data.len()) }
     }
 
     pub(crate) fn position(&self) -> Vec3 {
