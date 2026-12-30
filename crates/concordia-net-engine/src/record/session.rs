@@ -60,7 +60,7 @@ pub fn announce(world: &mut World, input: &NetInput) -> Result<(), NetEngineErro
             let target = session_entity(world)?;
             world.signal(target, NetPlayerLeft { player: player.0 });
         }
-        NetInput::Rpc { .. } => {}
+        NetInput::Rpc { .. } | NetInput::Predicted { .. } => {}
     }
     Ok(())
 }

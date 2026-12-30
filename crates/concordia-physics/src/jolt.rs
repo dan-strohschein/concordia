@@ -429,6 +429,19 @@ impl JoltCharacter {
         unsafe { j::cj_character_restore(self.0, data.as_ptr(), data.len()) }
     }
 
+    /// Puts it where another simulation of it is; false (unchanged) on a non-finite value.
+    pub(crate) fn correct(
+        &mut self,
+        world: &mut JoltWorld,
+        position: Vec3,
+        velocity: Vec3,
+        on_ground: bool,
+    ) -> bool {
+        let (p, v) = (position.to_array(), velocity.to_array());
+        // SAFETY: the character was created in this world; the arrays live for the call.
+        unsafe { j::cj_character_correct(world.0, self.0, p.as_ptr(), v.as_ptr(), on_ground) }
+    }
+
     pub(crate) fn position(&self) -> Vec3 {
         let mut out = [0.0; 3];
         // SAFETY: valid character and out array.

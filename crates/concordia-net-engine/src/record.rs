@@ -31,6 +31,15 @@ pub enum NetInput {
         /// The player.
         player: PlayerId,
     },
+    /// A player's predicted RPC, taken from its input buffer this tick (M22 22.3a).
+    Predicted {
+        /// The caller.
+        player: PlayerId,
+        /// The client's tick it belongs to.
+        tick: u64,
+        /// The call.
+        call: RpcCall,
+    },
     /// A player's server RPC.
     Rpc {
         /// The caller.

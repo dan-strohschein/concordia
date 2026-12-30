@@ -55,6 +55,8 @@ M21 21.27: `cj_raycast` is replaced by `cj_cast_ray` (closest or all hits throug
 
 M22 22.3-pre-b: `cj_character_save`/`cj_character_restore` (Jolt's character state and the launch flag; malformed bytes are refused and change nothing), `cj_body_set_velocity` and `cj_world_optimize` (for a world that follows poses and never steps); bindings regenerated.
 
+M22 22.3a: `cj_character_correct` (position, velocity, and the ground its next move goes by; contacts are refreshed there; non-finite input changes nothing). The saved flags byte also holds that ground. `CharacterFilters` is shared with `cj_character_move`; bindings regenerated.
+
 ## Engineering rules
 These apply to every change, by humans and agents alike.
 1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.

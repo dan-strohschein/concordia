@@ -370,6 +370,22 @@ fn the_tools_explain_when_no_session_runs_or_the_engine_is_a_client() {
     let stats = rig.ok("net.stats", json!({}));
     assert_eq!(stats["role"], "client");
     assert_eq!(stats["players"], json!([]));
+    assert_eq!(stats["prediction"], Value::Null, "prediction is off");
+
+    let on = concordia_net_engine::config::PredictionSection {
+        enabled: true,
+        ..Default::default()
+    };
+    let client = NetClient::new(Box::new(hub.connect().unwrap()), &registry(), build(), None)
+        .unwrap()
+        .with_prediction(on)
+        .unwrap();
+    rig.handle().set(NetDriver::Client(Box::new(client)));
+    let stats = rig.ok("net.stats", json!({}));
+    let expected = json!({
+        "entities": 0, "corrections": 0, "rerun_ticks": 0, "past_cap": 0, "last_component": null
+    });
+    assert_eq!(stats["prediction"], expected);
 }
 
 #[test]

@@ -4,6 +4,7 @@
 
 mod apply;
 mod ids;
+mod local;
 mod origin;
 mod source;
 mod spawns;
@@ -13,11 +14,15 @@ mod value;
 pub(crate) use apply::awaits_origin;
 pub use apply::{apply_to_world, settle_join};
 pub use ids::{NetIdCounter, assign_net_ids};
+pub use local::LocalValues;
+pub(crate) use local::kept_here;
 pub use origin::note_scene;
 pub(crate) use source::TRANSFORM;
 pub use source::{TerraSource, TickSource};
 pub use spawns::ClientSpawns;
+pub(crate) use table::ComponentEntry;
 pub use table::{Property, PropertyTable};
+pub(crate) use value::{encode_fields, write_fields};
 
 use concordia_reflect::TypeRegistry;
 use concordia_terra::World;

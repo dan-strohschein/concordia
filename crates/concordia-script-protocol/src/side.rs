@@ -24,6 +24,9 @@ pub enum NetSide {
     Server,
     /// On clients, never on the server: local presentation and input.
     Client,
+    /// On the server; on a client only in its prediction pass, over the entities it predicts
+    /// (M22 22.3a).
+    Predicted,
 }
 
 impl NetSide {
@@ -38,12 +41,13 @@ impl NetSide {
             Self::Both => "both",
             Self::Server => "server",
             Self::Client => "client",
+            Self::Predicted => "predicted",
         }
     }
 
     /// The side named `name` (see [`Self::as_str`]).
     pub fn parse(name: &str) -> Option<Self> {
-        [Self::Both, Self::Server, Self::Client]
+        [Self::Both, Self::Server, Self::Client, Self::Predicted]
             .into_iter()
             .find(|side| side.as_str() == name)
     }
@@ -78,7 +82,7 @@ pub fn take_side_traits(
     for t in sides {
         let side = NetSide::parse(&t.docs).ok_or_else(|| {
             ProtocolError::InvalidDesc(format!(
-                "unknown network side {:?}; use server, client or both",
+                "unknown network side {:?}; use server, client, predicted or both",
                 t.docs
             ))
         })?;
@@ -116,6 +120,7 @@ mod tests {
             processor("m.any", NetSide::Both),
             processor("m.rules", NetSide::Server),
             processor("m.sparks", NetSide::Client),
+            processor("m.walk", NetSide::Predicted),
         ];
         let real = TraitDesc {
             name: "m.T".into(),
@@ -124,7 +129,7 @@ mod tests {
         };
         let mut traits = vec![real.clone()];
         traits.extend(sides_as_traits(&stated));
-        assert_eq!(traits.len(), 3, "one per stated side");
+        assert_eq!(traits.len(), 4, "one per stated side");
         let mut back: Vec<_> = stated
             .iter()
             .map(|p| processor(&p.name, NetSide::Both))

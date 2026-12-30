@@ -145,6 +145,16 @@ impl JsonComponent {
         self.builder.info().name
     }
 
+    /// Inserts a built value of this component on `id`; returns the previous value.
+    pub fn insert(
+        &self,
+        world: &mut World,
+        id: EntityId,
+        value: Box<dyn DynReflect>,
+    ) -> Result<Option<Box<dyn DynReflect>>, EcsError> {
+        world.insert_reflected(id, value, Some(&self.reflect))
+    }
+
     /// Validates `json` and inserts it on `id`; returns the previous value.
     pub fn set(
         &self,
@@ -152,8 +162,7 @@ impl JsonComponent {
         id: EntityId,
         json: Value,
     ) -> Result<Option<Box<dyn DynReflect>>, EcsError> {
-        let value = self.builder.from_json(json)?;
-        world.insert_reflected(id, value, Some(&self.reflect))
+        self.insert(world, id, self.builder.from_json(json)?)
     }
 }
 

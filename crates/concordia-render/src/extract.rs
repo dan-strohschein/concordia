@@ -7,7 +7,8 @@ use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Ski
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::{
-    Activity, Parent, Transform, is_drawn, is_simulated, world_transform, world_transforms,
+    Activity, Parent, Transform, drawn_world_transform, drawn_world_transforms, is_drawn,
+    is_simulated,
 };
 use concordia_terra::{SimLod, World};
 
@@ -331,12 +332,12 @@ pub struct EntityItems {
     pub parent: Option<EntityId>,
 }
 
-/// Every rendered entity's matrix, in id order (see [`placement`]); inactive ones are left out.
+/// Every rendered entity's matrix as drawn, in id order (see [`placement`]); inactive ones are left out.
 pub(crate) fn placements(
     world: &World,
     activity: &Activity,
 ) -> std::collections::BTreeMap<EntityId, Mat4> {
-    let mut placed: std::collections::BTreeMap<EntityId, Mat4> = world_transforms(world)
+    let mut placed: std::collections::BTreeMap<EntityId, Mat4> = drawn_world_transforms(world)
         .iter()
         .map(|(&entity, &matrix)| (entity, matrix))
         .collect();
@@ -358,7 +359,7 @@ pub(crate) fn placement(world: &World, id: EntityId) -> Option<Mat4> {
         return None;
     }
     match world.get::<Transform>(id) {
-        Some(_) => world_transform(world, id),
+        Some(_) => drawn_world_transform(world, id),
         None => is_world_wide(world, id).then_some(Mat4::IDENTITY),
     }
 }
@@ -578,7 +579,7 @@ fn cloth_draw(
 ) -> Option<DrawItem> {
     let r = world.get::<ClothRenderer>(entity)?;
     let cloth = crate::ClothDraw::of(r)?;
-    let space = r.space.and_then(|s| world_transform(world, s));
+    let space = r.space.and_then(|s| drawn_world_transform(world, s));
     Some(DrawItem {
         entity,
         world: space.unwrap_or(matrix),

@@ -21,7 +21,8 @@ pub(crate) fn read_fields(
     Some(encode_fields(value, entry, props))
 }
 
-fn encode_fields(
+/// Each of `props`' values in a component `value`.
+pub(crate) fn encode_fields(
     value: &dyn DynReflect,
     entry: &ComponentEntry,
     props: &[Property],

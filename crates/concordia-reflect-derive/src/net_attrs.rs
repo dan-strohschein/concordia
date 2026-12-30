@@ -14,6 +14,7 @@ pub struct ReplicatedAttr {
 pub struct RpcAttr {
     kind: TokenStream,
     reliable: bool,
+    predicted: bool,
 }
 
 /// Parses `replicated` or `replicated(<condition>?, <quantize>?)`.
@@ -59,14 +60,19 @@ pub fn replicated(meta: &ParseNestedMeta) -> syn::Result<ReplicatedAttr> {
     Ok(out)
 }
 
-/// Parses `rpc(server | client | multicast, unreliable?)`.
+/// Parses `rpc(server | client | multicast, unreliable?, predicted?)`; only a server RPC predicts.
 pub fn rpc(meta: &ParseNestedMeta) -> syn::Result<RpcAttr> {
     let mut kind = None;
     let mut reliable = true;
+    let mut predicted = false;
+    let mut server = false;
     meta.parse_nested_meta(|inner| {
         let ident = inner.path.get_ident().map(ToString::to_string);
         let parsed = match ident.as_deref() {
-            Some("server") => quote! { ::concordia_reflect::RpcKind::Server },
+            Some("server") => {
+                server = true;
+                quote! { ::concordia_reflect::RpcKind::Server }
+            }
             Some("client") => quote! { ::concordia_reflect::RpcKind::Client },
             Some("multicast") => quote! { ::concordia_reflect::RpcKind::Multicast },
             Some("unreliable") => {
@@ -74,9 +80,13 @@ pub fn rpc(meta: &ParseNestedMeta) -> syn::Result<RpcAttr> {
                 return Ok(());
             }
             Some("reliable") => return Ok(()),
+            Some("predicted") => {
+                predicted = true;
+                return Ok(());
+            }
             _ => {
                 return Err(inner.error(
-                    "expected `server`, `client` or `multicast`, optionally with `unreliable`",
+                    "expected `server`, `client` or `multicast`, optionally with `unreliable` or `predicted`",
                 ));
             }
         };
@@ -86,7 +96,14 @@ pub fn rpc(meta: &ParseNestedMeta) -> syn::Result<RpcAttr> {
         Ok(())
     })?;
     let kind = kind.ok_or_else(|| meta.error("rpc needs `server`, `client` or `multicast`"))?;
-    Ok(RpcAttr { kind, reliable })
+    if predicted && !server {
+        return Err(meta.error("only a `server` rpc can be `predicted`"));
+    }
+    Ok(RpcAttr {
+        kind,
+        reliable,
+        predicted,
+    })
 }
 
 /// `Option<Replicated>` as tokens.
@@ -107,9 +124,21 @@ pub fn replicated_tokens(attr: Option<&ReplicatedAttr>) -> TokenStream {
 
 /// `.with_rpc(..)` as tokens.
 pub fn rpc_tokens(attr: Option<&RpcAttr>) -> Option<TokenStream> {
-    attr.map(|RpcAttr { kind, reliable }| {
-        quote! { .with_rpc(::concordia_reflect::Rpc { kind: #kind, reliable: #reliable }) }
-    })
+    attr.map(
+        |RpcAttr {
+             kind,
+             reliable,
+             predicted,
+         }| {
+            quote! {
+                .with_rpc(::concordia_reflect::Rpc {
+                    kind: #kind,
+                    reliable: #reliable,
+                    predicted: #predicted,
+                })
+            }
+        },
+    )
 }
 
 fn range(meta: &ParseNestedMeta) -> syn::Result<TokenStream> {

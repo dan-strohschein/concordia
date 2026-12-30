@@ -1,6 +1,28 @@
 //! Network role tags (M22 22.2c, ADR-0460): which side of a session runs each processor and
 //! exclusive system. Without a role set, a schedule runs everything, exactly as before.
 
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+/// Client-local: this client predicts the entity, so predicted systems may touch it. The network
+/// module keeps it; never author it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Networking")]
+#[serde(deny_unknown_fields)]
+pub struct Predicted {}
+
+/// Whether a system is running in a client's prediction pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PredictedRun {
+    /// No: a normal tick.
+    #[default]
+    No,
+    /// The first time this tick is predicted.
+    First,
+    /// This tick is predicted again, after a correction (don't repeat cosmetics).
+    Again,
+}
+
 /// Where a processor or exclusive system runs in a networked session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum NetSide {
@@ -11,6 +33,9 @@ pub enum NetSide {
     Server,
     /// On clients and standalone, never on the server (local presentation and input).
     Client,
+    /// On the server and standalone as usual; on a client only in the prediction pass, over the
+    /// entities it predicts (M22 22.3a, ADR-0462).
+    Predicted,
 }
 
 /// The role a schedule runs as; set with [`Schedule::set_net_role`](crate::Schedule::set_net_role).
@@ -26,11 +51,12 @@ pub enum NetRunRole {
 }
 
 impl NetSide {
-    /// True if a system tagged with this side runs as `role`.
+    /// True if a system tagged with this side runs in a normal tick as `role`.
     pub fn runs_as(self, role: NetRunRole) -> bool {
         !matches!(
             (self, role),
-            (NetSide::Server, NetRunRole::Client) | (NetSide::Client, NetRunRole::Server)
+            (NetSide::Server | NetSide::Predicted, NetRunRole::Client)
+                | (NetSide::Client, NetRunRole::Server)
         )
     }
 }
@@ -44,7 +70,8 @@ pub struct SideAccess<'a> {
     pub side: NetSide,
     /// True for an exclusive system (its access is undeclared).
     pub exclusive: bool,
-    /// The simulation components it declares writing (presentation writes excluded).
+    /// The simulation components it declares writing (presentation writes excluded). An exclusive
+    /// system declares only what it predicts.
     pub writes: Vec<&'static str>,
 }
 

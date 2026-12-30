@@ -280,6 +280,7 @@ fn script_components_replicate() -> TestResult {
             ("NetOrigin", "from", PropertyCondition::InitialOnly),
             ("NetOwner", "player", PropertyCondition::All),
             ("NetParent", "link", PropertyCondition::All),
+            ("NetPredicted", "on", PropertyCondition::OwnerOnly),
             ("Shield", "strength", PropertyCondition::All),
             ("Shield", "regen", PropertyCondition::SkipOwner),
         ]
@@ -336,6 +337,7 @@ fn property_ids_follow_component_name_then_field_order() -> TestResult {
             "NetOrigin.from",
             "NetOwner.player",
             "NetParent.link",
+            "NetPredicted.on",
             "Purse.gold",
             "Transform.translation",
             "Transform.rotation",
@@ -350,13 +352,14 @@ fn property_ids_follow_component_name_then_field_order() -> TestResult {
             "NetOrigin",
             "NetOwner",
             "NetParent",
+            "NetPredicted",
             "Purse",
             "Transform"
         ],
         "components without replicated fields are left out"
     );
     let ids: Vec<u16> = a.rules().map(|(id, _)| id.0).collect();
-    assert_eq!(ids, (0..11).collect::<Vec<u16>>());
+    assert_eq!(ids, (0..12).collect::<Vec<u16>>());
     Ok(())
 }
 
@@ -658,7 +661,7 @@ fn unchanged_values_are_not_rewritten_on_the_client() -> TestResult {
 fn malformed_archetypes_are_refused() -> TestResult {
     let table = PropertyTable::build(&registry())?;
     assert!(table.archetype_names("")?.is_empty());
-    assert_eq!(table.archetype_names("0,4")?, ["Health", "Purse"]);
+    assert_eq!(table.archetype_names("0,5")?, ["Health", "Purse"]);
     for bad in ["x", "1,0", "0,0", "99", "0,,1", "-1"] {
         let err = table.archetype_names(bad).unwrap_err();
         assert!(matches!(err, NetEngineError::World(_)), "{bad}: {err}");

@@ -564,6 +564,18 @@ fn a_malformed_character_state_is_refused() {
         }
         assert!(!restore(&[0xff; 4096]));
         assert_eq!(save(), good);
+        let correct = |at: [f32; 3], velocity: [f32; 3]| {
+            j::cj_character_correct(world, character, at.as_ptr(), velocity.as_ptr(), true)
+        };
+        for bad in [f32::NAN, f32::INFINITY] {
+            assert!(!correct([0.0, bad, 0.0], [0.0; 3]));
+            assert!(!correct([0.0; 3], [bad, 0.0, 0.0]));
+        }
+        assert_eq!(save(), good, "a refused correction changes nothing");
+        assert!(correct([1.0, 2.0, 3.0], [0.5, 0.0, 0.0]));
+        let corrected = save();
+        assert!(restore(&good) && restore(&corrected));
+        assert_eq!(save(), corrected, "a correction is part of the saved state");
         assert!(!j::cj_character_restore(
             std::ptr::null_mut(),
             good.as_ptr(),

@@ -11,7 +11,7 @@ use concordia_net::Transport;
 use concordia_net::quic::{CertificatePin, QuicConfig, QuicTransport};
 use concordia_net::session::{BuildIdentity, ServerSecret};
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{Phase, PredictPass, Predictor, Schedule, SystemCtx, World, system};
 use concordia_terra_sim::TemplateLibrary;
 
 use crate::driver::{NetClient, NetDriver, NetServer};
@@ -198,8 +198,18 @@ pub fn play_schedule(role: NetRole, handle: &NetHandle) -> Schedule {
             run(&send, "send", |d| d.send(world));
         },
     ));
+    schedule.set_predictor(DriverPredictor(handle.clone()));
     schedule.set_net_role(crate::roles::run_role(role));
     schedule
+}
+
+/// Hands the prediction pass to the running driver.
+struct DriverPredictor(NetHandle);
+
+impl Predictor for DriverPredictor {
+    fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
+        self.0.with(|d| d.predict(world, ctx, pass));
+    }
 }
 
 /// The project's templates, for a client to spawn what the server spawned from them.
@@ -250,7 +260,8 @@ pub fn start_driver(
             let pin = read_pin(&pin_path)?;
             let transport = QuicTransport::client(&config, parse_addr(&section.connect)?, pin)?;
             let transport: Box<dyn Transport> = Box::new(transport);
-            let client = NetClient::new(transport, registry, build, None)?;
+            let client = NetClient::new(transport, registry, build, None)?
+                .with_prediction(section.prediction.clone())?;
             Ok(NetDriver::Client(Box::new(client)))
         }
     }

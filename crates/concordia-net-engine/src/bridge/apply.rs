@@ -11,6 +11,7 @@ use concordia_scene::builtin::{Parent, set_parent};
 use concordia_terra::World;
 
 use super::ids::enrolled;
+use super::local::kept_here;
 use super::origin::{failed, in_scene, put};
 use super::spawns::{ClientSpawns, spawn_bare};
 use super::table::{Property, PropertyTable};
@@ -131,6 +132,9 @@ fn apply_entity(
     };
     for (component, values) in group(table, remote)? {
         let entry = &table.components()[component];
+        if kept_here(world, entity, entry.info.name) {
+            continue;
+        }
         write_fields(world, entity, entry, &values)?;
     }
     Ok(())

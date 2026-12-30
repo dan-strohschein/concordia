@@ -11,6 +11,7 @@ pub mod driver;
 mod error;
 pub mod methods;
 pub mod module;
+pub mod predict;
 pub mod record;
 pub mod relevance;
 pub mod roles;
@@ -18,9 +19,10 @@ pub mod rpc;
 pub mod stats;
 pub mod types;
 
-pub use config::{NetRole, NetSection};
+pub use config::{NetRole, NetSection, PredictionSection};
 pub use error::NetEngineError;
 pub use module::NetModule;
+pub use predict::NetPredicted;
 pub use types::{
     NetEntity, NetMap, NetOrigin, NetOwner, NetParent, NetParentLink, NetReplicated, NetSource,
 };
@@ -34,6 +36,9 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     concordia_terra::register_component::<NetReplicated>(registry)?;
     concordia_terra::register_component::<NetOrigin>(registry)?;
     concordia_terra::register_component::<NetParent>(registry)?;
+    concordia_terra::register_component::<NetPredicted>(registry)?;
+    concordia_terra::register_component::<concordia_terra::Predicted>(registry)?;
+    concordia_terra::register_component::<concordia_scene::builtin::PresentedOffset>(registry)?;
     concordia_terra::register_component::<relevance::NetViewer>(registry)?;
     concordia_terra::register_component::<record::NetSession>(registry)?;
     concordia_terra::register_component::<record::NetPlayerJoined>(registry)?;

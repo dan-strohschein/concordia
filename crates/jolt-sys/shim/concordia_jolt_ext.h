@@ -276,6 +276,11 @@ void cj_character_state(const CjCharacter* character, CjCharacterState* out);
 size_t cj_character_save(const CjCharacter* character, uint8_t* out, size_t cap);
 /* Restores cj_character_save's bytes; false, with the character unchanged, if they are malformed. */
 bool cj_character_restore(CjCharacter* character, const uint8_t* data, size_t len);
+/* Puts the character where another simulation of it is (M22 22.3a): position, velocity and whether
+ * it stands on walkable ground, which its next move goes by; contacts are found again there. False,
+ * with the character unchanged, on non-finite input. */
+bool cj_character_correct(CjWorld* world, CjCharacter* character, const float position[3], const float velocity[3],
+                          bool on_ground);
 
 #ifdef __cplusplus
 }

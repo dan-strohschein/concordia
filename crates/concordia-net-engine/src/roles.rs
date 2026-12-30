@@ -18,7 +18,8 @@ pub fn run_role(role: NetRole) -> NetRunRole {
 }
 
 /// Errors if a client-only processor writes a component with replicated (server-authoritative)
-/// fields, naming both (`Transform` aside: a client moves what isn't networked). Prediction (wave 3) will relax this for predicted components.
+/// fields, naming both (`Transform` aside: a client moves what isn't networked). A predicted
+/// processor may write them: the prediction pass puts back what the server had (ADR-0462).
 pub fn check_role_tags(schedule: &Schedule, table: &PropertyTable) -> Result<(), NetEngineError> {
     let replicated: Vec<&str> = table.enrolling_names().collect();
     for node in schedule.side_access() {

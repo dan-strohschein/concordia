@@ -329,3 +329,63 @@ fn a_clients_physics_world_follows_replicated_bodies() {
     sim.physics.follow_world(&sim.world, DT);
     assert_eq!(below(&sim, 8.0), None);
 }
+
+#[test]
+fn a_corrected_character_continues_from_the_servers_velocity() {
+    // In the air after a launch the client never saw, and walking on the slope.
+    for (at, launched) in [(40, true), (80, false)] {
+        let (mut server, [id, _]) = walkers();
+        let (mut client, _) = walkers();
+        let step = |sim: &mut Sim, tick: u16| {
+            steer(sim, id, tick);
+            sim.physics.move_character(&mut sim.world, id, DT).unwrap();
+        };
+        for sim in [&mut server, &mut client] {
+            sim.physics.follow_world(&sim.world, DT);
+        }
+        for tick in 0..at {
+            step(&mut server, tick);
+        }
+        let state = *server.world.get::<CharacterState>(id).unwrap();
+        assert_eq!(state.on_floor, !launched);
+        for tick in 0..10 {
+            step(&mut client, tick);
+        }
+        // Only what the server replicates: the pose, the velocity and the ground.
+        *client.world.get_mut::<Transform>(id).unwrap() =
+            *server.world.get::<Transform>(id).unwrap();
+        *client.world.get_mut::<CharacterState>(id).unwrap() = CharacterState {
+            ground: state.ground,
+            on_floor: state.on_floor,
+            velocity: state.velocity,
+            ..CharacterState::default()
+        };
+        client.physics.correct_character(&client.world, id).unwrap();
+        let saved = client.physics.save_character(id).unwrap();
+        client.physics.restore_character(&saved).unwrap();
+        for tick in at..at + 60 {
+            step(&mut server, tick);
+            step(&mut client, tick);
+            let (there, here) = (server.pos(id), client.pos(id));
+            assert!(
+                there.distance(here) < 1e-3,
+                "tick {tick}: {there} on the server, {here} here"
+            );
+            let velocity = |sim: &Sim| sim.world.get::<CharacterState>(id).unwrap().velocity;
+            assert!((velocity(&server) - velocity(&client)).length() < 1e-2);
+        }
+    }
+}
+
+#[test]
+fn a_correction_that_makes_no_sense_changes_nothing() {
+    let (mut sim, [id, _]) = walkers();
+    sim.physics.move_character(&mut sim.world, id, DT).unwrap();
+    let before = sim.physics.save_character(id).unwrap();
+    sim.world.get_mut::<CharacterState>(id).unwrap().velocity.y = f32::NAN;
+    let refused = sim.physics.correct_character(&sim.world, id);
+    assert!(matches!(refused, Err(PhysicsError::Invalid(_))));
+    assert_eq!(sim.physics.save_character(id).unwrap(), before);
+    let ground = sim.world.entity_ids_sorted()[0];
+    assert!(sim.physics.correct_character(&sim.world, ground).is_err());
+}

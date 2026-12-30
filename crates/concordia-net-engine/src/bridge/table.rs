@@ -154,6 +154,11 @@ impl PropertyTable {
         &self.components
     }
 
+    /// The entry of the component named `name`, if it has replicated fields.
+    pub(crate) fn component(&self, name: &str) -> Option<&ComponentEntry> {
+        self.components.iter().find(|c| c.info.name == name)
+    }
+
     /// The index of the component owning `property`.
     pub(crate) fn component_of(&self, property: &Property) -> Option<usize> {
         let at = usize::from(property.id.0);
