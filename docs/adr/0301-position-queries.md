@@ -1,5 +1,5 @@
 # ADR-0301: Position queries
-- Status: Proposed (M23a 23a.0, 2026-12-29)
+- Status: Accepted (M23a, 2026-12-29)
 - Date: 2026-12-29
 
 ## Context
