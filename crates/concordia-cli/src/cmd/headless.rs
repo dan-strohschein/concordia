@@ -71,7 +71,7 @@ pub(crate) async fn run(args: Args) -> Result<(), Failure> {
 }
 
 /// Ctrl-C, or SIGTERM on Unix; the hosted engine then removes its connection file.
-async fn shutdown_signal() -> Result<(), Failure> {
+pub(super) async fn shutdown_signal() -> Result<(), Failure> {
     let failure = |e: std::io::Error| Failure::usage(e.to_string());
     #[cfg(unix)]
     {

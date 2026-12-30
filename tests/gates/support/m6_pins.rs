@@ -177,6 +177,11 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M22 22.3b",
         apply: follow,
     },
+    Deliberate {
+        what: "the M22 co-op sample: a new example project with one scene",
+        pr: "M22 22.3e",
+        apply: coop_scene,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -354,7 +359,20 @@ fn owned_by(pins: &mut Pins, now: &Pins) {
 
 /// M23: the test room's scene, as it is now.
 fn test_room_scene(pins: &mut Pins, now: &Pins) {
-    let scene = "examples/m23-test-room/scenes/test_room.scene.ron";
+    new_scene(
+        pins,
+        now,
+        "examples/m23-test-room/scenes/test_room.scene.ron",
+    );
+}
+
+/// M22 22.3e: the co-op sample's scene, as it is now.
+fn coop_scene(pins: &mut Pins, now: &Pins) {
+    new_scene(pins, now, "examples/m22-coop/scenes/arena.scene.ron");
+}
+
+/// Pins a scene added since, as it is now; it must open.
+fn new_scene(pins: &mut Pins, now: &Pins, scene: &str) {
     if let Some(pin) = now.scenes.get(scene) {
         assert!(pin["error"].is_null(), "{scene} doesn't open: {pin}");
         pins.scenes.insert(scene.to_owned(), pin.clone());

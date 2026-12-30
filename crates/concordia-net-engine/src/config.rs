@@ -4,6 +4,7 @@ use concordia_net::{ChannelId, ChannelTable, Delivery};
 use serde::{Deserialize, Serialize};
 
 use crate::NetEngineError;
+use crate::simulate::SimulateSection;
 
 /// Which side of a session this engine is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -49,7 +50,7 @@ impl Default for PredictionSection {
 }
 
 /// Errors unless `value` is in `least..=most`; the error names `field`.
-fn within(field: &str, value: u32, least: u32, most: u32) -> Result<(), NetEngineError> {
+pub(crate) fn within(field: &str, value: u32, least: u32, most: u32) -> Result<(), NetEngineError> {
     match (least..=most).contains(&value) {
         true => Ok(()),
         false => Err(NetEngineError::Config(format!(
@@ -116,6 +117,8 @@ pub struct NetSection {
     pub rewind_cap_ms: u32,
     /// Client-side prediction.
     pub prediction: PredictionSection,
+    /// Client: a connection made worse on purpose, to try the game at a distance.
+    pub simulate: SimulateSection,
 }
 
 impl Default for NetSection {
@@ -134,6 +137,7 @@ impl Default for NetSection {
             interpolation_ms: 100,
             rewind_cap_ms: 200,
             prediction: PredictionSection::default(),
+            simulate: SimulateSection::default(),
         }
     }
 }
@@ -172,6 +176,7 @@ impl NetSection {
         within("interpolation_ms", self.interpolation_ms, 0, 1000)?;
         within("rewind_cap_ms", self.rewind_cap_ms, 0, 1000)?;
         self.prediction.check()?;
+        self.simulate.check()?;
         match self.role {
             NetRole::Server if self.bind.parse::<std::net::SocketAddr>().is_err() => bad(format!(
                 "bind {:?} is not an address like 0.0.0.0:7777",

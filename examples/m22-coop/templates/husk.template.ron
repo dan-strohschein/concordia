@@ -1,0 +1,13 @@
+Template(
+    format: 1,
+    description: "An enemy the server moves.",
+    traits: {},
+    components: {
+        "Name": "Husk",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.45, height: 1.2, layer: 2),
+        "CharacterMotion": (),
+        "coop.Husk": (),
+        "coop.Look": (mesh: "builtin:mesh/sphere", material: "asset:01a30f10-1aa3-79a6-8c22-7108e4b3f366", size: (1.1, 1.2, 1.1)),
+    },
+)

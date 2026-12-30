@@ -26,8 +26,8 @@ use crate::player::Player;
 /// How often a playing window re-reads the cursor mode between events (M21 21.109).
 const CURSOR_POLL: Duration = Duration::from_millis(100);
 
-/// The longest the loop waits for the engine to stop after the window closes.
-const ENGINE_SHUTDOWN: Duration = Duration::from_secs(30);
+/// The longest the loop waits for the engine to stop after play ends.
+pub(crate) const ENGINE_SHUTDOWN: Duration = Duration::from_secs(30);
 
 /// The longest the bench waits for the window's first frame (pipelines and the scene upload
 /// take seconds in a debug build).

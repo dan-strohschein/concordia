@@ -84,6 +84,24 @@ fn out_of_range_net_values_are_manifest_errors_naming_the_field() {
 }
 
 #[test]
+fn simulated_lag_is_off_unless_the_manifest_says_so() {
+    let (_dir, project) = project_with("[net]\n");
+    assert!(project.unwrap().manifest.net.unwrap().simulate.is_off());
+    let (_dir, project) = project_with("[net.simulate]\nlatency_ms = 75\nloss = 0.02\n");
+    let simulate = project.unwrap().manifest.net.unwrap().simulate;
+    assert_eq!((simulate.latency_ms, simulate.jitter_ms), (75, 0));
+    assert_eq!(simulate.loss, 0.02);
+    for (key, value) in [
+        ("latency_ms", "9999"),
+        ("jitter_ms", "9999"),
+        ("loss", "1.5"),
+    ] {
+        let err = manifest_error(&format!("[net.simulate]\n{key} = {value}\n"));
+        assert!(err.contains(&format!("simulate.{key}")), "{err}");
+    }
+}
+
+#[test]
 fn unknown_net_keys_and_roles_are_refused() {
     manifest_error("[net]\nport = 7777\n");
     manifest_error("[net]\nrole = \"host\"\n");

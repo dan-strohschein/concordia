@@ -2,6 +2,7 @@
 //! its own server RPCs and acks.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use concordia_core::time::TickRate;
@@ -20,17 +21,25 @@ use crate::interp::{Applied, Interpolation};
 use crate::predict::{Prediction, Side, split_header};
 use crate::rewind::{MAX_VIEW_HEADER, with_view};
 use crate::rpc::{RaisedRpc, RpcRegistry, WaitingRpcs, address, client_raised};
-use crate::{NetEngineError, NetMap, NetRole};
+use crate::simulate::{ClientLink, SimulateSection};
+use crate::{ConnectionState, NetConnection, NetEngineError, NetMap, NetRole};
+
+/// Between looks at whether the server has let a leaving player go.
+const LEAVE_POLL: Duration = Duration::from_millis(2);
 
 /// The client side of a running session.
 pub struct NetClient {
-    session: SessionClient<Box<dyn Transport>>,
+    session: SessionClient<ClientLink>,
+    /// One tick, for the simulated link's clock.
+    tick: Duration,
     replica: ClientReplica,
     bridge: PropertyTable,
     rpc: RpcRegistry,
     map: NetMap,
     codecs: Arc<ComponentCodecs>,
     refused: Option<String>,
+    /// The connection ended.
+    lost: bool,
     /// The join snapshot is applied, so targets have network ids.
     joined: bool,
     waiting: WaitingRpcs,
@@ -55,13 +64,15 @@ impl NetClient {
         }
         let bridge = PropertyTable::build(registry)?;
         Ok(Self {
-            session: SessionClient::new(transport, config)?,
+            session: SessionClient::new(ClientLink::new(transport), config)?,
+            tick: tick_of(TickRate::HZ_60),
             replica: crate::relevance::replica_for(&bridge)?,
             bridge,
             rpc: RpcRegistry::from_registry(registry)?,
             map: NetMap::default(),
             codecs: Arc::new(ComponentCodecs::new(registry)),
             refused: None,
+            lost: false,
             joined: false,
             waiting: WaitingRpcs::default(),
             raised: Vec::new(),
@@ -83,6 +94,28 @@ impl NetClient {
     pub fn with_interpolation(mut self, delay_ms: u32, rate: TickRate) -> Self {
         self.interpolation = Interpolation::new(delay_ms, rate);
         self
+    }
+
+    /// The same client behind a simulated link (`[net.simulate]`, checked); `rate` is the
+    /// simulation's, whose ticks move the link's clock.
+    pub fn with_simulation(
+        mut self,
+        section: SimulateSection,
+        rate: TickRate,
+    ) -> Result<Self, NetEngineError> {
+        self.tick = tick_of(rate);
+        self.simulate(section)?;
+        Ok(self)
+    }
+
+    /// Simulates `section` on the connection from now on. Errors, changing nothing, on a bad one.
+    pub fn simulate(&mut self, section: SimulateSection) -> Result<(), NetEngineError> {
+        self.session.transport_mut().simulate(section)
+    }
+
+    /// What the connection simulates now.
+    pub fn simulated(&self) -> SimulateSection {
+        self.session.transport().section()
     }
 
     /// The client's interpolation.
@@ -141,6 +174,7 @@ impl NetClient {
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
         crate::bridge::note_scene(world);
         self.interpolation.begin();
+        self.session.transport_mut().advance(self.tick)?;
         // Checkpoints first: applying this poll's packets rewrites the world from the replica,
         // which would hide a local write to a replicated value. A checkpoint only covers acked
         // packets, and a packet is always applied before it is acked, so this order is sound.
@@ -161,12 +195,45 @@ impl NetClient {
         let prediction = &self.prediction;
         self.interpolation
             .advance(world, |e| prediction.predicts(e, TRANSFORM));
-        Ok(())
+        self.show_connection(world)
+    }
+
+    /// How the connection stands.
+    pub fn connection(&self) -> NetConnection {
+        let state = match (&self.refused, self.lost, self.joined) {
+            (Some(_), ..) => ConnectionState::Refused,
+            (None, true, _) => ConnectionState::Lost,
+            (None, false, true) => ConnectionState::Joined,
+            (None, false, false) => ConnectionState::Connecting,
+        };
+        NetConnection {
+            state,
+            player: self.session.player().map(|p| p.0),
+        }
+    }
+
+    /// Keeps the session entity's `NetConnection` current.
+    fn show_connection(&self, world: &mut World) -> Result<(), NetEngineError> {
+        let now = self.connection();
+        let session = crate::record::session_entity(world)?;
+        if world.get::<NetConnection>(session) == Some(&now) {
+            return Ok(());
+        }
+        world
+            .insert(session, now)
+            .map(drop)
+            .map_err(|e| NetEngineError::World(format!("showing the connection: {e}")))
     }
 
     /// Tick end: sends the server RPCs raised this tick (after any that waited for the join),
     /// then acks for applied packets. Before the join, RPCs wait.
+    /// Once the connection has ended, what is raised is dropped.
     pub fn send(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        if self.lost {
+            self.raised.clear();
+            client_raised(world, &self.rpc);
+            return Ok(());
+        }
         if self.joined {
             self.send_rpcs(world)?;
         } else {
@@ -264,6 +331,19 @@ impl NetClient {
         Ok(self.session.leave()?)
     }
 
+    /// Leaves for good and waits, for `longest` at most, until the server has let go, so the player
+    /// doesn't stay behind as one who dropped out. For when the engine stops.
+    pub fn leave_now(&mut self, longest: Duration) -> Result<(), NetEngineError> {
+        self.leave()?;
+        self.session.transport_mut().hurry()?;
+        let begun = Instant::now();
+        let ended = |e: &ClientEvent| matches!(e, ClientEvent::Disconnected { .. });
+        while !self.session.poll().iter().any(ended) && begun.elapsed() < longest {
+            std::thread::sleep(LEAVE_POLL);
+        }
+        Ok(())
+    }
+
     fn on_event(&mut self, world: &mut World, event: ClientEvent) {
         match event {
             ClientEvent::Welcomed { player, .. } => {
@@ -281,6 +361,7 @@ impl NetClient {
             }
             ClientEvent::Disconnected { reason } => {
                 tracing::warn!(target: "concordia::net", ?reason, "disconnected");
+                self.lost = true;
             }
             ClientEvent::Message { channel, bytes } => self.on_message(world, channel, bytes),
         }
@@ -369,4 +450,9 @@ impl NetClient {
             warn("send to the server failed", &NetEngineError::Net(e));
         }
     }
+}
+
+/// How long one tick at `rate` takes.
+fn tick_of(rate: TickRate) -> Duration {
+    Duration::from_secs(1) / rate.hz()
 }

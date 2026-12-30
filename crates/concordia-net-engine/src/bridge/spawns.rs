@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use concordia_core::id::{EntityId, Uuid, name_based};
 use concordia_replication::NetId;
-use concordia_scene::builtin::{Inactive, OwnedBy, owned_by};
+use concordia_scene::builtin::{Inactive, OwnedBy, owned_by, subtree};
 use concordia_scene::{PrefabDoc, PrefabLibrary, PrefabPart, SpawnOrigin, fill_prefab};
 use concordia_script_protocol::{PrefabSpawn, SpawnTransform, Target};
 use concordia_terra::{ComponentCodecs, EcsError, World};
@@ -203,7 +203,8 @@ impl ClientSpawns {
         if in_scene(world, entity) || self.part_of.contains_key(&entity) {
             return self.put_away(world, table, entity);
         }
-        world.despawn(entity).map_err(|e| failed(entity, &e))
+        despawn_all(world, &local_subtree(world, table, entity));
+        Ok(())
     }
 
     /// Despawns `entity`'s prefab instance once no entity of it is linked.
@@ -268,6 +269,20 @@ fn with_owned(world: &World, table: &PropertyTable, entity: EntityId) -> Vec<Ent
     out.retain(|e| world.get::<OwnedBy>(*e).is_some() && !enrols(world, table, *e));
     out.push(entity);
     out
+}
+
+/// `entity` with all that hangs on it here (shapes a client-only system gave it, say), except what
+/// is networked itself, which comes and goes by its own.
+fn local_subtree(world: &World, table: &PropertyTable, entity: EntityId) -> Vec<EntityId> {
+    let mut all = subtree(world, entity);
+    let networked = |e: &EntityId| *e != entity && enrols(world, table, *e);
+    let kept: BTreeSet<EntityId> = all
+        .iter()
+        .filter(|e| networked(e))
+        .flat_map(|e| subtree(world, *e))
+        .collect();
+    all.retain(|e| !kept.contains(e));
+    all
 }
 
 /// The client's own copy of scene entity `id`.

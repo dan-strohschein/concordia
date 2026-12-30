@@ -1,0 +1,56 @@
+# The M22 co-op sample: up to four players against husks the server owns.
+[project]
+name = "m22-coop"
+
+[scene]
+main = "scenes/arena.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 22
+
+[journal]
+sync = true
+
+[window]
+title = "Ember yard"
+width = 960
+height = 540
+resizable = true
+
+[input]
+map = "input/coop.input.ron"
+
+# Layers: 0 the yard, 1 players, 2 husks. Players walk through each other and through husks: a
+# client shows both a moment ago, so bumping into them would be corrected all the time.
+[physics]
+gravity = [0.0, -9.81, 0.0]
+layer_pairs = [[0, 0], [0, 1], [0, 2], [2, 2]]
+
+[assets]
+
+[ui]
+
+[render]
+
+[replay]
+
+# `concordia run --server` and `--connect` pick the role.
+[net]
+role = "standalone"
+bind = "127.0.0.1:7722"
+connect = "127.0.0.1:7722"
+max_players = 4
+interpolation_ms = 100
+# The default 200 covers a round trip of about 60 ms; this one 190 (see README.md).
+rewind_cap_ms = 350
+
+[net.prediction]
+enabled = true
+
+# `just coop-build` builds this into build/.
+[scripts]
+[[scripts.module]]
+kind = "wasm"
+path = "build/coop_rules.wasm"
+source = "scripts/coop-rules"

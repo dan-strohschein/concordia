@@ -31,3 +31,5 @@ M22 22.1a (transport), 22.1c (link simulator) and 22.1e (sessions) built; ADR-04
 - Link simulator (22.1c): the Linux netem documentation (tc-netem(8): delay with jitter, loss, duplicate, reorder, rate) and Glenn Fiedler's public "Networking for Game Programmers" articles on testing under simulated latency and loss.
 - Sessions (22.1e): Glenn Fiedler's public netcode.io standard (server-issued connect tokens with expiry, private-key MAC, refusing expired or forged tokens) and the BLAKE3 specification's keyed-hash mode.
 - Transport (22.1a): RFC 9000 (QUIC transport: streams, idle timeout, keep-alive, minimum 1200-byte path MTU), RFC 9001 (QUIC with TLS 1.3), RFC 9221 (unreliable datagrams), and the public docs of quinn 0.11, rustls 0.23 (custom `ServerCertVerifier`, ring provider) and rcgen 0.13.
+
+M22 22.3e: `SessionClient::transport_mut` gives the transport under a session, so `concordia-net-engine` can move and change its link simulator.

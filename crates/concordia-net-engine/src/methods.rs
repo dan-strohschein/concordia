@@ -331,7 +331,7 @@ impl Method for NetSessionStop {
         let role = stopped.as_ref().and_then(|d| session_role(d.role()));
         if let Some(NetDriver::Client(client)) = &mut stopped
             && client.player().is_some()
-            && let Err(e) = client.leave()
+            && let Err(e) = client.leave_now(crate::module::LEAVE_WAIT)
         {
             tracing::warn!(target: "concordia::net", error = %e, "leave not sent");
         }

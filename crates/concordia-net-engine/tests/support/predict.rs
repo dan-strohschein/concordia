@@ -180,7 +180,7 @@ pub struct Peer {
 }
 
 impl Peer {
-    fn new(role: NetRole, driver: Option<NetDriver>, mut world: World, game: &Game) -> Self {
+    pub fn new(role: NetRole, driver: Option<NetDriver>, mut world: World, game: &Game) -> Self {
         let outside = Outside::default();
         let play = game(&mut world, &outside);
         match &driver {
