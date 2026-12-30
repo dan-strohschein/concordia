@@ -137,6 +137,7 @@ pub fn add_perception(schedule: &mut Schedule, config: AiConfig) {
             .reads_resource::<PhysicsQueries>()
             .writes_resource::<SenseCursor>()
             .before(THINK)
+            .server_only()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| sense(view, ctx, config)),
     );
 }

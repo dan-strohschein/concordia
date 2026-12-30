@@ -107,6 +107,7 @@ pub(crate) fn add_groups(schedule: &mut Schedule) {
             .writes::<Blackboard>()
             .after(PREPARE)
             .before(THINK)
+            .server_only()
             .run(|view: &mut View<'_>, _| run_groups(view)),
     );
 }

@@ -31,6 +31,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - M21 21.46 (ADR-0481): a module's helper types, components and signals register in dependency order (`register::register_types`, shared by load and reload), so declaration order never matters; registration is all or nothing (the registry snapshot is restored on failure), so a failed module leaves no stale types.
 
 - M21 21.111 (ADR-0546): `Phase::EndPlay` processors are left out of `ScriptHost::processors` (`end_play_processors` lists them) and run once by `run_end_play` in a one-shot schedule as play ends; their asset commands carry `QueuedAsset.processor`.
+- M22 22.3-pre-c (ADR-0460): `ProcessorDesc.side` becomes the Terra processor's `NetSide`; `run_end_play` follows the play world's `NetRunRole`. A reload that changes a side is refused like any processor change.
 ## How to test
 `cargo nextest run -p concordia-script --features conformance` (seed unit tests, the conformance suite on the test backend, `test_backend_passes_conformance`, and `tests/reload.rs`: migration, rollback and refusals with in-test modules). Every backend crate runs the same suite: `concordia_script::conformance_suite!(load)` in its tests, with a loader for the conformance module (`tests/fixtures/script/conformance-guest`).
 

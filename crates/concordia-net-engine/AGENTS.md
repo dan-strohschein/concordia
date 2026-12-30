@@ -8,12 +8,13 @@ replays and world-hash checks.
 
 ## Public entry points (modules, by the wave 2 step that owns each)
 - `config`: `[net]` (`NetSection`, `NetRole`) and the channel layout. Shared.
-- `types`: `NetOwner`, `NetEntity`, `NetMap`. Shared.
+- `types`: `NetOwner`, `NetReplicated`, `NetEntity`, `NetOrigin`, `NetParent`, `NetMap`. Shared.
 - `bridge` (22.2a): property table, `TerraSource`, client apply, presentation check.
 - `rpc` (22.2b): RPC registry, encode/decode, dispatch under `player:<n>`.
 - `roles`, `driver`, `module` (22.2c): role tags, ownership, the server and client drivers.
 - `relevance`, `methods`, `stats` (22.2d): grid relevance, dormancy, `net.*` tools, bandwidth.
 - `record`, `checks` (22.2e): network replays and hash checkpoints.
+- `predict` (22.3a): client-side prediction and reconciliation.
 
 ## Invariants
 - Standalone (no `[net]`, or `role = "standalone"`) adds nothing: same schedule, same hashes.
@@ -22,6 +23,7 @@ replays and world-hash checks.
 
 ## Common tasks
 - **Replicate a component:** register its properties in the `bridge` property table; standalone worlds must still hash exactly as before.
+- **Network an entity:** give it any component with a replicated field, or `NetReplicated` to share just its `Transform` and parent. Put it in the scene, or spawn it in play from a prefab or template; one spawned component by component arrives with its replicated fields only.
 - **Add an RPC:** register it in the `rpc` registry; the server applies it as `player:<n>`.
 - **Check a networked run:** record with `record` and compare hash checkpoints with `checks`.
 
@@ -42,9 +44,20 @@ See ADR-0460 and ADR-0461 and the wave 1 crates' `AGENTS.md`.
 ## 22.2a: replicated properties (`bridge`)
 - `PropertyTable::build` gives a `PropertyId` to every replicated field of every registered component (not signals), sorted by component name then declaration order; maps `NetCondition`/`NetQuantize` to replication's and the wire crate's types and checks each rule against the field's `ValueShape`. Server and client build it identically, so the spawn archetype is the entity's comma-joined table indices (short; checked on decode; `archetype_names` turns it back into names).
 - A property value is the field's canonical `concordia_reflect::wire` bytes: sliced from the component's encoding when it has no arena, else through JSON. Rust and script components take the same path (`ReflectComponent` and `JsonBuilder` from the registry).
-- Server: `assign_net_ids` (ids from the `NetIdCounter` resource, monotonic, never reused; ties go to the lower `EntityId`). `TerraSource` reads `NetMap` order, `NetOwner`, the `Transform` translation and `World::component_change_tick`.
-- Client: `apply_to_world` reconciles the whole replica (spawn with a name-based id per `NetId`, write only differing fields, despawn what's gone).
+- Server: `assign_net_ids` (ids from the `NetIdCounter` resource, monotonic, never reused; ties go to the lower `EntityId`). `TerraSource` reads `NetMap` order, `NetOwner`, the world position (`concordia_scene`'s `lod_position`) and `World::component_change_tick`; `TerraSource::read` reads the world once a tick (`TickSource`) for every connection.
+- Client: `apply_to_world` writes what the last packet touched (links or spawns the local entity, writes only differing fields, puts away or despawns what's gone).
 - References: ADR-0461; Glenn Fiedler, "State Synchronization" and "Snapshot Compression" (gafferongames.com).
+
+## 22.3-pre-d: real entities on clients (`bridge::{ids, origin, spawns, apply}`)
+- **Who is networked** (`PropertyTable::enrolling_names` and `ids::enrols`): an entity with a component that has replicated fields, or `NetReplicated`. `Transform`, `NetOrigin` and `NetParent` replicate but enrol nothing. `ReplicatedComponents` and `check_role_tags` use the same list, so a client-only system may still write `Transform` (a camera, cosmetics).
+- **`Transform`**: translation and scale exact, rotation 16 bits a component. `TerraSource` leaves out a value its rule can't carry (a NaN or zero rotation) with a warning; clients keep the last good one.
+- **Origins.** `bridge::note_scene` keeps the ids a play world begins with (spawners' entities included); streamed scenes come from `Level`. `concordia_scene::SpawnOrigins` records prefab and template spawns, only in a world that has the resource (`NetServer::prepare` adds it). On enrolment the server sets `NetOrigin` (`initial_only`): `Scene(id)`, `Spawned(Prefab { prefab, instance, node, at })`, `Spawned(Template(name))`, or no component for a bare entity.
+- **Resolving** (`ClientSpawns::claim`): the client's own scene entity; a node of a prefab instance, which the first node to arrive spawns whole through `concordia_scene::fill_prefab` (the scripts' path; ids are name-based on the server's root and the prefab entity); or `CompiledTemplate::spawn` (`TemplateLibrary`). Anything else (unknown, already linked, missing or refused by `PrefabLibrary`) is a logged error and a bare entity. A spawn cut short by the budget waits for its origin (`awaits_origin`).
+- **Going away** (`ClientSpawns::lose`): a scene entity, or a node of an instance that still has linked nodes, becomes `Inactive` with what it owns, and comes back on return (what the scene itself has inactive stays so). An instance goes when its last linked node does. `settle_join` puts away the scene's networked entities the join snapshot lacks.
+- **Parents.** The server derives `NetParent` from `Parent` each tick: `Root`, `Networked(net id)`, `Scene(id)` or `Local` (clients keep theirs). A child whose parent hasn't arrived waits in `ClientSpawns::orphans`.
+- `SpawnOrigins`, `ClientSpawns`, `TemplateLibrary` and the scene ids are resources, never hashed.
+- **Limits:** what a script changes on a spawned prefab without a replicated field (overrides, extra components) doesn't reach clients. A child is hidden with a scene parent that is out of sight. A scene entity from a level the client hasn't streamed in yet arrives bare. Toggling `Hidden` or `Inactive` on the server isn't replicated. A prefab whose networked nodes don't include its root doesn't follow the root's moves. Origins are recorded from the session's start on.
+- References (concepts only): Epic's public documentation on actor replication, actor relevancy and attachment replication.
 
 ## 22.2e: network replays and checks
 **Server replays.** `record::server_inputs(world, tick, live)` is the only door network input
@@ -98,9 +111,15 @@ compression.
 - Signals leave a world through Terra's signal export (`World::withhold_signals`,
   `export_signal_copies`, `take_exported_signals`): a client withholds server RPC types (never
   delivered locally, taken by `client_outgoing`); a server copies client and multicast types
-  (delivered locally and taken by `server_outgoing`). `rpc::prepare(world, rpcs, role)` sets this
-  up at session start; the outgoing functions repeat it. A target without a `NetId` is logged
-  and dropped.
+  (delivered locally and taken by `server_outgoing`). `take_exported_signals` gives every type's
+  signals in the order raised, so RPCs keep it across types within a channel. `rpc::prepare(world, rpcs, role)` sets this
+  up at session start; the outgoing functions repeat it; `rpc::release` undoes it when a session
+  stops. A target without a `NetId` is logged and dropped.
+- Before the join snapshot is applied no target has a `NetId`, so a client keeps its server RPCs
+  by local entity in `WaitingRpcs` (`MAX_WAITING_RPCS`, 256; one more is refused with a warning
+  naming it). They go out in order at the first tick end after the snapshot, before that tick's
+  own. One whose target still has no `NetId` then (not networked, or not relevant to this client)
+  is dropped with a warning, as after the join. A refused join drops them all.
 - `server_dispatch` checks, in order: known and Server kind, declared channel matches `reliable`,
   target mapped and alive, `roles::owns`, args are one canonical value of the type, the hook.
   A refusal changes nothing, is logged (`tracing` and `RpcLog`) and returns `NetEngineError::Rpc`;
@@ -141,6 +160,12 @@ compression.
   (`section()`) with the tools. With `[net]` present the module always adds `net.receive` and
   `net.send`; they do nothing until a driver is installed (standalone, `net.session.start`
   installs one later), so standalone hashes are unchanged.
+- `net.session.start` re-plans the running play schedule for its role between ticks
+  (`Engine::set_play_net_role`, `SimLoop::set_net_role`); a schedule that can't take the role
+  refuses the start and changes nothing. `net.session.stop` returns it to standalone and
+  `NetDriver::release` gives RPC signals back to local play. A session started before play gives
+  the next play session its role. **Limits:** what the session replicated stays in a stopped
+  client's world, entities it hid stay inactive, and level travel ends the session.
 - References: ADR-0460; server authority and owner-gated input as in Glenn Fiedler's public
   "Networked Physics" and "What Every Programmer Needs To Know About Game Networking" articles.
 
@@ -150,6 +175,7 @@ compression.
   frame in its `grid::SpatialGrid` and each connection checks only nearby cells (no generic grid
   existed in core or terra; the crowd grid is crowd-specific, so the grid lives in replication;
   see its AGENTS.md).
+- Positions are world positions, so a child of a moved parent is relevant where it stands.
 - View point: a player's owned entity with the `NetViewer` marker, else its lowest-id owned
   entity with a `Transform` (`relevance::viewer_of`, `update_viewers`).
 - `relevance::replicator_for(section, table)`: dormancy from `dormant_after_ticks`, values
@@ -162,3 +188,14 @@ compression.
   `Component.field` properties and RPC types). They reach the driver through `NetHandle`.
 - References (concepts only): Epic's public Unreal documentation on relevancy, dormancy and
   replication graphs; Glenn Fiedler's "State Synchronization".
+
+## 22.3a: prediction (`predict`, ADR-0462)
+- **Opting in:** `[net.prediction] enabled` on the client; `NetPredicted` beside `NetOwner` on the entity, set by the server; `#[reflect(rpc(server, predicted))]` on the input; `.predicted()` on the system.
+- `Prediction` (client, run by the schedule's `Predictor` through `NetDriver::predict`): `track` (who is predicted; marks them `Predicted`), `reconcile` (compare, correct, or hold past the cap), `run` (one predicted tick and its `Record`). Its `RaisedRpc`s that aren't inputs go out at the tick's end as before.
+- `InputFrame` (INPUTS, channel 6): every unprocessed tick with its calls. `InputBuffer` (server, one a player, `NetServer::inputs`): `accept` and one `release` a server tick; the policy is in ADR-0462. Released calls are `NetInput::Predicted { player, tick, call }`, checked and dispatched like any server RPC.
+- A SNAPSHOTS message starts with a header (`with_header`, `split_header`): the processed input tick and a digest of the player's predicted entities. An input released on tick S acts on S + 1, so `processed` trails `released` by a tick. `snapshot_budget` leaves room for the header; the join snapshot has none.
+- `bridge::LocalValues` (a client world's resource): components the client writes itself. `apply_to_world` doesn't overwrite them and checkpoints don't compare them. **22.3c uses the same `keep(entity, components)` for interpolated ones.**
+- `PresentedOffset` (`concordia-scene`) hides a correction while it fades (`predict/smooth.rs`).
+- `net.stats` on a client reports corrections, re-run ticks and the component that differed last.
+- **Limits:** a predicted system that reads other entities, `SimClock` or random numbers is corrected more often, since a re-run sees the present. Exact float fields must match bit for bit, so machines that round differently correct often (quantize the field). Inputs and other RPCs don't keep their order between them. Signals predicted systems raise don't reach the client's other systems. A cap at or below `input_buffer_ticks` can keep a client from predicting. After a latency drop the server's buffer drains by one tick in 16. A corrected teleport also fades in. Visual graphs can't mark a system or an RPC predicted.
+- References (concepts only): Valve's public developer wiki ("Source Multiplayer Networking", "Latency Compensating Methods", "Prediction"); Glenn Fiedler, "Networked Physics" and "State Synchronization" (gafferongames.com); Gabriel Gambetta, "Fast-Paced Multiplayer"; Epic's public documentation on character movement networking. No engine source read.

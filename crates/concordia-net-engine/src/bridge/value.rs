@@ -21,7 +21,8 @@ pub(crate) fn read_fields(
     Some(encode_fields(value, entry, props))
 }
 
-fn encode_fields(
+/// Each of `props`' values in a component `value`.
+pub(crate) fn encode_fields(
     value: &dyn DynReflect,
     entry: &ComponentEntry,
     props: &[Property],
@@ -131,7 +132,7 @@ fn with_fields(mut json: Value, values: &[(Property, Bytes)]) -> Result<Value, N
 }
 
 /// Validates one property's wire bytes and returns its JSON.
-fn decode_field(p: &Property, bytes: &[u8]) -> Result<Value, NetEngineError> {
+pub(crate) fn decode_field(p: &Property, bytes: &[u8]) -> Result<Value, NetEngineError> {
     let invalid = |e: String| NetEngineError::World(format!("{}.{}: {e}", p.component, p.field));
     let value = DynamicValue::from_wire(p.ty, bytes).map_err(|e| invalid(e.to_string()))?;
     serde_json::to_value(&value).map_err(|e| invalid(e.to_string()))

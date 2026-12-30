@@ -34,10 +34,11 @@ pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;
 pub use layers::{CollisionGroups, LayerMask, PhysicsLayer};
 pub use module::{
-    PhysicsModule, PhysicsQueries, PhysicsRaycast, RaycastHit, RaycastParams, RaycastResult,
+    PhysicsCharacters, PhysicsModule, PhysicsQueries, PhysicsRaycast, RaycastHit, RaycastParams,
+    RaycastResult,
 };
 pub use query::{QueryFilter, QueryShape, Trace};
-pub use runtime::{NearbyBody, PhysicsRuntime, RayHit, StateHash, TickReport};
+pub use runtime::{NearbyBody, PhysicsRuntime, RayHit, SavedCharacter, StateHash, TickReport};
 pub use settings::PhysicsSettings;
 pub use soft::{SoftReference, SoftSheet};
 pub use solids::{StaticSolid, static_solids};

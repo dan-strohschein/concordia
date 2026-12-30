@@ -1,7 +1,7 @@
 //! Building a module description from Rust types.
 
 use concordia_reflect::{Reflect, TypeDesc};
-use concordia_script_protocol::{Phase, ProcessorDesc, lookup_access, subsystem_access};
+use concordia_script_protocol::{NetSide, Phase, ProcessorDesc, lookup_access, subsystem_access};
 
 /// The description of reflected type `T`, for [`ModuleDesc`](crate::ModuleDesc) lists.
 pub fn describe_type<T: Reflect>() -> TypeDesc {
@@ -110,6 +110,29 @@ impl ProcessorBuilder {
     #[must_use]
     pub fn before(mut self, name: &str) -> Self {
         self.0.before.push(name.to_owned());
+        self
+    }
+
+    /// Runs on the server (and standalone) only, never on clients (Unreal's `HasAuthority`).
+    #[must_use]
+    pub fn server_only(mut self) -> Self {
+        self.0.side = NetSide::Server;
+        self
+    }
+
+    /// Runs on clients (and standalone) only, never on the server.
+    #[must_use]
+    pub fn client_only(mut self) -> Self {
+        self.0.side = NetSide::Client;
+        self
+    }
+
+    /// Predicts on clients: runs on the server (and standalone) as usual, and on a client only over
+    /// the entities it predicts, re-run after a correction. Read and write only declared
+    /// components, and no clock or random numbers.
+    #[must_use]
+    pub fn predicted(mut self) -> Self {
+        self.0.side = NetSide::Predicted;
         self
     }
 

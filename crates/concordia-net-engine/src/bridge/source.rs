@@ -1,21 +1,19 @@
 //! A Terra world as replication sees it.
 
 use concordia_core::id::EntityId;
-use concordia_net_wire::ValueShape;
-use concordia_reflect::wire::{self, field_offsets};
+use concordia_net_wire::{Quantize, codec};
 use concordia_replication::{
     ConnectionId, NetId, ReplicatedEntity, ReplicatedProperty, ReplicationSource,
 };
+use concordia_scene::builtin::lod_position;
 use concordia_terra::{SimClock, World};
 
-use super::table::{ComponentEntry, PropertyTable};
+use super::table::{ComponentEntry, Property, PropertyTable};
 use super::value::read_fields;
 use crate::{NetMap, NetOwner};
 
-/// The engine's transform component, read by name for positions.
+/// The engine's transform component.
 pub(crate) const TRANSFORM: &str = "Transform";
-/// Its translation field (a `Vec3`).
-const TRANSLATION: &str = "translation";
 
 /// A Terra world as replication sees it.
 pub struct TerraSource<'a> {
@@ -41,7 +39,38 @@ impl ReplicationSource for TerraSource<'_> {
     }
 }
 
+/// One tick of a [`TerraSource`], read once and shared by every connection's packet.
+pub struct TickSource {
+    tick: u64,
+    entities: Vec<ReplicatedEntity>,
+}
+
+impl TickSource {
+    /// The linked entities, in `NetId` order.
+    pub fn as_slice(&self) -> &[ReplicatedEntity] {
+        &self.entities
+    }
+}
+
+impl ReplicationSource for TickSource {
+    fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    fn entities(&self) -> Vec<ReplicatedEntity> {
+        self.entities.clone()
+    }
+}
+
 impl TerraSource<'_> {
+    /// Reads the world once, for every connection to use.
+    pub fn read(&self) -> TickSource {
+        TickSource {
+            tick: self.tick(),
+            entities: self.entities(),
+        }
+    }
+
     /// One linked entity's replicated state.
     fn entity(&self, net: NetId, entity: EntityId) -> ReplicatedEntity {
         let mut present = Vec::new();
@@ -57,13 +86,14 @@ impl TerraSource<'_> {
                 .world
                 .get::<NetOwner>(entity)
                 .map(|o| ConnectionId(u32::from(o.player))),
-            position: position(self.world, entity).unwrap_or([0.0; 3]),
+            position: lod_position(self.world, entity).unwrap_or([0.0; 3]),
             archetype: PropertyTable::archetype_of(&present),
             properties,
         }
     }
 
-    /// Appends `entry`'s properties on `entity`; false if it lacks the component.
+    /// Appends `entry`'s properties on `entity`; false if it lacks the component or its
+    /// values can't be read (clients then aren't told of it).
     fn push_component(
         &self,
         entity: EntityId,
@@ -76,7 +106,7 @@ impl TerraSource<'_> {
             Some(Ok(values)) => values,
             Some(Err(e)) => {
                 tracing::warn!(%entity, component = entry.info.name, "not replicated: {e}");
-                return true;
+                return false;
             }
         };
         let changed_tick = self
@@ -87,6 +117,7 @@ impl TerraSource<'_> {
             props
                 .iter()
                 .zip(values)
+                .filter(|(p, value)| representable(entity, p, value))
                 .map(|(p, value)| ReplicatedProperty {
                     id: p.id,
                     value,
@@ -99,24 +130,17 @@ impl TerraSource<'_> {
     }
 }
 
-/// `entity`'s `Transform` translation (local; the root of a hierarchy is its world position).
-fn position(world: &World, entity: EntityId) -> Option<[f32; 3]> {
-    let value = world.get_dyn(entity, TRANSFORM).ok()?;
-    let info = value.info();
-    let concordia_reflect::Shape::Struct { fields, .. } = &info.shape else {
-        return None;
-    };
-    let index = fields.iter().position(|f| f.name == TRANSLATION)?;
-    if ValueShape::of(fields[index].ty.info()) != ValueShape::Floats(3) {
-        return None;
+/// Whether `p`'s rule can carry `value` (not a NaN or a zero rotation, say). One that can't is left
+/// out, so clients keep the last good value and the rest of the world still replicates.
+fn representable(entity: EntityId, p: &Property, value: &[u8]) -> bool {
+    if p.quantize == Quantize::Exact {
+        return true;
     }
-    let at = *field_offsets(info).ok()?.get(index)?;
-    let bytes = wire::encode(value.as_serialize(), info).ok()?;
-    let mut out = [0.0f32; 3];
-    for (axis, v) in out.iter_mut().enumerate() {
-        let start = at + axis * 4;
-        let raw: [u8; 4] = bytes.get(start..start + 4)?.try_into().ok()?;
-        *v = f32::from_le_bytes(raw);
+    match codec::round_trip(value, p.quantize) {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!(target: "concordia::net", %entity, component = p.component, field = p.field, "value not sent: {e}");
+            false
+        }
     }
-    Some(out)
 }

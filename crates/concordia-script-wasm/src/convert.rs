@@ -15,6 +15,8 @@ pub(crate) fn module_desc(d: w::ModuleDesc) -> Result<p::ModuleDesc, String> {
     let traits = d.traits.into_iter().map(trait_desc).collect();
     let (traits, subsystems) =
         p::subsystem::split_subsystem_traits(traits).map_err(|e| e.to_string())?;
+    let mut processors: Vec<_> = d.processors.into_iter().map(processor_desc).collect();
+    let traits = p::side::take_side_traits(traits, &mut processors).map_err(|e| e.to_string())?;
     Ok(p::ModuleDesc {
         name: d.name,
         version: d.version,
@@ -22,7 +24,7 @@ pub(crate) fn module_desc(d: w::ModuleDesc) -> Result<p::ModuleDesc, String> {
         components: types(d.components)?,
         signals: types(d.signals)?,
         traits,
-        processors: d.processors.into_iter().map(processor_desc).collect(),
+        processors,
         subsystems,
     })
 }
@@ -58,6 +60,7 @@ fn processor_desc(d: w::ProcessorDesc) -> p::ProcessorDesc {
         receives: d.receives,
         after: d.after,
         before: d.before,
+        side: p::NetSide::default(),
     }
 }
 

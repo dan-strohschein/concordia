@@ -12,6 +12,7 @@ use concordia_replication::snapshot::{
     EntityBytes, PacketBreakdown, PropertyBytes, RecordKind, Visibility,
 };
 use concordia_replication::{ConnectionId, NetId, PropertyId, Relevance, ReplicatedEntity};
+use concordia_scene::builtin::Parent;
 use concordia_terra::World;
 use support::*;
 
@@ -322,4 +323,38 @@ fn stats_keep_the_last_tick_apart_from_the_session() {
     assert_eq!(s.total.by_property()[&PropertyId(3)], 40);
     stats.remove(c);
     assert!(stats.connection(c).is_none());
+}
+
+#[test]
+fn a_child_entity_is_relevant_where_it_stands() {
+    let mut s = Session::new(section(20.0, 0), 2);
+    let (p0, p1) = (s.clients[0].player(), s.clients[1].player());
+    s.spawn_player(p0, [0.0; 3]);
+    s.spawn_player(p1, [500.0, 0.0, 0.0]);
+    let cart = s.spawn([500.0, 0.0, 0.0], 1);
+    let lantern = s.spawn([2.0, 0.0, 0.0], 2);
+    s.world.insert(lantern, Parent(cart)).unwrap();
+    s.ticks(4);
+    let net = s.net(lantern);
+    assert_eq!(s.clients[0].health(net), None, "2 m is from its cart");
+    assert_eq!(s.clients[1].health(net), Some(2));
+    s.move_to(cart, [5.0, 0.0, 0.0]);
+    s.ticks(4);
+    assert_eq!(s.clients[0].health(net), Some(2), "it came with its cart");
+    assert_eq!(s.clients[1].health(net), None);
+}
+
+#[test]
+fn a_child_view_point_sees_from_where_it_stands() {
+    let mut s = Session::new(section(20.0, 0), 1);
+    let player = s.clients[0].player();
+    let ship = s.spawn_unreplicated([300.0, 0.0, 0.0]);
+    let camera = s.spawn_player(player, [1.0, 0.0, 0.0]);
+    s.world.insert(camera, Parent(ship)).unwrap();
+    s.world.insert(camera, NetViewer).unwrap();
+    let by_ship = s.spawn([310.0, 0.0, 0.0], 5);
+    let by_origin = s.spawn([2.0, 0.0, 0.0], 6);
+    s.ticks(4);
+    assert_eq!(s.clients[0].health(s.net(by_ship)), Some(5));
+    assert_eq!(s.clients[0].health(s.net(by_origin)), None);
 }

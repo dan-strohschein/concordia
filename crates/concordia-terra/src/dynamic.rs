@@ -1,5 +1,7 @@
 //! By-name component access and queries, for the Engine API, commands and scenes.
 
+use std::collections::BTreeMap;
+
 use concordia_core::id::EntityId;
 use concordia_reflect::{DynReflect, JsonBuilder, TypeRegistration, TypeRegistry};
 use serde_json::Value;
@@ -143,6 +145,16 @@ impl JsonComponent {
         self.builder.info().name
     }
 
+    /// Inserts a built value of this component on `id`; returns the previous value.
+    pub fn insert(
+        &self,
+        world: &mut World,
+        id: EntityId,
+        value: Box<dyn DynReflect>,
+    ) -> Result<Option<Box<dyn DynReflect>>, EcsError> {
+        world.insert_reflected(id, value, Some(&self.reflect))
+    }
+
     /// Validates `json` and inserts it on `id`; returns the previous value.
     pub fn set(
         &self,
@@ -150,8 +162,28 @@ impl JsonComponent {
         id: EntityId,
         json: Value,
     ) -> Result<Option<Box<dyn DynReflect>>, EcsError> {
-        let value = self.builder.from_json(json)?;
-        world.insert_reflected(id, value, Some(&self.reflect))
+        self.insert(world, id, self.builder.from_json(json)?)
+    }
+}
+
+/// Every registered component's JSON codec, by name, so play systems can write components by name.
+#[derive(Debug, Clone, Default)]
+pub struct ComponentCodecs(BTreeMap<&'static str, JsonComponent>);
+
+impl ComponentCodecs {
+    /// The codecs of every component in `registry`.
+    pub fn new(registry: &TypeRegistry) -> Self {
+        Self(
+            registry
+                .names()
+                .filter_map(|name| JsonComponent::of(registry, name).ok().map(|c| (name, c)))
+                .collect(),
+        )
+    }
+
+    /// The codec of component `name`.
+    pub fn get(&self, name: &str) -> Option<&JsonComponent> {
+        self.0.get(name)
     }
 }
 

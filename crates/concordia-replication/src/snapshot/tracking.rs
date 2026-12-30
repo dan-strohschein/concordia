@@ -31,6 +31,16 @@ pub(crate) struct AckedValue {
     pub(crate) value: Bytes,
 }
 
+/// The value the client was last sent for a property.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SentValue {
+    pub(crate) value: Bytes,
+    /// The first packet of the unbroken run of packets that carried this value.
+    pub(crate) since: u64,
+    /// The last packet that carried it.
+    pub(crate) last: u64,
+}
+
 /// One entity on one connection.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Tracked {
@@ -40,8 +50,8 @@ pub(crate) struct Tracked {
     pub(crate) acked: BTreeMap<PropertyId, AckedValue>,
     /// Ticks since this entity was last written.
     pub(crate) starvation: u32,
-    /// Properties the client may hold, with the packet that last carried a value for each.
-    pub(crate) on_client: BTreeMap<PropertyId, u64>,
+    /// Properties the client may hold, with what it was last sent for each.
+    pub(crate) on_client: BTreeMap<PropertyId, SentValue>,
     /// The packet that last told the client to drop each property.
     pub(crate) cleared_at: BTreeMap<PropertyId, u64>,
     /// The last diff found nothing to send (a dormant, settled entity is skipped outright).
@@ -206,7 +216,7 @@ impl ConnectionState {
             SentKind::Update { props, cleared } => {
                 merge_acked(t, sequence, props);
                 for c in cleared {
-                    if t.on_client.get(&c).is_some_and(|&s| s < sequence) {
+                    if t.on_client.get(&c).is_some_and(|s| s.last < sequence) {
                         t.on_client.remove(&c);
                     }
                 }
@@ -222,7 +232,18 @@ impl ConnectionState {
 
 fn note_values(t: &mut Tracked, sequence: u64, props: &[PropValue]) {
     for p in props {
-        t.on_client.insert(p.id, sequence);
+        let since = match t.on_client.get(&p.id) {
+            Some(sent) if sent.value == p.value => sent.since,
+            _ => sequence,
+        };
+        t.on_client.insert(
+            p.id,
+            SentValue {
+                value: p.value.clone(),
+                since,
+                last: sequence,
+            },
+        );
     }
 }
 
@@ -315,11 +336,17 @@ fn visible<'a>(
         .filter(move |(p, _)| visible_to(p, connection, owner))
 }
 
+/// True until the client acknowledges a packet carrying the current value. One that changed and
+/// changed back is sent again: the client may have taken the value in between.
 fn needs_sending(tracked: &Tracked, p: &ReplicatedProperty) -> bool {
     match tracked.acked.get(&p.id) {
         None => true,
         Some(_) if p.condition == PropertyCondition::InitialOnly => false,
-        Some(a) => a.value != p.value,
+        Some(a) if a.value != p.value => true,
+        Some(a) => tracked
+            .on_client
+            .get(&p.id)
+            .is_some_and(|sent| sent.value != p.value || a.sequence < sent.since),
     }
 }
 

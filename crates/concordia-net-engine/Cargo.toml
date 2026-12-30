@@ -20,7 +20,10 @@ concordia-net.workspace = true
 concordia-net-wire.workspace = true
 concordia-reflect.workspace = true
 concordia-replication.workspace = true
+concordia-scene.workspace = true
+concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
+concordia-terra-sim.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -30,5 +33,4 @@ tracing.workspace = true
 [dev-dependencies]
 concordia-script.workspace = true
 concordia-script-guest.workspace = true
-concordia-scene.workspace = true
 tempfile.workspace = true

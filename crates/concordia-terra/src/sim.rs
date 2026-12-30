@@ -5,6 +5,7 @@ use std::time::Duration;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::{Accumulator, Steps, Tick, TickRate};
 
+use crate::net_side::{NetRunRole, PredictedRun};
 use crate::schedule::{Schedule, SystemCtx};
 use crate::world::World;
 
@@ -97,6 +98,14 @@ impl SimClock {
     }
 }
 
+/// Keeps the loop's `role` as a world resource, for what runs outside its schedule (scripts' end
+/// of play). A world that never leaves standalone has none.
+fn publish_role(world: &mut World, role: NetRunRole) {
+    if role != NetRunRole::Standalone || world.resource::<NetRunRole>().is_some() {
+        world.insert_resource(role);
+    }
+}
+
 /// Runs a schedule at a fixed rate; time comes only from `step` counts or `advance` durations.
 pub struct SimLoop {
     rate: TickRate,
@@ -116,6 +125,7 @@ impl SimLoop {
         full.add_processor(crate::timer::timers_processor());
         full.append(schedule);
         full.plan(world)?;
+        publish_role(world, full.net_role());
         let sim = Self {
             rate,
             schedule: full,
@@ -150,6 +160,25 @@ impl SimLoop {
         &mut self.schedule
     }
 
+    /// Runs the schedule as `role` from the next tick on (a network session started or stopped);
+    /// a role it can't be planned for is an error and changes nothing.
+    pub fn set_net_role(
+        &mut self,
+        world: &mut World,
+        role: NetRunRole,
+    ) -> Result<(), crate::error::ScheduleError> {
+        let before = self.schedule.net_role();
+        if role == before {
+            return Ok(());
+        }
+        if let Err(e) = self.schedule.set_net_role(role).plan(world) {
+            self.schedule.set_net_role(before).plan(world)?;
+            return Err(e);
+        }
+        publish_role(world, role);
+        Ok(())
+    }
+
     /// Runs exactly `ticks` fixed steps; each first delivers the signals raised before it, then
     /// advances simulated time by the step times the clock's time scale, then runs the
     /// schedule's tick-end systems and end-of-tick hooks.
@@ -176,6 +205,8 @@ impl SimLoop {
             tick: clock.tick,
             dt: dt_exact as f32,
             dt_exact,
+            role: self.schedule.net_role(),
+            predicted: PredictedRun::No,
         };
         match observe {
             Some(observe) => self.schedule.run_observed(world, &ctx, observe),

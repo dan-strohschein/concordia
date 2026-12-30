@@ -9,10 +9,11 @@ use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_reflect::{Reflect, TypeRegistry};
 use concordia_script::{
-    HostConfig, ModuleSource, ScriptBackend, ScriptHost, Templates, TestBackend, schedule_hosts,
+    HostConfig, ModuleSource, ScriptBackend, ScriptHost, Templates, TestBackend, run_end_play,
+    schedule_hosts,
 };
 use concordia_script_guest::{Module, ModuleDesc, Phase, RunCtx, describe_type, processor};
-use concordia_terra::{Schedule, SimLoop, World};
+use concordia_terra::{NetRunRole, Schedule, SimLoop, World};
 use serde::{Deserialize, Serialize};
 
 const EMIT: &str = "test.emit_logs";
@@ -147,4 +148,44 @@ fn logs_of_one_tick_are_emitted_host_by_host() {
         ["alpha says", "beta says"],
         "host order, though beta ran first in the tick"
     );
+}
+
+/// Logs once on the server as play ends.
+struct Closing;
+
+impl Module for Closing {
+    fn describe() -> ModuleDesc {
+        ModuleDesc {
+            name: "closing".into(),
+            processors: vec![
+                processor("closing.save", Phase::EndPlay)
+                    .server_only()
+                    .build(),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn run(_: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        ctx.log("saved");
+        Ok(())
+    }
+}
+
+#[test]
+fn a_server_only_end_play_processor_never_runs_on_a_client() {
+    let mut registry = TypeRegistry::default();
+    concordia_terra_sim::register(&mut registry).unwrap();
+    let hosts = [host(
+        &TestBackend::new().link::<Closing>(),
+        "closing",
+        &mut registry,
+    )];
+    let jobs = JobSystem::new(NonZeroUsize::MIN).unwrap();
+    for (role, runs) in [(NetRunRole::Client, 0), (NetRunRole::Server, 1)] {
+        let mut world = World::new();
+        world.insert_resource(role);
+        run_end_play(&hosts, &registry, &Templates::new(), &mut world, &jobs).unwrap();
+        assert_eq!(hosts[0].logs().len(), runs, "{role:?}");
+    }
 }

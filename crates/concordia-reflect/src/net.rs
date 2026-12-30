@@ -106,8 +106,16 @@ pub struct Rpc {
     /// Sent on the reliable ordered channel (`false`: may drop).
     #[serde(default = "yes")]
     pub reliable: bool,
+    /// A server RPC the calling client also applies at once, as an input of its prediction
+    /// (M22 22.3a).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub predicted: bool,
 }
 
 fn yes() -> bool {
     true
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }

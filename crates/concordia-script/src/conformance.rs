@@ -12,7 +12,8 @@ use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_reflect::{DynamicValue, TypeRegistry};
 use concordia_terra::{
-    DynamicQuery, NamedQuery, Phase, Schedule, SimClock, SimLoop, World, WorldHash, processor,
+    DynamicQuery, NamedQuery, NetRunRole, Phase, Schedule, SimClock, SimLoop, World, WorldHash,
+    processor,
 };
 use concordia_terra_sim::{Template, trait_names};
 use serde_json::{Value, json};
@@ -57,6 +58,7 @@ macro_rules! conformance_suite {
             script_spawns_from_a_template,
             script_writes_a_map_field_by_name,
             subsystems_and_lookups_read_synchronously,
+            a_server_only_script_processor_never_runs_on_a_client,
             script_processors_hash_identically_at_1_and_8_threads
         );
     };
@@ -559,6 +561,30 @@ pub fn script_processors_hash_identically_at_1_and_8_threads(load: Loader) {
     assert_eq!(one, scenario(load, 1), "and run to run");
 }
 
+/// `conf.statics` is server-only and `conf.tune` client-only; the rest run everywhere.
+pub fn a_server_only_script_processor_never_runs_on_a_client(load: Loader) {
+    for (role, statics, tune) in [
+        (NetRunRole::Standalone, true, true),
+        (NetRunRole::Server, true, false),
+        (NetRunRole::Client, false, true),
+    ] {
+        let mut rig = Rig::new(load);
+        rig.sim.set_net_role(&mut rig.world, role).unwrap();
+        let probe = rig.spawn(&[("conf.StaticProbe", json!({})), ("conf.Dial", json!({}))]);
+        let mover = rig.spawn(&[
+            ("conf.Position", json!({"x": 0.0, "y": 0.0})),
+            ("conf.Velocity", json!({"x": 1.0, "y": 0.0})),
+        ]);
+        rig.step(2);
+        let runs = rig.get(probe, "conf.StaticProbe").unwrap()["runs"].clone();
+        assert_eq!(runs != json!(0), statics, "conf.statics as {role:?}");
+        let gain = rig.get(probe, "conf.Dial").unwrap()["values"]["gain"].clone();
+        assert_eq!(!gain.is_null(), tune, "conf.tune as {role:?}");
+        let moved = rig.get(mover, "conf.Position").unwrap()["x"].clone();
+        assert_ne!(moved, json!(0.0), "conf.integrate runs as {role:?}");
+    }
+}
+
 /// Every conformance behavior in turn (for a backend's single umbrella test).
 pub fn run_all(load: Loader) {
     describe_registers_processors_components_signals_and_traits(load);
@@ -571,5 +597,6 @@ pub fn run_all(load: Loader) {
     script_spawns_from_a_template(load);
     script_writes_a_map_field_by_name(load);
     subsystems_and_lookups_read_synchronously(load);
+    a_server_only_script_processor_never_runs_on_a_client(load);
     script_processors_hash_identically_at_1_and_8_threads(load);
 }

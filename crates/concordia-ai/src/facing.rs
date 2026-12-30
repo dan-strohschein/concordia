@@ -63,6 +63,7 @@ pub(crate) fn add_facing(schedule: &mut Schedule) {
             .writes::<Transform>()
             .after(PREPARE)
             .before(THINK)
+            .server_only()
             .run(face),
     );
 }

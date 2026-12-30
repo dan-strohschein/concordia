@@ -172,6 +172,7 @@ pub(crate) fn add_dangers(schedule: &mut Schedule) {
             .reads_resource::<SimRng>()
             .after(PREPARE)
             .before(THINK)
+            .server_only()
             .run(notice),
     );
 }

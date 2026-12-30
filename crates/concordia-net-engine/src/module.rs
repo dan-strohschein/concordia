@@ -11,7 +11,8 @@ use concordia_net::Transport;
 use concordia_net::quic::{CertificatePin, QuicConfig, QuicTransport};
 use concordia_net::session::{BuildIdentity, ServerSecret};
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{Phase, PredictPass, Predictor, Schedule, SystemCtx, World, system};
+use concordia_terra_sim::TemplateLibrary;
 
 use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::{NetEngineError, NetRole, NetSection};
@@ -105,10 +106,6 @@ impl NetModule {
     fn start(&self, engine: &Engine, world: &mut World) -> Result<(), NetEngineError> {
         let registry = engine.registry();
         crate::bridge::check_presentation(registry, world)?;
-        let table = crate::bridge::PropertyTable::build(registry)?;
-        world.insert_resource(concordia_terra::ReplicatedComponents(
-            table.component_names().map(str::to_owned).collect(),
-        ));
         let build = build_identity(engine)?;
         let driver = start_driver(
             &self.section,
@@ -117,18 +114,17 @@ impl NetModule {
             engine.sim_rate(),
             engine.project(),
         )?;
-        match &driver {
-            NetDriver::Server(s) => s.prepare(world),
-            NetDriver::Client(c) => c.prepare(world),
-        }
+        driver.prepare(world, template_library(engine));
         self.handle.set(driver);
         Ok(())
     }
 
-    /// The play schedule's net systems (idle while no driver runs) and the shared handle.
+    /// The play schedule's net systems (idle while no driver runs), tagged with the running
+    /// session's role, and the shared handle.
     fn setup(&self) -> PlaySetup {
+        let role = self.handle.with(|d| d.role());
         PlaySetup {
-            schedule: play_schedule(self.section.role, &self.handle),
+            schedule: play_schedule(role.unwrap_or(NetRole::Standalone), &self.handle),
             state: Some(Box::new(self.handle.clone())),
         }
     }
@@ -161,6 +157,10 @@ impl EngineModule for NetModule {
         if self.section.role != NetRole::Standalone {
             self.start(engine, world)
                 .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
+        } else if self.handle.is_running() {
+            // `net.session.start` came before play did.
+            let templates = template_library(engine);
+            self.handle.with(|d| d.prepare(world, templates));
         }
         Ok(self.setup())
     }
@@ -185,6 +185,8 @@ pub fn play_schedule(role: NetRole, handle: &NetHandle) -> Schedule {
         system(
             "net.receive",
             move |world: &mut World, _: &SystemCtx<'_>| {
+                // Even without a driver: `net.session.start` may come long after play began.
+                crate::bridge::note_scene(world);
                 run(&receive, "receive", |d| d.receive(world));
             },
         ),
@@ -196,8 +198,27 @@ pub fn play_schedule(role: NetRole, handle: &NetHandle) -> Schedule {
             run(&send, "send", |d| d.send(world));
         },
     ));
+    schedule.set_predictor(DriverPredictor(handle.clone()));
     schedule.set_net_role(crate::roles::run_role(role));
     schedule
+}
+
+/// Hands the prediction pass to the running driver.
+struct DriverPredictor(NetHandle);
+
+impl Predictor for DriverPredictor {
+    fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
+        self.0.with(|d| d.predict(world, ctx, pass));
+    }
+}
+
+/// The project's templates, for a client to spawn what the server spawned from them.
+pub(crate) fn template_library(engine: &Engine) -> TemplateLibrary {
+    let templates = engine.compiled_templates().unwrap_or_else(|e| {
+        tracing::warn!(target: "concordia::net", error = %e.message, "templates unavailable to the client");
+        std::collections::BTreeMap::new()
+    });
+    TemplateLibrary(Arc::new(templates))
 }
 
 /// Runs one driver half, logging a failure (the session keeps going next tick).
@@ -239,7 +260,8 @@ pub fn start_driver(
             let pin = read_pin(&pin_path)?;
             let transport = QuicTransport::client(&config, parse_addr(&section.connect)?, pin)?;
             let transport: Box<dyn Transport> = Box::new(transport);
-            let client = NetClient::new(transport, registry, build, None)?;
+            let client = NetClient::new(transport, registry, build, None)?
+                .with_prediction(section.prediction.clone())?;
             Ok(NetDriver::Client(Box::new(client)))
         }
     }

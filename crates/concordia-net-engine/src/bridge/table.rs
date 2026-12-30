@@ -5,13 +5,14 @@ use concordia_net_wire::codec::check_rule;
 use concordia_net_wire::{Quantize, ValueShape};
 use concordia_reflect::wire::{field_offsets, layout};
 use concordia_reflect::{
-    FieldInfo, JsonBuilder, NetCondition, NetQuantize, Replicated, Shape, TypeInfo,
+    FieldInfo, JsonBuilder, NetCondition, NetQuantize, Reflect, Replicated, Shape, TypeInfo,
     TypeRegistration, TypeRegistry, is_signal,
 };
 use concordia_replication::{PropertyCondition, PropertyId};
 use concordia_terra::ReflectComponent;
 
-use crate::NetEngineError;
+use super::source::TRANSFORM;
+use crate::{NetEngineError, NetOrigin, NetParent};
 
 /// One replicated field.
 #[derive(Debug, Clone, Copy)]
@@ -129,6 +130,17 @@ impl PropertyTable {
         self.components.iter().map(|c| c.info.name)
     }
 
+    /// The components that make an entity networked by themselves: every one with replicated fields
+    /// but `Transform` (scenery has one too) and the ones the server derives.
+    pub fn enrolling_names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        let derived = [
+            TRANSFORM,
+            NetOrigin::type_info().name,
+            NetParent::type_info().name,
+        ];
+        self.component_names().filter(move |n| !derived.contains(n))
+    }
+
     /// The components a spawn's archetype names (see [`PropertyTable::archetype_of`]).
     pub fn archetype_names(&self, archetype: &str) -> Result<Vec<&'static str>, NetEngineError> {
         Ok(self
@@ -140,6 +152,11 @@ impl PropertyTable {
 
     pub(crate) fn components(&self) -> &[ComponentEntry] {
         &self.components
+    }
+
+    /// The entry of the component named `name`, if it has replicated fields.
+    pub(crate) fn component(&self, name: &str) -> Option<&ComponentEntry> {
+        self.components.iter().find(|c| c.info.name == name)
     }
 
     /// The index of the component owning `property`.

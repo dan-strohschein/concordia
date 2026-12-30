@@ -6,6 +6,8 @@
 //! explicit before/after constraints first, then registration order, so a parallel run gives the
 //! same result as running everything one by one.
 
+mod predicted;
+
 use std::any::TypeId;
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
@@ -17,13 +19,17 @@ use concordia_core::time::Tick;
 use crate::command::{CommandBuffer, TerraStats};
 use crate::error::ScheduleError;
 use crate::lod::Due;
-use crate::net_side::{NetRunRole, NetSide, ReplicatedComponents, SideAccess};
+use crate::net_side::{
+    NetRunRole, NetSide, Predicted, PredictedRun, ReplicatedComponents, SideAccess,
+};
 use crate::observer::{Observe, TypeKey};
 use crate::processor::{Access, Phase, Processor, ProcessorDecl};
 use crate::query::ViewCol;
 use crate::resource::Resource;
 use crate::view::{View, ViewArch, ViewRes};
 use crate::world::World;
+
+pub use predicted::{PredictPass, PredictedSignals, PredictedTick, Predictor};
 
 /// Context passed to every system and processor run.
 pub struct SystemCtx<'a> {
@@ -35,6 +41,10 @@ pub struct SystemCtx<'a> {
     pub dt: f32,
     /// The same, at full precision (for timers and clocks).
     pub dt_exact: f64,
+    /// The network role of the schedule being run (a client-only system also runs standalone).
+    pub role: NetRunRole,
+    /// Whether this is a client's prediction pass.
+    pub predicted: PredictedRun,
 }
 
 /// A unit of simulation logic that sees the whole world (an exclusive system).
@@ -52,6 +62,10 @@ pub trait System: Send {
     fn net_side(&self) -> NetSide {
         NetSide::Both
     }
+    /// For a predicted system: the simulation components it writes, by stable name.
+    fn predicted_writes(&self) -> &[&'static str] {
+        &[]
+    }
     /// An input system (ADR-0527): it runs before every processor of its phase that isn't
     /// ordered before it, so the events it raises with [`World::signal_now`] reach them.
     fn is_input(&self) -> bool {
@@ -66,6 +80,7 @@ pub struct FnSystem<F> {
     after: Vec<String>,
     before: Vec<String>,
     side: NetSide,
+    predicted_writes: Vec<&'static str>,
     input: bool,
 }
 
@@ -81,6 +96,16 @@ impl<F> FnSystem<F> {
     #[must_use]
     pub fn client_only(mut self) -> Self {
         self.side = NetSide::Client;
+        self
+    }
+
+    /// Predicts on clients (M22 22.3a), as [`ProcessorDecl::predicted`]: there it runs only in the
+    /// prediction pass and must touch only entities with [`Predicted`](crate::Predicted).
+    /// `writes` names the simulation components it writes, which a correction puts back.
+    #[must_use]
+    pub fn predicted(mut self, writes: &[&'static str]) -> Self {
+        self.side = NetSide::Predicted;
+        self.predicted_writes = writes.to_vec();
         self
     }
 
@@ -116,6 +141,7 @@ where
         after: Vec::new(),
         before: Vec::new(),
         side: NetSide::Both,
+        predicted_writes: Vec::new(),
         input: false,
     }
 }
@@ -138,6 +164,10 @@ where
 
     fn net_side(&self) -> NetSide {
         self.side
+    }
+
+    fn predicted_writes(&self) -> &[&'static str] {
+        &self.predicted_writes
     }
 
     fn is_input(&self) -> bool {
@@ -237,16 +267,20 @@ impl Node {
         }
     }
 
+    /// The simulation components it says it writes.
+    fn declared_writes(&self) -> Vec<&'static str> {
+        match self {
+            Node::System { system, .. } => system.predicted_writes().to_vec(),
+            Node::Processor(p) => p.decl().written_names(),
+        }
+    }
+
     fn side_access(&self) -> SideAccess<'_> {
-        let (exclusive, writes) = match self {
-            Node::System { .. } => (true, Vec::new()),
-            Node::Processor(p) => (false, p.decl().written_names()),
-        };
         SideAccess {
             name: self.name(),
             side: self.side(),
-            exclusive,
-            writes,
+            exclusive: matches!(self, Node::System { .. }),
+            writes: self.declared_writes(),
         }
     }
 
@@ -272,6 +306,8 @@ struct PhasePlan {
 /// A checked schedule.
 struct Plan {
     phases: Vec<PhasePlan>,
+    /// On a client: the predicted nodes, for the prediction pass.
+    predicted: Vec<PhasePlan>,
     /// Observers, in registration order.
     observers: Vec<usize>,
 }
@@ -291,6 +327,8 @@ pub struct Schedule {
     phase_end_systems: Vec<Box<dyn System>>,
     /// The network role it runs as (standalone: everything).
     role: NetRunRole,
+    /// Runs the predicted nodes on a client (M22 22.3a).
+    predictor: Option<Box<dyn Predictor>>,
 }
 
 /// The phase an exclusive system added with [`Schedule::add`] runs in.
@@ -334,6 +372,7 @@ impl Schedule {
         self.tick_ends.extend(other.tick_ends);
         self.tick_end_systems.extend(other.tick_end_systems);
         self.phase_end_systems.extend(other.phase_end_systems);
+        self.predictor = other.predictor.or(self.predictor.take());
         if self.role == NetRunRole::Standalone {
             self.role = other.role;
         }
@@ -471,20 +510,12 @@ impl Schedule {
         self.check_names()?;
         self.check_presentation(&world.presentation)?;
         self.check_client_writes(world)?;
-        let mut phases = Vec::with_capacity(Phase::ALL.len());
-        for phase in Phase::ALL {
-            let members: Vec<usize> = (0..self.nodes.len())
-                .filter(|&i| self.nodes[i].phase() == phase && !self.nodes[i].is_observer())
-                .filter(|&i| self.runs(i))
-                .collect();
-            let order = self.constrained_order(&members)?;
-            let waves = self.order_waves(&members, &order)?;
-            phases.push(PhasePlan {
-                phase,
-                waves,
-                order,
-            });
-        }
+        self.check_predicted_phases()?;
+        let phases = self.plan_phases(|i| self.runs(i))?;
+        let predicted = match self.role {
+            NetRunRole::Client => self.plan_phases(|i| self.is_predicted(i))?,
+            _ => Vec::new(),
+        };
         let observers: Vec<usize> = (0..self.nodes.len())
             .filter(|&i| self.nodes[i].is_observer() && self.runs(i))
             .collect();
@@ -499,8 +530,31 @@ impl Schedule {
                 }
             }
         }
-        self.plan = Some(Plan { phases, observers });
+        self.plan = Some(Plan {
+            phases,
+            predicted,
+            observers,
+        });
         Ok(())
+    }
+
+    /// Plans every phase with the nodes `picked`.
+    fn plan_phases(&self, picked: impl Fn(usize) -> bool) -> Result<Vec<PhasePlan>, ScheduleError> {
+        let mut phases = Vec::with_capacity(Phase::ALL.len());
+        for phase in Phase::ALL {
+            let members: Vec<usize> = (0..self.nodes.len())
+                .filter(|&i| self.nodes[i].phase() == phase && !self.nodes[i].is_observer())
+                .filter(|&i| picked(i))
+                .collect();
+            let order = self.constrained_order(&members)?;
+            let waves = self.order_waves(&members, &order)?;
+            phases.push(PhasePlan {
+                phase,
+                waves,
+                order,
+            });
+        }
+        Ok(phases)
     }
 
     /// Runs every phase once; plans first if needed (an invalid schedule then runs nothing).
@@ -552,6 +606,9 @@ impl Schedule {
             flush(world, buffers.into_iter().map(|(_, b)| b), &mut ids);
             self.run_observers(world, &plan.observers, ctx, &mut ids);
             self.run_phase_end_systems(world, ctx);
+            if phase.phase == Phase::PrePhysics {
+                self.run_predictor(world, ctx, &plan.predicted);
+            }
             if let Some(observe) = observe.as_deref_mut()
                 && !phase.waves.is_empty()
             {
@@ -567,11 +624,31 @@ impl Schedule {
         self.nodes[i].side().runs_as(self.role)
     }
 
-    /// True if a node named `name` exists but this role skips it.
-    fn skipped_by_role(&self, name: &str) -> bool {
+    /// True if node `i` runs in this client's prediction pass.
+    fn is_predicted(&self, i: usize) -> bool {
+        self.role == NetRunRole::Client && self.nodes[i].side() == NetSide::Predicted
+    }
+
+    /// True if a node named `name` exists but doesn't run beside `from`: this role skips it, or
+    /// only one of the two runs in the prediction pass.
+    fn runs_apart(&self, from: usize, name: &str) -> bool {
+        let predicted = self.is_predicted(from);
         self.nodes
             .iter()
-            .any(|n| n.name() == name && !n.side().runs_as(self.role))
+            .any(|n| n.name() == name && (predicted || !n.side().runs_as(self.role)))
+    }
+
+    /// Refuses a predicted node in `Presentation`, which the prediction pass doesn't run.
+    fn check_predicted_phases(&self) -> Result<(), ScheduleError> {
+        let wrong = self
+            .nodes
+            .iter()
+            .find(|n| n.side() == NetSide::Predicted && !predicted::allowed_in(n.phase()));
+        wrong.map_or(Ok(()), |n| {
+            Err(ScheduleError::PredictedPresentation {
+                processor: n.name().to_owned(),
+            })
+        })
     }
 
     fn check_names(&self) -> Result<(), ScheduleError> {
@@ -693,7 +770,7 @@ impl Schedule {
                 .copied()
                 .find(|&m| self.nodes[m].name() == name);
             match (found, required) {
-                (None, true) if !self.skipped_by_role(name) => {
+                (None, true) if !self.runs_apart(from, name) => {
                     Err(ScheduleError::UnknownProcessor {
                         processor: self.nodes[from].name().to_owned(),
                         target: name.to_owned(),
@@ -870,7 +947,8 @@ fn run_processors(
     let paused = crate::pause::is_paused(world);
     let mut lent = take_resources(world, &decls);
     let outputs = {
-        let mut views = build_views(world, &decls, &mut lent, paused);
+        let predicted = ctx.predicted != PredictedRun::No;
+        let mut views = build_views(world, &decls, &mut lent, paused, predicted);
         for view in &mut views {
             view.observed = observed.to_vec();
             view.step = Due {
@@ -914,12 +992,14 @@ fn take_resources(world: &mut World, decls: &[ProcessorDecl]) -> Vec<(TypeId, Bo
     lent
 }
 
-/// One view per processor, holding only its declared columns, resources and signals.
+/// One view per processor, holding only its declared columns, resources and signals; in the
+/// prediction pass, only predicted entities.
 fn build_views<'w>(
     world: &'w mut World,
     decls: &'w [ProcessorDecl],
     lent: &'w mut [(TypeId, Box<dyn Resource>)],
     paused: bool,
+    predicted_only: bool,
 ) -> Vec<View<'w>> {
     let World {
         archetypes,
@@ -965,11 +1045,15 @@ fn build_views<'w>(
                 .collect()
         })
         .collect();
+    let predicted = components.id_of(TypeId::of::<Predicted>());
     let inactive = components.id_of(TypeId::of::<crate::InactiveInHierarchy>());
     let always = components.id_of(TypeId::of::<crate::TicksWhenPaused>());
     let only_paused = components.id_of(TypeId::of::<crate::TicksOnlyWhenPaused>());
     let never = components.id_of(TypeId::of::<crate::TicksNever>());
     for (index, arch) in archetypes.list.iter_mut().enumerate() {
+        if predicted_only && !predicted.is_some_and(|c| arch.has(c)) {
+            continue;
+        }
         let dormant = inactive.is_some_and(|c| arch.has(c));
         let has = |tag: Option<crate::component::ComponentId>| tag.is_some_and(|c| arch.has(c));
         let ticks = !has(never) && crate::pause::ticks(paused, has(always), has(only_paused));

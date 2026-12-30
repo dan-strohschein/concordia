@@ -53,6 +53,7 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
 - Caches (8.6): recordings and playbacks are play-world resources (never hashed). Each tick the system plays caches first and records last. A recording follows the breakable's parts through splits by their derived ids (`child_id` of a part that went this tick). Playback takes the breakable's body and fragment away; parts have no body, show the cache's pose each tick (holding the last) and carry `Played`; at `live_at` they get the latest keyframe's velocity and fragment back through `attach`. A stale (recipe hash differs) or missing cache is an error, never played.
 - Cluster levels and their damage thresholds aren't used at runtime yet.
 - Fields on cloth (8.9): destruction depends on cloth, never the reverse. `ClothPushes::push_at` sums, per vertex, `magnitude` N (`Force`) or `magnitude` N·s on the first tick (`Impulse`) along `Field::away`, times `Field::weight`; the same direction and weight fragments get. `ClothPushes::of` reads the world's fields in id order; one with no `FieldAge` is on its first tick, so read it before the destruction system ages them.
+- **Network sides** (M22 22.3-pre-a): `destruction.break` is `server_only`, its piece drawing and bursts included.
 
 ## How to test
 The debug layers and the preview: `tests/debug.rs`.

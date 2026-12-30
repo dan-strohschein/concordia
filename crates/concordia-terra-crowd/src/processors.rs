@@ -68,6 +68,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .reads::<CharacterMotion>()
             .writes_resource::<CrowdGrid>()
             .after(PLAN)
+            .server_only()
             .run(grid::grid_step),
     );
     schedule.add_processor(
@@ -81,6 +82,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .reads_resource::<NavMeshes>()
             .reads_resource::<CrowdGrid>()
             .after(GRID)
+            .server_only()
             .run(corridor::corridor_step),
     );
     schedule.add_processor(
@@ -90,6 +92,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .writes::<CrowdState>()
             .reads_resource::<CrowdGrid>()
             .after(CORRIDOR)
+            .server_only()
             .run(neighbours::neighbours_step),
     );
     schedule.add_processor(
@@ -101,6 +104,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .writes::<CrowdState>()
             .reads_resource::<CrowdGrid>()
             .after(NEIGHBOURS)
+            .server_only()
             .run(steer::steer_step),
     );
     schedule.add_processor(
@@ -113,6 +117,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .reads_resource::<NavMeshes>()
             .reads_resource::<CrowdGrid>()
             .after(STEER)
+            .server_only()
             .run(avoid::avoid_step),
     );
     schedule.add_processor(
@@ -122,6 +127,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .writes::<CrowdState>()
             .reads_resource::<CrowdGrid>()
             .after(AVOID)
+            .server_only()
             .run(integrate::integrate_step),
     );
     schedule.add_processor(
@@ -131,6 +137,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .writes::<CrowdState>()
             .reads_resource::<CrowdGrid>()
             .after(INTEGRATE)
+            .server_only()
             .run(collide::collide_step),
     );
     schedule.add_processor(
@@ -144,6 +151,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .writes::<CrowdState>()
             .reads_resource::<NavMeshes>()
             .after(COLLIDE)
+            .server_only()
             .run(movement::move_step),
     );
 }

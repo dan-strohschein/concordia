@@ -13,13 +13,15 @@ use concordia_net::memory::MemoryHub;
 use concordia_net::session::{BuildIdentity, PlayerId, ServerSecret};
 use concordia_net_engine::driver::{NetClient, NetServer};
 use concordia_net_engine::rpc::{
-    Audience, MAX_RPC_ARGS, MAX_RPC_NAME, RPC_WIRE_VERSION, RpcCall, RpcLog, RpcLogEntry,
-    RpcOutcome, RpcPlays, RpcRegistry, RpcWorld, caller, client_deliver, client_outgoing,
-    decode_call, encode_call, prepare, server_dispatch, server_outgoing,
+    Audience, MAX_RPC_ARGS, MAX_RPC_NAME, MAX_WAITING_RPCS, RPC_WIRE_VERSION, RaisedRpc, RpcCall,
+    RpcLog, RpcLogEntry, RpcOutcome, RpcPlays, RpcRegistry, RpcWorld, WaitingRpcs, caller,
+    client_deliver, client_outgoing, decode_call, encode_call, prepare, server_dispatch,
+    server_outgoing,
 };
-use concordia_net_engine::{NetMap, NetOwner, NetRole, NetSection};
+use concordia_net_engine::{NetMap, NetOwner, NetReplicated, NetRole, NetSection};
 use concordia_reflect::{DynamicValue, Reflect, RpcKind, TypeRegistry};
 use concordia_replication::NetId;
+use concordia_scene::builtin::Transform;
 use concordia_terra::{Schedule, SimLoop, World};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,14 @@ use serde::{Deserialize, Serialize};
 pub struct Fire {
     /// How hard.
     pub power: u32,
+}
+
+/// Another server RPC, named to sort before `Fire`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(rpc(server))]
+pub struct Aim {
+    /// Where.
+    pub angle: u32,
 }
 
 /// A multicast RPC that may drop.
@@ -55,17 +65,11 @@ pub struct Local {
     pub n: u32,
 }
 
-/// Stands in for the engine transform: relevance reads `Transform.translation` by name.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-pub struct Transform {
-    /// Position in metres.
-    pub translation: [f32; 3],
-}
-
 fn registry() -> TypeRegistry {
     let mut reg = TypeRegistry::new();
     concordia_net_engine::register_types(&mut reg).unwrap();
     concordia_terra::register_component::<Fire>(&mut reg).unwrap();
+    concordia_terra::register_component::<Aim>(&mut reg).unwrap();
     concordia_terra::register_component::<Boom>(&mut reg).unwrap();
     concordia_terra::register_component::<Ping>(&mut reg).unwrap();
     concordia_terra::register_component::<Local>(&mut reg).unwrap();
@@ -175,6 +179,18 @@ fn build() -> BuildIdentity {
 impl Session {
     /// A server and `clients` clients, ticked until every client has joined.
     fn start(clients: usize) -> Self {
+        let mut session = Self::open(clients, &World::new());
+        for _ in 0..30 {
+            if session.peers.iter().all(|p| p.driver.player().is_some()) {
+                return session;
+            }
+            session.tick();
+        }
+        panic!("not every client joined within 30 ticks");
+    }
+
+    /// A server and `clients` clients that all loaded `scene`, before the first tick.
+    fn open(clients: usize, scene: &World) -> Self {
         let reg = registry();
         let channels = concordia_net_engine::config::channels().unwrap();
         let (mut hub, transport) = MemoryHub::new(channels);
@@ -191,34 +207,36 @@ impl Session {
             TickRate::HZ_60,
         )
         .unwrap();
-        let mut world = World::new();
+        let mut world = scene.clone();
         server.prepare(&mut world);
         let sim = SimLoop::new(TickRate::HZ_60, Schedule::new(), &mut world).unwrap();
         let peers = (0..clients)
             .map(|_| {
                 let driver =
                     NetClient::new(Box::new(hub.connect().unwrap()), &reg, build(), None).unwrap();
-                let mut world = World::new();
+                let mut world = scene.clone();
                 driver.prepare(&mut world);
                 let sim = SimLoop::new(TickRate::HZ_60, Schedule::new(), &mut world).unwrap();
                 Peer { driver, world, sim }
             })
             .collect();
-        let mut session = Self {
+        Self {
             _hub: hub,
             server,
             world,
             sim,
             peers,
             ids: DeterministicIdGen::new(99),
-        };
-        for _ in 0..30 {
-            if session.peers.iter().all(|p| p.driver.player().is_some()) {
-                return session;
-            }
-            session.tick();
         }
-        panic!("not every client joined within 30 ticks");
+    }
+
+    /// The server RPCs the server saw so far, by name, with their outcomes.
+    fn heard(&self) -> Vec<(String, RpcOutcome)> {
+        let log = self.world.resource::<RpcLog>();
+        log.into_iter()
+            .flat_map(|l| l.entries())
+            .map(|e| (e.rpc.clone(), e.outcome.clone()))
+            .collect()
     }
 
     /// One tick: the server, then every client, each receive → step → send.
@@ -247,7 +265,8 @@ impl Session {
             .insert(
                 e,
                 Transform {
-                    translation: [x, 0.0, 0.0],
+                    translation: [x, 0.0, 0.0].into(),
+                    ..Transform::default()
                 },
             )
             .unwrap();
@@ -734,10 +753,10 @@ fn the_registry_collects_rpc_types_and_checks_hooks() {
     let names: Vec<_> = rpcs.iter().map(|e| e.name()).collect();
     assert_eq!(
         names,
-        ["Boom", "Fire", "Ping"],
+        ["Aim", "Boom", "Fire", "Ping"],
         "plain signals are not rpcs"
     );
-    assert_eq!(rpcs.of_kind(RpcKind::Server).count(), 1);
+    assert_eq!(rpcs.of_kind(RpcKind::Server).count(), 2);
     assert!(!rpcs.get("Boom").unwrap().rpc().reliable);
 
     let mut rpcs = rpcs;
@@ -875,4 +894,111 @@ fn encoding_refuses_out_of_range_calls() {
     ] {
         assert!(encode_call(&call).is_err(), "{}", call.rpc.len());
     }
+}
+
+// ---- order and the join (22.3-pre-c) ----
+
+/// `names` as heard and accepted.
+fn accepted(names: &[&str]) -> Vec<(String, RpcOutcome)> {
+    let ok = |n: &&str| ((*n).to_owned(), RpcOutcome::Ok);
+    names.iter().map(ok).collect()
+}
+
+#[test]
+fn rpcs_of_two_types_arrive_in_the_order_raised() {
+    let mut s = Session::start(1);
+    let (hero, pet) = (s.spawn_owned(0, 0.0), s.spawn_owned(0, 1.0));
+    let (hero, pet) = (s.replicate_to(0, hero), s.replicate_to(0, pet));
+    let world = &mut s.peers[0].world;
+    world.signal(pet, Fire { power: 1 });
+    world.signal(hero, Aim { angle: 1 });
+    world.signal(hero, Fire { power: 2 });
+    world.signal(pet, Aim { angle: 2 });
+    s.tick();
+    s.tick();
+    assert_eq!(s.heard(), accepted(&["Fire", "Aim", "Fire", "Aim"]));
+}
+
+#[test]
+fn server_sent_rpcs_go_out_in_the_order_raised() {
+    let rpcs = rpcs();
+    let mut server = Side::new(NetRole::Server, Some(2), 1);
+    server.world.signal(server.entity, Ping { n: 1 });
+    server.world.signal(server.entity, Boom { size: 1.0 });
+    server.world.signal(server.entity, Ping { n: 2 });
+    server.step();
+    let out = server_outgoing(&mut server.world, &rpcs, &server.map).unwrap();
+    let names: Vec<&str> = out.iter().map(|(c, _)| c.rpc.as_str()).collect();
+    assert_eq!(names, ["Ping", "Boom", "Ping"]);
+}
+
+/// A scene with a hero for player 0, which every side loads; its id.
+fn hero_scene() -> (World, EntityId) {
+    let mut scene = World::new();
+    let hero = scene.spawn(&mut DeterministicIdGen::new(5)).unwrap();
+    scene.insert(hero, Transform::default()).unwrap();
+    scene.insert(hero, NetReplicated).unwrap();
+    scene.insert(hero, NetOwner { player: 0 }).unwrap();
+    (scene, hero)
+}
+
+#[test]
+fn rpcs_raised_before_joining_arrive_after_it() {
+    let (scene, hero) = hero_scene();
+    let mut s = Session::open(1, &scene);
+    let world = &mut s.peers[0].world;
+    let unshared = world.spawn(&mut DeterministicIdGen::new(6)).unwrap();
+    world.signal(hero, Fire { power: 1 });
+    world.signal(unshared, Fire { power: 9 });
+    world.signal(hero, Aim { angle: 1 });
+    s.tick();
+    assert!(s.peers[0].driver.player().is_none(), "not joined yet");
+    assert_eq!(s.peers[0].driver.waiting_rpcs().len(), 3);
+    assert!(s.heard().is_empty());
+    s.peers[0].world.signal(hero, Fire { power: 2 });
+    for _ in 0..10 {
+        s.tick();
+    }
+    assert!(s.peers[0].driver.waiting_rpcs().is_empty());
+    assert_eq!(
+        s.heard(),
+        accepted(&["Fire", "Aim", "Fire"]),
+        "in order, once each, without the one the server has no entity for"
+    );
+}
+
+#[test]
+fn too_many_rpcs_before_joining_are_refused() {
+    let (scene, hero) = hero_scene();
+    let mut s = Session::open(1, &scene);
+    let limit = MAX_WAITING_RPCS as u32;
+    for power in 0..limit + 5 {
+        s.peers[0].world.signal(hero, Fire { power });
+    }
+    s.tick();
+    assert_eq!(s.peers[0].driver.waiting_rpcs().len(), MAX_WAITING_RPCS);
+    let mut powers = Vec::new();
+    for _ in 0..10 {
+        s.tick();
+        powers.extend(s.world.signals::<Fire>().iter().map(|(_, f)| f.power));
+    }
+    assert_eq!(
+        powers,
+        (0..limit).collect::<Vec<_>>(),
+        "the oldest are kept"
+    );
+
+    let mut waiting = WaitingRpcs::default();
+    let rpc = RaisedRpc {
+        rpc: "Fire",
+        kind: RpcKind::Server,
+        target: hero,
+        args: args(&Fire { power: 1 }),
+        reliable: true,
+    };
+    for _ in 0..MAX_WAITING_RPCS {
+        waiting.push(rpc.clone()).unwrap();
+    }
+    let refused = waiting.push(rpc).unwrap_err().to_string();
+    assert!(refused.contains("Fire"), "{refused}");
 }

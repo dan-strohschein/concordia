@@ -1,7 +1,7 @@
 //! Script hosts in a play world: their processors, then one system that emits their logs.
 
 use concordia_reflect::TypeRegistry;
-use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{NetRunRole, Phase, Schedule, SystemCtx, World, system};
 
 use crate::{ScriptError, ScriptHost, Templates};
 
@@ -51,7 +51,9 @@ pub fn run_end_play(
     if schedule.names().is_empty() {
         return Ok(());
     }
+    let role = world.resource::<NetRunRole>().copied().unwrap_or_default();
     schedule
+        .set_net_role(role)
         .plan(world)
         .map_err(|e| ScriptError::EndPlay(e.to_string()))?;
     let clock = world.resource::<concordia_terra::SimClock>().copied();
@@ -61,6 +63,8 @@ pub fn run_end_play(
         tick: clock.map_or(concordia_core::time::Tick(0), |c| c.tick),
         dt: dt_exact as f32,
         dt_exact,
+        role,
+        predicted: concordia_terra::PredictedRun::No,
     };
     schedule.run(world, &ctx);
     hosts.iter().for_each(ScriptHost::emit_logs);

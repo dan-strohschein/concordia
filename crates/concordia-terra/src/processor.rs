@@ -269,6 +269,15 @@ impl ProcessorDecl {
         self
     }
 
+    /// Predicts on clients (M22 22.3a): it runs normally on the server and standalone, and on a
+    /// client only in the prediction pass, over the entities that client predicts. It must be
+    /// deterministic given what it declares, and declare writing what its commands insert.
+    #[must_use]
+    pub fn predicted(mut self) -> Self {
+        self.side = NetSide::Predicted;
+        self
+    }
+
     /// Its network role tag.
     pub fn side(&self) -> NetSide {
         self.side

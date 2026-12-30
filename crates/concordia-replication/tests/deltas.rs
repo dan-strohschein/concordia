@@ -269,3 +269,30 @@ fn initial_only_properties_are_sent_only_in_the_spawn() {
     let e = client.entity(NetId(1)).unwrap();
     assert_eq!(e.property(PropertyId(3)).unwrap().as_ref(), &[3]);
 }
+
+#[test]
+fn a_value_that_changes_back_replaces_the_one_in_between() {
+    // The client took the middle value, and its ack is late or lost.
+    for ack_arrives in [false, true] {
+        let mut r = replicator(&[C0], 256);
+        let mut client = ClientReplica::new();
+        let mut world = three_props();
+        tick_lossless(&mut r, C0, &mut client, &world, &AlwaysRelevant);
+        set(&mut world, 1, 0, &[9; 4]);
+        client
+            .apply(&r.build_packet(C0, &world, &AlwaysRelevant).unwrap())
+            .unwrap();
+        let late = client.take_acks();
+        set(&mut world, 1, 0, &[1; 4]);
+        // Lost, then delivered: it is sent until acknowledged.
+        r.build_packet(C0, &world, &AlwaysRelevant).unwrap();
+        if ack_arrives {
+            late.iter().for_each(|s| r.ack(C0, *s).unwrap());
+        }
+        tick_lossless(&mut r, C0, &mut client, &world, &AlwaysRelevant);
+        let entity = client.entity(NetId(1)).unwrap();
+        assert_eq!(entity.property(PropertyId(0)).unwrap().as_ref(), [1; 4]);
+        let quiet = decode(&r.build_packet(C0, &world, &AlwaysRelevant).unwrap());
+        assert!(quiet.records.is_empty(), "acknowledged: {quiet:?}");
+    }
+}

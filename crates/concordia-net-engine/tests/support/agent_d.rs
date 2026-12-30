@@ -100,25 +100,37 @@ pub struct Session {
 impl Session {
     /// A server for `section` with `clients` joined clients.
     pub fn new(section: NetSection, clients: usize) -> Self {
+        Self::in_scene(section, &registry(), &World::new(), clients, |_| {})
+    }
+
+    /// As [`Session::new`], every side having loaded `scene`, with the types of `registry`;
+    /// `change` then edits the server's world before anyone joins.
+    pub fn in_scene(
+        section: NetSection,
+        registry: &TypeRegistry,
+        scene: &World,
+        clients: usize,
+        change: impl FnOnce(&mut World),
+    ) -> Self {
         let (mut hub, transport) =
             MemoryHub::new(concordia_net_engine::config::channels().unwrap());
         let server = NetServer::new(
             Box::new(transport),
             section,
-            &registry(),
+            registry,
             ServerSecret::from_seed(7),
             build(),
             TickRate::HZ_60,
         )
         .unwrap();
-        let mut world = server_world();
+        let mut world = server_world_from(scene.clone());
+        change(&mut world);
         server.prepare(&mut world);
         let clients = (0..clients)
             .map(|_| {
                 let transport = hub.connect().unwrap();
-                let driver =
-                    NetClient::new(Box::new(transport), &registry(), build(), None).unwrap();
-                let mut world = World::new();
+                let driver = NetClient::new(Box::new(transport), registry, build(), None).unwrap();
+                let mut world = scene.clone();
                 driver.prepare(&mut world);
                 Client { driver, world }
             })
@@ -216,7 +228,10 @@ impl Session {
 
 /// A server world with a clock and the replicated-components resource the module inserts.
 pub fn server_world() -> World {
-    let mut world = World::new();
+    server_world_from(World::new())
+}
+
+fn server_world_from(mut world: World) -> World {
     world.insert_resource(SimClock::new(TickRate::HZ_60));
     let table = concordia_net_engine::bridge::PropertyTable::build(&registry()).unwrap();
     world.insert_resource(ReplicatedComponents(

@@ -14,12 +14,17 @@ use serde::{Deserialize, Serialize};
 mod activity;
 mod owned;
 mod pause;
+mod presented;
 
 pub use activity::{
-    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity, subtree,
+    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity,
+    set_parent, subtree,
 };
 pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
+pub use presented::{
+    PresentedOffset, drawn_transform, drawn_world_transform, drawn_world_transforms,
+};
 
 /// Node metadata (M21 21.50): named values outside any typed component.
 pub use concordia_script_protocol::meta::{self, NodeMeta};
@@ -35,10 +40,13 @@ pub struct Name(pub String);
 #[reflect(category = "Core", default)]
 pub struct Transform {
     /// Position in meters.
+    #[reflect(replicated)]
     pub translation: Vec3,
     /// Orientation (unit quaternion).
+    #[reflect(replicated(rotation(bits = 16)))]
     pub rotation: Quat,
     /// Per-axis scale factor.
+    #[reflect(replicated)]
     pub scale: Vec3,
 }
 
@@ -215,7 +223,7 @@ pub fn headless_schedule() -> Schedule {
     schedule.add_in(Phase::PrePhysics, system(OWNED, despawn_owned));
     schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
-    schedule.add(system("integrate_velocity", integrate_velocity));
+    schedule.add(system("integrate_velocity", integrate_velocity).server_only());
     schedule
 }
 
@@ -241,15 +249,23 @@ impl WorldTransforms {
 
 /// Computes world transforms in `EntityId` order (deterministic); bad parents become roots.
 pub fn world_transforms(world: &World) -> WorldTransforms {
+    world_transforms_with(world, &|id| world.get::<Transform>(id).copied())
+}
+
+/// [`world_transforms`] from a lookup of each entity's transform.
+fn world_transforms_with(
+    world: &World,
+    transform: &impl Fn(EntityId) -> Option<Transform>,
+) -> WorldTransforms {
     let mut out = WorldTransforms::default();
     for id in world.entity_ids_sorted() {
-        let Some(t) = world.get::<Transform>(id) else {
+        let Some(t) = transform(id) else {
             continue;
         };
         if world.get::<Parent>(id).is_none() {
-            out.transforms.insert(id, local_matrix(t));
+            out.transforms.insert(id, local_matrix(&t));
         } else if !out.transforms.contains_key(&id) {
-            resolve(world, id, &mut out);
+            resolve(world, id, transform, &mut out);
         }
     }
     out
@@ -294,7 +310,12 @@ pub fn world_matrix_with(
 }
 
 /// Walks up to the first resolved ancestor (or a root), then composes back down.
-fn resolve(world: &World, id: EntityId, out: &mut WorldTransforms) {
+fn resolve(
+    world: &World,
+    id: EntityId,
+    transform: &impl Fn(EntityId) -> Option<Transform>,
+    out: &mut WorldTransforms,
+) {
     let mut chain = vec![id];
     let mut seen = std::collections::BTreeSet::from([id]);
     let mut base = concordia_core::math::Mat4::IDENTITY;
@@ -319,7 +340,7 @@ fn resolve(world: &World, id: EntityId, out: &mut WorldTransforms) {
         chain.push(parent);
     }
     for entity in chain.into_iter().rev() {
-        let t = world.get::<Transform>(entity).copied().unwrap_or_default();
+        let t = transform(entity).unwrap_or_default();
         base *= local_matrix(&t);
         out.transforms.insert(entity, base);
     }

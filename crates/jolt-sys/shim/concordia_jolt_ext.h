@@ -185,6 +185,10 @@ void cj_body_set_active(CjWorld* world, uint32_t body, bool active);
 /// Teleports a body to a pose and wakes it, keeping its velocity unless `reset_velocity`
 /// (M21 21.43; Unreal's TeleportPhysics / ResetPhysics; non-finite input is ignored).
 void cj_body_teleport(CjWorld* world, uint32_t body, const float position[3], const float rotation[4], bool reset_velocity);
+/* Sets a moving body's velocities (M22 22.3-pre-b; non-finite input is ignored). */
+void cj_body_set_velocity(CjWorld* world, uint32_t body, const float linear[3], const float angular[3]);
+/* Rebuilds the broad phase, as a step would (M22 22.3-pre-b: for a world that never steps). */
+void cj_world_optimize(CjWorld* world);
 /* Replaces the pairs of bodies that never touch (`count` pairs, two body ids each; a
  * character's inner body id makes the character ignore the other body). Call between steps. */
 void cj_world_set_ignored(CjWorld* world, const uint32_t* pairs, size_t count);
@@ -267,6 +271,16 @@ void cj_character_teleport(CjCharacter* character, const float position[3], bool
 bool cj_character_on_ground(const CjCharacter* character);
 /* The character's contact state after its last move (M21 21.27). */
 void cj_character_state(const CjCharacter* character, CjCharacterState* out);
+/* Serializes what a character's next move depends on: Jolt's own character state and the launch
+ * flag (M22 22.3-pre-b); returns the size needed (copies only if cap is large enough). */
+size_t cj_character_save(const CjCharacter* character, uint8_t* out, size_t cap);
+/* Restores cj_character_save's bytes; false, with the character unchanged, if they are malformed. */
+bool cj_character_restore(CjCharacter* character, const uint8_t* data, size_t len);
+/* Puts the character where another simulation of it is (M22 22.3a): position, velocity and whether
+ * it stands on walkable ground, which its next move goes by; contacts are found again there. False,
+ * with the character unchanged, on non-finite input. */
+bool cj_character_correct(CjWorld* world, CjCharacter* character, const float position[3], const float velocity[3],
+                          bool on_ground);
 
 #ifdef __cplusplus
 }

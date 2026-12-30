@@ -8,12 +8,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{A, B, moving_world};
+use concordia_core::id::EntityId;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_terra::{
     NetRunRole, NetSide, Phase, ReplicatedComponents, Schedule, ScheduleError, SimLoop, SystemCtx,
     View, World, WorldHash, processor, system,
 };
+
+/// What a predicted command inserts.
+#[derive(
+    Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, concordia_reflect::Reflect,
+)]
+struct Mark {}
 
 fn jobs() -> JobSystem {
     JobSystem::new(NonZeroUsize::new(2).unwrap()).unwrap()
@@ -42,6 +49,7 @@ fn counted_system(
         NetSide::Both => s,
         NetSide::Server => s.server_only(),
         NetSide::Client => s.client_only(),
+        NetSide::Predicted => s.predicted(&[]),
     }
 }
 
@@ -308,4 +316,137 @@ fn net_side_runs_as_each_role() {
         processor("p", Phase::PostPhysics).server_only().side(),
         NetSide::Server
     );
+}
+
+#[test]
+fn a_running_loop_changes_role_between_ticks() {
+    let server = Arc::new(AtomicUsize::new(0));
+    let mut schedule = Schedule::new();
+    schedule.add(counted_system("sim.server", NetSide::Server, &server));
+    let mut world = world();
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let standalone = format!("{:?}", sim.schedule().waves());
+    assert!(world.resource::<NetRunRole>().is_none());
+    for (role, runs) in [(NetRunRole::Client, 0), (NetRunRole::Standalone, 2)] {
+        sim.set_net_role(&mut world, role).unwrap();
+        assert_eq!(world.resource::<NetRunRole>(), Some(&role));
+        sim.step(&mut world, &jobs(), 2);
+        assert_eq!(server.load(Ordering::SeqCst), runs);
+    }
+    assert_eq!(format!("{:?}", sim.schedule().waves()), standalone);
+}
+
+#[test]
+fn a_role_a_running_loop_cannot_plan_changes_nothing() {
+    let mut world = world();
+    world.insert_resource(replicated(&["A"]));
+    let mut sim = SimLoop::new(TickRate::HZ_60, client_writer(), &mut world).unwrap();
+    let before = format!("{:?}", sim.schedule().waves());
+    let err = sim
+        .set_net_role(&mut world, NetRunRole::Client)
+        .unwrap_err();
+    assert!(matches!(err, ScheduleError::ClientWritesReplicated { .. }));
+    assert_eq!(sim.schedule().net_role(), NetRunRole::Standalone);
+    assert_eq!(format!("{:?}", sim.schedule().waves()), before);
+    assert!(world.resource::<NetRunRole>().is_none());
+}
+
+/// Runs the predicted nodes twice a tick, the second time as a re-run.
+struct Twice(concordia_terra::PredictedSignals);
+
+impl concordia_terra::Predictor for Twice {
+    fn predict(
+        &mut self,
+        world: &mut World,
+        ctx: &SystemCtx<'_>,
+        pass: &mut concordia_terra::PredictPass<'_>,
+    ) {
+        assert_eq!(pass.writes(), BTreeSet::from(["A", "B"]));
+        let tick = concordia_terra::PredictedTick {
+            tick: ctx.tick,
+            dt: ctx.dt,
+            dt_exact: ctx.dt_exact,
+        };
+        pass.run(world, tick, false, &mut self.0);
+        pass.run(world, tick, true, &mut self.0);
+    }
+}
+
+/// A predicted processor adding 1 to `A` and trying to change what it must not, and a predicted
+/// exclusive system.
+fn predicted_schedule(runs: &Arc<AtomicUsize>, all: Vec<EntityId>) -> Schedule {
+    let mut schedule = Schedule::new();
+    schedule.add_processor(
+        processor("walk", Phase::PostPhysics)
+            .writes::<A>()
+            .predicted()
+            .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| {
+                view.query::<&mut A>().unwrap().for_each(|_, a| a.0 += 1);
+                let commands = view.commands().unwrap();
+                let new = commands.spawn();
+                commands.insert(new, A(100));
+                for id in &all {
+                    commands.insert(*id, Mark {});
+                }
+            }),
+    );
+    let runs = runs.clone();
+    schedule.add_in(
+        Phase::PostPhysics,
+        system("jump", move |_: &mut World, ctx: &SystemCtx<'_>| {
+            let again = ctx.predicted == concordia_terra::PredictedRun::Again;
+            runs.fetch_add(if again { 100 } else { 1 }, Ordering::SeqCst);
+        })
+        .predicted(&["B"]),
+    );
+    schedule.set_predictor(Twice(Default::default()));
+    schedule
+}
+
+#[test]
+fn a_client_runs_predicted_systems_only_in_the_pass_and_only_on_marked_entities() {
+    let mut world = world();
+    let ids = world.entity_ids_sorted();
+    world.insert(ids[1], concordia_terra::Predicted {}).unwrap();
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut schedule = predicted_schedule(&runs, ids.clone());
+    schedule.set_net_role(NetRunRole::Client);
+    // They may write what the server owns.
+    world.insert_resource(ReplicatedComponents(BTreeSet::from(["A".to_owned()])));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    sim.step(&mut world, &jobs(), 1);
+    let values: Vec<u32> = ids.iter().map(|e| world.get::<A>(*e).unwrap().0).collect();
+    assert_eq!(values, [1, 3, 1, 1], "twice, on the marked one");
+    assert_eq!(world.entity_ids_sorted(), ids, "nothing spawned");
+    let marked: Vec<EntityId> = world.entities_with::<Mark>().collect();
+    assert_eq!(marked, [ids[1]], "commands reach marked entities only");
+    assert_eq!(runs.load(Ordering::SeqCst), 101, "a first run and a re-run");
+}
+
+#[test]
+fn the_server_and_standalone_run_predicted_systems_as_usual() {
+    for role in [NetRunRole::Server, NetRunRole::Standalone] {
+        let mut world = world();
+        let ids = world.entity_ids_sorted();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let mut schedule = predicted_schedule(&runs, ids.clone());
+        schedule.set_net_role(role);
+        let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+        sim.step(&mut world, &jobs(), 1);
+        assert!(ids.iter().all(|e| world.get::<A>(*e).unwrap().0 == 2));
+        assert_eq!(world.entity_ids_sorted().len(), ids.len() + 1);
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[test]
+fn a_predicted_processor_in_presentation_is_refused() {
+    let mut schedule = Schedule::new();
+    schedule.add_processor(
+        processor("late", Phase::Presentation)
+            .predicted()
+            .run(|_: &mut View<'_>, _: &SystemCtx<'_>| {}),
+    );
+    let err = schedule.plan(&mut world()).unwrap_err();
+    assert!(err.to_string().contains("late"), "{err}");
 }

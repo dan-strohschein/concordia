@@ -383,6 +383,7 @@ pub(crate) fn add_rebuild_system(schedule: &mut Schedule) {
     schedule.add_in(
         Phase::PrePhysics,
         system(REBUILD, |world: &mut World, _: &SystemCtx<'_>| step(world))
-            .before_if_present(crate::PLAN),
+            .before_if_present(crate::PLAN)
+            .server_only(),
     );
 }

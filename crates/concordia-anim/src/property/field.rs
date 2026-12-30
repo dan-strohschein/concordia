@@ -1,31 +1,9 @@
 //! Reading and writing numbers in a component's JSON form, shared by tweens and property tracks.
 
-use std::collections::BTreeMap;
-
-use concordia_reflect::TypeRegistry;
-use concordia_terra::JsonComponent;
 use serde_json::Value;
 
 /// Every registered component's JSON codec, by name, so play systems can write fields by name.
-#[derive(Debug, Clone, Default)]
-pub struct FieldCodecs(BTreeMap<&'static str, JsonComponent>);
-
-impl FieldCodecs {
-    /// The codecs of every component in `registry`.
-    pub fn new(registry: &TypeRegistry) -> Self {
-        Self(
-            registry
-                .names()
-                .filter_map(|name| JsonComponent::of(registry, name).ok().map(|c| (name, c)))
-                .collect(),
-        )
-    }
-
-    /// The codec of component `name`.
-    pub fn get(&self, name: &str) -> Option<&JsonComponent> {
-        self.0.get(name)
-    }
-}
+pub use concordia_terra::ComponentCodecs as FieldCodecs;
 
 /// A JSON number or array of numbers as floats.
 pub(crate) fn numbers(value: &Value) -> Option<Vec<f32>> {

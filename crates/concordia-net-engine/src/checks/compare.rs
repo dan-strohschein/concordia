@@ -14,7 +14,7 @@ use concordia_terra::World;
 use super::digest;
 use super::wire::{CheckEntry, Checkpoint, MismatchKind};
 use crate::NetMap;
-use crate::bridge::{PropertyTable, TerraSource};
+use crate::bridge::{PropertyTable, TerraSource, awaits_origin, kept_here};
 
 /// One differing property.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,13 +62,20 @@ fn despawned_since(replica: &ClientReplica, e: &CheckEntry) -> bool {
         .is_some_and(|d| d > e.sequence)
 }
 
-/// Every replica property the world doesn't hold (read back through the property table).
+/// Every replica property the world doesn't hold (read back through the property table), but for
+/// the ones this client keeps itself ([`crate::bridge::LocalValues`]).
 pub(super) fn against_world(
     world: &World,
     table: &PropertyTable,
     map: &NetMap,
     replica: &ClientReplica,
 ) -> Vec<Found> {
+    let kept = |net: NetId, property: PropertyId| {
+        let component = table.property(property).map(|p| p.component);
+        map.entity(net)
+            .zip(component)
+            .is_some_and(|(entity, component)| kept_here(world, entity, component))
+    };
     let source = TerraSource { world, table, map };
     let current: BTreeMap<NetId, ReplicatedEntity> =
         source.entities().into_iter().map(|e| (e.id, e)).collect();
@@ -76,6 +83,7 @@ pub(super) fn against_world(
     for (id, entity) in replica.entities() {
         match current.get(&id) {
             Some(read) => compare_entity(id, entity, read, &mut found),
+            None if awaits_origin(table, entity) => {}
             None => found.push(Found {
                 entity: id,
                 property: entity.properties().next().map_or(PropertyId(0), |(p, _)| p),
@@ -83,6 +91,7 @@ pub(super) fn against_world(
             }),
         }
     }
+    found.retain(|f| !kept(f.entity, f.property));
     found
 }
 

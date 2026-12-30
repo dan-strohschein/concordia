@@ -37,6 +37,7 @@ mod net_side;
 mod observer;
 mod opaque;
 mod pause;
+mod predicted_state;
 mod processor;
 mod query;
 mod resource;
@@ -51,7 +52,7 @@ mod world;
 pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy, set_tagged};
 pub use command::{ApplyReport, CommandBuffer, Pending, Target, TerraStats};
 pub use component::{Component, ReflectComponent, register_component, register_dynamic_component};
-pub use dynamic::{DynamicQuery, JsonComponent, component_from_json};
+pub use dynamic::{ComponentCodecs, DynamicQuery, JsonComponent, component_from_json};
 pub use entity::Entity;
 pub use error::{EcsError, QueryError, ScheduleError};
 pub use hash::{ParseHashError, StateDigest, WorldHash};
@@ -63,19 +64,23 @@ pub use lod::{
     lod_stats, lod_system, register_lod, splitmix64,
 };
 pub use named::{Batch, NamedQuery};
-pub use net_side::{NetRunRole, NetSide, ReplicatedComponents, SideAccess};
+pub use net_side::{
+    NetRunRole, NetSide, Predicted, PredictedRun, ReplicatedComponents, SideAccess,
+};
 pub use observer::{Observe, observer};
 pub use opaque::OpaqueTable;
 pub use pause::{
     GamePause, TicksNever, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now,
 };
+pub use predicted_state::{PredictedState, PredictedStates, SavedState};
 pub use processor::{FnProcessor, Phase, Processor, ProcessorDecl, processor};
 pub use query::{
     ElemAccess, QueryData, QueryElem, QueryFilter, QueryState, ReadSlice, With, Without,
 };
 pub use resource::Resource;
 pub use schedule::{
-    FnSystem, FnTickEnd, Observer, Schedule, System, SystemCtx, TickEnd, system, tick_end,
+    FnSystem, FnTickEnd, Observer, PredictPass, PredictedSignals, PredictedTick, Predictor,
+    Schedule, System, SystemCtx, TickEnd, system, tick_end,
 };
 pub use sim::{SimClock, SimLoop, TimeScale};
 pub use storage::kind::{CHUNK_ROWS, EntityStorage, StorageKind, StorageStats};

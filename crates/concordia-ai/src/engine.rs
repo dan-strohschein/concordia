@@ -287,6 +287,7 @@ pub(crate) fn add_ai_processors_with(
             .writes_resource::<RunningTrees>()
             .reads_resource::<LlmService>()
             .writes_resource::<ExternalInputs>()
+            .server_only()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| think(view, ctx, config)),
     );
 }

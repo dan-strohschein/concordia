@@ -55,6 +55,7 @@ pub(crate) fn add_places(schedule: &mut Schedule) {
             .reads::<Brain>()
             .reads_resource::<NavMeshes>()
             .before(THINK)
+            .server_only()
             .run(|view: &mut View<'_>, _| share_out(view)),
     );
 }

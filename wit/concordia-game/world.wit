@@ -56,6 +56,9 @@ interface types {
     /// A trait: components (with their type defaults) and the processors its entities need.
     /// A trait named `concordia:subsystem` instead declares its components as subsystems
     /// (singletons, M21 21.32), with the scope (`world` or `game-instance`) in `docs`.
+    /// A trait named `concordia:net-side` states which side of a networked session runs the
+    /// processors in its `requires` (M22 22.3-pre-c): `server` or `client` in `docs`, no
+    /// components. A processor no such trait names runs on both.
     record trait-desc {
         name: string,
         docs: string,

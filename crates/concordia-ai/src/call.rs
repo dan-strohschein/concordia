@@ -144,6 +144,7 @@ pub(crate) fn add_calls(schedule: &mut Schedule) {
             .reads_resource::<SimRng>()
             .after(SENSE)
             .before(THINK)
+            .server_only()
             .run(run_calls),
     );
 }

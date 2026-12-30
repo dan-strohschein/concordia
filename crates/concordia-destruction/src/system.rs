@@ -111,6 +111,7 @@ pub fn destruction_system(
         "destruction.break",
         move |world: &mut World, ctx: &SystemCtx<'_>| state.tick(world, ctx.dt),
     )
+    .server_only()
 }
 
 struct State {

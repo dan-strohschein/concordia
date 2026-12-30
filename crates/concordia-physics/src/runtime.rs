@@ -11,16 +11,11 @@ use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Te
 use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
-use crate::components::{
-    BodyKind, CharacterController, CharacterLaunch, CharacterMotion, CharacterState, Collider,
-    ColliderShape, GroundState, RigidBody,
-};
+use crate::components::{BodyKind, Collider, ColliderShape, RigidBody};
 use crate::components::{ContactReports, Impulse, PhysicsDisabled, Sleep};
 use crate::error::PhysicsError;
 use crate::events::{ContactBegan, ContactEnded, ContactImpact};
-use crate::jolt::{
-    BodyId, CharacterContacts, Hit, JoltCharacter, JoltWorld, QueryFilter as RawFilter,
-};
+use crate::jolt::{BodyId, Hit, JoltCharacter, JoltWorld, QueryFilter as RawFilter};
 use crate::layers::{CollisionGroups, LayerMask};
 use crate::query::{QueryFilter, QueryShape, Trace, ignored_users};
 use crate::settings::PhysicsSettings;
@@ -84,9 +79,33 @@ struct Tracked {
     source: Source,
 }
 
+mod character;
 mod overlaps;
 mod sleep;
 mod teleport;
+
+pub use character::SavedCharacter;
+
+/// Why bodies are synced, which decides how existing ones follow their `Transform`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SyncFor {
+    /// A copy that never steps: existing bodies stay put.
+    Snapshot,
+    /// A step of this many seconds.
+    Step(f32),
+    /// A client's tick of this many seconds: poses are replicated, nothing is simulated.
+    Follow(f32),
+}
+
+impl SyncFor {
+    /// `entity`'s teleport request (a followed world only takes poses, never requests).
+    fn teleport(self, world: &World, entity: EntityId) -> Option<Teleport> {
+        match self {
+            Self::Follow(_) => None,
+            Self::Snapshot | Self::Step(_) => world.get::<Teleport>(entity).copied(),
+        }
+    }
+}
 
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
 #[derive(Debug)]
@@ -107,6 +126,8 @@ pub struct PhysicsRuntime {
     jolt: JoltWorld,
     /// Each dynamic body's sleeping state after the last step (M21 21.91).
     asleep: BTreeMap<EntityId, bool>,
+    /// Bodies added or moved without a step since the broad phase was last rebuilt.
+    unsettled: usize,
 }
 
 impl PhysicsRuntime {
@@ -124,6 +145,7 @@ impl PhysicsRuntime {
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
             asleep: BTreeMap::new(),
+            unsettled: 0,
         })
     }
 
@@ -138,14 +160,14 @@ impl PhysicsRuntime {
         settings: PhysicsSettings,
     ) -> Result<(Self, TickReport), PhysicsError> {
         let mut runtime = Self::new(settings, NonZeroUsize::MIN)?;
-        let rejected = runtime.sync_bodies(world, None);
+        let rejected = runtime.sync_bodies(world, SyncFor::Snapshot);
         Ok((runtime, TickReport { rejected }))
     }
 
     /// One fixed step: bodies in, simulate, characters move, transforms and events out.
     pub fn tick(&mut self, world: &mut World, dt: f32) -> Result<TickReport, PhysicsError> {
-        let mut rejected = self.sync_bodies(world, Some(dt));
-        rejected.extend(self.sync_characters(world));
+        let mut rejected = self.sync_bodies(world, SyncFor::Step(dt));
+        rejected.extend(self.sync_characters(world, SyncFor::Step(dt)));
         self.apply_requests(world);
         self.apply_body_queue(world, dt);
         self.sync_exceptions(world);
@@ -157,6 +179,27 @@ impl PhysicsRuntime {
         self.raise_overlaps(world);
         self.raise_sleep(world);
         Ok(TickReport { rejected })
+    }
+
+    /// Puts bodies and characters where `world` says, with its velocities, without simulating or
+    /// changing `world` (a client's tick; M22 22.3-pre-b). Queries and
+    /// [`move_character`](Self::move_character) then see the replicated world.
+    pub fn follow_world(&mut self, world: &World, dt: f32) -> TickReport {
+        let mut rejected = self.sync_bodies(world, SyncFor::Follow(dt));
+        rejected.extend(self.sync_characters(world, SyncFor::Follow(dt)));
+        self.sync_exceptions(world);
+        self.settle();
+        TickReport { rejected }
+    }
+
+    /// Rebuilds the broad phase once as many bodies changed as there are, so it costs a constant
+    /// per change (without a step, Jolt only ever widens it).
+    fn settle(&mut self) {
+        const FEWEST: usize = 64;
+        if self.unsettled >= self.bodies.len().max(FEWEST) {
+            self.jolt.optimize();
+            self.unsettled = 0;
+        }
     }
 
     /// Bodies in the Jolt world.
@@ -326,7 +369,7 @@ impl PhysicsRuntime {
     }
 
     /// Creates, rebuilds, moves and removes bodies to match the world.
-    fn sync_bodies(&mut self, world: &World, dt: Option<f32>) -> Vec<(EntityId, String)> {
+    fn sync_bodies(&mut self, world: &World, sync: SyncFor) -> Vec<(EntityId, String)> {
         let wanted: BTreeMap<EntityId, (Transform, Source)> = world
             .entity_ids_sorted()
             .into_iter()
@@ -347,8 +390,8 @@ impl PhysicsRuntime {
         for (entity, (transform, source)) in wanted {
             match self.bodies.get(&entity) {
                 Some(tracked) => {
-                    let teleport = world.get::<Teleport>(entity).copied();
-                    self.follow(tracked.id, &source, &transform, teleport, dt);
+                    let id = tracked.id;
+                    self.follow(world, entity, id, &source, &transform, sync);
                 }
                 None => match self.create_body(world, entity, &transform, source) {
                     Ok(()) => {}
@@ -437,18 +480,7 @@ impl PhysicsRuntime {
                 }
                 let _ = world.remove::<Impulse>(entity);
             }
-            if let Some(launch) = world.get::<CharacterLaunch>(entity).copied() {
-                if self.characters.contains_key(&entity)
-                    && launch.speed.is_finite()
-                    && launch.speed > 0.0
-                {
-                    self.launches.insert(entity, launch.speed);
-                }
-                let _ = world.remove::<CharacterLaunch>(entity);
-            }
-            if world.get::<Teleport>(entity).is_some() {
-                let _ = world.remove::<Teleport>(entity);
-            }
+            self.take_character_requests(world, entity);
             if world.get::<Sleep>(entity).is_some() {
                 if let Some(tracked) = self.bodies.get(&entity) {
                     self.jolt.set_active(tracked.id, false);
@@ -479,88 +511,10 @@ impl PhysicsRuntime {
                     .to_owned(),
             })?;
         self.next_user += 1;
+        self.unsettled += 1;
         self.users.insert(user, entity);
         self.bodies.insert(entity, Tracked { id, user, source });
         Ok(())
-    }
-
-    fn sync_characters(&mut self, world: &World) -> Vec<(EntityId, String)> {
-        type Wanted = (Vec3, CharacterController, Option<Teleport>);
-        let wanted: BTreeMap<EntityId, Wanted> = world
-            .entity_ids_sorted()
-            .into_iter()
-            .filter(|&id| in_physics(world, id))
-            .filter_map(|id| {
-                let t = world.get::<Transform>(id)?;
-                let c = world.get::<CharacterController>(id)?;
-                let teleport = world.get::<Teleport>(id).copied();
-                Some((
-                    id,
-                    (t.translation + t.rotation * c.offset, c.clone(), teleport),
-                ))
-            })
-            .collect();
-        self.characters.retain(|id, _| wanted.contains_key(id));
-        self.character_users.retain(|id, _| wanted.contains_key(id));
-        let mut rejected = Vec::new();
-        for (entity, (at, controller, teleport)) in wanted {
-            if let Some(character) = self.characters.get_mut(&entity) {
-                teleport::character(character, at, teleport);
-                continue;
-            }
-            match self.create_character(entity, at, &controller) {
-                Some(character) => {
-                    self.characters.insert(entity, character);
-                }
-                None => rejected.push((
-                    entity,
-                    format!("invalid character controller {controller:?}"),
-                )),
-            }
-        }
-        rejected
-    }
-
-    /// A Jolt character whose inner body (seen only by sensors) reports contacts as `entity`.
-    fn create_character(
-        &mut self,
-        entity: EntityId,
-        at: Vec3,
-        c: &CharacterController,
-    ) -> Option<JoltCharacter> {
-        let desc = j::CjCharacterDesc {
-            height: c.height,
-            radius: c.radius,
-            max_slope_radians: c.max_slope_deg.to_radians(),
-            step_height: c.step_height,
-            position: at.to_array(),
-            layer: c.layer.index()?,
-            user: self.next_user,
-            groups: raw_groups(c.groups),
-        };
-        let character = self.jolt.character(&desc)?;
-        self.users.insert(self.next_user, entity);
-        self.character_users.insert(entity, self.next_user);
-        self.next_user += 1;
-        Some(character)
-    }
-
-    fn move_characters(&mut self, world: &World, dt: f32) {
-        let Self {
-            characters,
-            jolt,
-            launches,
-            ..
-        } = self;
-        let launches = std::mem::take(launches);
-        for (entity, character) in characters.iter_mut() {
-            let motion = world
-                .get::<CharacterMotion>(*entity)
-                .copied()
-                .unwrap_or_default();
-            let launch = launches.get(entity).copied().unwrap_or(0.0);
-            jolt.move_character(character, motion.velocity, launch, dt);
-        }
     }
 
     fn write_back(&self, world: &mut World) {
@@ -594,43 +548,8 @@ impl PhysicsRuntime {
                 }
             }
         }
-        for (entity, character) in &self.characters {
-            let offset = world
-                .get::<CharacterController>(*entity)
-                .map_or(Vec3::ZERO, |c| c.offset);
-            if let Some(t) = world.get_mut::<Transform>(*entity) {
-                t.translation = character.position() - t.rotation * offset;
-            }
-            let state = self.character_state(character.contacts());
-            match world.get_mut::<CharacterState>(*entity) {
-                Some(s) => *s = state,
-                None => {
-                    let _ = world.insert(*entity, state);
-                }
-            }
-        }
-    }
-
-    /// The shim's contact state as a [`CharacterState`].
-    fn character_state(&self, c: CharacterContacts) -> CharacterState {
-        let ground = match c.ground {
-            j::CjGround_CJ_GROUND_ON_GROUND => GroundState::OnGround,
-            j::CjGround_CJ_GROUND_ON_STEEP => GroundState::OnSteepGround,
-            j::CjGround_CJ_GROUND_NOT_SUPPORTED => GroundState::NotSupported,
-            _ => GroundState::InAir,
-        };
-        let floor = (ground != GroundState::InAir)
-            .then(|| self.users.get(&c.ground_user).copied())
-            .flatten();
-        CharacterState {
-            ground,
-            on_floor: ground == GroundState::OnGround,
-            floor_normal: c.ground_normal,
-            floor,
-            on_wall: c.wall_normal.is_some(),
-            wall_normal: c.wall_normal.unwrap_or(Vec3::ZERO),
-            on_ceiling: c.on_ceiling,
-            velocity: c.velocity,
+        for entity in self.characters.keys() {
+            self.write_character(world, *entity);
         }
     }
 

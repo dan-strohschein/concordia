@@ -137,6 +137,7 @@ pub(crate) fn add_profiles(schedule: &mut Schedule, inbox: Option<Arc<Inbox>>) {
             .reads_resource::<Trees>()
             .reads_resource::<Profiles>()
             .before(PREPARE)
+            .server_only()
             .run(move |view: &mut View<'_>, _| {
                 offer_new_keys(view, &mut applied);
                 deliver_keys(view, &mut warned);

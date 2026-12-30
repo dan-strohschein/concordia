@@ -16,6 +16,7 @@ use concordia_replication::snapshot::{ClientReplica, Replicator};
 use concordia_replication::{
     Budget, ConnectionId, PropertyCondition, Relevance, ReplicatedEntity, ReplicationSource,
 };
+use concordia_scene::builtin::Transform;
 use concordia_terra::{SimClock, World, register_component, register_dynamic_component};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -46,13 +47,6 @@ struct Purse {
 #[reflect(default)]
 struct Local {
     value: u32,
-}
-
-/// A stand-in for the engine's transform (read by name).
-#[derive(Debug, Clone, PartialEq, Default, Reflect, Serialize, Deserialize)]
-#[reflect(default)]
-struct Transform {
-    translation: [f32; 3],
 }
 
 /// A guest-side script component, described the way a module describes it.
@@ -283,7 +277,10 @@ fn script_components_replicate() -> TestResult {
     assert_eq!(
         fields,
         [
+            ("NetOrigin", "from", PropertyCondition::InitialOnly),
             ("NetOwner", "player", PropertyCondition::All),
+            ("NetParent", "link", PropertyCondition::All),
+            ("NetPredicted", "on", PropertyCondition::OwnerOnly),
             ("Shield", "strength", PropertyCondition::All),
             ("Shield", "regen", PropertyCondition::SkipOwner),
         ]
@@ -337,17 +334,32 @@ fn property_ids_follow_component_name_then_field_order() -> TestResult {
             "Health.hp",
             "Health.frac",
             "Health.label",
+            "NetOrigin.from",
             "NetOwner.player",
+            "NetParent.link",
+            "NetPredicted.on",
             "Purse.gold",
+            "Transform.translation",
+            "Transform.rotation",
+            "Transform.scale",
         ]
     );
     assert_eq!(
         a.component_names().collect::<Vec<_>>(),
-        ["Aura", "Health", "NetOwner", "Purse"],
+        [
+            "Aura",
+            "Health",
+            "NetOrigin",
+            "NetOwner",
+            "NetParent",
+            "NetPredicted",
+            "Purse",
+            "Transform"
+        ],
         "components without replicated fields are left out"
     );
     let ids: Vec<u16> = a.rules().map(|(id, _)| id.0).collect();
-    assert_eq!(ids, (0..6).collect::<Vec<u16>>());
+    assert_eq!(ids, (0..12).collect::<Vec<u16>>());
     Ok(())
 }
 
@@ -509,7 +521,8 @@ fn source_reports_owner_position_tick_and_archetype() -> TestResult {
     world.insert(
         e,
         Transform {
-            translation: [1.0, 2.0, 3.0],
+            translation: [1.0, 2.0, 3.0].into(),
+            ..Transform::default()
         },
     )?;
     let bare = spawn(&mut world, 6);
@@ -532,7 +545,7 @@ fn source_reports_owner_position_tick_and_archetype() -> TestResult {
     assert_eq!(owned.position, [1.0, 2.0, 3.0]);
     assert_eq!(
         table.archetype_names(&owned.archetype)?,
-        ["NetOwner", "Purse"]
+        ["NetOwner", "Purse", "Transform"]
     );
     let ids: Vec<u16> = owned.properties.iter().map(|p| p.id.0).collect();
     assert!(ids.windows(2).all(|w| w[0] < w[1]), "PropertyId order");
@@ -648,7 +661,7 @@ fn unchanged_values_are_not_rewritten_on_the_client() -> TestResult {
 fn malformed_archetypes_are_refused() -> TestResult {
     let table = PropertyTable::build(&registry())?;
     assert!(table.archetype_names("")?.is_empty());
-    assert_eq!(table.archetype_names("0,2")?, ["Health", "Purse"]);
+    assert_eq!(table.archetype_names("0,5")?, ["Health", "Purse"]);
     for bad in ["x", "1,0", "0,0", "99", "0,,1", "-1"] {
         let err = table.archetype_names(bad).unwrap_err();
         assert!(matches!(err, NetEngineError::World(_)), "{bad}: {err}");

@@ -67,6 +67,7 @@ pub fn add_agent_processors(schedule: &mut Schedule, config: AgentConfig) {
             .reads::<NavMeshVolume>()
             .writes::<NavAgentState>()
             .reads_resource::<NavMeshes>()
+            .server_only()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
                 plan_all(view, ctx, config, &mut warned)
             }),
@@ -79,6 +80,7 @@ pub fn add_agent_processors(schedule: &mut Schedule, config: AgentConfig) {
             .writes::<NavAgentState>()
             .writes::<CharacterMotion>()
             .after(PLAN)
+            .server_only()
             .run(follow_all),
     );
 }

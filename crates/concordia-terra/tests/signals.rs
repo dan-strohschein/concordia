@@ -456,3 +456,50 @@ fn an_input_systems_signals_reach_its_phases_processors_on_the_same_tick() {
     );
     assert_eq!(run(8), (log, early, hash));
 }
+
+/// Another signal, named to sort before `Hit`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct Dodge(pub u32);
+
+/// The exported signals as (type, target).
+fn taken(world: &mut World) -> Vec<(&'static str, EntityId)> {
+    let signals = world.take_exported_signals().into_iter();
+    signals.map(|(id, s)| (s.info().name, id)).collect()
+}
+
+#[test]
+fn exported_signals_leave_in_the_order_raised_across_types() {
+    for copied in [false, true] {
+        let mut world = moving_world(2);
+        let [a, b] = world.entity_ids_sorted()[..] else {
+            panic!("two entities");
+        };
+        world.signal(b, Hit(0));
+        for name in ["Hit", "Dodge"] {
+            match copied {
+                true => world.export_signal_copies(name),
+                false => world.withhold_signals(name),
+            }
+        }
+        world.signal(b, Dodge(1));
+        world.signal(a, Hit(2));
+        let raised = [("Hit", b), ("Dodge", b), ("Hit", a)];
+        if copied {
+            assert_eq!(taken(&mut world), [], "copies leave once delivered");
+        }
+        let mut sim = SimLoop::new(TickRate::HZ_60, Schedule::new(), &mut world).unwrap();
+        sim.step(&mut world, &jobs(1), 1);
+        assert_eq!(world.signals::<Hit>().len(), if copied { 2 } else { 0 });
+        assert_eq!(taken(&mut world), raised);
+        assert_eq!(taken(&mut world), []);
+        world.signal(b, Hit(3));
+        world.signal(a, Dodge(4));
+        sim.step(&mut world, &jobs(1), 1);
+        world.signal(a, Hit(5));
+        let mut next = vec![("Hit", b), ("Dodge", a)];
+        if !copied {
+            next.push(("Hit", a));
+        }
+        assert_eq!(taken(&mut world), next);
+    }
+}

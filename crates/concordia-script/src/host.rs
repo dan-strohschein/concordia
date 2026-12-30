@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use concordia_reflect::{Reflect, TypeInfo, TypeRegistry};
 use concordia_script_protocol::query::LiveEntities;
-use concordia_script_protocol::{Access, LogLevel};
+use concordia_script_protocol::{Access, LogLevel, NetSide};
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
 
@@ -489,6 +489,12 @@ impl ScriptHost {
                 SaveAccess::Read
             }
             (false, false) => SaveAccess::None,
+        };
+        decl = match p.side {
+            NetSide::Both => decl,
+            NetSide::Server => decl.server_only(),
+            NetSide::Client => decl.client_only(),
+            NetSide::Predicted => decl.predicted(),
         };
         for name in &p.after {
             decl = decl.after(name);

@@ -11,7 +11,8 @@ pub use server::{NetServer, connection_of, player_of};
 use bytes::Bytes;
 use concordia_net::ChannelId;
 use concordia_net::session::Tick;
-use concordia_terra::{SimClock, World};
+use concordia_terra::{PredictPass, ReplicatedComponents, SimClock, SystemCtx, World};
+use concordia_terra_sim::TemplateLibrary;
 
 use crate::config::{RPC_RELIABLE, RPC_UNRELIABLE};
 use crate::rpc::RpcCall;
@@ -40,11 +41,47 @@ impl NetDriver {
         }
     }
 
+    /// Prepares `world` for this driver's side: its RPC export, the components only the server
+    /// may write, and `templates` for a client to spawn from.
+    pub fn prepare(&self, world: &mut World, templates: TemplateLibrary) {
+        let table = match self {
+            NetDriver::Server(s) => {
+                s.prepare(world);
+                s.property_table()
+            }
+            NetDriver::Client(c) => {
+                c.prepare(world);
+                world.insert_resource(templates);
+                c.property_table()
+            }
+        };
+        world.insert_resource(ReplicatedComponents(
+            table.enrolling_names().map(str::to_owned).collect(),
+        ));
+    }
+
+    /// Hands `world`'s RPC signals back to local play once the session has stopped.
+    pub fn release(&self, world: &mut World) {
+        let rpcs = match self {
+            NetDriver::Server(s) => s.rpcs(),
+            NetDriver::Client(c) => c.rpcs(),
+        };
+        crate::rpc::release(world, rpcs);
+        crate::predict::Prediction::release(world);
+    }
+
     /// Runs the tick-start half: poll the session and apply what arrived.
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
         match self {
             NetDriver::Server(s) => s.receive(world),
             NetDriver::Client(c) => c.receive(world),
+        }
+    }
+
+    /// A client's prediction pass, between the two halves (a server has none).
+    pub fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
+        if let NetDriver::Client(c) = self {
+            c.predict(world, ctx, pass);
         }
     }
 
@@ -127,6 +164,6 @@ fn decode_acks(bytes: &[u8]) -> Result<Vec<u64>, NetEngineError> {
 }
 
 /// Logs a per-message failure the driver survives (a bad packet, a refused RPC).
-fn warn(what: &str, error: &NetEngineError) {
+pub(crate) fn warn(what: &str, error: &NetEngineError) {
     tracing::warn!(target: "concordia::net", error = %error, "{what}");
 }

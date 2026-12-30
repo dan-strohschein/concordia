@@ -10,7 +10,11 @@ use concordia_api::{
 use concordia_core::id::EntityId;
 use concordia_core::math::{Ray, Vec3};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, register_component, system};
+use concordia_script_protocol::body::BodyQueue;
+use concordia_terra::{
+    NetRunRole, Phase, PredictedState, PredictedStates, SavedState, Schedule, SystemCtx, World,
+    register_component, system,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::components::{CharacterController, CharacterMotion, Collider, RigidBody};
@@ -82,6 +86,78 @@ impl PhysicsQueries {
     }
 }
 
+/// Moves, saves and restores single characters of the play session (a play resource, not hashed):
+/// what a client's prediction re-runs (M22, ADR-0462). Clone it out of the world to use it.
+#[derive(Debug, Clone)]
+pub struct PhysicsCharacters(PhysicsQueries);
+
+impl PhysicsCharacters {
+    /// Moves one character ([`PhysicsRuntime::move_character`]).
+    pub fn move_character(
+        &self,
+        world: &mut World,
+        entity: EntityId,
+        dt: f32,
+    ) -> Result<(), crate::PhysicsError> {
+        self.0.runtime()?.move_character(world, entity, dt)
+    }
+
+    /// One character's simulation state ([`PhysicsRuntime::save_character`]).
+    pub fn save(&self, entity: EntityId) -> Result<crate::SavedCharacter, crate::PhysicsError> {
+        self.0.runtime()?.save_character(entity)
+    }
+
+    /// Puts a character back to a saved state ([`PhysicsRuntime::restore_character`]).
+    pub fn restore(&self, saved: &crate::SavedCharacter) -> Result<(), crate::PhysicsError> {
+        self.0.runtime()?.restore_character(saved)
+    }
+
+    /// Puts a character where its components say the server's is
+    /// ([`PhysicsRuntime::correct_character`]).
+    pub fn correct(&self, world: &World, entity: EntityId) -> Result<(), crate::PhysicsError> {
+        self.0.runtime()?.correct_character(world, entity)
+    }
+
+    /// Puts bodies back where `world` says ([`PhysicsRuntime::follow_world`]), undoing the
+    /// velocity that moved characters gave the bodies they pushed.
+    pub fn follow_world(
+        &self,
+        world: &World,
+        dt: f32,
+    ) -> Result<crate::TickReport, crate::PhysicsError> {
+        Ok(self.0.runtime()?.follow_world(world, dt))
+    }
+}
+
+/// A client's prediction rewinds characters with their components (M22 22.3a, ADR-0462).
+impl PredictedState for PhysicsCharacters {
+    fn save(&self, _: &World, entity: EntityId) -> Option<SavedState> {
+        let runtime = self.0.runtime().ok()?;
+        let saved = runtime.save_character(entity).ok()?;
+        Some(Arc::new(saved))
+    }
+
+    fn restore(&self, _: &World, _: EntityId, saved: &SavedState) -> Result<(), String> {
+        let saved = saved
+            .downcast_ref::<crate::SavedCharacter>()
+            .ok_or("not a saved character")?;
+        PhysicsCharacters::restore(self, saved).map_err(|e| e.to_string())
+    }
+
+    fn correct(&self, world: &World, entity: EntityId) -> Result<(), String> {
+        if world.get::<CharacterController>(entity).is_none() {
+            return Ok(());
+        }
+        PhysicsCharacters::correct(self, world, entity).map_err(|e| e.to_string())
+    }
+
+    fn settle(&self, world: &World, dt: f32) -> Result<(), String> {
+        self.follow_world(world, dt)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    }
+}
+
 /// Registers physics components and steps Jolt in every play world.
 #[derive(Debug, Clone, Default)]
 pub struct PhysicsModule {
@@ -145,9 +221,13 @@ impl PhysicsModule {
             .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         let shared = SharedRuntime(Arc::new(Mutex::new(runtime)));
         world.insert_resource(PhysicsQueries(shared.clone()));
+        let characters = PhysicsCharacters(PhysicsQueries(shared.clone()));
+        PredictedStates::register(world, characters.clone());
+        world.insert_resource(characters);
         crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
+        schedule.add_in(Phase::Physics, follow_system(shared.clone()));
         schedule.add_in(Phase::PrePhysics, crate::cursor::cursor_system());
         Ok(PlaySetup {
             schedule,
@@ -171,13 +251,7 @@ fn step_system(shared: SharedRuntime) -> impl concordia_terra::System {
                 return;
             };
             match runtime.tick(world, ctx.dt) {
-                Ok(report) => {
-                    for (entity, reason) in report.rejected {
-                        if warned.insert(entity) {
-                            tracing::warn!(target: "concordia::physics", %entity, reason, "body skipped");
-                        }
-                    }
-                }
+                Ok(report) => warn_rejected(&mut warned, report),
                 Err(e) => {
                     tracing::error!(target: "concordia::physics", error = %e, "physics step failed")
                 }
@@ -186,6 +260,37 @@ fn step_system(shared: SharedRuntime) -> impl concordia_terra::System {
     )
     // The server simulates; clients take transforms from snapshots (M22 22.2c).
     .server_only()
+}
+
+/// A client's counterpart of the step: bodies and characters follow their replicated poses, so
+/// queries and predicted moves see the world. It does nothing standalone, where the step runs.
+fn follow_system(shared: SharedRuntime) -> impl concordia_terra::System {
+    let mut warned: BTreeSet<EntityId> = BTreeSet::new();
+    system(
+        "physics.follow",
+        move |world: &mut World, ctx: &SystemCtx<'_>| {
+            if ctx.role != NetRunRole::Client {
+                return;
+            }
+            // Only the server's step applies scripts' body changes; here they would pile up.
+            if let Some(queue) = world.resource_mut::<BodyQueue>() {
+                queue.0.clear();
+            }
+            if let Ok(mut runtime) = shared.0.lock() {
+                warn_rejected(&mut warned, runtime.follow_world(world, ctx.dt));
+            }
+        },
+    )
+    .client_only()
+}
+
+/// Logs each entity a tick skipped, once.
+fn warn_rejected(warned: &mut BTreeSet<EntityId>, report: crate::TickReport) {
+    for (entity, reason) in report.rejected {
+        if warned.insert(entity) {
+            tracing::warn!(target: "concordia::physics", %entity, reason, "body skipped");
+        }
+    }
 }
 
 /// Cast a ray against physics bodies (edit or play world) and return the nearest hit, if any.

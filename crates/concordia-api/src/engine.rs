@@ -335,6 +335,17 @@ impl Engine {
         (state, self.play.as_mut().map(|p| &mut p.world))
     }
 
+    /// Runs the play schedule as `role` from its next tick (a network session started or
+    /// stopped); nothing without a play world. A role it can't be planned for changes nothing.
+    pub fn set_play_net_role(&mut self, role: concordia_terra::NetRunRole) -> Result<(), ApiError> {
+        let Some(play) = self.play.as_mut() else {
+            return Ok(());
+        };
+        play.sim
+            .set_net_role(&mut play.world, role)
+            .map_err(|e| ApiError::new(crate::ApiErrorKind::InvalidParams, e.to_string()))
+    }
+
     /// The state of type `T` a module created for the current play session, if any.
     pub fn play_state<T: Any>(&self) -> Option<&T> {
         self.play

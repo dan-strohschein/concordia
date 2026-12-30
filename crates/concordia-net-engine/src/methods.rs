@@ -9,10 +9,11 @@ use concordia_net::session::PlayerId;
 use concordia_reflect::Reflect;
 use concordia_replication::snapshot::Visibility;
 use concordia_replication::{ConnectionId, PropertyId};
+use concordia_terra::NetRunRole;
 use serde::{Deserialize, Serialize};
 
 use crate::bridge::PropertyTable;
-use crate::driver::{NetDriver, NetServer};
+use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::module::NetHandle;
 use crate::stats::{ConnectionStats, Tally};
 use crate::{NetEngineError, NetRole, NetSection};
@@ -133,7 +134,7 @@ pub struct NetInspectResult {
     pub relevant_entities: u32,
 }
 
-/// Bandwidth per player (server only): bytes and packets on the last tick and the whole session, the entities and properties that cost the most, and RPC traffic. Use it to find what fills the budget.
+/// Bandwidth per player on the server, prediction on a client (corrections, ticks run again and the component that differed). Per player: bytes and packets on the last tick and the whole session, the entities and properties that cost the most, and RPC traffic. Use it to find what fills the budget.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct NetStatsMethod;
 
@@ -154,6 +155,23 @@ pub struct NetStatsResult {
     pub role: SessionRole,
     /// Per player, in number order (empty on a client: statistics are kept on the server).
     pub players: Vec<PlayerBandwidth>,
+    /// This client's prediction, when `[net.prediction]` is on (clients only).
+    pub prediction: Option<ClientPrediction>,
+}
+
+/// What a client's prediction did this session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClientPrediction {
+    /// Entities predicted now.
+    pub entities: u32,
+    /// Times the server's state differed from the predicted one.
+    pub corrections: u64,
+    /// Ticks run again after corrections.
+    pub rerun_ticks: u64,
+    /// Corrections past max_rerun_ticks, which showed the server's state instead.
+    pub past_cap: u64,
+    /// The component that differed last: a predicted system reads something it doesn't predict.
+    pub last_component: Option<String>,
 }
 
 /// One player's bandwidth.
@@ -250,8 +268,13 @@ impl Method for NetSessionStart {
             engine.project(),
         )
         .map_err(start_error)?;
+        let templates = crate::module::template_library(engine);
         if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
-            prepare(&driver, world);
+            driver.prepare(world, templates);
+        }
+        if let Err(e) = engine.set_play_net_role(crate::roles::run_role(section.role)) {
+            release_play(engine, &driver);
+            return Err(e);
         }
         handle.set(driver);
         let role = session_role(section.role).ok_or_else(|| internal_msg("standalone"))?;
@@ -274,13 +297,17 @@ impl Method for NetSessionStop {
         _: &CallCtx,
         _: NetSessionStopParams,
     ) -> Result<NetSessionStopResult, ApiError> {
-        let stopped = handle(engine)?.take();
+        let mut stopped = handle(engine)?.take();
         let role = stopped.as_ref().and_then(|d| session_role(d.role()));
-        if let Some(NetDriver::Client(mut client)) = stopped
+        if let Some(NetDriver::Client(client)) = &mut stopped
             && client.player().is_some()
             && let Err(e) = client.leave()
         {
             tracing::warn!(target: "concordia::net", error = %e, "leave not sent");
+        }
+        if let Some(driver) = &stopped {
+            release_play(engine, driver);
+            engine.set_play_net_role(NetRunRole::Standalone)?;
         }
         Ok(NetSessionStopResult { stopped: role })
     }
@@ -336,11 +363,15 @@ impl Method for NetStatsMethod {
         let handle = handle(engine)?;
         let guard = handle.lock();
         let driver = guard.as_ref().ok_or_else(not_running)?;
-        let NetDriver::Server(server) = driver else {
-            return Ok(NetStatsResult {
-                role: SessionRole::client,
-                players: Vec::new(),
-            });
+        let server = match driver {
+            NetDriver::Server(server) => server,
+            NetDriver::Client(client) => {
+                return Ok(NetStatsResult {
+                    role: SessionRole::client,
+                    players: Vec::new(),
+                    prediction: client_prediction(client),
+                });
+            }
         };
         if let Some(player) = p.player {
             connected(server, player)?;
@@ -355,8 +386,22 @@ impl Method for NetStatsMethod {
         Ok(NetStatsResult {
             role: SessionRole::server,
             players,
+            prediction: None,
         })
     }
+}
+
+/// A client's prediction, when it is on.
+fn client_prediction(client: &NetClient) -> Option<ClientPrediction> {
+    let prediction = client.prediction();
+    let stats = prediction.stats();
+    prediction.enabled().then(|| ClientPrediction {
+        entities: u32::try_from(prediction.entities().count()).unwrap_or(u32::MAX),
+        corrections: stats.corrections,
+        rerun_ticks: stats.rerun_ticks,
+        past_cap: stats.past_cap,
+        last_component: stats.last_component.map(str::to_owned),
+    })
 }
 
 /// The `net.*` methods, for `NetModule::methods`.
@@ -398,10 +443,10 @@ fn session_section(engine: &Engine, p: &NetSessionStartParams) -> Result<NetSect
     Ok(section)
 }
 
-fn prepare(driver: &NetDriver, world: &mut concordia_terra::World) {
-    match driver {
-        NetDriver::Server(s) => s.prepare(world),
-        NetDriver::Client(c) => c.prepare(world),
+/// Hands the play world, if any, back to local play.
+fn release_play(engine: &mut Engine, driver: &NetDriver) {
+    if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
+        driver.release(world);
     }
 }
 
@@ -526,7 +571,7 @@ fn explain_in_words(player: u16, v: Visibility, budget: u32, section: &NetSectio
         ),
         Visibility::NotReplicated => "No client sees it: it has no replicated field. Mark the \
              fields clients need with #[reflect(replicated)] (or replicated in a script \
-             component)."
+             component), or add NetReplicated to share just its Transform."
             .into(),
         Visibility::Unknown => "It wasn't in the last replicated tick (created or despawned \
              since). Step the simulation and ask again."
