@@ -309,3 +309,36 @@ fn net_side_runs_as_each_role() {
         NetSide::Server
     );
 }
+
+#[test]
+fn a_running_loop_changes_role_between_ticks() {
+    let server = Arc::new(AtomicUsize::new(0));
+    let mut schedule = Schedule::new();
+    schedule.add(counted_system("sim.server", NetSide::Server, &server));
+    let mut world = world();
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let standalone = format!("{:?}", sim.schedule().waves());
+    assert!(world.resource::<NetRunRole>().is_none());
+    for (role, runs) in [(NetRunRole::Client, 0), (NetRunRole::Standalone, 2)] {
+        sim.set_net_role(&mut world, role).unwrap();
+        assert_eq!(world.resource::<NetRunRole>(), Some(&role));
+        sim.step(&mut world, &jobs(), 2);
+        assert_eq!(server.load(Ordering::SeqCst), runs);
+    }
+    assert_eq!(format!("{:?}", sim.schedule().waves()), standalone);
+}
+
+#[test]
+fn a_role_a_running_loop_cannot_plan_changes_nothing() {
+    let mut world = world();
+    world.insert_resource(replicated(&["A"]));
+    let mut sim = SimLoop::new(TickRate::HZ_60, client_writer(), &mut world).unwrap();
+    let before = format!("{:?}", sim.schedule().waves());
+    let err = sim
+        .set_net_role(&mut world, NetRunRole::Client)
+        .unwrap_err();
+    assert!(matches!(err, ScheduleError::ClientWritesReplicated { .. }));
+    assert_eq!(sim.schedule().net_role(), NetRunRole::Standalone);
+    assert_eq!(format!("{:?}", sim.schedule().waves()), before);
+    assert!(world.resource::<NetRunRole>().is_none());
+}

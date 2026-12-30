@@ -9,7 +9,7 @@ use concordia_net::session::{
 use concordia_net::{ChannelId, Transport};
 use concordia_reflect::TypeRegistry;
 use concordia_replication::snapshot::Replicator;
-use concordia_replication::{Budget, ConnectionId, ReplicationSource};
+use concordia_replication::{Budget, ConnectionId};
 use concordia_scene::SpawnOrigins;
 use concordia_terra::World;
 
@@ -255,9 +255,9 @@ impl NetServer {
             world,
             table: &self.bridge,
             map: &self.map,
-        };
-        let entities = source.entities();
-        let viewer = crate::relevance::viewer_of(world, &self.map, &entities, connection)
+        }
+        .read();
+        let viewer = crate::relevance::viewer_of(world, &self.map, source.as_slice(), connection)
             .unwrap_or([0.0; 3]);
         let full = Budget::new(super::MAX_JOIN_SNAPSHOT)?;
         self.replicator.add_connection(connection, full, viewer)?;
@@ -292,9 +292,14 @@ impl NetServer {
             world,
             table: &self.bridge,
             map: &self.map,
-        };
-        let entities = source.entities();
-        crate::relevance::update_viewers(&mut self.replicator, world, &self.map, &entities)?;
+        }
+        .read();
+        crate::relevance::update_viewers(
+            &mut self.replicator,
+            world,
+            &self.map,
+            source.as_slice(),
+        )?;
         let mut packets = Vec::new();
         for connection in self.replicator.connections() {
             let packet = self

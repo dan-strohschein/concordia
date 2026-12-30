@@ -24,18 +24,16 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
     let json = |t: &concordia_reflect::TypeDesc| {
         serde_json::to_string(t).expect("a type description serializes")
     };
+    let traits = p::subsystem::subsystems_as_traits(&d.subsystems)
+        .into_iter()
+        .chain(p::side::sides_as_traits(&d.processors));
     w::ModuleDesc {
         name: d.name,
         version: d.version,
         types: d.types.iter().map(json).collect(),
         components: d.components.iter().map(json).collect(),
         signals: d.signals.iter().map(json).collect(),
-        traits: d
-            .traits
-            .into_iter()
-            .chain(p::subsystem::subsystems_as_traits(&d.subsystems))
-            .map(trait_desc)
-            .collect(),
+        traits: d.traits.into_iter().chain(traits).map(trait_desc).collect(),
         processors: d.processors.into_iter().map(processor_desc).collect(),
     }
 }

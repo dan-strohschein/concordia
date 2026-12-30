@@ -31,6 +31,7 @@ pub mod reference;
 pub mod registry;
 pub mod report;
 pub mod save;
+pub mod side;
 pub mod subsystem;
 pub mod tween;
 pub mod ui;
@@ -61,6 +62,7 @@ pub use query::{
 pub use reference::{AssetRef, AssetRefError};
 pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
+pub use side::NetSide;
 pub use subsystem::{Access, SubsystemDesc, SubsystemScope, lookup_access, subsystem_access};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 
@@ -126,6 +128,10 @@ pub struct ProcessorDesc {
     pub after: Vec<String>,
     /// Processors that run after it (same phase).
     pub before: Vec<String>,
+    /// Which side of a networked session runs it (M22). Left out of JSON when `Both`, so older
+    /// modules' descriptions (and their fingerprints) are unchanged.
+    #[serde(default, skip_serializing_if = "NetSide::is_both")]
+    pub side: NetSide,
 }
 
 /// A trait: components (with their type defaults) and the processors its entities need.

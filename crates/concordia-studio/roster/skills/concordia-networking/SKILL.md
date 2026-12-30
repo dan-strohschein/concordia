@@ -18,6 +18,10 @@ Only marked fields cross the network. On a Rust component field:
 
 Script components take the same marks in their description. A **presentation-only** component can never be replicated: play refuses to start and names it.
 
+An entity crosses the network if one of its components has a replicated field. To share only where it stands (its `Transform` and parent), add `NetReplicated {}`. Scenery with just a `Transform` costs nothing.
+
+**Where an entity comes from decides how whole it arrives.** One in the scene both sides load, or spawned in play from a prefab or a template, arrives with its mesh, collider and everything else. One spawned component by component arrives with its replicated fields only, so spawn networked things from prefabs or templates.
+
 Ownership: an entity with `NetOwner {"player": 2}` belongs to player 2. Only its owner's server RPCs may act on it, and its owner always receives it. The owner views the world from its `NetViewer` entity, or else from its lowest-id owned entity with a `Transform`.
 
 ## Mark RPCs
@@ -27,13 +31,20 @@ An RPC is a signal type with a mark:
 - `#[reflect(rpc(multicast))]`: the server tells every client the entity is relevant to (cosmetic effects: hits, sounds).
 - Add `unreliable` for things that may drop (footsteps, sparks): `rpc(multicast, unreliable)`. Reliable RPCs arrive in order.
 
-Gameplay code sends the signal as usual; the network layer carries it.
+Gameplay code sends the signal as usual; the network layer carries it. Server RPCs of different types arrive in the order they were raised (reliable and unreliable ones each keep their own order). Those a client raises before it has joined wait (up to 256) and go out on joining; one on an entity the server never sent that client is dropped with a warning.
+
+## Choose a side for each script processor
+Script processors run on the server and on every client. State a side where that is wrong:
+- `processor("rules.score", Phase::PostPhysics).server_only()`: decides an outcome (damage, score, spawns, AI). Clients get the result by replication.
+- `.client_only()`: local presentation or input. It may not write a component with replicated fields; play refuses and names it.
+
+Standalone play runs all of them. Changing a side needs a new play session, not just a reload.
 
 ## Start a session
 1. Start the server first (it writes the certificate clients pin): `mcp__concordia__net_session_start {"role": "server", "bind": "127.0.0.1:7777"}`.
 2. In each client engine: `mcp__concordia__net_session_start {"role": "client", "connect": "127.0.0.1:7777"}`.
-3. Run the simulation (`sim_step`); the session ticks with it.
-4. Stop with `mcp__concordia__net_session_stop {}` (a client leaves; a server drops everyone).
+3. Run the simulation (`sim_step`); the session ticks with it. A client's play stops running server-only systems and processors.
+4. Stop with `mcp__concordia__net_session_stop {}` (a client leaves; a server drops everyone); play goes on as standalone.
 
 Without `role`, the `[net]` section of `concordia.toml` decides; `role = "standalone"` (the default) means no network at all, exactly as single-player.
 
@@ -44,7 +55,7 @@ On the server: `mcp__concordia__net_inspect {"player": 1, "entity": "0190a2b4-00
 - `dormant`: the client has it, but it hasn't changed for `[net] dormant_after_ticks` ticks, so it costs nothing until it changes.
 - `starved`: its changes wait behind higher-priority entities in the per-tick budget. Its `priority` rises every tick, so it goes out soon; if it stays starved, raise `[net] budget_bytes_per_tick` or cut what fills it.
 - `over_budget`: its next record is bigger than the whole budget and can never be sent. Raise the budget, or replicate fewer or quantized fields.
-- `not_replicated`: it has no replicated field. Mark the fields clients need.
+- `not_replicated`: it has no replicated field. Mark the fields clients need, or add `NetReplicated`.
 - `unknown`: created or despawned since the last tick; step and ask again.
 
 `reason` says the same in plain words, with what to change.
@@ -58,4 +69,5 @@ On the server: `mcp__concordia__net_inspect {"player": 1, "entity": "0190a2b4-00
 3. `not_replicated`: add `#[reflect(replicated)]` to the field the client needs, rebuild, play again.
 4. `not_relevant`: check the player's view point (its `NetViewer`, or the owned entity with a `Transform`) and the distance.
 5. `starved` or `over_budget`: `net_stats` for that player shows what fills the budget.
-6. Still missing with `sent`: the client received it. The problem is on the client side (its presentation or a script); check `log_tail` there.
+6. It arrived without its mesh or collider: it was spawned component by component. Spawn it from a prefab or template.
+7. Still missing with `sent`: the client received it. The problem is on the client side (its presentation or a script); check `log_tail` there.

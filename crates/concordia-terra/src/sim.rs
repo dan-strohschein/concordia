@@ -5,6 +5,7 @@ use std::time::Duration;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::{Accumulator, Steps, Tick, TickRate};
 
+use crate::net_side::NetRunRole;
 use crate::schedule::{Schedule, SystemCtx};
 use crate::world::World;
 
@@ -97,6 +98,14 @@ impl SimClock {
     }
 }
 
+/// Keeps the loop's `role` as a world resource, for what runs outside its schedule (scripts' end
+/// of play). A world that never leaves standalone has none.
+fn publish_role(world: &mut World, role: NetRunRole) {
+    if role != NetRunRole::Standalone || world.resource::<NetRunRole>().is_some() {
+        world.insert_resource(role);
+    }
+}
+
 /// Runs a schedule at a fixed rate; time comes only from `step` counts or `advance` durations.
 pub struct SimLoop {
     rate: TickRate,
@@ -116,6 +125,7 @@ impl SimLoop {
         full.add_processor(crate::timer::timers_processor());
         full.append(schedule);
         full.plan(world)?;
+        publish_role(world, full.net_role());
         let sim = Self {
             rate,
             schedule: full,
@@ -148,6 +158,25 @@ impl SimLoop {
     /// The schedule, for adding systems.
     pub fn schedule_mut(&mut self) -> &mut Schedule {
         &mut self.schedule
+    }
+
+    /// Runs the schedule as `role` from the next tick on (a network session started or stopped);
+    /// a role it can't be planned for is an error and changes nothing.
+    pub fn set_net_role(
+        &mut self,
+        world: &mut World,
+        role: NetRunRole,
+    ) -> Result<(), crate::error::ScheduleError> {
+        let before = self.schedule.net_role();
+        if role == before {
+            return Ok(());
+        }
+        if let Err(e) = self.schedule.set_net_role(role).plan(world) {
+            self.schedule.set_net_role(before).plan(world)?;
+            return Err(e);
+        }
+        publish_role(world, role);
+        Ok(())
     }
 
     /// Runs exactly `ticks` fixed steps; each first delivers the signals raised before it, then

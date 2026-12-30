@@ -9,6 +9,7 @@ use concordia_net::session::PlayerId;
 use concordia_reflect::Reflect;
 use concordia_replication::snapshot::Visibility;
 use concordia_replication::{ConnectionId, PropertyId};
+use concordia_terra::NetRunRole;
 use serde::{Deserialize, Serialize};
 
 use crate::bridge::PropertyTable;
@@ -252,8 +253,11 @@ impl Method for NetSessionStart {
         .map_err(start_error)?;
         let templates = crate::module::template_library(engine);
         if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
-            world.insert_resource(templates);
-            prepare(&driver, world);
+            driver.prepare(world, templates);
+        }
+        if let Err(e) = engine.set_play_net_role(crate::roles::run_role(section.role)) {
+            release_play(engine, &driver);
+            return Err(e);
         }
         handle.set(driver);
         let role = session_role(section.role).ok_or_else(|| internal_msg("standalone"))?;
@@ -276,13 +280,17 @@ impl Method for NetSessionStop {
         _: &CallCtx,
         _: NetSessionStopParams,
     ) -> Result<NetSessionStopResult, ApiError> {
-        let stopped = handle(engine)?.take();
+        let mut stopped = handle(engine)?.take();
         let role = stopped.as_ref().and_then(|d| session_role(d.role()));
-        if let Some(NetDriver::Client(mut client)) = stopped
+        if let Some(NetDriver::Client(client)) = &mut stopped
             && client.player().is_some()
             && let Err(e) = client.leave()
         {
             tracing::warn!(target: "concordia::net", error = %e, "leave not sent");
+        }
+        if let Some(driver) = &stopped {
+            release_play(engine, driver);
+            engine.set_play_net_role(NetRunRole::Standalone)?;
         }
         Ok(NetSessionStopResult { stopped: role })
     }
@@ -400,10 +408,10 @@ fn session_section(engine: &Engine, p: &NetSessionStartParams) -> Result<NetSect
     Ok(section)
 }
 
-fn prepare(driver: &NetDriver, world: &mut concordia_terra::World) {
-    match driver {
-        NetDriver::Server(s) => s.prepare(world),
-        NetDriver::Client(c) => c.prepare(world),
+/// Hands the play world, if any, back to local play.
+fn release_play(engine: &mut Engine, driver: &NetDriver) {
+    if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
+        driver.release(world);
     }
 }
 

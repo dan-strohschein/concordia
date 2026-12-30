@@ -106,10 +106,6 @@ impl NetModule {
     fn start(&self, engine: &Engine, world: &mut World) -> Result<(), NetEngineError> {
         let registry = engine.registry();
         crate::bridge::check_presentation(registry, world)?;
-        let table = crate::bridge::PropertyTable::build(registry)?;
-        world.insert_resource(concordia_terra::ReplicatedComponents(
-            table.enrolling_names().map(str::to_owned).collect(),
-        ));
         let build = build_identity(engine)?;
         let driver = start_driver(
             &self.section,
@@ -118,21 +114,17 @@ impl NetModule {
             engine.sim_rate(),
             engine.project(),
         )?;
-        match &driver {
-            NetDriver::Server(s) => s.prepare(world),
-            NetDriver::Client(c) => {
-                c.prepare(world);
-                world.insert_resource(template_library(engine));
-            }
-        }
+        driver.prepare(world, template_library(engine));
         self.handle.set(driver);
         Ok(())
     }
 
-    /// The play schedule's net systems (idle while no driver runs) and the shared handle.
+    /// The play schedule's net systems (idle while no driver runs), tagged with the running
+    /// session's role, and the shared handle.
     fn setup(&self) -> PlaySetup {
+        let role = self.handle.with(|d| d.role());
         PlaySetup {
-            schedule: play_schedule(self.section.role, &self.handle),
+            schedule: play_schedule(role.unwrap_or(NetRole::Standalone), &self.handle),
             state: Some(Box::new(self.handle.clone())),
         }
     }
@@ -165,6 +157,10 @@ impl EngineModule for NetModule {
         if self.section.role != NetRole::Standalone {
             self.start(engine, world)
                 .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
+        } else if self.handle.is_running() {
+            // `net.session.start` came before play did.
+            let templates = template_library(engine);
+            self.handle.with(|d| d.prepare(world, templates));
         }
         Ok(self.setup())
     }
