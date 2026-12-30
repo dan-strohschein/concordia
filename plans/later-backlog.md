@@ -170,6 +170,8 @@ Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine wo
 ## 14. Enemy AI, round two (after M21)
 **Planned as M23, Actor Intelligence (2026-12-29), widened to any actor:** [M23a](M23a-actor-intelligence.md), [M23b](M23b-behavior-editor.md) and [M23c](M23c-arena.md) replace this entry.
 
+**Left for after M23:** rewinding the whole scene while watching an actor, everyone moving back like an instant replay (author, 2026-12-29). M23b steps back through decisions only (ADR-0304). It belongs with record and replay.
+
 The author's decision (2026-12-08): this is the next task once M20 is done, so the two never overlap. It builds on `concordia-ai` (M4 4.12: behavior trees, blackboard, utility, perception, Behavior graphs) and gets its own plan and ADR block when it starts.
 - **Environment queries (EQS-style):**
   - Generate candidate points (a grid, a ring, navmesh samples, cover points), filter them, then score them with tests (distance, line of sight to the target, path length, on the navmesh, a dot product).
