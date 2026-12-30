@@ -80,7 +80,7 @@ function EntityInspector({ session, entity }: { session: EditorSession; entity: 
   if (notInScene === entity)
     return (
       <p style={{ opacity: 0.6, padding: 8 }}>
-        This isn't in the scene: the game made it while playing, so there is nothing to edit here.
+        The game made this while playing. Its settings aren't in the scene, so they don't show here.
       </p>
     );
   const commit = (name: string) => (value: unknown) => {

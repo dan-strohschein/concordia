@@ -148,6 +148,12 @@ test("a_changed_brain_is_applied_and_watched", async ({ page, engine }) => {
   await expect.poll(() => readFileSync(join(engine.dir, "ai/brute.profile.ron"), "utf8")).toContain(path);
   await page.getByRole("button", { name: "Open its brain" }).click();
 
+  // Play starts afresh with the new profile: during play the engine looks for changed ones only
+  // four times a second, and an actor made before that has the old brain.
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Simulation running" })).toBeHidden();
+  await page.getByRole("button", { name: "Step 1 tick" }).click();
+  await expect(page.getByRole("status", { name: "Simulation running" })).toBeVisible();
   await press(engine, "Digit2");
   await engine.agent.call("sim.step", { ticks: 60 });
   const bar = brain.getByRole("group", { name: "Watching" });
