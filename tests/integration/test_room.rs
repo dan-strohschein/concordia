@@ -9,15 +9,15 @@ use serde_json::{Value, json};
 
 const ACTOR: &str = "agent:test";
 
-struct Room {
+pub(crate) struct Room {
     _dir: tempfile::TempDir,
-    engine: Engine,
+    pub(crate) engine: Engine,
     session: concordia_core::id::SessionId,
     tick: u64,
 }
 
 impl Room {
-    fn new(threads: usize) -> Self {
+    pub(crate) fn new(threads: usize) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         concordia_tests::copy_example("m23-test-room", root).unwrap();
@@ -43,73 +43,82 @@ impl Room {
         room
     }
 
-    fn ok(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn ok(&mut self, method: &str, params: Value) -> Value {
         self.engine
             .call(self.session, method, params)
             .unwrap_or_else(|e| panic!("{method}: {e:?}"))
     }
 
-    fn step(&mut self, ticks: u32) -> String {
+    pub(crate) fn step(&mut self, ticks: u32) -> String {
         self.tick += u64::from(ticks);
         let hash = self.ok("sim.step", json!({"ticks": ticks}))["world_hash"].clone();
         hash.as_str().unwrap().to_owned()
     }
 
-    fn key(&mut self, key: &str, pressed: bool) {
+    pub(crate) fn key(&mut self, key: &str, pressed: bool) {
         let event = json!({"tick": self.tick, "event": {"Key": {"key": key, "pressed": pressed}}});
         self.ok("input.inject", json!({"events": [event], "actor": ACTOR}));
     }
 
     /// Presses and lets go of `key`: two ticks.
-    fn tap(&mut self, key: &str) {
+    pub(crate) fn tap(&mut self, key: &str) {
         self.key(key, true);
         self.step(1);
         self.key(key, false);
         self.step(1);
     }
 
-    fn all(&mut self, component: &str) -> Vec<(String, Value)> {
+    pub(crate) fn all(&mut self, component: &str) -> Vec<(String, Value)> {
+        self.some(component, None)
+    }
+
+    /// Everyone with `component`, showing only `select` (none: everything).
+    pub(crate) fn some(
+        &mut self,
+        component: &str,
+        select: Option<&[&str]>,
+    ) -> Vec<(String, Value)> {
         let page = self.ok(
             "query.run",
-            json!({"with": [component], "world": "play", "limit": 1000}),
+            json!({"with": [component], "select": select, "world": "play", "limit": 1000}),
         );
         let rows = page["rows"].as_array().unwrap().iter();
         rows.map(|r| (r["id"].as_str().unwrap().into(), r["components"].clone()))
             .collect()
     }
 
-    fn player(&mut self) -> (String, [f64; 3]) {
+    pub(crate) fn player(&mut self) -> (String, [f64; 3]) {
         let (id, components) = self.all("room.Walker").remove(0);
         (id, at(&components))
     }
 
     /// Every actor but the player.
-    fn actors(&mut self) -> Vec<(String, Value)> {
+    pub(crate) fn actors(&mut self) -> Vec<(String, Value)> {
         self.all("ai.Agent")
     }
 
     /// How far the only actor is from the player.
-    fn distance(&mut self) -> f64 {
+    pub(crate) fn distance(&mut self) -> f64 {
         let player = self.player().1;
         flat(at(&self.actors()[0].1), player)
     }
 
-    fn errors(&mut self) -> Value {
+    pub(crate) fn errors(&mut self) -> Value {
         self.ok("log.tail", json!({"level": "warn"}))["records"].clone()
     }
 }
 
-fn at(components: &Value) -> [f64; 3] {
+pub(crate) fn at(components: &Value) -> [f64; 3] {
     let t = &components["Transform"]["translation"];
     [0, 1, 2].map(|i| t[i].as_f64().unwrap())
 }
 
-fn flat(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn flat(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
 /// The turns held on `player` in `pool`, by cost.
-fn held(actors: &[(String, Value)], player: &str, pool: &str) -> u64 {
+pub(crate) fn held(actors: &[(String, Value)], player: &str, pool: &str) -> u64 {
     let turns = actors
         .iter()
         .filter_map(|(_, c)| c["ai.Turns"]["held"].as_array());
