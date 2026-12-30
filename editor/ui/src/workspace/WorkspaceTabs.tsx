@@ -53,6 +53,8 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
   if (tab.kind === "anim") return { id, label: clipName(tab.clip), icon: "anim", closable: true };
   if (tab.kind === "animgraph") return { id, label: animGraphName(tab.path), icon: "person", closable: true };
   if (tab.kind === "behavior") return { id, label: brainName(tab.path), icon: "graph", closable: true };
+  if (tab.kind === "profile") return { id, label: `${brainName(tab.path)} profile`, icon: "person", closable: true };
+  if (tab.kind === "query") return { id, label: `${brainName(tab.path)} query`, icon: "graph", closable: true };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }

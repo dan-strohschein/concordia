@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.2 done; 23b.3 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.3 done; 23b.4 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
@@ -70,6 +70,9 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 ### Phase 23b.3: Profiles, blackboard, scores and queries
 - **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch. The profile's brain opens from its form.
 - **Tests:** one round trip per panel; `renaming_a_key_updates_every_use`.
+
+- **In the engine first:** `ai.key_rename`, `ai.profile_read`, `ai.query_read`, `ai.file_edit` and `ai.curve_sample`. An edit changes only its own words in the file, so comments and layout stay.
+- **As built:** the off switch of a default is its own value (“no”, “never”, “stops at once”), and Reset goes back to the default. A rename also reaches position queries, and any other brain that shares a scoring graph or query with this one. Making a new profile or query from the File menu is not built.
 
 ### Phase 23b.4: Watching an actor think
 - **Deliverables:** choose an actor by a click in the running game or from a list; its running branch lights up; its blackboard updates; reasons and score bars; pause, and step back through recent decisions (E4); the five AI debug layers from the View menu.

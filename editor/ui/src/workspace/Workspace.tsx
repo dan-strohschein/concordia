@@ -18,6 +18,8 @@ const AnimEditor = lazy(async () => ({ default: (await import("../anim/AnimEdito
 const AnimGraphEditor = lazy(async () => ({
   default: (await import("../animgraph/AnimGraphEditor")).AnimGraphEditor,
 }));
+const ProfilePanel = lazy(async () => ({ default: (await import("../behavior/ProfilePanel")).ProfilePanel }));
+const QueryPanel = lazy(async () => ({ default: (await import("../behavior/QueryPanel")).QueryPanel }));
 const BrainPanel = lazy(async () => ({ default: (await import("../behavior/BrainPanel")).BrainPanel }));
 import { GraphPanel } from "../graph/GraphPanel";
 import { Icon } from "../icons/Icon";
@@ -207,6 +209,28 @@ export function Workspace(props: Props) {
                     onOpenBrain={(path) => onChange((latest) => openTab(latest, { kind: "behavior", path }))}
                     onAgentEdit={() => mark(id)}
                   />
+                </Suspense>
+              </section>
+            );
+          if (tab.kind === "profile" || tab.kind === "query")
+            return (
+              <section
+                key={id}
+                aria-label={tab.kind === "profile" ? "Profile panel" : "Position query panel"}
+                className="cn-dock"
+                style={body(shown)}
+              >
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  {tab.kind === "query" ? (
+                    <QueryPanel session={session} path={tab.path} onAgentEdit={() => mark(id)} />
+                  ) : (
+                    <ProfilePanel
+                      session={session}
+                      path={tab.path}
+                      onOpenBrain={(path) => onChange((latest) => openTab(latest, { kind: "behavior", path }))}
+                      onAgentEdit={() => mark(id)}
+                    />
+                  )}
                 </Suspense>
               </section>
             );

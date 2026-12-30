@@ -679,6 +679,217 @@
   text-align: right;
 }
 
+/* Behavior forms: profiles, position queries, keys and score curves (M23b 23b.3). */
+.cn-form {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  font-size: var(--size-sm);
+}
+/* Columns in a box of their own: in the scrolling box they would run off to the right. */
+.cn-form-columns {
+  columns: 380px;
+  column-gap: var(--space-4);
+}
+/* The way back to a default is there, but quiet. */
+.cn-form-row > button {
+  justify-self: start;
+  padding: 2px 8px;
+  background: none;
+  border-color: transparent;
+  color: var(--c-ion);
+  font-weight: 400;
+}
+.cn-form-lead {
+  margin: 0 0 var(--space-3);
+}
+.cn-form section {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  background: var(--c-hull);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+  break-inside: avoid;
+}
+.cn-form h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--size-sm);
+}
+.cn-form-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  flex: 1;
+  min-height: 0;
+}
+.cn-form-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 2fr) minmax(0, 3fr) 84px;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 26px;
+  margin-bottom: 4px;
+  color: var(--c-haze);
+}
+.cn-form-row > i,
+.cn-form-value > i {
+  color: var(--c-haze);
+  font-size: var(--size-xs);
+  font-style: normal;
+}
+/* A value from elsewhere is dim until it is set here. */
+.cn-form-row[data-from="default"] .cn-field,
+.cn-form-row[data-from="profile"] .cn-field {
+  color: var(--c-haze);
+}
+.cn-form-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cn-form-value > .cn-field {
+  flex: 1;
+  min-width: 60px;
+}
+.cn-form-value > small {
+  flex-basis: 100%;
+}
+.cn-form-entry {
+  min-width: 0;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+}
+.cn-form-entry > legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 4px;
+  color: var(--n-variable);
+}
+.cn-form-add,
+.cn-keys-new {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.cn-form-add > .cn-field,
+.cn-keys-new > .cn-field {
+  flex: 1;
+  min-width: 0;
+}
+.cn-form-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-form-layers > .cn-form-add {
+  margin: 0 0 0 var(--space-2);
+}
+.cn-form-layer {
+  padding: 4px 10px;
+  background: none;
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+  color: var(--c-haze);
+  font: inherit;
+  cursor: pointer;
+}
+.cn-form-layer[aria-selected="true"] {
+  background: var(--c-deck);
+  border-color: var(--c-ion);
+  color: var(--c-starlight);
+}
+.cn-form-layer:focus-visible,
+.cn-keys-name:focus-visible {
+  outline: 1px solid var(--c-ion);
+}
+.cn-keys {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cn-keys > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  align-items: center;
+  gap: 4px;
+}
+.cn-keys-name {
+  padding: 2px 0;
+  overflow: hidden;
+  background: none;
+  border: 0;
+  color: var(--c-starlight);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cn-keys-name:hover {
+  color: var(--c-ion);
+}
+.cn-brain-asking ul {
+  max-height: 160px;
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+.cn-score > svg {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin-bottom: var(--space-2);
+  background: var(--c-void);
+  border-radius: var(--radius-md);
+  touch-action: none;
+}
+.cn-score-frame {
+  fill: none;
+  stroke: var(--c-rim);
+}
+.cn-score-line {
+  fill: none;
+  stroke: var(--c-ion);
+  stroke-width: 2;
+}
+.cn-score-point {
+  fill: var(--c-deck);
+  stroke: var(--c-ion);
+  stroke-width: 2;
+  cursor: grab;
+}
+.cn-score-point[data-selected="true"] {
+  fill: var(--c-ion);
+}
+.cn-score-point:focus {
+  outline: none;
+}
+.cn-try-map {
+  width: 100%;
+  background: var(--c-void);
+  border-radius: var(--radius-md);
+}
+.cn-try-map circle {
+  fill: var(--c-ion);
+}
+.cn-try-map circle[data-state="best"] {
+  fill: var(--c-amber);
+}
+.cn-try-map circle[data-state="dropped"] {
+  fill: var(--c-plasma);
+  opacity: 0.3;
+}
+
 /* The material editor (ADR-0385): the preview on the left, the settings on the right. */
 .cn-mat {
   display: grid;

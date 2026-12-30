@@ -1,23 +1,18 @@
 // The side panel of a brain's tab: the picked card's parts with their names, notes and settings,
-// or, with nothing picked, what the brain remembers. In a graph file they can be changed (23b.2).
+// or, with nothing picked, what the brain remembers. In a graph file they can be changed.
 import { useState } from "react";
 
+import type { EditorSession } from "../engine/session";
 import type { GraphEdit, Library } from "../graph/model";
 import { Button } from "../ui/Button";
 import { DraftField } from "../ui/Field";
 import type { BrainGraph, Card, Part } from "./brain";
 import { setLabel } from "./edit";
+import { Factors } from "./Factors";
+import { factorsOf } from "./factorEdits";
+import { KeysPanel } from "./KeysPanel";
 import { PinField } from "./PinField";
-import { opName, plain, settings, valueText } from "./words";
-
-const TYPES: Record<string, string> = {
-  bool: "yes or no",
-  i32: "whole number",
-  f32: "number",
-  String: "text",
-  Vec3: "place",
-  EntityId: "someone or something",
-};
+import { opName, settings, valueText } from "./words";
 
 /** What the panel can do to a brain that can be edited. */
 export interface Editing {
@@ -67,21 +62,25 @@ function PartFields({ part, graph, editing }: { part: Part; graph: BrainGraph; e
   const inputs = graph.nodes[part.id]?.inputs ?? {};
   const pins = editing.library[part.op]?.inputs ?? [];
   const known = new Set(pins.map((p) => p.name));
-  // Values worked out from others (a score's curves) are shown; the graph panel changes them.
+  // A score's curves have their own panel; other values worked out are shown.
+  const curves = new Set(factorsOf(graph, part.id).map((f) => f.pin));
   const linked = Object.entries(inputs).filter(([pin, input]) => "Link" in input || !known.has(pin));
   const linkedPins = new Set(linked.map(([pin]) => pin));
   return (
     <>
-      <label className="cn-brain-field">
-        <span>Name</span>
-        <DraftField
-          label={`Name of ${part.words}`}
-          shown={part.name ?? ""}
-          placeholder={part.words}
-          parse={(text) => text.trim()}
-          onCommit={(name) => editing.onEdit([setLabel(part.id, String(name), part.note ?? "")])}
-        />
-      </label>
+      {/* An option has a name of its own among its settings. */}
+      {part.op !== "behavior.option" && (
+        <label className="cn-brain-field">
+          <span>Name</span>
+          <DraftField
+            label={`Name of ${part.words}`}
+            shown={part.name ?? ""}
+            placeholder={part.words}
+            parse={(text) => text.trim()}
+            onCommit={(name) => editing.onEdit([setLabel(part.id, String(name), part.note ?? "")])}
+          />
+        </label>
+      )}
       {pins
         .filter((pin) => !linkedPins.has(pin.name))
         .map((pin) => (
@@ -94,7 +93,11 @@ function PartFields({ part, graph, editing }: { part: Part; graph: BrainGraph; e
             onEdit={editing.onEdit}
           />
         ))}
-      <Rows rows={linked.map(([pin, input]) => [opName(`.${pin}`), valueText(graph.nodes, input)])} />
+      <Rows
+        rows={linked
+          .filter(([pin]) => !curves.has(pin))
+          .map(([pin, input]) => [opName(`.${pin}`), valueText(graph.nodes, input)])}
+      />
       <NoteField
         key={part.id}
         note={part.note ?? ""}
@@ -105,11 +108,13 @@ function PartFields({ part, graph, editing }: { part: Part; graph: BrainGraph; e
 }
 
 function PartDetails({
+  session,
   part,
   graph,
   editing,
   guard = false,
 }: {
+  session: EditorSession;
   part: Part;
   graph: BrainGraph;
   editing: Editing | undefined;
@@ -131,6 +136,9 @@ function PartDetails({
           <Rows rows={settings(graph.nodes, part.op, graph.nodes[part.id]?.inputs ?? {})} />
         </>
       )}
+      {part.op === "behavior.option" && (
+        <Factors session={session} graph={graph} option={part.id} library={editing?.library} onEdit={editing?.onEdit} />
+      )}
       {editing !== undefined && guard && part.op !== "behavior.option" && (
         <Button aria-label={`Take off ${part.name ?? part.words}`} onClick={() => editing.onRemoveGuard(part)}>
           Take off
@@ -141,19 +149,19 @@ function PartDetails({
 }
 
 interface Props {
+  session: EditorSession;
+  path: string;
   graph: BrainGraph;
   card: Card | undefined;
   /** Absent for a brain that opens only to look at. */
   editing?: Editing | undefined;
 }
 
-export function BrainDetails({ graph, card, editing }: Props) {
+export function BrainDetails({ session, path, graph, card, editing }: Props) {
   if (card === undefined) {
-    const keys = (graph.variables ?? []).map((v): [string, string] => [plain(v.name), TYPES[v.ty] ?? v.ty]);
     return (
       <aside className="cn-brain-details" aria-label="Brain details">
-        <h3>What it remembers</h3>
-        {keys.length === 0 ? <p className="cn-brain-kind">Nothing yet.</p> : <Rows rows={keys} />}
+        <KeysPanel session={session} path={path} graph={graph} onEdit={editing?.onEdit} />
       </aside>
     );
   }
@@ -165,10 +173,10 @@ export function BrainDetails({ graph, card, editing }: Props) {
           {p}
         </p>
       ))}
-      <PartDetails part={card.step} graph={graph} editing={editing} />
+      <PartDetails session={session} part={card.step} graph={graph} editing={editing} />
       {card.guards.length > 0 && <h4>On top of it</h4>}
       {card.guards.map((g) => (
-        <PartDetails key={g.id} part={g} graph={graph} editing={editing} guard />
+        <PartDetails key={g.id} session={session} part={g} graph={graph} editing={editing} guard />
       ))}
     </aside>
   );
