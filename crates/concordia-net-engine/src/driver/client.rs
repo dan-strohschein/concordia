@@ -15,7 +15,7 @@ use concordia_terra::{ComponentCodecs, World};
 use super::{encode_acks, is_rpc_channel, rpc_channel, warn, world_tick};
 use crate::bridge::{ClientSpawns, PropertyTable};
 use crate::config::{ACKS, CHECKS, CONTROL, SNAPSHOTS};
-use crate::rpc::RpcRegistry;
+use crate::rpc::{RpcCall, RpcRegistry, WaitingRpcs, address, client_outgoing, client_raised};
 use crate::{NetEngineError, NetMap, NetRole};
 
 /// The client side of a running session.
@@ -27,6 +27,9 @@ pub struct NetClient {
     map: NetMap,
     codecs: Arc<ComponentCodecs>,
     refused: Option<String>,
+    /// The join snapshot is applied, so targets have network ids.
+    joined: bool,
+    waiting: WaitingRpcs,
 }
 
 impl NetClient {
@@ -51,6 +54,8 @@ impl NetClient {
             map: NetMap::default(),
             codecs: Arc::new(ComponentCodecs::new(registry)),
             refused: None,
+            joined: false,
+            waiting: WaitingRpcs::default(),
         })
     }
 
@@ -84,24 +89,47 @@ impl NetClient {
         Ok(())
     }
 
-    /// Tick end: sends the server RPCs raised this tick, then acks for applied packets.
+    /// Tick end: sends the server RPCs raised this tick (after any that waited for the join),
+    /// then acks for applied packets. Before the join, RPCs wait.
     pub fn send(&mut self, world: &mut World) -> Result<(), NetEngineError> {
-        let calls = crate::rpc::client_outgoing(world, &self.rpc, &self.map)?;
-        if self.session.player().is_none() {
-            // Not joined yet: acks wait; RPCs raised before the join are dropped.
-            if !calls.is_empty() {
-                tracing::warn!(target: "concordia::net", dropped = calls.len(), "rpcs raised before joining");
+        if self.joined {
+            self.send_rpcs(world)?;
+        } else {
+            self.hold_rpcs(world);
+        }
+        if self.session.player().is_some() {
+            for message in encode_acks(&self.replica.take_acks()) {
+                self.send_on(ACKS, message);
             }
-            return Ok(());
-        }
-        for call in &calls {
-            let bytes = crate::rpc::encode_call(call)?;
-            self.send_on(rpc_channel(call), bytes);
-        }
-        for message in encode_acks(&self.replica.take_acks()) {
-            self.send_on(ACKS, message);
         }
         Ok(())
+    }
+
+    /// Sends the RPCs that waited for the join, then this tick's.
+    fn send_rpcs(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        let waited = self.waiting.take();
+        let waited = waited.iter().filter_map(|rpc| address(rpc, &self.map));
+        let mut calls: Vec<RpcCall> = waited.collect();
+        calls.extend(client_outgoing(world, &self.rpc, &self.map)?);
+        for call in &calls {
+            match crate::rpc::encode_call(call) {
+                Ok(bytes) => self.send_on(rpc_channel(call), bytes),
+                Err(e) => warn("rpc not encoded", &e),
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps the RPCs raised this tick for the join; one too many is refused with a warning, as
+    /// is every one after the server refused the join.
+    fn hold_rpcs(&mut self, world: &mut World) {
+        for rpc in client_raised(world, &self.rpc) {
+            if let Some(reason) = &self.refused {
+                tracing::warn!(target: "concordia::net", rpc = rpc.rpc, %reason, "rpc not sent: the join was refused");
+            } else if let Err(e) = self.waiting.push(rpc) {
+                warn("rpc raised before joining", &e);
+            }
+        }
     }
 
     /// This client's player number, once joined.
@@ -129,6 +157,16 @@ impl NetClient {
         &self.bridge
     }
 
+    /// The RPC registry.
+    pub fn rpcs(&self) -> &RpcRegistry {
+        &self.rpc
+    }
+
+    /// Server RPCs waiting for the join.
+    pub fn waiting_rpcs(&self) -> &WaitingRpcs {
+        &self.waiting
+    }
+
     /// Entities and their network ids.
     pub fn map(&self) -> &NetMap {
         &self.map
@@ -148,6 +186,10 @@ impl NetClient {
             ClientEvent::TokenRefreshed { .. } => {}
             ClientEvent::Refused { reason } => {
                 tracing::warn!(target: "concordia::net", %reason, "join refused");
+                let dropped = self.waiting.take().len();
+                if dropped > 0 {
+                    tracing::warn!(target: "concordia::net", dropped, "waiting rpcs dropped");
+                }
                 self.refused = Some(reason);
             }
             ClientEvent::Disconnected { reason } => {
@@ -178,6 +220,7 @@ impl NetClient {
     /// Applies the join snapshot, then puts away what the server no longer has.
     fn on_join_snapshot(&mut self, world: &mut World, bytes: Bytes) {
         self.on_snapshot(world, bytes);
+        self.joined = true;
         if let Err(e) = crate::bridge::settle_join(world, &self.bridge, &mut self.map) {
             warn("join not settled", &e);
         }

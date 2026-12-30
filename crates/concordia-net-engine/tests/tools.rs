@@ -6,8 +6,9 @@
 mod support;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
-use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig, EngineModule};
+use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig, EngineModule, PlaySetup};
 use concordia_core::id::{DeterministicIdGen, EntityId, SessionId};
 use concordia_core::time::TickRate;
 use concordia_net::memory::MemoryHub;
@@ -15,16 +16,43 @@ use concordia_net::session::ServerSecret;
 use concordia_net_engine::driver::{NetClient, NetDriver, NetServer};
 use concordia_net_engine::module::NetHandle;
 use concordia_net_engine::{NetModule, NetOwner, NetSection};
-use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_terra::{ReplicatedComponents, World};
+use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
+use concordia_terra::{NetRunRole, ReplicatedComponents, SystemCtx, World, system};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use support::{Client, Health, build, registry, section, transform};
 
 const ACTOR: &str = "agent:gameplay-programmer";
 
-/// Registers the test's replicated component in the engine.
-#[derive(Debug)]
-struct TestTypes;
+/// A server RPC.
+#[derive(Debug, Clone, PartialEq, Reflect, Serialize, Deserialize)]
+#[reflect(rpc(server))]
+struct Cheer {
+    /// How loud.
+    volume: u32,
+}
+
+/// How often each side's test system ran.
+#[derive(Debug, Default)]
+struct Runs {
+    server: AtomicU32,
+    client: AtomicU32,
+    both: AtomicU32,
+}
+
+impl Runs {
+    /// The (server-only, client-only, both) runs since the last call.
+    fn take(&self) -> (u32, u32, u32) {
+        let take = |n: &AtomicU32| n.swap(0, Ordering::SeqCst);
+        (take(&self.server), take(&self.client), take(&self.both))
+    }
+}
+
+/// Registers the test's types and adds one system per side.
+#[derive(Debug, Default)]
+struct TestTypes {
+    runs: Arc<Runs>,
+}
 
 impl EngineModule for TestTypes {
     fn name(&self) -> &'static str {
@@ -32,12 +60,30 @@ impl EngineModule for TestTypes {
     }
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
-        concordia_terra::register_component::<Health>(registry)
+        concordia_terra::register_component::<Health>(registry)?;
+        concordia_terra::register_component::<Cheer>(registry)
+    }
+
+    fn start_play(&self, _: &mut World) -> Result<PlaySetup, ApiError> {
+        let counting = |name: &str, counter: fn(&Runs) -> &AtomicU32| {
+            let runs = self.runs.clone();
+            system(name, move |_: &mut World, _: &SystemCtx<'_>| {
+                counter(&runs).fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        let mut setup = PlaySetup::default();
+        setup
+            .schedule
+            .add(counting("test.server", |r| &r.server).server_only())
+            .add(counting("test.client", |r| &r.client).client_only())
+            .add(counting("test.both", |r| &r.both));
+        Ok(setup)
     }
 }
 
 struct Rig {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
+    runs: Arc<Runs>,
     engine: Engine,
     session: SessionId,
     ids: DeterministicIdGen,
@@ -47,15 +93,18 @@ impl Rig {
     /// An engine with `[net]` (standalone: no QUIC session opens by itself) and a play world.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
+        let types = TestTypes::default();
+        let runs = types.runs.clone();
         let mut config = EngineConfig::new(dir.path());
         config.modules = vec![
             Arc::new(NetModule::new(NetSection::default()).unwrap()),
-            Arc::new(TestTypes),
+            Arc::new(types),
         ];
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut rig = Self {
-            _dir: dir,
+            dir,
+            runs,
             engine,
             session,
             ids: DeterministicIdGen::new(41),
@@ -153,6 +202,33 @@ impl Rig {
         }
         self.ids = ids;
         id
+    }
+
+    /// Starts a session as a client of a server that isn't there, pinning `server`'s certificate.
+    fn start_client(&mut self, server: &Rig) {
+        let pin = NetSection::default().pin_file;
+        let to = self.dir.path().join(&pin);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(server.dir.path().join(&pin), to).unwrap();
+        self.ok(
+            "net.session.start",
+            json!({"role": "client", "connect": "127.0.0.1:9", "actor": ACTOR}),
+        );
+    }
+
+    /// Starts a session as a server on a free port.
+    fn start_server(&mut self) {
+        self.ok(
+            "net.session.start",
+            json!({"role": "server", "bind": "127.0.0.1:0", "actor": ACTOR}),
+        );
+    }
+
+    /// The (server-only, client-only, both) system runs of two ticks.
+    fn two_ticks(&mut self) -> (u32, u32, u32) {
+        self.runs.take();
+        self.step(2);
+        self.runs.take()
     }
 
     fn inspect(&mut self, player: u16, entity: EntityId) -> Value {
@@ -380,4 +456,51 @@ fn net_session_stop_ends_the_session_and_is_harmless_twice() {
     assert!(again["stopped"].is_null());
     let e = rig.call("net.stats", json!({})).unwrap_err();
     assert!(invalid(&e));
+}
+
+#[test]
+fn a_started_session_skips_server_only_systems_on_clients() {
+    let (mut server, mut client) = (Rig::new(), Rig::new());
+    assert_eq!(client.two_ticks(), (2, 2, 2), "standalone runs everything");
+    assert!(client.play().resource::<NetRunRole>().is_none());
+    server.start_server();
+    client.start_client(&server);
+    assert_eq!(server.two_ticks(), (2, 0, 2));
+    assert_eq!(client.two_ticks(), (0, 2, 2));
+}
+
+#[test]
+fn a_session_started_before_play_gives_play_its_role() {
+    let (mut server, mut client) = (Rig::new(), Rig::new());
+    client.ok("sim.stop", json!({"actor": ACTOR}));
+    server.start_server();
+    client.start_client(&server);
+    let hero = client.spawn([0.0; 3], None);
+    client.play().signal(hero, Cheer { volume: 1 });
+    assert_eq!(client.two_ticks(), (0, 2, 2));
+    assert!(client.play().signals::<Cheer>().is_empty(), "withheld");
+}
+
+#[test]
+fn stopping_a_session_returns_to_standalone() {
+    let (mut server, mut client) = (Rig::new(), Rig::new());
+    server.start_server();
+    client.start_client(&server);
+    let hero = client.spawn([0.0; 3], None);
+    client.play().signal(hero, Cheer { volume: 1 });
+    client.step(1);
+    assert!(client.play().signals::<Cheer>().is_empty(), "withheld");
+    for rig in [&mut client, &mut server] {
+        rig.ok("net.session.stop", json!({"actor": ACTOR}));
+        assert_eq!(rig.two_ticks(), (2, 2, 2));
+        let role = rig.play().resource::<NetRunRole>().copied();
+        assert_eq!(role, Some(NetRunRole::Standalone));
+    }
+    client.play().signal(hero, Cheer { volume: 2 });
+    client.step(1);
+    assert_eq!(
+        client.play().signals::<Cheer>(),
+        [(hero, Cheer { volume: 2 })],
+        "a server RPC plays locally again"
+    );
 }

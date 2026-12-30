@@ -134,8 +134,30 @@ pub(crate) enum SignalExport {
     Withhold,
 }
 
-/// Exported signals waiting to be taken, by type name, in delivery (or raise) order.
-type Outbox = BTreeMap<&'static str, Vec<(EntityId, Box<dyn DynReflect>)>>;
+/// One exported signal type.
+#[derive(Debug, Clone)]
+struct Export {
+    how: SignalExport,
+    /// The place among all exported raises of each pending signal, parallel to its pending list.
+    order: Vec<u64>,
+}
+
+/// An exported signal waiting to be taken.
+struct Exported {
+    order: u64,
+    target: EntityId,
+    signal: Box<dyn DynReflect>,
+}
+
+impl Clone for Exported {
+    fn clone(&self) -> Self {
+        Self {
+            order: self.order,
+            target: self.target,
+            signal: self.signal.clone_dyn(),
+        }
+    }
+}
 
 /// Pending (raised, not yet delivered) and delivered (this tick's) signals, by stable type name.
 #[derive(Default)]
@@ -143,8 +165,10 @@ pub(crate) struct SignalQueue {
     pending: Lists,
     delivered: Lists,
     /// Exported signal types and how; empty in a world without networking.
-    exports: BTreeMap<String, SignalExport>,
-    outbox: Outbox,
+    exports: BTreeMap<String, Export>,
+    outbox: Vec<Exported>,
+    /// Exported signals raised so far (the next one's place).
+    exported: u64,
     /// Raised this tick after a phase's commands: the later phases see them now.
     staged: Staged,
     /// Raised last tick after a phase's commands: that phase and the earlier ones see them now.
@@ -158,17 +182,13 @@ pub(crate) struct SignalQueue {
 impl Clone for SignalQueue {
     fn clone(&self) -> Self {
         let copy = |lists: &Lists| lists.iter().map(|(k, v)| (*k, v.clone_box())).collect();
-        let outbox = self
-            .outbox
-            .iter()
-            .map(|(k, v)| (*k, v.iter().map(|(id, s)| (*id, s.clone_dyn())).collect()))
-            .collect();
         let copy_staged = |staged: &Staged| staged.iter().map(|(p, l)| (*p, copy(l))).collect();
         Self {
             pending: copy(&self.pending),
             delivered: copy(&self.delivered),
             exports: self.exports.clone(),
-            outbox,
+            outbox: self.outbox.clone(),
+            exported: self.exported,
             staged: copy_staged(&self.staged),
             carried: copy_staged(&self.carried),
             phase: self.phase,
@@ -177,18 +197,11 @@ impl Clone for SignalQueue {
     }
 }
 
-/// Clones every (target, payload) of `list`, in list order.
-fn owned_entries(list: &dyn SignalList) -> Vec<(EntityId, Box<dyn DynReflect>)> {
-    list.entries()
-        .into_iter()
-        .map(|(id, s)| (id, s.clone_dyn()))
-        .collect()
-}
-
 impl SignalQueue {
     /// Raises a Rust-typed signal. A list raised dynamically first becomes typed, so typed
     /// readers see every raise.
     fn raise<S: Component>(&mut self, target: EntityId, signal: S) {
+        self.note_raise(S::type_info().name);
         raise_typed(&mut self.pending, target, signal);
     }
 
@@ -275,8 +288,17 @@ impl SignalQueue {
             .map(|l| l.as_ref())
     }
 
+    /// Notes the place of a raise of `name` among all exported ones (nothing unless exported).
+    fn note_raise(&mut self, name: &str) {
+        if let Some(export) = self.exports.get_mut(name) {
+            export.order.push(self.exported);
+            self.exported += 1;
+        }
+    }
+
     /// Raises a dynamic (script or API) signal.
     fn raise_dynamic(&mut self, target: EntityId, signal: DynamicValue) {
+        self.note_raise(signal.info().name);
         raise_value(
             &mut self.pending,
             signal.info().name,
@@ -424,62 +446,65 @@ impl SignalQueue {
     }
 
     /// Starts a tick: last tick's raises become this tick's deliveries, in entity order.
-    /// Withheld types go to the outbox instead (in raise order); copied ones go to both.
+    /// Withheld types go to the outbox instead; copied ones go to both.
     /// Signals staged after a phase last tick reach that phase and the earlier ones (ADR-0533).
     pub(crate) fn deliver(&mut self, entities: &EntityTable) {
+        self.export_pending(Some(entities));
         self.delivered = std::mem::take(&mut self.pending);
-        self.withhold_exports();
         self.delivered.retain(|_, list| {
             list.prepare(entities);
             !list.is_empty()
         });
-        self.copy_exports();
         self.carried = std::mem::take(&mut self.staged);
         self.enter_phase(Some(Phase::PrePhysics), entities);
     }
 
-    /// Moves withheld types' lists from `delivered` to the outbox.
-    fn withhold_exports(&mut self) {
-        if self.exports.is_empty() {
+    /// Exports `name` as `how`; signals already pending take their places now, in raise order.
+    fn export(&mut self, name: &str, how: SignalExport) {
+        if let Some(export) = self.exports.get_mut(name) {
+            export.how = how;
             return;
         }
-        let withheld: Vec<&'static str> = self
-            .delivered
-            .keys()
-            .copied()
-            .filter(|n| self.exports.get(*n) == Some(&SignalExport::Withhold))
-            .collect();
-        for name in withheld {
-            if let Some(list) = self.delivered.remove(name) {
-                self.outbox
-                    .entry(name)
-                    .or_default()
-                    .extend(owned_entries(list.as_ref()));
+        let first = self.exported;
+        self.exported += self.pending_named_count(name) as u64;
+        let order = (first..self.exported).collect();
+        self.exports.insert(name.to_owned(), Export { how, order });
+    }
+
+    /// Moves withheld types' pending signals to the outbox. At a delivery (`delivering` to its
+    /// live entities) it also copies the copied types' signals there.
+    fn export_pending(&mut self, delivering: Option<&EntityTable>) {
+        for (name, export) in &mut self.exports {
+            let withheld = export.how == SignalExport::Withhold;
+            if !withheld && delivering.is_none() {
+                continue;
+            }
+            let order = std::mem::take(&mut export.order);
+            let Some(list) = self.pending.get(name.as_str()) else {
+                continue;
+            };
+            let raised = order.into_iter().zip(list.entries());
+            self.outbox.extend(
+                raised
+                    .filter(|(_, (id, _))| withheld || delivering.is_some_and(|e| e.contains(*id)))
+                    .map(|(order, (target, signal))| Exported {
+                        order,
+                        target,
+                        signal: signal.clone_dyn(),
+                    }),
+            );
+            if withheld {
+                self.pending.remove(name.as_str());
             }
         }
     }
 
-    /// Copies copied types' deliveries to the outbox.
-    fn copy_exports(&mut self) {
-        for (name, list) in &self.delivered {
-            if self.exports.get(*name) == Some(&SignalExport::Copy) {
-                self.outbox
-                    .entry(name)
-                    .or_default()
-                    .extend(owned_entries(list.as_ref()));
-            }
-        }
-    }
-
-    /// Takes the outbox for `name`, then (when withheld) its pending raises, oldest first.
-    fn take_exported(&mut self, name: &str) -> Vec<(EntityId, Box<dyn DynReflect>)> {
-        let mut out = self.outbox.remove(name).unwrap_or_default();
-        if self.exports.get(name) == Some(&SignalExport::Withhold)
-            && let Some(list) = self.pending.remove(name)
-        {
-            out.extend(owned_entries(list.as_ref()));
-        }
-        out
+    /// Takes the outbox and the withheld types' pending raises, in the order raised.
+    fn take_exported(&mut self) -> Vec<(EntityId, Box<dyn DynReflect>)> {
+        self.export_pending(None);
+        let mut out = std::mem::take(&mut self.outbox);
+        out.sort_by_key(|e| e.order);
+        out.into_iter().map(|e| (e.target, e.signal)).collect()
     }
 
     /// Hashes pending signals; adds nothing when there are none, so quiet worlds hash as before.
@@ -556,28 +581,24 @@ impl World {
     /// Exports signals named `name` (M22 22.2b): each is delivered as usual and a copy kept
     /// for [`World::take_exported_signals`]. Nothing is exported by default.
     pub fn export_signal_copies(&mut self, name: &str) {
-        self.signals
-            .exports
-            .insert(name.to_owned(), SignalExport::Copy);
+        self.signals.export(name, SignalExport::Copy);
     }
 
     /// Withholds signals named `name` (M22 22.2b): they are never delivered here, only kept for
     /// [`World::take_exported_signals`].
     pub fn withhold_signals(&mut self, name: &str) {
-        self.signals
-            .exports
-            .insert(name.to_owned(), SignalExport::Withhold);
+        self.signals.export(name, SignalExport::Withhold);
     }
 
     /// Stops exporting `name`; signals already in its outbox are dropped.
     pub fn unexport_signals(&mut self, name: &str) {
         self.signals.exports.remove(name);
-        self.signals.outbox.remove(name);
+        self.signals.outbox.retain(|e| e.signal.info().name != name);
     }
 
-    /// Takes the exported signals named `name` not taken yet, oldest first; a withheld type's
-    /// raises are taken even before their delivery tick. Empty for a type not exported.
-    pub fn take_exported_signals(&mut self, name: &str) -> Vec<(EntityId, Box<dyn DynReflect>)> {
-        self.signals.take_exported(name)
+    /// Takes every exported signal not taken yet, of all types, in the order they were raised
+    /// (each value names its type); a withheld type's are taken even before their delivery tick.
+    pub fn take_exported_signals(&mut self) -> Vec<(EntityId, Box<dyn DynReflect>)> {
+        self.signals.take_exported()
     }
 }

@@ -220,9 +220,11 @@ impl Module for Conformance {
                     .build(),
                 processor("conf.statics", Phase::PostPhysics)
                     .writes::<StaticProbe>()
+                    .server_only()
                     .build(),
                 processor("conf.tune", Phase::PostPhysics)
                     .writes::<Dial>()
+                    .client_only()
                     .build(),
                 processor("conf.tally", Phase::PostPhysics)
                     .writes_subsystem::<Score>()

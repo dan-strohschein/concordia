@@ -43,7 +43,7 @@ See ADR-0460 and ADR-0461 and the wave 1 crates' `AGENTS.md`.
 ## 22.2a: replicated properties (`bridge`)
 - `PropertyTable::build` gives a `PropertyId` to every replicated field of every registered component (not signals), sorted by component name then declaration order; maps `NetCondition`/`NetQuantize` to replication's and the wire crate's types and checks each rule against the field's `ValueShape`. Server and client build it identically, so the spawn archetype is the entity's comma-joined table indices (short; checked on decode; `archetype_names` turns it back into names).
 - A property value is the field's canonical `concordia_reflect::wire` bytes: sliced from the component's encoding when it has no arena, else through JSON. Rust and script components take the same path (`ReflectComponent` and `JsonBuilder` from the registry).
-- Server: `assign_net_ids` (ids from the `NetIdCounter` resource, monotonic, never reused; ties go to the lower `EntityId`). `TerraSource` reads `NetMap` order, `NetOwner`, the `Transform` translation and `World::component_change_tick`.
+- Server: `assign_net_ids` (ids from the `NetIdCounter` resource, monotonic, never reused; ties go to the lower `EntityId`). `TerraSource` reads `NetMap` order, `NetOwner`, the world position (`concordia_scene`'s `lod_position`) and `World::component_change_tick`; `TerraSource::read` reads the world once a tick (`TickSource`) for every connection.
 - Client: `apply_to_world` writes what the last packet touched (links or spawns the local entity, writes only differing fields, puts away or despawns what's gone).
 - References: ADR-0461; Glenn Fiedler, "State Synchronization" and "Snapshot Compression" (gafferongames.com).
 
@@ -110,9 +110,15 @@ compression.
 - Signals leave a world through Terra's signal export (`World::withhold_signals`,
   `export_signal_copies`, `take_exported_signals`): a client withholds server RPC types (never
   delivered locally, taken by `client_outgoing`); a server copies client and multicast types
-  (delivered locally and taken by `server_outgoing`). `rpc::prepare(world, rpcs, role)` sets this
-  up at session start; the outgoing functions repeat it. A target without a `NetId` is logged
-  and dropped.
+  (delivered locally and taken by `server_outgoing`). `take_exported_signals` gives every type's
+  signals in the order raised, so RPCs keep it across types within a channel. `rpc::prepare(world, rpcs, role)` sets this
+  up at session start; the outgoing functions repeat it; `rpc::release` undoes it when a session
+  stops. A target without a `NetId` is logged and dropped.
+- Before the join snapshot is applied no target has a `NetId`, so a client keeps its server RPCs
+  by local entity in `WaitingRpcs` (`MAX_WAITING_RPCS`, 256; one more is refused with a warning
+  naming it). They go out in order at the first tick end after the snapshot, before that tick's
+  own. One whose target still has no `NetId` then (not networked, or not relevant to this client)
+  is dropped with a warning, as after the join. A refused join drops them all.
 - `server_dispatch` checks, in order: known and Server kind, declared channel matches `reliable`,
   target mapped and alive, `roles::owns`, args are one canonical value of the type, the hook.
   A refusal changes nothing, is logged (`tracing` and `RpcLog`) and returns `NetEngineError::Rpc`;
@@ -153,6 +159,12 @@ compression.
   (`section()`) with the tools. With `[net]` present the module always adds `net.receive` and
   `net.send`; they do nothing until a driver is installed (standalone, `net.session.start`
   installs one later), so standalone hashes are unchanged.
+- `net.session.start` re-plans the running play schedule for its role between ticks
+  (`Engine::set_play_net_role`, `SimLoop::set_net_role`); a schedule that can't take the role
+  refuses the start and changes nothing. `net.session.stop` returns it to standalone and
+  `NetDriver::release` gives RPC signals back to local play. A session started before play gives
+  the next play session its role. **Limits:** what the session replicated stays in a stopped
+  client's world, entities it hid stay inactive, and level travel ends the session.
 - References: ADR-0460; server authority and owner-gated input as in Glenn Fiedler's public
   "Networked Physics" and "What Every Programmer Needs To Know About Game Networking" articles.
 
@@ -162,6 +174,7 @@ compression.
   frame in its `grid::SpatialGrid` and each connection checks only nearby cells (no generic grid
   existed in core or terra; the crowd grid is crowd-specific, so the grid lives in replication;
   see its AGENTS.md).
+- Positions are world positions, so a child of a moved parent is relevant where it stands.
 - View point: a player's owned entity with the `NetViewer` marker, else its lowest-id owned
   entity with a `Transform` (`relevance::viewer_of`, `update_viewers`).
 - `relevance::replicator_for(section, table)`: dormancy from `dormant_after_ticks`, values

@@ -12,6 +12,7 @@
 mod log;
 mod play;
 mod registry;
+mod waiting;
 mod wire;
 
 use bytes::Bytes;
@@ -25,6 +26,7 @@ use concordia_terra::World;
 pub use log::{RpcCallers, RpcLog, RpcLogEntry, RpcOutcome, caller};
 pub use play::{RaiseRpc, RpcPlays, RpcWorld};
 pub use registry::{RpcEntry, RpcRegistry, RpcValidator};
+pub use waiting::{MAX_WAITING_RPCS, WaitingRpcs};
 pub use wire::{MAX_RPC_ARGS, MAX_RPC_NAME, RPC_WIRE_VERSION, decode_call, encode_call};
 
 use crate::{NetEngineError, NetMap, NetRole};
@@ -73,77 +75,109 @@ fn copy_remote_rpcs(world: &mut World, rpcs: &RpcRegistry) {
     }
 }
 
-/// Client: server RPCs raised locally since the last call, to send to the server. They never
-/// take effect locally; one whose target has no `NetId` is logged and dropped.
+/// Stops exporting every RPC type, so its signals deliver as in a standalone world again.
+pub fn release(world: &mut World, rpcs: &RpcRegistry) {
+    for entry in rpcs.iter() {
+        world.unexport_signals(entry.name());
+    }
+}
+
+/// An RPC raised in this world, its target not yet mapped to a network id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RaisedRpc {
+    /// The signal type's name.
+    pub rpc: &'static str,
+    /// Where it runs.
+    pub kind: RpcKind,
+    /// The local entity it was raised on.
+    pub target: EntityId,
+    /// The signal value as `concordia-reflect` wire bytes.
+    pub args: Bytes,
+    /// Sent on the reliable channel.
+    pub reliable: bool,
+}
+
+/// Client: server RPCs raised locally since the last call, in the order raised across types.
+/// They never take effect locally.
+pub fn client_raised(world: &mut World, rpcs: &RpcRegistry) -> Vec<RaisedRpc> {
+    withhold_server_rpcs(world, rpcs);
+    raised(world, rpcs)
+}
+
+/// Client: [`client_raised`], each with its target's network id ([`address`]).
 pub fn client_outgoing(
     world: &mut World,
     rpcs: &RpcRegistry,
     map: &NetMap,
 ) -> Result<Vec<RpcCall>, NetEngineError> {
-    withhold_server_rpcs(world, rpcs);
-    let mut calls = Vec::new();
-    for entry in rpcs.of_kind(RpcKind::Server) {
-        calls.extend(outgoing_calls(world, entry, map));
-    }
-    Ok(calls)
+    let raised = client_raised(world, rpcs);
+    Ok(raised.iter().filter_map(|rpc| address(rpc, map)).collect())
 }
 
-/// Server: client and multicast RPCs raised since the last call, with their audience. They
-/// still deliver on the server.
+/// Server: client and multicast RPCs raised since the last call, in the order raised across
+/// types, with their audience. They still deliver on the server.
 pub fn server_outgoing(
     world: &mut World,
     rpcs: &RpcRegistry,
     map: &NetMap,
 ) -> Result<Vec<(RpcCall, Audience)>, NetEngineError> {
     copy_remote_rpcs(world, rpcs);
-    let mut out = Vec::new();
-    for entry in rpcs.iter() {
-        let audience = match entry.rpc().kind {
-            RpcKind::Server => continue,
-            RpcKind::Client => Audience::Owner,
-            RpcKind::Multicast => Audience::Relevant,
-        };
-        out.extend(
-            outgoing_calls(world, entry, map)
-                .into_iter()
-                .map(|c| (c, audience)),
-        );
-    }
-    Ok(out)
+    let calls = raised(world, rpcs).into_iter().filter_map(|rpc| {
+        let audience = audience_of(rpc.kind)?;
+        Some((address(&rpc, map)?, audience))
+    });
+    Ok(calls.collect())
 }
 
-/// Takes `entry`'s exported signals as calls, logging and dropping any that can't be sent.
-fn outgoing_calls(world: &mut World, entry: &RpcEntry, map: &NetMap) -> Vec<RpcCall> {
-    let mut calls = Vec::new();
-    for (target, payload) in world.take_exported_signals(entry.name()) {
-        match outgoing_call(entry, target, payload.as_ref(), map) {
-            Ok(call) => calls.push(call),
-            Err(why) => tracing::warn!(
-                target: "concordia::net",
-                rpc = entry.name(),
-                entity = %target,
-                "rpc not sent: {why}"
-            ),
-        }
+/// Who an RPC the server raises goes to (`None`: a server RPC, which stays here).
+fn audience_of(kind: RpcKind) -> Option<Audience> {
+    match kind {
+        RpcKind::Server => None,
+        RpcKind::Client => Some(Audience::Owner),
+        RpcKind::Multicast => Some(Audience::Relevant),
     }
-    calls
 }
 
-fn outgoing_call(
-    entry: &RpcEntry,
-    target: EntityId,
-    payload: &dyn DynReflect,
-    map: &NetMap,
-) -> Result<RpcCall, String> {
-    let net = map
-        .net(target)
-        .ok_or_else(|| format!("target {target} has no network id"))?;
-    Ok(RpcCall {
-        rpc: entry.name().to_owned(),
-        target: net,
-        args: Bytes::from(wire_bytes(payload, entry.info())?),
-        reliable: entry.rpc().reliable,
+/// Takes the world's exported signals as RPCs, in the order raised, logging and dropping any
+/// that can't be encoded.
+fn raised(world: &mut World, rpcs: &RpcRegistry) -> Vec<RaisedRpc> {
+    let signals = world.take_exported_signals().into_iter();
+    signals
+        .filter_map(|(target, payload)| {
+            let entry = rpcs.get(payload.info().name)?;
+            match wire_bytes(payload.as_ref(), entry.info()) {
+                Ok(args) => Some(RaisedRpc {
+                    rpc: entry.name(),
+                    kind: entry.rpc().kind,
+                    target,
+                    args: Bytes::from(args),
+                    reliable: entry.rpc().reliable,
+                }),
+                Err(why) => {
+                    warn_not_sent(entry.name(), target, &why);
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
+/// `rpc` as a call to its target's network id; without one it is logged and dropped.
+pub fn address(rpc: &RaisedRpc, map: &NetMap) -> Option<RpcCall> {
+    let Some(target) = map.net(rpc.target) else {
+        warn_not_sent(rpc.rpc, rpc.target, "its target has no network id");
+        return None;
+    };
+    Some(RpcCall {
+        rpc: rpc.rpc.to_owned(),
+        target,
+        args: rpc.args.clone(),
+        reliable: rpc.reliable,
     })
+}
+
+fn warn_not_sent(rpc: &str, entity: EntityId, why: &str) {
+    tracing::warn!(target: "concordia::net", rpc, entity = %entity, "rpc not sent: {why}");
 }
 
 /// A payload's canonical wire bytes.

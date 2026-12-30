@@ -94,7 +94,8 @@ pub fn replica_for(table: &PropertyTable) -> Result<ClientReplica, NetEngineErro
 }
 
 /// Where `connection` views from: its `NetViewer` entity if it owns one, else its lowest-id
-/// owned entity with a transform (`entities` from `bridge::TerraSource`, in `NetId` order).
+/// owned entity with a transform (`entities` from `bridge::TerraSource`, in `NetId` order, at
+/// their world positions).
 pub fn viewer_of(
     world: &World,
     map: &NetMap,
