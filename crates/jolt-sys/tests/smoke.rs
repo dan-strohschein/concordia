@@ -506,3 +506,70 @@ fn contact_events_carry_a_unit_normal_from_a_to_b() {
         );
     }
 }
+
+#[test]
+fn a_malformed_character_state_is_refused() {
+    let desc = j::CjCharacterDesc {
+        height: 1.8,
+        radius: 0.3,
+        max_slope_radians: 0.8,
+        step_height: 0.3,
+        position: [0.0, 0.05, 0.0],
+        layer: 0,
+        user: 1,
+        groups: j::CjGroups {
+            grouped: false,
+            member: 0,
+            mask: 0,
+        },
+    };
+    let floor = body(
+        j::CjShapeKind::CJ_SHAPE_BOX,
+        [50.0, 1.0, 50.0],
+        [0.0, -1.0, 0.0],
+        j::CjMotion::CJ_MOTION_STATIC,
+    );
+    // SAFETY: the world and character live on this thread; descs and buffers outlive the calls.
+    unsafe {
+        let world = j::cj_world_create(&world_desc());
+        assert_ne!(j::cj_body_add(world, &floor), j::CJ_NO_BODY);
+        let character = j::cj_character_create(world, &desc);
+        for _ in 0..30 {
+            j::cj_character_move(
+                world,
+                character,
+                [1.0f32, 0.0, 0.0].as_ptr(),
+                0.0,
+                1.0 / 60.0,
+            );
+        }
+        let save = || {
+            let mut out = vec![0u8; j::cj_character_save(character, std::ptr::null_mut(), 0)];
+            j::cj_character_save(character, out.as_mut_ptr(), out.len());
+            out
+        };
+        let restore = |data: &[u8]| j::cj_character_restore(character, data.as_ptr(), data.len());
+        let good = save();
+        for len in 0..good.len() {
+            assert!(!restore(&good[..len]), "cut to {len} bytes");
+        }
+        // Every float or count overwritten by a NaN or a huge number: refused, or harmless.
+        for at in 0..good.len() - 3 {
+            let mut bad = good.clone();
+            bad[at..at + 4].fill(0xff);
+            if !restore(&bad) {
+                assert_eq!(save(), good, "a refused state changes nothing (byte {at})");
+            }
+            assert!(restore(&good));
+        }
+        assert!(!restore(&[0xff; 4096]));
+        assert_eq!(save(), good);
+        assert!(!j::cj_character_restore(
+            std::ptr::null_mut(),
+            good.as_ptr(),
+            good.len()
+        ));
+        j::cj_character_destroy(character);
+        j::cj_world_destroy(world);
+    }
+}

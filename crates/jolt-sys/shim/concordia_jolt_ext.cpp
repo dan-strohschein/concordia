@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstring>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -472,6 +473,59 @@ struct CjCharacter {
 
 namespace {
 
+/// Copies `data` into `out` if it fits; returns its size.
+size_t copy_out(const std::string& data, uint8_t* out, size_t cap) {
+    if (out != nullptr && cap >= data.size()) std::copy(data.begin(), data.end(), out);
+    return data.size();
+}
+
+/// A character's saved state: Jolt's, then the launch flag as one byte.
+std::string character_bytes(const CjCharacter& c) {
+    StateRecorderImpl recorder;
+    c.inner->SaveState(recorder);
+    recorder.Write(static_cast<uint8_t>(c.launched ? 1 : 0));
+    return recorder.GetData();
+}
+
+/// Reads character_bytes back (the bytes must be well formed).
+void read_character(CjCharacter& c, const std::string& data) {
+    StateRecorderImpl recorder;
+    recorder.WriteBytes(data.data(), data.size());
+    c.inner->RestoreState(recorder);
+    uint8_t launched = 0;
+    recorder.Read(launched);
+    c.launched = launched != 0;
+}
+
+/// Whether `data` has character_bytes' layout: a fixed head ending in a contact count, that many
+/// contacts, and the launch flag. Jolt trusts the count, so a wrong one must never reach it.
+bool character_bytes_fit(const CjCharacter& c, const std::string& data) {
+    StateRecorderImpl one;
+    CharacterContact{}.SaveState(one);
+    const size_t contact = one.GetData().size();
+    const auto& active = c.inner->GetActiveContacts();
+    const auto saved = std::count_if(active.begin(), active.end(), [](const auto& a) { return a.mHadCollision; });
+    const size_t fixed = character_bytes(c).size() - static_cast<size_t>(saved) * contact;
+    if (data.size() < fixed || (data.size() - fixed) % contact != 0) return false;
+    uint32 count = 0;
+    std::memcpy(&count, data.data() + fixed - 1 - sizeof(count), sizeof(count));
+    return count == (data.size() - fixed) / contact && count <= c.inner->GetMaxNumHits() &&
+           static_cast<uint8_t>(data.back()) <= 1;
+}
+
+/// Whether a just-read character can be moved: finite, and its contacts' flags are real booleans
+/// (looked at as bytes, since any other value in a bool is undefined).
+bool character_is_sound(const CharacterVirtual& c) {
+    auto is_bool = [](const bool& flag) { return *reinterpret_cast<const uint8_t*>(&flag) <= 1; };
+    for (const CharacterContact& contact : c.GetActiveContacts())
+        if (!is_bool(contact.mIsSensorB) || !is_bool(contact.mHadCollision) || !is_bool(contact.mWasDiscarded) ||
+            !is_bool(contact.mCanPushCharacter) || !contact.mHadCollision)
+            return false;
+    // A NaN or infinite component makes the sum of squares non-finite.
+    return std::isfinite(Vec3(c.GetPosition()).LengthSq()) && std::isfinite(c.GetLinearVelocity().LengthSq()) &&
+           c.GetRotation().IsNormalized();
+}
+
 /// One hit per body (the nearest), sorted by fraction then user id, copied into `out`.
 size_t emit_hits(std::vector<CjRayHit>& hits, CjRayHit* out, size_t cap) {
     std::map<uint64_t, CjRayHit> nearest;
@@ -645,6 +699,17 @@ void cj_body_add_impulse(CjWorld* world, uint32_t body, const float linear[3], c
     if (bodies.GetMotionType(BodyID(body)) != EMotionType::Dynamic) return;
     bodies.AddImpulse(BodyID(body), vec3(linear));
     bodies.AddAngularImpulse(BodyID(body), vec3(angular));
+}
+
+void cj_body_set_velocity(CjWorld* world, uint32_t body, const float linear[3], const float angular[3]) {
+    if (world == nullptr || body == CJ_NO_BODY || linear == nullptr || angular == nullptr) return;
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(linear[i]) || !std::isfinite(angular[i])) return;
+    world->system.GetBodyInterface().SetLinearAndAngularVelocity(BodyID(body), vec3(linear), vec3(angular));
+}
+
+void cj_world_optimize(CjWorld* world) {
+    if (world != nullptr) world->system.OptimizeBroadPhase();
 }
 
 void cj_world_set_ignored(CjWorld* world, const uint32_t* pairs, size_t count) {
@@ -922,9 +987,7 @@ size_t cj_world_save(CjWorld* world, uint8_t* out, size_t cap) {
     if (world == nullptr) return 0;
     StateRecorderImpl recorder;
     world->system.SaveState(recorder);
-    std::string data = recorder.GetData();
-    if (out != nullptr && cap >= data.size()) std::copy(data.begin(), data.end(), out);
-    return data.size();
+    return copy_out(recorder.GetData(), out, cap);
 }
 
 bool cj_world_restore(CjWorld* world, const uint8_t* data, size_t len) {
@@ -1037,6 +1100,22 @@ void cj_character_state(const CjCharacter* c, CjCharacterState* out) {
             store(contact.mSurfaceNormal, out->wall_normal);
         }
     }
+}
+
+size_t cj_character_save(const CjCharacter* c, uint8_t* out, size_t cap) {
+    return c == nullptr ? 0 : copy_out(character_bytes(*c), out, cap);
+}
+
+bool cj_character_restore(CjCharacter* c, const uint8_t* data, size_t len) {
+    if (c == nullptr || data == nullptr) return false;
+    const std::string bytes(reinterpret_cast<const char*>(data), len);
+    if (!character_bytes_fit(*c, bytes)) return false;
+    const std::string before = character_bytes(*c);
+    read_character(*c, bytes);
+    const bool valid = character_is_sound(*c->inner);
+    if (!valid) read_character(*c, before);
+    c->inner->SetPosition(c->inner->GetPosition());  // the inner body follows
+    return valid;
 }
 
 }  // extern "C"

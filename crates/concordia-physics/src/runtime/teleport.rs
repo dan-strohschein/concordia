@@ -5,12 +5,13 @@
 //! (`ETeleportType::TeleportPhysics`) unless a [`Teleport`] asks to reset it; a kinematic body
 //! sweeps to its `Transform` unless a [`Teleport`] is present.
 
+use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_scene::builtin::{Parent, Transform};
+use concordia_scene::builtin::{Parent, Transform, Velocity};
 use concordia_script_protocol::body::Teleport;
 use concordia_terra::World;
 
-use super::{PhysicsRuntime, Source, world_pose};
+use super::{PhysicsRuntime, Source, SyncFor, world_pose};
 use crate::components::BodyKind;
 use crate::jolt::{BodyId, JoltCharacter};
 
@@ -19,15 +20,22 @@ impl PhysicsRuntime {
     /// outside the step, and teleports or sweeps a kinematic one.
     pub(super) fn follow(
         &mut self,
+        world: &World,
+        entity: EntityId,
         id: BodyId,
         source: &Source,
         t: &Transform,
-        teleport: Option<Teleport>,
-        dt: Option<f32>,
+        sync: SyncFor,
     ) {
-        let Some(dt) = dt else {
-            return;
+        let dt = match sync {
+            SyncFor::Snapshot => return,
+            SyncFor::Follow(dt) => {
+                let velocity = world.get::<Velocity>(entity).copied().unwrap_or_default();
+                return self.follow_replica(id, source.body.kind, t, velocity, dt);
+            }
+            SyncFor::Step(dt) => dt,
         };
+        let teleport = sync.teleport(world, entity);
         match source.body.kind {
             BodyKind::Dynamic => {
                 let moved = self
@@ -45,6 +53,36 @@ impl PhysicsRuntime {
             }
             BodyKind::Kinematic => self.jolt.move_kinematic(id, t.translation, t.rotation, dt),
             BodyKind::Static => {}
+        }
+    }
+
+    /// Puts a body at its replicated pose without a step (M22 22.3-pre-b), with the velocity the
+    /// server's body has there: a dynamic one's `Velocity`, a kinematic one's sweep to the pose.
+    fn follow_replica(
+        &mut self,
+        id: BodyId,
+        kind: BodyKind,
+        t: &Transform,
+        velocity: Velocity,
+        dt: f32,
+    ) {
+        let Some(now) = self.jolt.state(id) else {
+            return;
+        };
+        let moved = now.position != t.translation || now.rotation != t.rotation;
+        let moving = now.linear != Vec3::ZERO || now.angular != Vec3::ZERO;
+        if kind == BodyKind::Kinematic && (moved || moving) {
+            self.jolt.move_kinematic(id, t.translation, t.rotation, dt);
+        }
+        if kind != BodyKind::Static && moved {
+            self.jolt.teleport(id, t.translation, t.rotation, false);
+            self.unsettled += 1;
+        }
+        if kind == BodyKind::Dynamic
+            && (now.linear != velocity.linear || now.angular != velocity.angular)
+        {
+            self.jolt
+                .set_velocity(id, velocity.linear, velocity.angular);
         }
     }
 

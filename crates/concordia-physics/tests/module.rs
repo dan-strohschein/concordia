@@ -308,3 +308,42 @@ fn play_physics_uses_the_engines_thread_count_up_to_eight() {
         assert_eq!(queries.threads().get(), want, "engine threads {threads}");
     }
 }
+
+/// Gives the play schedule a network role, as the net module does.
+#[derive(Debug)]
+struct Role(concordia_terra::NetRunRole);
+
+impl concordia_api::EngineModule for Role {
+    fn name(&self) -> &'static str {
+        "test-role"
+    }
+
+    fn start_play(
+        &self,
+        _: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, concordia_api::ApiError> {
+        let mut setup = concordia_api::PlaySetup::default();
+        setup.schedule.set_net_role(self.0);
+        Ok(setup)
+    }
+}
+
+#[test]
+fn only_a_client_follows_instead_of_stepping() {
+    use concordia_terra::NetRunRole::{Client, Server, Standalone};
+    let run = |role| {
+        let mut rig = Rig::with(vec![Arc::new(Role(role))]);
+        let id = rig.spawn(5.0, "Dynamic", cube());
+        let step = rig.ok("sim.step", json!({"ticks": 30}));
+        let hit = rig.ok(
+            "physics.raycast",
+            json!({"origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0], "max_distance": 100.0, "world": "play"}),
+        );
+        assert_eq!(hit["hit"]["entity"], id.as_str(), "{role:?} sees the cube");
+        (rig.y(&id, "play"), step["world_hash"].clone())
+    };
+    assert_eq!(run(Client).0, 5.0, "a client doesn't simulate it");
+    let (y, hash) = run(Standalone);
+    assert!(y < 4.0, "it falls: {y}");
+    assert_eq!(run(Server), (y, hash));
+}

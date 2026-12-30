@@ -15,7 +15,7 @@ use concordia_physics::{
     RigidBody,
 };
 use concordia_scene::builtin::{Hidden, Inactive, Parent, Transform, propagate_activity};
-use concordia_terra::SystemCtx;
+use concordia_terra::{NetRunRole, SystemCtx};
 
 /// One tick: `scene.activity` first (as the core schedule runs it), then physics.
 fn tick(sim: &mut Sim, ticks: u32) {
@@ -26,6 +26,7 @@ fn tick(sim: &mut Sim, ticks: u32) {
             tick: Tick(u64::from(t)),
             dt: common::DT,
             dt_exact: f64::from(common::DT),
+            role: NetRunRole::Standalone,
         };
         propagate_activity(&mut sim.world, &ctx);
         sim.step(1);

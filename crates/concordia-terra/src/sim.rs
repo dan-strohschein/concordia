@@ -176,6 +176,7 @@ impl SimLoop {
             tick: clock.tick,
             dt: dt_exact as f32,
             dt_exact,
+            role: self.schedule.net_role(),
         };
         match observe {
             Some(observe) => self.schedule.run_observed(world, &ctx, observe),
