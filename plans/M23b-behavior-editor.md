@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: **Paused at checkpoint 3 until M22 is done (author, 2026-12-30).** In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.4 done; checkpoint 3 (the author) next, then 23b.5 · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: **Paused before 23b.5 until M22 is done (author, 2026-12-30).** In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.4 done, checkpoint 3 passed (author, 2026-12-30); 23b.5 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
@@ -86,7 +86,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **As built:** `ai.history` keeps `moments` beside its entries (what ran from each tick on, what was done and learned), because entries count repeats and can't say what ran at a past tick. A click lands on a body part, so the editor looks up to the actor above it. An edited brain still lights as the actor runs it, until Apply. Places an actor knows aren't shown.
 
 ### Phase 23b.5: Close
-- **Deliverables:** `docs/guides/ai.md` (the editor), agent docs, `just editor-schemas`, the gate.
+- **Deliverables:** `docs/guides/ai.md` (the editor), agent docs, `just editor-schemas`, the gate; File menu entries that make a profile and a position query, as New Behavior… makes a brain.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate-tests M23b`:
@@ -94,7 +94,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 2. It is applied to an actor in the test room during play, which then does what the new brain says and still knows what it knew.
 3. The lit branch matches `ai.history`, and watching leaves the world hash as it was.
 
-The recipe must run Playwright for M23b, as `just gate M18` does. Then checkpoint 3.
+The recipe must run Playwright for M23b, as `just gate M18` does.
 
 ## Risks & mitigations
 | Risk | Mitigation |
