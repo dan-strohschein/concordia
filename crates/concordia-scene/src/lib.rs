@@ -22,6 +22,7 @@ mod document;
 mod error;
 mod model;
 mod opaque;
+mod over;
 mod prefab;
 mod read;
 mod syntax;
@@ -36,6 +37,7 @@ pub use model::{
     EntityDoc, FORMAT_VERSION, OpaqueBody, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc,
     SceneMeta, TemplateDoc,
 };
+pub use over::write_document_over;
 pub use prefab::{
     PrefabLibrary, PrefabSource, instantiate_prefab, instantiate_prefab_mapped, remap,
 };

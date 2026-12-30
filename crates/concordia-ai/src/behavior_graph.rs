@@ -117,6 +117,21 @@ pub fn step_order(graph: &Graph) -> Vec<String> {
     order
 }
 
+/// The shape a `utility.` node with these constants has.
+pub(crate) fn curve_of(op: &str, inputs: &BTreeMap<String, Literal>) -> Result<Curve, String> {
+    let mut node = Node::new(op);
+    let constants = inputs.iter();
+    node.inputs = constants
+        .map(|(pin, value)| (pin.clone(), Input::Value(value.clone())))
+        .collect();
+    let params = Params {
+        id: "",
+        node: &node,
+        keys: &BTreeMap::new(),
+    };
+    params.curve().map_err(|d| d.message)
+}
+
 struct Compiler<'g> {
     graph: &'g Graph,
     keys: &'g BTreeMap<String, BbType>,
@@ -395,10 +410,10 @@ impl Params<'_> {
         })
     }
 
-    /// A curve node as a factor.
-    fn consideration(&self) -> Result<Consideration, Diagnostic> {
+    /// A curve node's shape; what it doesn't set has the engine's default.
+    fn curve(&self) -> Result<Curve, Diagnostic> {
         let or = |pin: &str, default: f32| Ok(self.opt_float(pin)?.unwrap_or(default));
-        let curve = match self.node.op.as_str() {
+        Ok(match self.node.op.as_str() {
             "utility.linear" => Curve::Linear {
                 slope: or("slope", 1.0)?,
                 intercept: or("intercept", 0.0)?,
@@ -425,7 +440,12 @@ impl Params<'_> {
                 );
                 return Err(diag(Some(self.id), None, message));
             }
-        };
+        })
+    }
+
+    /// A curve node as a factor.
+    fn consideration(&self) -> Result<Consideration, Diagnostic> {
+        let curve = self.curve()?;
         let given = |pin: &&str| self.node.inputs.contains_key(*pin);
         let sources: Vec<&str> = ["key", "value", "graph"]
             .into_iter()

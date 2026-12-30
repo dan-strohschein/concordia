@@ -11,7 +11,7 @@ use crate::error::SceneError;
 use crate::model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc};
 use crate::read::{ReadOptions, read_prefab_with, read_scene_with};
 
-const INDENT: &str = "    ";
+pub(crate) const INDENT: &str = "    ";
 
 /// Writes a scene in canonical form.
 pub fn write_scene(doc: &SceneDoc) -> Result<String, SceneError> {
@@ -148,7 +148,11 @@ fn component(entity: EntityId, name: &str, value: &dyn DynReflect) -> Result<Str
     }
     let json = value.to_json()?;
     refuse_transient(&json, || format!("{name} on {entity}"))?;
-    Ok(Writer { indent: 4 }.value(&json, value.info()))
+    Ok(Writer {
+        indent: 4,
+        bare: false,
+    }
+    .value(&json, value.info()))
 }
 
 /// Refuses a value naming a transient asset (play world only; M21 21.8): nothing saved holds one.
@@ -187,7 +191,11 @@ pub(crate) fn named_values(
         }
         let json = value.to_json()?;
         refuse_transient(&json, || format!("{document} {name}"))?;
-        let text = Writer { indent: 2 }.value(&json, value.info());
+        let text = Writer {
+            indent: 2,
+            bare: false,
+        }
+        .value(&json, value.info());
         out.push_str(&format!("{INDENT}{INDENT}{}: {text},\n", quote(name)));
     }
     out.push_str(&format!("{INDENT}}},\n"));
@@ -196,7 +204,10 @@ pub(crate) fn named_values(
 
 /// Renders a document value as canonical RON, naming the root struct after its type.
 pub(crate) fn document(json: &Value, info: &TypeInfo) -> String {
-    let writer = Writer { indent: 0 };
+    let writer = Writer {
+        indent: 0,
+        bare: false,
+    };
     let text = match &info.shape {
         Shape::Struct { fields, .. } => writer.structure(Some(info.name), json, fields),
         _ => writer.value(json, info),
@@ -204,16 +215,24 @@ pub(crate) fn document(json: &Value, info: &TypeInfo) -> String {
     format!("{text}\n")
 }
 
+/// Renders one value whose closing bracket sits at `indent` levels; `bare` writes `x` for `Some(x)`.
+pub(crate) fn one_value(json: &Value, info: &TypeInfo, indent: usize, bare: bool) -> String {
+    Writer { indent, bare }.value(json, info)
+}
+
 /// Renders one value; the first line is unindented, closing brackets sit at `indent`.
 #[derive(Clone, Copy)]
 struct Writer {
     indent: usize,
+    /// Writes `x` for `Some(x)`, as people do.
+    bare: bool,
 }
 
 impl Writer {
     fn inner(self) -> Self {
         Self {
             indent: self.indent + 1,
+            ..self
         }
     }
 
@@ -235,6 +254,7 @@ impl Writer {
             Shape::Enum { variants } => self.variant(json, variants),
             Shape::Option(inner) => match json {
                 Value::Null => "None".into(),
+                other if self.bare => self.value(other, inner.info()),
                 other => format!("Some({})", self.value(other, inner.info())),
             },
             Shape::List(elem) => self.list(json, Some(elem.info())),

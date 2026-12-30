@@ -11,10 +11,12 @@ mod call;
 mod chase;
 mod choosing;
 mod circle;
+mod curves;
 mod danger;
 mod debug;
 mod engine;
 mod facing;
+mod files;
 mod group;
 mod history;
 mod interest;
@@ -46,6 +48,9 @@ pub use call::{AiCalled, CALLS, Calls, Heard, HeardCall, KnownCall};
 pub use chase::{Chase, HOME, Home, Rest, Searching};
 pub use choosing::{Picked, Using, WantedAction};
 pub use circle::{PLACES, Spot, Standing};
+pub use curves::{
+    AiCurveSample, AiCurveSampleParams, AiCurveSampleResult, CurveNode, MAX_CURVE_SAMPLES,
+};
 pub use danger::{Alarm, Alarms, DANGERS, Danger, DangerShape, IN_DANGER};
 pub use debug::{
     MEMORY_LAYER, PLACES_LAYER, QUERIES_LAYER, SENSES_LAYER, TURNS_LAYER,
@@ -56,6 +61,10 @@ pub use engine::{
     insert_ai_resources,
 };
 pub use facing::{FACE, Moves};
+pub use files::{
+    AiFileEdit, AiFileEditParams, AiFileEditResult, AiProfileRead, AiProfileReadParams,
+    AiProfileReadResult, AiQueryRead, AiQueryReadParams, AiQueryReadResult, BrainOffer, FileChange,
+};
 pub use group::{GROUP_PREFIX, GROUPS, Group, GroupRoles, Member, Role, RoleSlot, WhenLost};
 pub use history::{AiHistory, AiHistoryParams, AiHistoryResult, Happened, History, HistoryEntry};
 pub use interest::{Interest, Interests, Notice, Pick};

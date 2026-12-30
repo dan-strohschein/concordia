@@ -1,5 +1,7 @@
 //! Tokens with positions; `//` and `/* */` comments are skipped.
 
+use std::ops::Range;
+
 use super::{Pos, SyntaxError};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -14,19 +16,23 @@ pub(crate) enum Tok {
     Eof,
 }
 
-pub(crate) fn lex(text: &str) -> Result<Vec<(Tok, Pos)>, SyntaxError> {
+/// A token, where it starts, and its bytes in the text.
+pub(crate) type Placed = (Tok, Pos, Range<usize>);
+
+pub(crate) fn lex(text: &str) -> Result<Vec<Placed>, SyntaxError> {
     let mut lexer = Lexer {
         chars: text.chars().collect(),
         at: 0,
+        byte: 0,
         pos: Pos { line: 1, col: 1 },
     };
     let mut out = Vec::new();
     loop {
         lexer.skip_trivia()?;
-        let pos = lexer.pos;
+        let (pos, start) = (lexer.pos, lexer.byte);
         let tok = lexer.token()?;
         let done = tok == Tok::Eof;
-        out.push((tok, pos));
+        out.push((tok, pos, start..lexer.byte));
         if done {
             return Ok(out);
         }
@@ -36,6 +42,7 @@ pub(crate) fn lex(text: &str) -> Result<Vec<(Tok, Pos)>, SyntaxError> {
 struct Lexer {
     chars: Vec<char>,
     at: usize,
+    byte: usize,
     pos: Pos,
 }
 
@@ -51,6 +58,7 @@ impl Lexer {
     fn bump(&mut self) -> Option<char> {
         let c = self.peek()?;
         self.at += 1;
+        self.byte += c.len_utf8();
         if c == '\n' {
             self.pos = Pos {
                 line: self.pos.line + 1,
