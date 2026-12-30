@@ -9,6 +9,8 @@ interface Props {
   session: EditorSession;
   world: "edit" | "play";
   ortho: boolean;
+  /** The game has the keyboard. */
+  gameKeys?: boolean;
 }
 
 /** Agents whose scene edits arrived in the last few seconds, by actor id. */
@@ -25,7 +27,7 @@ function useEditingAgents(session: EditorSession): ReadonlySet<string> {
 }
 
 /** The overlay labels on the viewport's corners. */
-export function ViewportHud({ session, world, ortho }: Props) {
+export function ViewportHud({ session, world, ortho, gameKeys = false }: Props) {
   const agents = useEditingAgents(session);
   return (
     <>
@@ -33,6 +35,11 @@ export function ViewportHud({ session, world, ortho }: Props) {
         {world === "play" && (
           <span className="cn-hud-chip" data-state="playing">
             Playing
+          </span>
+        )}
+        {gameKeys && (
+          <span className="cn-hud-chip" data-state="playing">
+            Keys go to the game · Esc to stop
           </span>
         )}
         <span className="cn-hud-chip">{ortho ? "Orthographic" : "Perspective"}</span>

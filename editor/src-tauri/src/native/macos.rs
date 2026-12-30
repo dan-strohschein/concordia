@@ -259,6 +259,46 @@ pub fn post_drag(step: DragStep, start: Option<[f64; 2]>, alt: bool) {
     });
 }
 
+/// Posts a synthetic press or release of a digit key into the app's event queue, as if from the
+/// keyboard. False for anything but a digit. Main thread.
+pub fn post_digit(digit: char, pressed: bool) -> bool {
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+    use objc2_foundation::{NSProcessInfo, NSString};
+    /// macOS virtual key codes of the number row, 0 to 9.
+    const CODES: [u16; 10] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+    let code = digit
+        .to_digit(10)
+        .and_then(|d| CODES.get(usize::try_from(d).ok()?));
+    let (Some(&code), Some(mtm)) = (code, MainThreadMarker::new()) else {
+        return false;
+    };
+    let kind = match pressed {
+        true => NSEventType::KeyDown,
+        false => NSEventType::KeyUp,
+    };
+    let text = NSString::from_str(&digit.to_string());
+    NATIVE.with(|n| {
+        let n = n.borrow();
+        let Some(n) = n.as_ref() else { return false };
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            kind,
+            NSPoint::new(0.0, 0.0),
+            NSEventModifierFlags::empty(),
+            NSProcessInfo::processInfo().systemUptime(),
+            n.window.windowNumber(),
+            None,
+            &text,
+            &text,
+            false,
+            code,
+        );
+        event.is_some_and(|event| {
+            NSApplication::sharedApplication(mtm).postEvent_atStart(&event, false);
+            true
+        })
+    })
+}
+
 /// Converts an AppKit event timestamp (seconds of uptime) to Unix milliseconds.
 pub fn uptime_to_unix_ms(uptime: f64) -> f64 {
     let age = (objc2_quartz_core::CACurrentMediaTime() - uptime).max(0.0);

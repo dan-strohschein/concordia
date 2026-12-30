@@ -80,6 +80,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **Budget:** only the watched actor, only while the tab is open, at most ten times a second.
 - **Tests:** Playwright plays the test room and the lit branch matches `ai.history`; watching doesn't change the world hash.
 - **Done criteria:** **checkpoint 3:** the author changes an actor in the test room, presses Apply and watches it.
+- **Found at checkpoint 3 (2026-12-30):** the editor never passed the keyboard to the game. Now a click in the picture while it plays does (`useGameKeys`), and Esc, a click elsewhere or Stop gives it back. Mouse clicks still select, typed text and Esc do not reach the game.
 
 - **As built:** `ai.history` keeps `moments` beside its entries (what ran from each tick on, what was done and learned), because entries count repeats and can't say what ran at a past tick. A click lands on a body part, so the editor looks up to the actor above it. An edited brain still lights as the actor runs it, until Apply. Places an actor knows aren't shown.
 
