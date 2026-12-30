@@ -204,6 +204,7 @@ export function Workspace(props: Props) {
                     session={session}
                     path={tab.path}
                     onOpenGraph={() => onChange((latest) => openTab(latest, { kind: "graph", path: tab.path }))}
+                    onOpenBrain={(path) => onChange((latest) => openTab(latest, { kind: "behavior", path }))}
                     onAgentEdit={() => mark(id)}
                   />
                 </Suspense>

@@ -1,27 +1,54 @@
 // A brain's tab (M23b 23b.1, ADR-0304): a Behavior `.graph.ron` or a `.bt.ron` as a left-to-right
 // tree that arranges itself. A pure Engine API client: `ai.brain_read` gives the graph, the order
-// and the problems, and is read again whenever a file changes, whoever changed it.
+// and the problems, and is read again whenever a file changes, whoever changed it. Every gesture is
+// one `graph.apply` (23b.2), so Undo takes back one gesture.
 import { Background, Controls, type Edge, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
-import type { EditorSession } from "../engine/session";
+import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import type { GraphEdit, Library } from "../graph/model";
 import { Button } from "../ui/Button";
 import "../ui/styles";
 import { isAgentEdit } from "../workspace/presence";
-import { above, below, type Brain, type BrainReading, cardsOf, matches } from "./brain";
+import { isTyping } from "../ui/typing";
+import { ApplyBrain } from "./ApplyBrain";
+import { above, below, type Brain, type BrainGraph, type BrainReading, cardsOf, matches } from "./brain";
 import { BrainCard, type CardData, FoldContext } from "./BrainCard";
 import { BrainDetails } from "./BrainDetails";
+import { type Drop, dropAt } from "./drop";
+import {
+  addGuard,
+  addStep,
+  canHold,
+  type Copied,
+  copyCard,
+  isGuard,
+  moveCard,
+  type Outcome,
+  pasteCard,
+  removeCard,
+  removeGuard,
+  type Slot,
+  slotFor,
+} from "./edit";
 import { CARD_WIDTH, layout, LOOSE_GAP, type Place } from "./layout";
+import { Palette, STEP_DRAG } from "./Palette";
 
-const TOPICS = new Set(["edit", "asset", "scene"]);
+const TOPICS = new Set(["edit", "asset", "scene", "sim"]);
 const LOOSE_HEADING = "loose-heading";
+const MARK = "drop-mark";
+/** What was copied last, in any brain's tab. */
+let clipboard: Copied | undefined;
 
 function LooseHeading() {
   return <div className="cn-brain-loose">Linked to nothing: these never run</div>;
 }
-const nodeTypes = { card: BrainCard, heading: LooseHeading };
+function DropMark() {
+  return <div className="cn-brain-mark" />;
+}
+const nodeTypes = { card: BrainCard, heading: LooseHeading, mark: DropMark };
 const FIT = { padding: 0.12, maxZoom: 1 };
 const noFolds: ReadonlySet<string> = new Set();
 
@@ -36,7 +63,13 @@ const box = (p: Place) => ({
 });
 
 /** The cards and links to draw. */
-function toFlow(brain: Brain, folded: ReadonlySet<string>, selected: string | undefined, find: string) {
+function toFlow(
+  brain: Brain,
+  folded: ReadonlySet<string>,
+  selected: string | undefined,
+  find: string,
+  editable: boolean,
+) {
   const at = layout(brain, folded);
   const loose = new Set(brain.loose.flatMap((id) => [id, ...below(brain.cards, id)]));
   const shown = Object.values(brain.cards).flatMap((card) => {
@@ -54,6 +87,7 @@ function toFlow(brain: Brain, folded: ReadonlySet<string>, selected: string | un
       dim: find !== "" && !matches(card, find),
     },
     ...box(place),
+    draggable: editable,
   }));
   const first = at[brain.loose[0] ?? ""];
   if (first !== undefined)
@@ -73,13 +107,14 @@ function toFlow(brain: Brain, folded: ReadonlySet<string>, selected: string | un
       selectable: false,
       className: "cn-brain-link",
     }));
-  return { nodes, edges };
+  return { nodes, edges, at };
 }
 
 /** Reads the brain now and whenever a file changes. */
 function useBrain(session: EditorSession, path: string, onAgentEdit?: () => void) {
   const [reading, setReading] = useState<BrainReading>();
   const [error, setError] = useState<string>();
+  const [again, setAgain] = useState<() => void>();
   const agentEdit = useRef(onAgentEdit);
   useEffect(() => {
     agentEdit.current = onAgentEdit;
@@ -106,6 +141,7 @@ function useBrain(session: EditorSession, path: string, onAgentEdit?: () => void
       }
     });
     reader.request();
+    setAgain(() => () => reader.request());
     const off = session.onEvent((e) => {
       if (isAgentEdit(e)) byAgent = true;
       if (TOPICS.has(e.topic)) reader.request();
@@ -115,7 +151,7 @@ function useBrain(session: EditorSession, path: string, onAgentEdit?: () => void
       off();
     };
   }, [session, path]);
-  return { reading, error };
+  return { reading, error, again };
 }
 
 interface Props {
@@ -124,23 +160,108 @@ interface Props {
   path: string;
   /** Opens the brain's nodes in the graph panel. */
   onOpenGraph: () => void;
+  /** Opens another brain (one just converted). */
+  onOpenBrain?: (path: string) => void;
   /** Called when an agent's edit changed this brain (its workspace tab shows presence). */
   onAgentEdit?: () => void;
 }
 
-export function BrainPanel({ session, path, onOpenGraph, onAgentEdit }: Props) {
-  const { reading, error } = useBrain(session, path, onAgentEdit);
+/** The steps the engine knows. */
+function useLibrary(session: EditorSession): Library {
+  const [library, setLibrary] = useState<Library>({});
+  useEffect(() => {
+    let stopped = false;
+    session.call<{ nodes: Library }>("graph.list_nodes", {}).then(
+      (r) => !stopped && setLibrary(r.nodes),
+      () => undefined,
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [session]);
+  return library;
+}
+
+/** A card being dragged, and where it would land. */
+interface Drag {
+  id: string;
+  x: number;
+  y: number;
+  drop: Drop | undefined;
+}
+
+/** Works out what a gesture does to the brain as it is now. */
+type Gesture = (brain: Brain, graph: BrainGraph) => Outcome;
+
+export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdit }: Props) {
+  const { reading, error, again } = useBrain(session, path, onAgentEdit);
+  const library = useLibrary(session);
+  const [notice, setNotice] = useState<string>();
+  const [drag, setDrag] = useState<Drag>();
+  const panel = useRef<HTMLDivElement>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [flow, setFlow] = useState<ReactFlowInstance<FlowNode>>();
   const [folded, setFolded] = useState(noFolds);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setPicked] = useState<string>();
+  // Gestures wait their turn, so each asks which card is picked when it runs.
+  const picked = useRef<string>(undefined);
+  const setSelected = useCallback((id: string | undefined) => {
+    picked.current = id;
+    setPicked(id);
+  }, []);
   const [query, setQuery] = useState("");
   const [last, setLast] = useState<string>();
   const find = query.trim().toLowerCase();
 
   const brain = useMemo(() => (reading === undefined ? undefined : cardsOf(reading)), [reading]);
   const drawn = useMemo(
-    () => (brain === undefined ? undefined : toFlow(brain, folded, selected, find)),
-    [brain, folded, selected, find],
+    () => (brain === undefined ? undefined : toFlow(brain, folded, selected, find, reading?.editable === true)),
+    [brain, folded, selected, find, reading?.editable],
+  );
+  // A card just added, moved or pasted comes into view if it isn't.
+  const canvas = useRef<HTMLDivElement>(null);
+  const show = useRef<string>(undefined);
+  useEffect(() => {
+    const place = drawn?.at[show.current ?? ""];
+    const frame = canvas.current?.getBoundingClientRect();
+    if (place === undefined || frame === undefined || flow === undefined) return;
+    show.current = undefined;
+    const from = flow.flowToScreenPosition({ x: place.x, y: place.y });
+    const to = flow.flowToScreenPosition({ x: place.x + CARD_WIDTH, y: place.y + place.height });
+    const inside = from.x >= frame.left && from.y >= frame.top && to.x <= frame.right && to.y <= frame.bottom;
+    if (!inside) void flow.fitView({ ...FIT, duration: 200 });
+  }, [drawn, flow]);
+
+  const empty = brain !== undefined && Object.keys(brain.cards).length === 0;
+  const wasEmpty = useRef(false);
+  useEffect(() => {
+    // The first card of a new brain comes into view.
+    if (wasEmpty.current && !empty) void flow?.fitView(FIT);
+    wasEmpty.current = empty;
+  }, [empty, flow]);
+
+  /** Does one gesture, after those before it, to the brain as the engine has it by then. */
+  const act = useCallback(
+    (gesture: Gesture) => {
+      const run = async () => {
+        try {
+          const now = await session.call<BrainReading>("ai.brain_read", { path });
+          const outcome = gesture(cardsOf(now), now.graph);
+          setNotice("refused" in outcome ? outcome.refused : undefined);
+          if ("refused" in outcome) return;
+          if (outcome.edits.length > 0)
+            await session.call("graph.apply", { path, edits: outcome.edits, actor: EDITOR_ACTOR });
+          if (outcome.select !== undefined) {
+            show.current = outcome.select;
+            setSelected(outcome.select);
+          }
+        } catch (e) {
+          setNotice(e instanceof Error ? e.message : String(e));
+        }
+      };
+      queue.current = queue.current.then(run);
+    },
+    [session, path, setSelected],
   );
   const fold = useCallback(
     (id: string) =>
@@ -177,8 +298,105 @@ export function BrainPanel({ session, path, onOpenGraph, onAgentEdit }: Props) {
     setFolded(folded.size > 0 ? noFolds : new Set(top.filter((id) => brain.cards[id]?.children.length)));
   };
 
+  const editable = reading.editable;
+  const card = brain.cards[selected ?? ""];
+  const cardIn = (b: Brain) => b.cards[picked.current ?? ""];
+  const add = (op: string, slot?: Slot) =>
+    act((b, g) => {
+      const on = cardIn(b);
+      if (!isGuard(library[op])) return addStep(b, g, library, op, slot ?? slotFor(b, g, library, on));
+      return on === undefined ? { refused: "Pick the step it goes on top of first." } : addGuard(g, library, op, on);
+    });
+  const remove = () => act((b, g) => removeCard(b, g, picked.current ?? ""));
+  const copy = () => {
+    if (selected !== undefined) clipboard = copyCard(brain, reading.graph, selected) ?? clipboard;
+  };
+  const paste = () => {
+    const copied = clipboard;
+    if (copied !== undefined) act((b, g) => pasteCard(b, g, library, copied, slotFor(b, g, library, cardIn(b))));
+  };
+  /** Moves the picked card one place up (-1) or down (1) among its neighbours. */
+  const shift = (by: -1 | 1) =>
+    act((b, g) => {
+      const on = cardIn(b);
+      const siblings = b.cards[on?.parent ?? ""]?.children ?? [];
+      const index = siblings.indexOf(on?.id ?? "");
+      if (on?.parent === undefined || index + by < 0 || index + by >= siblings.length) return { edits: [] };
+      return moveCard(b, g, library, on.id, { parent: on.parent, index: by < 0 ? index - 1 : index + 2 });
+    });
+  const keys = (e: React.KeyboardEvent) => {
+    if (!editable || isTyping(e.nativeEvent)) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    const run =
+      key === "delete" || key === "backspace"
+        ? remove
+        : mod && key === "c"
+          ? copy
+          : mod && key === "x"
+            ? () => (copy(), remove())
+            : mod && key === "v"
+              ? paste
+              : e.altKey && key === "arrowup"
+                ? () => shift(-1)
+                : e.altKey && key === "arrowdown"
+                  ? () => shift(1)
+                  : undefined;
+    if (run === undefined) return;
+    e.preventDefault();
+    run();
+  };
+  const convert = () =>
+    void session.call<{ path: string }>("ai.convert", { path }).then(
+      (made) => onOpenBrain?.(made.path),
+      (e: unknown) => setNotice(e instanceof Error ? e.message : String(e)),
+    );
+
+  const holds = (id: string) => canHold(reading.graph, library, id);
+  const whereIs = (id: string, x: number, y: number) => {
+    const height = drawn.at[id]?.height ?? 0;
+    return dropAt(brain, drawn.at, holds, id, { x: x + CARD_WIDTH / 2, y: y + height / 2 });
+  };
+  const nodes: FlowNode[] =
+    drag === undefined
+      ? drawn.nodes
+      : drawn.nodes.map((n) =>
+          n.id === drag.id
+            ? { ...n, position: { x: drag.x, y: drag.y }, zIndex: 1500, className: "cn-brain-dragged" }
+            : n,
+        );
+  if (drag?.drop !== undefined)
+    nodes.push({
+      id: MARK,
+      type: "mark",
+      data: {},
+      // Over the picked card, which React Flow lifts by 1000.
+      zIndex: 3000,
+      selectable: false,
+      ...box({ x: drag.drop.mark.x, y: drag.drop.mark.y - 2, height: 4 }),
+    });
+  const dropStep = (e: React.DragEvent) => {
+    const op = e.dataTransfer.getData(STEP_DRAG);
+    const at = flow?.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    if (op === "" || at === undefined) return;
+    e.preventDefault();
+    const over = Object.keys(drawn.at).find((id) => {
+      const p = drawn.at[id];
+      return p && at.x >= p.x && at.x <= p.x + CARD_WIDTH && at.y >= p.y && at.y <= p.y + p.height;
+    });
+    if (isGuard(library[op])) {
+      act((b, g) => {
+        const on = b.cards[over ?? ""];
+        return on === undefined ? { refused: "Drop it on the step it goes on top of." } : addGuard(g, library, op, on);
+      });
+      return;
+    }
+    const slot = dropAt(brain, drawn.at, holds, "", at);
+    if (slot !== undefined || empty) add(op, slot ?? { parent: undefined, index: 0 });
+  };
+
   return (
-    <div className="cn-graph" aria-label={`Behavior: ${path}`} role="group">
+    <div className="cn-graph" aria-label={`Behavior: ${path}`} role="group" ref={panel} tabIndex={-1} onKeyDown={keys}>
       <div className="cn-graph-bar">
         <span className="cn-graph-path">{path}</span>
         <input
@@ -197,22 +415,56 @@ export function BrainPanel({ session, path, onOpenGraph, onAgentEdit }: Props) {
         <span style={{ flex: 1 }} />
         <Button onClick={foldAll}>{folded.size > 0 ? "Unfold all" : "Fold branches"}</Button>
         <Button onClick={() => void flow?.fitView({ ...FIT, duration: 200 })}>Fit</Button>
-        {reading.editable && <Button onClick={onOpenGraph}>Edit as graph</Button>}
+        {editable && <Button onClick={onOpenGraph}>Edit as graph</Button>}
+        <ApplyBrain
+          session={session}
+          path={path}
+          play={reading.play ?? "none"}
+          broken={wrong > 0}
+          onStart={() => setNotice(undefined)}
+          onDone={(message) => {
+            setNotice(message);
+            again?.();
+          }}
+        />
       </div>
-      {!reading.editable && (
-        <p className="cn-brain-banner">This text file opens to look at. A graph made from it can be edited.</p>
+      {!editable && (
+        <p className="cn-brain-banner">
+          This text file opens to look at. Convert makes a graph from it that can be edited, and keeps this one.{" "}
+          <Button onClick={convert}>Convert</Button>
+        </p>
       )}
-      {[...(error === undefined ? [] : [error]), ...brain.problems].map((p) => (
+      {notice !== undefined && (
+        <p className="cn-brain-banner" role="status">
+          {notice} <Button onClick={() => setNotice(undefined)}>OK</Button>
+        </p>
+      )}
+      {[...(error === undefined ? [] : [error]), ...(empty ? [] : brain.problems)].map((p) => (
         <p key={p} className="cn-brain-banner cn-graph-error" role="alert">
           {p}
         </p>
       ))}
-      <div className="cn-brain-body">
-        <div className="cn-graph-canvas">
+      <div className="cn-brain-body" data-editable={editable}>
+        {editable && <Palette library={library} onAdd={add} />}
+        <div
+          className="cn-graph-canvas"
+          ref={canvas}
+          onDragOver={(e) => {
+            if (!editable || !e.dataTransfer.types.includes(STEP_DRAG)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={dropStep}
+        >
+          {empty && (
+            <p className="cn-brain-empty">
+              Nothing here yet. Pick a first step on the left, such as “Selector”, which tries steps until one works.
+            </p>
+          )}
           <FoldContext.Provider value={fold}>
             <ReactFlow<FlowNode>
               onInit={setFlow}
-              nodes={drawn.nodes}
+              nodes={nodes}
               edges={drawn.edges}
               nodeTypes={nodeTypes}
               colorMode="dark"
@@ -221,8 +473,24 @@ export function BrainPanel({ session, path, onOpenGraph, onAgentEdit }: Props) {
               minZoom={0.1}
               nodesConnectable={false}
               deleteKeyCode={null}
-              onNodeClick={(_, node) => setSelected(node.type === "card" ? node.id : undefined)}
-              onPaneClick={() => setSelected(undefined)}
+              nodeDragThreshold={4}
+              onNodeDrag={(_, node) => {
+                const { x, y } = node.position;
+                setDrag({ id: node.id, x, y, drop: whereIs(node.id, x, y) });
+              }}
+              onNodeDragStop={(_, node) => {
+                setDrag(undefined);
+                const drop = whereIs(node.id, node.position.x, node.position.y);
+                if (drop !== undefined) act((b, g) => moveCard(b, g, library, node.id, drop));
+              }}
+              onNodeClick={(_, node) => {
+                panel.current?.focus();
+                setSelected(node.type === "card" ? node.id : undefined);
+              }}
+              onPaneClick={() => {
+                panel.current?.focus();
+                setSelected(undefined);
+              }}
             >
               <Background gap={20} size={1.6} />
               <Controls showInteractive={false} />
@@ -234,7 +502,38 @@ export function BrainPanel({ session, path, onOpenGraph, onAgentEdit }: Props) {
               : `${wrong} ${wrong === 1 ? "problem" : "problems"}`}
           </div>
         </div>
-        <BrainDetails graph={reading.graph} card={brain.cards[selected ?? ""]} />
+        <BrainDetails
+          graph={reading.graph}
+          card={card}
+          editing={
+            !editable
+              ? undefined
+              : {
+                  library,
+                  onEdit: (edits: GraphEdit[]) => act(() => ({ edits })),
+                  onRemoveGuard: (guard) => act((_, g) => removeGuard(g, guard)),
+                  actions: (
+                    <>
+                      <Button title="⌥↑" onClick={() => shift(-1)}>
+                        Up
+                      </Button>
+                      <Button title="⌥↓" onClick={() => shift(1)}>
+                        Down
+                      </Button>
+                      <Button title="⌘C" onClick={copy}>
+                        Copy
+                      </Button>
+                      <Button title="⌘V" onClick={paste}>
+                        Paste
+                      </Button>
+                      <Button variant="danger" title="Delete" onClick={remove}>
+                        Delete
+                      </Button>
+                    </>
+                  ),
+                }
+          }
+        />
       </div>
     </div>
   );

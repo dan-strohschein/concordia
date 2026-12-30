@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1 done; 23b.2 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.2 done; 23b.3 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 

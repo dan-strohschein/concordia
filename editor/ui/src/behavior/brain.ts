@@ -17,7 +17,11 @@ export interface BrainReading {
   order: string[];
   problems: Diagnostic[];
   editable: boolean;
+  play?: InPlay;
 }
+
+/** What actors in play run: not this brain, this brain as it is, or an older version. */
+export type InPlay = "none" | "current" | "older";
 
 /** One node on a card: the step itself, or a condition or limit on top of it. */
 export interface Part {

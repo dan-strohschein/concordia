@@ -439,6 +439,68 @@
   flex: 1;
   min-height: 0;
 }
+.cn-brain-body[data-editable="true"] {
+  grid-template-columns: 180px minmax(0, 1fr) 270px;
+}
+.cn-brain-group {
+  display: grid;
+  gap: var(--space-1);
+}
+.cn-brain-group > h4 {
+  margin: var(--space-2) 0 0;
+  color: var(--c-haze);
+  font-size: var(--size-xs);
+}
+.cn-brain-group > .cn-graph-option {
+  text-align: left;
+}
+.cn-brain-dragged {
+  opacity: 0.6;
+}
+.cn-brain-mark {
+  height: 4px;
+  background: var(--c-ion);
+  border-radius: 2px;
+}
+.cn-brain-empty {
+  position: absolute;
+  inset: 30% 20% auto;
+  z-index: 1;
+  color: var(--c-haze);
+  text-align: center;
+  pointer-events: none;
+}
+.cn-brain-asking {
+  max-width: 460px;
+  line-height: 1.5;
+}
+.cn-brain-asking p {
+  margin: var(--space-2) 0 0;
+}
+.cn-brain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+.cn-brain-field {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 5px;
+  color: var(--c-haze);
+}
+.cn-brain-field > .cn-field {
+  box-sizing: border-box;
+  width: 100%;
+}
+.cn-brain-field > textarea {
+  resize: vertical;
+}
+.cn-brain-field > small {
+  grid-column: 2;
+}
 .cn-brain-card {
   --node: var(--n-other);
   position: relative;
