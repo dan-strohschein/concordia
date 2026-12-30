@@ -22,6 +22,51 @@ The engine gives an actor the means to decide. The game's scripts say who, when 
 - Prefer `Act` to `CastSkill` and `RunGraph` in new brains: those succeed at once and can't tell how it went.
 - **Losing a target:** an actor that remembers its target follows it to where it last sensed it, waits there until the memory fades, then the `MoveTo` fails and the tree moves on.
 
+## Behavior profiles
+A `.profile.ron` says in one small file how a kind of actor behaves. Many kinds can share one brain.
+```ron
+Profile(
+    format: 1,
+    brain: "ai/grazer.graph.ron",
+    settings: (
+        side: "animals",
+        moves: (walk: 1.0, run: 4.0),
+        interests: { "friend": (notices: Sides(["town"]), pick: Nearest) },
+        calls: (answers: { "dinner": true }),
+        keys: { "wander_radius": Float(8.0) },
+    ),
+    variants: { "frightened": (interests: { "friend": (enabled: false) }) },
+)
+```
+- **Using one:** give an entity `ai.Agent { profile: "ai/goat.profile.ron" }`. It needs no `ai.Brain`: the engine fills in its AI components.
+- **Settings:** `side`, `moves`, `senses`, `interests`, `lost_sight`, `give_up`, `calls`, `pools`, `keys` (blackboard values), `actions`, and `brain` in a layer that changes it. Leave out what the engine's defaults cover.
+- **Variants** are named changes. A script sets `ai.Agent.variants`, for example `["hard", "frightened"]`; they stack, and the last wins. To give every actor a variant, present and future, put `ai.Variants { variants: ["hard"] }` on any entity. Profiles without that variant ignore it.
+- **The script wins:** what a script sets in `ai.Agent.overrides` stays over every layer until it is cleared. A component changed directly counts too: it becomes an override the next time the actor's layers change. The same goes for what the scene sets on the entity, if it differs from the engine's default.
+- **Switching off:** a layer can't take an entry out, but `enabled: false` turns off an interest or action, and an answer can be `false`.
+- **Another profile:** the actor drops what it does and decides from the top. Blackboard values that the new brain also declares are kept. A change of variant interrupts nothing, unless it changes the brain.
+- **Appearing in play:** list profiles that no placed actor names in `[ai] preload`. Their brains, and those of their variants, load with them.
+- **Editing during play:** in the editor, a saved profile changes its actors at once. If it has a mistake, they keep their settings and the log says why. Shipped games never look.
+- **Checking:** `ai.profile_check { path }` names each mistake: a missing brain, a key the brain doesn't declare, an action that reaches farther than the actor sees. `ai.inspect` shows every setting in force and the layer it came from.
+
+### Choosing what to do
+List what a kind can do, and let the brain pick:
+```ron
+actions: {
+    "bite": (max_range: 1.4, weight: 3.0, cooldown: 1.2, turn: (pool: "strike", cost: 1)),
+    "leap": (min_range: 3.0, max_range: 6.0, cooldown: 6.0),
+}
+```
+- **`UseAction { target_key, approach, limit_seconds }`** draws one by weight from the actions that are on, off cooldown and in range, then runs it as an `Act`. With `approach`, it also takes actions up to that many metres out of range, and walks there first.
+- An action with a `turn` waits for it like `TakeTurn`. Put what the actor does meanwhile in a later branch of the same selector: `[UseAction, Strafe]`.
+- A cooldown counts from the action's end, also when it was interrupted.
+- `Act { action }` still names one itself. If the actor's list has that action, its switch and cooldown count, but not its range.
+
+### Following and giving up
+These apply to `MoveTo` with `follow`, and to walking into range.
+- **`lost_sight`:** after half a second without sensing its target, the actor goes to where it last sensed it and waits until the memory fades (`GoToLastSeen`, the default), stops at once (`Stop`), or looks around there (`Search(seconds: 6.0, radius: 8.0)`). It doesn't repeat a vain search until it senses the target again.
+- **`give_up`:** `after_seconds: At(10.0)` or `beyond_home: At(20.0)` ends a chase. The actor then leaves that target alone for `rest_seconds` (5 by default), and doesn't use actions on it either. If the target hurts it, the rest ends at once.
+- **Home** is where an actor with a profile first appeared. A script can move it: `ai.Home { position }`. A brain that declares the `Vec3` key `home` finds it there, so `MoveTo { key: "home" }` walks back.
+
 ## Taking turns
 A **pool** is a named limit on any entity: how many may strike the player at once, talk to the shopkeeper, or sit on a bench. Only the game knows what a turn is for.
 ```ron
@@ -106,15 +151,31 @@ PositionQuery(
 
 ## Behavior graphs
 - A brain can name a Behavior `.graph.ron` instead of a `.bt.ron` (`ai.Brain { tree: "ai/guard.graph.ron" }`); play start compiles it to the same tree.
-- Nodes are the `behavior.*` set in `graph_list_nodes` (one per tree node above, plus `behavior.fail`). Composites order children by `child0`–`child3`; decorators have one `child`; parameters are constant inputs (`op`: eq, ne, lt, le, gt, ge, set, unset; `abort`: none, self, lower).
+- Nodes are the `behavior.*` set in `graph_list_nodes` (one per tree node above, plus `behavior.fail`). Composites take any number of children, in the order of `child0`, `child1`, …; decorators have one `child`; parameters are constant inputs (`op`: eq, ne, lt, le, gt, ge, set, unset; `abort`: none, self, lower).
 - The graph's variables are the blackboard keys (bool, i32/i64, f32, Vec3, EntityId, String). A wrong value or unknown key is a diagnostic naming the node and pin.
-- Utility selectors and their curves are written in `.bt.ron` for now.
+- **Weighing options:** `behavior.utility { momentum, top_n }` runs the `behavior.option { name, weight }` child that scores best. A score is the weight times the option's factors (`factor0`, `factor1`, …), each linked from a curve node: `utility.linear`, `polynomial`, `logistic`, `logit` or `piecewise`. A curve reads one of `key` (a number or bool), `value` (a constant) or `graph`.
+- **Your own scoring:** `graph` names a pure Function `.graph.ron` with one f32 output, whose inputs are blackboard keys of the same name and type (in `.bt.ron`: `input: Graph("ai/worry.graph.ron")`). Unset keys read as 0. If it is missing or doesn't fit the tree's keys, the tree doesn't load, and the log says why.
+- **From text to graph:** `ai.convert { path: "ai/guard.bt.ron" }` writes `ai/guard.graph.ron`, checked to compile to exactly the same tree, and leaves the original. Point `ai.Brain` at the graph to use it.
 
 ## Perception
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.
 - Sight checks line of sight through physics. Raise `ai.Noise` on a noise's source and `ai.Damaged` on a victim. `ai.Memory` decays.
 - The strongest hostile fills `target` and `target_position` when the tree declares them.
 - **Interests** let one actor track several things: `ai.Interests { by_name: { "ward": (notices: Sides(["town"]), pick: Nearest), "threat": (notices: OtherSides) } }`. Each fills `<name>` and `<name>_position`, where the tree declares them. `pick` is `Strongest` (default) or `Nearest` to where it was last sensed. `enabled: false` makes one let go.
+
+## Watching actors
+None of this changes the game, so a session plays the same with it on or off.
+- **What it did and why:** `ai.history { entity, seconds }` tells what an actor chose lately, with every option's score, and how its tasks ended: "it can't get in range", "a branch before it took over". It reads a running game without stepping it. Something that repeats is counted, not listed again.
+- **What it does now:** `ai.inspect`. `ai.trace` steps the game and lists each decision.
+- **Drawings in the level:** the debug layers below. To play with them, run `concordia run --debug-layers ai_senses,ai_turns`; F3 hides and shows them. In the editor, use `viewport.overlays { debug: [...] }`. A shipped game never draws them.
+
+| Layer | Shows |
+|---|---|
+| `ai_senses` | Sight cones (red while it senses someone) and hearing circles |
+| `ai_memory` | A line to each thing it remembers, where it last sensed it; fades with the memory. Yellow: where it searches |
+| `ai_turns` | Orange: it holds a turn on that entity. Pale yellow: it waits for one |
+| `ai_places` | Shared circles, and each actor's place on them |
+| `ai_queries` | The points its position query judges now: greener is better, red was dropped (first 8 actors) |
 
 ## LLM plans (opt-in)
 - A `Plan { goal, deadline_ticks, options, key }` task asks an `LlmProvider` to pick one of `options`; the answer must match a schema generated from the reflected `ai.PlannerReply`. It lands in `key`, or the task fails (invalid, failed or late) and the tree's fallback runs.

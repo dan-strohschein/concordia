@@ -42,6 +42,8 @@ fn def_of(op: &OpSpec) -> NodeDef {
                 required: false,
             })
             .collect(),
+        more_exec_out: None,
+        more_inputs: None,
     }
 }
 

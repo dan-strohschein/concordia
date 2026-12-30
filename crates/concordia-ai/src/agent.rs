@@ -9,9 +9,12 @@ use concordia_reflect::Reflect;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, processor};
 use serde::{Deserialize, Serialize};
 
+use crate::chase::{Home, settle_homes};
 use crate::engine::{base_seed, stream};
 use crate::perception::{SENSE, switched_off};
-use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Trees};
+use crate::profile::Given;
+use crate::{BbValue, Blackboard, Brain, BtState, Memory, Perceiver, Settings, Trees};
+use concordia_scene::builtin::Transform;
 
 /// The `ai.prepare` processor's name.
 pub const PREPARE: &str = "ai.prepare";
@@ -24,11 +27,23 @@ pub struct Agent {
     /// Off: it stops its task, senses nothing and decides nothing. It keeps its blackboard and
     /// memory; on again, it decides from the top of its tree.
     pub enabled: bool,
+    /// Its behavior profile, a `.profile.ron` path (empty: none). It fills the actor's AI
+    /// components; what is set on them differently wins.
+    pub profile: String,
+    /// The profile's variants it has on, lowest first.
+    pub variants: Vec<String>,
+    /// Settings over all of those, until they are cleared.
+    pub overrides: Settings,
 }
 
 impl Default for Agent {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            profile: String::new(),
+            variants: Vec::new(),
+            overrides: Settings::default(),
+        }
     }
 }
 
@@ -42,19 +57,19 @@ pub struct AiTell {
     pub value: BbValue,
 }
 
-/// The tree each brain ran last tick, so a swap can stop what the old one was doing. Derived from
+/// The tree each brain ran last tick, and for which profile, so a swap can stop what the old one was doing. Derived from
 /// `ai.Brain`, so it isn't hashed.
 #[derive(Debug, Clone, Default)]
-pub struct RunningTrees(BTreeMap<EntityId, String>);
+pub struct RunningTrees(BTreeMap<EntityId, (String, String)>);
 
 impl RunningTrees {
-    /// Notes that `id` runs `tree`; the tree it ran before, if that was another.
-    pub(crate) fn note(&mut self, id: EntityId, tree: &str) -> Option<String> {
+    /// Notes that `id` runs `tree` for `profile`; the tree it ran before, if either was another.
+    pub(crate) fn note(&mut self, id: EntityId, tree: &str, profile: &str) -> Option<String> {
         match self.0.get_mut(&id) {
-            Some(old) if old == tree => None,
-            Some(old) => Some(std::mem::replace(old, tree.to_owned())),
+            Some((old, of)) if old == tree && of == profile => None,
+            Some(old) => Some(std::mem::replace(old, (tree.to_owned(), profile.to_owned())).0),
             None => {
-                self.0.insert(id, tree.to_owned());
+                self.0.insert(id, (tree.to_owned(), profile.to_owned()));
                 None
             }
         }
@@ -103,6 +118,9 @@ pub(crate) fn add_prepare(schedule: &mut Schedule) {
             .reads::<BtState>()
             .reads::<Perceiver>()
             .reads::<Memory>()
+            .reads::<Given>()
+            .reads::<Home>()
+            .reads::<Transform>()
             .writes::<Blackboard>()
             .receives::<AiTell>()
             .reads_resource::<Trees>()
@@ -110,6 +128,7 @@ pub(crate) fn add_prepare(schedule: &mut Schedule) {
             .run(move |view: &mut View<'_>, _| {
                 set_up_brains(view, &mut warned);
                 set_up_memories(view);
+                settle_homes(view);
                 hear_tells(view);
             }),
     );

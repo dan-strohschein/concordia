@@ -31,6 +31,11 @@ proptest! {
     }
 }
 
+/// No Function graphs.
+fn none(_: &str) -> f32 {
+    0.0
+}
+
 fn option(name: &str, inputs: &[f32], weight: f32) -> UtilityOption {
     UtilityOption {
         name: name.into(),
@@ -52,14 +57,14 @@ fn option(name: &str, inputs: &[f32], weight: f32) -> UtilityOption {
 fn utility_compensation_factor_matches_iaus_formula() {
     let bb = Blackboard::default();
     // One consideration: no compensation.
-    assert!((score(&option("a", &[0.5], 1.0), &bb) - 0.5).abs() < 1e-6);
+    assert!((score(&option("a", &[0.5], 1.0), &bb, &none) - 0.5).abs() < 1e-6);
     // Three at 0.5: product 0.125; modification 1 − 1/3; makeup (1 − 0.5)·(2/3); final 0.5 + makeup·0.5 each.
     let s = 0.5f32;
     let comp = s + (1.0 - s) * (1.0 - 1.0 / 3.0) * s;
-    assert!((score(&option("b", &[0.5, 0.5, 0.5], 1.0), &bb) - comp.powi(3)).abs() < 1e-6);
+    assert!((score(&option("b", &[0.5, 0.5, 0.5], 1.0), &bb, &none) - comp.powi(3)).abs() < 1e-6);
     // Weight scales; a zero consideration vetoes.
-    assert!((score(&option("c", &[0.5], 2.0), &bb) - 1.0).abs() < 1e-6);
-    assert_eq!(score(&option("d", &[0.0, 1.0], 1.0), &bb), 0.0);
+    assert!((score(&option("c", &[0.5], 2.0), &bb, &none) - 1.0).abs() < 1e-6);
+    assert_eq!(score(&option("d", &[0.0, 1.0], 1.0), &bb, &none), 0.0);
 }
 
 #[test]
@@ -73,16 +78,22 @@ fn utility_selection_is_seeded_and_reproducible() {
     // Best: the highest score; momentum keeps the current choice unless beaten by more than it.
     let best = Selection::Best { momentum: 0.0 };
     assert_eq!(
-        choose(&options, &bb, &best, None, &mut SimRng::new(1))
+        choose(&options, (&bb, &none), &best, None, &mut SimRng::new(1))
             .unwrap()
             .index,
         0
     );
     let sticky = Selection::Best { momentum: 0.1 };
     assert_eq!(
-        choose(&options, &bb, &sticky, Some(1), &mut SimRng::new(1))
-            .unwrap()
-            .index,
+        choose(
+            &options,
+            (&bb, &none),
+            &sticky,
+            Some(1),
+            &mut SimRng::new(1)
+        )
+        .unwrap()
+        .index,
         1,
         "0.85 × 1.1 beats 0.9"
     );
@@ -95,7 +106,7 @@ fn utility_selection_is_seeded_and_reproducible() {
         let mut rng = SimRng::new(seed);
         (0..200)
             .map(|_| {
-                choose(&options, &bb, &random, None, &mut rng)
+                choose(&options, (&bb, &none), &random, None, &mut rng)
                     .unwrap()
                     .index
             })
@@ -108,7 +119,7 @@ fn utility_selection_is_seeded_and_reproducible() {
     assert!(
         choose(
             &[option("z", &[0.0], 1.0)],
-            &bb,
+            (&bb, &none),
             &best,
             None,
             &mut SimRng::new(1)

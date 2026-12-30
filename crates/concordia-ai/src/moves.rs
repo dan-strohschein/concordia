@@ -153,6 +153,9 @@ impl EngineHost<'_> {
             Status::Running => self.moving.note(step),
             _ => self.halt(),
         }
+        if status == Status::Failure {
+            return self.fail("it can't move there, or has nothing to move for");
+        }
         status
     }
 
@@ -330,13 +333,7 @@ impl EngineHost<'_> {
             return Some(Status::Success);
         }
         if step.goal.is_none() {
-            let seed = processor_seed(self.shared.seed, self.shared.tick, "ai.wander");
-            let mut rng = SimRng::new(seed).fork(stream(self.id));
-            let next = (0..8).find_map(|_| {
-                let angle = std::f32::consts::TAU * rng.next_f32();
-                let far = radius * rng.next_f32().sqrt();
-                self.reach(on_circle(around, far, angle))
-            })?;
+            let next = self.random_point(around, radius, "ai.wander")?;
             step.goal = Some(next.to_array());
         }
         self.walk_on(step, Pace::Walk)
@@ -437,6 +434,17 @@ impl EngineHost<'_> {
         if self.nav.as_ref().is_some_and(|n| n.target.is_some()) {
             self.set_nav_target(None);
         }
+    }
+
+    /// A random point it can walk to within `radius` of `around`, drawn from random stream `name`.
+    pub(crate) fn random_point(&self, around: Vec3, radius: f32, name: &str) -> Option<Vec3> {
+        let seed = processor_seed(self.shared.seed, self.shared.tick, name);
+        let mut rng = SimRng::new(seed).fork(stream(self.id));
+        (0..8).find_map(|_| {
+            let angle = std::f32::consts::TAU * rng.next_f32();
+            let far = radius * rng.next_f32().sqrt();
+            self.reach(on_circle(around, far, angle))
+        })
     }
 
     fn level(&self) -> Level<'_> {

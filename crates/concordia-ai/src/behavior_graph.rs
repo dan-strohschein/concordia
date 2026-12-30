@@ -5,9 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_graph::{
-    Code, Diagnostic, Graph, GraphKind, Input, Literal, Node, NodeLibrary, check,
+    Code, Diagnostic, Graph, GraphKind, Input, Literal, Node, NodeLibrary, check, pin_number,
 };
 
+use crate::utility::{self, Consideration, Curve, Selection, UtilityOption};
 use crate::{
     Abort, BbType, BbValue, BehaviorTree, CmpOp, NodeKind, Pace, ParallelPolicy, Spec, TaskKind,
 };
@@ -101,7 +102,15 @@ struct Compiler<'g> {
     visiting: BTreeSet<String>,
 }
 
-const CHILDREN: [&str; 4] = ["child0", "child1", "child2", "child3"];
+/// The nodes linked from `node`'s `child0`, `child1`, …, by number.
+fn numbered_children<'g>(graph: &'g Graph, node: &str) -> Vec<&'g str> {
+    let of_node = graph.exec.iter().filter(|e| e.0 == node);
+    let mut found: Vec<(u32, &str)> = of_node
+        .filter_map(|e| Some((pin_number(&e.1, "child")?, e.2.as_str())))
+        .collect();
+    found.sort_by_key(|(n, _)| *n);
+    found.into_iter().map(|(_, child)| child).collect()
+}
 
 impl Compiler<'_> {
     fn spec(&mut self, id: &str) -> Result<Spec, Diagnostic> {
@@ -118,20 +127,25 @@ impl Compiler<'_> {
             node,
             keys: self.keys,
         };
+        if node.op == "behavior.utility" {
+            let spec = self.utility(id, &p);
+            self.visiting.remove(id);
+            return spec;
+        }
         let (kind, pins): (NodeKind, &[&str]) = match node.op.as_str() {
-            "behavior.sequence" => (NodeKind::Sequence, &CHILDREN),
-            "behavior.selector" => (NodeKind::Selector, &CHILDREN),
+            "behavior.sequence" => (NodeKind::Sequence, &["child0"]),
+            "behavior.selector" => (NodeKind::Selector, &["child0"]),
             "behavior.parallel" => (
                 NodeKind::Parallel {
                     policy: p.policy()?,
                 },
-                &CHILDREN,
+                &["child0"],
             ),
             "behavior.random" => (
                 NodeKind::RandomSelector {
                     weights: Vec::new(),
                 },
-                &CHILDREN,
+                &["child0"],
             ),
             "behavior.condition" => (p.condition()?, &["child"]),
             "behavior.cooldown" => (
@@ -172,7 +186,11 @@ impl Compiler<'_> {
             _ => (NodeKind::Task(p.task()?), &[]),
         };
         let mut children = Vec::new();
-        for child in self::children(self.graph, id, pins) {
+        let linked = match pins {
+            ["child0"] => numbered_children(self.graph, id),
+            _ => self::children(self.graph, id, pins),
+        };
+        for child in linked {
             children.push(self.spec(child)?);
         }
         self.visiting.remove(id);
@@ -183,6 +201,42 @@ impl Compiler<'_> {
             other => other,
         };
         Ok(Spec::new(kind).children(children))
+    }
+
+    /// A `behavior.utility` and its `behavior.option`s.
+    fn utility(&mut self, id: &str, p: &Params<'_>) -> Result<Spec, Diagnostic> {
+        let momentum = p.opt_float("momentum")?.unwrap_or(0.0);
+        let selection = match p.node.inputs.contains_key("top_n") {
+            true => Selection::TopN {
+                n: p.int("top_n")?.clamp(0, u32::MAX.into()) as u32,
+                momentum,
+            },
+            false => Selection::Best { momentum },
+        };
+        let (mut options, mut branches) = (Vec::new(), Vec::new());
+        for option in numbered_children(self.graph, id) {
+            let node = &self.graph.nodes[option];
+            let fail = |pin, message: &str| Err(diag(Some(option), pin, message.to_owned()));
+            if node.op != "behavior.option" {
+                return fail(
+                    None,
+                    "a `behavior.utility`'s children are `behavior.option`s",
+                );
+            }
+            let branch = self::children(self.graph, option, &["child"]);
+            let [branch] = branch.as_slice() else {
+                return fail(Some("child"), "an option needs one child");
+            };
+            let of_option = Params {
+                id: option,
+                node,
+                keys: self.keys,
+            };
+            options.push(of_option.option(self.graph)?);
+            branches.push(self.spec(branch)?);
+        }
+        let kind = NodeKind::UtilitySelector { options, selection };
+        Ok(Spec::new(kind).children(branches))
     }
 }
 
@@ -283,8 +337,98 @@ impl Params<'_> {
                     .map_err(|_| bad())?;
                 BbValue::Vec3(v.try_into().map_err(|_| bad())?)
             }
-            BbType::Entity => return Err(bad()),
+            BbType::Entity => BbValue::Entity(t.parse().map_err(|_| bad())?),
         })
+    }
+
+    /// A `behavior.option` without its child.
+    fn option(&self, graph: &Graph) -> Result<UtilityOption, Diagnostic> {
+        let factors = self.node.inputs.iter();
+        let mut factors: Vec<(u32, &str, &Input)> = factors
+            .filter_map(|(pin, input)| Some((pin_number(pin, "factor")?, pin.as_str(), input)))
+            .collect();
+        factors.sort_by_key(|(n, ..)| *n);
+        let mut considerations = Vec::new();
+        for (_, pin, input) in factors {
+            let Input::Link(from, _) = input else {
+                return self.fail(pin, "link a factor from a `utility.` curve".into());
+            };
+            let curve = Params {
+                id: from,
+                node: &graph.nodes[from],
+                keys: self.keys,
+            };
+            considerations.push(curve.consideration()?);
+        }
+        Ok(UtilityOption {
+            name: self.text("name")?,
+            weight: self.opt_float("weight")?.unwrap_or(1.0),
+            considerations,
+        })
+    }
+
+    /// A curve node as a factor.
+    fn consideration(&self) -> Result<Consideration, Diagnostic> {
+        let or = |pin: &str, default: f32| Ok(self.opt_float(pin)?.unwrap_or(default));
+        let curve = match self.node.op.as_str() {
+            "utility.linear" => Curve::Linear {
+                slope: or("slope", 1.0)?,
+                intercept: or("intercept", 0.0)?,
+            },
+            "utility.polynomial" => Curve::Polynomial {
+                exponent: or("exponent", 2.0)?,
+                slope: or("slope", 1.0)?,
+                x_shift: or("x_shift", 0.0)?,
+                y_shift: or("y_shift", 0.0)?,
+            },
+            "utility.logistic" => Curve::Logistic {
+                steepness: or("steepness", 10.0)?,
+                midpoint: or("midpoint", 0.5)?,
+            },
+            "utility.logit" => Curve::Logit {
+                scale: or("scale", 0.1)?,
+            },
+            "utility.piecewise" => Curve::Piecewise {
+                points: self.points()?,
+            },
+            other => {
+                let message = format!(
+                    "`{other}` is no factor: use utility.linear, polynomial, logistic, logit or piecewise"
+                );
+                return Err(diag(Some(self.id), None, message));
+            }
+        };
+        let given = |pin: &&str| self.node.inputs.contains_key(*pin);
+        let sources: Vec<&str> = ["key", "value", "graph"]
+            .into_iter()
+            .filter(given)
+            .collect();
+        let input = match sources.as_slice() {
+            ["key"] => utility::Input::Key(self.key("key")?.0),
+            ["value"] => utility::Input::Constant(self.float("value")?),
+            ["graph"] => utility::Input::Graph(self.text("graph")?),
+            _ => return self.fail("key", "give one of `key`, `value` and `graph`".into()),
+        };
+        Ok(Consideration { input, curve })
+    }
+
+    /// `points`, written `x y, x y`.
+    fn points(&self) -> Result<Vec<[f32; 2]>, Diagnostic> {
+        let text = self.text("points")?;
+        let pairs = text.split(',').map(|pair| {
+            let mut numbers = pair.split_whitespace().map(|n| n.parse::<f32>().ok());
+            match (numbers.next(), numbers.next(), numbers.next()) {
+                (Some(Some(x)), Some(Some(y)), None) => Some([x, y]),
+                _ => None,
+            }
+        });
+        match pairs.collect::<Option<Vec<_>>>() {
+            Some(points) if points.is_sorted_by(|a, b| a[0] <= b[0]) => Ok(points),
+            _ => self.fail(
+                "points",
+                format!("{text:?}: points like `0 0, 0.5 1`, from left to right"),
+            ),
+        }
     }
 
     fn policy(&self) -> Result<ParallelPolicy, Diagnostic> {
@@ -425,9 +569,19 @@ impl Params<'_> {
                     .opt_float("limit_seconds")?
                     .unwrap_or_else(crate::bt::act_limit),
             },
+            "behavior.use_action" => TaskKind::UseAction {
+                target_key: self.key("target_key")?.0,
+                approach: self.opt_float("approach")?.unwrap_or_default(),
+                limit_seconds: self
+                    .opt_float("limit_seconds")?
+                    .unwrap_or_else(crate::bt::act_limit),
+            },
             "behavior.set_key" => {
                 let (key, ty) = self.key("key")?;
-                let value = self.value("value", &self.text("value")?, ty)?;
+                let value = match self.node.inputs.contains_key("value") {
+                    true => self.value("value", &self.text("value")?, ty)?,
+                    false => BbValue::None,
+                };
                 TaskKind::SetBlackboard { key, value }
             }
             "behavior.cast" => TaskKind::CastSkill {
@@ -450,6 +604,9 @@ impl Params<'_> {
             },
             "behavior.succeed" => TaskKind::Succeed,
             "behavior.fail" => TaskKind::Fail,
+            "behavior.custom" => TaskKind::Custom {
+                name: self.text("name")?,
+            },
             other => {
                 return Err(diag(
                     Some(self.id),

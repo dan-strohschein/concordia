@@ -29,6 +29,8 @@ pub struct Player {
     has_ui: bool,
     clipboard: Box<dyn Clipboard>,
     copied: u64,
+    debug: Vec<String>,
+    debug_on: bool,
 }
 
 impl std::fmt::Debug for Player {
@@ -63,6 +65,26 @@ impl Player {
             has_ui: true,
             clipboard,
             copied: 0,
+            debug: Vec::new(),
+            debug_on: true,
+        }
+    }
+
+    /// Draws these debug layers over the game; F3 hides and shows them. For development: a
+    /// shipped game's player passes none.
+    #[must_use]
+    pub fn with_debug_layers(mut self, layers: Vec<String>) -> Self {
+        self.debug = layers;
+        self
+    }
+
+    fn show_debug(&mut self, api: &mut ApiCall<'_>) {
+        if !self.draws || self.debug.is_empty() {
+            return;
+        }
+        let layers = if self.debug_on { &self.debug[..] } else { &[] };
+        if let Err(e) = api("viewport.overlays", json!({ "debug": layers })) {
+            self.warn_once("debug layers", &e);
         }
     }
 
@@ -103,6 +125,7 @@ impl Player {
                 self.rescale(*scale_factor);
                 api("sim.play", json!({}))?;
                 self.viewport(api)?;
+                self.show_debug(api);
                 self.present(api);
             }
             WindowEvent::Resized { width, height } => {
@@ -121,6 +144,15 @@ impl Player {
             }
             WindowEvent::Closing => {}
             WindowEvent::Input(input) => {
+                if let InputEvent::Key {
+                    key: KeyCode::F3,
+                    pressed: true,
+                    echo: false,
+                } = input
+                {
+                    self.debug_on = !self.debug_on;
+                    self.show_debug(api);
+                }
                 self.input(input, api)?;
                 self.sync_clipboard(api);
             }

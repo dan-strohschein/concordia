@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.4 done; 23a.5 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; 23a.0 to 23a.5 done; 23a.6 done; 23a.7 next · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
@@ -162,6 +162,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - Utility selectors, options and curves as nodes, and scores from a Function graph.
   - `ai.convert`: `.bt.ron` to `.graph.ron`, checked to compile back to the same tree.
 - **Tests:** `every_node_kind_round_trips_through_a_graph`, `a_function_graph_scores_an_option`, `old_four_child_graphs_still_load`.
+- **As built (2026-12-29):** options are `behavior.option` nodes whose factors link from curve nodes; a curve can read a Function graph. The existing graph tests cover four-child graphs. `behavior.custom` and clearing a key (`behavior.set_key` without a value) were missing from graphs and are there now. **For M23b:** the editor draws only the pins `exec_out` and `inputs` list, so it must also draw numbered ones (`more_exec_out`, `more_inputs`).
 
 ### Phase 23a.6: Behavior profiles and variants
 - **Objective:** D7, D9 and D16. The profile is the one place a developer says how an actor behaves.
@@ -172,6 +173,8 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - **Variants:** named changes to a profile, such as `hard`, `night` or `frightened`: limits, delays, senses, and which actions and branches are available. Scripts choose the variant for one actor or for all, in play. Difficulty is one use.
   - `ai.profile_check` (MCP): unknown actions, an action range longer than sight, a missing brain.
 - **Tests:** `a_profile_fills_only_what_the_entity_leaves_out`, `two_kinds_share_one_brain`, `a_variant_changes_a_limit_in_play`, `every_default_behaviour_can_be_switched_off`, `profile_check_names_each_mistake`.
+- **As built, part 1 (2026-12-29):** profiles, stacked variants, `ai.Variants` for everyone, overrides, live edits in development, `ai.profile_check`, and settings with their layer in `ai.inspect`. Roles are left to groups. 
+- **As built, part 2 (2026-12-29):** the task `UseAction` draws among a profile's actions, waits for turns and can walk into range. `lost_sight` and `give_up` guide every follower, with a rest after giving up. `ai.Home` and the key `home`. Tests: `tests/choices.rs`.
 
 ### Phase 23a.7: Seeing it, and the test room
 - **Objective:** D11, and enough debug data for M23b.
@@ -182,6 +185,7 @@ These aren't in the backlog. 23a.1 closes them first, because everything else ne
   - **A peaceful actor** in the test room: an animal that wanders, follows the player and runs from loud noises. It is built from a profile alone, with no engine code of its own.
   - `docs/guides/ai.md` and the crate's `AGENTS.md`.
 - **Tests:** `history_reads_do_not_change_the_world_hash`, `the_test_room_replays_exactly_at_1_and_8_threads`.
+- **In two PRs:** (a) `ai.history`, five debug layers (`ai_senses`, `ai_memory`, `ai_turns`, `ai_places`, `ai_queries`) and `concordia run --scene`/`--debug-layers` (F3 hides them), done 2026-12-29; (b) the test room. The author chose for it: a high camera and one behind the shoulder, switched with a key; a strike flashes and nudges the player; the drawings start on.
 - **Done criteria:** **checkpoint 1:** the author walks around the test room.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)

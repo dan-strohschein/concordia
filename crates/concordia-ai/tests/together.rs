@@ -255,10 +255,26 @@ fn a_lost_role_passes_to_the_nearest_member_or_stays_vacant() {
         Some(BbValue::Text("leader".into()))
     );
     // Switched off counts as lost, and switching on again doesn't take the role back.
-    s.world.insert(ids[2], Agent { enabled: false }).unwrap();
+    s.world
+        .insert(
+            ids[2],
+            Agent {
+                enabled: false,
+                ..Agent::default()
+            },
+        )
+        .unwrap();
     s.step(2);
     assert_eq!(leaders(&s, &ids), [3]);
-    s.world.insert(ids[2], Agent { enabled: true }).unwrap();
+    s.world
+        .insert(
+            ids[2],
+            Agent {
+                enabled: true,
+                ..Agent::default()
+            },
+        )
+        .unwrap();
     s.step(2);
     assert_eq!(leaders(&s, &ids), [3]);
 
@@ -330,7 +346,15 @@ fn places_are_even_and_nobody_crosses_the_circle() {
     }
     // The places follow what they are around, and close up when someone leaves.
     s.move_to(target, 12.0, 10.0);
-    s.world.insert(ids[1], Agent { enabled: false }).unwrap();
+    s.world
+        .insert(
+            ids[1],
+            Agent {
+                enabled: false,
+                ..Agent::default()
+            },
+        )
+        .unwrap();
     s.step(3);
     let center = Vec3::new(12.0, 0.0, 10.0);
     let left = [0, 2, 3, 4].map(|k| angle(&s, ids[k], center));
@@ -440,7 +464,15 @@ fn answers_are_varied_and_a_switched_off_actor_gives_none() {
     for id in &ids {
         s.answers(*id, "help", |c| c.delay = (0.1, 1.0));
     }
-    s.world.insert(ids[3], Agent { enabled: false }).unwrap();
+    s.world
+        .insert(
+            ids[3],
+            Agent {
+                enabled: false,
+                ..Agent::default()
+            },
+        )
+        .unwrap();
     let bell = s.thing(0.0, 0.0);
     // The game itself may call: this bell has no brain.
     let ring = AiCalled {

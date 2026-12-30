@@ -134,7 +134,15 @@ impl Setup {
     }
 
     fn switch(&mut self, id: EntityId, enabled: bool) {
-        self.world.insert(id, Agent { enabled }).unwrap();
+        self.world
+            .insert(
+                id,
+                Agent {
+                    enabled,
+                    ..Agent::default()
+                },
+            )
+            .unwrap();
     }
 
     fn key(&self, id: EntityId, key: &str) -> Option<BbValue> {

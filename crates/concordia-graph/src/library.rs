@@ -42,6 +42,13 @@ pub struct NodeDef {
     pub inputs: Vec<PinDef>,
     /// Data outputs.
     pub outputs: Vec<PinDef>,
+    /// It takes any number of exec outputs of this name and a number (`child0`, `child1`, …);
+    /// `exec_out` lists the first few.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_exec_out: Option<String>,
+    /// It takes any number of inputs like this one, its name and a number (`factor0`, …).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_inputs: Option<PinDef>,
 }
 
 impl NodeDef {
@@ -165,7 +172,16 @@ pub(crate) fn pure(
         exec_out: Vec::new(),
         inputs,
         outputs,
+        more_exec_out: None,
+        more_inputs: None,
     }
+}
+
+/// The number `n` of pin `<prefix><n>` (written plainly: no sign, no leading zeros).
+pub fn pin_number(pin: &str, prefix: &str) -> Option<u32> {
+    let digits = pin.strip_prefix(prefix)?;
+    let n: u32 = digits.parse().ok()?;
+    (n.to_string() == digits).then_some(n)
 }
 
 /// A node with control flow.
@@ -195,6 +211,43 @@ fn event(op: &str, category: &str, docs: &str, exec_out: &[&str], outputs: Vec<P
 
 /// The op of a placeholder for an untranslated source node (M5 5.12, `translate.scaffold`).
 pub const PLACEHOLDER: &str = "translate.placeholder";
+
+/// The first children a composite shows; it takes any number.
+const CHILDREN: [&str; 4] = ["child0", "child1", "child2", "child3"];
+
+/// `def`, with any number of `child<n>` outputs.
+fn many_children(def: NodeDef) -> NodeDef {
+    NodeDef {
+        more_exec_out: Some("child".to_owned()),
+        ..def
+    }
+}
+
+/// A factor of a `behavior.option`: a response curve of one x.
+fn curve(op: &str, formula: &str, params: &[&str]) -> NodeDef {
+    let docs = format!(
+        "A factor of a `behavior.option`: {formula}, kept in [0, 1]. x is blackboard `key`, a constant `value`, or the f32 output of the pure Function graph `graph`."
+    );
+    let source = [
+        ("key", PinType::String),
+        ("value", PinType::F32),
+        ("graph", PinType::String),
+    ];
+    let source = source.map(|(name, ty)| pin(name, ty, false));
+    let params = params.iter().map(|p| pin(p, PinType::F32, false));
+    let inputs = source.into_iter().chain(params).collect();
+    pure(op, "Utility", &docs, inputs, vec![out("out", PinType::F32)])
+}
+
+fn piecewise() -> NodeDef {
+    let mut def = curve(
+        "utility.piecewise",
+        "straight lines through `points`, like `0 0, 0.5 1, 1 0`",
+        &[],
+    );
+    def.inputs.push(req("points", PinType::String));
+    def
+}
 
 fn core_nodes() -> Vec<NodeDef> {
     use PinType::*;
@@ -374,22 +427,22 @@ fn core_nodes() -> Vec<NodeDef> {
             &["child"],
             vec![],
         ),
-        flow(
+        many_children(flow(
             "behavior.sequence",
             "Behavior",
             "Runs children in order until one fails.",
-            (&["in"], &["child0", "child1", "child2", "child3"]),
+            (&["in"], &CHILDREN),
             vec![],
             vec![],
-        ),
-        flow(
+        )),
+        many_children(flow(
             "behavior.selector",
             "Behavior",
             "Runs children in order until one succeeds.",
-            (&["in"], &["child0", "child1", "child2", "child3"]),
+            (&["in"], &CHILDREN),
             vec![],
             vec![],
-        ),
+        )),
         flow(
             "behavior.succeed",
             "Behavior",
@@ -398,6 +451,27 @@ fn core_nodes() -> Vec<NodeDef> {
             vec![],
             vec![],
         ),
+        curve(
+            "utility.linear",
+            "`slope` × x + `intercept` (1 and 0 if absent)",
+            &["slope", "intercept"],
+        ),
+        curve(
+            "utility.polynomial",
+            "`slope` × (x − `x_shift`)^`exponent` + `y_shift` (1, 0, 2 and 0 if absent)",
+            &["exponent", "slope", "x_shift", "y_shift"],
+        ),
+        curve(
+            "utility.logistic",
+            "an S from 0 to 1, crossing 0.5 at `midpoint` (0.5 if absent), as steep as `steepness` (10 if absent)",
+            &["steepness", "midpoint"],
+        ),
+        curve(
+            "utility.logit",
+            "0.5 + `scale` × ln(x ÷ (1 − x)) (0.1 if absent)",
+            &["scale"],
+        ),
+        piecewise(),
         pure(
             "utility.curve",
             "Utility",
@@ -459,12 +533,12 @@ fn core_nodes() -> Vec<NodeDef> {
 }
 
 /// The behavior-tree node set beyond root, sequence, selector and succeed (M4 4.12e): composites
-/// (`child0`–`child3`), decorators (one `child`) and tasks, parameters as constant inputs.
+/// (`child0`, `child1`, …), decorators (one `child`) and tasks, parameters as constant inputs.
 fn behavior_nodes() -> Vec<NodeDef> {
     use PinType::{Bool, F32, I32, String};
-    let children: &[&str] = &["child0", "child1", "child2", "child3"];
     let composite = |op: &str, docs: &str, inputs| {
-        flow(op, "Behavior", docs, (&["in"], children), inputs, vec![])
+        let pins: (&[&str], &[&str]) = (&["in"], &CHILDREN);
+        many_children(flow(op, "Behavior", docs, pins, inputs, vec![]))
     };
     let decorator = |op: &str, docs: &str, inputs| {
         flow(op, "Behavior", docs, (&["in"], &["child"]), inputs, vec![])
@@ -484,6 +558,23 @@ fn behavior_nodes() -> Vec<NodeDef> {
             "Runs one child picked at random (seeded); `weights` like `1, 2, 1` (default: equal).",
             vec![opt_text("weights")],
         ),
+        composite(
+            "behavior.utility",
+            "Runs the `behavior.option` child that scores best. `momentum` favours the current one (0.2: by a fifth); `top_n` picks at random among the best few, by score.",
+            vec![pin("momentum", F32, false), pin("top_n", I32, false)],
+        ),
+        NodeDef {
+            more_inputs: Some(pin("factor", F32, false)),
+            ..decorator(
+                "behavior.option",
+                "A choice of `behavior.utility`: its child, and how appealing it is: `weight` (1 if absent) × its factors (`factor0`, `factor1`, …), each linked from a `utility.` curve.",
+                vec![
+                    text("name"),
+                    pin("weight", F32, false),
+                    pin("factor0", F32, false),
+                ],
+            )
+        },
         decorator(
             "behavior.condition",
             "Runs its child while blackboard `key` compares (`op`: eq, ne, lt, le, gt, ge, set, unset) with `value`; `abort`: none, self or lower.",
@@ -550,8 +641,8 @@ fn behavior_nodes() -> Vec<NodeDef> {
         ),
         task(
             "behavior.set_key",
-            "Writes `value` (text, parsed by the key's type) to blackboard `key`.",
-            vec![text("key"), text("value")],
+            "Writes `value` (text, parsed by the key's type; absent: clears it) to blackboard `key`.",
+            vec![text("key"), opt_text("value")],
         ),
         task(
             "behavior.cast",
@@ -628,6 +719,15 @@ fn behavior_nodes() -> Vec<NodeDef> {
             ],
         ),
         task(
+            "behavior.use_action",
+            "Does one of the actor's own actions (`ai.Actions`, from its profile) to the entity in blackboard `target_key`: drawn by weight from those that are on, off cooldown and in range, or up to `approach` metres out of it (default 0), once its turn comes up. Then as `behavior.act`.",
+            vec![
+                text("target_key"),
+                pin("approach", F32, false),
+                pin("limit_seconds", F32, false),
+            ],
+        ),
+        task(
             "behavior.run_graph",
             "Asks graph module `graph` to run (raises `ai.Run`).",
             vec![text("graph")],
@@ -643,6 +743,11 @@ fn behavior_nodes() -> Vec<NodeDef> {
             ],
         ),
         task("behavior.fail", "Fails at once.", vec![]),
+        task(
+            "behavior.custom",
+            "A task the program that hosts the tree carries out; the engine fails it.",
+            vec![text("name")],
+        ),
     ]
 }
 

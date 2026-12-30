@@ -191,6 +191,18 @@ pub enum TaskKind {
         #[serde(default = "act_limit")]
         limit_seconds: f32,
     },
+    /// Do one of the actor's listed actions (`ai.Actions`) to someone: drawn by weight from those
+    /// that are on, off cooldown, in range and whose turn comes up. Then as `Act`.
+    UseAction {
+        /// The `Entity` key holding its target.
+        target_key: String,
+        /// Metres it may walk to get in range (0: none).
+        #[serde(default, skip_serializing_if = "is_default")]
+        approach: f32,
+        /// Seconds to wait for the game's answer before failing (0: for ever).
+        #[serde(default = "act_limit")]
+        limit_seconds: f32,
+    },
     /// Call out a topic (raises `ai.Called`): those in range who answer it hear of it.
     Call {
         /// The topic (only the game knows what it means).
@@ -260,6 +272,11 @@ impl TaskKind {
             Self::Flee { distance, .. } | Self::StayNear { distance, .. } => above(*distance),
             Self::Wander { radius, .. } => above(*radius),
             Self::Investigate { seconds, .. } => from(*seconds),
+            Self::UseAction {
+                approach,
+                limit_seconds,
+                ..
+            } => from(*approach) && from(*limit_seconds),
             _ => true,
         }
     }
@@ -344,7 +361,7 @@ pub enum NodeKind {
 
 impl NodeKind {
     /// How many children it takes: `(min, max)`.
-    fn arity(&self) -> (usize, usize) {
+    pub(crate) fn arity(&self) -> (usize, usize) {
         match self {
             Self::Sequence
             | Self::Selector
@@ -539,6 +556,13 @@ impl BehaviorTree {
                 {
                     return fail(format!("a found position's key {key:?} must be a Vec3"));
                 }
+                NodeKind::Task(TaskKind::UseAction { target_key, .. })
+                    if self.keys.get(target_key) != Some(&BbType::Entity) =>
+                {
+                    return fail(format!(
+                        "an action's target key {target_key:?} must be an Entity"
+                    ));
+                }
                 NodeKind::Task(TaskKind::Act { action, .. }) if action.is_empty() => {
                     return fail("an act needs an action name".into());
                 }
@@ -598,7 +622,9 @@ fn keys_of(kind: &NodeKind) -> Vec<&str> {
                 around_key: key, ..
             },
         ) if !key.is_empty() => vec![key],
-        NodeKind::Task(TaskKind::CastSkill { target_key, .. }) => vec![target_key],
+        NodeKind::Task(
+            TaskKind::CastSkill { target_key, .. } | TaskKind::UseAction { target_key, .. },
+        ) => vec![target_key],
         NodeKind::Task(TaskKind::Act { target_key, .. }) if !target_key.is_empty() => {
             vec![target_key]
         }

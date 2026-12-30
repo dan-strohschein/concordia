@@ -510,3 +510,36 @@ fn paste_reads_the_os_clipboard_and_copies_reach_it() {
         [json!({"Text": {"Edit": {"key": "Paste", "select": false}}})]
     );
 }
+
+#[test]
+fn debug_layers_show_over_the_game_and_f3_hides_them() {
+    let mut shown: Vec<Value> = Vec::new();
+    let mut api = |method: &str, params: Value| -> Result<Value, ApiError> {
+        if method == "viewport.overlays" {
+            shown.push(params["debug"].clone());
+        }
+        Ok(json!({}))
+    };
+    let f3 = |pressed, echo| {
+        input(InputEvent::Key {
+            key: KeyCode::F3,
+            pressed,
+            echo,
+        })
+    };
+    let mut player = Player::new(true).with_debug_layers(vec!["ai_senses".into()]);
+    // A held key's repeats and its release change nothing.
+    for event in [
+        opened(1280, 720, 2.0),
+        f3(true, false),
+        f3(true, true),
+        f3(false, false),
+        f3(true, false),
+    ] {
+        player.event(&event, &mut api).unwrap();
+    }
+    assert_eq!(
+        shown,
+        [json!(["ai_senses"]), json!([]), json!(["ai_senses"])]
+    );
+}

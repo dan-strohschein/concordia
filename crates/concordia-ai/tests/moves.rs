@@ -1,217 +1,24 @@
 //! Richer moves (M23a 23a.4): each against hand-computed motion.
 //!
-//! **The rig** has no navmesh. Its walker stands in for navigation: each tick it moves every actor
-//! straight at its `NavAgent`'s target by `max_speed` × dt, stops within `target_desired_distance`
-//! (0.25 m) and raises `NavArrived` once. At 60 Hz an actor at 3 m/s goes 0.05 m a tick. What needs
-//! walls runs on the whole engine, at the end.
+//! Most run without a navmesh (`walkers`). What needs walls runs on the whole engine, at the end.
+
+mod walkers;
 
 use std::collections::BTreeMap;
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use concordia_ai::{
-    Abort, Agent, AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, CmpOp,
-    Danger, DangerShape, Memory, Moves, Moving, NodeKind, Pace, Remembered, Route, RouteOrder,
-    Sense, Spec, TaskKind, Trees, add_ai_processors, insert_ai_resources,
+    Abort, Agent, BbType, BbValue, BehaviorTree, Blackboard, CmpOp, Danger, DangerShape, Memory,
+    Moves, Moving, NodeKind, Pace, Remembered, Route, RouteOrder, Sense, Spec, TaskKind,
 };
 use concordia_api::{Engine, EngineConfig};
-use concordia_core::id::{DeterministicIdGen, EntityId, SessionId};
-use concordia_core::jobs::JobSystem;
+use concordia_core::id::SessionId;
 use concordia_core::math::{Quat, Vec3};
-use concordia_core::rng::SimRng;
-use concordia_core::time::TickRate;
-use concordia_nav::{NavAgent, NavAgentState, NavArrived, NavStatus};
+use concordia_nav::NavAgent;
 use concordia_scene::builtin::Transform;
-use concordia_terra::{Component, Phase, Schedule, SimLoop, SystemCtx, World, WorldHash, system};
+use concordia_terra::WorldHash;
 use serde_json::{Value, json};
-
-const TREE: &str = "a.bt.ron";
-const NEAR: f32 = 0.25;
-
-struct Rig {
-    world: World,
-    sim: SimLoop,
-    ids: DeterministicIdGen,
-    jobs: JobSystem,
-}
-
-fn task(kind: TaskKind) -> Spec {
-    Spec::new(NodeKind::Task(kind))
-}
-
-fn wait() -> Spec {
-    task(TaskKind::Wait { seconds: 1e6 })
-}
-
-fn note(key: &str) -> Spec {
-    task(TaskKind::SetBlackboard {
-        key: key.into(),
-        value: BbValue::Bool(true),
-    })
-}
-
-fn build(root: Spec) -> BehaviorTree {
-    let keys = [
-        ("goal", BbType::Entity),
-        ("route", BbType::Entity),
-        ("place", BbType::Vec3),
-        ("in_danger", BbType::Bool),
-        ("ok", BbType::Bool),
-        ("bad", BbType::Bool),
-    ];
-    BehaviorTree::build(keys.map(|(k, t)| (k.to_owned(), t)).into(), root).unwrap()
-}
-
-/// `kind`, then `ok` or `bad` on the blackboard, then nothing more.
-fn told(kind: TaskKind) -> BehaviorTree {
-    let seq = |children| Spec::new(NodeKind::Sequence).children(children);
-    build(Spec::new(NodeKind::Selector).children(vec![
-        seq(vec![task(kind), note("ok"), wait()]),
-        seq(vec![note("bad"), wait()]),
-    ]))
-}
-
-fn walker(world: &mut World, ctx: &SystemCtx<'_>) {
-    let mut arrived = Vec::new();
-    let mut query = world
-        .query::<(&NavAgent, &mut Transform, &mut NavAgentState)>()
-        .unwrap();
-    query.for_each(world, |id, (nav, t, state)| {
-        let Some(goal) = nav.target else {
-            *state = NavAgentState::default();
-            return;
-        };
-        if state.planned_for != Some(goal) {
-            state.planned_for = Some(goal);
-            state.status = NavStatus::Moving;
-            state.waypoints = vec![goal];
-        }
-        if state.status != NavStatus::Moving {
-            return;
-        }
-        let d = Vec3::new(goal.x - t.translation.x, 0.0, goal.z - t.translation.z);
-        if d.length() <= nav.target_desired_distance {
-            state.status = NavStatus::Arrived;
-            arrived.push((id, goal, t.translation));
-        } else {
-            t.translation += d.normalize() * (nav.max_speed * ctx.dt).min(d.length());
-        }
-    });
-    for (id, target, position) in arrived {
-        world.signal(
-            id,
-            NavArrived {
-                target,
-                position,
-                partial: false,
-            },
-        );
-    }
-}
-
-fn rig(tree: BehaviorTree, threads: usize) -> Rig {
-    let mut world = World::new();
-    world.insert_resource(SimRng::new(5));
-    world.insert_resource(Trees::from_trees([(TREE.to_owned(), tree)]));
-    insert_ai_resources(&mut world);
-    let mut schedule = Schedule::new();
-    add_ai_processors(&mut schedule, AiConfig::default());
-    schedule.add_in(Phase::Physics, system("test.walker", walker));
-    let sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
-    Rig {
-        world,
-        sim,
-        ids: DeterministicIdGen::new(9),
-        jobs: JobSystem::new(NonZeroUsize::new(threads).unwrap()).unwrap(),
-    }
-}
-
-impl Rig {
-    fn thing(&mut self, x: f32, z: f32) -> EntityId {
-        let id = self.world.spawn(&mut self.ids).unwrap();
-        let t = Transform {
-            translation: Vec3::new(x, 0.0, z),
-            ..Transform::default()
-        };
-        self.world.insert(id, t).unwrap();
-        id
-    }
-
-    /// An actor at 3 m/s, facing +Z.
-    fn actor(&mut self, x: f32, z: f32, goal: Option<EntityId>) -> EntityId {
-        let id = self.thing(x, z);
-        let tree = self
-            .world
-            .resource::<Trees>()
-            .unwrap()
-            .get(TREE)
-            .unwrap()
-            .clone();
-        let mut bb = Blackboard::for_tree(&tree);
-        let goal = goal.map_or(BbValue::None, BbValue::Entity);
-        bb.set("goal", goal).unwrap();
-        let nav = NavAgent {
-            max_speed: 3.0,
-            target_desired_distance: NEAR,
-            ..NavAgent::default()
-        };
-        self.put(id, bb);
-        self.put(id, nav);
-        self.put(id, NavAgentState::default());
-        self.put(id, BtState::default());
-        self.put(id, Brain { tree: TREE.into() });
-        id
-    }
-
-    fn put(&mut self, id: EntityId, c: impl Component) {
-        self.world.insert(id, c).unwrap();
-    }
-
-    fn step(&mut self, ticks: u32) {
-        self.sim.step(&mut self.world, &self.jobs, ticks);
-    }
-
-    fn at(&self, id: EntityId) -> Vec3 {
-        self.world.get::<Transform>(id).unwrap().translation
-    }
-
-    fn move_to(&mut self, id: EntityId, x: f32, z: f32) {
-        self.world.get_mut::<Transform>(id).unwrap().translation = Vec3::new(x, 0.0, z);
-    }
-
-    /// Degrees from +Z toward +X.
-    fn yaw(&self, id: EntityId) -> f32 {
-        let f = self.world.get::<Transform>(id).unwrap().rotation * Vec3::Z;
-        f.x.atan2(f.z).to_degrees()
-    }
-
-    fn target(&self, id: EntityId) -> Option<Vec3> {
-        self.world.get::<NavAgent>(id).unwrap().target
-    }
-
-    /// Whether the move succeeded or failed (none: still going).
-    fn ended(&self, id: EntityId) -> Option<bool> {
-        let bb = self.world.get::<Blackboard>(id).unwrap();
-        let on = |k| bb.get(k) == Some(&BbValue::Bool(true));
-        match (on("ok"), on("bad")) {
-            (true, _) => Some(true),
-            (_, true) => Some(false),
-            _ => None,
-        }
-    }
-
-    /// Ticks until the move ends, watching `each` tick.
-    fn until_ended(&mut self, id: EntityId, most: u32, mut each: impl FnMut(&Self)) -> u32 {
-        for tick in 0..most {
-            if self.ended(id).is_some() {
-                return tick;
-            }
-            self.step(1);
-            each(self);
-        }
-        panic!("still going at {:?} after {most} ticks", self.at(id));
-    }
-}
+use walkers::{NEAR, build, note, rig, task, told, wait};
 
 fn key() -> String {
     "goal".into()
@@ -646,7 +453,13 @@ fn a_move_stopped_midway_leaves_no_goal_behind() {
             r.step(10);
             assert!(r.target(me).is_some(), "{name}");
             if switch_off {
-                r.put(me, Agent { enabled: false });
+                r.put(
+                    me,
+                    Agent {
+                        enabled: false,
+                        ..Agent::default()
+                    },
+                );
             } else {
                 let mut bb = r.world.get::<Blackboard>(me).unwrap().clone();
                 bb.set("ok", BbValue::Bool(true)).unwrap();
