@@ -132,6 +132,6 @@ test("something the game made while playing is said to be outside the scene", as
   });
   const session = await EditorSession.open(new EngineClient(engine));
   render(<Inspector session={session} entity="spawned" />);
-  expect(await screen.findByText(/the game made it while playing/)).toBeTruthy();
+  expect(await screen.findByText(/The game made this while playing/)).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });

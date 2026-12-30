@@ -11,6 +11,12 @@ import { EngineClient, websocketTransport } from "../../src/api/client";
 import { mergeDdc } from "./ddc";
 
 const repo = resolve(import.meta.dirname, "../../../..");
+/**
+ * `CONCORDIA_E2E_HOST=editor`: the engine is the built editor app's own (a window opens per test),
+ * not `concordia headless`, so a difference between the two shows.
+ */
+const IN_EDITOR = process.env["CONCORDIA_E2E_HOST"] === "editor";
+const EDITOR_APP = join(repo, "editor/src-tauri/target/debug/concordia-editor");
 /** Compiled shaders and bakes shared by every test's engine (each project copy starts without one). */
 const SHARED_DDC = join(repo, "target/e2e-ddc");
 
@@ -74,9 +80,9 @@ export const test = base.extend<{ engine: Engine; studio: boolean; sections: str
       if (sections !== "") appendFileSync(join(dir, "concordia.toml"), `\n${sections}`);
       const binary = join(repo, "target/debug/concordia");
       if (studio) execFileSync(binary, ["studio", "init", "--project", dir], { stdio: "ignore" });
-      const child: ChildProcess = spawn(binary, ["headless", "--ws", "--port", "0", "--project", dir], {
-        stdio: "ignore",
-      });
+      const child: ChildProcess = IN_EDITOR
+        ? spawn(EDITOR_APP, ["--project", dir], { stdio: "ignore" })
+        : spawn(binary, ["headless", "--ws", "--port", "0", "--project", dir], { stdio: "ignore" });
       try {
         const file = join(dir, ".concordia/headless.json");
         await waitForFile(file, 20_000);

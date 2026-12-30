@@ -305,3 +305,25 @@ fn a_started_host_makes_the_slot_ready_with_its_url_once() {
     assert_eq!(slot.host().unwrap().url(), host.url());
     assert!(slot.ready(host, NativeSupport::NONE).is_err(), "only once");
 }
+
+/// Without this the brain's tab lights nothing and Apply is refused (M23b's checkpoint 3).
+#[test]
+fn play_follows_edited_files_so_brains_can_be_watched_and_applied() {
+    let dir = example_copy();
+    let ai =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m23-test-room/ai");
+    copy_dir(&ai, &dir.path().join("ai"));
+    let manifest = dir.path().join("concordia.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let preload = "\n[ai]\npreload = [\"ai/skirmisher.bt.ron\"]\n";
+    std::fs::write(&manifest, text + preload).unwrap();
+
+    let host = EngineHost::start(dir.path()).unwrap();
+    let brain = serde_json::json!({"path": "ai/skirmisher.bt.ron"});
+    let play = || host.call("ai.brain_read", brain.clone()).unwrap()["play"].clone();
+    assert_eq!(play(), "none");
+    host.call("sim.step", serde_json::json!({"ticks": 1}))
+        .unwrap();
+    assert_eq!(play(), "current");
+    host.call("ai.apply", brain.clone()).unwrap();
+}

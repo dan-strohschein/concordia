@@ -82,7 +82,11 @@ impl EngineHost {
                 project.display()
             )));
         }
-        let loaded = Project::load(project).map_err(|e| HostError::Project(e.to_string()))?;
+        // As `concordia headless` and `run`: play follows edits to the project's files, and a
+        // changed brain can be applied to its actors.
+        let loaded = Project::load(project)
+            .map_err(|e| HostError::Project(e.to_string()))?
+            .with_file_watching(true);
         let mut config = loaded
             .engine_config()
             .map_err(|e| HostError::Project(e.to_string()))?;
