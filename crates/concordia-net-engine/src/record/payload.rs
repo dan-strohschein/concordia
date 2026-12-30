@@ -28,6 +28,14 @@ enum Stored {
         args: String,
         reliable: bool,
     },
+    Predicted {
+        player: u16,
+        tick: u64,
+        rpc: String,
+        target: u32,
+        args: String,
+        reliable: bool,
+    },
 }
 
 /// Encodes a tick's inputs.
@@ -62,6 +70,14 @@ fn to_stored(input: &NetInput) -> Stored {
             args: to_hex(&call.args),
             reliable: call.reliable,
         },
+        NetInput::Predicted { player, tick, call } => Stored::Predicted {
+            player: player.0,
+            tick: *tick,
+            rpc: call.rpc.clone(),
+            target: call.target.0,
+            args: to_hex(&call.args),
+            reliable: call.reliable,
+        },
     }
 }
 
@@ -79,20 +95,34 @@ fn from_stored(stored: Stored) -> Result<NetInput, String> {
             target,
             args,
             reliable,
-        } => {
-            if rpc.is_empty() {
-                return Err("an RPC has an empty type name".into());
-            }
-            NetInput::Rpc {
-                player: PlayerId(player),
-                call: RpcCall {
-                    rpc,
-                    target: NetId(target),
-                    args: Bytes::from(from_hex(&args)?),
-                    reliable,
-                },
-            }
-        }
+        } => NetInput::Rpc {
+            player: PlayerId(player),
+            call: stored_call(rpc, target, &args, reliable)?,
+        },
+        Stored::Predicted {
+            player,
+            tick,
+            rpc,
+            target,
+            args,
+            reliable,
+        } => NetInput::Predicted {
+            player: PlayerId(player),
+            tick,
+            call: stored_call(rpc, target, &args, reliable)?,
+        },
+    })
+}
+
+fn stored_call(rpc: String, target: u32, args: &str, reliable: bool) -> Result<RpcCall, String> {
+    if rpc.is_empty() {
+        return Err("an RPC has an empty type name".into());
+    }
+    Ok(RpcCall {
+        rpc,
+        target: NetId(target),
+        args: Bytes::from(from_hex(args)?),
+        reliable,
     })
 }
 

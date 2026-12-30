@@ -14,6 +14,7 @@ replays and world-hash checks.
 - `roles`, `driver`, `module` (22.2c): role tags, ownership, the server and client drivers.
 - `relevance`, `methods`, `stats` (22.2d): grid relevance, dormancy, `net.*` tools, bandwidth.
 - `record`, `checks` (22.2e): network replays and hash checkpoints.
+- `predict` (22.3a): client-side prediction and reconciliation.
 
 ## Invariants
 - Standalone (no `[net]`, or `role = "standalone"`) adds nothing: same schedule, same hashes.
@@ -187,3 +188,14 @@ compression.
   `Component.field` properties and RPC types). They reach the driver through `NetHandle`.
 - References (concepts only): Epic's public Unreal documentation on relevancy, dormancy and
   replication graphs; Glenn Fiedler's "State Synchronization".
+
+## 22.3a: prediction (`predict`, ADR-0462)
+- **Opting in:** `[net.prediction] enabled` on the client; `NetPredicted` beside `NetOwner` on the entity, set by the server; `#[reflect(rpc(server, predicted))]` on the input; `.predicted()` on the system.
+- `Prediction` (client, run by the schedule's `Predictor` through `NetDriver::predict`): `track` (who is predicted; marks them `Predicted`), `reconcile` (compare, correct, or hold past the cap), `run` (one predicted tick and its `Record`). Its `RaisedRpc`s that aren't inputs go out at the tick's end as before.
+- `InputFrame` (INPUTS, channel 6): every unprocessed tick with its calls. `InputBuffer` (server, one a player, `NetServer::inputs`): `accept` and one `release` a server tick; the policy is in ADR-0462. Released calls are `NetInput::Predicted { player, tick, call }`, checked and dispatched like any server RPC.
+- A SNAPSHOTS message starts with a header (`with_header`, `split_header`): the processed input tick and a digest of the player's predicted entities. An input released on tick S acts on S + 1, so `processed` trails `released` by a tick. `snapshot_budget` leaves room for the header; the join snapshot has none.
+- `bridge::LocalValues` (a client world's resource): components the client writes itself. `apply_to_world` doesn't overwrite them and checkpoints don't compare them. **22.3c uses the same `keep(entity, components)` for interpolated ones.**
+- `PresentedOffset` (`concordia-scene`) hides a correction while it fades (`predict/smooth.rs`).
+- `net.stats` on a client reports corrections, re-run ticks and the component that differed last.
+- **Limits:** a predicted system that reads other entities, `SimClock` or random numbers is corrected more often, since a re-run sees the present. Exact float fields must match bit for bit, so machines that round differently correct often (quantize the field). Inputs and other RPCs don't keep their order between them. Signals predicted systems raise don't reach the client's other systems. A cap at or below `input_buffer_ticks` can keep a client from predicting. After a latency drop the server's buffer drains by one tick in 16. A corrected teleport also fades in. Visual graphs can't mark a system or an RPC predicted.
+- References (concepts only): Valve's public developer wiki ("Source Multiplayer Networking", "Latency Compensating Methods", "Prediction"); Glenn Fiedler, "Networked Physics" and "State Synchronization" (gafferongames.com); Gabriel Gambetta, "Fast-Paced Multiplayer"; Epic's public documentation on character movement networking. No engine source read.

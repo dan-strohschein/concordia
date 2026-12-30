@@ -5,7 +5,7 @@ use std::time::Duration;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::{Accumulator, Steps, Tick, TickRate};
 
-use crate::net_side::NetRunRole;
+use crate::net_side::{NetRunRole, PredictedRun};
 use crate::schedule::{Schedule, SystemCtx};
 use crate::world::World;
 
@@ -206,6 +206,7 @@ impl SimLoop {
             dt: dt_exact as f32,
             dt_exact,
             role: self.schedule.net_role(),
+            predicted: PredictedRun::No,
         };
         match observe {
             Some(observe) => self.schedule.run_observed(world, &ctx, observe),

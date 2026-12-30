@@ -434,8 +434,10 @@ pub enum GroundState {
 #[serde(default, deny_unknown_fields)]
 pub struct CharacterState {
     /// How it is supported.
+    #[reflect(replicated)]
     pub ground: GroundState,
     /// Whether it stands on walkable ground (`ground` is `OnGround`).
+    #[reflect(replicated)]
     pub on_floor: bool,
     /// The normal of the ground it touches (zero in the air).
     pub floor_normal: Vec3,
@@ -448,6 +450,7 @@ pub struct CharacterState {
     /// Whether it touches something overhead.
     pub on_ceiling: bool,
     /// The velocity it moved with, after sliding (meters per second).
+    #[reflect(replicated)]
     pub velocity: Vec3,
 }
 

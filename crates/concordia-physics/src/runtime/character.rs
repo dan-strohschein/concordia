@@ -86,6 +86,33 @@ impl PhysicsRuntime {
         }
     }
 
+    /// Puts a character where its `Transform` and `CharacterState` say another simulation of it
+    /// is (the server's, M22 22.3a): position, velocity and ground. Its next move goes on from there.
+    pub fn correct_character(
+        &mut self,
+        world: &World,
+        entity: EntityId,
+    ) -> Result<(), PhysicsError> {
+        let (at, controller) = wanted(world, entity).ok_or_else(|| no_character(entity))?;
+        let state = world
+            .get::<CharacterState>(entity)
+            .copied()
+            .unwrap_or_default();
+        self.sync_character(entity, at, &controller, None)
+            .map_err(PhysicsError::Invalid)?;
+        let character = self
+            .characters
+            .get_mut(&entity)
+            .ok_or_else(|| no_character(entity))?;
+        match character.correct(&mut self.jolt, at, state.velocity, state.on_floor) {
+            true => Ok(()),
+            false => Err(PhysicsError::Invalid(format!(
+                "{entity} can't move on from {at} at {}",
+                state.velocity
+            ))),
+        }
+    }
+
     /// Creates, teleports and removes characters to match the world.
     pub(super) fn sync_characters(
         &mut self,

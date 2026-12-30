@@ -9,13 +9,14 @@ use concordia_net::session::{
 };
 use concordia_net::{ChannelId, Transport};
 use concordia_reflect::TypeRegistry;
-use concordia_replication::snapshot::ClientReplica;
-use concordia_terra::{ComponentCodecs, World};
+use concordia_replication::snapshot::{AppliedPacket, ClientReplica};
+use concordia_terra::{ComponentCodecs, PredictPass, SystemCtx, World};
 
 use super::{encode_acks, is_rpc_channel, rpc_channel, warn, world_tick};
 use crate::bridge::{ClientSpawns, PropertyTable};
-use crate::config::{ACKS, CHECKS, CONTROL, SNAPSHOTS};
-use crate::rpc::{RpcCall, RpcRegistry, WaitingRpcs, address, client_outgoing, client_raised};
+use crate::config::{ACKS, CHECKS, CONTROL, INPUTS, PredictionSection, SNAPSHOTS};
+use crate::predict::{Prediction, Side, split_header};
+use crate::rpc::{RaisedRpc, RpcRegistry, WaitingRpcs, address, client_raised};
 use crate::{NetEngineError, NetMap, NetRole};
 
 /// The client side of a running session.
@@ -30,6 +31,9 @@ pub struct NetClient {
     /// The join snapshot is applied, so targets have network ids.
     joined: bool,
     waiting: WaitingRpcs,
+    /// RPCs the prediction pass took from the world that aren't its inputs, for the tick's end.
+    raised: Vec<RaisedRpc>,
+    prediction: Prediction,
 }
 
 impl NetClient {
@@ -56,7 +60,52 @@ impl NetClient {
             refused: None,
             joined: false,
             waiting: WaitingRpcs::default(),
+            raised: Vec::new(),
+            prediction: Prediction::default(),
         })
+    }
+
+    /// The same client, predicting as `section` says (checked; without this call it doesn't).
+    pub fn with_prediction(mut self, section: PredictionSection) -> Result<Self, NetEngineError> {
+        section.check()?;
+        self.prediction = Prediction::new(section);
+        Ok(self)
+    }
+
+    /// Runs the predicted systems on this tick's inputs and corrects earlier ticks; does nothing
+    /// before the join or with prediction off.
+    pub fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
+        if !self.joined || !self.prediction.enabled() {
+            return;
+        }
+        let Some(player) = self.session.player() else {
+            return;
+        };
+        let raised = client_raised(world, &self.rpc);
+        let side = Side {
+            player,
+            replica: &self.replica,
+            table: &self.bridge,
+            codecs: &self.codecs,
+            map: &self.map,
+            rpcs: &self.rpc,
+            max_message: self.max_inputs(),
+        };
+        let others = self.prediction.predict(world, ctx, pass, &side, raised);
+        self.raised.extend(others);
+    }
+
+    /// The client's prediction.
+    pub fn prediction(&self) -> &Prediction {
+        &self.prediction
+    }
+
+    /// The most bytes an INPUTS message may take.
+    fn max_inputs(&self) -> usize {
+        self.session
+            .transport()
+            .max_message_len(INPUTS)
+            .unwrap_or(0)
     }
 
     /// Prepares `world` for playing (server RPCs are withheld locally and sent instead).
@@ -97,6 +146,7 @@ impl NetClient {
         } else {
             self.hold_rpcs(world);
         }
+        self.send_inputs();
         if self.session.player().is_some() {
             for message in encode_acks(&self.replica.take_acks()) {
                 self.send_on(ACKS, message);
@@ -105,13 +155,24 @@ impl NetClient {
         Ok(())
     }
 
-    /// Sends the RPCs that waited for the join, then this tick's.
+    /// Sends every input the server hasn't processed, if anything is predicted.
+    fn send_inputs(&mut self) {
+        match self.prediction.message(self.max_inputs()) {
+            None => {}
+            Some(Ok(bytes)) => self.send_on(INPUTS, bytes),
+            Some(Err(e)) => warn("inputs not sent", &e),
+        }
+    }
+
+    /// Sends the RPCs that waited for the join, then this tick's (predicted inputs raised after the
+    /// prediction pass wait for the next one).
     fn send_rpcs(&mut self, world: &mut World) -> Result<(), NetEngineError> {
-        let waited = self.waiting.take();
-        let waited = waited.iter().filter_map(|rpc| address(rpc, &self.map));
-        let mut calls: Vec<RpcCall> = waited.collect();
-        calls.extend(client_outgoing(world, &self.rpc, &self.map)?);
-        for call in &calls {
+        let mut rpcs = self.waiting.take();
+        rpcs.append(&mut self.raised);
+        let late = client_raised(world, &self.rpc);
+        rpcs.extend(self.prediction.keep_late(&self.rpc, late));
+        let addressed = rpcs.iter().filter_map(|rpc| address(rpc, &self.map));
+        for call in &addressed.collect::<Vec<_>>() {
             match crate::rpc::encode_call(call) {
                 Ok(bytes) => self.send_on(rpc_channel(call), bytes),
                 Err(e) => warn("rpc not encoded", &e),
@@ -201,10 +262,11 @@ impl NetClient {
 
     fn on_message(&mut self, world: &mut World, channel: ChannelId, bytes: Bytes) {
         let result = match channel {
-            SNAPSHOTS => {
-                self.on_snapshot(world, bytes);
-                Ok(())
-            }
+            SNAPSHOTS => split_header(&bytes).map(|(processed, packet)| {
+                if let Some(applied) = self.on_snapshot(world, packet) {
+                    self.prediction.on_header(applied.sequence, processed);
+                }
+            }),
             c if is_rpc_channel(c) => crate::rpc::decode_call(&bytes)
                 .and_then(|call| crate::rpc::client_deliver(world, &self.rpc, &call, &self.map)),
             CHECKS => self.on_check(world, &bytes),
@@ -227,7 +289,7 @@ impl NetClient {
     }
 
     /// Applies a replication packet (the join snapshot or a tick's) to the replica and world.
-    fn on_snapshot(&mut self, world: &mut World, bytes: Bytes) {
+    fn on_snapshot(&mut self, world: &mut World, bytes: Bytes) -> Option<AppliedPacket> {
         let result = self.replica.apply(&bytes).map_err(NetEngineError::from);
         let result = result.and_then(|applied| {
             crate::bridge::apply_to_world(
@@ -238,11 +300,9 @@ impl NetClient {
                 &mut self.map,
             )?;
             crate::record::log_snapshot(world, world_tick(world), applied, bytes);
-            Ok(())
+            Ok(applied)
         });
-        if let Err(e) = result {
-            warn("snapshot not applied", &e);
-        }
+        result.inspect_err(|e| warn("snapshot not applied", e)).ok()
     }
 
     /// Compares a server checkpoint with this world; reports a mismatch back.

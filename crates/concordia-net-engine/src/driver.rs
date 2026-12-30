@@ -11,7 +11,7 @@ pub use server::{NetServer, connection_of, player_of};
 use bytes::Bytes;
 use concordia_net::ChannelId;
 use concordia_net::session::Tick;
-use concordia_terra::{ReplicatedComponents, SimClock, World};
+use concordia_terra::{PredictPass, ReplicatedComponents, SimClock, SystemCtx, World};
 use concordia_terra_sim::TemplateLibrary;
 
 use crate::config::{RPC_RELIABLE, RPC_UNRELIABLE};
@@ -67,6 +67,7 @@ impl NetDriver {
             NetDriver::Client(c) => c.rpcs(),
         };
         crate::rpc::release(world, rpcs);
+        crate::predict::Prediction::release(world);
     }
 
     /// Runs the tick-start half: poll the session and apply what arrived.
@@ -74,6 +75,13 @@ impl NetDriver {
         match self {
             NetDriver::Server(s) => s.receive(world),
             NetDriver::Client(c) => c.receive(world),
+        }
+    }
+
+    /// A client's prediction pass, between the two halves (a server has none).
+    pub fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
+        if let NetDriver::Client(c) = self {
+            c.predict(world, ctx, pass);
         }
     }
 
@@ -156,6 +164,6 @@ fn decode_acks(bytes: &[u8]) -> Result<Vec<u64>, NetEngineError> {
 }
 
 /// Logs a per-message failure the driver survives (a bad packet, a refused RPC).
-fn warn(what: &str, error: &NetEngineError) {
+pub(crate) fn warn(what: &str, error: &NetEngineError) {
     tracing::warn!(target: "concordia::net", error = %error, "{what}");
 }

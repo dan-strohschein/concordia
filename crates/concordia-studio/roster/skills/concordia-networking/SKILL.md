@@ -38,7 +38,18 @@ Script processors run on the server and on every client. State a side where that
 - `processor("rules.score", Phase::PostPhysics).server_only()`: decides an outcome (damage, score, spawns, AI). Clients get the result by replication.
 - `.client_only()`: local presentation or input. It may not write a component with replicated fields; play refuses and names it.
 
+- `.predicted()`: see below.
+
 Standalone play runs all of them. Changing a side needs a new play session, not just a reload.
+
+## Predict what the player controls
+Off by default. Turned on, a player's own actions show at once instead of after a round trip, and the server still decides:
+1. On clients, `[net.prediction]` `enabled = true` in `concordia.toml` (also `max_rerun_ticks`, `smoothing_ms`; `input_buffer_ticks` on the server).
+2. On the server, add `NetPredicted {}` to the player's entity (beside its `NetOwner`).
+3. Mark the input `#[reflect(rpc(server, predicted))]` and send it every tick it matters, before the physics phase.
+4. Mark the system that acts on it `.predicted()`. It runs on the server as usual, and on the owning client over predicted entities only. After a wrong guess it runs again for past ticks, so it must depend only on its declared components, its inputs and the tick's `dt`: no clock, random numbers or other entities.
+
+Predicted systems can't spawn or despawn on a client. `net_stats` on a client counts corrections and names the component that differed last; a steady count means a predicted system reads something only the server knows.
 
 ## Start a session
 1. Start the server first (it writes the certificate clients pin): `mcp__concordia__net_session_start {"role": "server", "bind": "127.0.0.1:7777"}`.

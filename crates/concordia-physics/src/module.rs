@@ -11,7 +11,10 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Ray, Vec3};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
 use concordia_script_protocol::body::BodyQueue;
-use concordia_terra::{NetRunRole, Phase, Schedule, SystemCtx, World, register_component, system};
+use concordia_terra::{
+    NetRunRole, Phase, PredictedState, PredictedStates, SavedState, Schedule, SystemCtx, World,
+    register_component, system,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::components::{CharacterController, CharacterMotion, Collider, RigidBody};
@@ -109,6 +112,12 @@ impl PhysicsCharacters {
         self.0.runtime()?.restore_character(saved)
     }
 
+    /// Puts a character where its components say the server's is
+    /// ([`PhysicsRuntime::correct_character`]).
+    pub fn correct(&self, world: &World, entity: EntityId) -> Result<(), crate::PhysicsError> {
+        self.0.runtime()?.correct_character(world, entity)
+    }
+
     /// Puts bodies back where `world` says ([`PhysicsRuntime::follow_world`]), undoing the
     /// velocity that moved characters gave the bodies they pushed.
     pub fn follow_world(
@@ -117,6 +126,35 @@ impl PhysicsCharacters {
         dt: f32,
     ) -> Result<crate::TickReport, crate::PhysicsError> {
         Ok(self.0.runtime()?.follow_world(world, dt))
+    }
+}
+
+/// A client's prediction rewinds characters with their components (M22 22.3a, ADR-0462).
+impl PredictedState for PhysicsCharacters {
+    fn save(&self, _: &World, entity: EntityId) -> Option<SavedState> {
+        let runtime = self.0.runtime().ok()?;
+        let saved = runtime.save_character(entity).ok()?;
+        Some(Arc::new(saved))
+    }
+
+    fn restore(&self, _: &World, _: EntityId, saved: &SavedState) -> Result<(), String> {
+        let saved = saved
+            .downcast_ref::<crate::SavedCharacter>()
+            .ok_or("not a saved character")?;
+        PhysicsCharacters::restore(self, saved).map_err(|e| e.to_string())
+    }
+
+    fn correct(&self, world: &World, entity: EntityId) -> Result<(), String> {
+        if world.get::<CharacterController>(entity).is_none() {
+            return Ok(());
+        }
+        PhysicsCharacters::correct(self, world, entity).map_err(|e| e.to_string())
+    }
+
+    fn settle(&self, world: &World, dt: f32) -> Result<(), String> {
+        self.follow_world(world, dt)
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -183,7 +221,9 @@ impl PhysicsModule {
             .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         let shared = SharedRuntime(Arc::new(Mutex::new(runtime)));
         world.insert_resource(PhysicsQueries(shared.clone()));
-        world.insert_resource(PhysicsCharacters(PhysicsQueries(shared.clone())));
+        let characters = PhysicsCharacters(PhysicsQueries(shared.clone()));
+        PredictedStates::register(world, characters.clone());
+        world.insert_resource(characters);
         crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::Physics, step_system(shared.clone()));

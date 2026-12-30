@@ -127,6 +127,15 @@ impl ProcessorBuilder {
         self
     }
 
+    /// Predicts on clients: runs on the server (and standalone) as usual, and on a client only over
+    /// the entities it predicts, re-run after a correction. Read and write only declared
+    /// components, and no clock or random numbers.
+    #[must_use]
+    pub fn predicted(mut self) -> Self {
+        self.0.side = NetSide::Predicted;
+        self
+    }
+
     /// The finished description.
     pub fn build(self) -> ProcessorDesc {
         self.0

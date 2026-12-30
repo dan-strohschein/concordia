@@ -25,6 +25,21 @@ Three facts about the engine shape it:
 9. **Lag compensation.** The server keeps recent poses of entities marked for it. A hit check may ask for the poses a player saw, from their acknowledged tick and interpolation delay. A request older than `rewind_cap_ms` (default 200) is refused and logged. The rewind affects the query only; the world never moves back.
 10. **Replays.** Input ticks are part of the recorded RPC, so a server replay still reproduces the session.
 
+## Decisions 1–6 and 10 as built (22.3a)
+- **Opt-ins.** `[net.prediction] enabled` is the client's switch. `NetPredicted { on }` goes to the owner only, so the server can also turn an entity's prediction off in play. An entity is predicted while its replica says `on` and its `NetOwner` is the local player.
+- **The pass** runs on a client between `PrePhysics` and `Physics`, so an input raised in `PrePhysics` acts in the same tick; one raised later acts in the next. Predicted systems keep their phase order within it. They get signals of their own: the tick's inputs, and what predicted systems raised the tick before. Their commands may only edit predicted entities; spawns and despawns are dropped. A predicted system can't be in `Presentation`.
+- **Inputs on the wire.** Each tick the client sends every tick the server hasn't processed, with its inputs, on an unreliable channel (at most 256 ticks, and what fits one message; the oldest go first). Repeating them replaces retransmission. An RPC marked `predicted` on an entity that isn't predicted goes as an ordinary server RPC.
+- **The server's input buffer.** One client tick is taken per server tick, in order.
+  - *Late:* the server goes on without input and doesn't guess one. The tick acts when it arrives.
+  - *Bursts and early ticks:* they wait. While more than `input_buffer_ticks` (3) wait, two are taken in one server tick, but only as often as the server went without input before (at most 32 ticks' credit), and one more every 16 ticks for clock drift. So a client can't act faster than time passes. At most 32 ticks wait; older ones are dropped.
+  - *Forged:* a tick may lead the server ticks passed since the last message by at most 64. Further ahead is refused, logged and counted. Ticks already received are ignored.
+- **Replays** record each input when the simulation takes it, with its client tick, not when it arrives. A replay needs no buffer.
+- **What a snapshot says.** The processed tick is the newest one whose inputs the state includes. A packet can leave changes out (the byte budget), so the header also has a digest of the player's predicted entities. The client compares only when its copy matches the digest.
+- **Comparing.** Predicted components are the ones predicted systems declare writing. Values are compared as they come off the wire, and one rounding step of a quantized field is allowed, because the client itself started from a rounded value. An exact field must be equal.
+- **Past the cap** (`max_rerun_ticks`, 30), the client shows the server's state and stops predicting until the server is within the cap again. Its inputs still go out.
+- **State outside components** is saved, restored, corrected and settled through Terra's `PredictedState`. The physics module registers its characters there, so the network module doesn't know physics. `CharacterState`'s `ground`, `on_floor` and `velocity` replicate, so every character is now networked.
+- **Smoothing** is `PresentedOffset`, a presentation-only component the renderer adds to an entity's `Transform` (children follow). It fades linearly over `smoothing_ms` (100). Picking, UI and audio use the simulated place.
+
 ## Consequences
 - A game with prediction off pays nothing and shows exactly the server's state.
 - Predicted systems must be deterministic given their declared inputs. One that reads unpredicted state is corrected more often, and the log names the component.
@@ -32,4 +47,4 @@ Three facts about the engine shape it:
 - The protocol version rises, since snapshots carry the last processed input tick.
 
 ## References (concepts only)
-Valve's public developer wiki on latency compensation and prediction; Glenn Fiedler's public articles on networked physics and snapshot interpolation; Epic's public documentation on character movement networking. No engine source read.
+Valve's public developer wiki on latency compensation and prediction; Glenn Fiedler's public articles on networked physics and snapshot interpolation; Gabriel Gambetta's public "Fast-Paced Multiplayer" articles (client-side prediction and server reconciliation); Epic's public documentation on character movement networking. No engine source read.

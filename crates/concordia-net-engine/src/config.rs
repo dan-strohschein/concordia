@@ -18,6 +18,54 @@ pub enum NetRole {
     Client,
 }
 
+/// `[net.prediction]` in `concordia.toml` (M22 22.3a, ADR-0462).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PredictionSection {
+    /// Client: predict the entities the server marks `NetPredicted` for this player.
+    pub enabled: bool,
+    /// Client: the most ticks run again after a correction; further behind, the server's state is
+    /// shown until it catches up.
+    pub max_rerun_ticks: u32,
+    /// Client: milliseconds over which what a correction moved is drawn into place (0: at once).
+    pub smoothing_ms: u32,
+    /// Server: ticks of a player's inputs that may wait before two are taken at once.
+    pub input_buffer_ticks: u32,
+}
+
+impl Default for PredictionSection {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_rerun_ticks: 30,
+            smoothing_ms: 100,
+            input_buffer_ticks: 3,
+        }
+    }
+}
+
+impl PredictionSection {
+    /// The smoothing time in seconds.
+    pub fn smoothing_seconds(&self) -> f32 {
+        self.smoothing_ms as f32 / 1000.0
+    }
+
+    /// Checks every value; the error names the field and its allowed range.
+    pub fn check(&self) -> Result<(), NetEngineError> {
+        let within = |field: &str, value: u32, least: u32, most: u32| match (least..=most)
+            .contains(&value)
+        {
+            true => Ok(()),
+            false => Err(NetEngineError::Config(format!(
+                "prediction.{field} must be {least}–{most}, got {value}"
+            ))),
+        };
+        within("max_rerun_ticks", self.max_rerun_ticks, 1, 240)?;
+        within("smoothing_ms", self.smoothing_ms, 0, 1000)?;
+        within("input_buffer_ticks", self.input_buffer_ticks, 1, 16)
+    }
+}
+
 /// `[net]` in `concordia.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -43,6 +91,8 @@ pub struct NetSection {
     /// The server's certificate (DER), relative to the project: the server writes it, a client
     /// pins exactly it.
     pub pin_file: String,
+    /// Client-side prediction.
+    pub prediction: PredictionSection,
 }
 
 impl Default for NetSection {
@@ -58,6 +108,7 @@ impl Default for NetSection {
             checkpoint_every: 60,
             reconnect_grace_secs: 30,
             pin_file: ".concordia/net/server.cert.der".into(),
+            prediction: PredictionSection::default(),
         }
     }
 }
@@ -93,6 +144,7 @@ impl NetSection {
         if self.pin_file.trim().is_empty() {
             return bad("pin_file must name a file".into());
         }
+        self.prediction.check()?;
         match self.role {
             NetRole::Server if self.bind.parse::<std::net::SocketAddr>().is_err() => bad(format!(
                 "bind {:?} is not an address like 0.0.0.0:7777",
@@ -110,7 +162,7 @@ impl NetSection {
 }
 
 /// The network protocol version peers must share (in the build identity).
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// The session's control channel (joins, tokens, the join snapshot).
 pub const CONTROL: ChannelId = ChannelId(0);
@@ -124,6 +176,8 @@ pub const SNAPSHOTS: ChannelId = ChannelId(3);
 pub const ACKS: ChannelId = ChannelId(4);
 /// World-hash checkpoints and mismatch reports (reliable).
 pub const CHECKS: ChannelId = ChannelId(5);
+/// Predicted inputs, client to server (unreliable; each message repeats the unprocessed ones).
+pub const INPUTS: ChannelId = ChannelId(6);
 
 /// The channel table every role uses.
 pub fn channels() -> Result<ChannelTable, NetEngineError> {
@@ -134,5 +188,6 @@ pub fn channels() -> Result<ChannelTable, NetEngineError> {
         (SNAPSHOTS, Delivery::Unreliable),
         (ACKS, Delivery::Unreliable),
         (CHECKS, Delivery::ReliableOrdered),
+        (INPUTS, Delivery::Unreliable),
     ])?)
 }

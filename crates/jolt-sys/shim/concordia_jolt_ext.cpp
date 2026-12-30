@@ -469,9 +469,25 @@ struct CjCharacter {
     float step_height;
     float cos_max_slope;
     bool launched = false; /* rising from a launch: not held to the ground until it falls */
+    enum class Ground : uint8_t { Found, Yes, No };
+    Ground told = Ground::Found; /* corrected: what the next move takes the ground to be */
 };
 
 namespace {
+
+/// What a character collides with: never other characters' inner bodies, nor bodies it ignores.
+struct CharacterFilters {
+    ObjectLayer layer;
+    DefaultBroadPhaseLayerFilter broad;
+    DefaultObjectLayerFilter objects;
+    NotInner bodies;
+
+    CharacterFilters(CjWorld& world, const CjCharacter& c)
+        : layer(object_layer(c.layer, true)),
+          broad(world.object_vs_broad, layer),
+          objects(world.pairs, layer),
+          bodies(world.contacts, c.inner->GetInnerBodyID(), c.group) {}
+};
 
 /// Copies `data` into `out` if it fits; returns its size.
 size_t copy_out(const std::string& data, uint8_t* out, size_t cap) {
@@ -479,11 +495,16 @@ size_t copy_out(const std::string& data, uint8_t* out, size_t cap) {
     return data.size();
 }
 
-/// A character's saved state: Jolt's, then the launch flag as one byte.
+constexpr uint8_t LAUNCHED = 1;
+constexpr uint8_t TOLD_SHIFT = 1;
+constexpr uint8_t MAX_FLAGS = LAUNCHED | static_cast<uint8_t>(CjCharacter::Ground::No) << TOLD_SHIFT;
+
+/// A character's saved state: Jolt's, then the launch flag and the told ground as one byte.
 std::string character_bytes(const CjCharacter& c) {
     StateRecorderImpl recorder;
     c.inner->SaveState(recorder);
-    recorder.Write(static_cast<uint8_t>(c.launched ? 1 : 0));
+    const auto told = static_cast<uint8_t>(static_cast<uint8_t>(c.told) << TOLD_SHIFT);
+    recorder.Write(static_cast<uint8_t>((c.launched ? LAUNCHED : 0) | told));
     return recorder.GetData();
 }
 
@@ -492,13 +513,14 @@ void read_character(CjCharacter& c, const std::string& data) {
     StateRecorderImpl recorder;
     recorder.WriteBytes(data.data(), data.size());
     c.inner->RestoreState(recorder);
-    uint8_t launched = 0;
-    recorder.Read(launched);
-    c.launched = launched != 0;
+    uint8_t flags = 0;
+    recorder.Read(flags);
+    c.launched = (flags & LAUNCHED) != 0;
+    c.told = static_cast<CjCharacter::Ground>(flags >> TOLD_SHIFT);
 }
 
 /// Whether `data` has character_bytes' layout: a fixed head ending in a contact count, that many
-/// contacts, and the launch flag. Jolt trusts the count, so a wrong one must never reach it.
+/// contacts, and the flags. Jolt trusts the count, so a wrong one must never reach it.
 bool character_bytes_fit(const CjCharacter& c, const std::string& data) {
     StateRecorderImpl one;
     CharacterContact{}.SaveState(one);
@@ -510,7 +532,7 @@ bool character_bytes_fit(const CjCharacter& c, const std::string& data) {
     uint32 count = 0;
     std::memcpy(&count, data.data() + fixed - 1 - sizeof(count), sizeof(count));
     return count == (data.size() - fixed) / contact && count <= c.inner->GetMaxNumHits() &&
-           static_cast<uint8_t>(data.back()) <= 1;
+           static_cast<uint8_t>(data.back()) <= MAX_FLAGS;
 }
 
 /// Whether a just-read character can be moved: finite, and its contacts' flags are real booleans
@@ -1037,18 +1059,18 @@ void cj_character_move(CjWorld* world, CjCharacter* c, const float velocity[3], 
     bool launching = launch > 0.0f && std::isfinite(launch);
     if (launching) c->launched = true;
     else if (c->launched && current.GetY() <= 0.0f) c->launched = false;
-    bool grounded = !c->launched && c->inner->GetGroundState() == CharacterBase::EGroundState::OnGround;
+    bool standing = c->told == CjCharacter::Ground::Found
+                        ? c->inner->GetGroundState() == CharacterBase::EGroundState::OnGround
+                        : c->told == CjCharacter::Ground::Yes;
+    c->told = CjCharacter::Ground::Found;
+    bool grounded = !c->launched && standing;
     float vertical = launching ? launch : grounded ? 0.0f : current.GetY() + gravity.GetY() * dt;
     c->inner->SetLinearVelocity(Vec3(velocity[0], vertical, velocity[2]));
     CharacterVirtual::ExtendedUpdateSettings settings;
     settings.mWalkStairsStepUp = Vec3(0, c->step_height, 0);
     if (c->launched) settings.mStickToFloorStepDown = Vec3::sZero();
-    ObjectLayer layer = object_layer(c->layer, true);
-    DefaultBroadPhaseLayerFilter broad(world->object_vs_broad, layer);
-    DefaultObjectLayerFilter objects(world->pairs, layer);
-    // Characters never collide with each other's inner bodies, nor with bodies they ignore.
-    NotInner bodies(world->contacts, c->inner->GetInnerBodyID(), c->group);
-    c->inner->ExtendedUpdate(dt, gravity, settings, broad, objects, bodies, {}, world->temp);
+    const CharacterFilters f(*world, *c);
+    c->inner->ExtendedUpdate(dt, gravity, settings, f.broad, f.objects, f.bodies, {}, world->temp);
 }
 
 uint32_t cj_character_inner_body(const CjCharacter* c) {
@@ -1116,6 +1138,20 @@ bool cj_character_restore(CjCharacter* c, const uint8_t* data, size_t len) {
     if (!valid) read_character(*c, before);
     c->inner->SetPosition(c->inner->GetPosition());  // the inner body follows
     return valid;
+}
+
+bool cj_character_correct(CjWorld* world, CjCharacter* c, const float position[3], const float velocity[3],
+                          bool on_ground) {
+    if (world == nullptr || c == nullptr || position == nullptr || velocity == nullptr) return false;
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(position[i]) || !std::isfinite(velocity[i])) return false;
+    c->inner->SetPosition(vec3(position));
+    c->inner->SetLinearVelocity(vec3(velocity));
+    c->launched = !on_ground && velocity[1] > 0.0f;  // only a launch makes a character rise
+    c->told = on_ground ? CjCharacter::Ground::Yes : CjCharacter::Ground::No;
+    const CharacterFilters f(*world, *c);
+    c->inner->RefreshContacts(f.broad, f.objects, f.bodies, {}, world->temp);
+    return true;
 }
 
 }  // extern "C"

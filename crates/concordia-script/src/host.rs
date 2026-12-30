@@ -494,6 +494,7 @@ impl ScriptHost {
             NetSide::Both => decl,
             NetSide::Server => decl.server_only(),
             NetSide::Client => decl.client_only(),
+            NetSide::Predicted => decl.predicted(),
         };
         for name in &p.after {
             decl = decl.after(name);

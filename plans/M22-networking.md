@@ -315,6 +315,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `a_predicted_component_reconciles_to_the_server_after_a_correction`
   - `only_configured_things_are_predicted`
   - `corrections_are_smoothed_not_snapped`
+- **As built (2026-12-30):** the `predict` module of `concordia-net-engine`, Terra's prediction pass and `PredictedState` hook, `correct_character` in physics (new shim call) and `PresentedOffset` in the scene crate, which the renderer applies. ADR-0462 says how inputs are buffered, compared and corrected. Script processors can be `.predicted()` too. `CharacterState`'s `ground`, `on_floor` and `velocity` replicate, so characters are networked. The protocol version is 3. Replication also had a fault: a value that changed and changed back could leave a client on the one in between; it is now resent until acknowledged. For 22.3b: movement is a `.predicted()` system over `PhysicsCharacters::move_character`; only the seam is tested here. For 22.3c: `bridge::LocalValues` keeps snapshots and checkpoints off interpolated components.
 
 **22.3b: Built-in predicted movement and actions**
 - **What it builds:**

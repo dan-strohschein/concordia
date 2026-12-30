@@ -270,3 +270,34 @@ fn effect_instances_reach_the_renderer_through_the_scene_cache() {
     scene.set_time(extracted.time);
     assert_eq!(*scene.world(), extracted);
 }
+
+#[test]
+fn a_presented_offset_moves_what_is_drawn_and_its_children() {
+    use concordia_scene::builtin::{PresentedOffset, world_transform};
+    let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(1));
+    let root = spawn(&mut world, &mut ids, 1.0);
+    let child = spawn(&mut world, &mut ids, 2.0);
+    world.insert(child, Parent(root)).unwrap();
+    let mut cache = SceneCache::default();
+    let mut scene = RenderScene::default();
+    scene.apply(cache.update(&world));
+    let offset = PresentedOffset {
+        translation: Vec3::new(0.0, 4.0, 0.0),
+        ..PresentedOffset::default()
+    };
+    let drawn_at = |rw: &RenderWorld, id: EntityId| {
+        let draw = rw.draws.iter().find(|d| d.entity == id).unwrap();
+        draw.world.w_axis.truncate()
+    };
+    world.insert(root, offset).unwrap();
+    let full = RenderWorld::extract(&world);
+    assert_eq!(drawn_at(&full, root), Vec3::new(1.0, 4.0, 0.0));
+    assert_eq!(drawn_at(&full, child), Vec3::new(3.0, 4.0, 0.0));
+    scene.apply(cache.update(&world));
+    assert_eq!(scene.world().draws, full.draws, "sent as a change too");
+    let simulated = world_transform(&world, child).unwrap().w_axis.truncate();
+    assert_eq!(simulated, Vec3::new(3.0, 0.0, 0.0), "the simulation stays");
+    world.remove::<PresentedOffset>(root).unwrap();
+    scene.apply(cache.update(&world));
+    assert_eq!(drawn_at(scene.world(), child), Vec3::new(3.0, 0.0, 0.0));
+}

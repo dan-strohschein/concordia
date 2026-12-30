@@ -13,7 +13,7 @@ use concordia_terra::NetRunRole;
 use serde::{Deserialize, Serialize};
 
 use crate::bridge::PropertyTable;
-use crate::driver::{NetDriver, NetServer};
+use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::module::NetHandle;
 use crate::stats::{ConnectionStats, Tally};
 use crate::{NetEngineError, NetRole, NetSection};
@@ -134,7 +134,7 @@ pub struct NetInspectResult {
     pub relevant_entities: u32,
 }
 
-/// Bandwidth per player (server only): bytes and packets on the last tick and the whole session, the entities and properties that cost the most, and RPC traffic. Use it to find what fills the budget.
+/// Bandwidth per player on the server, prediction on a client (corrections, ticks run again and the component that differed). Per player: bytes and packets on the last tick and the whole session, the entities and properties that cost the most, and RPC traffic. Use it to find what fills the budget.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct NetStatsMethod;
 
@@ -155,6 +155,23 @@ pub struct NetStatsResult {
     pub role: SessionRole,
     /// Per player, in number order (empty on a client: statistics are kept on the server).
     pub players: Vec<PlayerBandwidth>,
+    /// This client's prediction, when `[net.prediction]` is on (clients only).
+    pub prediction: Option<ClientPrediction>,
+}
+
+/// What a client's prediction did this session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClientPrediction {
+    /// Entities predicted now.
+    pub entities: u32,
+    /// Times the server's state differed from the predicted one.
+    pub corrections: u64,
+    /// Ticks run again after corrections.
+    pub rerun_ticks: u64,
+    /// Corrections past max_rerun_ticks, which showed the server's state instead.
+    pub past_cap: u64,
+    /// The component that differed last: a predicted system reads something it doesn't predict.
+    pub last_component: Option<String>,
 }
 
 /// One player's bandwidth.
@@ -346,11 +363,15 @@ impl Method for NetStatsMethod {
         let handle = handle(engine)?;
         let guard = handle.lock();
         let driver = guard.as_ref().ok_or_else(not_running)?;
-        let NetDriver::Server(server) = driver else {
-            return Ok(NetStatsResult {
-                role: SessionRole::client,
-                players: Vec::new(),
-            });
+        let server = match driver {
+            NetDriver::Server(server) => server,
+            NetDriver::Client(client) => {
+                return Ok(NetStatsResult {
+                    role: SessionRole::client,
+                    players: Vec::new(),
+                    prediction: client_prediction(client),
+                });
+            }
         };
         if let Some(player) = p.player {
             connected(server, player)?;
@@ -365,8 +386,22 @@ impl Method for NetStatsMethod {
         Ok(NetStatsResult {
             role: SessionRole::server,
             players,
+            prediction: None,
         })
     }
+}
+
+/// A client's prediction, when it is on.
+fn client_prediction(client: &NetClient) -> Option<ClientPrediction> {
+    let prediction = client.prediction();
+    let stats = prediction.stats();
+    prediction.enabled().then(|| ClientPrediction {
+        entities: u32::try_from(prediction.entities().count()).unwrap_or(u32::MAX),
+        corrections: stats.corrections,
+        rerun_ticks: stats.rerun_ticks,
+        past_cap: stats.past_cap,
+        last_component: stats.last_component.map(str::to_owned),
+    })
 }
 
 /// The `net.*` methods, for `NetModule::methods`.

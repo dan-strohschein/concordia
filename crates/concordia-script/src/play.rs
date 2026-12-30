@@ -64,6 +64,7 @@ pub fn run_end_play(
         dt: dt_exact as f32,
         dt_exact,
         role,
+        predicted: concordia_terra::PredictedRun::No,
     };
     schedule.run(world, &ctx);
     hosts.iter().for_each(ScriptHost::emit_logs);

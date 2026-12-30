@@ -214,6 +214,16 @@ impl CommandBuffer {
         self.spawns += other.spawns;
     }
 
+    /// This buffer with only the edits of existing entities `keep` accepts (no spawns, despawns,
+    /// group edits or world changes).
+    pub(crate) fn only_on(self, keep: impl Fn(EntityId) -> bool) -> Self {
+        let kept = |op: &Op| matches!(op, Op::Edit(Target::Entity(id), _) if keep(*id));
+        Self {
+            ops: self.ops.into_iter().filter(kept).collect(),
+            spawns: 0,
+        }
+    }
+
     /// Applies every command in order; spawns take ids from `ids`. Commands whose target is
     /// gone (or whose spawn failed) are skipped and counted.
     pub fn apply(self, world: &mut World, ids: &mut impl IdSource) -> ApplyReport {

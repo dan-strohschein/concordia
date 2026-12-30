@@ -187,6 +187,14 @@ pub enum ScheduleError {
         /// The component.
         component: String,
     },
+    /// A predicted processor is in `Presentation`, which the prediction pass doesn't run.
+    #[error(
+        "predicted processor {processor} is in Presentation, which clients don't predict; move it to a simulation phase, or make it client_only"
+    )]
+    PredictedPresentation {
+        /// The processor.
+        processor: String,
+    },
     /// A simulation processor reads or writes presentation-only state.
     #[error(
         "simulation processor {processor} uses {component}, which is presentation-only and not hashed; simulation must not depend on it"

@@ -255,6 +255,30 @@ fn check_server_call<'r>(
     Ok((entry, entity))
 }
 
+/// Client: raises an input on its target for the prediction pass (in the world's current signals).
+pub(crate) fn raise_input(
+    world: &mut World,
+    rpcs: &RpcRegistry,
+    input: &RaisedRpc,
+) -> Result<(), NetEngineError> {
+    let entry = rpcs
+        .get(input.rpc)
+        .ok_or_else(|| NetEngineError::Rpc(format!("{:?} is not an rpc type", input.rpc)))?;
+    play::raise(world, entry, input.target, &input.args).map_err(NetEngineError::Rpc)
+}
+
+/// Server: errors unless `call` is an RPC marked `predicted`, which alone may come as an input.
+pub(crate) fn check_predicted(rpcs: &RpcRegistry, call: &RpcCall) -> Result<(), NetEngineError> {
+    let entry = known(rpcs, call, &[RpcKind::Server]).map_err(NetEngineError::Rpc)?;
+    match entry.rpc().predicted {
+        true => Ok(()),
+        false => Err(NetEngineError::Rpc(format!(
+            "{} came as an input, but it is not marked predicted",
+            call.rpc
+        ))),
+    }
+}
+
 /// Client: raises a client or multicast RPC received from the server.
 pub fn client_deliver(
     world: &mut World,
