@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "offset": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "target": null
+  },
+  "description": "Keeps this entity at `offset` from another's world position, at the end of every tick (a\nfollow camera). It is drawn there too while a corrected prediction fades, so the view stays\nsmooth. Its rotation is its own. Only for entities without a `Parent`.",
+  "properties": {
+    "offset": {
+      "description": "From the target's position, in world axes (meters).\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Who it follows (none, or one that is gone: it stays where it is)."
+    }
+  },
+  "title": "Follow",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "Follow"
+}
