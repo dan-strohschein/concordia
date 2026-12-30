@@ -16,7 +16,8 @@ mod owned;
 mod pause;
 
 pub use activity::{
-    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity, subtree,
+    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity,
+    set_parent, subtree,
 };
 pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
@@ -35,10 +36,13 @@ pub struct Name(pub String);
 #[reflect(category = "Core", default)]
 pub struct Transform {
     /// Position in meters.
+    #[reflect(replicated)]
     pub translation: Vec3,
     /// Orientation (unit quaternion).
+    #[reflect(replicated(rotation(bits = 16)))]
     pub rotation: Quat,
     /// Per-axis scale factor.
+    #[reflect(replicated)]
     pub scale: Vec3,
 }
 

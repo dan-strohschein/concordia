@@ -1,14 +1,14 @@
 //! A Terra world as replication sees it.
 
 use concordia_core::id::EntityId;
-use concordia_net_wire::ValueShape;
+use concordia_net_wire::{Quantize, ValueShape, codec};
 use concordia_reflect::wire::{self, field_offsets};
 use concordia_replication::{
     ConnectionId, NetId, ReplicatedEntity, ReplicatedProperty, ReplicationSource,
 };
 use concordia_terra::{SimClock, World};
 
-use super::table::{ComponentEntry, PropertyTable};
+use super::table::{ComponentEntry, Property, PropertyTable};
 use super::value::read_fields;
 use crate::{NetMap, NetOwner};
 
@@ -63,7 +63,8 @@ impl TerraSource<'_> {
         }
     }
 
-    /// Appends `entry`'s properties on `entity`; false if it lacks the component.
+    /// Appends `entry`'s properties on `entity`; false if it lacks the component or its
+    /// values can't be read (clients then aren't told of it).
     fn push_component(
         &self,
         entity: EntityId,
@@ -76,7 +77,7 @@ impl TerraSource<'_> {
             Some(Ok(values)) => values,
             Some(Err(e)) => {
                 tracing::warn!(%entity, component = entry.info.name, "not replicated: {e}");
-                return true;
+                return false;
             }
         };
         let changed_tick = self
@@ -87,6 +88,7 @@ impl TerraSource<'_> {
             props
                 .iter()
                 .zip(values)
+                .filter(|(p, value)| representable(entity, p, value))
                 .map(|(p, value)| ReplicatedProperty {
                     id: p.id,
                     value,
@@ -96,6 +98,21 @@ impl TerraSource<'_> {
                 }),
         );
         true
+    }
+}
+
+/// Whether `p`'s rule can carry `value` (not a NaN or a zero rotation, say). One that can't is left
+/// out, so clients keep the last good value and the rest of the world still replicates.
+fn representable(entity: EntityId, p: &Property, value: &[u8]) -> bool {
+    if p.quantize == Quantize::Exact {
+        return true;
+    }
+    match codec::round_trip(value, p.quantize) {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!(target: "concordia::net", %entity, component = p.component, field = p.field, "value not sent: {e}");
+            false
+        }
     }
 }
 

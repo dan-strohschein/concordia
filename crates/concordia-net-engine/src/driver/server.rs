@@ -10,6 +10,7 @@ use concordia_net::{ChannelId, Transport};
 use concordia_reflect::TypeRegistry;
 use concordia_replication::snapshot::Replicator;
 use concordia_replication::{Budget, ConnectionId, ReplicationSource};
+use concordia_scene::SpawnOrigins;
 use concordia_terra::World;
 
 use super::{decode_acks, is_rpc_channel, rpc_channel, session_tick, warn, world_tick};
@@ -63,13 +64,16 @@ impl NetServer {
     }
 
     /// Prepares `world` for serving (signal export for multicast and client RPCs).
+    /// What play spawns from now on has its origin recorded.
     pub fn prepare(&self, world: &mut World) {
+        SpawnOrigins::record_in(world);
         crate::rpc::prepare(world, &self.rpc, NetRole::Server);
     }
 
     /// Tick start: polls the session, admits and drops players, applies acks, and dispatches
     /// RPCs (through the replay log, so a server replay sees the same inputs).
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        crate::bridge::note_scene(world);
         let events = self.session.poll(session_tick(world))?;
         let mut inputs = Vec::new();
         for event in events {

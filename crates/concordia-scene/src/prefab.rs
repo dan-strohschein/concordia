@@ -29,8 +29,7 @@ pub fn instantiate_prefab_mapped(
     prefab: &PrefabDoc,
     ids: &mut impl IdSource,
 ) -> Result<(BTreeMap<EntityId, EntityId>, Vec<EditOp>), SceneError> {
-    let mut order: Vec<_> = prefab.entities.iter().collect();
-    order.sort_by_key(|e| (e.id != prefab.root, e.id));
+    let order = prefab.instance_order();
     let new_ids: BTreeMap<EntityId, EntityId> = order
         .iter()
         .map(|e| Ok((e.id, ids.next_id()?)))
@@ -112,6 +111,13 @@ impl PrefabLibrary {
 }
 
 impl PrefabDoc {
+    /// The entities in the order an instance takes its ids: root first, then by id.
+    pub fn instance_order(&self) -> Vec<&EntityDoc> {
+        let mut order: Vec<_> = self.entities.iter().collect();
+        order.sort_by_key(|e| (e.id != self.root, e.id));
+        order
+    }
+
     /// A scene as a prefab (a Godot `PackedScene` is a scene): its autoload entities left out
     /// (they exist once per game), the one top-level entity that isn't a hoisted body as the
     /// root. Hoisted bodies stay as further top-level entities.

@@ -296,6 +296,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - A scene entity that is despawned on the server, or stops being relevant, is hidden and made inactive on the client rather than lost, so it can come back whole.
   - `Parent` links between networked entities replicate.
 - **Tests:** `a_moving_entity_moves_on_the_client`, `scenery_is_not_replicated`, `a_scene_entity_is_linked_not_duplicated`, `a_prefab_spawned_in_play_arrives_whole`, `a_scene_entity_leaving_relevance_comes_back_whole`, `a_child_follows_its_replicated_parent`, all on the engine's real `Transform` with a scene both sides loaded.
+- **As built (2026-12-30):** `NetReplicated`, `NetOrigin` (sent once) and `NetParent` in `concordia-net-engine`; `SpawnOrigins` and `fill_prefab` in `concordia-scene`, which script spawns and clients share; `TemplateLibrary` in `concordia-terra-sim`. `Transform` is kept out of the components a client-only system may not write, so cameras and cosmetics still move. The protocol version is 2. Extra tests: `a_bad_origin_falls_back_to_a_bare_entity`, `a_scene_entity_gone_before_the_join_is_inactive_after_it`, and others in `tests/entities.rs`. Limits are in the crate's `AGENTS.md`.
 
 ### Wave 3: Prediction and play
 **Order:** 22.3a, then 22.3b and 22.3c in parallel, then 22.3e (the sample, **checkpoint 1**), then 22.3d. The sample comes before the editor play-test because it needs only `concordia run`, and it proves prediction on a real game first. ADR-0462 has the design.
