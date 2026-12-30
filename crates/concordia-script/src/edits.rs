@@ -5,7 +5,7 @@
 use concordia_core::id::EntityId;
 use concordia_reflect::TypeInfo;
 use concordia_reflect::wire::WireColumn;
-use concordia_scene::builtin::{Parent, is_self_or_ancestor, owned_by, subtree};
+use concordia_scene::builtin::{self, Parent, owned_by, subtree};
 use concordia_script_protocol::body::{BodyOp, BodyQueue};
 use concordia_script_protocol::edit::merge_patch;
 use concordia_script_protocol::ui::UiNode;
@@ -21,24 +21,17 @@ pub(crate) fn queue_body(world: &mut World, op: BodyOp) {
     }
 }
 
-/// Parents `child` under `parent`, refusing a cycle (`parent` under `child`).
+/// Parents `child` under `parent`, logging a refused cycle (`parent` under `child`).
 pub(crate) fn set_parent(
     world: &mut World,
     child: EntityId,
     parent: EntityId,
 ) -> Result<(), EcsError> {
-    if is_self_or_ancestor(world, child, parent) {
-        tracing::warn!(target: "concordia::script", %child, %parent, "set-parent refused: it would make a cycle");
-        return Err(EcsError::InvalidValue {
-            what: "parent",
-            expected: "not the entity or one of its descendants",
-            value: parent.to_string(),
-        });
+    let done = builtin::set_parent(world, child, parent);
+    if let Err(error @ EcsError::InvalidValue { .. }) = &done {
+        tracing::warn!(target: "concordia::script", %child, %parent, %error, "set-parent refused: it would make a cycle");
     }
-    if !world.contains(parent) {
-        return Err(EcsError::NoSuchEntity(parent));
-    }
-    world.insert(child, Parent(parent)).map(drop)
+    done
 }
 
 /// Moves UI node `child` to place `index` among the UI nodes sharing its parent (negative from

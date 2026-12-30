@@ -250,7 +250,9 @@ impl Method for NetSessionStart {
             engine.project(),
         )
         .map_err(start_error)?;
+        let templates = crate::module::template_library(engine);
         if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
+            world.insert_resource(templates);
             prepare(&driver, world);
         }
         handle.set(driver);
@@ -526,7 +528,7 @@ fn explain_in_words(player: u16, v: Visibility, budget: u32, section: &NetSectio
         ),
         Visibility::NotReplicated => "No client sees it: it has no replicated field. Mark the \
              fields clients need with #[reflect(replicated)] (or replicated in a script \
-             component)."
+             component), or add NetReplicated to share just its Transform."
             .into(),
         Visibility::Unknown => "It wasn't in the last replicated tick (created or despawned \
              since). Step the simulation and ask again."

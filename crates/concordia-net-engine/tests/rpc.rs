@@ -20,6 +20,7 @@ use concordia_net_engine::rpc::{
 use concordia_net_engine::{NetMap, NetOwner, NetRole, NetSection};
 use concordia_reflect::{DynamicValue, Reflect, RpcKind, TypeRegistry};
 use concordia_replication::NetId;
+use concordia_scene::builtin::Transform;
 use concordia_terra::{Schedule, SimLoop, World};
 use serde::{Deserialize, Serialize};
 
@@ -53,13 +54,6 @@ pub struct Ping {
 pub struct Local {
     /// Anything.
     pub n: u32,
-}
-
-/// Stands in for the engine transform: relevance reads `Transform.translation` by name.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-pub struct Transform {
-    /// Position in metres.
-    pub translation: [f32; 3],
 }
 
 fn registry() -> TypeRegistry {
@@ -247,7 +241,8 @@ impl Session {
             .insert(
                 e,
                 Transform {
-                    translation: [x, 0.0, 0.0],
+                    translation: [x, 0.0, 0.0].into(),
+                    ..Transform::default()
                 },
             )
             .unwrap();

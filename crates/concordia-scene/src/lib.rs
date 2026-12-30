@@ -20,8 +20,10 @@ pub mod builtin;
 mod convert;
 mod document;
 mod error;
+mod instance;
 mod model;
 mod opaque;
+mod origin;
 mod over;
 mod prefab;
 mod read;
@@ -33,10 +35,12 @@ mod write;
 
 pub use document::{document_json, read_document, write_document, write_document_with};
 pub use error::SceneError;
+pub use instance::{InsertJson, fill_prefab};
 pub use model::{
     EntityDoc, FORMAT_VERSION, OpaqueBody, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc,
     SceneMeta, TemplateDoc,
 };
+pub use origin::{PrefabPart, SpawnOrigin, SpawnOrigins};
 pub use over::write_document_over;
 pub use prefab::{
     PrefabLibrary, PrefabSource, instantiate_prefab, instantiate_prefab_mapped, remap,

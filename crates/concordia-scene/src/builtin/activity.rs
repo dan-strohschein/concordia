@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
-use concordia_terra::{Component, SystemCtx, World, set_inactive_in_hierarchy};
+use concordia_terra::{Component, EcsError, SystemCtx, World, set_inactive_in_hierarchy};
 
 use super::{Hidden, Inactive, OwnedBy, Parent};
 
@@ -126,6 +126,21 @@ pub fn subtree(world: &World, root: EntityId) -> Vec<EntityId> {
 /// would make a cycle).
 pub fn is_self_or_ancestor(world: &World, ancestor: EntityId, id: EntityId) -> bool {
     ancestry(world, id).any(|e| e == ancestor)
+}
+
+/// Parents `child` under `parent`; refuses a missing parent and a cycle (`parent` under `child`).
+pub fn set_parent(world: &mut World, child: EntityId, parent: EntityId) -> Result<(), EcsError> {
+    if is_self_or_ancestor(world, child, parent) {
+        return Err(EcsError::InvalidValue {
+            what: "parent",
+            expected: "not the entity or one of its descendants",
+            value: parent.to_string(),
+        });
+    }
+    if !world.contains(parent) {
+        return Err(EcsError::NoSuchEntity(parent));
+    }
+    world.insert(child, Parent(parent)).map(drop)
 }
 
 /// Every entity with `C`.

@@ -12,6 +12,7 @@ use concordia_net::quic::{CertificatePin, QuicConfig, QuicTransport};
 use concordia_net::session::{BuildIdentity, ServerSecret};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
+use concordia_terra_sim::TemplateLibrary;
 
 use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::{NetEngineError, NetRole, NetSection};
@@ -107,7 +108,7 @@ impl NetModule {
         crate::bridge::check_presentation(registry, world)?;
         let table = crate::bridge::PropertyTable::build(registry)?;
         world.insert_resource(concordia_terra::ReplicatedComponents(
-            table.component_names().map(str::to_owned).collect(),
+            table.enrolling_names().map(str::to_owned).collect(),
         ));
         let build = build_identity(engine)?;
         let driver = start_driver(
@@ -119,7 +120,10 @@ impl NetModule {
         )?;
         match &driver {
             NetDriver::Server(s) => s.prepare(world),
-            NetDriver::Client(c) => c.prepare(world),
+            NetDriver::Client(c) => {
+                c.prepare(world);
+                world.insert_resource(template_library(engine));
+            }
         }
         self.handle.set(driver);
         Ok(())
@@ -185,6 +189,8 @@ pub fn play_schedule(role: NetRole, handle: &NetHandle) -> Schedule {
         system(
             "net.receive",
             move |world: &mut World, _: &SystemCtx<'_>| {
+                // Even without a driver: `net.session.start` may come long after play began.
+                crate::bridge::note_scene(world);
                 run(&receive, "receive", |d| d.receive(world));
             },
         ),
@@ -198,6 +204,15 @@ pub fn play_schedule(role: NetRole, handle: &NetHandle) -> Schedule {
     ));
     schedule.set_net_role(crate::roles::run_role(role));
     schedule
+}
+
+/// The project's templates, for a client to spawn what the server spawned from them.
+pub(crate) fn template_library(engine: &Engine) -> TemplateLibrary {
+    let templates = engine.compiled_templates().unwrap_or_else(|e| {
+        tracing::warn!(target: "concordia::net", error = %e.message, "templates unavailable to the client");
+        std::collections::BTreeMap::new()
+    });
+    TemplateLibrary(Arc::new(templates))
 }
 
 /// Runs one driver half, logging a failure (the session keeps going next tick).

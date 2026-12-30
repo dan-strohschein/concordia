@@ -1,6 +1,8 @@
 //! The client driver: joins, applies replicated snapshots, delivers server-sent RPCs, and sends
 //! its own server RPCs and acks.
 
+use std::sync::Arc;
+
 use bytes::Bytes;
 use concordia_net::session::{
     BuildIdentity, ClientConfig, ClientEvent, PlayerId, SessionClient, SessionToken,
@@ -8,10 +10,10 @@ use concordia_net::session::{
 use concordia_net::{ChannelId, Transport};
 use concordia_reflect::TypeRegistry;
 use concordia_replication::snapshot::ClientReplica;
-use concordia_terra::World;
+use concordia_terra::{ComponentCodecs, World};
 
 use super::{encode_acks, is_rpc_channel, rpc_channel, warn, world_tick};
-use crate::bridge::PropertyTable;
+use crate::bridge::{ClientSpawns, PropertyTable};
 use crate::config::{ACKS, CHECKS, CONTROL, SNAPSHOTS};
 use crate::rpc::RpcRegistry;
 use crate::{NetEngineError, NetMap, NetRole};
@@ -23,6 +25,7 @@ pub struct NetClient {
     bridge: PropertyTable,
     rpc: RpcRegistry,
     map: NetMap,
+    codecs: Arc<ComponentCodecs>,
     refused: Option<String>,
 }
 
@@ -46,18 +49,21 @@ impl NetClient {
             bridge,
             rpc: RpcRegistry::from_registry(registry)?,
             map: NetMap::default(),
+            codecs: Arc::new(ComponentCodecs::new(registry)),
             refused: None,
         })
     }
 
     /// Prepares `world` for playing (server RPCs are withheld locally and sent instead).
     pub fn prepare(&self, world: &mut World) {
+        ClientSpawns::prepare(world, &self.codecs);
         crate::rpc::prepare(world, &self.rpc, NetRole::Client);
     }
 
     /// Tick start: applies snapshots, server RPCs and checkpoints that arrived.
     /// Checkpoints are checked after every packet of the poll is applied.
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        crate::bridge::note_scene(world);
         // Checkpoints first: applying this poll's packets rewrites the world from the replica,
         // which would hide a local write to a replicated value. A checkpoint only covers acked
         // packets, and a packet is always applied before it is acked, so this order is sound.
@@ -138,7 +144,7 @@ impl NetClient {
             ClientEvent::Welcomed { player, .. } => {
                 tracing::info!(target: "concordia::net", player = player.0, "joined");
             }
-            ClientEvent::Snapshot { bytes } => self.on_snapshot(world, bytes),
+            ClientEvent::Snapshot { bytes } => self.on_join_snapshot(world, bytes),
             ClientEvent::TokenRefreshed { .. } => {}
             ClientEvent::Refused { reason } => {
                 tracing::warn!(target: "concordia::net", %reason, "join refused");
@@ -166,6 +172,14 @@ impl NetClient {
         };
         if let Err(e) = result {
             warn("message from the server ignored", &e);
+        }
+    }
+
+    /// Applies the join snapshot, then puts away what the server no longer has.
+    fn on_join_snapshot(&mut self, world: &mut World, bytes: Bytes) {
+        self.on_snapshot(world, bytes);
+        if let Err(e) = crate::bridge::settle_join(world, &self.bridge, &mut self.map) {
+            warn("join not settled", &e);
         }
     }
 

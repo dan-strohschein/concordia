@@ -14,7 +14,7 @@ use concordia_terra::World;
 use super::digest;
 use super::wire::{CheckEntry, Checkpoint, MismatchKind};
 use crate::NetMap;
-use crate::bridge::{PropertyTable, TerraSource};
+use crate::bridge::{PropertyTable, TerraSource, awaits_origin};
 
 /// One differing property.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,6 +76,7 @@ pub(super) fn against_world(
     for (id, entity) in replica.entities() {
         match current.get(&id) {
             Some(read) => compare_entity(id, entity, read, &mut found),
+            None if awaits_origin(table, entity) => {}
             None => found.push(Found {
                 entity: id,
                 property: entity.properties().next().map_or(PropertyId(0), |(p, _)| p),

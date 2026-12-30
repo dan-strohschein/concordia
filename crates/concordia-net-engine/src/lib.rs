@@ -21,7 +21,9 @@ pub mod types;
 pub use config::{NetRole, NetSection};
 pub use error::NetEngineError;
 pub use module::NetModule;
-pub use types::{NetEntity, NetMap, NetOwner};
+pub use types::{
+    NetEntity, NetMap, NetOrigin, NetOwner, NetParent, NetParentLink, NetReplicated, NetSource,
+};
 
 use concordia_reflect::{RegistryError, TypeRegistry};
 
@@ -29,6 +31,9 @@ use concordia_reflect::{RegistryError, TypeRegistry};
 pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     concordia_terra::register_component::<NetOwner>(registry)?;
     concordia_terra::register_component::<NetEntity>(registry)?;
+    concordia_terra::register_component::<NetReplicated>(registry)?;
+    concordia_terra::register_component::<NetOrigin>(registry)?;
+    concordia_terra::register_component::<NetParent>(registry)?;
     concordia_terra::register_component::<relevance::NetViewer>(registry)?;
     concordia_terra::register_component::<record::NetSession>(registry)?;
     concordia_terra::register_component::<record::NetPlayerJoined>(registry)?;

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use concordia_replication::NetId;
+use concordia_scene::SpawnOrigin;
 use serde::{Deserialize, Serialize};
 
 /// The player that owns an entity: only that player's server RPCs may target it.
@@ -22,6 +23,52 @@ pub struct NetOwner {
 pub struct NetEntity {
     /// The id.
     pub id: u32,
+}
+
+/// Networks an entity that has no other replicated component: clients get it with its `Transform`
+/// and its place in the hierarchy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Reflect, Serialize, Deserialize)]
+#[reflect(category = "Networking")]
+pub struct NetReplicated;
+
+/// Where a networked entity came from, so a client finds or spawns the same one. The server sets it.
+#[derive(Debug, Clone, PartialEq, Reflect, Serialize, Deserialize)]
+#[reflect(category = "Networking")]
+pub struct NetOrigin {
+    /// Its source.
+    #[reflect(replicated(initial_only))]
+    pub from: NetSource,
+}
+
+/// What a networked entity came from.
+#[derive(Debug, Clone, PartialEq, Reflect, Serialize, Deserialize)]
+pub enum NetSource {
+    /// An entity of a scene both sides loaded, by its id there.
+    Scene(EntityId),
+    /// Spawned in play from a prefab or a template.
+    Spawned(SpawnOrigin),
+}
+
+/// A networked entity's `Parent`, in terms both sides share. The server sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize)]
+#[reflect(category = "Networking")]
+pub struct NetParent {
+    /// The parent.
+    #[reflect(replicated)]
+    pub link: NetParentLink,
+}
+
+/// What a networked entity is parented to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize)]
+pub enum NetParentLink {
+    /// Nothing.
+    Root,
+    /// Another networked entity, by network id.
+    Networked(u32),
+    /// An entity of a scene both sides loaded that isn't networked itself.
+    Scene(EntityId),
+    /// Something clients aren't told about; they keep the parent they have.
+    Local,
 }
 
 /// Both directions between local entities and network ids (one per world).

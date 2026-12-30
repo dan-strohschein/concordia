@@ -8,7 +8,7 @@ replays and world-hash checks.
 
 ## Public entry points (modules, by the wave 2 step that owns each)
 - `config`: `[net]` (`NetSection`, `NetRole`) and the channel layout. Shared.
-- `types`: `NetOwner`, `NetEntity`, `NetMap`. Shared.
+- `types`: `NetOwner`, `NetReplicated`, `NetEntity`, `NetOrigin`, `NetParent`, `NetMap`. Shared.
 - `bridge` (22.2a): property table, `TerraSource`, client apply, presentation check.
 - `rpc` (22.2b): RPC registry, encode/decode, dispatch under `player:<n>`.
 - `roles`, `driver`, `module` (22.2c): role tags, ownership, the server and client drivers.
@@ -22,6 +22,7 @@ replays and world-hash checks.
 
 ## Common tasks
 - **Replicate a component:** register its properties in the `bridge` property table; standalone worlds must still hash exactly as before.
+- **Network an entity:** give it any component with a replicated field, or `NetReplicated` to share just its `Transform` and parent. Put it in the scene, or spawn it in play from a prefab or template; one spawned component by component arrives with its replicated fields only.
 - **Add an RPC:** register it in the `rpc` registry; the server applies it as `player:<n>`.
 - **Check a networked run:** record with `record` and compare hash checkpoints with `checks`.
 
@@ -43,8 +44,19 @@ See ADR-0460 and ADR-0461 and the wave 1 crates' `AGENTS.md`.
 - `PropertyTable::build` gives a `PropertyId` to every replicated field of every registered component (not signals), sorted by component name then declaration order; maps `NetCondition`/`NetQuantize` to replication's and the wire crate's types and checks each rule against the field's `ValueShape`. Server and client build it identically, so the spawn archetype is the entity's comma-joined table indices (short; checked on decode; `archetype_names` turns it back into names).
 - A property value is the field's canonical `concordia_reflect::wire` bytes: sliced from the component's encoding when it has no arena, else through JSON. Rust and script components take the same path (`ReflectComponent` and `JsonBuilder` from the registry).
 - Server: `assign_net_ids` (ids from the `NetIdCounter` resource, monotonic, never reused; ties go to the lower `EntityId`). `TerraSource` reads `NetMap` order, `NetOwner`, the `Transform` translation and `World::component_change_tick`.
-- Client: `apply_to_world` reconciles the whole replica (spawn with a name-based id per `NetId`, write only differing fields, despawn what's gone).
+- Client: `apply_to_world` writes what the last packet touched (links or spawns the local entity, writes only differing fields, puts away or despawns what's gone).
 - References: ADR-0461; Glenn Fiedler, "State Synchronization" and "Snapshot Compression" (gafferongames.com).
+
+## 22.3-pre-d: real entities on clients (`bridge::{ids, origin, spawns, apply}`)
+- **Who is networked** (`PropertyTable::enrolling_names` and `ids::enrols`): an entity with a component that has replicated fields, or `NetReplicated`. `Transform`, `NetOrigin` and `NetParent` replicate but enrol nothing. `ReplicatedComponents` and `check_role_tags` use the same list, so a client-only system may still write `Transform` (a camera, cosmetics).
+- **`Transform`**: translation and scale exact, rotation 16 bits a component. `TerraSource` leaves out a value its rule can't carry (a NaN or zero rotation) with a warning; clients keep the last good one.
+- **Origins.** `bridge::note_scene` keeps the ids a play world begins with (spawners' entities included); streamed scenes come from `Level`. `concordia_scene::SpawnOrigins` records prefab and template spawns, only in a world that has the resource (`NetServer::prepare` adds it). On enrolment the server sets `NetOrigin` (`initial_only`): `Scene(id)`, `Spawned(Prefab { prefab, instance, node, at })`, `Spawned(Template(name))`, or no component for a bare entity.
+- **Resolving** (`ClientSpawns::claim`): the client's own scene entity; a node of a prefab instance, which the first node to arrive spawns whole through `concordia_scene::fill_prefab` (the scripts' path; ids are name-based on the server's root and the prefab entity); or `CompiledTemplate::spawn` (`TemplateLibrary`). Anything else (unknown, already linked, missing or refused by `PrefabLibrary`) is a logged error and a bare entity. A spawn cut short by the budget waits for its origin (`awaits_origin`).
+- **Going away** (`ClientSpawns::lose`): a scene entity, or a node of an instance that still has linked nodes, becomes `Inactive` with what it owns, and comes back on return (what the scene itself has inactive stays so). An instance goes when its last linked node does. `settle_join` puts away the scene's networked entities the join snapshot lacks.
+- **Parents.** The server derives `NetParent` from `Parent` each tick: `Root`, `Networked(net id)`, `Scene(id)` or `Local` (clients keep theirs). A child whose parent hasn't arrived waits in `ClientSpawns::orphans`.
+- `SpawnOrigins`, `ClientSpawns`, `TemplateLibrary` and the scene ids are resources, never hashed.
+- **Limits:** what a script changes on a spawned prefab without a replicated field (overrides, extra components) doesn't reach clients. A child is hidden with a scene parent that is out of sight. A scene entity from a level the client hasn't streamed in yet arrives bare. Toggling `Hidden` or `Inactive` on the server isn't replicated. A prefab whose networked nodes don't include its root doesn't follow the root's moves. Origins are recorded from the session's start on.
+- References (concepts only): Epic's public documentation on actor replication, actor relevancy and attachment replication.
 
 ## 22.2e: network replays and checks
 **Server replays.** `record::server_inputs(world, tick, live)` is the only door network input

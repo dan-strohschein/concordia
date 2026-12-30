@@ -110,7 +110,7 @@ impl NetSection {
 }
 
 /// The network protocol version peers must share (in the build identity).
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The session's control channel (joins, tokens, the join snapshot).
 pub const CONTROL: ChannelId = ChannelId(0);

@@ -1,13 +1,14 @@
 //! Templates: a description, traits with parameters, and component values.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use concordia_core::id::{EntityId, IdSource};
 use concordia_core::math::Vec3;
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{DynReflect, ReflectError, TypeRegistry};
 use concordia_scene::builtin::Transform;
-use concordia_scene::{FORMAT_VERSION, TemplateDoc};
+use concordia_scene::{FORMAT_VERSION, SpawnOrigin, SpawnOrigins, TemplateDoc};
 use concordia_terra::{CommandBuffer, EcsError, Pending, ReflectComponent, World};
 use serde_json::Value;
 
@@ -223,6 +224,7 @@ impl CompiledTemplate {
             }
             part.component.insert(world, id, part.value.clone_dyn())?;
         }
+        note_origin(world, id, &self.name);
         Ok(())
     }
 
@@ -240,6 +242,11 @@ impl CompiledTemplate {
         for (_, part) in &self.parts {
             commands.insert_reflect(entity, part.component, part.value.clone_dyn());
         }
+        let name = self.name.clone();
+        commands.edit_entity(entity, move |world, id| {
+            note_origin(world, id, &name);
+            Ok(())
+        });
     }
 
     /// Spawns `count` entities with ids from `ids`; `place(i)` gives entity `i` a translation.
@@ -264,3 +271,13 @@ impl CompiledTemplate {
         Ok(spawned)
     }
 }
+
+/// Records that `id` was spawned from template `name` (for network clients).
+fn note_origin(world: &mut World, id: EntityId, name: &str) {
+    SpawnOrigins::note(world, id, || SpawnOrigin::Template(name.to_owned()));
+}
+
+/// The project's compiled templates by name, for play systems that spawn them (a world resource;
+/// empty when nothing provides them).
+#[derive(Debug, Clone, Default)]
+pub struct TemplateLibrary(pub Arc<BTreeMap<String, Arc<CompiledTemplate>>>);

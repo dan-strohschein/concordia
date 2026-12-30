@@ -16,7 +16,7 @@ pub use error::TemplateError;
 pub use lod::Lod;
 pub use movement::Movement;
 pub use spawner::{Distribution, Spawner, expand_spawners};
-pub use template::{CompiledTemplate, Template};
+pub use template::{CompiledTemplate, Template, TemplateLibrary};
 pub use traits::{
     DynamicTrait, EntityTrait, ReflectTrait, TemplateBuilder, register_dynamic_trait,
     register_trait, trait_names, trait_schema,
