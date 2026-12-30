@@ -262,7 +262,7 @@ For each wave:
   - `a_planted_mismatch_is_reported_with_the_component`
 
 ### Before wave 3: Groundwork (22.3-pre)
-Added at wave 3's refinement (2026-12-30), from checking the plan against `main` as M19, M21 and M23a left it. Three pieces, one PR each.
+Added at wave 3's refinement (2026-12-30), from checking the plan against `main` as M19, M21 and M23a left it. Four pieces, one PR each.
 
 **22.3-pre-a: Who runs what.**
 - **The gap:** only `physics.step` is `server_only`, so AI (all of M23a), navigation, crowds and destruction also run on clients and fight the server's state.
@@ -270,7 +270,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **Tests:** `ai_and_navigation_never_run_on_clients`; `every_engine_system_states_its_side` (a new system without an entry fails); `standalone_hashes_are_unchanged` stays green.
 - **As built (2026-12-30):** `server_only`: every `ai.*`, `nav.*`, `crowd.*` and `traffic.*` system, `destruction.break` and `integrate_velocity`. The committed list is `crates/concordia-app/tests/net_sides.rs`.
 - **Differs from the plan:** `anim.tween` stays on both sides. One system runs every tween, so tagging it would stop UI and other local tweens on clients. `anim.properties`, `anim.montage`, `terra.timers`, `vfx.finish` and `audio.playback` do both jobs too, and also stay.
-- **Open:** the engine's `Transform` has no replicated fields, so nothing the server moves (`physics.step` included) moves on a client yet. 22.3-pre-b's `physics.follow` and 22.3c's interpolation need it. A client also doesn't see `destruction.break`'s pieces.
+- **Found:** the engine's `Transform` has no replicated fields, so nothing the server moves moves on a client yet: 22.3-pre-d. Script processors can't state a side: 22.3-pre-c. A client doesn't see `destruction.break`'s pieces (networked destruction is a non-goal). A client's `nav.click` does nothing by itself; a game sends the click as a server RPC.
 
 **22.3-pre-b: One character's move.**
 - **The gap:** characters move inside the whole physics step, and because a client never steps physics, its Jolt world is empty: a predicted character would have nothing to collide with.
@@ -282,9 +282,19 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - Relevance and view points use world positions, so children are placed correctly.
   - Server RPCs keep the order they were raised in, across types, within a channel.
   - RPCs raised before the join wait in a bounded queue and are sent on joining; an overflow is refused with a warning.
+  - A script processor can state its side (server, client or both; both when it says nothing).
   - `net.session.start` gives the play schedule its role, and `net.session.stop` returns it to standalone.
-- **Tests:** `a_child_entity_is_relevant_where_it_stands`, `rpcs_of_two_types_arrive_in_the_order_raised`, `rpcs_raised_before_joining_arrive_after_it`, `a_started_session_skips_server_only_systems_on_clients`.
+- **Tests:** `a_child_entity_is_relevant_where_it_stands`, `rpcs_of_two_types_arrive_in_the_order_raised`, `rpcs_raised_before_joining_arrive_after_it`, `a_server_only_script_processor_never_runs_on_a_client`, `a_started_session_skips_server_only_systems_on_clients`.
 - **Stays a limit:** level travel restarts a session.
+
+**22.3-pre-d: Real entities on clients.** Added 2026-12-30 after 22.3-pre-a; it is built before 22.3-pre-c.
+- **The gap:** wave 2's tests use bare worlds, which hid three problems with a real scene. `Transform` doesn't replicate. A client gives every networked entity a new local entity, so one that is in the scene it also loaded would exist twice. An entity spawned in play arrives with its replicated fields only, so it has no mesh, collider or template.
+- **What it builds:**
+  - `Transform` replicates (rotation quantized). `Transform` alone doesn't enrol an entity, so scenery costs nothing: an entity replicates if it has another replicated component, or the new `NetReplicated` marker.
+  - Each networked entity says where it came from, sent once: the scene (its stable id), a prefab or template, or neither. The client links its own scene entity, instantiates the same prefab or template, or creates a bare entity as today.
+  - A scene entity that is despawned on the server, or stops being relevant, is hidden and made inactive on the client rather than lost, so it can come back whole.
+  - `Parent` links between networked entities replicate.
+- **Tests:** `a_moving_entity_moves_on_the_client`, `scenery_is_not_replicated`, `a_scene_entity_is_linked_not_duplicated`, `a_prefab_spawned_in_play_arrives_whole`, `a_scene_entity_leaving_relevance_comes_back_whole`, `a_child_follows_its_replicated_parent`, all on the engine's real `Transform` with a scene both sides loaded.
 
 ### Wave 3: Prediction and play
 **Order:** 22.3a, then 22.3b and 22.3c in parallel, then 22.3e (the sample, **checkpoint 1**), then 22.3d. The sample comes before the editor play-test because it needs only `concordia run`, and it proves prediction on a real game first. ADR-0462 has the design.
