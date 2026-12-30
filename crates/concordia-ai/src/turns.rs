@@ -124,6 +124,7 @@ pub(crate) fn add_turns(schedule: &mut Schedule) {
             .reads::<Agent>()
             .reads::<Brain>()
             .before(THINK)
+            .server_only()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
                 hand_out(view, ctx, &mut warned);
             }),

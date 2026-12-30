@@ -106,6 +106,7 @@ pub fn add_traffic_processors(schedule: &mut Schedule) {
             .writes::<VehicleState>()
             .reads_resource::<TrafficGraph>()
             .after(MOVE)
+            .server_only()
             .run(place_step),
     );
     schedule.add_processor(
@@ -116,6 +117,7 @@ pub fn add_traffic_processors(schedule: &mut Schedule) {
             .reads_resource::<CrowdGrid>()
             .writes_resource::<TrafficSnapshot>()
             .after(PLACE)
+            .server_only()
             .run(snapshot_step),
     );
     schedule.add_processor(
@@ -125,6 +127,7 @@ pub fn add_traffic_processors(schedule: &mut Schedule) {
             .reads_resource::<TrafficGraph>()
             .reads_resource::<TrafficSnapshot>()
             .after(SNAPSHOT)
+            .server_only()
             .run(junctions_step),
     );
     schedule.add_processor(
@@ -136,6 +139,7 @@ pub fn add_traffic_processors(schedule: &mut Schedule) {
             .reads_resource::<TrafficGraph>()
             .reads_resource::<TrafficSnapshot>()
             .after(JUNCTIONS)
+            .server_only()
             .run(drive_step),
     );
 }

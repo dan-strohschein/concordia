@@ -268,6 +268,9 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **The gap:** only `physics.step` is `server_only`, so AI (all of M23a), navigation, crowds and destruction also run on clients and fight the server's state.
 - **What it builds:** a role tag on every engine system that decides an outcome (`concordia-ai`, `concordia-nav`, `concordia-terra-crowd`, `concordia-destruction`, scene velocity, tweens that write simulation state). Systems that only derive presentation stay on both sides. Each crate's `AGENTS.md` lists its tags.
 - **Tests:** `ai_and_navigation_never_run_on_clients`; `every_engine_system_states_its_side` (a new system without an entry fails); `standalone_hashes_are_unchanged` stays green.
+- **As built (2026-12-30):** `server_only`: every `ai.*`, `nav.*`, `crowd.*` and `traffic.*` system, `destruction.break` and `integrate_velocity`. The committed list is `crates/concordia-app/tests/net_sides.rs`.
+- **Differs from the plan:** `anim.tween` stays on both sides. One system runs every tween, so tagging it would stop UI and other local tweens on clients. `anim.properties`, `anim.montage`, `terra.timers`, `vfx.finish` and `audio.playback` do both jobs too, and also stay.
+- **Open:** the engine's `Transform` has no replicated fields, so nothing the server moves (`physics.step` included) moves on a client yet. 22.3-pre-b's `physics.follow` and 22.3c's interpolation need it. A client also doesn't see `destruction.break`'s pieces.
 
 **22.3-pre-b: One character's move.**
 - **The gap:** characters move inside the whole physics step, and because a client never steps physics, its Jolt world is empty: a predicted character would have nothing to collide with.

@@ -116,6 +116,7 @@ pub(crate) fn add_queries(schedule: &mut Schedule, config: AiConfig) {
             .writes_resource::<QueryCursor>()
             .writes_resource::<QueryStats>()
             .before(THINK)
+            .server_only()
             .run(move |view: &mut View<'_>, _| run_queries(view, config.query_points_per_tick)),
     );
 }

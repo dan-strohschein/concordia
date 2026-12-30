@@ -134,6 +134,7 @@ pub(crate) fn add_prepare(schedule: &mut Schedule) {
             .receives::<AiTell>()
             .reads_resource::<Trees>()
             .before(SENSE)
+            .server_only()
             .run(move |view: &mut View<'_>, _| {
                 set_up_brains(view, &mut warned);
                 set_up_memories(view);
