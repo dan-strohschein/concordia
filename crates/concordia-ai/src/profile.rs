@@ -127,6 +127,7 @@ impl Profiles {
 pub(crate) fn add_profiles(schedule: &mut Schedule, inbox: Option<Arc<Inbox>>) {
     let mut warned = BTreeSet::new();
     let mut revision = 0;
+    let mut applied = 0;
     schedule.add_processor(
         reads_parts!(processor(PROFILES, Phase::PostPhysics))
             .reads::<Agent>()
@@ -137,6 +138,7 @@ pub(crate) fn add_profiles(schedule: &mut Schedule, inbox: Option<Arc<Inbox>>) {
             .reads_resource::<Profiles>()
             .before(PREPARE)
             .run(move |view: &mut View<'_>, _| {
+                offer_new_keys(view, &mut applied);
                 deliver_keys(view, &mut warned);
                 refill_changed(view, &mut warned, &mut revision);
                 if let Some(loaded) = inbox.as_ref().and_then(|i| i.take())
@@ -146,6 +148,26 @@ pub(crate) fn add_profiles(schedule: &mut Schedule, inbox: Option<Arc<Inbox>>) {
                 }
             }),
     );
+}
+
+/// Offers the profile's values for keys that a brain applied during play now declares.
+fn offer_new_keys(view: &mut View<'_>, applied: &mut u64) {
+    let trees = view.resource::<Trees>().cloned().unwrap_or_default();
+    if std::mem::replace(applied, trees.revision()) == trees.revision() {
+        return;
+    }
+    let Ok(query) = view.query::<(&Brain, &mut Given)>() else {
+        return;
+    };
+    query.for_each(|_, (brain, given)| {
+        let (Some(old), Ok(new)) = (trees.replaced(&brain.tree), trees.get(&brain.tree)) else {
+            return;
+        };
+        let fresh = |key: &String| new.keys.contains_key(key) && !old.keys.contains_key(key);
+        let values = given.settings.keys.iter().filter(|(key, _)| fresh(key));
+        let values: Vec<_> = values.map(|(k, v)| (k.clone(), v.clone())).collect();
+        given.due.extend(values);
+    });
 }
 
 /// Writes the blackboard values that waited for their actor's brain to be in place.

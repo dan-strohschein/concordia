@@ -493,6 +493,26 @@ impl Engine {
         self.config.sim_seed
     }
 
+    /// The file play is being recorded to, if it is (ADR-0304).
+    pub fn recording(&self) -> Option<String> {
+        self.modules.iter().find_map(|m| m.recording(self))
+    }
+
+    /// Saves the recording being made, starts play again from the scene and records that under a
+    /// new name. Play that ran goes on running.
+    pub fn record_again(&mut self, ctx: &CallCtx) -> Result<crate::RecordedAgain, ApiError> {
+        let modules = self.modules.clone();
+        let recorder = modules.iter().find(|m| m.recording(self).is_some());
+        let recorder = recorder.ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
+        let playing = self.play.as_ref().is_some_and(|play| play.playing);
+        let made = recorder.record_again(self, ctx)?;
+        if let Some(play) = &mut self.play {
+            play.playing = playing;
+            play.last = ctx.now;
+        }
+        Ok(made)
+    }
+
     /// Every module's [`Fingerprint`]s, in module order (2.8).
     pub fn fingerprints(&self) -> Vec<crate::Fingerprint> {
         self.modules.iter().flat_map(|m| m.fingerprints()).collect()

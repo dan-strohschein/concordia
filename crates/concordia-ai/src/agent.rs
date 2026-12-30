@@ -60,16 +60,20 @@ pub struct AiTell {
 /// The tree each brain ran last tick, and for which profile, so a swap can stop what the old one was doing. Derived from
 /// `ai.Brain`, so it isn't hashed.
 #[derive(Debug, Clone, Default)]
-pub struct RunningTrees(BTreeMap<EntityId, (String, String)>);
+pub struct RunningTrees {
+    trees: BTreeMap<EntityId, (String, String)>,
+    /// The [`Trees::revision`] they ran at.
+    revision: u64,
+}
 
 impl RunningTrees {
     /// Notes that `id` runs `tree` for `profile`; the tree it ran before, if either was another.
     pub(crate) fn note(&mut self, id: EntityId, tree: &str, profile: &str) -> Option<String> {
-        match self.0.get_mut(&id) {
+        match self.trees.get_mut(&id) {
             Some((old, of)) if old == tree && of == profile => None,
             Some(old) => Some(std::mem::replace(old, (tree.to_owned(), profile.to_owned())).0),
             None => {
-                self.0.insert(id, (tree.to_owned(), profile.to_owned()));
+                self.trees.insert(id, (tree.to_owned(), profile.to_owned()));
                 None
             }
         }
@@ -77,7 +81,12 @@ impl RunningTrees {
 
     /// Forgets brains that `keep` doesn't hold.
     pub(crate) fn retain(&mut self, keep: &BTreeSet<EntityId>) {
-        self.0.retain(|id, _| keep.contains(id));
+        self.trees.retain(|id, _| keep.contains(id));
+    }
+
+    /// Whether brains were applied since the last call, up to `revision`.
+    pub(crate) fn applied(&mut self, revision: u64) -> bool {
+        std::mem::replace(&mut self.revision, revision) != revision
     }
 }
 

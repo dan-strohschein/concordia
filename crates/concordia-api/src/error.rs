@@ -62,11 +62,13 @@ pub enum ApiErrorKind {
     CapabilityDenied,
     /// A game could not be packaged, or a package is being built (M19).
     PackageFailed,
+    /// Play is being recorded, and the call would make the recording wrong (ADR-0304).
+    PlayRecorded,
 }
 
 impl ApiErrorKind {
     /// Every kind (for exhaustive tests and docs).
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -95,6 +97,7 @@ impl ApiErrorKind {
         Self::ReplayMismatch,
         Self::CapabilityDenied,
         Self::PackageFailed,
+        Self::PlayRecorded,
     ];
 
     /// The JSON-RPC error code.
@@ -126,6 +129,7 @@ impl ApiErrorKind {
             Self::ReplayMismatch => -32019,
             Self::CapabilityDenied => -32020,
             Self::PackageFailed => -32021,
+            Self::PlayRecorded => -32022,
         }
     }
 
@@ -165,6 +169,7 @@ impl ApiErrorKind {
             Self::ReplayMismatch => "ReplayMismatch",
             Self::CapabilityDenied => "CapabilityDenied",
             Self::PackageFailed => "PackageFailed",
+            Self::PlayRecorded => "PlayRecorded",
         }
     }
 
@@ -198,6 +203,7 @@ impl ApiErrorKind {
             Self::ReplayMismatch => "the replay does not match this engine",
             Self::CapabilityDenied => "the plugin was not granted that capability",
             Self::PackageFailed => "the game could not be packaged",
+            Self::PlayRecorded => "play is being recorded",
         }
     }
 
@@ -254,6 +260,9 @@ impl ApiErrorKind {
                 "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
             }
             Self::PackageFailed => "read package.report for the last build and any running one",
+            Self::PlayRecorded => {
+                "write the recording with replay.record {\"action\": \"stop\"} first, or pass \"restart\": true to save it and start again"
+            }
         }
     }
 }

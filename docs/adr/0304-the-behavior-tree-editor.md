@@ -16,7 +16,7 @@ M23a's brains can be written as text (`.bt.ron`) or as Behavior graphs (`.graph.
 ## Consequences
 - Files without labels keep their bytes.
 - The graph panel still opens Behavior graphs, for whoever wants pins and wires.
-- A recording holds no file edits, so 23b.2 must decide what Apply does while one is running (refusing is the simple answer).
+- A recording holds no file edits, so while one is running Apply says why it can't go in and offers "Apply and restart" or "Cancel" (author, 2026-12-29). A restart saves the recording so far and starts a new one.
 
 ## Alternatives considered
 - **Top-down:** the familiar look, but wide: the goat's 20 steps already need sideways scrolling.

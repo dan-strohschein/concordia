@@ -97,6 +97,9 @@ pub struct Trees {
     trees: Arc<BTreeMap<String, Arc<BehaviorTree>>>,
     failed: Arc<BTreeMap<String, String>>,
     scorers: Arc<BTreeMap<String, Scorer>>,
+    /// What the trees changed at `revision` were before.
+    replaced: Arc<BTreeMap<String, Arc<BehaviorTree>>>,
+    revision: u64,
 }
 
 impl Trees {
@@ -113,7 +116,7 @@ impl Trees {
         Self {
             trees: Arc::new(trees.into_iter().map(|(k, t)| (k, Arc::new(t))).collect()),
             failed: Arc::new(failed),
-            scorers: Arc::default(),
+            ..Self::default()
         }
     }
 
@@ -122,6 +125,28 @@ impl Trees {
     pub fn with_scorers(mut self, scorers: BTreeMap<String, Scorer>) -> Self {
         self.scorers = Arc::new(scorers);
         self
+    }
+
+    /// Taking over from `before`, whose changed trees it remembers.
+    pub(crate) fn after(mut self, before: &Self) -> Self {
+        let changed = before.trees.iter().filter(|(path, old)| {
+            let new = self.trees.get(*path);
+            new.is_some_and(|new| new != *old)
+        });
+        let replaced: BTreeMap<_, _> = changed.map(|(p, t)| (p.clone(), t.clone())).collect();
+        self.revision = before.revision + u64::from(!replaced.is_empty());
+        self.replaced = Arc::new(replaced);
+        self
+    }
+
+    /// Counts the times trees changed during play.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The tree at `path` before the last change, if that change was to it.
+    pub(crate) fn replaced(&self, path: &str) -> Option<&Arc<BehaviorTree>> {
+        self.replaced.get(path)
     }
 
     /// The tree at `path`, or why there is none.
@@ -280,8 +305,8 @@ pub(crate) struct Shared {
     chosen: BTreeSet<EntityId>,
     /// Agents whose intelligence is off.
     off: BTreeSet<EntityId>,
-    /// Agents whose tree was swapped, with the one they ran before.
-    swapped: BTreeMap<EntityId, String>,
+    /// Agents whose tree was swapped, with the one they ran before (none: it hadn't loaded).
+    swapped: BTreeMap<EntityId, Option<Arc<BehaviorTree>>>,
     /// The chosen agents' actions and memories.
     acting: BTreeMap<EntityId, Acting>,
     asking: BTreeMap<EntityId, Asking>,
@@ -392,7 +417,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
         done.entry(*id).or_default().push(answer.clone());
     }
     let off = switched_off(view);
-    let swapped = swapped_trees(view)?;
+    let swapped = swapped_trees(view, &trees)?;
     let mut agents = Vec::new();
     view.query::<&Brain>().ok()?.for_each(|id, _| {
         if !off.contains(&id) {
@@ -526,9 +551,14 @@ pub(crate) fn base_seed(view: &View<'_>) -> u64 {
     })
 }
 
-/// Notes every brain's tree; those with another tree or profile than last tick, with their old tree.
-fn swapped_trees(view: &mut View<'_>) -> Option<BTreeMap<EntityId, String>> {
+/// Notes every brain's tree; those with another tree or profile than last tick, or whose tree was
+/// applied again, with their old tree.
+fn swapped_trees(
+    view: &mut View<'_>,
+    trees: &Trees,
+) -> Option<BTreeMap<EntityId, Option<Arc<BehaviorTree>>>> {
     let mut running = std::mem::take(view.resource_mut::<RunningTrees>().ok()?);
+    let applied = running.applied(trees.revision());
     let mut profiles = BTreeMap::new();
     view.query::<&Given>().ok()?.for_each(|id, given| {
         profiles.insert(id, given.profile.clone());
@@ -537,8 +567,12 @@ fn swapped_trees(view: &mut View<'_>) -> Option<BTreeMap<EntityId, String>> {
     let mut brains = BTreeSet::new();
     view.query::<&Brain>().ok()?.for_each(|id, brain| {
         brains.insert(id);
-        if let Some(old) = running.note(id, &brain.tree, profiles.get(&id).map_or("", |p| p)) {
-            swapped.insert(id, old);
+        let other = running.note(id, &brain.tree, profiles.get(&id).map_or("", |p| p));
+        let path = other.as_deref().unwrap_or(&brain.tree);
+        let edited = trees.replaced(path).filter(|_| applied);
+        if other.is_some() || edited.is_some() {
+            let old = edited.or_else(|| trees.get(path).ok());
+            swapped.insert(id, old.cloned());
         }
     });
     running.retain(&brains);
@@ -589,7 +623,7 @@ fn think_one(
     host.end_rests();
     let off = shared.off.contains(&id);
     if let Some(old) = shared.swapped.get(&id) {
-        if let Ok(old) = shared.trees.get(old) {
+        if let Some(old) = old {
             stop(old, state, &mut host);
             host.report(old);
         }

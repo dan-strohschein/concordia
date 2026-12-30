@@ -159,6 +159,8 @@ PositionQuery(
 - **Your own scoring:** `graph` names a pure Function `.graph.ron` with one f32 output, whose inputs are blackboard keys of the same name and type (in `.bt.ron`: `input: Graph("ai/worry.graph.ron")`). Unset keys read as 0. If it is missing or doesn't fit the tree's keys, the tree doesn't load, and the log says why.
 - **From text to graph:** `ai.convert { path: "ai/guard.bt.ron" }` writes `ai/guard.graph.ron`, checked to compile to exactly the same tree, and leaves the original. Point `ai.Brain` at the graph to use it.
 - **Names and notes:** name a step so people and agents can follow a brain: `graph.apply` with `SetLabel { node, name, note }`, or `name: "Keep company"` on a `.bt.ron` node. `ai.history` gives the name. Names and notes never change what an actor does. A `.bt.ron` holds names only.
+- **Trying a change during play:** `ai.apply { path }` hands the file as it is now to every actor in play that uses it (development only). Each stops what it was doing and decides afresh, knowing what it knew. A brain with a mistake is refused and actors keep theirs. `ai.brain_read` says in `play` whether actors run an `older` version.
+- **While play is being recorded,** `ai.apply` is refused, since a recording holds what the player did and not changes to files. `restart: true` saves the recording, starts play from the beginning with the new brain and records that under a new name. A saved recording replays only with the brains it was made with. Edited profiles wait until the recording ends.
 - **Reading one as a tree:** `ai.brain_read { path }` takes either kind of file and gives its graph, its steps in the order they are tried (the numbers `ai.history` uses) and its problems.
 
 ## Perception

@@ -255,3 +255,6 @@ Each needs the Godot editor or Metal, which the Linux build machine lacks; detai
 - **Light intensity unit.** Local lights may be about 1250× too dim relative to the sun; confirm with a side-by-side screenshot before changing the conversion (also Godot's default `omni_attenuation`). Start after: M21.
 - **Subtract-blend UI slots (21.82).** Confirm the luminance-scaled darkening on screen. Start after: M21.
 - **m5 Unreal courtyard golden.** Re-bless on Metal (it fails on this Linux machine by FLIP 0.081). Start after: M21.
+
+## 17. Engine API transport
+- **Connecting to a host that is shutting down can hang.** `connect_fails_for_a_wrong_token_or_a_closed_port` timed out in both nextest runs and in 1 of 40 direct runs on a Mac (found in M23b 23b.2). It drops the server and connects at once; the likely cause is that `WsServer`'s drop only aborts the accept task, so the listener is briefly still open, and `RemoteEngine::connect` has no time limit. Confirm the cause, then fix it (a limit on connecting, for example). Start after: M23.

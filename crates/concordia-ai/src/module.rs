@@ -142,6 +142,7 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiQueryRun>(),
             MethodInfo::of::<AiConvert>(),
             MethodInfo::of::<AiBrainRead>(),
+            MethodInfo::of::<AiApply>(),
             MethodInfo::of::<AiProfileCheck>(),
             MethodInfo::of::<AiHistory>(),
         ]
@@ -158,6 +159,12 @@ impl EngineModule for AiModule {
         layer: &str,
     ) -> Option<concordia_api::DebugGeometry> {
         crate::debug::geometry(engine.world(world).ok()?, layer)
+    }
+
+    /// What `ai.apply` hands brains to (development only).
+    fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        let live = self.live.clone()?;
+        Some(Box::new(live))
     }
 
     /// Reads profiles again that changed on disk during play.
@@ -521,6 +528,105 @@ pub struct AiBrainReadResult {
     pub problems: Vec<concordia_graph::Diagnostic>,
     /// Whether `graph.apply` can change this file. A `.bt.ron` needs `ai.convert` first.
     pub editable: bool,
+    /// Whether actors in play run it, and this version of it (names don't count).
+    pub play: BrainInPlay,
+}
+
+/// How a brain's file compares with what actors in play run.
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "ai.BrainInPlay")]
+pub enum BrainInPlay {
+    /// No play, or the brain isn't in it.
+    #[default]
+    none,
+    /// The file as it is.
+    current,
+    /// An older version: `ai.apply` hands them the file as it is.
+    older,
+}
+
+/// Whether actors in play run the brain at `path` as `tree`, its file now (`None`: broken).
+fn in_play(engine: &Engine, path: &str, tree: Option<&crate::BehaviorTree>) -> BrainInPlay {
+    let live = engine.state::<Arc<LiveEdits>>();
+    let live = live.filter(|_| engine.world(WorldSel::play).is_ok());
+    match live.and_then(|live| live.plays(path, tree)) {
+        None => BrainInPlay::none,
+        Some(true) => BrainInPlay::current,
+        Some(false) => BrainInPlay::older,
+    }
+}
+
+/// `ai.apply` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct AiApplyParams {
+    /// The brain (`ai/guard.graph.ron` or `ai/guard.bt.ron`).
+    pub path: String,
+    /// When play is being recorded: save that recording, start play again from the beginning
+    /// with the new brain, and record it under a new name (default false: refuse).
+    pub restart: Option<bool>,
+}
+
+/// `ai.apply` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiApplyResult {
+    /// Whether play started again.
+    pub restarted: bool,
+    /// Where the recording it ended was saved. It replays with the brain it was made with.
+    pub saved: Option<String>,
+    /// Where the new recording will be written.
+    pub recording: Option<String>,
+}
+
+/// Hand a brain as its file is now to the actors in play that use it (development only): each
+/// stops what it was doing and decides afresh, knowing what it knew. A brain with a mistake is
+/// refused, and so is any while play is being recorded, unless `restart`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiApply;
+
+impl Method for AiApply {
+    const NAME: &'static str = "ai.apply";
+    const MUTATES: bool = false;
+    type Params = AiApplyParams;
+    type Result = AiApplyResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: AiApplyParams,
+    ) -> Result<AiApplyResult, ApiError> {
+        let live = engine.state::<Arc<LiveEdits>>().cloned().ok_or_else(|| {
+            let why = "brains change during play only in development builds";
+            ApiError::new(ApiErrorKind::NotPermitted, why)
+        })?;
+        engine.world(WorldSel::play)?;
+        let invalid = |why: String| ApiError::new(ApiErrorKind::InvalidParams, why).at("/path");
+        if let Some(problem) = crate::loading::brain_problem(engine, &p.path) {
+            return Err(invalid(problem));
+        }
+        let Some(recording) = engine.recording() else {
+            live.apply(engine, &p.path).map_err(invalid)?;
+            return Ok(AiApplyResult {
+                restarted: false,
+                saved: None,
+                recording: None,
+            });
+        };
+        if p.restart != Some(true) {
+            let why = format!(
+                "play is being recorded to {recording}, and a recording holds what the player did, not changes to files: with a new brain halfway, it would no longer replay"
+            );
+            return Err(ApiError::new(ApiErrorKind::PlayRecorded, why).at("/restart"));
+        }
+        // Play that starts again reads every brain from its file.
+        let made = engine.record_again(ctx)?;
+        Ok(AiApplyResult {
+            restarted: true,
+            saved: Some(made.saved),
+            recording: Some(made.recording),
+        })
+    }
 }
 
 /// Read a brain of either kind as a tree: its graph, its steps in the order they are tried, and
@@ -550,12 +656,11 @@ impl Method for AiBrainRead {
         if graph.kind != concordia_graph::GraphKind::Behavior {
             return Err(invalid(format!("{} isn't a Behavior graph", p.path)));
         }
-        let library = concordia_graph::NodeLibrary::core();
+        let tree = crate::compile_behavior(&graph, &concordia_graph::NodeLibrary::core());
         Ok(AiBrainReadResult {
             order: crate::step_order(&graph),
-            problems: crate::compile_behavior(&graph, &library)
-                .err()
-                .unwrap_or_default(),
+            play: in_play(engine, &p.path, tree.as_ref().ok()),
+            problems: tree.err().unwrap_or_default(),
             graph: serde_json::to_value(graph.normalized()).map_err(|e| invalid(e.to_string()))?,
             editable,
         })

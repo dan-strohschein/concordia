@@ -3,7 +3,9 @@
 use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use concordia_api::{ApiError, Engine, EngineModule, LevelChange, MethodInfo, PlaySetup};
+use concordia_api::{
+    ApiError, CallCtx, Engine, EngineModule, LevelChange, MethodInfo, PlaySetup, RecordedAgain,
+};
 use concordia_terra::{Schedule, World, tick_end};
 
 use crate::record::{Recording, RecordingHandle};
@@ -70,6 +72,18 @@ impl EngineModule for ReplayModule {
 
     fn engine_state(&self) -> Option<Box<dyn Any + Send>> {
         Some(Box::new(self.state.clone()))
+    }
+
+    fn recording(&self, engine: &Engine) -> Option<String> {
+        let handle = engine.play_state::<RecordingHandle>()?;
+        handle
+            .lock()
+            .as_ref()
+            .map(|recording| recording.rel.clone())
+    }
+
+    fn record_again(&self, engine: &mut Engine, ctx: &CallCtx) -> Result<RecordedAgain, ApiError> {
+        crate::recorder::again(engine, ctx)
     }
 
     /// A pending recording joins the new play world: an end-of-tick hook fills it.
