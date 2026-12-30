@@ -15,6 +15,15 @@ export interface ViewState {
   debug: readonly string[];
 }
 
+/** Plain names for the engine's AI layers; any other shows as the engine calls it. */
+const LAYERS: Record<string, string> = {
+  ai_senses: "AI: what they sense",
+  ai_memory: "AI: whom they remember",
+  ai_turns: "AI: turns they hold",
+  ai_places: "AI: places they take",
+  ai_queries: "AI: position queries",
+};
+
 /** The menu's entries; each runs `choose` with the same choice strings the viewport handles. */
 export function viewMenuItems(state: ViewState, choose: (choice: string) => void): Menu["items"] {
   const item = (label: string, choice: string, extra: { checked?: boolean; shortcut?: string } = {}) => ({
@@ -34,7 +43,7 @@ export function viewMenuItems(state: ViewState, choose: (choice: string) => void
     "separator",
     ...VIEW_MODES.map((m) => item(m.label, `mode:${m.id}`, { checked: m.id === state.viewMode })),
     ...(state.available.length > 0 ? (["separator"] as const) : []),
-    ...state.available.map((l) => item(l, `layer:${l}`, { checked: state.debug.includes(l) })),
+    ...state.available.map((l) => item(LAYERS[l] ?? l, `layer:${l}`, { checked: state.debug.includes(l) })),
   ];
 }
 

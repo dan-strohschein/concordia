@@ -10,6 +10,8 @@ import { Activity } from "../activity/Activity";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import { graphTab } from "../behavior/open";
 import { useNewBrain } from "../behavior/useNewBrain";
+import { useActorOf } from "../behavior/useActorOf";
+import { WatchLink } from "../behavior/WatchLink";
 import { FileSystem } from "../files/FileSystem";
 import { FracturePanel } from "../fracture/FracturePanel";
 import { PAINT_LAYER } from "../garment/brush";
@@ -163,6 +165,7 @@ export function Editor({ session }: { session: EditorSession }) {
       { label: "Grid", checked: grid, run: () => setGrid((g) => !g) },
     ],
   };
+  const thinker = useActorOf(session, world === "play" ? selected : undefined);
   const runCommand = (method: RunMethod) => {
     const params = method === "sim.step" ? { ticks: 1 } : {};
     void session.call(method, params).then(() => setWorld(method === "sim.stop" ? "edit" : "play"));
@@ -248,6 +251,7 @@ export function Editor({ session }: { session: EditorSession }) {
             onSwitchScene={scene.switchScene}
             onCloseScene={scene.closeScene}
             sceneName={scene.name ?? "No scene open"}
+            watched={thinker?.id}
             studio={studio}
             agents={presence.agents}
             mark={presence.mark}
@@ -285,6 +289,9 @@ export function Editor({ session }: { session: EditorSession }) {
           {shown.Inspector && (
             <section className="cn-dock" aria-label="Inspector dock">
               <DockHeader title="Inspector" icon="inspect" />
+              {thinker !== undefined && (
+                <WatchLink actor={thinker} onOpenBrain={(path) => open({ kind: "behavior", path })} />
+              )}
               <Inspector session={session} entity={selected} file={file} />
               {file === undefined && (
                 <>

@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.3 done; 23b.4 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.4 done; checkpoint 3 (the author) next, then 23b.5 · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
@@ -80,6 +80,8 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **Budget:** only the watched actor, only while the tab is open, at most ten times a second.
 - **Tests:** Playwright plays the test room and the lit branch matches `ai.history`; watching doesn't change the world hash.
 - **Done criteria:** **checkpoint 3:** the author changes an actor in the test room, presses Apply and watches it.
+
+- **As built:** `ai.history` keeps `moments` beside its entries (what ran from each tick on, what was done and learned), because entries count repeats and can't say what ran at a past tick. A click lands on a body part, so the editor looks up to the actor above it. An edited brain still lights as the actor runs it, until Apply. Places an actor knows aren't shown.
 
 ### Phase 23b.5: Close
 - **Deliverables:** `docs/guides/ai.md` (the editor), agent docs, `just editor-schemas`, the gate.

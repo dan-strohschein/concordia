@@ -153,14 +153,17 @@ interface Props {
   path: string;
   graph: BrainGraph;
   card: Card | undefined;
+  /** What the watched actor knows and did. */
+  watched?: React.ReactNode;
   /** Absent for a brain that opens only to look at. */
   editing?: Editing | undefined;
 }
 
-export function BrainDetails({ session, path, graph, card, editing }: Props) {
+export function BrainDetails({ session, path, graph, card, watched, editing }: Props) {
   if (card === undefined) {
     return (
       <aside className="cn-brain-details" aria-label="Brain details">
+        {watched}
         <KeysPanel session={session} path={path} graph={graph} onEdit={editing?.onEdit} />
       </aside>
     );
