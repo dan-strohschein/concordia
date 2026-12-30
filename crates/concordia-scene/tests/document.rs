@@ -30,6 +30,9 @@ struct Doc {
     modes: BTreeMap<String, Mode>,
     /// Tags.
     tags: Vec<String>,
+    /// A note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 fn doc() -> Doc {
@@ -41,6 +44,7 @@ fn doc() -> Doc {
             ("b".to_owned(), Mode::Slow { factor: 0.5 }),
         ]),
         tags: vec!["x".into(), "y".into()],
+        note: None,
     }
 }
 
@@ -105,4 +109,110 @@ fn documents_with_dotted_type_names_round_trip() {
     let text = write_document(&Dotted { n: 3 }).unwrap();
     assert!(text.starts_with("t.Dotted("), "{text}");
     assert_eq!(read_document::<Dotted>(&text).unwrap(), Dotted { n: 3 });
+}
+
+mod over {
+    //! Writing a changed document over its own text (M23b 23b.3).
+
+    use super::*;
+    use concordia_scene::write_document_over;
+
+    const HAND: &str = "// Walks about.\n\nDoc(\n    speed: 1.5, // brisk\n    name: \"walk\",\n    // How it may move.\n    modes: { \"b\": Slow(factor: 0.5), \"a\": Fast },\n    tags: [\"x\", \"y\"],\n)\n";
+
+    /// Changes the hand-written text, checks that it reads back, and returns it.
+    fn edited(text: &str, edit: impl FnOnce(&mut Doc)) -> String {
+        let mut value = read_document::<Doc>(text).unwrap();
+        edit(&mut value);
+        let out = write_document_over(text, &value).unwrap();
+        assert_eq!(read_document::<Doc>(&out).unwrap(), value, "{out}");
+        out
+    }
+
+    #[test]
+    fn nothing_changed_keeps_every_byte() {
+        assert_eq!(edited(HAND, |_| {}), HAND);
+    }
+
+    #[test]
+    fn a_changed_value_changes_only_itself() {
+        let out = edited(HAND, |d| {
+            d.speed = 2.0;
+            d.modes.insert("b".into(), Mode::Slow { factor: 0.25 });
+            d.tags[1] = "é \"z\"".into();
+        });
+        let expected = HAND
+            .replace("1.5,", "2.0,")
+            .replace("0.5", "0.25")
+            .replace("\"y\"", "\"é \\\"z\\\"\"");
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn entries_come_and_go_on_one_line() {
+        let add = |d: &mut Doc| {
+            d.modes.insert("c".into(), Mode::Slow { factor: 1.0 });
+        };
+        let out = edited(HAND, add);
+        assert_eq!(
+            out,
+            HAND.replace("\"a\": Fast", "\"a\": Fast, \"c\": Slow(factor: 1.0)")
+        );
+        let first = edited(HAND, |d| {
+            d.modes.remove("b");
+        });
+        assert_eq!(first, HAND.replace("\"b\": Slow(factor: 0.5), ", ""));
+        let last = edited(HAND, |d| {
+            d.modes.remove("a");
+        });
+        assert_eq!(last, HAND.replace(", \"a\": Fast", ""));
+        let none = edited(HAND, |d| d.modes.clear());
+        assert!(none.contains("modes: {},\n"), "{none}");
+        let again = edited(&none, add);
+        assert!(
+            again.contains("modes: { \"c\": Slow(factor: 1.0) },\n"),
+            "{again}"
+        );
+    }
+
+    #[test]
+    fn entries_come_and_go_on_their_own_lines() {
+        for (before, comma) in [("Fast, // quick\n", ","), ("Fast // quick\n", "")] {
+            let lines = format!(
+                "    modes: {{\n        // Half.\n        \"b\": Slow(factor: 0.5),\n        \"a\": {before}        // End.\n    }},\n"
+            );
+            let text = HAND.replace(
+                "    modes: { \"b\": Slow(factor: 0.5), \"a\": Fast },\n",
+                &lines,
+            );
+            let more = edited(&text, |d| {
+                d.modes.insert("c".into(), Mode::Fast);
+            });
+            let expected = text.replace(before, "Fast, // quick\n        \"c\": Fast,\n");
+            assert_eq!(more, expected, "comma {comma:?}");
+            let less = edited(&text, |d| {
+                d.modes.remove("a");
+            });
+            assert_eq!(less, text.replace(&format!("        \"a\": {before}"), ""));
+        }
+    }
+
+    #[test]
+    fn an_optional_value_is_written_as_the_file_writes_them() {
+        let say = |d: &mut Doc| d.note = Some("new".into());
+        let bare = edited(HAND, say);
+        assert!(bare.ends_with("\n    note: \"new\",\n)\n"), "{bare}");
+        let some = format!("// Some(x)\n{HAND}");
+        assert!(edited(&some, say).contains("note: Some(\"new\")"));
+    }
+
+    #[test]
+    fn text_it_cannot_read_is_written_afresh() {
+        let fresh = write_document(&doc()).unwrap();
+        assert_eq!(write_document_over("Doc(oops", &doc()).unwrap(), fresh);
+        let bad = Doc {
+            speed: f32::NAN,
+            ..doc()
+        };
+        assert!(write_document_over(HAND, &bad).is_err());
+    }
 }

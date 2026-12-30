@@ -3,6 +3,7 @@
 mod lexer;
 mod parser;
 
+pub(crate) use lexer::{Tok, lex};
 pub(crate) use parser::{Body, Field, Kind, Node, parse};
 
 /// 1-based line and column (in characters).

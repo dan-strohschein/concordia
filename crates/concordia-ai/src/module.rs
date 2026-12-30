@@ -143,7 +143,11 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiConvert>(),
             MethodInfo::of::<AiBrainRead>(),
             MethodInfo::of::<AiApply>(),
+            MethodInfo::of::<crate::AiCurveSample>(),
             MethodInfo::of::<crate::AiKeyRename>(),
+            MethodInfo::of::<crate::AiProfileRead>(),
+            MethodInfo::of::<crate::AiQueryRead>(),
+            MethodInfo::of::<crate::AiFileEdit>(),
             MethodInfo::of::<AiProfileCheck>(),
             MethodInfo::of::<AiHistory>(),
         ]

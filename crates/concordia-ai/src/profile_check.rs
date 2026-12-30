@@ -54,9 +54,14 @@ impl Method for AiProfileCheck {
         let profile = load_profile(engine, &p.path)
             .map_err(|why| ApiError::new(ApiErrorKind::InvalidParams, why).at("/path"))?;
         Ok(AiProfileCheckResult {
-            problems: check_profile(&profile, |path| load_brain(engine, path)),
+            problems: problems_of(engine, &profile),
         })
     }
+}
+
+/// Everything wrong in `profile`, its brains read from their files.
+pub(crate) fn problems_of(engine: &Engine, profile: &Profile) -> Vec<ProfileProblem> {
+    check_profile(profile, |path| load_brain(engine, path))
 }
 
 /// The brain at `path`, if it and every position query it names load.

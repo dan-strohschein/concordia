@@ -1,6 +1,8 @@
 //! Recursive-descent parser for the RON subset scenes use.
 
-use super::lexer::{Tok, lex};
+use std::ops::Range;
+
+use super::lexer::{Placed, Tok, lex};
 use super::{Pos, SyntaxError};
 
 /// Maximum nesting depth (guards against stack overflow on hostile input).
@@ -11,6 +13,8 @@ const MAX_DEPTH: usize = 128;
 pub(crate) struct Node {
     pub(crate) kind: Kind,
     pub(crate) pos: Pos,
+    /// Its bytes in the text.
+    pub(crate) span: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +42,8 @@ pub(crate) enum Body {
 pub(crate) struct Field {
     pub(crate) name: String,
     pub(crate) pos: Pos,
+    /// Where the name starts, in bytes.
+    pub(crate) start: usize,
     pub(crate) value: Node,
 }
 
@@ -55,7 +61,7 @@ pub(crate) fn parse(text: &str) -> Result<Node, SyntaxError> {
 }
 
 struct Parser {
-    toks: Vec<(Tok, Pos)>,
+    toks: Vec<Placed>,
     at: usize,
 }
 
@@ -73,9 +79,21 @@ impl Parser {
     }
 
     fn next(&mut self) -> (Tok, Pos) {
-        let item = self.toks[self.at.min(self.toks.len() - 1)].clone();
+        let (tok, pos, _) = self.toks[self.at.min(self.toks.len() - 1)].clone();
         self.at += 1;
-        item
+        (tok, pos)
+    }
+
+    /// Where the next token starts, in bytes.
+    fn start(&self) -> usize {
+        self.toks[self.at.min(self.toks.len() - 1)].2.start
+    }
+
+    /// Where the last token taken ended, in bytes.
+    fn end(&self) -> usize {
+        self.toks[self.at.saturating_sub(1).min(self.toks.len() - 1)]
+            .2
+            .end
     }
 
     fn error(&self, message: impl Into<String>) -> SyntaxError {
@@ -98,6 +116,7 @@ impl Parser {
         if depth > MAX_DEPTH {
             return Err(self.error("nesting is too deep"));
         }
+        let start = self.start();
         let (tok, pos) = self.next();
         let kind = match tok {
             Tok::Str(s) => Kind::Str(s),
@@ -129,7 +148,8 @@ impl Parser {
                 });
             }
         };
-        Ok(Node { kind, pos })
+        let span = start..self.end();
+        Ok(Node { kind, pos, span })
     }
 
     /// After `(`: named fields or positional items, then `)`.
@@ -146,6 +166,7 @@ impl Parser {
     }
 
     fn field(&mut self, depth: usize) -> Result<Field, SyntaxError> {
+        let start = self.start();
         let (tok, pos) = self.next();
         let Tok::Ident(name) = tok else {
             return Err(SyntaxError {
@@ -157,6 +178,7 @@ impl Parser {
         Ok(Field {
             name,
             pos,
+            start,
             value: self.value(depth + 1)?,
         })
     }

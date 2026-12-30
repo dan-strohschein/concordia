@@ -201,6 +201,7 @@ impl Converter {
                         body: body.clone(),
                     },
                     pos: node.pos,
+                    span: node.span.clone(),
                 };
                 self.tuple(&wrapped, &infos, &here)?
             }
@@ -211,6 +212,7 @@ impl Converter {
                         body: body.clone(),
                     },
                     pos: node.pos,
+                    span: node.span.clone(),
                 };
                 self.structure(&wrapped, fields, &here)?
             }
@@ -260,6 +262,7 @@ impl Converter {
                         body: body.clone(),
                     },
                     pos: node.pos,
+                    span: node.span.clone(),
                 };
                 Ok(Value::Object(Map::from_iter([(
                     name.clone(),
