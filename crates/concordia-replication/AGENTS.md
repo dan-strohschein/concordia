@@ -65,7 +65,8 @@ self-delimiting so no length).
   against the acked baseline) -> `Leaving` (despawn resent until acked). Each relevance period
   has a generation, so acks from earlier periods are ignored.
 - Lost packets are never retransmitted as such: the next packet resends whatever still differs
-  from the acked baseline, so the client converges under loss.
+  from the acked baseline, so the client converges under loss. A value that changed and changed back
+  is resent until a packet with it is acked: the client may hold the one in between.
 - Conditions: `OwnerOnly` goes only to the owner, `SkipOwner` to everyone but the owner, and
   `InitialOnly` in the spawn, or until delivered once if the spawn was truncated.
 - Client: a packet more than `STALE_WINDOW` (1024) sequences behind the newest is ignored and not
