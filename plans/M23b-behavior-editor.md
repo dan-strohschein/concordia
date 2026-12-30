@@ -1,64 +1,99 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: Planned (author decisions, 2026-12-29) · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Outline; refined at 23b.0 · Size: large
+Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
-> Part two of M23. The author's decisions (D1–D16) are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
+> Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
 ## Goal & context
 A person can build, read and fix any actor's behavior profile and brain by hand, and watch it think while the game runs. The profile is where a developer starts, since it says how the actor behaves; the brain opens from it. The author chose the full editor (D4). Agents make the same edits through the same API, so the editor holds no logic of its own.
 
+## The author's decisions (2026-12-29)
+| # | Decision |
+|---|---|
+| E1 | **Look (checkpoint 2): a left-to-right tree.** Conditions and limits sit on top of the card they guard; numbers show the order; the running branch lights up in the "live" green. |
+| E2 | **A changed brain reaches actors in play when the person presses Apply**, not on every edit and not only after a restart. Development only. |
+| E3 | **Names and notes:** any step may have a short name and a longer note. They never change behaviour. Agents read and write them, and `ai.history` gives the name. |
+| E4 | **Stepping back shows decisions only,** while the picture stays where it paused. Rewinding the whole scene comes later (`later-backlog.md` §14). |
+| E5 | **The tree arranges itself.** Dragging a card changes its order or its parent, never just its position: the order is what a brain means. |
+| E6 | **Graph files are edited; a `.bt.ron` opens to look at,** with a Convert button (`ai.convert`) that keeps the original. |
+| E7 | **`ai.history` also records what an actor learns or forgets,** except positions, so stepping back can show what it knew. |
+
 ## Scope / Non-goals
-**In scope:** a `behavior:<path>` tab, a blackboard panel, a curve editor for scores, editing profiles and queries, live debugging, and viewport overlays.
-**Not in scope:** a second file format, changes to how brains run, and editing a brain while it runs (edits apply at the next play).
+**In scope:** a `behavior:<path>` tab, a blackboard panel, a curve editor for scores, editing profiles and queries, Apply, live watching, and viewport overlays.
+**Not in scope:** a second file format, changes to how brains run, rewinding the scene, and applying brains in a shipped game.
 
 ## Dependencies (what must already exist, from which milestone)
-- **M23a:** graphs that can express every node (23a.5), `ai.history` and the debug layers (23a.7), profiles (23a.6), `ai.query_run` (23a.2).
-- **M20:** the animgraph editor under `editor/ui/src/animgraph` and the `CurveEditor`. Share their canvas and curve code instead of copying it.
+- **M23a:** graphs that can express every node (23a.5), `ai.history` and the debug layers (23a.7), profiles and their live edits (23a.6), `ai.query_run` (23a.2), `ai.profile_check`.
+- **M4/M18:** `graph.read`, `graph.apply`, `graph.list_nodes`, `editor/ui/src/graph`, workspace tabs (ADR-0381).
+- **M20:** the canvas and details panel under `editor/ui/src/animgraph`, and `anim/timeline/CurveEditor`. `CurveEditor` works on a clip's keyframes, so 23b.3 shares its axis and dragging, not the whole component.
 
 ## Crates, modules & directories (created / touched)
-- `editor/ui/src/behavior/` (new).
-- `crates/concordia-ai`: read and edit methods.
-- `crates/concordia-graph`: only if an edit can't be expressed with `graph.apply`.
+- `editor/ui/src/behavior/` (new): `model.ts` (a graph read as a tree), `layout.ts`, `BehaviorEditor.tsx`, `StepCard.tsx`, and the panels.
+- `crates/concordia-graph`: labels in the format, and one edit for them.
+- `crates/concordia-ai`: step names in trees and history, `ai.apply`, key changes in the history.
+
+## Key public APIs (sketches)
+- **`Graph.labels: { <node id>: (name: "Keep company", note: "…") }`**, beside `layout`, left out when empty, so existing files keep their bytes. `GraphEdit::SetLabel { node, name, note }` (empty clears). It is an ordinary edit: checked, attributed and undoable.
+- **`.bt.ron`** nodes take an optional `name`; `ai.convert` and the compiler carry it. Notes live only in graphs.
+- **`ai.apply { path }`** reads a brain again, checks it, and hands it to the actors in play that use it. They drop what they do, keep the blackboard values whose name and type still exist, and decide from the top. Returns how many actors changed. A brain with a mistake is refused with its problems, and actors keep the old one. It uses the route edited profiles already take, between two ticks.
+- **`HistoryEntry.name`**, and entries for keys set or cleared (E7).
 
 ## Phases
-### Phase 23b.0: Refine, and choose the look
-- **Deliverables:** ADR-0304, and two or three pictures of the tree view in the Nightfall look.
-- **Done criteria:** **checkpoint 2:** the author picks one.
+### Phase 23b.0: Refine, and choose the look — done 2026-12-29
+- **Deliverables:** ADR-0304, this plan, and three pictures of the goat's brain (a page for the author).
+- **Done criteria:** **checkpoint 2:** passed; the author chose the left-to-right tree.
 
 ### Phase 23b.1: Reading a tree
-- **Deliverables:** a top-down view with numbered run order; conditions and limits shown on the node they guard; tidy automatic layout; search, zoom and fit; problems shown on the node that has them.
-- **Tests:** layout and numbering unit tests; Playwright opens a brain and finds each node.
+- **Objective:** any brain opens and can be understood without its file.
+- **Deliverables:**
+  - The engine side of names: `labels`, `SetLabel`, `name` in `.bt.ron` and in `ai.history`.
+  - The tab, opened by a double-click on a Behavior `.graph.ron` or `.bt.ron`, and from a profile.
+  - Cards with their name (or what they do, in plain words), number, guards on top, and a mark for a note.
+  - The self-arranging layout; zoom, fit and search; branches that fold.
+  - Problems from `graph.read` on the card that has them. Steps linked to nothing are listed below the tree, never hidden.
+  - What a graph holds besides steps (curves and values feeding an option's score) is shown in the details of its step.
+- **Tests:** layout and numbering in Vitest, against the engine's own node order for all five test-room brains; `labels_change_neither_the_tree_nor_old_files`; Playwright opens each brain and finds each step.
 
-### Phase 23b.2: Editing a tree
-- **Deliverables:** add from a searchable palette, drag, connect, reorder, copy and paste, delete, undo and redo, and a details panel with checked values. Each action is one undo step through the API.
-- **Tests:** Playwright builds a small brain from nothing, undoes it all and redoes it; the saved file equals one an agent makes through the API.
+### Phase 23b.2: Editing a tree, and Apply
+- **Deliverables:** add from a searchable palette, drag to reorder or move to another parent, copy and paste, delete, undo and redo, a details panel with checked values, names and notes; `ai.apply` with its button, which shows when play runs an older brain.
+- **Tests:** Playwright builds a small brain from nothing, undoes it all and redoes it, and the saved file equals one made through the API; `applying_a_brain_keeps_what_actors_know`; `a_broken_brain_is_refused_and_actors_keep_theirs`.
+- **To settle here:** what Apply does while a recording runs, since a recording holds no file edits. Refusing is the simple answer.
 
 ### Phase 23b.3: Profiles, blackboard, scores and queries
-- **Deliverables:** the blackboard panel (renaming a key updates its uses), the score curve editor, a query editor with a "try it" button, and a profile form with its variants, where every default behaviour shows its value and an off switch.
+- **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch.
 - **Tests:** one round trip per panel; `renaming_a_key_updates_every_use`.
 
 ### Phase 23b.4: Watching an actor think
-- **Deliverables:** choose an actor in the running game; its running branch lights up; blackboard values update; stop reasons and score bars are shown; pause and step back through recent history; overlays for sight, hearing, memory, turns and query points.
-- **Tests:** Playwright plays the test room and sees the lit branch match `ai.history`; watching doesn't change the world hash.
-- **Done criteria:** **checkpoint 3:** the author edits an actor in the test room and watches the change.
+- **Deliverables:** choose an actor by a click in the running game or from a list; its running branch lights up; its blackboard updates; reasons and score bars; pause, and step back through recent decisions (E4); the five AI debug layers from the View menu.
+- **In the engine first:** key changes in `ai.history` (E7).
+- **Budget:** only the watched actor, only while the tab is open, at most ten times a second.
+- **Tests:** Playwright plays the test room and the lit branch matches `ai.history`; watching doesn't change the world hash.
+- **Done criteria:** **checkpoint 3:** the author changes an actor in the test room, presses Apply and watches it.
 
 ### Phase 23b.5: Close
-- **Deliverables:** guide, editor schemas, gate.
+- **Deliverables:** `docs/guides/ai.md` (the editor), agent docs, `just editor-schemas`, the gate.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
-`just gate-tests M23b`: the Playwright suite builds a brain by hand, plays it in the test room, watches it live, and finds the same file and behaviour as the API route. Then checkpoint 3.
+`just gate-tests M23b`:
+1. Playwright builds a brain by hand; its file equals the one made through the API.
+2. It is applied to an actor in the test room during play, which then does what the new brain says and still knows what it knew.
+3. The lit branch matches `ai.history`, and watching leaves the world hash as it was.
+
+The recipe must run Playwright for M23b, as `just gate M18` does. Then checkpoint 3.
 
 ## Risks & mitigations
 | Risk | Mitigation |
 |---|---|
-| A fourth graph editor repeats code | Reuse M20's canvas and curves; move shared parts to one place first. |
-| Live updates slow the game | Send only the watched actor's changes, and only while its tab is open. |
-| Large trees are hard to read | Collapse branches, search, and a mini-map if checkpoint 2 asks for one. |
+| Another graph editor repeats code | Move what the canvases share to one place first; edits stay `graph.apply`. |
+| Live updates slow the game | The budget in 23b.4. |
+| Large brains are hard to read | Folding, search and names. A mini-map only if checkpoint 3 asks for one. |
+| Applying a brain halfway through an action | The same steps as giving an actor another brain (ADR-0303): the action is told it was aborted, turns go back. |
+| The editor's end-to-end tests are slow, and full builds fill the Mac's disk | One spec per phase; no whole-workspace builds until M23's end. |
 
 ## Open questions
-- Should edits apply to actors already in play? Recommendation: not in M23; restart play. Ask at 23b.0.
+None.
 
 ## ADRs to write
-- **0304** the behavior tree editor.
+- **0304** the behavior tree editor (written with 23b.0).
 
 ## Effort estimate
-23b.0 small; 23b.1 medium; 23b.2 large; 23b.3 large; 23b.4 large; 23b.5 small. Mostly in order, with 23b.3 and 23b.4 in parallel.
+23b.1 medium; 23b.2 large; 23b.3 large; 23b.4 large; 23b.5 small. In order, except that 23b.3 and 23b.4 can overlap.
