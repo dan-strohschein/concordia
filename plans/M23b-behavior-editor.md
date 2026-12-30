@@ -13,13 +13,9 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 | E2 | **A changed brain reaches actors in play when the person presses Apply**, not on every edit and not only after a restart. Development only. |
 | E3 | **Names and notes:** any step may have a short name and a longer note. They never change behaviour. Agents read and write them, and `ai.history` gives the name. |
 | E4 | **Stepping back shows decisions only,** while the picture stays where it paused. Rewinding the whole scene comes later (`later-backlog.md` §14). |
-
-## Assumptions to confirm (asked with this plan's PR)
-| # | Assumption | Why |
-|---|---|---|
-| A1 | **The tree arranges itself.** Dragging a card changes its order or its parent, never just its position. | The order is what a brain means. Cards placed freely can show one order and run another. |
-| A2 | **A `.bt.ron` opens to look at, with a Convert button** (`ai.convert`). Editing is for `.graph.ron` (T1). | One format to edit; the text file is kept. |
-| A3 | **`ai.history` also records what an actor learns** (a key set or cleared, not positions). | Stepping back can then show what it knew at that moment; today's history holds only decisions. |
+| E5 | **The tree arranges itself.** Dragging a card changes its order or its parent, never just its position: the order is what a brain means. |
+| E6 | **Graph files are edited; a `.bt.ron` opens to look at,** with a Convert button (`ai.convert`) that keeps the original. |
+| E7 | **`ai.history` also records what an actor learns or forgets,** except positions, so stepping back can show what it knew. |
 
 ## Scope / Non-goals
 **In scope:** a `behavior:<path>` tab, a blackboard panel, a curve editor for scores, editing profiles and queries, Apply, live watching, and viewport overlays.
@@ -39,7 +35,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **`Graph.labels: { <node id>: (name: "Keep company", note: "…") }`**, beside `layout`, left out when empty, so existing files keep their bytes. `GraphEdit::SetLabel { node, name, note }` (empty clears). It is an ordinary edit: checked, attributed and undoable.
 - **`.bt.ron`** nodes take an optional `name`; `ai.convert` and the compiler carry it. Notes live only in graphs.
 - **`ai.apply { path }`** reads a brain again, checks it, and hands it to the actors in play that use it. They drop what they do, keep the blackboard values whose name and type still exist, and decide from the top. Returns how many actors changed. A brain with a mistake is refused with its problems, and actors keep the old one. It uses the route edited profiles already take, between two ticks.
-- **`HistoryEntry.name`**, and entries for keys (A3).
+- **`HistoryEntry.name`**, and entries for keys set or cleared (E7).
 
 ## Phases
 ### Phase 23b.0: Refine, and choose the look — done 2026-12-29
@@ -60,6 +56,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 ### Phase 23b.2: Editing a tree, and Apply
 - **Deliverables:** add from a searchable palette, drag to reorder or move to another parent, copy and paste, delete, undo and redo, a details panel with checked values, names and notes; `ai.apply` with its button, which shows when play runs an older brain.
 - **Tests:** Playwright builds a small brain from nothing, undoes it all and redoes it, and the saved file equals one made through the API; `applying_a_brain_keeps_what_actors_know`; `a_broken_brain_is_refused_and_actors_keep_theirs`.
+- **To settle here:** what Apply does while a recording runs, since a recording holds no file edits. Refusing is the simple answer.
 
 ### Phase 23b.3: Profiles, blackboard, scores and queries
 - **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch.
@@ -67,6 +64,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 
 ### Phase 23b.4: Watching an actor think
 - **Deliverables:** choose an actor by a click in the running game or from a list; its running branch lights up; its blackboard updates; reasons and score bars; pause, and step back through recent decisions (E4); the five AI debug layers from the View menu.
+- **In the engine first:** key changes in `ai.history` (E7).
 - **Budget:** only the watched actor, only while the tab is open, at most ten times a second.
 - **Tests:** Playwright plays the test room and the lit branch matches `ai.history`; watching doesn't change the world hash.
 - **Done criteria:** **checkpoint 3:** the author changes an actor in the test room, presses Apply and watches it.
@@ -92,7 +90,7 @@ The recipe must run Playwright for M23b, as `just gate M18` does. Then checkpoin
 | The editor's end-to-end tests are slow, and full builds fill the Mac's disk | One spec per phase; no whole-workspace builds until M23's end. |
 
 ## Open questions
-None beyond A1–A3.
+None.
 
 ## ADRs to write
 - **0304** the behavior tree editor (written with 23b.0).
