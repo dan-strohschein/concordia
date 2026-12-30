@@ -45,7 +45,7 @@ pub use concordia_core::patch::merge_patch;
 pub use concordia_terra_sim::Template;
 pub use debug_draw::{DebugGeometry, DebugLine, DebugTriangle};
 pub use dyn_method::{AnyMethod, DynInvoke, DynMethodInfo};
-pub use engine::{DocumentEdit, Engine, EngineConfig};
+pub use engine::{DocumentEdit, Engine, EngineConfig, TextFile};
 pub use error::{ApiError, ApiErrorKind, ErrorData};
 pub use events::{EventSink, Topic};
 pub use handle::{EngineHandle, join_engine};

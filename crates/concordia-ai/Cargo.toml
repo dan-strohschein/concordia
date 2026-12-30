@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 concordia-anim.workspace = true
 concordia-api.workspace = true
+concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-graph.workspace = true
 concordia-nav.workspace = true

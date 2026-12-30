@@ -18,6 +18,7 @@ mod facing;
 mod group;
 mod history;
 mod interest;
+mod key_rename;
 mod llm;
 mod loading;
 mod module;
@@ -58,6 +59,7 @@ pub use facing::{FACE, Moves};
 pub use group::{GROUP_PREFIX, GROUPS, Group, GroupRoles, Member, Role, RoleSlot, WhenLost};
 pub use history::{AiHistory, AiHistoryParams, AiHistoryResult, Happened, History, HistoryEntry};
 pub use interest::{Interest, Interests, Notice, Pick};
+pub use key_rename::{AiKeyRename, AiKeyRenameParams, AiKeyRenameResult, KeyMention};
 pub use llm::{
     DialogueRequest, LlmPoll, LlmProvider, LlmRequest, LlmService, LlmTicket, MockLlmProvider,
     MockReply, PlannerReply, PlannerRequest, action_schema, validate_reply,
