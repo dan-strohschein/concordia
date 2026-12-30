@@ -91,6 +91,7 @@ const ENGINE_SYSTEMS: &[(&str, NetSide)] = &[
     ("physics.cursor_over", Both),
     ("physics.follow", Client),
     ("physics.mover", Predicted),
+    ("physics.poses", Server),
     ("physics.step", Server),
     ("rig.clip", Both),
     ("rig.pose", Both),

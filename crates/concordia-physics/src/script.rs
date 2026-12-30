@@ -71,5 +71,6 @@ fn filter(f: &ScriptFilter) -> QueryFilter {
         solids: f.solids,
         sensors: f.sensors,
         characters: f.characters,
+        seen_by: f.seen_by,
     }
 }

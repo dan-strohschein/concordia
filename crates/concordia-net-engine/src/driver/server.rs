@@ -13,7 +13,7 @@ use concordia_reflect::TypeRegistry;
 use concordia_replication::snapshot::Replicator;
 use concordia_replication::{Budget, ConnectionId};
 use concordia_scene::SpawnOrigins;
-use concordia_terra::World;
+use concordia_terra::{PlayerViews, World};
 
 use super::{decode_acks, is_rpc_channel, rpc_channel, session_tick, warn, world_tick};
 use crate::bridge::{PropertyTable, TerraSource};
@@ -21,6 +21,7 @@ use crate::config::{ACKS, CHECKS, CONTROL, INPUTS, SNAPSHOTS};
 use crate::predict::{InputBuffer, MAX_HEADER, decode_inputs, processed_by_server, with_header};
 use crate::record::NetInput;
 use crate::relevance::GridRelevance;
+use crate::rewind::{Sights, split_view};
 use crate::rpc::{Audience, RpcCall, RpcRegistry};
 use crate::stats::NetStats;
 use crate::{NetEngineError, NetMap, NetRole, NetSection};
@@ -38,6 +39,10 @@ pub struct NetServer {
     stats: NetStats,
     /// Each connected player's predicted inputs.
     inputs: BTreeMap<PlayerId, InputBuffer>,
+    /// What each connected player saw, as far as the server can tell.
+    sights: Sights,
+    /// The same for the simulation (none: queries aren't rewound).
+    views: Option<PlayerViews>,
 }
 
 impl NetServer {
@@ -64,6 +69,9 @@ impl NetServer {
             relevance: GridRelevance::from_section(&section)?,
             stats: NetStats::new(),
             inputs: BTreeMap::new(),
+            sights: Sights::new(&section, rate),
+            views: (section.rewind_cap_ms > 0)
+                .then(|| PlayerViews::new(section.rewind_cap_ms, rate)),
             section,
             budget,
         })
@@ -74,6 +82,9 @@ impl NetServer {
     pub fn prepare(&self, world: &mut World) {
         SpawnOrigins::record_in(world);
         crate::rpc::prepare(world, &self.rpc, NetRole::Server);
+        if let Some(views) = &self.views {
+            world.insert_resource(views.clone());
+        }
     }
 
     /// Tick start: polls the session, admits and drops players, applies acks, and dispatches
@@ -89,8 +100,17 @@ impl NetServer {
         }
         let tick = world_tick(world);
         inputs.extend(self.release_inputs(tick));
+        let seen = self.sights.take().into_iter();
+        let seen = seen.filter(|_| self.views.is_some());
+        inputs.extend(seen.map(|(player, seen)| NetInput::Viewed { player, seen }));
+        if let Some(views) = &self.views {
+            views.begin_tick(tick);
+        }
         for input in crate::record::server_inputs(world, tick, move || inputs)? {
             self.apply_input(world, &input);
+        }
+        if let Some(views) = &self.views {
+            crate::rewind::name_own(world, views);
         }
         Ok(())
     }
@@ -152,6 +172,16 @@ impl NetServer {
         &self.relevance
     }
 
+    /// What the players saw, for rewound queries (`None` with `rewind_cap_ms = 0`).
+    pub fn views(&self) -> Option<&PlayerViews> {
+        self.views.as_ref()
+    }
+
+    /// Views players claimed that their acknowledged snapshots don't allow.
+    pub fn clamped_views(&self) -> u64 {
+        self.sights.clamped()
+    }
+
     /// The session (tokens, held slots, the transport).
     pub fn session(&self) -> &SessionServer<Box<dyn Transport>> {
         &self.session
@@ -168,6 +198,7 @@ impl NetServer {
         let mut out = Vec::new();
         for (&player, buffer) in &mut self.inputs {
             for (tick, calls) in buffer.release(now, depth) {
+                self.sights.on_release(player, tick, !calls.is_empty());
                 let input = |call| NetInput::Predicted { player, tick, call };
                 out.extend(calls.into_iter().map(input));
             }
@@ -179,18 +210,24 @@ impl NetServer {
     fn on_inputs(
         &mut self,
         player: PlayerId,
-        bytes: &[u8],
+        bytes: &Bytes,
         now: u64,
     ) -> Result<(), NetEngineError> {
         let buffer = self.inputs.entry(player).or_default();
-        let checked = decode_inputs(bytes).and_then(|frame| {
+        let (view, bytes) = split_view(bytes).inspect_err(|_| buffer.refuse())?;
+        let checked = decode_inputs(&bytes).and_then(|frame| {
             for call in frame.ticks.iter().flatten() {
                 crate::rpc::check_predicted(&self.rpc, call)?;
             }
             Ok(frame)
         });
         match checked {
-            Ok(frame) => buffer.accept(frame, now),
+            Ok(frame) => {
+                let ticks = (frame.newest, frame.ticks.len());
+                buffer.accept(frame, now)?;
+                self.sights.on_inputs(player, view, ticks, now);
+                Ok(())
+            }
             Err(e) => {
                 buffer.refuse();
                 Err(e)
@@ -245,12 +282,16 @@ impl NetServer {
         world: &mut World,
         player: PlayerId,
         channel: ChannelId,
-        bytes: &[u8],
+        bytes: &Bytes,
     ) -> Option<NetInput> {
         let result = match channel {
             c if is_rpc_channel(c) => {
-                return crate::rpc::decode_call(bytes)
-                    .map(|call| NetInput::Rpc { player, call })
+                return split_view(bytes)
+                    .and_then(|(view, bytes)| Ok((view, crate::rpc::decode_call(&bytes)?)))
+                    .map(|(view, call)| {
+                        self.sights.on_rpc(player, view, world_tick(world));
+                        NetInput::Rpc { player, call }
+                    })
                     .inspect_err(|e| warn("malformed rpc", e))
                     .ok();
             }
@@ -272,6 +313,7 @@ impl NetServer {
         let connection = connection_of(player);
         for sequence in decode_acks(bytes)? {
             self.replicator.ack(connection, sequence)?;
+            self.sights.acked(player, sequence);
         }
         Ok(())
     }
@@ -282,7 +324,18 @@ impl NetServer {
             NetInput::Rpc { player, call } | NetInput::Predicted { player, call, .. } => {
                 crate::rpc::server_dispatch(world, &self.rpc, *player, call, &self.map)
             }
-            _ => crate::record::announce(world, input),
+            NetInput::Viewed { player, seen } => {
+                if let Some(views) = &self.views {
+                    views.set(player.0, *seen);
+                }
+                Ok(())
+            }
+            _ => {
+                if let (NetInput::Left { player }, Some(views)) = (input, &self.views) {
+                    views.forget(player.0);
+                }
+                crate::record::announce(world, input)
+            }
         };
         if let Err(e) = result {
             warn("network input not applied", &e);
@@ -300,6 +353,7 @@ impl NetServer {
         let connection = connection_of(player);
         let _ = self.replicator.remove_connection(connection);
         self.inputs.remove(&player);
+        self.sights.forget(player);
         // Ids from the last tick end: a join must not write the world (replays see no joins).
         let source = TerraSource {
             world,
@@ -315,7 +369,7 @@ impl NetServer {
             .replicator
             .build_packet(connection, &source, &self.relevance)?;
         self.replicator.set_budget(connection, self.budget)?;
-        record_packet(&self.replicator, &mut self.stats, connection)?;
+        self.record_packet(connection)?;
         self.session.send_snapshot(player, Bytes::from(packet))?;
         Ok(())
     }
@@ -324,6 +378,7 @@ impl NetServer {
     fn disconnect(&mut self, player: PlayerId) {
         let _ = self.replicator.remove_connection(connection_of(player));
         self.inputs.remove(&player);
+        self.sights.forget(player);
     }
 
     /// Builds and sends this tick's packet for every connection.
@@ -356,7 +411,7 @@ impl NetServer {
             let packet = self
                 .replicator
                 .build_packet(connection, &source, &self.relevance)?;
-            record_packet(&self.replicator, &mut self.stats, connection)?;
+            self.record_packet(connection)?;
             let processed = player_of(connection).and_then(|player| {
                 let tick = self.inputs.get(&player)?.processed()?;
                 Some(processed_by_server(
@@ -369,6 +424,17 @@ impl NetServer {
             packets.push((connection, with_header(processed, &packet)));
         }
         Ok(packets)
+    }
+
+    /// Counts the packet just built for `connection`, and notes its tick for the ack.
+    fn record_packet(&mut self, connection: ConnectionId) -> Result<(), NetEngineError> {
+        if let Some(breakdown) = self.replicator.last_breakdown(connection)? {
+            self.stats.record_packet(connection, breakdown);
+            if let Some(player) = player_of(connection) {
+                self.sights.sent(player, breakdown.sequence, breakdown.tick);
+            }
+        }
+        Ok(())
     }
 
     /// Sends one outgoing RPC to its owner or to every client it is relevant to.
@@ -430,18 +496,6 @@ impl NetServer {
             warn("send to a player failed", &NetEngineError::Net(e));
         }
     }
-}
-
-/// Counts the packet just built for `connection` in `stats`.
-fn record_packet(
-    replicator: &Replicator,
-    stats: &mut NetStats,
-    connection: ConnectionId,
-) -> Result<(), NetEngineError> {
-    if let Some(breakdown) = replicator.last_breakdown(connection)? {
-        stats.record_packet(connection, breakdown);
-    }
-    Ok(())
 }
 
 /// A connection's per-tick budget: `[net]`'s, capped to what one SNAPSHOTS message may carry

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
+use concordia_core::time::TickRate;
 use concordia_net::session::{
     BuildIdentity, ClientConfig, ClientEvent, PlayerId, SessionClient, SessionToken,
 };
@@ -13,9 +14,11 @@ use concordia_replication::snapshot::{AppliedPacket, ClientReplica};
 use concordia_terra::{ComponentCodecs, PredictPass, SystemCtx, World};
 
 use super::{encode_acks, is_rpc_channel, rpc_channel, warn, world_tick};
-use crate::bridge::{ClientSpawns, PropertyTable};
+use crate::bridge::{ClientSpawns, PropertyTable, TRANSFORM};
 use crate::config::{ACKS, CHECKS, CONTROL, INPUTS, PredictionSection, SNAPSHOTS};
+use crate::interp::{Applied, Interpolation};
 use crate::predict::{Prediction, Side, split_header};
+use crate::rewind::{MAX_VIEW_HEADER, with_view};
 use crate::rpc::{RaisedRpc, RpcRegistry, WaitingRpcs, address, client_raised};
 use crate::{NetEngineError, NetMap, NetRole};
 
@@ -34,6 +37,7 @@ pub struct NetClient {
     /// RPCs the prediction pass took from the world that aren't its inputs, for the tick's end.
     raised: Vec<RaisedRpc>,
     prediction: Prediction,
+    interpolation: Interpolation,
 }
 
 impl NetClient {
@@ -62,6 +66,7 @@ impl NetClient {
             waiting: WaitingRpcs::default(),
             raised: Vec::new(),
             prediction: Prediction::default(),
+            interpolation: Interpolation::default(),
         })
     }
 
@@ -70,6 +75,19 @@ impl NetClient {
         section.check()?;
         self.prediction = Prediction::new(section);
         Ok(self)
+    }
+
+    /// The same client, showing what it doesn't predict `delay_ms` behind the server (`[net]
+    /// interpolation_ms`; without this call, and at 0, every value at once). `rate` is the
+    /// simulation's, on both sides.
+    pub fn with_interpolation(mut self, delay_ms: u32, rate: TickRate) -> Self {
+        self.interpolation = Interpolation::new(delay_ms, rate);
+        self
+    }
+
+    /// The client's interpolation.
+    pub fn interpolation(&self) -> &Interpolation {
+        &self.interpolation
     }
 
     /// Runs the predicted systems on this tick's inputs and corrects earlier ticks; does nothing
@@ -91,7 +109,10 @@ impl NetClient {
             rpcs: &self.rpc,
             max_message: self.max_inputs(),
         };
-        let others = self.prediction.predict(world, ctx, pass, &side, raised);
+        let interpolation = &mut self.interpolation;
+        let others = self
+            .prediction
+            .predict(world, ctx, pass, &side, interpolation, raised);
         self.raised.extend(others);
     }
 
@@ -106,6 +127,7 @@ impl NetClient {
             .transport()
             .max_message_len(INPUTS)
             .unwrap_or(0)
+            .saturating_sub(MAX_VIEW_HEADER)
     }
 
     /// Prepares `world` for playing (server RPCs are withheld locally and sent instead).
@@ -118,6 +140,7 @@ impl NetClient {
     /// Checkpoints are checked after every packet of the poll is applied.
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
         crate::bridge::note_scene(world);
+        self.interpolation.begin();
         // Checkpoints first: applying this poll's packets rewrites the world from the replica,
         // which would hide a local write to a replicated value. A checkpoint only covers acked
         // packets, and a packet is always applied before it is acked, so this order is sound.
@@ -135,6 +158,9 @@ impl NetClient {
         for event in others {
             self.on_event(world, event);
         }
+        let prediction = &self.prediction;
+        self.interpolation
+            .advance(world, |e| prediction.predicts(e, TRANSFORM));
         Ok(())
     }
 
@@ -159,7 +185,7 @@ impl NetClient {
     fn send_inputs(&mut self) {
         match self.prediction.message(self.max_inputs()) {
             None => {}
-            Some(Ok(bytes)) => self.send_on(INPUTS, bytes),
+            Some(Ok(bytes)) => self.send_with_view(INPUTS, bytes),
             Some(Err(e)) => warn("inputs not sent", &e),
         }
     }
@@ -174,7 +200,7 @@ impl NetClient {
         let addressed = rpcs.iter().filter_map(|rpc| address(rpc, &self.map));
         for call in &addressed.collect::<Vec<_>>() {
             match crate::rpc::encode_call(call) {
-                Ok(bytes) => self.send_on(rpc_channel(call), bytes),
+                Ok(bytes) => self.send_with_view(rpc_channel(call), bytes),
                 Err(e) => warn("rpc not encoded", &e),
             }
         }
@@ -307,6 +333,13 @@ impl NetClient {
                 &applied,
                 &mut self.map,
             )?;
+            let applied_to = Applied {
+                packet: applied,
+                replica: &self.replica,
+                table: &self.bridge,
+                map: &self.map,
+            };
+            self.interpolation.note(world, &applied_to);
             crate::record::log_snapshot(world, world_tick(world), applied, bytes);
             Ok(applied)
         });
@@ -321,6 +354,14 @@ impl NetClient {
             self.send_on(CHECKS, report);
         }
         Ok(())
+    }
+
+    /// Sends a message saying what the player saw when it raised it, if that fits.
+    fn send_with_view(&mut self, channel: ChannelId, bytes: Bytes) {
+        let max = self.session.transport().max_message_len(channel);
+        let fits = max.is_none_or(|max| bytes.len() + MAX_VIEW_HEADER <= max);
+        let view = self.interpolation.on_screen().filter(|_| fits);
+        self.send_on(channel, with_view(view, &bytes));
     }
 
     fn send_on(&mut self, channel: ChannelId, bytes: Bytes) {

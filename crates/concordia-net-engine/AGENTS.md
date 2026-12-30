@@ -15,6 +15,7 @@ replays and world-hash checks.
 - `relevance`, `methods`, `stats` (22.2d): grid relevance, dormancy, `net.*` tools, bandwidth.
 - `record`, `checks` (22.2e): network replays and hash checkpoints.
 - `predict` (22.3a): client-side prediction and reconciliation.
+- `interp`, `rewind` (22.3c): interpolation on clients, what players saw on the server.
 
 ## Invariants
 - Standalone (no `[net]`, or `role = "standalone"`) adds nothing: same schedule, same hashes.
@@ -93,7 +94,7 @@ the checks compare what a connection acknowledged rather than whole worlds:
 4. The first difference (lowest NetId, then PropertyId) goes back as a report naming the
    component, the kind and how many properties differed. The server logs it and keeps it in
    `NetMismatches` (64 by default).
-Limits: interpolated or predicted fields (wave 3) will need excluding from step 3.
+Step 3 leaves out what `bridge::LocalValues` keeps: predicted components, and a `Transform` interpolation is moving.
 
 References: the replay external-input log (ADR-0086, D8); FNV-1a (Fowler, Noll and Vo, public
 domain); acknowledged-baseline deltas as in Glenn Fiedler's public articles on snapshot
@@ -194,7 +195,7 @@ compression.
 - `Prediction` (client, run by the schedule's `Predictor` through `NetDriver::predict`): `track` (who is predicted; marks them `Predicted`), `reconcile` (compare, correct, or hold past the cap), `run` (one predicted tick and its `Record`). Its `RaisedRpc`s that aren't inputs go out at the tick's end as before.
 - `InputFrame` (INPUTS, channel 6): every unprocessed tick with its calls. `InputBuffer` (server, one a player, `NetServer::inputs`): `accept` and one `release` a server tick; the policy is in ADR-0462. Released calls are `NetInput::Predicted { player, tick, call }`, checked and dispatched like any server RPC.
 - A SNAPSHOTS message starts with a header (`with_header`, `split_header`): the processed input tick and a digest of the player's predicted entities. An input released on tick S acts on S + 1, so `processed` trails `released` by a tick. `snapshot_budget` leaves room for the header; the join snapshot has none.
-- `bridge::LocalValues` (a client world's resource): components the client writes itself. `apply_to_world` doesn't overwrite them and checkpoints don't compare them. **22.3c uses the same `keep(entity, components)` for interpolated ones.**
+- `bridge::LocalValues` (a client world's resource): components the client writes itself. `apply_to_world` doesn't overwrite them and checkpoints don't compare them. Interpolation marks its own there too (`interpolate`).
 - `PresentedOffset` (`concordia-scene`) hides a correction while it fades (`predict/smooth.rs`).
 - `net.stats` on a client reports corrections, re-run ticks and the component that differed last.
 - **Limits:** a predicted system that reads other entities, `SimClock` or random numbers is corrected more often, since a re-run sees the present. Exact float fields must match bit for bit, so machines that round differently correct often (quantize the field or give it a `tolerance`). Inputs and other RPCs don't keep their order between them. Signals predicted systems raise don't reach the client's other systems, except multicast RPCs (22.3b). A cap at or below `input_buffer_ticks` can keep a client from predicting. After a latency drop the server's buffer drains by one tick in 16. Visual graphs can't mark a system or an RPC predicted.
@@ -208,3 +209,12 @@ compression.
 - `PresentedOffset` isn't used for corrections over `snap_distance`.
 - **Limits:** a cosmetic must be raised with the same arguments on both sides, or it plays twice. If the server's copy of an unreliable one is lost, the next identical multicast within half a second or so may be dropped. Particles already spawned by a rejected action finish by themselves; a game stops other things on `ActionRejected`. Nothing can be spawned ahead of the server.
 - Tests: `tests/predicted_movement.rs` (real physics, `tests/support/walk.rs`), `tests/predicted_actions.rs`. References as for 22.3a.
+
+## 22.3c: interpolation and lag compensation (`interp`, `rewind`, ADR-0462)
+- **Client:** `NetClient::with_interpolation(delay_ms, rate)`, which the module calls from `[net] interpolation_ms`. Without the call, or at 0, every value shows at once (what most tests want). `Interpolation`: `begin` (notes what the screen showed), `note` (after each applied packet), `advance` (once a tick, after the packets: moves the clock, writes `Transform`), `take_back` (a prediction ended).
+- `interp/clock.rs` estimates the server's tick; `interp/track.rs` keeps one entity's snapshots and says where it is shown. Only moving tracks cost anything per tick. The interpolation maths is `Transform::toward` and `jumps_to` (`concordia-scene`), which the server's rewinds use too.
+- One writer per `Transform`: `Prediction::predicts` decides. A predicted entity's track stays current without writing, so it can take over at any tick.
+- **Server:** `with_view`/`split_view` put the moment in front of RPC and INPUTS messages (a message without one is still accepted). `Sights` bounds it by the acks and keeps it with each waiting input. `NetInput::Viewed` records it; `PlayerViews` (Terra) hands it to physics. A tick has one view a player: that of its predicted input if there is one, else of its last RPC.
+- `net.stats`: `interpolation` on a client, `rewinds` on a server.
+- **Limits:** only `Transform` interpolates. A client's `interpolation_ms` above the server's by more than 100 ms makes its claims get clamped. Both sides must tick at the same rate. A predicted character meets others where they are shown, not where the server has them. After a long hold an entity moves to its new place in one step. A child that waited for its parent to arrive starts where it is.
+- References (concepts only): Valve's public developer wiki ("Source Multiplayer Networking", "Lag Compensation", "Interpolation"); Glenn Fiedler, "Snapshot Interpolation" (gafferongames.com); Gabriel Gambetta, "Entity Interpolation" and "Lag Compensation"; Epic's public documentation. Written from general knowledge of these; no engine source read.

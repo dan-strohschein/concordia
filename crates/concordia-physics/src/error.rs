@@ -53,6 +53,9 @@ pub enum PhysicsError {
     /// A component's value is out of range.
     #[error("{0}")]
     Invalid(String),
+    /// A query can't be answered as a player saw the world (M22 22.3c).
+    #[error(transparent)]
+    Rewind(#[from] concordia_terra::RewindRefused),
     /// The points have no convex hull (fewer than 4, all in a plane, or not finite).
     #[error("these points have no convex hull: {0}")]
     Hull(String),

@@ -137,7 +137,7 @@ impl PhysicsRuntime {
     }
 
     /// Creates `entity`'s character, or teleports it if it isn't `at` where it should be.
-    fn sync_character(
+    pub(super) fn sync_character(
         &mut self,
         entity: EntityId,
         at: Vec3,

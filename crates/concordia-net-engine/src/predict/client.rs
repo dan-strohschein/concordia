@@ -19,8 +19,9 @@ use super::header::{Processed, is_predicted_for, processed_matches};
 use super::history::{Access, Match, Own, Predicted, Record, settle, take_servers};
 use super::input::{InputFrame, MAX_INPUT_TICKS, encode_inputs, fits};
 use super::smooth::{Drawn, Fades};
-use crate::bridge::{LocalValues, PropertyTable};
+use crate::bridge::{LocalValues, PropertyTable, TRANSFORM};
 use crate::config::PredictionSection;
+use crate::interp::Interpolation;
 use crate::rpc::{
     RaisedRpc, RpcCall, RpcRegistry, address, raise_local, take_raised, withhold_multicasts,
 };
@@ -118,6 +119,13 @@ impl Prediction {
         self.holding
     }
 
+    /// Whether it writes `entity`'s `component`.
+    pub(crate) fn predicts(&self, entity: EntityId, component: &str) -> bool {
+        self.what
+            .values()
+            .any(|own| own.entity == entity && own.components.contains(component))
+    }
+
     /// Client ticks the server hasn't processed.
     pub fn unprocessed(&self) -> usize {
         self.inputs.len()
@@ -154,17 +162,19 @@ impl Prediction {
     }
 
     /// This tick: updates what is predicted, corrects past ticks, and runs the predicted systems on
-    /// the inputs among `raised`. Returns the RPCs that are no predicted inputs.
+    /// the inputs among `raised`. An entity it no longer predicts goes back to `interpolation`.
+    /// Returns the RPCs that are no predicted inputs.
     pub(crate) fn predict(
         &mut self,
         world: &mut World,
         ctx: &SystemCtx<'_>,
         pass: &mut PredictPass<'_>,
         side: &Side<'_>,
+        interpolation: &mut Interpolation,
         raised: Vec<RaisedRpc>,
     ) -> Vec<RaisedRpc> {
         self.fades.advance(world, ctx.dt);
-        self.track(world, side, pass);
+        self.track(world, side, interpolation, pass);
         let mut all = std::mem::take(&mut self.late);
         all.extend(raised);
         let (inputs, others) = self.split(side.rpcs, all);
@@ -219,7 +229,13 @@ impl Prediction {
 
     /// Brings the predicted set up to date with what the server lets this player predict. An
     /// entity that leaves it gets the server's values again.
-    fn track(&mut self, world: &mut World, side: &Side<'_>, pass: &PredictPass<'_>) {
+    fn track(
+        &mut self,
+        world: &mut World,
+        side: &Side<'_>,
+        interpolation: &mut Interpolation,
+        pass: &PredictPass<'_>,
+    ) {
         let own = |entity: EntityId| Own {
             entity,
             components: pass.writes(world, entity),
@@ -237,8 +253,11 @@ impl Prediction {
             now.values().map(|own| own.entity),
         );
         let before = std::mem::replace(&mut self.what, now);
+        if interpolation.enabled() {
+            self.take_over(world, side, &before);
+        }
         for (net, was) in before {
-            self.give_back(world, side, net, &was);
+            self.give_back(world, side, interpolation, net, &was);
         }
         for own in self.what.values() {
             keep_here(world, own.entity, own.components.clone());
@@ -248,7 +267,14 @@ impl Prediction {
     }
 
     /// Gives what isn't predicted any more of an entity predicted before the server's values.
-    fn give_back(&mut self, world: &mut World, side: &Side<'_>, net: NetId, was: &Own) {
+    fn give_back(
+        &mut self,
+        world: &mut World,
+        side: &Side<'_>,
+        interpolation: &mut Interpolation,
+        net: NetId,
+        was: &Own,
+    ) {
         let still = self.what.get(&net).filter(|now| now.entity == was.entity);
         let left: BTreeSet<&'static str> = match still {
             Some(now) => was
@@ -258,7 +284,9 @@ impl Prediction {
                 .collect(),
             None => was.components.clone(),
         };
-        if still.is_none() {
+        let still = still.is_some();
+        let drawn = Drawn::of(world, std::iter::once(was.entity));
+        if !still {
             self.fades.stop(world, was.entity);
             keep_here(world, was.entity, BTreeSet::new());
         }
@@ -272,6 +300,46 @@ impl Prediction {
                 Match::Exact,
             ));
         }
+        let shown_late = interpolation.enabled() && left.contains(TRANSFORM);
+        if shown_late && side.replica.entity(net).is_some() {
+            interpolation.take_back(world, net);
+            self.fade(world, drawn);
+        }
+    }
+
+    /// Fades out what moved since `drawn`, unless it is a teleport.
+    fn fade(&mut self, world: &mut World, drawn: Drawn) {
+        let section = &self.section;
+        let (seconds, snap) = (section.smoothing_seconds(), section.snap_distance);
+        self.fades.start(world, drawn, seconds, snap);
+    }
+
+    /// What is predicted now and wasn't `before` starts at the server's newest state, not at the
+    /// older one that interpolation showed; the way between is smoothed like a correction.
+    fn take_over(&mut self, world: &mut World, side: &Side<'_>, before: &Predicted) {
+        let gained = |(net, own): (&NetId, &Own)| {
+            let was = before.get(net).filter(|was| was.entity == own.entity);
+            let had = |name: &&'static str| was.is_some_and(|w| w.components.contains(name));
+            let components: BTreeSet<&'static str> =
+                own.components.iter().copied().filter(|n| !had(n)).collect();
+            (!components.is_empty()).then_some(((*net, own.entity), components))
+        };
+        let new: Vec<_> = self.what.iter().filter_map(gained).collect();
+        if new.is_empty() {
+            return;
+        }
+        let drawn = Drawn::of(world, new.iter().map(|((_, entity), _)| *entity));
+        for (link, components) in &new {
+            let access = side.access();
+            warn_failed(take_servers(
+                world,
+                *link,
+                components,
+                &access,
+                Match::Exact,
+            ));
+        }
+        self.fade(world, drawn);
     }
 
     /// Nothing is predicted: old ticks mean nothing any more.
@@ -388,13 +456,7 @@ impl Prediction {
                     }
                     false => self.correct(world, pass, side, processed..now, &rejected),
                 }
-                let section = &self.section;
-                self.fades.start(
-                    world,
-                    drawn,
-                    section.smoothing_seconds(),
-                    section.snap_distance,
-                );
+                self.fade(world, drawn);
             }
             self.tell_rejected(world, rejected);
         }

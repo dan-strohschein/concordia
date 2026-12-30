@@ -157,6 +157,34 @@ pub struct NetStatsResult {
     pub players: Vec<PlayerBandwidth>,
     /// This client's prediction, when `[net.prediction]` is on (clients only).
     pub prediction: Option<ClientPrediction>,
+    /// How far behind this client shows what it doesn't predict (clients only).
+    pub interpolation: Option<ClientInterpolation>,
+    /// Queries that found bodies where a player saw them (servers with rewind_cap_ms above 0).
+    pub rewinds: Option<ServerRewinds>,
+}
+
+/// What a client's interpolation did this session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClientInterpolation {
+    /// The delay in effect ([net] interpolation_ms; 0: every value at once).
+    pub delay_ms: u32,
+    /// How far what is shown now is behind the newest snapshot; negative while snapshots are late.
+    pub behind_newest_ms: Option<f64>,
+    /// Ticks on which something was shown past its newest snapshot: often means raise the delay.
+    pub extrapolated_ticks: u64,
+    /// Ticks on which something stood still because snapshots were too late even for that.
+    pub held_ticks: u64,
+}
+
+/// What a server's rewound queries did this session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ServerRewinds {
+    /// Queries answered as a player saw the world.
+    pub used: u64,
+    /// Queries refused: the player saw it longer ago than [net] rewind_cap_ms, or sent nothing yet.
+    pub refused: u64,
+    /// Times a client claimed a view its acknowledged snapshots don't allow; it was moved into range.
+    pub clamped: u64,
 }
 
 /// What a client's prediction did this session.
@@ -372,6 +400,8 @@ impl Method for NetStatsMethod {
                     role: SessionRole::client,
                     players: Vec::new(),
                     prediction: client_prediction(client),
+                    interpolation: Some(client_interpolation(client)),
+                    rewinds: None,
                 });
             }
         };
@@ -389,6 +419,8 @@ impl Method for NetStatsMethod {
             role: SessionRole::server,
             players,
             prediction: None,
+            interpolation: None,
+            rewinds: server_rewinds(server),
         })
     }
 }
@@ -404,6 +436,28 @@ fn client_prediction(client: &NetClient) -> Option<ClientPrediction> {
         past_cap: stats.past_cap,
         rejected_actions: stats.rejected_actions,
         last_component: stats.last_component.map(str::to_owned),
+    })
+}
+
+/// A client's interpolation.
+fn client_interpolation(client: &NetClient) -> ClientInterpolation {
+    let interpolation = client.interpolation();
+    let stats = interpolation.stats();
+    ClientInterpolation {
+        delay_ms: interpolation.delay_ms(),
+        behind_newest_ms: interpolation.behind_ms(),
+        extrapolated_ticks: stats.extrapolated_ticks,
+        held_ticks: stats.held_ticks,
+    }
+}
+
+/// A server's rewound queries, when it rewinds.
+fn server_rewinds(server: &NetServer) -> Option<ServerRewinds> {
+    let stats = server.views()?.stats();
+    Some(ServerRewinds {
+        used: stats.used,
+        refused: stats.refused,
+        clamped: server.clamped_views(),
     })
 }
 

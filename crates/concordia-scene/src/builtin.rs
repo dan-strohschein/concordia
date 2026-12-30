@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 mod activity;
 mod follow;
+mod glide;
 mod owned;
 mod pause;
 mod presented;
@@ -22,6 +23,7 @@ pub use activity::{
     set_parent, subtree,
 };
 pub use follow::{FOLLOW, Follow, follow_targets};
+pub use glide::TELEPORT_SPEED;
 pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 pub use presented::{

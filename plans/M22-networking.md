@@ -1,5 +1,5 @@
 # M22: Networking and multiplayer (dedicated servers, replication, RPCs, configurable prediction)
-Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed), 22.3-pre next; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
+Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b and 22.3c built, 22.3e (the sample) next; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
 
 > Added on 2026-12-12 by the author's decision: **co-op play for the reference port in the future** (the port is single-player today). It starts at 4 players and is built to grow to 100+.
 >
@@ -335,6 +335,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `remote_motion_is_smooth_under_jitter`
   - `a_hit_the_client_saw_is_honoured_within_the_cap`
   - `rewinds_past_the_cap_are_refused`
+- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 5. The cap covers the round trip and the interpolation delay together, so with the defaults a round trip over about 60 ms (less with jitter) is refused: the sample (22.3e) should set a higher cap. Only `Transform` interpolates.
 
 **22.3d: Multi-client play-testing in the editor**
 - **What it builds:**
@@ -348,9 +349,12 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 
 **22.3e: The co-op sample**
 - **What it builds:** `examples/m22-coop`, an original small arena where up to 4 players fight server-owned enemies and pick up loot. It uses replicated properties, RPCs, predicted movement and a predicted attack. Nothing in it comes from the port.
+  - **Simulated lag on a real connection** (found missing on 2026-12-30; checkpoint 1 needs it): `[net.simulate]` with `latency_ms`, `jitter_ms` and `loss`, off by default, wraps the client's QUIC transport in `concordia-net`'s `LinkSimulator`. 22.3d's controls change the same settings while playing.
+  - **Its own `rewind_cap_ms`**, high enough for the lag it is played with (see 22.3c).
 - **Tests:**
   - `four_clients_play_the_sample_under_simulated_lag`
   - `loot_and_damage_are_server_decided`
+  - `simulated_lag_delays_a_real_connection`
 
 ### Wave 4: Dedicated servers, the scale plan and the gate
 **22.4a: `concordia-server`**

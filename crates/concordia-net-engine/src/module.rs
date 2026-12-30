@@ -261,7 +261,8 @@ pub fn start_driver(
             let transport = QuicTransport::client(&config, parse_addr(&section.connect)?, pin)?;
             let transport: Box<dyn Transport> = Box::new(transport);
             let client = NetClient::new(transport, registry, build, None)?
-                .with_prediction(section.prediction.clone())?;
+                .with_prediction(section.prediction.clone())?
+                .with_interpolation(section.interpolation_ms, rate);
             Ok(NetDriver::Client(Box::new(client)))
         }
     }

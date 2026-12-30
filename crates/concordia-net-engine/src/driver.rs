@@ -68,6 +68,7 @@ impl NetDriver {
         };
         crate::rpc::release(world, rpcs);
         crate::predict::Prediction::release(world);
+        world.remove_resource::<concordia_terra::PlayerViews>();
     }
 
     /// Runs the tick-start half: poll the session and apply what arrived.

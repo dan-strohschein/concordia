@@ -313,6 +313,7 @@ fn filter(f: w::QueryFilter) -> Result<QueryFilter, String> {
         solids: f.solids,
         sensors: f.sensors,
         characters: f.characters,
+        seen_by: f.seen_by,
     })
 }
 
