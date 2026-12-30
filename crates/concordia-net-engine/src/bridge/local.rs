@@ -1,5 +1,5 @@
-//! The replicated components a client writes itself: predicted ones now, interpolated ones later
-//! (M22 22.3c). Snapshots don't overwrite them and checkpoints don't compare them.
+//! The replicated components a client writes itself: predicted ones, and interpolated ones while
+//! they are on their way (M22 22.3c). Snapshots don't overwrite them and checkpoints don't compare them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,20 +8,34 @@ use concordia_terra::World;
 
 /// Which components of which entities this client keeps itself (a client world's resource).
 #[derive(Debug, Clone, Default)]
-pub struct LocalValues(BTreeMap<EntityId, BTreeSet<&'static str>>);
+pub struct LocalValues {
+    kept: BTreeMap<EntityId, BTreeSet<&'static str>>,
+    interpolated: BTreeMap<EntityId, &'static str>,
+}
 
 impl LocalValues {
     /// Keeps exactly `components` of `entity` (none: the server's values again).
     pub fn keep(&mut self, entity: EntityId, components: BTreeSet<&'static str>) {
         match components.is_empty() {
-            true => self.0.remove(&entity),
-            false => self.0.insert(entity, components),
+            true => self.kept.remove(&entity),
+            false => self.kept.insert(entity, components),
         };
     }
 
     /// Whether this client keeps `entity`'s `component` itself.
     pub fn keeps(&self, entity: EntityId, component: &str) -> bool {
-        self.0.get(&entity).is_some_and(|c| c.contains(component))
+        self.kept
+            .get(&entity)
+            .is_some_and(|c| c.contains(component))
+            || self.interpolated.get(&entity) == Some(&component)
+    }
+
+    /// Interpolation shows `entity`'s `component` now (none: it holds the server's value).
+    pub(crate) fn interpolate(&mut self, entity: EntityId, component: Option<&'static str>) {
+        match component {
+            Some(component) => self.interpolated.insert(entity, component),
+            None => self.interpolated.remove(&entity),
+        };
     }
 
     /// The world's, added when missing.

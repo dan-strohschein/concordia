@@ -371,6 +371,11 @@ fn the_tools_explain_when_no_session_runs_or_the_engine_is_a_client() {
     assert_eq!(stats["role"], "client");
     assert_eq!(stats["players"], json!([]));
     assert_eq!(stats["prediction"], Value::Null, "prediction is off");
+    assert_eq!(
+        stats["interpolation"],
+        json!({"delay_ms": 0, "behind_newest_ms": null, "extrapolated_ticks": 0, "held_ticks": 0})
+    );
+    assert_eq!(stats["rewinds"], Value::Null, "a server's");
 
     let on = concordia_net_engine::config::PredictionSection {
         enabled: true,
@@ -399,6 +404,10 @@ fn net_stats_reports_bandwidth_by_entity_and_property() {
         rig.tick(&mut client);
     }
     let out = rig.ok("net.stats", json!({"player": player, "top": 3}));
+    assert_eq!(
+        out["rewinds"],
+        json!({"used": 0, "refused": 0, "clamped": 0})
+    );
     assert_eq!(out["role"], "server");
     let players = out["players"].as_array().unwrap();
     assert_eq!(players.len(), 1);

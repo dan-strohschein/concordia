@@ -48,6 +48,16 @@ impl Default for PredictionSection {
     }
 }
 
+/// Errors unless `value` is in `least..=most`; the error names `field`.
+fn within(field: &str, value: u32, least: u32, most: u32) -> Result<(), NetEngineError> {
+    match (least..=most).contains(&value) {
+        true => Ok(()),
+        false => Err(NetEngineError::Config(format!(
+            "{field} must be {least}–{most}, got {value}"
+        ))),
+    }
+}
+
 impl PredictionSection {
     /// The smoothing time in seconds.
     pub fn smoothing_seconds(&self) -> f32 {
@@ -56,23 +66,20 @@ impl PredictionSection {
 
     /// Checks every value; the error names the field and its allowed range.
     pub fn check(&self) -> Result<(), NetEngineError> {
-        let within = |field: &str, value: u32, least: u32, most: u32| match (least..=most)
-            .contains(&value)
-        {
-            true => Ok(()),
-            false => Err(NetEngineError::Config(format!(
-                "prediction.{field} must be {least}–{most}, got {value}"
-            ))),
-        };
-        within("max_rerun_ticks", self.max_rerun_ticks, 1, 240)?;
-        within("smoothing_ms", self.smoothing_ms, 0, 1000)?;
+        within("prediction.max_rerun_ticks", self.max_rerun_ticks, 1, 240)?;
+        within("prediction.smoothing_ms", self.smoothing_ms, 0, 1000)?;
         if !(0.0..=1000.0).contains(&self.snap_distance) {
             return Err(NetEngineError::Config(format!(
                 "prediction.snap_distance must be 0–1000 metres, got {}",
                 self.snap_distance
             )));
         }
-        within("input_buffer_ticks", self.input_buffer_ticks, 1, 16)
+        within(
+            "prediction.input_buffer_ticks",
+            self.input_buffer_ticks,
+            1,
+            16,
+        )
     }
 }
 
@@ -101,6 +108,12 @@ pub struct NetSection {
     /// The server's certificate (DER), relative to the project: the server writes it, a client
     /// pins exactly it.
     pub pin_file: String,
+    /// How far behind the server a client shows what it doesn't predict, in milliseconds (0: every
+    /// value at once). Set the same on the server, which bounds what clients say they saw with it.
+    pub interpolation_ms: u32,
+    /// Server: how long ago a query may find moving bodies where a player saw them, in
+    /// milliseconds (0: such a query sees the present).
+    pub rewind_cap_ms: u32,
     /// Client-side prediction.
     pub prediction: PredictionSection,
 }
@@ -118,6 +131,8 @@ impl Default for NetSection {
             checkpoint_every: 60,
             reconnect_grace_secs: 30,
             pin_file: ".concordia/net/server.cert.der".into(),
+            interpolation_ms: 100,
+            rewind_cap_ms: 200,
             prediction: PredictionSection::default(),
         }
     }
@@ -154,6 +169,8 @@ impl NetSection {
         if self.pin_file.trim().is_empty() {
             return bad("pin_file must name a file".into());
         }
+        within("interpolation_ms", self.interpolation_ms, 0, 1000)?;
+        within("rewind_cap_ms", self.rewind_cap_ms, 0, 1000)?;
         self.prediction.check()?;
         match self.role {
             NetRole::Server if self.bind.parse::<std::net::SocketAddr>().is_err() => bad(format!(
@@ -172,7 +189,7 @@ impl NetSection {
 }
 
 /// The network protocol version peers must share (in the build identity).
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 
 /// The session's control channel (joins, tokens, the join snapshot).
 pub const CONTROL: ChannelId = ChannelId(0);

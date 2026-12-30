@@ -98,6 +98,10 @@ pub struct QueryFilter {
     pub sensors: bool,
     /// Whether it sees characters' capsules.
     pub characters: bool,
+    /// The player whose view it answers for (M22 22.3c, ADR-0462): on a server, moving bodies and
+    /// characters are found where that player saw them, but for the player's own. Standalone and
+    /// on a client it changes nothing. Only [`PhysicsQueries`](crate::PhysicsQueries) takes it.
+    pub seen_by: Option<u16>,
 }
 
 impl Default for QueryFilter {
@@ -110,6 +114,7 @@ impl Default for QueryFilter {
             solids: true,
             sensors: false,
             characters: true,
+            seen_by: None,
         }
     }
 }

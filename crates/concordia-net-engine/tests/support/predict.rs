@@ -141,7 +141,7 @@ fn raise_late(world: &mut World, _: &SystemCtx<'_>) {
 
 /// A client's transport: a link simulator the test's clock drives.
 #[derive(Clone)]
-struct Linked(Arc<Mutex<LinkSimulator<MemoryTransport>>>);
+pub struct Linked(pub Arc<Mutex<LinkSimulator<MemoryTransport>>>);
 
 impl Transport for Linked {
     fn send(&mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> Result<(), NetError> {
@@ -282,12 +282,28 @@ impl Session {
 
     /// The same for another game, whose clients begin with `scene`.
     pub fn with(world: World, scene: World, registry: TypeRegistry, game: Game) -> Self {
-        let (hub, transport) = MemoryHub::new(channels().unwrap());
         let section = NetSection {
             role: NetRole::Server,
             checkpoint_every: 1,
             ..NetSection::default()
         };
+        Self::start(world, scene, registry, game, section)
+    }
+
+    /// A server on `world` with its own `[net]`.
+    pub fn with_section(world: World, section: NetSection) -> Self {
+        let game = Arc::new(mover_game);
+        Self::start(world, World::new(), registry(), game, section)
+    }
+
+    fn start(
+        world: World,
+        scene: World,
+        registry: TypeRegistry,
+        game: Game,
+        section: NetSection,
+    ) -> Self {
+        let (hub, transport) = MemoryHub::new(channels().unwrap());
         let server = NetServer::new(
             Box::new(transport),
             section,
@@ -317,6 +333,17 @@ impl Session {
 
     /// Connects a client over `link` predicting as `prediction` says; returns its index.
     pub fn connect(&mut self, link: PeerLink, prediction: PredictionSection) -> usize {
+        self.connect_showing(link, prediction, 0, self.scene.clone())
+    }
+
+    /// [`connect`](Self::connect), showing remote entities `delay_ms` behind in `world`.
+    pub fn connect_showing(
+        &mut self,
+        link: PeerLink,
+        prediction: PredictionSection,
+        delay_ms: u32,
+        world: World,
+    ) -> usize {
         let seed = 5 + self.clients.len() as u64;
         let simulator = LinkSimulator::with_link(self.hub.connect().unwrap(), seed, link).unwrap();
         let linked = Linked(Arc::new(Mutex::new(simulator)));
@@ -324,11 +351,12 @@ impl Session {
         let client = NetClient::new(Box::new(linked), &self.registry, build(), None)
             .unwrap()
             .with_prediction(prediction)
-            .unwrap();
+            .unwrap()
+            .with_interpolation(delay_ms, TickRate::HZ_60);
         self.clients.push(Peer::new(
             NetRole::Client,
             Some(NetDriver::Client(Box::new(client))),
-            self.scene.clone(),
+            world,
             &self.game,
         ));
         self.clients.len() - 1

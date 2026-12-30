@@ -335,6 +335,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `remote_motion_is_smooth_under_jitter`
   - `a_hit_the_client_saw_is_honoured_within_the_cap`
   - `rewinds_past_the_cap_are_refused`
+- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 4. The cap covers the round trip and the interpolation delay together, so with the defaults a round trip over about 60 ms (less with jitter) is refused: the sample (22.3e) should set a higher cap. Only `Transform` interpolates.
 
 **22.3d: Multi-client play-testing in the editor**
 - **What it builds:**

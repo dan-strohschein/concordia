@@ -1,7 +1,7 @@
 //! The Jolt world beside a Terra world: sync in, step, sync out, events. Deterministic: entities are
 //! always visited in `EntityId` order and events are sorted.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 
 use concordia_core::id::EntityId;
@@ -81,6 +81,7 @@ struct Tracked {
 
 mod character;
 mod overlaps;
+mod rewind;
 mod sleep;
 mod teleport;
 
@@ -128,6 +129,12 @@ pub struct PhysicsRuntime {
     asleep: BTreeMap<EntityId, bool>,
     /// Bodies added or moved without a step since the broad phase was last rebuilt.
     unsettled: usize,
+    /// For another world like this one (the ghosts of rewound queries).
+    settings: PhysicsSettings,
+    /// Recent poses, on a server that rewinds queries (M22 22.3c).
+    history: Option<Box<rewind::History>>,
+    /// In a world of ghosts: the ones that aren't there at the moment shown.
+    hidden: BTreeSet<EntityId>,
 }
 
 impl PhysicsRuntime {
@@ -146,6 +153,9 @@ impl PhysicsRuntime {
             jolt: JoltWorld::new(&settings, threads)?,
             asleep: BTreeMap::new(),
             unsettled: 0,
+            settings,
+            history: None,
+            hidden: BTreeSet::new(),
         })
     }
 
@@ -166,6 +176,9 @@ impl PhysicsRuntime {
 
     /// One fixed step: bodies in, simulate, characters move, transforms and events out.
     pub fn tick(&mut self, world: &mut World, dt: f32) -> Result<TickReport, PhysicsError> {
+        if let Some(history) = &mut self.history {
+            history.disturb();
+        }
         let mut rejected = self.sync_bodies(world, SyncFor::Step(dt));
         rejected.extend(self.sync_characters(world, SyncFor::Step(dt)));
         self.apply_requests(world);
@@ -226,6 +239,7 @@ impl PhysicsRuntime {
     /// A trace's hits (M21 21.27): the nearest, or every body's nearest by distance then entity.
     /// A hit at distance 0 started inside the body.
     pub fn trace(&self, trace: &Trace) -> Result<Vec<RayHit>, PhysicsError> {
+        only_present(&trace.filter)?;
         let delta = trace.delta()?;
         let ignore = ignored_users(&trace.filter.ignore, |e| self.users_of(e));
         let filter = raw_filter(&trace.filter, &ignore);
@@ -241,12 +255,7 @@ impl PhysicsRuntime {
             .into_iter()
             .filter_map(|h| self.ray_hit(h, length))
             .collect();
-        found.sort_by(|a, b| {
-            a.distance
-                .total_cmp(&b.distance)
-                .then(a.entity.cmp(&b.entity))
-        });
-        found.dedup_by_key(|h| h.entity);
+        nearest_first(&mut found);
         Ok(found)
     }
 
@@ -259,6 +268,7 @@ impl PhysicsRuntime {
         rotation: Quat,
         filter: &QueryFilter,
     ) -> Result<Vec<EntityId>, PhysicsError> {
+        only_present(filter)?;
         let posed = shape.posed(at, rotation)?;
         let ignore = ignored_users(&filter.ignore, |e| self.users_of(e));
         let raw = raw_filter(filter, &ignore);
@@ -393,7 +403,8 @@ impl PhysicsRuntime {
                     let id = tracked.id;
                     self.follow(world, entity, id, &source, &transform, sync);
                 }
-                None => match self.create_body(world, entity, &transform, source) {
+                None => match self.create_body(entity, &transform, source, velocity(world, entity))
+                {
                     Ok(()) => {}
                     Err(reason) => rejected.push((entity, reason)),
                 },
@@ -492,14 +503,13 @@ impl PhysicsRuntime {
 
     fn create_body(
         &mut self,
-        world: &World,
         entity: EntityId,
         t: &Transform,
         source: Source,
+        velocity: Velocity,
     ) -> Result<(), String> {
         validate(&source, t)?;
         let user = self.next_user;
-        let velocity = world.get::<Velocity>(entity).copied().unwrap_or_default();
         let geometry = Geometry::of(&source.collider.shape);
         let desc = body_desc(user, t, &source, &velocity, &geometry);
         let id = self
@@ -618,12 +628,8 @@ pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Sourc
     if !in_physics(world, id) {
         return None;
     }
-    let local = *world.get::<Transform>(id)?;
     let body = world.get::<RigidBody>(id)?.clone();
-    let t = match body.kind != BodyKind::Dynamic && world.get::<Parent>(id).is_some() {
-        true => world_pose(world, id).unwrap_or(local),
-        false => local,
-    };
+    let t = body_pose(world, id, body.kind)?;
     let collider = world.get::<Collider>(id)?.clone();
     let fixed_at = (body.kind == BodyKind::Static).then_some((t.translation, t.rotation));
     Some((
@@ -634,6 +640,50 @@ pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Sourc
             fixed_at,
         },
     ))
+}
+
+/// Where `id`'s body belongs: its `Transform`, which for a dynamic body is in the world already.
+fn body_pose(world: &World, id: EntityId, kind: BodyKind) -> Option<Transform> {
+    let local = *world.get::<Transform>(id)?;
+    Some(
+        match kind != BodyKind::Dynamic && world.get::<Parent>(id).is_some() {
+            true => world_pose(world, id).unwrap_or(local),
+            false => local,
+        },
+    )
+}
+
+/// Where a moving body or a character is, if it takes part in physics.
+fn moving_pose(world: &World, id: EntityId) -> Option<Transform> {
+    if !in_physics(world, id) {
+        return None;
+    }
+    let kind = world.get::<RigidBody>(id).map(|b| b.kind);
+    body_pose(world, id, kind.unwrap_or(BodyKind::Dynamic))
+}
+
+fn velocity(world: &World, id: EntityId) -> Velocity {
+    world.get::<Velocity>(id).copied().unwrap_or_default()
+}
+
+/// Sorts hits by distance then entity, one for each entity.
+fn nearest_first(hits: &mut Vec<RayHit>) {
+    hits.sort_by(|a, b| {
+        a.distance
+            .total_cmp(&b.distance)
+            .then(a.entity.cmp(&b.entity))
+    });
+    hits.dedup_by_key(|h| h.entity);
+}
+
+/// Errors on a filter that asks for a player's view, which needs [`crate::PhysicsQueries`].
+fn only_present(filter: &QueryFilter) -> Result<(), PhysicsError> {
+    match filter.seen_by {
+        None => Ok(()),
+        Some(player) => Err(PhysicsError::Invalid(format!(
+            "a query as player {player} saw the world goes through PhysicsQueries"
+        ))),
+    }
 }
 
 /// A child's pose in the world (M21 21.95): a static or kinematic body under a parent follows it,

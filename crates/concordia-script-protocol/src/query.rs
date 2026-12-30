@@ -63,6 +63,10 @@ pub struct QueryFilter {
     pub sensors: bool,
     /// Characters' capsules.
     pub characters: bool,
+    /// On a server: find moving bodies where this player saw them (M22 22.3c, lag compensation);
+    /// the query errs when that is longer ago than `[net] rewind_cap_ms`.
+    #[serde(default)]
+    pub seen_by: Option<u16>,
 }
 
 impl Default for QueryFilter {
@@ -75,6 +79,7 @@ impl Default for QueryFilter {
             solids: true,
             sensors: false,
             characters: true,
+            seen_by: None,
         }
     }
 }

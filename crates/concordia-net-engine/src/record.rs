@@ -7,7 +7,7 @@ mod snapshots;
 
 use concordia_core::external::ExternalInputs;
 use concordia_net::session::PlayerId;
-use concordia_terra::World;
+use concordia_terra::{Seen, World};
 
 use crate::NetEngineError;
 use crate::rpc::RpcCall;
@@ -39,6 +39,13 @@ pub enum NetInput {
         tick: u64,
         /// The call.
         call: RpcCall,
+    },
+    /// What a player saw when it raised the calls taken this tick (M22 22.3c).
+    Viewed {
+        /// The player.
+        player: PlayerId,
+        /// What it saw, as bounded by the server.
+        seen: Seen,
     },
     /// A player's server RPC.
     Rpc {

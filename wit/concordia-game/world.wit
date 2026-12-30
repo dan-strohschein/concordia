@@ -379,7 +379,8 @@ interface queries {
 
     /// Which bodies a query sees: layers (bit n = layer n), per-object groups (bit n = group n,
     /// Godot's query `collision_mask`; an object without groups is in all), body kinds and
-    /// ignored entities.
+    /// ignored entities. `seen-by` (a player number) finds moving bodies where that player saw
+    /// them, on a server.
     record query-filter {
         layers: u16,
         groups: u32,
@@ -387,6 +388,7 @@ interface queries {
         solids: bool,
         sensors: bool,
         characters: bool,
+        seen-by: option<u16>,
     }
 
     /// A trace: the nearest hit, or with `multi` every body's nearest, by distance then entity.

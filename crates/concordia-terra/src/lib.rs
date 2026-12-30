@@ -37,6 +37,7 @@ mod net_side;
 mod observer;
 mod opaque;
 mod pause;
+mod player_views;
 mod predicted_state;
 mod processor;
 mod query;
@@ -72,6 +73,7 @@ pub use opaque::OpaqueTable;
 pub use pause::{
     GamePause, TicksNever, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now,
 };
+pub use player_views::{Moment, PlayerViews, Rewind, RewindRefused, RewindStats, Seen};
 pub use predicted_state::{PredictedState, PredictedStates, SavedState};
 pub use processor::{FnProcessor, Phase, Processor, ProcessorDecl, processor};
 pub use query::{

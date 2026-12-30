@@ -63,6 +63,14 @@ A camera should follow with `Follow {target, offset}`: corrections then never je
 
 Multicast RPCs raised in a predicted system play once, on re-runs and when the server's copy arrives too; raise them with the same arguments on both sides. Leave damage to others to a `.server_only()` system. Projectiles are the server's to spawn; play the shot's sound and flash in the action.
 
+## Show remote things smoothly, and judge shots fairly
+A client shows what it doesn't predict `[net] interpolation_ms` (100) behind the server, so uneven arrival doesn't show. Its `Transform` is that shown value. 0 shows every value at once. Set the same number on the server and every client.
+
+So a player aims at where things were. On the server, check a shot as its player saw the world: set `seen_by` in the query's filter, `QueryFilter { seen_by: Some(player), ..Default::default() }` (Rust `PhysicsQueries`, and scripts' traces, sweeps and overlaps). Moving bodies and characters are found where that player saw them, except the player's own. Nothing in the world moves.
+- Do it in the `server_only` or `predicted` system that handles the player's RPC. Standalone and on a client the same code queries the present.
+- It fails when the player saw the world longer ago than `[net] rewind_cap_ms` (200). That time is the round trip plus `interpolation_ms` plus a few ticks: raise the cap for slow links. On an error, query again without `seen_by`, or count a miss.
+- `mcp__concordia__net_stats {}`: on a client `interpolation` (many `extrapolated_ticks` or `held_ticks`: raise `interpolation_ms`); on the server `rewinds` (`used`, `refused`, `clamped`).
+
 ## Start a session
 1. Start the server first (it writes the certificate clients pin): `mcp__concordia__net_session_start {"role": "server", "bind": "127.0.0.1:7777"}`.
 2. In each client engine: `mcp__concordia__net_session_start {"role": "client", "connect": "127.0.0.1:7777"}`.

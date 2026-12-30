@@ -51,12 +51,14 @@ impl PhysicsQueries {
         self.0.0.lock().ok()?.raycast(ray, max_distance, layers)
     }
 
-    /// A trace's hits ([`PhysicsRuntime::trace`]).
+    /// A trace's hits ([`PhysicsRuntime::trace`]). With `filter.seen_by`, as that player saw the
+    /// world (M22 22.3c); [`Rewind`](crate::PhysicsError::Rewind) says why it can't.
     pub fn trace(&self, trace: &crate::Trace) -> Result<Vec<crate::RayHit>, crate::PhysicsError> {
-        self.runtime()?.trace(trace)
+        self.runtime()?.trace_as_seen(trace)
     }
 
-    /// The entities a shape overlaps ([`PhysicsRuntime::overlap`]).
+    /// The entities a shape overlaps ([`PhysicsRuntime::overlap`]), with `filter.seen_by` as for
+    /// [`trace`](Self::trace).
     pub fn overlap(
         &self,
         shape: crate::QueryShape,
@@ -64,7 +66,7 @@ impl PhysicsQueries {
         rotation: concordia_core::math::Quat,
         filter: &crate::QueryFilter,
     ) -> Result<Vec<EntityId>, crate::PhysicsError> {
-        self.runtime()?.overlap(shape, at, rotation, filter)
+        self.runtime()?.overlap_as_seen(shape, at, rotation, filter)
     }
 
     /// The locked runtime; an error when the lock is poisoned.
@@ -215,8 +217,9 @@ impl EngineModule for PhysicsModule {
 }
 
 impl PhysicsModule {
-    /// A play world's Jolt world, stepping on up to `threads` (at most [`MAX_THREADS`]).
-    fn play_on(&self, world: &mut World, threads: NonZeroUsize) -> Result<PlaySetup, ApiError> {
+    /// Gives `world` a Jolt world and its queries, stepping on up to `threads` (at most 8); the
+    /// systems that run it are in the returned setup's schedule.
+    pub fn play_on(&self, world: &mut World, threads: NonZeroUsize) -> Result<PlaySetup, ApiError> {
         let threads =
             NonZeroUsize::new(threads.get().min(MAX_THREADS)).unwrap_or(NonZeroUsize::MIN);
         let runtime = PhysicsRuntime::new(self.settings.clone(), threads)
@@ -233,6 +236,7 @@ impl PhysicsModule {
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
         schedule.add_in(Phase::Physics, follow_system(shared.clone()));
         schedule.add_in(Phase::PrePhysics, crate::cursor::cursor_system());
+        schedule.add_tick_end_system(poses_system(shared.clone()));
         Ok(PlaySetup {
             schedule,
             state: Some(Box::new(shared)),
@@ -286,6 +290,19 @@ fn follow_system(shared: SharedRuntime) -> impl concordia_terra::System {
         },
     )
     .client_only()
+}
+
+/// Keeps where moving bodies ended the tick, on a server that rewinds queries (M22 22.3c).
+fn poses_system(shared: SharedRuntime) -> impl concordia_terra::System {
+    system(
+        "physics.poses",
+        move |world: &mut World, ctx: &SystemCtx<'_>| {
+            if let Ok(mut runtime) = shared.0.lock() {
+                runtime.record_poses(world, ctx.dt);
+            }
+        },
+    )
+    .server_only()
 }
 
 /// Logs each entity a tick skipped, once.

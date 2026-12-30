@@ -5,6 +5,7 @@
 use bytes::Bytes;
 use concordia_net::session::PlayerId;
 use concordia_replication::NetId;
+use concordia_terra::{Moment, Seen};
 use serde::{Deserialize, Serialize};
 
 use super::NetInput;
@@ -27,6 +28,12 @@ enum Stored {
         target: u32,
         args: String,
         reliable: bool,
+    },
+    Viewed {
+        player: u16,
+        /// In 1/256 ticks.
+        at: u64,
+        newest: u64,
     },
     Predicted {
         player: u16,
@@ -70,6 +77,11 @@ fn to_stored(input: &NetInput) -> Stored {
             args: to_hex(&call.args),
             reliable: call.reliable,
         },
+        NetInput::Viewed { player, seen } => Stored::Viewed {
+            player: player.0,
+            at: seen.at.0,
+            newest: seen.newest,
+        },
         NetInput::Predicted { player, tick, call } => Stored::Predicted {
             player: player.0,
             tick: *tick,
@@ -88,6 +100,13 @@ fn from_stored(stored: Stored) -> Result<NetInput, String> {
         },
         Stored::Left { player } => NetInput::Left {
             player: PlayerId(player),
+        },
+        Stored::Viewed { player, at, newest } => NetInput::Viewed {
+            player: PlayerId(player),
+            seen: Seen {
+                at: Moment(at),
+                newest,
+            },
         },
         Stored::Rpc {
             player,

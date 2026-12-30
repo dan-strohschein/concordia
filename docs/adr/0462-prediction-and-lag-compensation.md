@@ -22,7 +22,7 @@ Three facts about the engine shape it:
    - Bodies a predicted character pushes gain velocity but don't move on the client, so they are put back between re-run ticks. Predictions while pushing are corrected more often.
 7. **Predicted actions.** An action starts at once on the client under a key. The server confirms or rejects the key. On rejection the client undoes its predicted state and stops the cosmetics it started. Entities an action spawns are matched to the server's by key. Projectiles are an option built on this.
 8. **Remote entities are interpolated** between two snapshots, `interpolation_ms` behind (default 100). When snapshots are late they are extrapolated for a short, capped time, then held.
-9. **Lag compensation.** The server keeps recent poses of entities marked for it. A hit check may ask for the poses a player saw, from their acknowledged tick and interpolation delay. A request older than `rewind_cap_ms` (default 200) is refused and logged. The rewind affects the query only; the world never moves back.
+9. **Lag compensation.** The server keeps recent poses of everything that moves (first planned: of entities marked for it; no mark turned out to be needed, see below). A hit check may ask for the poses a player saw, from their acknowledged tick and interpolation delay. A request older than `rewind_cap_ms` (default 200) is refused and logged. The rewind affects the query only; the world never moves back.
 10. **Replays.** Input ticks are part of the recorded RPC, so a server replay still reproduces the session.
 
 ## Decisions 1–6 and 10 as built (22.3a)
@@ -55,13 +55,26 @@ Three facts about the engine shape it:
 - **Cosmetics.** A multicast RPC raised by a predicted system (`PlayCue`, `VfxBurst`, a game's own) reaches the client's other systems on the next tick, the first time its tick runs and never on a re-run. The server's copy (same RPC, target and arguments) is dropped once. One the client didn't predict plays when it arrives.
 - **Platforms.** A client sees a moving platform where the server had it a trip ago, so riding a lift is corrected nearly every tick (0.1 m on a lift at 1 m/s with a 150 ms round trip). The view stays smooth. Fixing it needs platforms predicted from a shared clock.
 - **Projectiles** and other spawned entities aren't predicted (backlog).
-- The protocol version is 4.
+- The protocol version is 4 (5 with 22.3c).
+
+## Decisions 8 and 9 as built (22.3c)
+- **The interpolated value is the client's `Transform`**, not a presentation offset. A client doesn't simulate remote entities, so nothing else needs the newest value there (the replica still has it). Bodies, children, animation, picking and queries then agree with the screen by themselves. With an offset, only the renderer would. Snapshots and checkpoints leave a `Transform` alone while it is on its way; at rest it is exactly the server's and is checked again.
+- **What interpolates:** `Transform`, on every entity whose `Transform` the client doesn't predict. Other replicated fields show their newest value. An opt-in mark for them isn't built.
+- **The clock.** Each newest snapshot gives a sample of the server's clock minus the client's. The estimate goes 1/32 of the way to a sample, by at most 0.05 ticks a tick, so what is shown runs at most 5% fast or slow. A difference over 250 ms is taken at once. The moment shown is the estimate less `interpolation_ms`.
+- **Between and past snapshots.** Translation and scale go linearly, rotation by the shorter arc. After a rest, motion starts one delay before the first new snapshot, not when the rest began. Past an entity's newest snapshot it goes on as it moved for up to 100 ms (`MAX_EXTRAPOLATION_MS`), then holds.
+- **Not smeared.** A change faster than 100 m/s since the last snapshot that arrived (`TELEPORT_SPEED`) is one step. A spawn, or a return into sight, stands at its first place. A reparented entity goes on from where it was shown in the world.
+- **Handover.** An entity that starts being predicted starts at the server's newest state; one that stops goes back to the interpolated place. Both ways the difference fades out like a correction.
+- **What a player saw.** Each RPC and input message says which moment the client's screen showed when that client tick began. The server moves the claim into the range that player's acknowledged snapshots allow: no older than the newest acknowledged one less the server's `interpolation_ms` and 100 ms, and never in the future. An input keeps the view it was raised with while it waits. Later in play the view moves on with the server's clock.
+- **The cap covers everything** between the screen and the hit check: the round trip, the interpolation delay, up to 3 or 4 ticks of processing, and the input buffer. With the defaults (100 and 200 ms) that leaves a round trip of about 60 ms on a steady link (measured: 60 ms works, 70 ms is refused), and less with jitter. A game for slower links raises `rewind_cap_ms`. Past the cap the query fails with the reason, and the game decides (query the present, or count a miss).
+- **The query.** `QueryFilter::seen_by` names the player, for Rust and scripts alike. Every moving body and character is recorded at the end of each tick, for the cap's time and at most 262,144 poses. A rewound query looks in the live Jolt world without them, and for them in a second, never stepped world put at the poses of that moment. So nothing live moves, wakes or touches.
+- **Who isn't rewound:** the player's own entities and all below them. Static bodies are found where they are. What is gone now isn't hit, and the query goes on to what is behind it. What spawned after the moment is hit where it spawned if the player had heard of it.
+- **Replays** record the bounded view with the tick's inputs. The poses follow from the simulation.
 
 ## Consequences
 - A game with prediction off pays nothing and shows exactly the server's state.
 - Predicted systems must be deterministic given their declared inputs. One that reads unpredicted state is corrected more often, and the log names the component.
 - The world-versus-replica check (ADR-0461's checkpoints) skips predicted and interpolated fields.
-- The protocol version rises, since snapshots carry the last processed input tick.
+- The protocol version rises, since snapshots carry the last processed input tick, and RPCs and inputs what the player saw.
 
 ## References (concepts only)
 Valve's public developer wiki on latency compensation and prediction; Glenn Fiedler's public articles on networked physics and snapshot interpolation; Gabriel Gambetta's public "Fast-Paced Multiplayer" articles (client-side prediction and server reconciliation); Epic's public documentation on character movement networking. No engine source read.
