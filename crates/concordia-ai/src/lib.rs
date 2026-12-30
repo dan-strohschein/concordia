@@ -66,7 +66,9 @@ pub use files::{
     AiProfileReadResult, AiQueryRead, AiQueryReadParams, AiQueryReadResult, BrainOffer, FileChange,
 };
 pub use group::{GROUP_PREFIX, GROUPS, Group, GroupRoles, Member, Role, RoleSlot, WhenLost};
-pub use history::{AiHistory, AiHistoryParams, AiHistoryResult, Happened, History, HistoryEntry};
+pub use history::{
+    AiHistory, AiHistoryParams, AiHistoryResult, Happened, History, HistoryEntry, KeyChange, Moment,
+};
 pub use interest::{Interest, Interests, Notice, Pick};
 pub use key_rename::{AiKeyRename, AiKeyRenameParams, AiKeyRenameResult, KeyMention};
 pub use llm::{

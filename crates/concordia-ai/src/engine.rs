@@ -30,7 +30,7 @@ use crate::circle::{Spot, Standing, add_places};
 use crate::danger::{Alarms, Danger, add_dangers, dangers};
 use crate::facing::{Moves, add_facing, turned};
 use crate::group::{Member, add_groups, mates};
-use crate::history::{HISTORY_TICKS, Happened, History, HistoryEntry};
+use crate::history::{HISTORY_TICKS, Happened, History, HistoryEntry, Thought};
 use crate::llm::{
     LlmPoll, LlmRequest, LlmService, Pending, PlannerRequest, action_schema, validate_reply,
 };
@@ -338,7 +338,7 @@ pub(crate) struct Shared {
     /// External outputs applied this tick (appended to the world's log, in order, afterwards).
     applied: Mutex<Vec<ExternalRecord>>,
     /// What each agent did this tick.
-    history: Mutex<Vec<(EntityId, Vec<HistoryEntry>)>>,
+    history: Mutex<Vec<Thought>>,
 }
 
 fn think(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
@@ -369,17 +369,37 @@ fn think(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
         }
     }
     let did = shared.history.into_inner();
-    if let Ok(history) = view.resource_mut::<History>() {
-        for (id, entries) in did.unwrap_or_else(PoisonError::into_inner) {
-            history.add(id, entries);
-        }
-        history.forget_before(shared.tick.saturating_sub(HISTORY_TICKS));
-    }
+    let did = did.unwrap_or_else(PoisonError::into_inner);
+    remember(view, shared.tick, shared.swapped.keys(), did);
     if let Ok(stats) = view.resource_mut::<AiStats>() {
         *stats = AiStats {
             thought,
             micros: start.elapsed().as_micros() as u64,
         };
+    }
+}
+
+/// Keeps what every agent did and learned this tick; `swapped` have another tree.
+fn remember<'a>(
+    view: &mut View<'_>,
+    tick: u64,
+    swapped: impl Iterator<Item = &'a EntityId>,
+    did: Vec<Thought>,
+) {
+    let Ok(history) = view.resource_mut::<History>() else {
+        return;
+    };
+    let mut history = std::mem::take(history);
+    swapped.for_each(|id| history.restart(*id));
+    for thought in did {
+        history.add(tick, thought);
+    }
+    if let Ok(q) = view.query::<&Blackboard>() {
+        q.for_each(|id, bb| history.learn(tick, id, bb));
+    }
+    history.forget_before(tick.saturating_sub(HISTORY_TICKS));
+    if let Ok(kept) = view.resource_mut::<History>() {
+        *kept = history;
     }
 }
 
@@ -620,12 +640,13 @@ fn think_one(
     state: &mut BtState,
 ) {
     let mut host = EngineHost::new(shared, commands, id);
+    let before = state.running();
     host.end_rests();
     let off = shared.off.contains(&id);
     if let Some(old) = shared.swapped.get(&id) {
         if let Some(old) = old {
             stop(old, state, &mut host);
-            host.report(old);
+            host.report(old, None);
         }
         host.turns.held.clear();
         host.standing.spots.clear();
@@ -643,7 +664,10 @@ fn think_one(
         } else {
             run_tree(shared, &mut host, tree, bb, state);
         }
-        host.report(tree);
+        let running = state.running();
+        if running != before || !host.happened.is_empty() {
+            host.report(tree, Some(running));
+        }
     }
     host.settle(state);
     host.finish();
@@ -793,8 +817,8 @@ impl<'a> EngineHost<'a> {
         Status::Failure
     }
 
-    /// Hands what `tree` did to the history.
-    fn report(&mut self, tree: &BehaviorTree) {
+    /// Hands what `tree` did to the history, and what of it runs now (`None`: it is over).
+    fn report(&mut self, tree: &BehaviorTree, running: Option<Vec<u32>>) {
         let tick = self.shared.tick;
         let happened = std::mem::take(&mut self.happened);
         let entries: Vec<HistoryEntry> = happened
@@ -811,11 +835,12 @@ impl<'a> EngineHost<'a> {
                 HistoryEntry::new(tick, what, about.unwrap_or_default(), why)
             })
             .collect();
-        if !entries.is_empty() {
-            let log = self.shared.history.lock();
-            log.unwrap_or_else(PoisonError::into_inner)
-                .push((self.id, entries));
-        }
+        let log = self.shared.history.lock();
+        log.unwrap_or_else(PoisonError::into_inner).push(Thought {
+            id: self.id,
+            entries,
+            running,
+        });
     }
 
     /// Writes back the actions, queries, turns and places it waits for or has.

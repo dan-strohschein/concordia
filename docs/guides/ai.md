@@ -173,7 +173,7 @@ PositionQuery(
 
 ## Watching actors
 None of this changes the game, so a session plays the same with it on or off.
-- **What it did and why:** `ai.history { entity, seconds }` tells what an actor chose lately, with every option's score, and how its tasks ended: "it can't get in range", "a branch before it took over". It reads a running game without stepping it. Something that repeats is counted, not listed again.
+- **What it did and why:** `ai.history { entity, seconds }` tells what an actor chose lately, with every option's score, and how its tasks ended: "it can't get in range", "a branch before it took over". It reads a running game without stepping it. Something that repeats is counted, not listed again. `moments` leaves nothing out: from each tick on, which steps ran, what it did then and what it learned or forgot (positions aside). To see what it knew at a moment, start from `knows` and take back the `learned` of every later moment.
 - **What it does now:** `ai.inspect`. `ai.trace` steps the game and lists each decision.
 - **Drawings in the level:** the debug layers below. To play with them, run `concordia run --debug-layers ai_senses,ai_turns`; F3 hides and shows them. In the editor, use `viewport.overlays { debug: [...] }`. A shipped game never draws them.
 

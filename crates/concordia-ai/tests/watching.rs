@@ -12,7 +12,7 @@ use concordia_ai::{
     SENSES_LAYER, Selection, Sense, Spec, Spot, Standing, TURNS_LAYER, TaskKind, Turn, Turns,
     UtilityOption,
 };
-use concordia_ai::{BbValue, Blackboard};
+use concordia_ai::{BbType, BbValue, Blackboard, BtState, Moment};
 use concordia_api::{DebugGeometry, Engine, EngineConfig, EngineModule, WorldSel};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
@@ -131,6 +131,91 @@ fn what_repeats_is_counted_not_listed() {
     assert!(kept.iter().all(|e| e.last_tick > 550), "{kept:?}");
 }
 
+fn moments(r: &Rig, id: EntityId) -> Vec<Moment> {
+    let history = r.world.resource::<History>().unwrap();
+    history.moments(id, 0).cloned().collect()
+}
+
+fn write(r: &mut Rig, id: EntityId, key: &str, value: BbValue) {
+    let bb = r.world.get_mut::<Blackboard>(id).unwrap();
+    bb.set(key, value).unwrap();
+}
+
+/// Nodes: 0 loop, 1 sequence, 2 and 3 waits.
+#[test]
+fn moments_are_exact_where_entries_only_count() {
+    let pause = |seconds| task(TaskKind::Wait { seconds });
+    let both = Spec::new(NodeKind::Sequence).children(vec![pause(0.1), pause(0.2)]);
+    let mut r = rig(
+        build(Spec::new(NodeKind::Loop { count: 0 }).children(vec![both])),
+        1,
+    );
+    let me = r.actor(0.0, 0.0, None);
+    r.step(120);
+    let kept = moments(&r, me);
+    assert!(kept.len() > 8 && kept.len() < 20, "{kept:?}");
+    assert!(kept.windows(2).all(|w| w[0].tick < w[1].tick));
+    // Each shows the one wait that ran from then on, in turn.
+    let ran: Vec<u32> = kept.iter().map(|m| *m.running.last().unwrap()).collect();
+    assert!(ran.windows(2).all(|w| w[0] != w[1]), "{ran:?}");
+    assert!(kept.iter().flat_map(|m| &m.did).all(|e| e.times == 1));
+    // The state now is the last moment's.
+    let state = r.world.get::<BtState>(me).unwrap();
+    assert_eq!(kept.last().unwrap().running, state.running());
+}
+
+#[test]
+fn taking_back_what_it_learned_gives_what_it_knew() {
+    let mut r = rig(build(wait()), 1);
+    let me = r.actor(0.0, 0.0, None);
+    r.step(2);
+    write(&mut r, me, "in_danger", BbValue::Bool(true));
+    r.step(2);
+    write(&mut r, me, "place", BbValue::Vec3([1.0, 0.0, 2.0]));
+    r.step(2);
+    write(&mut r, me, "in_danger", BbValue::None);
+    r.step(2);
+    let learned: Vec<_> = moments(&r, me)
+        .into_iter()
+        .flat_map(|m| m.learned)
+        .collect();
+    let change = |was, now| concordia_ai::KeyChange {
+        key: "in_danger".into(),
+        was,
+        now,
+    };
+    let yes = BbValue::Bool(true);
+    let told = [
+        change(BbValue::None, yes.clone()),
+        change(yes, BbValue::None),
+    ];
+    assert_eq!(learned, told, "no positions, and nothing twice");
+    let history = r.world.resource::<History>().unwrap();
+    assert!(!history.knows(me).unwrap().contains_key("in_danger"));
+    assert!(!history.knows(me).unwrap().contains_key("place"));
+}
+
+#[test]
+fn a_number_that_keeps_changing_is_one_moment() {
+    let keys = BTreeMap::from([
+        ("worry".to_owned(), BbType::Float),
+        ("goal".to_owned(), BbType::Entity),
+    ]);
+    let tree = BehaviorTree::build(keys, wait()).unwrap();
+    let mut r = rig(tree, 1);
+    let me = r.actor(0.0, 0.0, None);
+    r.step(1);
+    for i in 1..=50 {
+        write(&mut r, me, "worry", BbValue::Float(i as f32));
+        r.step(1);
+    }
+    let kept = moments(&r, me);
+    let last = kept.last().unwrap();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert_eq!(last.learned[0].was, BbValue::None);
+    assert_eq!(last.learned[0].now, BbValue::Float(50.0));
+}
+
 struct Game {
     _dir: tempfile::TempDir,
     engine: Engine,
@@ -205,6 +290,13 @@ fn history_reads_do_not_change_the_world_hash() {
         let before = watched.hash();
         let told = watched.ok("ai.history", json!({"entity": actor}));
         assert!(!told["entries"].as_array().unwrap().is_empty());
+        // The moment it is in is told, however short the time asked for.
+        let told = watched.ok("ai.history", json!({"entity": actor, "seconds": 0.0}));
+        let now = watched.ok("ai.inspect", json!({"entity": actor}));
+        let nodes = now["running"].as_array().unwrap().iter();
+        let running: Vec<Value> = nodes.map(|n| n["node"].clone()).collect();
+        assert_eq!(told["moments"].as_array().unwrap().len(), 1);
+        assert_eq!(told["moments"][0]["running"], json!(running));
         for layer in LAYERS {
             let _ = watched.engine.debug_geometry(layer, WorldSel::play);
         }
