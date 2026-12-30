@@ -215,7 +215,7 @@ pub fn headless_schedule() -> Schedule {
     schedule.add_in(Phase::PrePhysics, system(OWNED, despawn_owned));
     schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
-    schedule.add(system("integrate_velocity", integrate_velocity));
+    schedule.add(system("integrate_velocity", integrate_velocity).server_only());
     schedule
 }
 

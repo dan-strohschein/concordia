@@ -67,6 +67,7 @@ pub fn add_click_processor(schedule: &mut Schedule) {
             .reads_resource::<PhysicsQueries>()
             .reads_resource::<NavMeshes>()
             .before(PLAN)
+            .server_only()
             .run(move |view: &mut View<'_>, _| click_all(view, &mut warned)),
     );
 }

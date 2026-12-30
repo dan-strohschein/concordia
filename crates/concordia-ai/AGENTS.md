@@ -46,6 +46,7 @@ Runtime AI that needs no LLM (M4 4.12): a typed blackboard, event-driven behavio
 - Behavior graphs (4.12e): `compile_behavior` checks a Behavior `.graph.ron` and builds the same `BehaviorTree` (variables → keys, exec pins in order → children, constant inputs → parameters); `ai.Brain.tree` may name a `.graph.ron`. Utility selectors aren't graph nodes yet (backlog).
 
 - MoveTo succeeds at once when the agent already stands within its arrival distance (navigation raises `NavArrived` only on reaching a target; 4.13a).
+- **Network sides** (M22 22.3-pre-a): every `ai.*` system is `server_only`; a networked client never thinks, senses or turns actors.
 
 ## How to test
 `cargo nextest run -p concordia-ai`
