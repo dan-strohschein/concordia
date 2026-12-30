@@ -6,7 +6,7 @@ export const CARD_WIDTH = 216;
 const TITLE = 40;
 const ROW = 24;
 const PROBLEM = 26;
-const ACROSS = 64;
+export const ACROSS = 64;
 const DOWN = 14;
 /** The gap above the steps linked to nothing, with room for their heading. */
 export const LOOSE_GAP = 84;

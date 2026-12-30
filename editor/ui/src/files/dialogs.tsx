@@ -38,6 +38,8 @@ export interface PathPrompt {
   /** Paths offered in a list (e.g. existing scenes for Open). */
   suggestions?: string[];
   confirm: string;
+  /** What the path ends in (default `.scene.ron`). */
+  extension?: string;
   /** The system file picker, offered as "Browse…" when there is one. */
   browse?: ScenePicker;
 }
@@ -53,14 +55,14 @@ export function PathDialog({
 }) {
   const [path, setPath] = useState(prompt.initial);
   const [refused, setRefused] = useState<string>();
-  const { browse } = prompt;
+  const { browse, extension = ".scene.ron" } = prompt;
   const pick = (picker: ScenePicker) => {
     setRefused(undefined);
     picker()
       .then((picked) => picked !== undefined && onSubmit(picked))
       .catch((e: unknown) => setRefused(e instanceof Error ? e.message : String(e)));
   };
-  const valid = path.trim().endsWith(".scene.ron") && !path.startsWith("/") && !path.split("/").includes("..");
+  const valid = path.trim().endsWith(extension) && !path.startsWith("/") && !path.split("/").includes("..");
   return (
     <Dialog
       label={prompt.title}
@@ -95,7 +97,7 @@ export function PathDialog({
           {refused}
         </small>
       )}
-      {!valid && <small style={{ color: "var(--c-plasma)" }}>A project-relative path ending in .scene.ron</small>}
+      {!valid && <small style={{ color: "var(--c-plasma)" }}>A project-relative path ending in {extension}</small>}
       {prompt.suggestions !== undefined && prompt.suggestions.length > 0 && (
         <ul aria-label="Scenes" style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 200, overflow: "auto" }}>
           {prompt.suggestions.map((s) => (

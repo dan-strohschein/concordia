@@ -41,6 +41,9 @@ const ICONS: Record<ProjectFile["kind"], IconName> = {
   other: "file",
 };
 
+/** Edits that can add a file to the project. */
+const WRITERS = new Set(["graph.apply", "ai.convert"]);
+
 /** Graphs are `.graph.ron` files (the engine lists them as other files). */
 export const isGraph = (path: string) => path.endsWith(".graph.ron");
 
@@ -92,7 +95,8 @@ export function FileSystem(props: FileSystemProps) {
   useEffect(() => {
     refresh();
     return session.onEvent((e) => {
-      if (e.topic === "scene" || e.topic === "asset") refresh();
+      const wrote = e.topic === "edit" && WRITERS.has(String(e["method"]));
+      if (wrote || e.topic === "scene" || e.topic === "asset") refresh();
     });
   }, [session, refresh]);
   const onImport = (file: ProjectFile) =>
