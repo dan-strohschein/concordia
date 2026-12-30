@@ -17,6 +17,8 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 | E6 | **Graph files are edited; a `.bt.ron` opens to look at,** with a Convert button (`ai.convert`) that keeps the original. |
 | E7 | **`ai.history` also records what an actor learns or forgets,** except positions, so stepping back can show what it knew. |
 | E8 | **Apply while a play session is being recorded asks first:** it says why, and offers "Apply and restart" or "Cancel". Cancel leaves the recording running. |
+| E9 | **Renaming a key reaches every file that uses it:** the brain, and the profiles and scoring graphs used with it, as one undo step. Scripts that name it are listed, never edited. |
+| E10 | **A profile opens in its own tab,** like a brain. |
 
 ## Scope / Non-goals
 **In scope:** a `behavior:<path>` tab, a blackboard panel, a curve editor for scores, editing profiles and queries, Apply, live watching, and viewport overlays.

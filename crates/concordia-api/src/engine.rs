@@ -135,6 +135,17 @@ pub(crate) struct Play {
     pub(crate) states: Vec<Box<dyn Any + Send>>,
 }
 
+/// A project file's new text ([`Engine::write_texts`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextFile {
+    /// Its project path.
+    pub path: String,
+    /// What the path ends in.
+    pub extension: String,
+    /// The whole text.
+    pub text: String,
+}
+
 /// Owns all engine state; every call runs on one thread, so mutations are serialized.
 pub struct Engine {
     pub(crate) config: EngineConfig,
@@ -394,16 +405,37 @@ impl Engine {
         extension: &str,
         text: &str,
     ) -> Result<bool, ApiError> {
-        let before = self.read_text(path, extension)?;
-        if before.as_deref() == Some(text) {
+        let file = TextFile {
+            path: path.to_owned(),
+            extension: extension.to_owned(),
+            text: text.to_owned(),
+        };
+        self.write_texts(ctx, label, &[file])
+    }
+
+    /// Writes several project files as one undoable edit, as [`Engine::write_text`] does one:
+    /// all or none. `false` when they all hold their text already.
+    pub fn write_texts(
+        &mut self,
+        ctx: &crate::CallCtx,
+        label: &str,
+        files: &[TextFile],
+    ) -> Result<bool, ApiError> {
+        let mut ops = Vec::new();
+        for file in files {
+            let before = self.read_text(&file.path, &file.extension)?;
+            if before.as_deref() != Some(&file.text) {
+                ops.push(concordia_command::EditOp::Document {
+                    path: file.path.clone(),
+                    before,
+                    after: Some(file.text.clone()),
+                });
+            }
+        }
+        if ops.is_empty() {
             return Ok(false);
         }
-        let op = concordia_command::EditOp::Document {
-            path: path.to_owned(),
-            before,
-            after: Some(text.to_owned()),
-        };
-        let committed = self.commit_edits(ctx, label, vec![op]);
+        let committed = self.commit_edits(ctx, label, ops);
         self.notify_documents();
         committed.map(|()| true)
     }
