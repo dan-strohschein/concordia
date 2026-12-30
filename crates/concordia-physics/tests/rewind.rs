@@ -385,7 +385,9 @@ fn the_history_of_200_bodies_is_cheap() {
     let bodies: Vec<EntityId> = (0..200u16)
         .map(|i| rig.body(BodyKind::Kinematic, at(f32::from(i) * 2.0)))
         .collect();
-    (0..20).for_each(|_| drop(rig.step()));
+    for _ in 0..20 {
+        rig.step();
+    }
     let median = |mut times: Vec<f64>| {
         times.sort_by(f64::total_cmp);
         times[times.len() / 2]
