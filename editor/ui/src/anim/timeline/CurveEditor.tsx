@@ -2,9 +2,10 @@
 // one request in flight, the latest keys winning), its keys and, for the selected Cubic keys,
 // tangent handles. Drag a key to change its frame and value, drag a handle to set its slope; the
 // key menu sets interpolation and tangent mode. Each gesture saves once, on release.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "../../engine/session";
+import { useLatest } from "../../engine/useLatest";
 import { type Menu, MenuList, useDismiss } from "../../ui/Menu";
 import {
   fitValues,
@@ -52,33 +53,14 @@ type Drag =
 
 /** The curve's values at `frames` from the engine, the latest request winning. */
 export function useCurveSamples(session: EditorSession, keys: Key[], frames: number[]): number[] | undefined {
-  const [values, setValues] = useState<{ for: string; values: number[] }>();
-  const busy = useRef(false);
-  const next = useRef<{ keys: Key[]; frames: number[]; tag: string }>(undefined);
-  const tag = JSON.stringify([keys, frames.length, frames[0], frames.at(-1)]);
-  useEffect(() => {
-    next.current = { keys, frames, tag };
-    const pump = () => {
-      const job = next.current;
-      if (busy.current || job === undefined) return;
-      next.current = undefined;
-      busy.current = true;
-      session
-        .call<{ values: number[] }>("anim.curve_sample", { keys: job.keys, frames: job.frames })
-        .then(
-          (r) => setValues({ for: job.tag, values: r.values }),
-          () => undefined,
-        )
-        .finally(() => {
-          busy.current = false;
-          pump();
-        });
-    };
-    if (keys.length > 0) pump();
-  }, [session, keys, frames, tag]);
+  const asked = useMemo(() => (keys.length > 0 ? { keys, frames } : undefined), [keys, frames]);
+  const { answer, current } = useLatest<{ values: number[] }>(session, "anim.curve_sample", asked);
+  const [good, setGood] = useState<number[]>();
+  // A refused question keeps the last curve drawn.
+  if (answer?.result !== undefined && answer.result.values !== good) setGood(answer.result.values);
   // While new samples are on their way, the last ones stay drawn when they line up.
-  return values !== undefined && (values.for === tag || values.values.length === frames.length)
-    ? values.values
+  return good !== undefined && ((current && answer?.result !== undefined) || good.length === frames.length)
+    ? good
     : undefined;
 }
 

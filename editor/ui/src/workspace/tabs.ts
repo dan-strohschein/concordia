@@ -3,7 +3,7 @@
 // showing another scene's tab means opening that scene.
 import { isClipRef } from "../anim/clip";
 import { isAnimGraph } from "../animgraph/files";
-import { mayBeBrain } from "../behavior/files";
+import { isProfile, isQuery, mayBeBrain } from "../behavior/files";
 import { isCodeFile } from "../code/languages";
 import { isGraph } from "../files/FileSystem";
 import { isMaterial } from "../material/model";
@@ -21,6 +21,8 @@ export type WorkspaceTab =
   | { kind: "anim"; clip: string }
   | { kind: "animgraph"; path: string }
   | { kind: "behavior"; path: string }
+  | { kind: "profile"; path: string }
+  | { kind: "query"; path: string }
   | { kind: "board" }
   | { kind: PanelKind };
 
@@ -31,7 +33,7 @@ export interface Workspace {
   scene?: string;
 }
 
-/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>`, `code:<path>`, `material:<path>`, `material-graph:<path>`, `anim:<clip>`, `animgraph:<path>` or `behavior:<path>`. */
+/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>`, `code:<path>`, `material:<path>`, `material-graph:<path>`, `anim:<clip>`, `animgraph:<path>`, `behavior:<path>`, `profile:<path>` or `query:<path>`. */
 export const tabId = (tab: WorkspaceTab): string => {
   if (tab.kind === "graph") return `graph:${tab.path}`;
   if (tab.kind === "code") return `code:${tab.path}`;
@@ -39,7 +41,7 @@ export const tabId = (tab: WorkspaceTab): string => {
   if (tab.kind === "material-graph") return `material-graph:${tab.path}`;
   if (tab.kind === "anim") return `anim:${tab.clip}`;
   if (tab.kind === "animgraph") return `animgraph:${tab.path}`;
-  if (tab.kind === "behavior") return `behavior:${tab.path}`;
+  if (tab.kind === "behavior" || tab.kind === "profile" || tab.kind === "query") return `${tab.kind}:${tab.path}`;
   if (tab.kind === "scene" && tab.path !== undefined) return `scene:${tab.path}`;
   return tab.kind;
 };
@@ -53,6 +55,8 @@ const valid = (tab: WorkspaceTab) => {
   if (tab.kind === "anim") return isClipRef(tab.clip);
   if (tab.kind === "animgraph") return isAnimGraph(tab.path);
   if (tab.kind === "behavior") return mayBeBrain(tab.path);
+  if (tab.kind === "profile") return isProfile(tab.path);
+  if (tab.kind === "query") return isQuery(tab.path);
   return true;
 };
 

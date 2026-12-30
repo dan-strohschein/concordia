@@ -6,12 +6,10 @@ import { Background, Controls, type Edge, type Node, ReactFlow, type ReactFlowIn
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Coalescer } from "../engine/coalesce";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import type { GraphEdit, Library } from "../graph/model";
 import { Button } from "../ui/Button";
 import "../ui/styles";
-import { isAgentEdit } from "../workspace/presence";
 import { isTyping } from "../ui/typing";
 import { ApplyBrain } from "./ApplyBrain";
 import { above, below, type Brain, type BrainGraph, type BrainReading, cardsOf, matches } from "./brain";
@@ -35,8 +33,8 @@ import {
 } from "./edit";
 import { CARD_WIDTH, layout, LOOSE_GAP, type Place } from "./layout";
 import { Palette, STEP_DRAG } from "./Palette";
+import { useReading } from "./useReading";
 
-const TOPICS = new Set(["edit", "asset", "scene", "sim"]);
 const LOOSE_HEADING = "loose-heading";
 const MARK = "drop-mark";
 /** What was copied last, in any brain's tab. */
@@ -110,50 +108,6 @@ function toFlow(
   return { nodes, edges, at };
 }
 
-/** Reads the brain now and whenever a file changes. */
-function useBrain(session: EditorSession, path: string, onAgentEdit?: () => void) {
-  const [reading, setReading] = useState<BrainReading>();
-  const [error, setError] = useState<string>();
-  const [again, setAgain] = useState<() => void>();
-  const agentEdit = useRef(onAgentEdit);
-  useEffect(() => {
-    agentEdit.current = onAgentEdit;
-  });
-  useEffect(() => {
-    let stopped = false;
-    let last: string | undefined;
-    let byAgent = false;
-    const reader = new Coalescer(async () => {
-      const agent = byAgent;
-      byAgent = false;
-      try {
-        const next = await session.call<BrainReading>("ai.brain_read", { path });
-        if (stopped) return;
-        setError(undefined);
-        // Most edits are to other files: the same brain keeps its cards.
-        const text = JSON.stringify(next);
-        if (text === last) return;
-        if (agent && last !== undefined) agentEdit.current?.();
-        last = text;
-        setReading(next);
-      } catch (e) {
-        if (!stopped) setError(e instanceof Error ? e.message : String(e));
-      }
-    });
-    reader.request();
-    setAgain(() => () => reader.request());
-    const off = session.onEvent((e) => {
-      if (isAgentEdit(e)) byAgent = true;
-      if (TOPICS.has(e.topic)) reader.request();
-    });
-    return () => {
-      stopped = true;
-      off();
-    };
-  }, [session, path]);
-  return { reading, error, again };
-}
-
 interface Props {
   session: EditorSession;
   /** The `.graph.ron` or `.bt.ron` file. */
@@ -194,7 +148,7 @@ interface Drag {
 type Gesture = (brain: Brain, graph: BrainGraph) => Outcome;
 
 export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdit }: Props) {
-  const { reading, error, again } = useBrain(session, path, onAgentEdit);
+  const { reading, error, again } = useReading<BrainReading>(session, "ai.brain_read", path, onAgentEdit);
   const library = useLibrary(session);
   const [notice, setNotice] = useState<string>();
   const [drag, setDrag] = useState<Drag>();
@@ -503,6 +457,8 @@ export function BrainPanel({ session, path, onOpenGraph, onOpenBrain, onAgentEdi
           </div>
         </div>
         <BrainDetails
+          session={session}
+          path={path}
           graph={reading.graph}
           card={card}
           editing={
