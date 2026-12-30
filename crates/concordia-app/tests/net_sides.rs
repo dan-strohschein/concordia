@@ -7,7 +7,7 @@ use concordia_app::Project;
 use concordia_core::rng::SimRng;
 use concordia_core::time::TickRate;
 use concordia_scene::builtin::headless_schedule;
-use concordia_terra::NetSide::{self, Both, Server};
+use concordia_terra::NetSide::{self, Both, Client, Server};
 use concordia_terra::{Level, NetRunRole, Schedule, SimLoop, World};
 use serde_json::json;
 
@@ -43,8 +43,9 @@ path = "scripts/engine_guest.wasm"
 /// The script module's own processor, which isn't the engine's.
 const GUEST: &str = "engine.drive";
 
-/// Every engine system and its side. `Server`: it decides a simulation outcome. `Both`: it
-/// derives what each machine needs for itself, or does both jobs.
+/// Every engine system and its side. `Server`: it decides a simulation outcome. `Client`: it
+/// follows the server's state. `Both`: it derives what each machine needs for itself, or does
+/// both jobs.
 const ENGINE_SYSTEMS: &[(&str, NetSide)] = &[
     ("ai.calls", Server),
     ("ai.dangers", Server),
@@ -88,6 +89,7 @@ const ENGINE_SYSTEMS: &[(&str, NetSide)] = &[
     ("net.receive", Both),
     ("net.send", Both),
     ("physics.cursor_over", Both),
+    ("physics.follow", Client),
     ("physics.step", Server),
     ("rig.clip", Both),
     ("rig.pose", Both),

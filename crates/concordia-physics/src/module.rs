@@ -10,6 +10,7 @@ use concordia_api::{
 use concordia_core::id::EntityId;
 use concordia_core::math::{Ray, Vec3};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
+use concordia_script_protocol::body::BodyQueue;
 use concordia_terra::{NetRunRole, Phase, Schedule, SystemCtx, World, register_component, system};
 use serde::{Deserialize, Serialize};
 
@@ -230,6 +231,10 @@ fn follow_system(shared: SharedRuntime) -> impl concordia_terra::System {
         move |world: &mut World, ctx: &SystemCtx<'_>| {
             if ctx.role != NetRunRole::Client {
                 return;
+            }
+            // Only the server's step applies scripts' body changes; here they would pile up.
+            if let Some(queue) = world.resource_mut::<BodyQueue>() {
+                queue.0.clear();
             }
             if let Ok(mut runtime) = shared.0.lock() {
                 warn_rejected(&mut warned, runtime.follow_world(world, ctx.dt));

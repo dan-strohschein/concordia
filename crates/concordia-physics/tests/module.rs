@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use concordia_api::{Engine, EngineConfig, params_schema};
 use concordia_core::id::SessionId;
-use concordia_physics::{PhysicsModule, PhysicsSettings};
+use concordia_core::math::Vec3;
+use concordia_physics::{BodyOp, BodyQueue, PhysicsModule, PhysicsSettings};
 use serde_json::{Value, json};
 
 struct Rig {
@@ -309,7 +310,8 @@ fn play_physics_uses_the_engines_thread_count_up_to_eight() {
     }
 }
 
-/// Gives the play schedule a network role, as the net module does.
+/// Gives the play schedule a network role, as the net module does, and queues one body change, as
+/// a script does.
 #[derive(Debug)]
 struct Role(concordia_terra::NetRunRole);
 
@@ -320,8 +322,14 @@ impl concordia_api::EngineModule for Role {
 
     fn start_play(
         &self,
-        _: &mut concordia_terra::World,
+        world: &mut concordia_terra::World,
     ) -> Result<concordia_api::PlaySetup, concordia_api::ApiError> {
+        let op = BodyOp::Impulse {
+            entity: world.entity_ids_sorted()[0],
+            linear: Vec3::ZERO,
+            angular: Vec3::ZERO,
+        };
+        world.insert_resource(BodyQueue(vec![op]));
         let mut setup = concordia_api::PlaySetup::default();
         setup.schedule.set_net_role(self.0);
         Ok(setup)
@@ -340,6 +348,9 @@ fn only_a_client_follows_instead_of_stepping() {
             json!({"origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0], "max_distance": 100.0, "world": "play"}),
         );
         assert_eq!(hit["hit"]["entity"], id.as_str(), "{role:?} sees the cube");
+        let play = rig.engine.world(concordia_api::WorldSel::play).unwrap();
+        let queued = play.resource::<BodyQueue>().map_or(0, |q| q.0.len());
+        assert_eq!(queued, 0, "{role:?} leaves body changes queued");
         (rig.y(&id, "play"), step["world_hash"].clone())
     };
     assert_eq!(run(Client).0, 5.0, "a client doesn't simulate it");

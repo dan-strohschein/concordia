@@ -276,6 +276,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **The gap:** characters move inside the whole physics step, and because a client never steps physics, its Jolt world is empty: a predicted character would have nothing to collide with.
 - **What it builds:** the character move as its own function, which the server's step calls unchanged; saving and restoring one character's state; a client-only `physics.follow` that keeps bodies at their replicated poses without simulating them.
 - **Tests:** `moving_one_character_matches_the_full_step_bit_for_bit`, `a_restored_character_repeats_its_move`, `a_clients_physics_world_follows_replicated_bodies`, `characters_step_exactly_as_before` (state hashes).
+- **As built (2026-12-30):** `PhysicsRuntime::move_character`, `save_character`, `restore_character` and `follow_world`, reached in play through the `PhysicsCharacters` resource. `SystemCtx::role` tells a system its role. 22.3a adds a call that sets a character's velocity and ground from the server's `CharacterState` (ADR-0462, decision 6). Moving platforms may differ slightly between client and server; 22.3b tests that.
 
 **22.3-pre-c: Wave 2's limits.**
 - **What it builds:**
