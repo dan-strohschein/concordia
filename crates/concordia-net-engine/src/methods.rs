@@ -170,6 +170,8 @@ pub struct ClientPrediction {
     pub rerun_ticks: u64,
     /// Corrections past max_rerun_ticks, which showed the server's state instead.
     pub past_cap: u64,
+    /// Predicted actions the server didn't start; they were rolled back.
+    pub rejected_actions: u64,
     /// The component that differed last: a predicted system reads something it doesn't predict.
     pub last_component: Option<String>,
 }
@@ -400,6 +402,7 @@ fn client_prediction(client: &NetClient) -> Option<ClientPrediction> {
         corrections: stats.corrections,
         rerun_ticks: stats.rerun_ticks,
         past_cap: stats.past_cap,
+        rejected_actions: stats.rejected_actions,
         last_component: stats.last_component.map(str::to_owned),
     })
 }

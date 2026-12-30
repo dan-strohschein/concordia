@@ -23,8 +23,8 @@ use concordia_net_engine::{NetOwner, NetPredicted, NetRole, NetSection};
 use concordia_reflect::{Reflect, TypeRegistry};
 use concordia_scene::builtin::Transform;
 use concordia_terra::{
-    Phase, PredictedState, PredictedStates, SavedState, SimLoop, SystemCtx, View, World, WorldHash,
-    processor, register_component, system,
+    Phase, PredictedState, PredictedStates, SavedState, Schedule, SimLoop, SystemCtx, View, World,
+    WorldHash, processor, register_component, system,
 };
 use serde::{Deserialize, Serialize};
 
@@ -180,9 +180,9 @@ pub struct Peer {
 }
 
 impl Peer {
-    fn new(role: NetRole, driver: Option<NetDriver>, mut world: World) -> Self {
+    fn new(role: NetRole, driver: Option<NetDriver>, mut world: World, game: &Game) -> Self {
         let outside = Outside::default();
-        PredictedStates::register(&mut world, outside.clone());
+        let play = game(&mut world, &outside);
         match &driver {
             Some(NetDriver::Server(s)) => s.prepare(&mut world),
             Some(NetDriver::Client(c)) => c.prepare(&mut world),
@@ -193,8 +193,7 @@ impl Peer {
             handle.set(driver);
         }
         let mut schedule = play_schedule(role, &handle);
-        schedule.add_processor(mover(outside.clone()));
-        schedule.add_in(Phase::PostPhysics, system("game.late", raise_late));
+        schedule.append(play);
         let sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
         Self {
             world,
@@ -206,7 +205,12 @@ impl Peer {
 
     /// The game without a network.
     pub fn standalone(world: World) -> Self {
-        Self::new(NetRole::Standalone, None, world)
+        Self::standalone_of(world, &(Arc::new(mover_game) as Game))
+    }
+
+    /// The same for another game.
+    pub fn standalone_of(world: World, game: &Game) -> Self {
+        Self::new(NetRole::Standalone, None, world, game)
     }
 
     pub fn step(&mut self, jobs: &JobSystem) {
@@ -236,8 +240,24 @@ impl Peer {
     }
 }
 
+/// What a game adds to a new play world: its resources and its systems.
+pub type Game = Arc<dyn Fn(&mut World, &Outside) -> Schedule>;
+
+/// The mover game.
+fn mover_game(world: &mut World, outside: &Outside) -> Schedule {
+    PredictedStates::register(world, outside.clone());
+    let mut schedule = Schedule::new();
+    schedule.add_processor(mover(outside.clone()));
+    schedule.add_in(Phase::PostPhysics, system("game.late", raise_late));
+    schedule
+}
+
 /// A server and its clients, each over its own simulated link.
 pub struct Session {
+    game: Game,
+    registry: TypeRegistry,
+    /// What clients begin with (the scene both sides load).
+    scene: World,
     pub hub: MemoryHub,
     pub server: Peer,
     pub clients: Vec<Peer>,
@@ -257,6 +277,11 @@ pub fn on() -> PredictionSection {
 impl Session {
     /// A server on `world`, with a checkpoint every tick.
     pub fn new(world: World) -> Self {
+        Self::with(world, World::new(), registry(), Arc::new(mover_game))
+    }
+
+    /// The same for another game, whose clients begin with `scene`.
+    pub fn with(world: World, scene: World, registry: TypeRegistry, game: Game) -> Self {
         let (hub, transport) = MemoryHub::new(channels().unwrap());
         let section = NetSection {
             role: NetRole::Server,
@@ -266,7 +291,7 @@ impl Session {
         let server = NetServer::new(
             Box::new(transport),
             section,
-            &registry(),
+            &registry,
             ServerSecret::from_seed(7),
             build(),
             TickRate::HZ_60,
@@ -278,7 +303,11 @@ impl Session {
                 NetRole::Server,
                 Some(NetDriver::Server(Box::new(server))),
                 world,
+                &game,
             ),
+            game,
+            registry,
+            scene,
             clients: Vec::new(),
             links: Vec::new(),
             jobs: JobSystem::new(NonZeroUsize::MIN).unwrap(),
@@ -292,14 +321,15 @@ impl Session {
         let simulator = LinkSimulator::with_link(self.hub.connect().unwrap(), seed, link).unwrap();
         let linked = Linked(Arc::new(Mutex::new(simulator)));
         self.links.push(linked.clone());
-        let client = NetClient::new(Box::new(linked), &registry(), build(), None)
+        let client = NetClient::new(Box::new(linked), &self.registry, build(), None)
             .unwrap()
             .with_prediction(prediction)
             .unwrap();
         self.clients.push(Peer::new(
             NetRole::Client,
             Some(NetDriver::Client(Box::new(client))),
-            World::new(),
+            self.scene.clone(),
+            &self.game,
         ));
         self.clients.len() - 1
     }
@@ -357,12 +387,7 @@ impl Session {
     }
 
     /// Raises `signal` on client `i`'s copy of `entity`, before its next tick.
-    pub fn raise<S: Reflect + Serialize + serde::de::DeserializeOwned>(
-        &mut self,
-        i: usize,
-        entity: EntityId,
-        signal: S,
-    ) {
+    pub fn raise<S: concordia_terra::Component>(&mut self, i: usize, entity: EntityId, signal: S) {
         let local = self.local(i, entity);
         self.clients[i].world.signal(local, signal);
     }

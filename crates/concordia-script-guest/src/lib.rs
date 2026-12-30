@@ -56,6 +56,7 @@ pub use regex;
 pub use concordia_script_abi as abi;
 
 pub use concordia_core::transient::{TransientId, TransientKind};
+pub use concordia_script_protocol::action::{ActionRejected, PredictedActions, StartAction};
 pub use concordia_script_protocol::anim::{
     AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
     ClipLibrary, ClipTimeline, DEFAULT_SLOT, MontageEnded, QueuedClip,
@@ -66,7 +67,7 @@ pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
 };
-pub use concordia_script_protocol::body::{CollisionExceptions, SleepChanged, Teleport};
+pub use concordia_script_protocol::body::{CollisionExceptions, MoveInput, SleepChanged, Teleport};
 pub use concordia_script_protocol::cursor::{CursorOut, CursorOver, CursorOverEvents, NotPickable};
 pub use concordia_script_protocol::data::{
     CLASS_KEY, DataDoc, DataDocError, DataObject, DataValue,

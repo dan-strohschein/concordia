@@ -1548,6 +1548,7 @@ dependencies = [
  "concordia-core",
  "concordia-net",
  "concordia-net-wire",
+ "concordia-physics",
  "concordia-reflect",
  "concordia-replication",
  "concordia-scene",

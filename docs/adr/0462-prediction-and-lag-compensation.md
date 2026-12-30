@@ -40,6 +40,23 @@ Three facts about the engine shape it:
 - **State outside components** is saved, restored, corrected and settled through Terra's `PredictedState`. The physics module registers its characters there, so the network module doesn't know physics. `CharacterState`'s `ground`, `on_floor` and `velocity` replicate, so every character is now networked.
 - **Smoothing** is `PresentedOffset`, a presentation-only component the renderer adds to an entity's `Transform` (children follow). It fades linearly over `smoothing_ms` (100). Picking, UI and audio use the simulated place.
 
+## Decisions 5–7 as built (22.3b)
+- **Predicted movement** is `CharacterMover { max_speed, jump_speed }` on a character, steered by the input `MoveInput { direction, jump }` (raise it every tick).
+  - *One mover.* The system `physics.mover` only sets `CharacterMotion` and `CharacterLaunch`. On the server and standalone the physics step then moves the character, as ever. On a client, which never steps, `physics.mover` makes the move in the prediction pass. A character without `CharacterMover` isn't predicted by the engine, and one that never gets a `MoveInput` keeps the `CharacterMotion` a game writes.
+  - *The speed bound.* An input says what the player wants, not how far to go. Its direction is cut to length 1 and to the horizontal, times the server's `max_speed`; one that isn't finite is ignored. However many inputs arrive in a tick, on whichever channel, the character moves once. A jump needs ground.
+  - *Lost inputs.* The last input holds for 0.25 s, then the character stands still.
+- **What a system writes can depend on the entity** (`FnSystem::only_with::<C>()`), so `physics.mover` doesn't take `Transform` from the server on predicted entities without a `CharacterMover`.
+- **Tolerance.** `replicated(tolerance = ..)` says how far a prediction may be off before it is corrected: 0.01 m for `Transform.translation`, 0.05 m/s for `CharacterState.velocity`. It changes nothing on the wire and nothing but this comparison. A correction takes all of the entity's values exactly, so errors don't add up.
+- **Teleports.** A correction that moves something more than `snap_distance` (3 m) is shown at once.
+- **Cameras.** A camera's `Transform` is simulated state that scripts write, so it stays simulated: `Follow { target, offset }` puts it at the target's simulated place at the end of each tick, and drawing adds the target's fading offset. Hashes don't see the offset. A script that moves its own camera still works, but shows a correction as a jump.
+- **Predicted actions.** The owner raises `StartAction { action, key, aim }` with `PredictedActions::next_key()`. The game's predicted system decides and calls `PredictedActions::start(key)`, which is true once a key. `PredictedActions` (the newest key and which of the 32 before it started) goes to the owner, so no extra message confirms or rejects.
+  - An action the client started is settled when the server has processed its tick. If the server's list lacks the key, it is rejected: the entity goes back to its state before the action, unreplicated predicted fields included, the server's values go on top, and later ticks run again.
+  - The client then gets the signal `ActionRejected`, and a `StopCue` for each cue the action played.
+- **Cosmetics.** A multicast RPC raised by a predicted system (`PlayCue`, `VfxBurst`, a game's own) reaches the client's other systems on the next tick, the first time its tick runs and never on a re-run. The server's copy (same RPC, target and arguments) is dropped once. One the client didn't predict plays when it arrives.
+- **Platforms.** A client sees a moving platform where the server had it a trip ago, so riding a lift is corrected nearly every tick (0.1 m on a lift at 1 m/s with a 150 ms round trip). The view stays smooth. Fixing it needs platforms predicted from a shared clock.
+- **Projectiles** and other spawned entities aren't predicted (backlog).
+- The protocol version is 4.
+
 ## Consequences
 - A game with prediction off pays nothing and shows exactly the server's state.
 - Predicted systems must be deterministic given their declared inputs. One that reads unpredicted state is corrected more often, and the log names the component.

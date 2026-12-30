@@ -6,9 +6,13 @@
 //! [`InputFrame`]; the server feeds them to its simulation one client tick per server tick
 //! ([`InputBuffer`]) and says with each snapshot which one the snapshot includes ([`Processed`]).
 //! The client then compares what it had after that tick ([`Prediction`]).
+//!
+//! 22.3b adds predicted actions (`actions`) and the way out for cosmetics (`cosmetics`).
 
+mod actions;
 mod buffer;
 mod client;
+mod cosmetics;
 mod header;
 mod history;
 mod input;

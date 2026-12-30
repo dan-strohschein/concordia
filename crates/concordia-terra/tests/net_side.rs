@@ -361,7 +361,10 @@ impl concordia_terra::Predictor for Twice {
         ctx: &SystemCtx<'_>,
         pass: &mut concordia_terra::PredictPass<'_>,
     ) {
-        assert_eq!(pass.writes(), BTreeSet::from(["A", "B"]));
+        let all = world.entity_ids_sorted();
+        // `jump` only touches entities with `Predicted`.
+        assert_eq!(pass.writes(world, all[0]), BTreeSet::from(["A"]));
+        assert_eq!(pass.writes(world, all[1]), BTreeSet::from(["A", "B"]));
         let tick = concordia_terra::PredictedTick {
             tick: ctx.tick,
             dt: ctx.dt,
@@ -397,7 +400,8 @@ fn predicted_schedule(runs: &Arc<AtomicUsize>, all: Vec<EntityId>) -> Schedule {
             let again = ctx.predicted == concordia_terra::PredictedRun::Again;
             runs.fetch_add(if again { 100 } else { 1 }, Ordering::SeqCst);
         })
-        .predicted(&["B"]),
+        .predicted(&["B"])
+        .only_with::<concordia_terra::Predicted>(),
     );
     schedule.set_predictor(Twice(Default::default()));
     schedule

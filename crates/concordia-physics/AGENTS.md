@@ -54,6 +54,8 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - **Correcting a character** (M22 22.3a): `correct_character` puts it where its `Transform` and `CharacterState` say (position, velocity, `on_floor`), so a client goes on from the server's state; a character moving up in the air is taken to be launched. `PhysicsCharacters` is a Terra `PredictedState`, registered at play start, which is how the network module reaches it. `CharacterState`'s `ground`, `on_floor` and `velocity` replicate, so a character is networked by itself.
 - **Clients** never step: `physics.follow` (only when `SystemCtx::role` is `Client`) calls `follow_world`, which puts bodies and characters at their component poses and velocities and writes nothing to the world. A character moved without a step still gives the dynamic bodies it pushes velocity; the next `follow_world` puts it back.
 
+- **Predicted movement** (M22 22.3b; `mover.rs`): `CharacterMover` and the predicted input `MoveInput`. `physics.mover` runs right before the step and sets `CharacterMotion`/`CharacterLaunch`; only on a client does it call `move_character` itself, so one thing moves a character in a tick. A game must not also call `move_character` for a character with a `CharacterMover`. The direction is clamped to length 1 and inputs in one tick become one, which bounds the speed. Facing is left to the game. Tests: `concordia-net-engine/tests/predicted_movement.rs`.
+
 ## How to test
 `cargo nextest run -p concordia-physics`
 

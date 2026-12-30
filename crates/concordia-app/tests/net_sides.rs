@@ -7,7 +7,7 @@ use concordia_app::Project;
 use concordia_core::rng::SimRng;
 use concordia_core::time::TickRate;
 use concordia_scene::builtin::headless_schedule;
-use concordia_terra::NetSide::{self, Both, Client, Server};
+use concordia_terra::NetSide::{self, Both, Client, Predicted, Server};
 use concordia_terra::{Level, NetRunRole, Schedule, SimLoop, World};
 use serde_json::json;
 
@@ -90,6 +90,7 @@ const ENGINE_SYSTEMS: &[(&str, NetSide)] = &[
     ("net.send", Both),
     ("physics.cursor_over", Both),
     ("physics.follow", Client),
+    ("physics.mover", Predicted),
     ("physics.step", Server),
     ("rig.clip", Both),
     ("rig.pose", Both),
@@ -98,6 +99,7 @@ const ENGINE_SYSTEMS: &[(&str, NetSide)] = &[
     ("rig.solve", Both),
     ("saves.seed", Both),
     ("scene.activity", Both),
+    ("scene.follow", Both),
     ("scene.owned", Both),
     ("scripts.emit_logs", Both),
     ("scripts.wall_clock", Both),

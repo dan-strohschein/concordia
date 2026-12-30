@@ -411,6 +411,36 @@ pub struct CharacterLaunch {
     pub speed: f32,
 }
 
+/// Moves a character by its owner's [`MoveInput`](crate::MoveInput)s (M22 22.3b): on the server and
+/// standalone it steers the physics step, and on the owner's client it is predicted (with
+/// `NetPredicted` and `[net.prediction]`). Without inputs, a predicted system may write
+/// `CharacterMotion` itself and the client still predicts the move. A character without this
+/// component is never predicted by the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct CharacterMover {
+    /// Speed at full input, in meters per second.
+    #[reflect(replicated(owner_only), range(min = 0.0, max = 1000.0))]
+    pub max_speed: f32,
+    /// Upward speed of a jump in meters per second (0: it can't jump).
+    #[reflect(replicated(owner_only), range(min = 0.0, max = 1000.0))]
+    pub jump_speed: f32,
+    /// Seconds the last input still counts for. Play state; never author it.
+    #[serde(skip_serializing_if = "concordia_reflect::is_default")]
+    pub input_left: f32,
+}
+
+impl Default for CharacterMover {
+    fn default() -> Self {
+        Self {
+            max_speed: 5.0,
+            jump_speed: 4.5,
+            input_left: 0.0,
+        }
+    }
+}
+
 /// How a character is supported (Jolt's ground state; Unreal's walking and falling modes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Physics")]
@@ -450,7 +480,7 @@ pub struct CharacterState {
     /// Whether it touches something overhead.
     pub on_ceiling: bool,
     /// The velocity it moved with, after sliding (meters per second).
-    #[reflect(replicated)]
+    #[reflect(replicated(tolerance = 0.05))]
     pub velocity: Vec3,
 }
 

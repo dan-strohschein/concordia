@@ -6,6 +6,7 @@ use concordia_core::id::EntityId;
 use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
+pub mod action;
 pub mod anim;
 pub mod asset;
 pub mod audio;
@@ -43,7 +44,7 @@ pub use anim::{
     ClipLibrary, MontageEnded, QueuedClip,
 };
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
-pub use body::{BodyOp, BodyQueue, CollisionExceptions, SleepChanged, Teleport};
+pub use body::{BodyOp, BodyQueue, CollisionExceptions, MoveInput, SleepChanged, Teleport};
 pub use cursor::{CursorOut, CursorOver, CursorOverEvents, NotPickable};
 pub use date::{CivilTime, DateTime, WallClock};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};

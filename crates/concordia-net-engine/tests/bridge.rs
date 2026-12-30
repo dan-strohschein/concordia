@@ -281,6 +281,8 @@ fn script_components_replicate() -> TestResult {
             ("NetOwner", "player", PropertyCondition::All),
             ("NetParent", "link", PropertyCondition::All),
             ("NetPredicted", "on", PropertyCondition::OwnerOnly),
+            ("PredictedActions", "newest", PropertyCondition::OwnerOnly),
+            ("PredictedActions", "earlier", PropertyCondition::OwnerOnly),
             ("Shield", "strength", PropertyCondition::All),
             ("Shield", "regen", PropertyCondition::SkipOwner),
         ]
@@ -338,6 +340,8 @@ fn property_ids_follow_component_name_then_field_order() -> TestResult {
             "NetOwner.player",
             "NetParent.link",
             "NetPredicted.on",
+            "PredictedActions.newest",
+            "PredictedActions.earlier",
             "Purse.gold",
             "Transform.translation",
             "Transform.rotation",
@@ -353,13 +357,14 @@ fn property_ids_follow_component_name_then_field_order() -> TestResult {
             "NetOwner",
             "NetParent",
             "NetPredicted",
+            "PredictedActions",
             "Purse",
             "Transform"
         ],
         "components without replicated fields are left out"
     );
     let ids: Vec<u16> = a.rules().map(|(id, _)| id.0).collect();
-    assert_eq!(ids, (0..12).collect::<Vec<u16>>());
+    assert_eq!(ids, (0..14).collect::<Vec<u16>>());
     Ok(())
 }
 
@@ -661,7 +666,7 @@ fn unchanged_values_are_not_rewritten_on_the_client() -> TestResult {
 fn malformed_archetypes_are_refused() -> TestResult {
     let table = PropertyTable::build(&registry())?;
     assert!(table.archetype_names("")?.is_empty());
-    assert_eq!(table.archetype_names("0,5")?, ["Health", "Purse"]);
+    assert_eq!(table.archetype_names("0,6")?, ["Health", "Purse"]);
     for bad in ["x", "1,0", "0,0", "99", "0,,1", "-1"] {
         let err = table.archetype_names(bad).unwrap_err();
         assert!(matches!(err, NetEngineError::World(_)), "{bad}: {err}");
@@ -707,5 +712,30 @@ fn a_client_with_a_different_table_reports_it() -> TestResult {
         }
     };
     assert!(failed);
+    Ok(())
+}
+
+/// Marked with a prediction tolerance.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+struct Near {
+    /// A metre either way is fine.
+    #[reflect(replicated(tolerance = 1.5, owner_only))]
+    x: f32,
+}
+
+#[test]
+fn a_prediction_tolerance_reaches_the_table() -> TestResult {
+    let mut reg = registry();
+    register_component::<Near>(&mut reg)?;
+    let table = PropertyTable::build(&reg)?;
+    let of = |component: &str, field: &str| {
+        let mut all = table.properties().iter();
+        all.find(|p| p.component == component && p.field == field)
+            .unwrap()
+            .tolerance
+    };
+    assert_eq!(of("Near", "x"), 1.5);
+    assert_eq!(of("Transform", "translation"), 0.01);
+    assert_eq!(of("Health", "hp"), 0.0);
     Ok(())
 }

@@ -476,7 +476,6 @@ impl Builder<'_> {
         };
         if let Some(replicated) = f.replicated {
             replicated
-                .quantize
                 .validate()
                 .map_err(|e| self.invalid(format!("field {:?}: {e}", f.name)))?;
         }

@@ -61,11 +61,16 @@ pub struct PredictPass<'a> {
 }
 
 impl PredictPass<'_> {
-    /// The simulation components predicted nodes declare writing, by stable name.
-    pub fn writes(&self) -> BTreeSet<&'static str> {
+    /// The simulation components predicted nodes may write on `entity`, by stable name.
+    pub fn writes(&self, world: &World, entity: EntityId) -> BTreeSet<&'static str> {
+        let touches = |node: &&Node| {
+            let needs = node.predicted_needs();
+            needs.is_none_or(|name| world.get_dyn(entity, name).is_ok())
+        };
         let predicted = self.schedule.nodes.iter();
         predicted
             .filter(|n| n.side() == NetSide::Predicted)
+            .filter(touches)
             .flat_map(Node::declared_writes)
             .collect()
     }

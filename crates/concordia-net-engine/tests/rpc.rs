@@ -753,10 +753,10 @@ fn the_registry_collects_rpc_types_and_checks_hooks() {
     let names: Vec<_> = rpcs.iter().map(|e| e.name()).collect();
     assert_eq!(
         names,
-        ["Aim", "Boom", "Fire", "Ping"],
+        ["Aim", "Boom", "Fire", "Ping", "StartAction"],
         "plain signals are not rpcs"
     );
-    assert_eq!(rpcs.of_kind(RpcKind::Server).count(), 2);
+    assert_eq!(rpcs.of_kind(RpcKind::Server).count(), 3);
     assert!(!rpcs.get("Boom").unwrap().rpc().reliable);
 
     let mut rpcs = rpcs;

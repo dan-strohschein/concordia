@@ -258,3 +258,7 @@ Each needs the Godot editor or Metal, which the Linux build machine lacks; detai
 
 ## 17. Engine API transport
 - **Connecting to a host that is shutting down can hang.** `connect_fails_for_a_wrong_token_or_a_closed_port` timed out in both nextest runs and in 1 of 40 direct runs on a Mac (found in M23b 23b.2). It drops the server and connects at once; the likely cause is that `WsServer`'s drop only aborts the accept task, so the listener is briefly still open, and `RemoteEngine::connect` has no time limit. Confirm the cause, then fix it (a limit on connecting, for example). Start after: M23.
+
+## 18. Networking (from M22)
+- **Predicted projectiles** (M22 22.3b, decision R6). A predicted action can't spawn on a client, so an arrow appears a round trip late. Needed: a client-only stand-in spawned under the action's key, handed over to the server's entity when that arrives, and removed on `ActionRejected`. Until then a game plays the muzzle cue and flash at once (they are cosmetics) and lets the server spawn the projectile. Start after: M22.
+- **Predicted moving platforms** (M22 22.3b). A client moves its character against platforms as the server had them a trip ago, so riding one is corrected nearly every tick. Needed: platforms whose place is a function of a shared tick, moved to the predicted tick during the prediction pass. Start after: M22.

@@ -101,7 +101,7 @@ pub struct RaisedRpc {
 /// They never take effect locally.
 pub fn client_raised(world: &mut World, rpcs: &RpcRegistry) -> Vec<RaisedRpc> {
     withhold_server_rpcs(world, rpcs);
-    raised(world, rpcs)
+    take_raised(world, rpcs)
 }
 
 /// Client: [`client_raised`], each with its target's network id ([`address`]).
@@ -122,7 +122,7 @@ pub fn server_outgoing(
     map: &NetMap,
 ) -> Result<Vec<(RpcCall, Audience)>, NetEngineError> {
     copy_remote_rpcs(world, rpcs);
-    let calls = raised(world, rpcs).into_iter().filter_map(|rpc| {
+    let calls = take_raised(world, rpcs).into_iter().filter_map(|rpc| {
         let audience = audience_of(rpc.kind)?;
         Some((address(&rpc, map)?, audience))
     });
@@ -140,7 +140,7 @@ fn audience_of(kind: RpcKind) -> Option<Audience> {
 
 /// Takes the world's exported signals as RPCs, in the order raised, logging and dropping any
 /// that can't be encoded.
-fn raised(world: &mut World, rpcs: &RpcRegistry) -> Vec<RaisedRpc> {
+pub(crate) fn take_raised(world: &mut World, rpcs: &RpcRegistry) -> Vec<RaisedRpc> {
     let signals = world.take_exported_signals().into_iter();
     signals
         .filter_map(|(target, payload)| {
@@ -255,16 +255,25 @@ fn check_server_call<'r>(
     Ok((entry, entity))
 }
 
-/// Client: raises an input on its target for the prediction pass (in the world's current signals).
-pub(crate) fn raise_input(
+/// Client: keeps the multicasts raised in the world's current signals (the prediction pass's) for
+/// [`take_raised`]; nobody gets them there.
+pub(crate) fn withhold_multicasts(world: &mut World, rpcs: &RpcRegistry) {
+    for entry in rpcs.of_kind(RpcKind::Multicast) {
+        world.withhold_signals(entry.name());
+    }
+}
+
+/// Client: raises an RPC here instead of sending it, in the world's current signals: an input for
+/// the prediction pass, or a cosmetic that came out of it.
+pub(crate) fn raise_local(
     world: &mut World,
     rpcs: &RpcRegistry,
-    input: &RaisedRpc,
+    rpc: &RaisedRpc,
 ) -> Result<(), NetEngineError> {
     let entry = rpcs
-        .get(input.rpc)
-        .ok_or_else(|| NetEngineError::Rpc(format!("{:?} is not an rpc type", input.rpc)))?;
-    play::raise(world, entry, input.target, &input.args).map_err(NetEngineError::Rpc)
+        .get(rpc.rpc)
+        .ok_or_else(|| NetEngineError::Rpc(format!("{:?} is not an rpc type", rpc.rpc)))?;
+    play::raise(world, entry, rpc.target, &rpc.args).map_err(NetEngineError::Rpc)
 }
 
 /// Server: errors unless `call` is an RPC marked `predicted`, which alone may come as an input.

@@ -12,6 +12,7 @@ use concordia_terra::{
 use serde::{Deserialize, Serialize};
 
 mod activity;
+mod follow;
 mod owned;
 mod pause;
 mod presented;
@@ -20,6 +21,7 @@ pub use activity::{
     ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity,
     set_parent, subtree,
 };
+pub use follow::{FOLLOW, Follow, follow_targets};
 pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 pub use presented::{
@@ -40,7 +42,7 @@ pub struct Name(pub String);
 #[reflect(category = "Core", default)]
 pub struct Transform {
     /// Position in meters.
-    #[reflect(replicated)]
+    #[reflect(replicated(tolerance = 0.01))]
     pub translation: Vec3,
     /// Orientation (unit quaternion).
     #[reflect(replicated(rotation(bits = 16)))]
@@ -170,6 +172,7 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<concordia_terra::TicksOnlyWhenPaused>(registry)?;
     register_component::<concordia_terra::TicksNever>(registry)?;
     register_component::<Velocity>(registry)?;
+    register_component::<Follow>(registry)?;
     register_component::<concordia_terra::Timer>(registry)?;
     register_component::<SignalLinks>(registry)
 }
@@ -217,13 +220,14 @@ pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
 }
 
 /// The default headless schedule: `scene.owned`, `scene.activity` and `terra.lod` (first in
-/// `PrePhysics`, from world positions) and `integrate_velocity`.
+/// `PrePhysics`, from world positions), `integrate_velocity`, and `scene.follow` in `FrameEnd`.
 pub fn headless_schedule() -> Schedule {
     let mut schedule = Schedule::new();
     schedule.add_in(Phase::PrePhysics, system(OWNED, despawn_owned));
     schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
     schedule.add(system("integrate_velocity", integrate_velocity).server_only());
+    schedule.add_in(Phase::FrameEnd, system(FOLLOW, follow_targets));
     schedule
 }
 

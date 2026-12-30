@@ -383,7 +383,8 @@ fn the_tools_explain_when_no_session_runs_or_the_engine_is_a_client() {
     rig.handle().set(NetDriver::Client(Box::new(client)));
     let stats = rig.ok("net.stats", json!({}));
     let expected = json!({
-        "entities": 0, "corrections": 0, "rerun_ticks": 0, "past_cap": 0, "last_component": null
+        "entities": 0, "corrections": 0, "rerun_ticks": 0, "past_cap": 0,
+        "rejected_actions": 0, "last_component": null
     });
     assert_eq!(stats["prediction"], expected);
 }
