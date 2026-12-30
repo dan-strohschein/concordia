@@ -92,6 +92,7 @@ fn burn_and_suffer() -> String {
             ExecLink(id(20), "out".into(), id(23), "in".into()),
         ],
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     };
     write_graph(&graph).unwrap()
 }

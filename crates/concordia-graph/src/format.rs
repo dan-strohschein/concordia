@@ -34,6 +34,21 @@ pub struct Graph {
     /// Node positions for the editor (cosmetic: not in the semantic hash).
     #[serde(default)]
     pub layout: BTreeMap<String, (f32, f32)>,
+    /// Names and notes people and agents give nodes (cosmetic: not in the semantic hash).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, Label>,
+}
+
+/// What someone calls a node, and says about it. It never changes what the graph does.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct Label {
+    /// A short name, on one line.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A longer note.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// What a graph is.
@@ -153,10 +168,12 @@ impl Graph {
         g
     }
 
-    /// The hash of what the graph means (hex BLAKE3): canonical, without the layout.
+    /// The hash of what the graph means (hex BLAKE3): canonical, without the layout and
+    /// labels.
     pub fn semantic_hash(&self) -> Result<String, GraphError> {
         let mut g = self.normalized();
         g.layout.clear();
+        g.labels.clear();
         let mut hasher = blake3::Hasher::new();
         concordia_reflect::canonical_hash(&g, &mut hasher)
             .map_err(|e| GraphError::Parse(e.to_string()))?;
@@ -171,6 +188,9 @@ impl Graph {
         }
         for id in self.layout.keys() {
             v7("layout entry", id)?;
+        }
+        for id in self.labels.keys() {
+            v7("label", id)?;
         }
         Ok(())
     }

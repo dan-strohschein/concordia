@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: In progress: 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1 done; 23b.2 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
@@ -46,10 +46,11 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **Objective:** any brain opens and can be understood without its file.
 - **Deliverables:**
   - The engine side of names: `labels`, `SetLabel`, `name` in `.bt.ron` and in `ai.history`.
-  - The tab, opened by a double-click on a Behavior `.graph.ron` or `.bt.ron`, and from a profile.
+  - The tab, opened by a double-click on a Behavior `.graph.ron` or `.bt.ron`. (Opening it from a profile moved to 23b.3, where profiles get their own tab.)
   - Cards with their name (or what they do, in plain words), number, guards on top, and a mark for a note.
   - The self-arranging layout; zoom, fit and search; branches that fold.
-  - Problems from `graph.read` on the card that has them. Steps linked to nothing are listed below the tree, never hidden.
+  - `ai.brain_read`: either kind of file as a graph, its steps in the engine's order, and its problems, so the editor works nothing out for itself.
+  - Problems on the card that has them. Steps linked to nothing are listed below the tree, never hidden.
   - What a graph holds besides steps (curves and values feeding an option's score) is shown in the details of its step.
 - **Tests:** layout and numbering in Vitest, against the engine's own node order for all five test-room brains; `labels_change_neither_the_tree_nor_old_files`; Playwright opens each brain and finds each step.
 
@@ -59,7 +60,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 - **To settle here:** what Apply does while a recording runs, since a recording holds no file edits. Refusing is the simple answer.
 
 ### Phase 23b.3: Profiles, blackboard, scores and queries
-- **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch.
+- **Deliverables:** the blackboard panel (renaming a key updates its uses in one undo step), the score curve editor, a query editor with a "try it" button (`ai.query_run`), and a profile form with its variants, where every default shows its value and an off switch. The profile's brain opens from its form.
 - **Tests:** one round trip per panel; `renaming_a_key_updates_every_use`.
 
 ### Phase 23b.4: Watching an actor think

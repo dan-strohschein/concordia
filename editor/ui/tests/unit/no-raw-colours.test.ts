@@ -11,6 +11,7 @@ const SRC = join(__dirname, "../../src");
 const AREAS: Record<string, boolean> = {
   anim: true,
   animgraph: true,
+  behavior: true,
   theme: true,
   icons: true,
   ui: true,

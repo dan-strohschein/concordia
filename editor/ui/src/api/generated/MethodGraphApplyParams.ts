@@ -36,6 +36,22 @@ export type GraphEdit =
       };
     }
   | {
+      SetLabel: {
+        /**
+         * A short name, on one line.
+         */
+        name?: string;
+        /**
+         * The node.
+         */
+        node: string;
+        /**
+         * A longer note.
+         */
+        note?: string;
+      };
+    }
+  | {
       RemoveNode: {
         /**
          * The node.

@@ -18,6 +18,7 @@ const AnimEditor = lazy(async () => ({ default: (await import("../anim/AnimEdito
 const AnimGraphEditor = lazy(async () => ({
   default: (await import("../animgraph/AnimGraphEditor")).AnimGraphEditor,
 }));
+const BrainPanel = lazy(async () => ({ default: (await import("../behavior/BrainPanel")).BrainPanel }));
 import { GraphPanel } from "../graph/GraphPanel";
 import { Icon } from "../icons/Icon";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
@@ -192,6 +193,19 @@ export function Workspace(props: Props) {
               <section key={id} aria-label="Animation Blueprint panel" className="cn-dock" style={body(shown)}>
                 <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
                   <AnimGraphEditor session={session} path={tab.path} shown={shown} />
+                </Suspense>
+              </section>
+            );
+          if (tab.kind === "behavior")
+            return (
+              <section key={id} aria-label="Behavior panel" className="cn-dock" style={body(shown)}>
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  <BrainPanel
+                    session={session}
+                    path={tab.path}
+                    onOpenGraph={() => onChange((latest) => openTab(latest, { kind: "graph", path: tab.path }))}
+                    onAgentEdit={() => mark(id)}
+                  />
                 </Suspense>
               </section>
             );

@@ -245,3 +245,39 @@ fn named_ids_are_stable_v7_and_distinct() {
         .insert(a, concordia_graph::Node::new("event.on_tick"));
     g.validate_ids().expect("a valid UUIDv7");
 }
+
+/// M23b 23b.1: names and notes are for people and agents; what the graph means stays.
+#[test]
+fn labels_change_neither_the_meaning_nor_old_files() {
+    let mut g = new_graph(GraphKind::Event, id(99));
+    apply_edits(&mut g, &authored()).unwrap();
+    let (hash, text) = (g.semantic_hash().unwrap(), write_graph(&g).unwrap());
+    assert!(!text.contains("labels"), "an old file keeps its bytes");
+    let label = |name: &str, note: &str| GraphEdit::SetLabel {
+        node: id(3),
+        name: name.into(),
+        note: note.into(),
+    };
+    apply_edits(&mut g, &[label(" Long enough? ", "One tick\nat 60 Hz.")]).unwrap();
+    assert_eq!(g.labels[&id(3)].name, "Long enough?");
+    assert_eq!(g.semantic_hash().unwrap(), hash);
+    let named = write_graph(&g).unwrap();
+    assert_eq!(concordia_graph::read_graph(&named).unwrap(), g);
+
+    assert!(
+        apply_edits(&mut g, &[label("two\nlines", "")]).is_err(),
+        "a name is one line"
+    );
+    let nobody = GraphEdit::SetLabel {
+        node: id(77),
+        name: "x".into(),
+        note: String::new(),
+    };
+    assert!(apply_edits(&mut g, &[nobody]).is_err(), "no such node");
+
+    let mut removed = g.clone();
+    apply_edits(&mut removed, &[GraphEdit::RemoveNode { id: id(3) }]).unwrap();
+    assert!(removed.labels.is_empty(), "a label goes with its node");
+    apply_edits(&mut g, &[label("", " ")]).unwrap();
+    assert_eq!(write_graph(&g).unwrap(), text, "cleared");
+}

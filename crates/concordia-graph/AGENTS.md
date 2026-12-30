@@ -14,7 +14,7 @@ Text-first gameplay graphs (M4 4.9, D6): the `.graph.ron` format, the node libra
 ## Invariants
 - Graph and node ids are UUIDv7 (checked on read and write).
 - The printed text is canonical: maps and fields sorted, exec links sorted; `print(parse(print(g))) == print(g)`.
-- `layout` is cosmetic: it never changes `semantic_hash`.
+- `layout` and `labels` (names and notes, `GraphEdit::SetLabel`) are cosmetic: they never change `semantic_hash`.
 - Library ops are stable names; the core's are snapshotted (`library__core_library.snap`): a change there is an API change for every graph.
 - Every diagnostic names a code and, where it can, the node and pin to fix; suggestions come from `concordia_core::suggest::did_you_mean`.
 - A node may take any number of numbered pins (`NodeDef::more_exec_out`, `more_inputs`): `check` adds the ones a graph uses to that node's definition, so later passes see ordinary pins.
@@ -31,7 +31,7 @@ Text-first gameplay graphs (M4 4.9, D6): the `.graph.ron` format, the node libra
 - **Add a diagnostic:** a `Code` variant, the pass that finds it (`src/check/`), and a broken example graph.
 
 ## Don'ts
-- Don't let layout reach the semantic hash or compiled output.
+- Don't let layout or labels reach the semantic hash or compiled output.
 - Don't hand-write node definitions that the registry can generate (get/set, raise/on).
 - Don't let the WASM emitter and the interpreter disagree: every IR change gets a cross-check test.
 

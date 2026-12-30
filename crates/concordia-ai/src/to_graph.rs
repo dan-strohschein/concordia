@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 
 use concordia_graph::{
-    ExecLink, Graph, GraphKind, Input, Literal, Node, NodeLibrary, Variable, named_id, new_graph,
+    ExecLink, Graph, GraphKind, Input, Label, Literal, Node, NodeLibrary, Variable, named_id,
+    new_graph,
 };
 
 use crate::utility::{self, Consideration, Curve, Selection, UtilityOption};
 use crate::{
-    Abort, BbType, BbValue, BehaviorTree, CmpOp, NodeKind, Pace, ParallelPolicy, TaskKind,
+    Abort, BbType, BbValue, BehaviorTree, BtNode, CmpOp, NodeKind, Pace, ParallelPolicy, TaskKind,
     compile_behavior,
 };
 
@@ -83,9 +84,16 @@ impl Writer<'_> {
     /// Writes tree node `i` and all below it; its id.
     fn branch(&mut self, i: u32, depth: u32) -> String {
         let tree = self.tree;
-        let kind = &tree.nodes[i as usize].kind;
+        let BtNode { kind, name, .. } = &tree.nodes[i as usize];
         let children: Vec<u32> = tree.children(i).collect();
         let id = self.add(&i.to_string(), node(kind), depth);
+        if !name.is_empty() {
+            let label = Label {
+                name: name.clone(),
+                ..Label::default()
+            };
+            self.graph.labels.insert(id.clone(), label);
+        }
         if let NodeKind::UtilitySelector { options, .. } = kind {
             for (n, (option, child)) in options.iter().zip(children).enumerate() {
                 let option = self.option(&format!("{i}/{n}"), option, depth + 1);

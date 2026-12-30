@@ -9,7 +9,7 @@ pub enum GraphError {
     /// An id isn't a UUIDv7.
     #[error("{what} {id:?} is not a UUIDv7")]
     InvalidId {
-        /// What the id names (the graph, a node, a layout entry, a link).
+        /// What the id names (the graph, a node, a layout entry, a label, a link).
         what: &'static str,
         /// The id.
         id: String,

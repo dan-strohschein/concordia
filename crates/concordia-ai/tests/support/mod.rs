@@ -73,5 +73,6 @@ pub fn guard() -> Graph {
             link(5, "child1", 7),
         ],
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     }
 }

@@ -192,7 +192,40 @@ expression: schemas
             },
             {
               "additionalProperties": false,
-              "description": "Removes a node, its layout and every link to or from it.",
+              "description": "Names a node, or notes something about it (never changes what the graph means). Replaces\nboth; leave both empty to clear them.",
+              "properties": {
+                "SetLabel": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "default": "",
+                      "description": "A short name, on one line.",
+                      "type": "string"
+                    },
+                    "node": {
+                      "description": "The node.",
+                      "type": "string"
+                    },
+                    "note": {
+                      "default": "",
+                      "description": "A longer note.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "node"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "SetLabel"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Removes a node, its layout, its label and every link to or from it.",
               "properties": {
                 "RemoveNode": {
                   "additionalProperties": false,

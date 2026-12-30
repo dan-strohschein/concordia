@@ -65,6 +65,9 @@ pub struct HistoryEntry {
     pub node: u32,
     /// The node's kind.
     pub kind: String,
+    /// What the brain's author calls the node.
+    #[serde(default)]
+    pub name: String,
     /// `chose`, `started`, `succeeded`, `failed` or `stopped`.
     pub event: String,
     /// The child chosen.
@@ -76,7 +79,13 @@ pub struct HistoryEntry {
 }
 
 impl HistoryEntry {
-    pub(crate) fn new(tick: u64, happened: Happened, kind: String, reason: &str) -> Self {
+    /// `about` is the node's kind and name.
+    pub(crate) fn new(
+        tick: u64,
+        happened: Happened,
+        about: (String, String),
+        reason: &str,
+    ) -> Self {
         let (node, event, child, scores, why) = match happened {
             Happened::Chose {
                 node,
@@ -96,7 +105,8 @@ impl HistoryEntry {
             last_tick: tick,
             times: 1,
             node,
-            kind,
+            kind: about.0,
+            name: about.1,
             event: event.to_owned(),
             child,
             scores,

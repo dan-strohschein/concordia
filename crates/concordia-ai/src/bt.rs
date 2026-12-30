@@ -387,6 +387,9 @@ pub struct BtNode {
     pub kind: NodeKind,
     /// One past the last node of its subtree.
     pub end: u32,
+    /// What someone calls it (only for people and agents to read).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub name: String,
 }
 
 /// A behavior tree: its blackboard keys and its nodes (index 0 is the root).
@@ -403,6 +406,7 @@ pub struct BehaviorTree {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spec {
     kind: NodeKind,
+    name: String,
     children: Vec<Spec>,
 }
 
@@ -411,8 +415,16 @@ impl Spec {
     pub fn new(kind: NodeKind) -> Self {
         Self {
             kind,
+            name: String::new(),
             children: Vec::new(),
         }
+    }
+
+    /// Called `name`.
+    #[must_use]
+    pub fn named(mut self, name: &str) -> Self {
+        name.clone_into(&mut self.name);
+        self
     }
 
     /// With `children`.
@@ -591,6 +603,7 @@ fn flatten(spec: Spec, nodes: &mut Vec<BtNode>) {
     nodes.push(BtNode {
         kind: spec.kind,
         end: 0,
+        name: spec.name,
     });
     for child in spec.children {
         flatten(child, nodes);

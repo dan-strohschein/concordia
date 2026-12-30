@@ -39,6 +39,7 @@ fn graph(kind: GraphKind, nodes: Vec<(u32, Node)>, exec: Vec<(u32, &str, u32, &s
             .map(|(a, p, b, q)| ExecLink(id(a), p.into(), id(b), q.into()))
             .collect(),
         layout: BTreeMap::new(),
+        labels: BTreeMap::new(),
     }
 }
 

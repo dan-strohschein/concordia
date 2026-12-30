@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use concordia_graph::{
-    ExecLink, Graph, GraphKind, Input, Literal, Node, PinDecl, Signature, Variable, read_graph,
-    write_graph,
+    ExecLink, Graph, GraphKind, Input, Label, Literal, Node, PinDecl, Signature, Variable,
+    read_graph, write_graph,
 };
 use proptest::prelude::*;
 
@@ -57,6 +57,7 @@ fn sample() -> Graph {
             ExecLink(id(10), "out".into(), id(13), "in".into()),
         ],
         layout: BTreeMap::from([(id(10), (0.0, 0.0)), (id(13), (240.0, 0.0))]),
+        labels: BTreeMap::new(),
     }
 }
 
@@ -138,6 +139,7 @@ fn graph() -> impl Strategy<Value = Graph> {
         ),
         prop::collection::vec((1u32..40, "[a-z]{1,4}", 1u32..40, "[a-z]{1,4}"), 0..6),
         prop::collection::btree_map(1u32..40, (-500.0f32..500.0, -500.0f32..500.0), 0..4),
+        prop::collection::btree_map(1u32..40, ("[A-Za-z' ]{0,9}", "[a-z\\n\"]{0,9}"), 0..3),
         prop_oneof![
             Just(GraphKind::Event),
             Just(GraphKind::Function),
@@ -145,7 +147,11 @@ fn graph() -> impl Strategy<Value = Graph> {
             Just(GraphKind::Utility)
         ],
     )
-        .prop_map(|(nodes, exec, layout, kind)| Graph {
+        .prop_map(|(nodes, exec, layout, labels, kind)| Graph {
+            labels: labels
+                .into_iter()
+                .map(|(n, (name, note))| (id(n), Label { name, note }))
+                .collect(),
             id: G.into(),
             kind,
             version: 1,

@@ -655,6 +655,7 @@ fn mover_graph(version: u32) -> String {
             ExecLink(id(2), "then1".into(), id(11), "in".into()),
         ],
         layout: std::collections::BTreeMap::new(),
+        labels: Default::default(),
     };
     concordia_graph::write_graph(&graph).unwrap()
 }

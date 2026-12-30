@@ -15,8 +15,8 @@ pub use check::{Code, Diagnostic, Report, check};
 pub use edit::{EditError, GraphEdit, apply_edits, fresh_id, named_id, new_graph};
 pub use error::GraphError;
 pub use format::{
-    ExecLink, Graph, GraphKind, Input, Literal, Node, PinDecl, Signature, Variable, read_graph,
-    write_graph,
+    ExecLink, Graph, GraphKind, Input, Label, Literal, Node, PinDecl, Signature, Variable,
+    read_graph, write_graph,
 };
 pub use ir::{CompiledFunction, compile_event, compile_function};
 pub use library::{NodeDef, NodeLibrary, PLACEHOLDER, PinDef, pin_number};

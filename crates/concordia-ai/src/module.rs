@@ -141,6 +141,7 @@ impl EngineModule for AiModule {
             MethodInfo::of::<AiTrace>(),
             MethodInfo::of::<AiQueryRun>(),
             MethodInfo::of::<AiConvert>(),
+            MethodInfo::of::<AiBrainRead>(),
             MethodInfo::of::<AiProfileCheck>(),
             MethodInfo::of::<AiHistory>(),
         ]
@@ -499,6 +500,66 @@ pub(crate) fn judge_all(
         .zip(points)
         .map(|(i, point)| query.judge(i, point, &places, &level))
         .collect())
+}
+
+/// `ai.brain_read` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiBrainReadParams {
+    /// The brain (`ai/guard.graph.ron` or `ai/guard.bt.ron`).
+    pub path: String,
+}
+
+/// `ai.brain_read` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiBrainReadResult {
+    /// The brain as a Behavior graph (the `.graph.ron` structure as JSON).
+    pub graph: serde_json::Value,
+    /// Its steps' node ids in the order they are tried: an entry's index is the `node` that
+    /// `ai.history` and `ai.inspect` name.
+    pub order: Vec<String>,
+    /// What to fix before an actor can use it.
+    pub problems: Vec<concordia_graph::Diagnostic>,
+    /// Whether `graph.apply` can change this file. A `.bt.ron` needs `ai.convert` first.
+    pub editable: bool,
+}
+
+/// Read a brain of either kind as a tree: its graph, its steps in the order they are tried, and
+/// what is wrong with it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AiBrainRead;
+
+impl Method for AiBrainRead {
+    const NAME: &'static str = "ai.brain_read";
+    const MUTATES: bool = false;
+    type Params = AiBrainReadParams;
+    type Result = AiBrainReadResult;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        p: AiBrainReadParams,
+    ) -> Result<AiBrainReadResult, ApiError> {
+        let invalid = |why: String| ApiError::new(ApiErrorKind::InvalidParams, why).at("/path");
+        let editable = p.path.ends_with(".graph.ron");
+        let graph = if editable {
+            crate::loading::load_graph(engine, &p.path)
+        } else {
+            load_tree(engine, &p.path).and_then(|t| crate::behavior_to_graph(&t, &p.path))
+        };
+        let graph = graph.map_err(invalid)?;
+        if graph.kind != concordia_graph::GraphKind::Behavior {
+            return Err(invalid(format!("{} isn't a Behavior graph", p.path)));
+        }
+        let library = concordia_graph::NodeLibrary::core();
+        Ok(AiBrainReadResult {
+            order: crate::step_order(&graph),
+            problems: crate::compile_behavior(&graph, &library)
+                .err()
+                .unwrap_or_default(),
+            graph: serde_json::to_value(graph.normalized()).map_err(|e| invalid(e.to_string()))?,
+            editable,
+        })
+    }
 }
 
 /// `ai.convert`: write a `.bt.ron` as a Behavior graph that compiles back to the same tree.
