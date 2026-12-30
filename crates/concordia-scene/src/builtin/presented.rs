@@ -6,6 +6,7 @@ use concordia_reflect::Reflect;
 use concordia_terra::World;
 use serde::{Deserialize, Serialize};
 
+use super::follow::drawn_shift;
 use super::{Parent, Transform, WorldTransforms, world_matrix_with, world_transforms_with};
 
 /// Where an entity is drawn relative to its `Transform`, in the same space: what is left to fade
@@ -48,8 +49,16 @@ impl PresentedOffset {
     }
 }
 
-/// `id`'s `Transform` as drawn: with its [`PresentedOffset`], if it has one.
+/// `id`'s `Transform` as drawn: with its [`PresentedOffset`], if it has one, and that of what it
+/// follows ([`super::Follow`]).
 pub fn drawn_transform(world: &World, id: EntityId) -> Option<Transform> {
+    let mut t = offset_transform(world, id)?;
+    t.translation += drawn_shift(world, id);
+    Some(t)
+}
+
+/// `id`'s `Transform` with its own [`PresentedOffset`].
+pub(super) fn offset_transform(world: &World, id: EntityId) -> Option<Transform> {
     let t = world.get::<Transform>(id)?;
     Some(match world.get::<PresentedOffset>(id) {
         Some(offset) => offset.apply(t),

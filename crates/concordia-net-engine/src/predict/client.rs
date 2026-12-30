@@ -2,23 +2,29 @@
 //! the server had another result for an earlier tick, goes back to it and runs the later ticks again.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bytes::Bytes;
 use concordia_core::id::EntityId;
 use concordia_net::session::PlayerId;
+use concordia_replication::NetId;
 use concordia_replication::snapshot::ClientReplica;
 use concordia_terra::{
     ComponentCodecs, PredictPass, PredictedSignals, PredictedTick, SystemCtx, World,
 };
 
+use super::actions::{Started, Unsettled, asked};
+use super::cosmetics::Cosmetics;
 use super::header::{Processed, is_predicted_for, processed_matches};
-use super::history::{Access, Predicted, Record, settle, take_servers};
+use super::history::{Access, Match, Own, Predicted, Record, settle, take_servers};
 use super::input::{InputFrame, MAX_INPUT_TICKS, encode_inputs, fits};
 use super::smooth::{Drawn, Fades};
 use crate::bridge::{LocalValues, PropertyTable};
 use crate::config::PredictionSection;
-use crate::rpc::{RaisedRpc, RpcCall, RpcRegistry, address, raise_input};
-use crate::{NetEngineError, NetMap};
+use crate::rpc::{
+    RaisedRpc, RpcCall, RpcRegistry, address, raise_local, take_raised, withhold_multicasts,
+};
+use crate::{ActionRejected, NetEngineError, NetMap};
 
 /// What a client's prediction did this session.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -29,6 +35,8 @@ pub struct PredictionStats {
     pub rerun_ticks: u64,
     /// Corrections with more ticks to run again than the cap, so the server's state was shown.
     pub past_cap: u64,
+    /// Predicted actions the server didn't start.
+    pub rejected_actions: u64,
     /// The component that differed last.
     pub last_component: Option<&'static str>,
 }
@@ -70,7 +78,7 @@ pub struct Prediction {
     /// The ticks the server hasn't processed, up to the current one.
     inputs: BTreeMap<u64, TickInputs>,
     /// The state after each predicted tick, from the last processed one on.
-    records: BTreeMap<u64, Record>,
+    records: BTreeMap<u64, Arc<Record>>,
     /// Signals the last predicted tick left for the next.
     signals: PredictedSignals,
     /// Inputs raised after this tick's prediction, for the next.
@@ -81,6 +89,8 @@ pub struct Prediction {
     /// Too many ticks behind: the server's state is shown until it catches up.
     holding: bool,
     fades: Fades,
+    actions: Unsettled,
+    cosmetics: Cosmetics,
     stats: PredictionStats,
 }
 
@@ -100,7 +110,7 @@ impl Prediction {
 
     /// The entities it predicts now.
     pub fn entities(&self) -> impl Iterator<Item = EntityId> + '_ {
-        self.what.entities.values().copied()
+        self.what.values().map(|own| own.entity)
     }
 
     /// True while too many ticks are unprocessed to predict, so the server's state is shown.
@@ -111,6 +121,11 @@ impl Prediction {
     /// Client ticks the server hasn't processed.
     pub fn unprocessed(&self) -> usize {
         self.inputs.len()
+    }
+
+    /// Whether `call` is the server's copy of a cosmetic already played here (asked once a copy).
+    pub(crate) fn already_played(&mut self, call: &RpcCall) -> bool {
+        self.cosmetics.take(call)
     }
 
     /// Whether prediction is on.
@@ -149,11 +164,11 @@ impl Prediction {
         raised: Vec<RaisedRpc>,
     ) -> Vec<RaisedRpc> {
         self.fades.advance(world, ctx.dt);
-        self.track(world, side, pass.writes());
+        self.track(world, side, pass);
         let mut all = std::mem::take(&mut self.late);
         all.extend(raised);
         let (inputs, others) = self.split(side.rpcs, all);
-        if self.what.entities.is_empty() {
+        if self.what.is_empty() {
             self.forget();
             return others;
         }
@@ -204,39 +219,58 @@ impl Prediction {
 
     /// Brings the predicted set up to date with what the server lets this player predict. An
     /// entity that leaves it gets the server's values again.
-    fn track(&mut self, world: &mut World, side: &Side<'_>, components: BTreeSet<&'static str>) {
-        let entities: BTreeMap<_, _> = side
+    fn track(&mut self, world: &mut World, side: &Side<'_>, pass: &PredictPass<'_>) {
+        let own = |entity: EntityId| Own {
+            entity,
+            components: pass.writes(world, entity),
+        };
+        let now: Predicted = side
             .replica
             .entities()
             .filter(|(_, e)| is_predicted_for(side.player, side.table, e))
             .filter_map(|(net, _)| Some((net, side.map.entity(net)?)))
             .filter(|(_, e)| world.contains(*e))
+            .map(|(net, e)| (net, own(e)))
             .collect();
         concordia_terra::set_tagged::<concordia_terra::Predicted>(
             world,
-            entities.values().copied(),
+            now.values().map(|own| own.entity),
         );
-        let now = Predicted {
-            entities,
-            components,
-        };
         let before = std::mem::replace(&mut self.what, now);
-        for (net, entity) in before.entities {
-            if self.what.entities.get(&net) != Some(&entity) {
-                self.fades.stop(world, entity);
-                keep_here(world, entity, BTreeSet::new());
-                if world.contains(entity) {
-                    warn_failed(take_servers(
-                        world,
-                        (net, entity),
-                        &before.components,
-                        &side.access(),
-                    ));
-                }
-            }
+        for (net, was) in before {
+            self.give_back(world, side, net, &was);
         }
-        for entity in self.what.entities.values().copied().collect::<Vec<_>>() {
-            keep_here(world, entity, self.what.components.clone());
+        for own in self.what.values() {
+            keep_here(world, own.entity, own.components.clone());
+        }
+        let predicted: BTreeSet<EntityId> = self.entities().collect();
+        self.actions.retain(|e| predicted.contains(&e));
+    }
+
+    /// Gives what isn't predicted any more of an entity predicted before the server's values.
+    fn give_back(&mut self, world: &mut World, side: &Side<'_>, net: NetId, was: &Own) {
+        let still = self.what.get(&net).filter(|now| now.entity == was.entity);
+        let left: BTreeSet<&'static str> = match still {
+            Some(now) => was
+                .components
+                .difference(&now.components)
+                .copied()
+                .collect(),
+            None => was.components.clone(),
+        };
+        if still.is_none() {
+            self.fades.stop(world, was.entity);
+            keep_here(world, was.entity, BTreeSet::new());
+        }
+        if !left.is_empty() && world.contains(was.entity) {
+            let link = (net, was.entity);
+            warn_failed(take_servers(
+                world,
+                link,
+                &left,
+                &side.access(),
+                Match::Exact,
+            ));
         }
     }
 
@@ -245,6 +279,8 @@ impl Prediction {
         self.inputs.clear();
         self.records.clear();
         self.signals = PredictedSignals::default();
+        self.actions = Unsettled::default();
+        self.cosmetics = Cosmetics::default();
         self.holding = false;
     }
 
@@ -296,19 +332,30 @@ impl Prediction {
         let Some(inputs) = self.inputs.get(&tick) else {
             return;
         };
+        let before = self.records.range(..tick).next_back();
+        let before = before.map(|(_, record)| record.clone());
+        let asked = asked(world, &inputs.raised);
         self.signals.scope(world, |world| {
+            withhold_multicasts(world, side.rpcs);
             for rpc in &inputs.raised {
-                if let Err(e) = raise_input(world, side.rpcs, rpc) {
+                if let Err(e) = raise_local(world, side.rpcs, rpc) {
                     crate::driver::warn("input not applied", &e);
                 }
             }
         });
         pass.run(world, inputs.tick, again, &mut self.signals);
+        let cosmetics = self
+            .signals
+            .scope(world, |world| take_raised(world, side.rpcs));
         if again {
             settle(world, inputs.tick.dt);
+            self.actions.rebase(tick, before.as_ref());
+        } else {
+            self.cosmetics.play(world, side, tick, cosmetics);
+            self.actions.note(world, tick, asked, before);
         }
         let record = Record::take(world, &self.what, &self.signals);
-        self.records.insert(tick, record);
+        self.records.insert(tick, Arc::new(record));
     }
 
     /// Compares the state after the input tick the server processed last with what was predicted
@@ -326,17 +373,30 @@ impl Prediction {
             // Every tick up to `now`, which hasn't run.
             let behind = self.inputs.len().saturating_sub(1);
             let past_cap = behind > self.section.max_rerun_ticks as usize;
+            let rejected = self.actions.settle(processed, side);
+            self.cosmetics.expire(processed);
+            let unknown = !rejected.is_empty() && !self.records.contains_key(&processed);
             if self.holding && past_cap {
+                undo(world, side, &rejected);
                 self.show_servers(world, side);
-            } else if self.holding || self.disagrees(processed, side) {
+            } else if self.holding || self.disagrees(processed, side) || unknown {
                 let drawn = Drawn::of(world, self.entities());
                 match past_cap {
-                    true => self.hold(world, side),
-                    false => self.correct(world, pass, side, processed, now),
+                    true => {
+                        undo(world, side, &rejected);
+                        self.hold(world, side);
+                    }
+                    false => self.correct(world, pass, side, processed..now, &rejected),
                 }
-                self.fades
-                    .start(world, drawn, self.section.smoothing_seconds());
+                let section = &self.section;
+                self.fades.start(
+                    world,
+                    drawn,
+                    section.smoothing_seconds(),
+                    section.snap_distance,
+                );
             }
+            self.tell_rejected(world, rejected);
         }
         if !self.holding && self.inputs.len() >= MAX_INPUT_TICKS {
             tracing::warn!(target: "concordia::net", "the server processed no input for {MAX_INPUT_TICKS} ticks; showing its state");
@@ -380,37 +440,58 @@ impl Prediction {
         }
     }
 
-    /// Goes back to `from`, takes the server's state there, and runs the ticks up to `now` again.
+    /// Goes back to the first of `ticks`, takes the server's state there without what the
+    /// `rejected` actions did, and runs the ticks after it again (the end hasn't run yet).
     fn correct(
         &mut self,
         world: &mut World,
         pass: &mut PredictPass<'_>,
         side: &Side<'_>,
-        from: u64,
-        now: u64,
+        ticks: std::ops::Range<u64>,
+        rejected: &[Started],
     ) {
         self.holding = false;
-        let record = self.records.remove(&from);
-        for (net, entity) in self.what.entities.clone() {
-            if let Some(record) = &record {
+        let record = self.records.remove(&ticks.start);
+        if let Some(record) = &record {
+            for entity in self.entities().collect::<Vec<_>>() {
                 warn_failed(record.restore(world, entity, side.codecs));
             }
-            let link = (net, entity);
+        }
+        undo(world, side, rejected);
+        for (net, own) in &self.what {
+            let link = (*net, own.entity);
+            let access = side.access();
             warn_failed(take_servers(
                 world,
                 link,
-                &self.what.components,
-                &side.access(),
+                &own.components,
+                &access,
+                Match::Near,
             ));
         }
-        self.signals = record.map(|r| r.signals()).unwrap_or_default();
+        // What a rejected action raised for the next tick goes with it.
+        self.signals = match rejected.is_empty() {
+            true => record.map(|r| r.signals()).unwrap_or_default(),
+            false => PredictedSignals::default(),
+        };
         self.records.clear();
         let base = Record::take(world, &self.what, &self.signals);
-        self.records.insert(from, base);
-        let later: Vec<u64> = self.inputs.range(..now).map(|(tick, _)| *tick).collect();
+        self.records.insert(ticks.start, Arc::new(base));
+        let later: Vec<u64> = self.inputs.range(..ticks.end).map(|(t, _)| *t).collect();
         self.stats.rerun_ticks += later.len() as u64;
         for tick in later {
             self.run(world, pass, side, tick, true);
+        }
+    }
+
+    /// Stops what `rejected` actions played and tells the client's other systems.
+    fn tell_rejected(&mut self, world: &mut World, rejected: Vec<Started>) {
+        self.stats.rejected_actions += rejected.len() as u64;
+        for started in rejected {
+            let (action, key) = (started.request.action, started.request.key);
+            tracing::debug!(target: "concordia::net", action, key, "predicted action rejected");
+            self.cosmetics.undo(world, started.entity, started.tick);
+            world.signal(started.entity, ActionRejected { action, key });
         }
     }
 
@@ -424,14 +505,31 @@ impl Prediction {
     }
 
     fn show_servers(&self, world: &mut World, side: &Side<'_>) {
-        for (net, entity) in &self.what.entities {
-            let link = (*net, *entity);
+        for (net, own) in &self.what {
+            let link = (*net, own.entity);
+            let access = side.access();
             warn_failed(take_servers(
                 world,
                 link,
-                &self.what.components,
-                &side.access(),
+                &own.components,
+                &access,
+                Match::Exact,
             ));
+        }
+    }
+}
+
+/// Puts entities back to before their first `rejected` action: what it did to state the server
+/// doesn't replicate is undone too. The server's values go on top.
+fn undo(world: &mut World, side: &Side<'_>, rejected: &[Started]) {
+    let mut done = BTreeSet::new();
+    for started in rejected {
+        if let Some(before) = started
+            .before
+            .as_ref()
+            .filter(|_| done.insert(started.entity))
+        {
+            warn_failed(before.restore(world, started.entity, side.codecs));
         }
     }
 }

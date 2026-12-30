@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "jump_speed": 4.5,
+    "max_speed": 5.0
+  },
+  "description": "Moves a character by its owner's [`MoveInput`](crate::MoveInput)s (M22 22.3b): on the server and\nstandalone it steers the physics step, and on the owner's client it is predicted (with\n`NetPredicted` and `[net.prediction]`). Without inputs, a predicted system may write\n`CharacterMotion` itself and the client still predicts the move. A character without this\ncomponent is never predicted by the engine.",
+  "properties": {
+    "input_left": {
+      "default": 0.0,
+      "description": "Seconds the last input still counts for. Play state; never author it.",
+      "type": "number"
+    },
+    "jump_speed": {
+      "description": "Upward speed of a jump in meters per second (0: it can't jump).",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "max_speed": {
+      "description": "Speed at full input, in meters per second.",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "CharacterMover",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CharacterMover"
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "direction": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "jump": false
+  },
+  "description": "The input of built-in predicted movement (M22 22.3b): how a `CharacterMover`'s owner wants to\nmove now. Raise it on the character every tick; it says a state, not a distance, so repeating\nit or sending more of them moves nobody faster. The newest one of a tick counts.",
+  "properties": {
+    "direction": {
+      "description": "Where to, in world axes: y is ignored, length 1 (the most that counts) is full speed.\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    },
+    "jump": {
+      "description": "Jump, if standing on walkable ground.",
+      "type": "boolean"
+    }
+  },
+  "title": "MoveInput",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "MoveInput"
+}

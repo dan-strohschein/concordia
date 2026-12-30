@@ -325,6 +325,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **Tests:**
   - `predicted_movement_matches_the_server_within_tolerance_at_150ms`
   - `a_rejected_action_rolls_back_its_effects`
+- **As built (2026-12-30):** `CharacterMover` with the input `MoveInput` (system `physics.mover`); `StartAction`, `PredictedActions` and `ActionRejected` for actions; cosmetics of predicted systems play once; `replicated(tolerance = ..)`; `[net.prediction] snap_distance`; `Follow` for cameras. The protocol version is 4. ADR-0462 has the details. Riding a moving platform is corrected nearly every tick, though drawn smoothly. Projectile prediction moved to the backlog (R6; `plans/later-backlog.md`, section 18). The sample (22.3e) should use `CharacterMover`, `StartAction` and `Follow`.
 
 **22.3c: Interpolation and lag compensation** (interpolation 100 ms, rewind cap 200 ms by default)
 - **What it builds:**

@@ -27,6 +27,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 - Prefabs instantiate as flattened copies with fresh ids; any string equal to a prefab entity id is remapped (so `Parent` and other id references follow).
 - **Hidden and inactive go down the hierarchy:** a marked entity's whole subtree is hidden (not drawn) or inactive (not drawn, not simulated); inactive implies hidden. `scene.activity` derives terra's `InactiveInHierarchy` each tick, walking the hierarchy only when the inactive roots or the `Parent` links changed (a world-resource cache, never hashed). Neither import nor `scene.activity` copies the authored tags down to children.
 - **Drawn elsewhere** (M22 22.3a, `builtin/presented.rs`): `PresentedOffset` (presentation-only, registered by the network module) draws an entity and its children away from their `Transform`; `drawn_transform`, `drawn_world_transform(s)` apply it. The renderer uses these; the simulation, picking, UI and audio use `world_transform(s)`.
+- **Following** (M22 22.3b, `builtin/follow.rs`): `Follow { target, offset }` keeps a root entity (a camera) at an offset from the target's simulated world place, set by `scene.follow` in `FrameEnd`. `drawn_transform` adds the target's own fading offset, which no hash sees. A target that follows another isn't looked through.
 - **Network sides** (M22 22.3-pre-a): `integrate_velocity` is `server_only`; `scene.owned`, `scene.activity` and `terra.lod` run on both sides, since each derives local state from what the world holds.
 
 ## How to test

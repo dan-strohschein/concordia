@@ -102,6 +102,19 @@ pub struct Teleport {
     pub reset_velocity: bool,
 }
 
+/// The input of built-in predicted movement (M22 22.3b): how a `CharacterMover`'s owner wants to
+/// move now. Raise it on the character every tick; it says a state, not a distance, so repeating
+/// it or sending more of them moves nobody faster. The newest one of a tick counts.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(rpc(server, predicted), category = "Physics", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct MoveInput {
+    /// Where to, in world axes: y is ignored, length 1 (the most that counts) is full speed.
+    pub direction: Vec3,
+    /// Jump, if standing on walkable ground.
+    pub jump: bool,
+}
+
 /// The entities whose bodies this body never touches (Unreal's `MoveIgnoreActors`, Godot's
 /// collision exceptions), in either direction. Sorted and unique.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]

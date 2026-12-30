@@ -17,6 +17,7 @@ use concordia_core::jobs::JobSystem;
 use concordia_core::time::Tick;
 
 use crate::command::{CommandBuffer, TerraStats};
+use crate::component::Component;
 use crate::error::ScheduleError;
 use crate::lod::Due;
 use crate::net_side::{
@@ -66,6 +67,11 @@ pub trait System: Send {
     fn predicted_writes(&self) -> &[&'static str] {
         &[]
     }
+    /// For a predicted system: the component (by stable name) an entity needs for it to touch the
+    /// entity at all (`None`: it may touch every predicted one).
+    fn predicted_needs(&self) -> Option<&'static str> {
+        None
+    }
     /// An input system (ADR-0527): it runs before every processor of its phase that isn't
     /// ordered before it, so the events it raises with [`World::signal_now`] reach them.
     fn is_input(&self) -> bool {
@@ -81,6 +87,7 @@ pub struct FnSystem<F> {
     before: Vec<String>,
     side: NetSide,
     predicted_writes: Vec<&'static str>,
+    predicted_needs: Option<&'static str>,
     input: bool,
 }
 
@@ -106,6 +113,14 @@ impl<F> FnSystem<F> {
     pub fn predicted(mut self, writes: &[&'static str]) -> Self {
         self.side = NetSide::Predicted;
         self.predicted_writes = writes.to_vec();
+        self
+    }
+
+    /// For a [`predicted`](Self::predicted) system: it touches only entities with `C`, so the others
+    /// keep the server's values of what it writes.
+    #[must_use]
+    pub fn only_with<C: Component>(mut self) -> Self {
+        self.predicted_needs = Some(C::type_info().name);
         self
     }
 
@@ -142,6 +157,7 @@ where
         before: Vec::new(),
         side: NetSide::Both,
         predicted_writes: Vec::new(),
+        predicted_needs: None,
         input: false,
     }
 }
@@ -168,6 +184,10 @@ where
 
     fn predicted_writes(&self) -> &[&'static str] {
         &self.predicted_writes
+    }
+
+    fn predicted_needs(&self) -> Option<&'static str> {
+        self.predicted_needs
     }
 
     fn is_input(&self) -> bool {
@@ -272,6 +292,14 @@ impl Node {
         match self {
             Node::System { system, .. } => system.predicted_writes().to_vec(),
             Node::Processor(p) => p.decl().written_names(),
+        }
+    }
+
+    /// The component an entity needs for this predicted node to touch it, if it says so.
+    fn predicted_needs(&self) -> Option<&'static str> {
+        match self {
+            Node::System { system, .. } => system.predicted_needs(),
+            Node::Processor(_) => None,
         }
     }
 

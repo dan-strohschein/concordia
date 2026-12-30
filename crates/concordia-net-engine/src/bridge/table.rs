@@ -31,6 +31,8 @@ pub struct Property {
     pub condition: PropertyCondition,
     /// How it is squeezed onto the wire.
     pub quantize: Quantize,
+    /// How far a prediction may be from it, per number (0: only the wire's rounding).
+    pub tolerance: f32,
 }
 
 /// One component with replicated fields.
@@ -270,6 +272,8 @@ fn property(
             field.name, ty.name, marks.quantize
         ))
     })?;
+    check_tolerance(ty, marks.tolerance)
+        .map_err(|e| NetEngineError::Marks(format!("{component}.{}: {e}", field.name)))?;
     Ok(Property {
         id,
         component,
@@ -278,7 +282,24 @@ fn property(
         ty,
         condition: condition(marks.condition),
         quantize,
+        tolerance: marks.tolerance,
     })
+}
+
+/// Errors on a tolerance that is negative, not finite, or on a field that isn't made of numbers.
+fn check_tolerance(ty: &'static TypeInfo, tolerance: f32) -> Result<(), String> {
+    if !(tolerance.is_finite() && tolerance >= 0.0) {
+        return Err(format!(
+            "tolerance must be finite and at least 0, got {tolerance}"
+        ));
+    }
+    match tolerance > 0.0 && ValueShape::of(ty) == ValueShape::Opaque {
+        true => Err(format!(
+            "its type {} has no numbers for a tolerance",
+            ty.name
+        )),
+        false => Ok(()),
+    }
 }
 
 /// The replication crate's condition for a reflect mark.

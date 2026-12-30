@@ -27,6 +27,8 @@ pub use types::{
     NetEntity, NetMap, NetOrigin, NetOwner, NetParent, NetParentLink, NetReplicated, NetSource,
 };
 
+pub use concordia_script_protocol::action::{ActionRejected, PredictedActions, StartAction};
+
 use concordia_reflect::{RegistryError, TypeRegistry};
 
 /// Registers the module's component and signal types.
@@ -37,6 +39,9 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     concordia_terra::register_component::<NetOrigin>(registry)?;
     concordia_terra::register_component::<NetParent>(registry)?;
     concordia_terra::register_component::<NetPredicted>(registry)?;
+    concordia_terra::register_component::<StartAction>(registry)?;
+    concordia_terra::register_component::<PredictedActions>(registry)?;
+    concordia_terra::register_component::<ActionRejected>(registry)?;
     concordia_terra::register_component::<concordia_terra::Predicted>(registry)?;
     concordia_terra::register_component::<concordia_scene::builtin::PresentedOffset>(registry)?;
     concordia_terra::register_component::<relevance::NetViewer>(registry)?;

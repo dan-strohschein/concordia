@@ -8,6 +8,7 @@ use syn::meta::ParseNestedMeta;
 pub struct ReplicatedAttr {
     condition: TokenStream,
     quantize: TokenStream,
+    tolerance: f32,
 }
 
 /// A parsed `#[reflect(rpc(..))]`.
@@ -17,11 +18,12 @@ pub struct RpcAttr {
     predicted: bool,
 }
 
-/// Parses `replicated` or `replicated(<condition>?, <quantize>?)`.
+/// Parses `replicated` or `replicated(<condition>?, <quantize>?, tolerance = <number>?)`.
 pub fn replicated(meta: &ParseNestedMeta) -> syn::Result<ReplicatedAttr> {
     let mut out = ReplicatedAttr {
         condition: quote! { ::concordia_reflect::NetCondition::All },
         quantize: quote! { ::concordia_reflect::NetQuantize::Exact },
+        tolerance: 0.0,
     };
     if meta.input.is_empty() || meta.input.peek(syn::Token![,]) {
         return Ok(out);
@@ -49,9 +51,15 @@ pub fn replicated(meta: &ParseNestedMeta) -> syn::Result<ReplicatedAttr> {
                 out.quantize =
                     quote! { ::concordia_reflect::NetQuantize::Rotation { bits: #bits } };
             }
+            Some("tolerance") => {
+                out.tolerance = float(&inner)?;
+                if out.tolerance.is_nan() || out.tolerance < 0.0 {
+                    return Err(inner.error("tolerance must be at least 0"));
+                }
+            }
             _ => {
                 return Err(inner.error(
-                    "expected a condition (`all`, `owner_only`, `skip_owner`, `initial_only`) or a quantization (`range(min = .., max = .., bits = ..)`, `unit(bits = ..)`, `rotation(bits = ..)`)",
+                    "expected a condition (`all`, `owner_only`, `skip_owner`, `initial_only`), a quantization (`range(min = .., max = .., bits = ..)`, `unit(bits = ..)`, `rotation(bits = ..)`) or `tolerance = ..`",
                 ));
             }
         }
@@ -112,10 +120,12 @@ pub fn replicated_tokens(attr: Option<&ReplicatedAttr>) -> TokenStream {
         Some(ReplicatedAttr {
             condition,
             quantize,
+            tolerance,
         }) => quote! {
             ::std::option::Option::Some(::concordia_reflect::Replicated {
                 condition: #condition,
                 quantize: #quantize,
+                tolerance: #tolerance,
             })
         },
         None => quote! { ::std::option::Option::None },

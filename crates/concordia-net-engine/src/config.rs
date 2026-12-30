@@ -19,7 +19,7 @@ pub enum NetRole {
 }
 
 /// `[net.prediction]` in `concordia.toml` (M22 22.3a, ADR-0462).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PredictionSection {
     /// Client: predict the entities the server marks `NetPredicted` for this player.
@@ -29,6 +29,9 @@ pub struct PredictionSection {
     pub max_rerun_ticks: u32,
     /// Client: milliseconds over which what a correction moved is drawn into place (0: at once).
     pub smoothing_ms: u32,
+    /// Client: a correction that moves something further than this many metres is shown at once
+    /// (a teleport), not smoothed.
+    pub snap_distance: f32,
     /// Server: ticks of a player's inputs that may wait before two are taken at once.
     pub input_buffer_ticks: u32,
 }
@@ -39,6 +42,7 @@ impl Default for PredictionSection {
             enabled: false,
             max_rerun_ticks: 30,
             smoothing_ms: 100,
+            snap_distance: 3.0,
             input_buffer_ticks: 3,
         }
     }
@@ -62,6 +66,12 @@ impl PredictionSection {
         };
         within("max_rerun_ticks", self.max_rerun_ticks, 1, 240)?;
         within("smoothing_ms", self.smoothing_ms, 0, 1000)?;
+        if !(0.0..=1000.0).contains(&self.snap_distance) {
+            return Err(NetEngineError::Config(format!(
+                "prediction.snap_distance must be 0–1000 metres, got {}",
+                self.snap_distance
+            )));
+        }
         within("input_buffer_ticks", self.input_buffer_ticks, 1, 16)
     }
 }
@@ -162,7 +172,7 @@ impl NetSection {
 }
 
 /// The network protocol version peers must share (in the build identity).
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// The session's control channel (joins, tokens, the join snapshot).
 pub const CONTROL: ChannelId = ChannelId(0);

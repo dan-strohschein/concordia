@@ -83,6 +83,24 @@ pub struct Replicated {
     /// How it is quantized.
     #[serde(default)]
     pub quantize: NetQuantize,
+    /// How far (per number, in the field's unit) a client's prediction may be from the server's
+    /// value before it is corrected (M22 22.3b); 0: not at all.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tolerance: f32,
+}
+
+impl Replicated {
+    /// Checks the quantization and the tolerance.
+    pub fn validate(&self) -> Result<(), String> {
+        self.quantize.validate()?;
+        match self.tolerance.is_finite() && self.tolerance >= 0.0 {
+            true => Ok(()),
+            false => Err(format!(
+                "tolerance must be finite and at least 0, got {}",
+                self.tolerance
+            )),
+        }
+    }
 }
 
 /// Where an RPC runs.
@@ -118,4 +136,27 @@ fn yes() -> bool {
 
 fn is_false(value: &bool) -> bool {
     !value
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tolerance_that_makes_no_sense_is_refused_by_name() {
+        for (tolerance, fine) in [(0.0, true), (1.5, true), (-1.0, false), (f32::NAN, false)] {
+            let marks = Replicated {
+                tolerance,
+                ..Replicated::default()
+            };
+            match marks.validate() {
+                Ok(()) => assert!(fine, "{tolerance}"),
+                Err(why) => assert!(!fine && why.contains("tolerance"), "{why}"),
+            }
+        }
+    }
 }

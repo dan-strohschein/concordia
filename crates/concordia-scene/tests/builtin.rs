@@ -133,7 +133,8 @@ fn headless_schedule_runs_simulation_lod_from_world_positions() {
             "scene.owned",
             "scene.activity",
             "terra.lod",
-            "integrate_velocity"
+            "integrate_velocity",
+            "scene.follow"
         ]
     );
 

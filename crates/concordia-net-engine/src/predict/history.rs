@@ -30,12 +30,14 @@ pub(super) struct Record {
     signals: PredictedSignals,
 }
 
-/// What a client predicts now.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Predicted {
-    /// The entities, by network id.
-    pub(super) entities: BTreeMap<NetId, EntityId>,
-    /// The components predicted systems write.
+/// What a client predicts now, by network id.
+pub(super) type Predicted = BTreeMap<NetId, Own>;
+
+/// An entity a client predicts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Own {
+    pub(super) entity: EntityId,
+    /// The components predicted systems write on it.
     pub(super) components: BTreeSet<&'static str>,
 }
 
@@ -49,22 +51,22 @@ pub(super) struct Access<'a> {
 impl Record {
     /// The predicted entities as they are now.
     pub(super) fn take(world: &World, what: &Predicted, signals: &PredictedSignals) -> Self {
-        let save = |entity: EntityId| Saved {
-            components: what
+        let save = |own: &Own| Saved {
+            components: own
                 .components
                 .iter()
                 .map(|name| {
-                    let value = world.get_dyn(entity, name).ok();
+                    let value = world.get_dyn(own.entity, name).ok();
                     (*name, value.map(|v| v.clone_dyn()))
                 })
                 .collect(),
             others: states(world)
                 .iter()
-                .map(|s| s.save(world, entity))
+                .map(|s| s.save(world, own.entity))
                 .collect(),
         };
         Self {
-            entities: what.entities.values().map(|e| (*e, save(*e))).collect(),
+            entities: what.values().map(|own| (own.entity, save(own))).collect(),
             signals: signals.clone(),
         }
     }
@@ -80,9 +82,9 @@ impl Record {
         what: &Predicted,
         access: &Access<'_>,
     ) -> Result<Option<&'static str>, NetEngineError> {
-        for (net, entity) in &what.entities {
+        for (net, own) in what {
             let (Some(saved), Some(remote)) =
-                (self.entities.get(entity), access.replica.entity(*net))
+                (self.entities.get(&own.entity), access.replica.entity(*net))
             else {
                 continue;
             };
@@ -90,7 +92,9 @@ impl Record {
                 let Some(entry) = access.table.component(name) else {
                     continue;
                 };
-                if !wrong_fields(value.as_deref(), entry, access.table, remote)?.is_empty() {
+                if !wrong_fields(value.as_deref(), entry, access.table, remote, Match::Near)?
+                    .is_empty()
+                {
                     return Ok(Some(name));
                 }
             }
@@ -153,30 +157,47 @@ fn put(
         .map_err(failed)
 }
 
-/// Gives `entity` the server's value of every predicted field that differs from its own; if any
-/// did, the state outside its components follows.
+/// How close a value must be to the server's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Match {
+    /// Within the field's tolerance and the wire's rounding.
+    Near,
+    /// The very value the server sent.
+    Exact,
+}
+
+/// Gives `entity` the server's value of every one of `components`' fields, if any of them is
+/// further off than `unless` allows; the state outside its components then follows.
 pub(super) fn take_servers(
     world: &mut World,
     (net, entity): (NetId, EntityId),
     components: &BTreeSet<&'static str>,
     access: &Access<'_>,
+    unless: Match,
 ) -> Result<(), NetEngineError> {
     let Some(remote) = access.replica.entity(net) else {
         return Ok(());
     };
-    let mut corrected = false;
-    for name in components {
-        let Some(entry) = access.table.component(name) else {
-            continue;
-        };
-        let now = world.get_dyn(entity, name).ok();
-        let wrong = wrong_fields(now, entry, access.table, remote)?;
-        if !wrong.is_empty() {
-            corrected |= write_fields(world, entity, entry, &wrong)?;
-        }
+    let entries: Vec<&ComponentEntry> = components
+        .iter()
+        .filter_map(|name| access.table.component(name))
+        .collect();
+    let wrong = |world: &World, entry: &ComponentEntry, matching: Match| {
+        let now = world.get_dyn(entity, entry.info.name).ok();
+        wrong_fields(now, entry, access.table, remote, matching)
+    };
+    let mut off = false;
+    for entry in &entries {
+        off = off || !wrong(world, entry, unless)?.is_empty();
     }
-    if !corrected {
+    if !off {
         return Ok(());
+    }
+    for entry in entries {
+        let fields = wrong(world, entry, Match::Exact)?;
+        if !fields.is_empty() {
+            write_fields(world, entity, entry, &fields)?;
+        }
     }
     for state in states(world).iter() {
         state
@@ -209,6 +230,7 @@ fn wrong_fields(
     entry: &ComponentEntry,
     table: &PropertyTable,
     remote: &ClientEntity,
+    matching: Match,
 ) -> Result<Vec<(Property, Bytes)>, NetEngineError> {
     let sent: Vec<(Property, Bytes)> = table.properties()[entry.first..entry.end]
         .iter()
@@ -222,14 +244,22 @@ fn wrong_fields(
     let wrong = sent
         .into_iter()
         .zip(held)
-        .filter(|((p, sent), held)| !agrees(held, sent, p.quantize));
+        .filter(|((p, sent), held)| match matching {
+            Match::Near => !agrees(held, sent, p),
+            Match::Exact => held != sent,
+        });
     Ok(wrong.map(|(sent, _)| sent).collect())
 }
 
-/// Whether `held` is what the server sent, give or take the wire's rounding: the client started
-/// from a rounded value itself, so its own may round to the next step.
-fn agrees(held: &Bytes, sent: &Bytes, rule: Quantize) -> bool {
+/// Whether `held` is what the server sent, give or take the field's tolerance and the wire's
+/// rounding: the client started from a rounded value itself, so its own may round to the next step.
+fn agrees(held: &Bytes, sent: &Bytes, property: &Property) -> bool {
+    let rule = property.quantize;
     if held == sent {
+        return true;
+    }
+    if held.len() == sent.len() && property.tolerance > 0.0 && near(held, sent, property.tolerance)
+    {
         return true;
     }
     let (Ok(rounded), Ok(half_step)) = (codec::round_trip(held, rule), rule.max_error()) else {
@@ -241,13 +271,15 @@ fn agrees(held: &Bytes, sent: &Bytes, rule: Quantize) -> bool {
     if rule.is_exact() || rounded.len() != sent.len() {
         return false;
     }
-    let near = |sign: f32| {
-        floats(&rounded)
-            .zip(floats(sent))
-            .all(|(a, b)| (a - sign * b).abs() <= half_step * STEPS)
-    };
+    let turned: Vec<u8> = floats(sent).flat_map(|x| (-x).to_le_bytes()).collect();
     // A quaternion and its negative are the same rotation.
-    near(1.0) || (matches!(rule, Quantize::Rotation { .. }) && near(-1.0))
+    near(&rounded, sent, half_step * STEPS)
+        || (matches!(rule, Quantize::Rotation { .. }) && near(&rounded, &turned, half_step * STEPS))
+}
+
+/// Whether every number of `a` is within `most` of `b`'s.
+fn near(a: &[u8], b: &[u8], most: f32) -> bool {
+    floats(a).zip(floats(b)).all(|(a, b)| (a - b).abs() <= most)
 }
 
 /// Half steps two values one step apart may differ by, with room for a rebuilt fourth component.

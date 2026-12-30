@@ -267,8 +267,7 @@ impl NetClient {
                     self.prediction.on_header(applied.sequence, processed);
                 }
             }),
-            c if is_rpc_channel(c) => crate::rpc::decode_call(&bytes)
-                .and_then(|call| crate::rpc::client_deliver(world, &self.rpc, &call, &self.map)),
+            c if is_rpc_channel(c) => self.on_rpc(world, &bytes),
             CHECKS => self.on_check(world, &bytes),
             other => Err(NetEngineError::Net(
                 concordia_net::NetError::UnknownChannel(other),
@@ -276,6 +275,15 @@ impl NetClient {
         };
         if let Err(e) = result {
             warn("message from the server ignored", &e);
+        }
+    }
+
+    /// Raises an RPC from the server, unless it is a cosmetic this client predicted and played.
+    fn on_rpc(&mut self, world: &mut World, bytes: &[u8]) -> Result<(), NetEngineError> {
+        let call = crate::rpc::decode_call(bytes)?;
+        match self.prediction.already_played(&call) {
+            true => Ok(()),
+            false => crate::rpc::client_deliver(world, &self.rpc, &call, &self.map),
         }
     }
 

@@ -50,15 +50,17 @@ impl Fades {
     }
 
     /// Draws what moved since `before` where it was, to fade over `seconds` (0: shows it at once).
-    pub(super) fn start(&mut self, world: &mut World, before: Drawn, seconds: f32) {
+    /// What moved further than `snap` metres is shown at once.
+    pub(super) fn start(&mut self, world: &mut World, before: Drawn, seconds: f32, snap: f32) {
         for (entity, was) in before.0 {
             let Some(now) = world.get::<Transform>(entity).copied() else {
                 continue;
             };
             let offset = PresentedOffset::between(&was, &now);
-            let moved = offset.translation.length() > SMALLEST
-                || offset.rotation.angle_between(Default::default()) > SMALLEST;
-            if moved && seconds > 0.0 && world.insert(entity, offset).is_ok() {
+            let distance = offset.translation.length();
+            let moved =
+                distance > SMALLEST || offset.rotation.angle_between(Default::default()) > SMALLEST;
+            if moved && distance <= snap && seconds > 0.0 && world.insert(entity, offset).is_ok() {
                 self.0.insert(entity, seconds);
             } else {
                 self.stop(world, entity);

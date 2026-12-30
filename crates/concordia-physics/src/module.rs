@@ -182,6 +182,8 @@ impl EngineModule for PhysicsModule {
         register_component::<CharacterController>(registry)?;
         register_component::<CharacterMotion>(registry)?;
         register_component::<crate::CharacterLaunch>(registry)?;
+        register_component::<crate::CharacterMover>(registry)?;
+        register_component::<crate::MoveInput>(registry)?;
         register_component::<crate::CharacterState>(registry)?;
         // Signals, so gameplay modules can receive them by name (2.10c.1).
         register_component::<ContactBegan>(registry)?;
@@ -223,9 +225,11 @@ impl PhysicsModule {
         world.insert_resource(PhysicsQueries(shared.clone()));
         let characters = PhysicsCharacters(PhysicsQueries(shared.clone()));
         PredictedStates::register(world, characters.clone());
-        world.insert_resource(characters);
+        world.insert_resource(characters.clone());
         crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
+        // Right before the step, which moves what it steers.
+        schedule.add_in(Phase::Physics, crate::mover::mover_system(characters));
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
         schedule.add_in(Phase::Physics, follow_system(shared.clone()));
         schedule.add_in(Phase::PrePhysics, crate::cursor::cursor_system());

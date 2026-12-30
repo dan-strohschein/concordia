@@ -44,12 +44,24 @@ Standalone play runs all of them. Changing a side needs a new play session, not 
 
 ## Predict what the player controls
 Off by default. Turned on, a player's own actions show at once instead of after a round trip, and the server still decides:
-1. On clients, `[net.prediction]` `enabled = true` in `concordia.toml` (also `max_rerun_ticks`, `smoothing_ms`; `input_buffer_ticks` on the server).
+1. On clients, `[net.prediction]` `enabled = true` in `concordia.toml` (also `max_rerun_ticks`, `smoothing_ms`, `snap_distance`; `input_buffer_ticks` on the server).
 2. On the server, add `NetPredicted {}` to the player's entity (beside its `NetOwner`).
 3. Mark the input `#[reflect(rpc(server, predicted))]` and send it every tick it matters, before the physics phase.
 4. Mark the system that acts on it `.predicted()`. It runs on the server as usual, and on the owning client over predicted entities only. After a wrong guess it runs again for past ticks, so it must depend only on its declared components, its inputs and the tick's `dt`: no clock, random numbers or other entities.
 
-Predicted systems can't spawn or despawn on a client. `net_stats` on a client counts corrections and names the component that differed last; a steady count means a predicted system reads something only the server knows.
+Predicted systems can't spawn or despawn on a client. `net_stats` on a client counts corrections and names the component that differed last; a steady count means a predicted system reads something only the server knows (or the player rides a moving platform). Give a float field some slack with `replicated(tolerance = 0.01)`.
+
+### Walking and jumping, built in
+Give the player's character a `CharacterMover {"max_speed": 5.0, "jump_speed": 4.5}` beside its `CharacterController`, `NetOwner` and `NetPredicted`. Every tick, before the physics phase, raise `MoveInput {direction, jump}` on it: the direction is a wish (up to length 1), so the server decides the speed. Don't write `CharacterMotion` or `Transform` for it as well. To turn it to face its way, write a `.predicted()` system that reads `MoveInput` and sets the rotation. Games that move characters with their own scripts stay as they are.
+
+A camera should follow with `Follow {target, offset}`: corrections then never jerk the view. Corrections longer than `snap_distance` (3 m, `[net.prediction]`) are teleports and show at once.
+
+### Actions: attack, dash, use
+1. Add `PredictedActions {}` to the player's entity. To act, raise `StartAction {action, key, aim}` with `key` = its `next_key()`.
+2. Write one `.predicted()` system that reads `StartAction`, checks that the action is allowed (cooldown, stamina), and only if `actions.start(key)` returns true applies the effects and raises `PlayCue`, `VfxBurst` or your own multicast RPC.
+3. The player sees it at once. If the server doesn't start that key, everything the system wrote is undone, its cues stop, and the client gets the signal `ActionRejected {action, key}`: stop anything else you began there.
+
+Multicast RPCs raised in a predicted system play once, on re-runs and when the server's copy arrives too; raise them with the same arguments on both sides. Leave damage to others to a `.server_only()` system. Projectiles are the server's to spawn; play the shot's sound and flash in the action.
 
 ## Start a session
 1. Start the server first (it writes the certificate clients pin): `mcp__concordia__net_session_start {"role": "server", "bind": "127.0.0.1:7777"}`.
