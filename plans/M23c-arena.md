@@ -76,7 +76,7 @@ It has its own setting and names. Nothing in it comes from the reference port.
 1. A recorded run of the mixed fight and the boss replays exactly at 1 and 8 threads.
 2. The runs use every feature in the line-up table, shown by signals.
 3. The strike limit is never broken.
-4. In a release build on the M3 Pro, a 60 s fight with 50 enemies averages at least 58 fps.
+4. In a release build on the M3 Pro, a 60 s fight with 50 enemies averages at least 58 fps. **Met at 3c7c0d09 (2026-12-31):** 59.99 fps on mains, 59.9 to 60.0 in every 10 seconds, one gap over 17 ms (25 ms) in 3600 frames; GPU time median 13.6 ms, p95 14.1 ms, at 2560 × 1440.
 5. **The author plays it and accepts it.** M23 is done only then.
 
 ## Risks & mitigations
