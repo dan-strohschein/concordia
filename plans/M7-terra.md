@@ -67,8 +67,25 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
 
 **Already done, so not in the work below:** 7.0b2 on Vulkan, 7.0n, 7.0r, and 7.1 to 7.6 (built in M2).
 
+**Baseline with 7.0b's tool (RTX 3090, i7-13700KF, release, median of 3 runs, ms).** Runs agreed within 3%. `interval` is the time between finished frames; game = simulate + extract. Scenes under 16.7 with nothing notable are left out.
+
+| Scene | Interval | GPU (GI) | Game | Render thread | Held back by |
+|---|---|---|---|---|---|
+| m10-lantern-hall | 59.6 | 21.2 | 0 | **59.4** | render thread: `vsm_caster_draws` (sorting casters per light) in every sample |
+| m4-canyon-overhead-taau | 45.1 | 45.1 (40.0) | 0 | 3.4 | GPU |
+| m4-canyon-overhead | 32.3 | 32.3 (28.4) | 0 | 3.4 | GPU |
+| m4-canyon-ground-taau | 31.3 | 31.3 (25.4) | 0 | 3.5 | GPU |
+| m10-spell-arena | 30.2 | 30.2 | 0 | 4.7 | GPU |
+| m4-canyon-ground | 26.0 | 26.0 (21.2) | 0 | 3.5 | GPU |
+| lamplight-play | 17.1 | 12.0 (10.1) | 12.6 | **17.0** | render thread: samples show it waiting on the GPU while it builds acceleration structures |
+| m9-atrium-high, -epic | 16.9 | 16.9 (15.4) | 0 | 0.7 | GPU |
+| m23-arena | 13.1 | 4.8 | 13.1 | 1.7 | game |
+| lamplight-night | 11.2 | 11.2 (9.2) | 0 | 3.6 | GPU |
+
+**The crowd's profile (stack samples of `crowd_100k`):** about two thirds of the cache update and of applying it is copying the large per-entity `EntityItems` in and out of ordered maps. The frame call includes about a fifth waiting for the GPU (the benchmark reads each image back); the rest is spread over per-draw loops: `instance_data`, the motion history's hash map, `represented`'s copies, uploads, asset lookups by path.
+
 **Order**
-1. **7.0b, measurement:** CPU and wall-clock time beside GPU time; the missing texture.
+1. **7.0b, measurement:** CPU and wall-clock time beside GPU time; the missing texture. **Done (2026-12-31).**
 2. **7.7 to 7.9, the crowd:** columnar extraction, the crowd's sequential steps, groups with one brain (P2), the gate.
 3. **7.0d, Photon's cost:** the gather's resolve, the reflections' hit lighting, the cache's fine cascade, card radiosity in large scenes.
 4. **Many lights:** `vsm.bin`, `vsm.render` and the forward pass in the lantern hall and the spell arena (new).
@@ -93,7 +110,7 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
 - **Done (2026-11-18):** `git mv` keeps history; the hygiene test `ecs_is_called_terra_everywhere` allows the old name only in ADRs and plan history (M0 plan, M7 plan, `plans/README.md`).
 
 ### Phase 7.0b: Perf measurement that answers "does it hold the frame rate?", then the budgets
-- **Status:** planned (author, 2026-11-28, after M8 8.13–8.14). This is P1's opening phase.
+- **Status:** **done on Linux (2026-12-31)** (author, 2026-11-28, after M8 8.13–8.14). Reports hold the CPU's work, the time between frames, the limiting stream and several runs' spread; budgets can bound them. Two mistakes in the tool itself were found by its first runs and fixed: it let only one frame overlap (the editor's setting; a game's window uses two), and it hashed the world on every tick, which a running game doesn't. The time between *displayed* frames (a present mode) is not built: offscreen frames answer the milestone's question. Budgets are written at the close, when the costs have come down.
 - **Why:** after M8 8.13 the runner measures **GPU work per pass** well: frames match the sum of
   their named passes (1.01–1.16), two runs agree within 3 %, and readback is reported apart. It
   doesn't yet say **how fast the game runs**:
