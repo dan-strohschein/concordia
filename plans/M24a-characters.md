@@ -1,0 +1,480 @@
+# M24a: Characters (morph targets, faces and lip sync, joints, ragdolls)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX), M4 (meshlets, virtual shadow maps, path tracer), M8 (fracture and garments), M12 (rigs), M13 (animation graphs), M22 (what a server owns) · Detail level: **24a.1–24a.4 refined 2026-12-30; 24a.0 and 24a.5 outline** · Estimated effort: ~10–14 weeks of work, less in calendar time because two streams run in parallel (rough until 24a.0)
+
+> Added on 2026-12-30 by the author's decision, and split into three parts the same day, each with its own plan and gate: **M24a characters** (this file), [M24b worlds](M24b-worlds.md) and [M24c splats](M24c-splats.md). ADR block 0560–0579. **M24 runs before M25** (author, 2026-12-30), because M25a needs this part's faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
+
+## Goal & context
+Characters whose faces move and speak, and whose bodies react when they are hit, fall and get up. All of it is usable by an agent over MCP.
+
+| Feature | What exists today | What is missing |
+|---|---|---|
+| Morph targets | glTF weight channels import (`ChannelPath::Weights`) | Sampling skips them; no mesh deltas, no GPU pass |
+| Faces and lip sync | Aim and look-at rig units (M12) | Visemes, expressions, a lip-sync track |
+| Joints and ragdolls | Jolt bodies, skeletons, kinematic attachment (M21) | Joints of any kind (the shim wraps none), falling, getting up, flinches, lost limbs |
+
+## Scope / Non-goals
+**In scope:** the features above, their Engine API methods and MCP tools, importer mappings where a source engine has the same thing, packaging, and a sample.
+
+**Not in scope**
+- Motion matching, full-body IK and muscle-driven animation (backlog §12).
+- Vehicles. The joints built here are a base for them (backlog §12).
+- Ragdolls that affect play (backlog §12).
+- Dialogue lines, subtitles and the cinematic timeline (M25a).
+- Any API-keyed service (rule zero).
+
+## Crates & directories
+**New** (names confirmed at 24a.0)
+- `crates/concordia-face`: face maps, viseme tracks, the face in play and lip sync.
+- `crates/concordia-ragdoll`: ragdoll assets, falling, getting up, flinching and lost limbs.
+
+**Touched**
+- `concordia-anim`, `concordia-assets`, `concordia-import-gltf`, `concordia-import-fbx`: morph weights and deltas.
+- `concordia-render`, `concordia-pathtrace`: morphs.
+- `jolt-sys`, `concordia-physics`: joints, Jolt's ragdolls and the effects world.
+- `concordia-interchange` and the Godot and Unreal importers: joints and ragdoll bodies.
+
+**Elsewhere:** `tests/gates/m24a.rs`, `examples/m24-characters/` (the sample).
+
+## How M24a is built and tested
+The author's standing loop (2026-12-11): build each stream, then write its new tests and run them suite by suite, re-running only what failed. The full regression runs once, at the end of this part.
+
+**Streams.** Morphs → faces, and joints → ragdolls. They can run at the same time in their own worktrees.
+
+## Phases
+### Phase 24a.0: Refinement and ADRs
+- **Deliverables:** the steps re-checked against the code as it is by then, the open questions answered, the ADRs confirmed, and a budget for each feature on both reference machines.
+- **Done criteria:** the author approves the refined plan.
+
+### Phase 24a.1: Morph targets (was 25a.5; 24.1 before the split)
+Detail level: **Refined 2026-12-30** · ADR-0561 · Estimate: 7–9 days
+
+**Objective.** Shape keys import, animate, blend, render with correct motion, and path-trace. A script or an agent can set one by name.
+
+#### What the code does today
+- `concordia-import-gltf/src/anim.rs` reads weight channels as `ChannelPath::Weights`. `BoundClip::bind` counts them in `skipped`. No importer reads the deltas, and the channels don't say which shape is which.
+- `cu_*` in `crates/ufbx-sys/shim` exposes no blend shapes, though the vendored ufbx reads them (`ufbx_blend_deformer`, `ufbx_blend_channel`, `ufbx_blend_shape`).
+- The Godot importer drops `blend_shapes` surfaces (`map/array_mesh.rs`) and `blend_shape` tracks (`map/anim/track.rs`), with a report line for each.
+- Skinning runs in the vertex shader (`shaders/skin.slang`). Garments already take another route: a compute pass writes a draw's position, normal and tangent streams, and the draw reads them (`cloth.rs`: `Deformed`, `streams`, `place`).
+- The path tracer draws every skinned mesh in its bind pose (its `AGENTS.md`, "Known differences"). A face could not match its reference today.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| T1 | **Shapes are known by name**, never by index. | One clip then drives the head, teeth and lashes, and plays on another model with the same names, as bones already do. |
+| T2 | **A shape an input doesn't key counts as 0** in a full-body blend. In a masked blend, only the shapes the upper input keys change. | A smile fades out when its clip does. An upper-body attack doesn't wipe the face. Property tracks do neither: they renormalize, so they can't carry shapes. |
+| T3 | **A compute pass writes morphed streams, then the vertex shader skins them**, through the garment route. | One deformation route. The four vertex shaders that skin need no new vertex input. |
+| T4 | **Deltas are stored sparse, and grouped by vertex on the GPU.** Each thread writes its own vertex. | Most shapes move few vertices, and no atomics are needed, so the result is the same on every GPU. |
+| T5 | **Tangent deltas are not stored.** The tangent is made perpendicular to the morphed normal. | Saves a third of the data. FBX has no tangent deltas anyway. |
+| T6 | **A mesh with shapes never takes the meshlet path.** | Meshlet bounds would be wrong. Skinned meshes already follow this rule. |
+| T7 | **A script's weight adds to the animated one.** | A character's fixed nose shape and an animated smile must both work. |
+
+#### Public API
+```rust
+// concordia-assets
+pub struct MorphTarget {
+    pub name: String,
+    pub vertices: Vec<u32>,        // ascending, unique
+    pub positions: Vec<[f32; 3]>,  // one per entry in `vertices`
+    pub normals: Vec<[f32; 3]>,    // the same length, or empty
+}
+// MeshData gains `morphs: Vec<MorphTarget>`.
+// ClipData gains `morphs: Vec<MorphTrack>`, replacing `ChannelPath::Weights`.
+pub struct MorphTrack { pub name: String, pub interpolation: Interpolation, pub times: Vec<f32>, pub values: Vec<f32> }
+
+// concordia-script-protocol::anim (component, simulation state)
+pub struct MorphWeights { pub weights: BTreeMap<String, f32> }
+
+// concordia-anim
+pub struct MorphKey(u64);                         // a name's stable hash; a clash is a load error naming both
+pub struct MorphSample { pub key: MorphKey, pub weight: f32 }
+// Pose gains `morphs: Vec<MorphSample>`, sorted by key, left out of the text form when empty.
+pub fn morph_vertices(mesh: &MeshData, weights: &[f32]) -> Result<MorphedVertices, AnimError>;  // the CPU reference
+```
+- `.clip.ron` gains `morphs: { "<shape>": [Key] }`. It is left out when empty, so existing files keep their bytes and `CLIP_VERSION` stays 1.
+- `anim.morphs { entity | mesh }` lists each shape's name, animated weight, script weight, total and largest movement in metres. Setting one is `component.patch` on `MorphWeights`.
+- `anim.inspect` reports the pose's shapes. `render.stats` gains `morphs { draws, vertices, entries, skipped_far }`.
+
+#### Step 24a.1a: Data and importers (2 days)
+1. `MorphTarget` in `concordia-assets/src/data.rs`. `MeshData::validate` checks ascending vertices in range, matching lengths, finite values and unique names.
+2. **glTF:** `primitive.reader().read_morph_targets()`. Names come from `mesh.extras.targetNames`, else `target_<i>`. Entries that move nothing are dropped.
+   - Weight channels split into one `MorphTrack` per shape. Cubic keys keep their tangents.
+   - Non-zero `mesh.weights` or `node.weights` become a `MorphWeights` component in the prefab.
+   - Tangent deltas are ignored, with an import note.
+3. **FBX:** shim functions `cu_mesh_shape_count`, `cu_shape_get` and `cu_shape_offsets`, and shape channels in the bake. FBX's 0–100 becomes 0–1. In-between shapes on one channel are refused with a note naming the channel. Welding needs no change: its key already holds the logical vertex.
+4. **UV generation splits vertices**, so `split` in `concordia-import-model/src/uvs.rs` must carry the shapes through `xref` too. Without this, a generated-UV face tears.
+5. **Levels of detail** need nothing: they index the same vertices.
+6. `concordia-gen`'s GLB writer writes shapes and their clips, so fixtures and agents can make them.
+7. Artifacts are postcard, so the layout change bumps the glTF and FBX importers, every other importer that writes `MeshData` or `ClipData`, and the text clip importer.
+
+**Tests:** `gltf_shapes_import_by_name`, `gltf_weight_channels_split_per_shape`, `fbx_shapes_match_the_same_model_as_gltf`, `generated_uvs_carry_shapes_through_the_split`, `a_shape_out_of_range_is_refused`, `glb_shapes_round_trip`.
+
+#### Step 24a.1b: Clips, poses and graphs (1–2 days)
+1. `BoundClip` samples morph tracks into `Pose.morphs` with the shared samplers. `skipped()` goes, and so do its uses.
+2. `Pose::{lerp, nlerp_toward, add_offset}` and `PoseBlend` follow T2. Additive blends add `weight × value`, since a shape's rest is 0.
+3. Montages, fades and blend spaces need no code of their own if they only call those functions. A test per node kind proves it.
+4. Text clips: read, write, validate and sample `morphs`. `anim.clip_apply` gains edits to set and delete shape keys. Create Editable Copy keeps shapes.
+5. `PresentedPose` carries shapes as `Pose` does.
+6. Only portable maths here: the hygiene test covers `concordia-anim`.
+
+**Tests:** `a_shape_fades_with_its_clip`, `a_masked_layer_keeps_the_face`, `an_additive_clip_adds_its_shapes`, `every_graph_node_blends_shapes`, `old_clip_files_keep_their_bytes`, `shape_hashes_match_at_every_thread_count`.
+
+#### Step 24a.1c: The renderer (2–3 days)
+1. **Upload:** `GpuMesh` gains two buffers: `starts` (one per vertex, plus one) and `entries` (32 bytes: shape index, position delta, normal delta), plus the mesh's `MorphKey`s and each shape's largest movement.
+2. **Shared route:** move `Deformed`, `streams`, the kept previous positions and the barrier from `cloth.rs` into a new `deform.rs`. Garments and morphs both use it.
+3. **Kernel:** `shaders/morph.slang`, 64 threads a group, one dispatch per morphed draw. Weights are one buffer a frame, like the palettes.
+4. **Which weights:** the pose owner's shapes plus the nearest `MorphWeights` up the same chain `pose_owner` walks. A mesh with no skin takes its own.
+5. **Skinned and morphed:** the vertex shader needs last frame's morphed positions as well as last frame's palette. `Instance.motion.x` holds the palette, so the positions' index + 1 goes in `motion.y`, the meshlet visibility base that skinned draws never use. Confirm that no other shader reads it for them.
+6. **All vertex shaders:** `vs`, `shadow_vs`, the material shadow shader and the shadow-page shader read positions through the push block, so `streams` covers them.
+7. **Bounds** grow by the sum of |weight| × largest movement, with `skinning.rs`'s `padded`.
+8. **Caches:** shape weights join the shadow-cache hash and the "did it move" check that garments use. A talking face must redraw its shadow and must not smear under TAA.
+9. **Cost control:** a draw whose weights are all 0 takes the ordinary instanced route. So does one smaller on screen than `[render.morphs] min_pixels` (default 48). A morphed draw is a batch of its own.
+10. Edit-world views draw `MorphWeights` too, so a slider shows at once.
+
+**Tests:** `gpu_morphs_match_the_cpu` (1e-4), `a_morphed_skinned_vertex_matches_the_cpu`, `a_moving_shape_has_motion_vectors`, `a_still_face_has_none`, `a_shape_past_the_bounds_is_not_culled`, `a_changing_shape_redraws_its_shadow`, `zero_weights_stay_instanced`, `garments_draw_as_before` (their goldens unchanged). Metal and Vulkan.
+
+**Targets, first measured here:** one face of 5,000 vertices and 52 shapes under 0.1 ms on the M3 Pro; ten under 0.5 ms.
+
+#### Step 24a.1d: The path tracer (1 day)
+1. `scene_from_world_with` gives the tracer each mesh as posed: `morph_vertices`, then `skin_vertices`. One built mesh per posed draw, shared when nothing deforms it.
+2. This also fixes skinned characters, which trace in their bind pose today. References with characters change, so re-record them on purpose and list each in the PR.
+
+**Tests:** `a_posed_character_traces_as_it_draws`, `a_morphed_face_traces_as_it_draws`, `undeformed_scenes_trace_the_same_image`.
+
+#### Step 24a.1e: Tools, scripts and the other importers (1 day)
+1. `anim.morphs`, the inspector's sliders for `MorphWeights` (from that method, so the editor holds no logic), and the Animator role's scope.
+2. **Scripts** patch `MorphWeights` as they patch any component. Add a guest mirror and its drift check.
+3. **Godot:** `blend_shapes` surfaces and `blend_shape` tracks map instead of dropping. Read both of Godot's modes, relative and normalized.
+4. **Unreal:** the exporter writes meshes through its glTF exporter. Turn on morph targets there. The check against a real project goes on the pre-release list.
+5. **Packages:** shapes sit inside the mesh and clip artifacts, so the cook needs no change. A test proves it.
+6. Docs: `agents-engine-api.md`, the porting guides, and the `AGENTS.md` of each crate touched.
+
+**Tests:** `anim_morphs_lists_every_shape`, `a_script_sets_a_shape`, `godot_blend_shapes_import`, `a_packaged_face_draws_the_same`.
+
+**Fixtures.** Khronos sample models with morph targets, pinned by hash in `gltf-sample-assets/manifest.ron` after checking each licence, and a small face from `concordia-gen`. No model file is committed.
+
+**Done when** a glTF face with shape keys animates in the viewport and in a reference render, and the author has approved golden stills at three weights.
+
+### Phase 24a.2: Faces and lip sync (was 25a.6; 24.2 before the split)
+Detail level: **Refined 2026-12-30** · ADR-0562 · Estimate: 8–11 days · Needs 24a.1a–24a.1c
+
+**Objective.** A character speaks a line, blinks, looks at things and shows a mood, in play and in cinematics, with no service and no trained model.
+
+#### What the code does today
+- `AudioPlayback` (M21 21.38) is simulation state. It gives the playing sound's `position` in seconds, with pitch and loops already handled.
+- `decode_wav` and `decode_ogg` give samples without an audio device.
+- `concordia_rig::solve::orient` has `aim` and `look_at` with a cone limit.
+- `PresentedPose` is drawn instead of `Pose` and is never hashed. `Previews` poses edit-world characters.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| F1 | **15 mouth shapes: MPEG-4's 14 visemes plus rest.** | A published standard. Common character tools export a matching set of 15. |
+| F2 | **What a character says and feels is simulation state. The resulting face is presentation only.** | A server never computes faces, replays stay the same, and distant faces can be skipped freely. |
+| F3 | **The mouth follows `AudioPlayback.position`.** | Pitch, pause and time scale then work with no second clock. |
+| F4 | **A track is a text file** (`.viseme.ron`) that people and agents can edit. | Text is the source of truth. No automatic result is final. |
+| F5 | **Lip sync is made ahead of time, by rules**: letter-to-sound rules plus alignment to the sound. | Rule zero. Better aligners are opt-in plugins that write the same file. |
+| F6 | **English first.** Another language is a rules file and a lexicon, not code. | Keeps the first version honest about what it can do. |
+| F7 | **Faces move by shape keys, and eyes by bones or shape keys.** Bone-only mouths are not supported. | One route to test. Bone-only faces can come later through rigs. |
+
+#### Files and API
+```ron
+// hero.face.ron: which of a model's shapes make each viseme and expression
+(
+    version: 1,
+    visemes: { "PP": { "mouthClose": 1.0 }, "AA": { "jawOpen": 0.7, "mouthFunnel": 0.1 } },
+    expressions: { "joy": (shapes: { "mouthSmile_L": 0.8, "mouthSmile_R": 0.8 }, mouth: 0.4) },
+    blink: { "eyeBlink_L": 1.0, "eyeBlink_R": 1.0 },
+    eyes: Bones(left: "eye.L", right: "eye.R", limit_deg: 25.0),
+)
+```
+```ron
+// greeting.viseme.ron: a spoken line
+(
+    version: 1,
+    language: "en",
+    text: "Good evening.",
+    sound: "asset:<id>",
+    source: (tool: "concordia-lipsync 1", sound_hash: "…"),
+    keys: [(time: 0.00, viseme: "sil"), (time: 0.08, viseme: "kk", strength: 0.8)],
+)
+```
+- `mouth` is how much of an expression's mouth shapes remain while speaking, so a smile doesn't fight the words.
+- **Components** (`concordia-script-protocol`): `Face { map, expression, intensity, look_at: Option<LookTarget>, blink }` and `Speaking { track, started_tick }`. **Signals:** `Speak { entity, track }`, `StopSpeaking` and `SpeechFinished`.
+- **Presentation component:** `PresentedFace { morphs }`. Extraction adds it to the pose's shapes and `MorphWeights`.
+- **Tools:** three, to stay within the role budgets.
+  - `face.map { model, path?, write }` drafts or checks a map against a model's shapes. It recognises the 15-viseme names and the 52 ARKit names, and says what is missing.
+  - `face.lipsync { sound?, text?, language, out }` writes a track and returns how sure it is of each word.
+  - `face.preview { model, map, track?, expression?, times | strip }` renders stills without playing.
+
+#### Step 24a.2a: `concordia-face`, formats and maps (2 days)
+1. A new crate: `format/` (both files: canonical text, validation with JSON pointers, nearest-name hints), `viseme.rs`, `solve.rs`, `engine/`, `lipsync/`.
+2. Importers register `.face.ron` and `.viseme.ron`. The cook reaches both, and the sound through the track.
+3. `face.map`, with its two presets held as data files.
+4. `face` joins the crates the portable-maths test covers. The lip-sync part must pass too, so a track comes out the same on every machine.
+
+**Tests:** round trips and canonical form for both; `a_map_naming_a_missing_shape_suggests_the_nearest`; `the_two_presets_map_their_own_names`.
+
+#### Step 24a.2b: The face in play (2–3 days)
+1. `face.speak` (FrameEnd, simulation): handles the signals. `Speak` starts the track's sound on the entity's `AudioEmitter`, or one it adds. A track with no sound runs on ticks from `started_tick`.
+2. `face.present` (Presentation, after `rig.present`, parallel in chunks): builds the face.
+   - **Mouth:** neighbouring visemes cross-fade. `PP` and `FF` must reach at least 0.9 at their key, because a mouth that never closes on "m" is what people notice first.
+   - **Expression:** fades over 0.2 s, with its mouth part scaled as above.
+   - **Blinks:** every 2–6 s, from `SimRng` keyed by the entity and the blink's number, so every client and replay blinks alike.
+   - **Eyes:** `look_at` within the limit, with small darts between fixes. Bones are written to `PresentedPose`.
+3. Faces beyond the 24a.1 `min_pixels` size, and characters whose LOD isn't due, are skipped.
+4. Multiplayer: `Face` and `Speaking` can be replicated. Each client builds its own faces.
+5. Scripts: a guest API to speak, set a mood and look at something. `SpeechFinished` returns to the script.
+
+**Tests:** `the_mouth_follows_the_sound_at_any_pitch`, `lips_close_on_m`, `a_smile_gives_way_while_speaking`, `eyes_stay_inside_their_limit`, `faces_leave_the_world_hash_alone`, `two_runs_blink_together`, `a_server_builds_no_faces`.
+
+#### Step 24a.2c: Lip sync from text and sound (3–4 days)
+1. **Text to sounds:** our own implementation of the letter-to-sound rules published in NRL Report 7948 (1976), kept as a data file. A project `.lexicon.ron` overrides words, which game names will need. Numbers are spelled out.
+2. **Sound features:** every 10 ms, loudness, zero crossings and energy in three bands, from an own small FFT over `math::portable`.
+3. **Alignment:** each speech sound belongs to a class (silence, vowel, hiss, stop, nasal) with an expected length. Dynamic programming finds the order-keeping fit with the least total mismatch.
+4. **To visemes:** map through the F1 table, join repeats, drop holds under 40 ms, and lead the sound by 40 ms (a setting).
+5. **With only text:** lengths scaled to a speaking rate. **With only sound:** mouth opening from loudness, plus hisses and silences. The result says which method was used.
+6. A word that fits badly gets a low confidence, so an agent knows where to look.
+7. A hand-edited track is never overwritten without `force: true`.
+
+**Tests:** `known_words_give_known_sounds` (a table of 60), `a_lexicon_word_wins`, `silence_stays_closed`, `the_same_line_gives_the_same_file` (every platform), `a_pause_lands_on_the_silence`, `an_edited_track_is_kept`. Timing: on three hand-marked lines, the median error at word starts is under 60 ms.
+
+#### Step 24a.2d: Preview, the fixture head and approval (1–2 days)
+1. `face.preview` through `Previews`, and the still strip: one frame per viseme, with its name and time.
+2. **The fixture head:** an original simple head with the 15 visemes, five expressions, a blink and eye bones, made by a script through the headless Blender bridge (ADR-0085). The recipe is committed, and `gen.restore` rebuilds the model.
+3. **The fixture lines:** three short lines the author records, about 10 seconds in all. Until then, tests use synthetic sounds.
+4. `docs/guides/faces.md`, the agent docs, and a Studio skill for the Animator role.
+
+**Done when** the author judges the three lines readable on the strip and in play. This is a look check, so it waits for the author.
+
+**Risks for 24a.1 and 24a.2**
+| Risk | Mitigation |
+|---|---|
+| Moving garment code into a shared route breaks garments | Move it first, in a PR of its own, with garment goldens unchanged |
+| Rule-based lip sync looks mechanical | Judge it at 24a.2d. If it fails, try a bundled pronouncing dictionary before anything trained |
+| Skinned characters in the tracer change old references | List each one; bless them on purpose |
+| Every model re-imports once | Expected after a version bump; say so in the PR |
+
+**Order and PRs.** The shared route first, then 24a.1a → 24a.1b, with 24a.1c starting as soon as 24a.1a merges. 24a.1d and 24a.1e run in parallel after 24a.1c. 24a.2a and 24a.2c need only 24a.1a, so they can start early. 24a.2b needs 24a.1c. One PR per step.
+
+### Phase 24a.3: Joints
+Detail level: **Refined 2026-12-30** · ADR-0563 · Estimate: 2–2.5 weeks
+
+**Objective.** Connect two bodies in every common way, with motors, springs and joints that snap. Godot and Unreal joints import.
+
+**The author's decision (2026-12-30):** the full everyday set plus machines (gears, pulleys, rack and pinion, rails).
+
+#### What the code does today
+- The vendored Jolt has every constraint needed. `crates/jolt-sys/shim` wraps none, and no component names one.
+- Bodies follow their entities each tick in id order, and a body is rebuilt when its collider changes (`runtime.rs`, `sync_bodies`).
+- `cj_world_save` already saves constraint state, because it saves the whole Jolt system. `PhysicsRuntime::state_hash` covers bodies and characters only.
+- `CollisionExceptions` can stop two bodies from colliding.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| J1 | **A joint is a component on an entity of its own**, naming body A and body B. No B means the world. | One body can have many joints. The joint's `Transform` is its anchor, so a gizmo can place it. |
+| J2 | **One `Joint` component with a `kind`**, not a component per kind. | One tool, one inspector, one importer target. |
+| J3 | **Gears and racks name two joints, not two bodies.** | A gear links the turning of two hinges, which is how Jolt models it. |
+| J4 | **Joints are simulation state**, stepped by the server only. | They move real bodies. |
+| J5 | **Chains and ropes are made by a tool** that spawns links and joints. | They stay ordinary entities that anyone can edit. |
+
+#### Public API
+```rust
+pub struct Joint {
+    pub a: EntityId,
+    pub b: Option<EntityId>,
+    pub kind: JointKind,
+    pub collide: bool,               // whether A and B still collide (default false)
+    pub break_force: Option<f32>,    // N; none: never breaks
+    pub break_torque: Option<f32>,   // N·m
+    pub enabled: bool,
+}
+pub enum JointKind {
+    Fixed, Point,
+    Hinge { limits_deg: Option<(f32, f32)>, spring: Option<Spring>, motor: Option<Motor> },
+    Slider { limits: Option<(f32, f32)>, spring: Option<Spring>, motor: Option<Motor> },
+    Distance { min: f32, max: f32, spring: Option<Spring> },
+    Cone { half_angle_deg: f32 },
+    SwingTwist { swing_deg: (f32, f32), twist_deg: (f32, f32), motor: Option<Motor> },
+    SixAxis { linear: [Axis; 3], angular: [Axis; 3] },
+    Gear { hinge_a: EntityId, hinge_b: EntityId, ratio: f32 },
+    RackAndPinion { slider: EntityId, hinge: EntityId, metres_per_turn: f32 },
+    Pulley { fixed_a: Vec3, fixed_b: Vec3, ratio: f32, length: (f32, f32) },
+    Rail { points: Vec<Vec3>, closed: bool, motor: Option<Motor> },
+}
+pub struct Motor { pub target: MotorTarget /* Speed | Position */, pub max_force: f32, pub spring: Spring }
+pub struct Spring { pub frequency_hz: f32, pub damping: f32 }
+pub struct JointState { pub position: f32, pub force: f32, pub torque: f32, pub broken: bool } // written by the engine
+```
+- The hinge or slide axis is the joint entity's local X.
+- **Signal:** `JointBroke { joint, a, b }`, raised once, next tick, in entity order like contacts.
+- **Tools:** `physics.joints { entity? }` lists joints with their state and problems. `physics.chain { from, to, links, … }` builds a chain or rope as one undo step. Everything else is `component.*`.
+
+#### Steps
+**24a.3a: The shim and the runtime (4 days)**
+1. `cj_joint_add`, `_remove`, `_set_motor`, `_set_limits`, `_set_enabled`, `_state`, with one plain struct per kind, and layout checks like the other structs.
+2. `sync_joints` runs after `sync_bodies`, in joint id order. A joint is rebuilt when a body it uses is rebuilt, and gears and racks after the joints they name.
+3. Bad joints are skipped and reported in `TickReport::rejected`: a missing body, two static bodies, limits the wrong way round, a gear naming something that is not a hinge.
+4. The force used last tick decides breaking, after the step. A broken joint stays as a component with `JointState.broken`, so a save or a replay agrees.
+5. `state_hash` takes in each joint's position and broken flag. `restore_state` needs the same joints as well as the same bodies.
+6. A sleeping body wakes when its joint's motor or limits change, or when the joint goes.
+
+**24a.3b: Motors, springs, breaking and machines (3 days)**
+1. The remaining kinds, `JointBroke`, script access to motors and limits, and the guest mirror.
+2. A client only follows the server's body poses and never steps. It needs no joints, but `JointState.broken` replicates, for sounds and effects.
+
+**24a.3c: Import, tools and drawing (3–4 days)**
+1. **Godot:** `PinJoint3D`, `HingeJoint3D`, `SliderJoint3D`, `ConeTwistJoint3D` and `Generic6DOFJoint3D` map. Settings with no equal are reported by name. The interchange format gains `IxComponent::Joint`.
+2. **Unreal:** the exporter writes physics constraint components, and the importer maps them to `SixAxis`, or to a simpler kind when the limits allow.
+3. `physics.joints`, `physics.chain`, a debug layer (axis, limits, colour by strain) and a gizmo.
+4. Guide: `docs/guides/joints.md`.
+
+**Tests:** one per kind that it moves only as allowed; `a_motor_reaches_its_target`, `a_weak_joint_breaks_once`, `a_gear_keeps_its_ratio`, `a_chain_of_twenty_hangs_still`, `joints_give_the_same_hashes_at_every_thread_count`, `a_saved_joint_world_continues_the_same`, `a_rebuilt_body_keeps_its_joints`, `godot_joints_import`, `a_bad_joint_is_reported_not_fatal`.
+
+**Done when** the sample has a door on a hinge, a hanging lantern chain, a lift on a rail and a gate worked by gears, and its replay hashes match on both platforms.
+
+### Phase 24a.4: Ragdolls, hit reactions and lost limbs
+Detail level: **Refined 2026-12-30** · ADR-0564 · Estimate: 4.5–6 weeks · Needs 24a.3a
+
+**Objective.** Characters collapse when they die, are knocked down and get up, flinch where they are hit, and can lose limbs.
+
+#### The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| G1 | All four uses: falling at death, knock-down and getting up, flinching, lost limbs. |
+| G2 | **Looks only.** A fallen body never blocks a player, a shot or an enemy. "Real" ragdolls that do go to the backlog. |
+| G3 | **Settle, freeze, cap.** At most a set number fall at once, and the oldest bodies fade out past a second limit. Both are game settings. |
+
+#### How it works
+Everything about how the body moves is **presentation**, as garments are (`cloth.step`). It never changes the world hash and a server never computes it. Whether a character is down, for how long, and what it has lost is **simulation**.
+
+| # | Design | Why |
+|---|---|---|
+| D1 | **A second Jolt world, the effects world**, holds ragdolls. It borrows what is near them: still scenery, plus moving bodies and characters as things to bump against. | The game's own physics is hashed and shared. A looks-only body in it would change the game. |
+| D2 | **Ragdolls push only props marked `cosmetic`.** Those live in the effects world. A gameplay prop acts as a solid to a body, and doesn't move. | It follows from D1. Marking bottles and stools as cosmetic keeps the look. |
+| D3 | **A knocked-down character's position belongs to the game.** The server slides its capsule along the blow. Each client's ragdoll is pulled toward the capsule by the hips. | The character must get up in the same place on every screen. |
+| D4 | **Poses go to `PresentedPose`.** | It is drawn, blended between ticks and skinned already. |
+| D5 | **Use Jolt's own `Ragdoll`** for building, stabilising, driving by motors and parent-child collision rules. | It exists, is tested and is MIT. |
+
+#### Public API
+```ron
+// goat.ragdoll.ron
+(
+    version: 1,
+    skin: "asset:<id>#skin/0",
+    parts: {
+        "pelvis": (shape: Capsule(radius: 0.12, half_height: 0.10), mass: 12.0),
+        "thigh.L": (shape: Capsule(radius: 0.07, half_height: 0.18), mass: 7.0,
+                    joint: SwingTwist(swing_deg: (70.0, 30.0), twist_deg: (-20.0, 20.0))),
+    },
+    get_up: (front: "asset:<id>#clip/up_front", back: "asset:<id>#clip/up_back"),
+    cuts: { "forearm.L": (cap: "asset:<id>") },
+)
+```
+- **Components (simulation, replicated):** `Ragdoll { asset, state }`, where `state` is `Up`, `Dead { since }`, `Down { since, until }` or `Rising { since }`; `LostLimbs { bones }`; `Corpse { since }`.
+- **Signals in:** `RagdollDie { blow }`, `KnockDown { blow, seconds }`, `HitReact { bone, blow }`, `LoseLimb { bone, blow }`, where `Blow { point, impulse }`. **Out:** `RagdollSettled` (presentation only) and `RoseUp`.
+- **Settings:** `[ragdoll] max_falling = 20`, `max_corpses = 60`, `fade_seconds = 2.0`, `settle_seconds = 4.0`.
+- **Tools:** `ragdoll.generate { model, out }`, `ragdoll.check { path }`, `ragdoll.test { model, ragdoll, blow }` (returns a strip of stills), `ragdoll.cut { model, ragdoll, bone }`.
+
+#### Steps
+**24a.4a: The asset and its generator (3–4 days)**
+1. `crates/concordia-ragdoll`: the format, canonical text, checks against the skin, the importer and the cook.
+2. `ragdoll.generate` fits a capsule or box to the vertices each bone moves, and merges small bones (fingers, toes) into their parent. Limits come from a table for known body parts, by name and position, else a 30° cone. Masses share out a total by volume.
+3. The check reports overlapping parts, missing hips and unlimited joints. A debug layer draws shapes and limits.
+4. Godot's `PhysicalBone3D` set and Unreal's physics assets map to this file.
+
+**24a.4b: The effects world and falling (5–6 days)**
+1. `EffectsWorld` in `concordia-physics`: a small world of its own, built on `jolt.rs`. Each tick it takes the solids within 3 m of an active ragdoll from `PhysicsQueries::bodies_in_box`, which works on clients too, and lets go of what is far.
+2. The shim wraps Jolt's `Ragdoll`: create, set pose, drive by motors, read the pose, apply a push, stabilise.
+3. `ragdoll.step` (Presentation, after `rig.present` and before `cloth.step`): starts each fall from the pose and speed of that tick, applies the blow at its point, steps at the tick rate, and writes `PresentedPose`.
+4. **Settle and freeze:** when every part has slowed, or after `settle_seconds`, the bodies are removed and the pose is held. Past `max_falling`, the most settled freezes first.
+5. **Corpses:** `Corpse` count and age are simulation state, so every machine fades the same ones. The server despawns after the fade.
+6. **What hangs on the body:** weapons follow `Pose`, so a dropped character's sword would float. Extraction must place attachments by `PresentedPose` when there is one. Garments must read it too.
+7. A player who joins late sees bodies already lying down: the fall is run ahead before the first drawing, a few per frame.
+
+**24a.4c: Knock-down and getting up (4–5 days)**
+1. `KnockDown` in the simulation: the capsule slides along the blow and slows by friction, the mover ignores input, and the state goes `Down` → `Rising` → `Up`. Predicted characters use the same code.
+2. The hips are pulled toward the capsule, gently in the air and firmly near the end.
+3. **Rising:** the client picks the front or back clip from how the body lies, turns it to match, and blends from the lying pose over 0.3 s. Both clips are played over the same `Rising` time.
+4. A blow while down or rising restarts the fall. Death while down goes straight to `Dead`.
+
+**24a.4d: Flinching (4–5 days)**
+1. `HitReact` makes the parts from the hit bone up to the chest dynamic for 0.4 s, driven toward the animation by motors that go from weak to strong. The rest follows the animation exactly.
+2. Hits add up to a limit, and the feet never move. A character past the screen-size limit skips it.
+3. Flinching never changes where shots land: hit tests use the simulated pose.
+4. One tuning strip in `ragdoll.test`, since this is judged by eye.
+
+**24a.4e: Lost limbs (6–9 days)**
+1. **`ragdoll.cut` prepares a limb ahead of time.** It splits the skinned mesh by a plane across the joint into a body part and a limb part, both still skinned, and saves them as derived meshes. Caps are generated by closing the cut's edge loop, with the material the file names. A model can bring its own caps instead.
+2. A cut whose edge doesn't close (an open sleeve, a cape) is refused with a note naming the mesh. That model then needs its own cap.
+3. Until a limb goes, the original mesh is drawn, so nothing costs more.
+4. `LoseLimb` records the bone. The limb becomes a small ragdoll of its own, and counts toward the limits. Anything attached to it goes with it.
+5. A living character can lose a limb: its bones past the cut stop being drawn, and animation goes on.
+6. Shapes (24a.1) and garments: shapes carry over the split. A garment over a lost limb is not cut in this milestone.
+7. **A setting turns it off** (`[ragdoll] limbs = false`), for games and players who don't want it.
+
+**24a.4f: Scripts, sample and docs (3 days).** The guest API, `docs/guides/ragdolls.md`, Animator and Gameplay role scopes, and a goblin-style original character in the sample with both get-up clips.
+
+**Tests:** `ragdolls_leave_the_world_hash_alone`, `the_first_limp_tick_matches_the_pose`, `limits_hold_after_a_hard_hit`, `a_settled_body_costs_no_physics`, `the_cap_freezes_the_most_settled`, `every_client_fades_the_same_corpse`, `a_knocked_down_character_rises_at_its_capsule`, `the_right_get_up_clip_plays`, `a_flinch_returns_to_the_animation`, `a_sword_falls_with_its_hand`, `a_cut_mesh_is_whole_until_cut`, `an_open_cut_is_refused`, `a_server_makes_no_effects_world`, `a_client_ragdoll_never_moves_a_real_prop`.
+
+**Targets, first measured in 24a.4b:** 20 falling bodies under 1.5 ms a tick on the M3 Pro; 60 frozen ones add no physics time.
+
+**Done when** the author has watched a death, a knock-down, a flinch and a lost arm in the sample, and approved each.
+
+**Risks for 24a.3 and 24a.4**
+| Risk | Mitigation |
+|---|---|
+| Bodies shake or explode | Jolt's stabilising pass, generator checks, a speed limit on parts |
+| The hips' pull looks like a string | Tune it in the air and on the ground apart; judge on the strip |
+| Generated limits suit people but not beasts | Four-legged entries in the table, and `ragdoll.check`; files stay editable |
+| Limb cuts look wrong on layered clothes | Refuse them with a reason; allow made caps |
+| Two physics worlds cost memory | Borrow only what is near; frozen bodies leave |
+
+**Order.** 24a.3a → 24a.4a–24a.4b. 24a.3b–24a.3c run beside them. 24a.4c, 24a.4d and 24a.4e are independent after 24a.4b.
+
+### Phase 24a.5: Gate, docs and close-out
+- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked, the full regression.
+
+## Milestone gate
+`tests/gates/m24a.rs` (`just gate M24a`), on `examples/m24-characters/`:
+1. A character's face plays a spoken line through morph targets.
+2. A door on a hinge and a chain move as joints, and a weak joint breaks once.
+3. A character flinches at a hit, is knocked down and gets up. Another dies and loses a limb.
+4. Ragdolls, flinches and faces leave the world hash unchanged.
+5. Golden stills at fixed points on Metal and Vulkan.
+6. The replay gives the same hashes twice, and the packaged build plays the same replay.
+
+## Risks & mitigations
+Each phase lists its own. For the whole part:
+| Risk | Mitigation |
+|---|---|
+| M25 waits for a long part | M25a needs only 24a.1 and 24a.2, which merge first |
+| Lip sync without a trained aligner looks poor | Tracks stay editable; opt-in aligner plugins; judged on still strips |
+
+## Open questions (for 24a.0)
+1. **What M22 and M23 changed.** These steps were written before M22 and M23 finished. Check the network and actor parts of 24a.4 against them.
+
+## ADRs (block 0560–0579, shared by M24)
+- **0560:** the milestone and its parts. **0561:** morph targets. **0562:** faces and lip sync. **0563:** joints. **0564:** ragdolls. All written, Proposed.
+
+## Effort estimate
+| Phase | Estimate |
+|---|---|
+| 24a.0 Refinement | 1–2 days |
+| 24a.1 Morph targets | 7–9 days |
+| 24a.2 Faces and lip sync | 8–11 days |
+| 24a.3 Joints | 2–2.5 weeks |
+| 24a.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
+| 24a.5 Gate and close-out | 3–5 days |
+
+24a.1 and 24a.2 were 3–4 and 4–6 days in M25a's outline. Refining them added the path tracer's posed meshes, the Godot import, eyes and blinks, and playing in games as well as cinematics. Nothing has been measured yet.
+
+## As built
+(Filled in as each step lands.)
+
+## References (clean room)
+- glTF 2.0 specification: morph targets.
+- ISO/IEC 14496-2 (MPEG-4) facial animation: the viseme set.
+- Elovitz et al., "Automatic Translation of English Text to Phonetics by Means of Letter-to-Sound Rules", NRL Report 7948 (1976).
+- Jolt Physics documentation (MIT): constraints and ragdolls.
+- Epic's and Godot's public user documentation, for behaviour and vocabulary.

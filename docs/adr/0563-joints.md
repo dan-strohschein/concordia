@@ -1,5 +1,5 @@
 # ADR-0563: Physics joints
-- Status: Proposed (M24 24.3, the author's decision 2026-12-30)
+- Status: Proposed (24a.3, the author's decision 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0041 (Jolt), ADR-0460 (the server steps physics), ADR-0560 (M24)
 

@@ -1,5 +1,5 @@
 # ADR-0567: Gaussian splats
-- Status: Proposed (M24 24.7, the author's decisions 2026-12-30)
+- Status: Proposed (24c.1, the author's decisions 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0103 (temporal), ADR-0200 (Photon), ADR-0565 (steps as text), ADR-0560 (M24)
 

@@ -1,5 +1,5 @@
 # ADR-0566: World partition
-- Status: Proposed (M24 24.6, the author's decisions 2026-12-30)
+- Status: Proposed (24b.2, the author's decisions 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0450 (level streaming), ADR-0009 (canonical scenes), ADR-0460 (server authority), ADR-0565 (terrain)
 

@@ -1,5 +1,5 @@
 # M25a: Cinematics engine (cinematic assets, live playback, dialogue, pre-rendered shots)
-Status: Planned (author decision, 2026-12-08; ADR-0520 Proposed) · Depends on: M2 (Terra signals, audio 2.7a, in-game UI 2.7b, replay 2.8), M8 (physics sensors), M12 (`.clip.ron`, curves, rigs, IK), M16 (the physical camera, DoF, motion blur), M20 (clip format additions, `anim.render` preview streaming), M24 24.1–24.2 (morph targets, faces and lip sync) · Detail level: **Outline; refined at 25a.0** · Estimated effort: ~6–7 weeks, author plus parallel agent workstreams
+Status: Planned (author decision, 2026-12-08; ADR-0520 Proposed) · Depends on: M2 (Terra signals, audio 2.7a, in-game UI 2.7b, replay 2.8), M8 (physics sensors), M12 (`.clip.ron`, curves, rigs, IK), M16 (the physical camera, DoF, motion blur), M20 (clip format additions, `anim.render` preview streaming), M24a 24a.1–24a.2 (morph targets, faces and lip sync) · Detail level: **Outline; refined at 25a.0** · Estimated effort: ~6–7 weeks, author plus parallel agent workstreams
 
 > Added on 2026-12-08 by the author's decision. M25 is split into four parts, each with its own plan and gate: **M25a engine** (this file), [M25b script room](M25b-script-room.md), [M25c crew](M25c-cinematics-crew.md) and [M25d first film](M25d-first-film.md). ADR block 0520–0539. **Not test-first** (the author's decision, 2026-12-07): each step is built first, then the tests worth having are added at the end of the step, before its PR.
 
@@ -32,7 +32,7 @@ The author's decisions (2026-12-08):
 - Blender bridge v2: layout export and take import.
 
 **Not in scope**
-- Morph targets, faces and lip sync. Those are M24 (24.1–24.2).
+- Morph targets, faces and lip sync. Those are M24a (24a.1–24a.2).
 - Any UI. That is M25b.
 - The crew. That is M25c.
 - Motion matching, full-body IK, physics-based animation and crowd cinematics (backlog).
@@ -52,7 +52,7 @@ The author's decisions (2026-12-08):
   - The clip format additions (ADR-0421).
   - `anim.render` streaming through the preview slot, which capture reuses.
   - The shared Hermite curves.
-- **M24:** morph targets, viseme tracks and `face.*` (24.1–24.2).
+- **M24a:** morph targets, viseme tracks and `face.*` (24a.1–24a.2).
 - **M4/M14:** `concordia-pathtrace` for path-traced frames.
 - **M19** (optional): the player runtime, which must play pre-rendered video in shipped games.
 
@@ -133,8 +133,8 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 - **Tests (end of step):** apply all-or-nothing, undo, attribution, and the schema size per tool.
 - **Done criteria:** an MCP client builds the example cinematic from empty.
 
-### Phases 25a.5 and 25a.6: moved to M24
-Morph targets are now [M24](M24-advanced-capabilities.md) 24.1, and faces and lip sync are 24.2 (author decision, 2026-12-30; ADR-0560). The numbers are not reused. Cinematics here play 24.2's viseme tracks.
+### Phases 25a.5 and 25a.6: moved to M24a
+Morph targets are now [M24a](M24a-characters.md) 24a.1, and faces and lip sync are 24a.2 (author decision, 2026-12-30; ADR-0560). The numbers are not reused. Cinematics here play 24a.2's viseme tracks.
 
 ### Phase 25a.7: Dialogue, subtitles and ducking
 - **Objective:** lines spoken, captioned and mixed.

@@ -1,5 +1,5 @@
 # ADR-0565: Terrain
-- Status: Proposed (M24 24.5, the author's decisions 2026-12-30)
+- Status: Proposed (24b.1, the author's decisions 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0456 (height field colliders), ADR-0441 (vertex offsets in every pass), ADR-0560 (M24)
 
