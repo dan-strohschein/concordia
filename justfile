@@ -397,7 +397,7 @@ gate-tests milestone:
         *) extra="" ;; \
     esac; \
     cargo nextest run --workspace --no-tests=fail --no-fail-fast -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}" || exit $?; \
-    if [ "$prefix" = "m22" ]; then cd editor/ui && pnpm exec playwright test tests/e2e/playtest.spec.ts; fi
+    if [ "$prefix" = "m22" ]; then cd editor/ui && pnpm exec vite build && pnpm exec playwright test tests/e2e/playtest.spec.ts; fi
 
 # Live-agent gate: a real Claude Code session on your subscription (no API key), outcomes asserted
 gate-live milestone:
