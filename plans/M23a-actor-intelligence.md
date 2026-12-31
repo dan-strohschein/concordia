@@ -1,5 +1,5 @@
 # M23a: Actor Intelligence, the engine (behavior profiles, choosing positions, groups, richer moves)
-Status: **Approved by the author, 2026-12-29**; **done**: 23a.0 to 23a.7 built, checkpoint 1 passed and the gate green on the Mac the same day; the full regression runs at M23's end · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
+Status: **Approved by the author, 2026-12-29**; **done**: 23a.0 to 23a.7 built, checkpoint 1 passed and the gate green on the Mac the same day; M23's full regression passed 2026-12-31 · Depends on: M2 (navigation, crowds, scripts, replay), M4 4.12 (`concordia-ai`) · Detail level: Refined, except where 23a.0 says otherwise · Size: large
 
 > M23 grew out of "Enemy AI, round two" (`later-backlog.md` §14); the author widened it to any actor on 2026-12-29 (D16). It has three parts, done in this order: **M23a the AI and engine changes** (this file), [M23b the editor](M23b-behavior-editor.md) and [M23c the playable arena](M23c-arena.md), which is the acceptance test. ADR block 0300–0319.
 
