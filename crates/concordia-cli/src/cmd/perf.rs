@@ -36,6 +36,9 @@ struct RunArgs {
     /// Measured frames (default: the scene's).
     #[arg(long)]
     frames: Option<u32>,
+    /// How many times to measure; the report is their median, with how far apart they were.
+    #[arg(long, default_value = "3")]
+    runs: std::num::NonZeroU32,
     /// Exit 2 when this is not the reference machine (gates); otherwise that only reports.
     #[arg(long)]
     require_reference: bool,
@@ -56,6 +59,7 @@ fn run_scene(args: &RunArgs) -> Result<(), Failure> {
         warmup_frames: args.warmup,
         frames: args.frames,
         draw_replay: args.draw_replay,
+        runs: Some(args.runs),
     };
     let run = concordia_perf::run(&args.scene, &options, &SystemProbe)
         .map_err(|e| Failure::usage(e.to_string()))?;
@@ -67,7 +71,7 @@ fn run_scene(args: &RunArgs) -> Result<(), Failure> {
     exit_for(&run.verdict, args.require_reference)
 }
 
-/// The status line, then the frame, each pass and each transfer: median and p95.
+/// The status line, then the frame, each pass, transfer and part of the CPU's work: median and p95.
 fn summary(report: &PerfReport) -> String {
     let row = |name: &str, s: &concordia_perf::Summary| {
         format!(
@@ -85,6 +89,22 @@ fn summary(report: &PerfReport) -> String {
     }
     for (name, s) in &report.transfer {
         text += &row(&format!("transfer.{name}"), s);
+    }
+    for (name, s) in &report.cpu {
+        text += &row(&format!("cpu.{name}"), s);
+    }
+    if let Some(s) = &report.interval {
+        text += &row("interval", s);
+    }
+    if let Some(stream) = report.limited_by {
+        text += &format!("  held back by: {stream:?}\n");
+    }
+    if report.runs > 1 {
+        text += &format!(
+            "  {} runs, {:.0}% apart\n",
+            report.runs,
+            report.spread * 100.0
+        );
     }
     text
 }

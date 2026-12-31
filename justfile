@@ -174,6 +174,10 @@ shadows-build:
 sparx-build: wasm
     cargo run -p concordia-tests --bin sparx_build
 
+# Writes only examples/m11-sparx's flipbook texture, which git leaves out and `gen.restore` can't remake
+sparx-flipbook:
+    cargo run -q -p concordia-tests --bin sparx_build -- --flipbook
+
 # Rebuilds examples/m12-rig's gate content (M12 12.0a): the four characters (.glb) and the five
 # scenes.
 rig-build:
@@ -460,9 +464,10 @@ perf-smoke:
     cargo nextest run --workspace --release -E 'test(/^perf_smoke_/)'
 
 # Budgets pass only on the reference Mac; elsewhere runs report `not_reference` (ADR-0089).
-# Lamplight needs its scripts built (lamplight-build).
+# Lamplight and the arena need their scripts built, the brazier hall its flipbook. Each scene is measured
+# three times (`--runs 1` for a quick look).
 # Measure every perf scene per pass on this GPU (release; reports in target/perf/)
-perf *args: lamplight-build arena-build
+perf *args: lamplight-build arena-build sparx-flipbook
     cargo build --release -q -p concordia-cli
     status=0; for scene in tests/perf/scenes/*.perf.ron; do \
         target/release/concordia perf run "$scene" {{args}} || status=$?; \

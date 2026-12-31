@@ -6,6 +6,7 @@
 //! stepping one tick before each frame, so effects simulate and their passes are timed (M11 11.13). The perf folder holds `reference.ron`, `scenes/`
 //! and `budgets/`.
 
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -14,7 +15,7 @@ use concordia_app::Project;
 use concordia_core::id::SessionId;
 use serde_json::{Value, json};
 
-use crate::report::FrameSample;
+use crate::report::{CpuTimes, FrameSample};
 use crate::{
     BudgetFile, CameraKey, HostProbe, PerfError, PerfReport, PerfScene, ReferenceMachine, Verdict,
     judge,
@@ -30,6 +31,8 @@ pub struct RunOptions {
     /// Replay the particle draws even where they're timed in place (`[render] draw_replay`;
     /// checking M7 7.0b2's replay).
     pub draw_replay: bool,
+    /// How many times to measure, each on a fresh engine (default: once).
+    pub runs: Option<NonZeroU32>,
 }
 
 /// A finished run: the report (with its verdict written in) and the verdict.
@@ -68,9 +71,13 @@ pub fn run(
     let budget = read_budget(&root.join("budgets").join(format!("{name}.budget.ron")))?;
     let project = scene_file.parent().unwrap_or(root).join(&scene.project);
     let host = probe.host(&project_caps(&project)?);
-    let measured =
-        Session::open(&project, &scene.scene, options.draw_replay)?.measure(&scene, options)?;
-    let mut report = PerfReport::from_samples(&name, host, &measured.frames, &measured.transfer)?;
+    let once = |_| {
+        let mut session = Session::open(&project, &scene.scene, options.draw_replay)?;
+        let measured = session.measure(&scene, options)?;
+        PerfReport::from_samples(&name, host.clone(), &measured.frames, &measured.transfer)
+    };
+    let runs = options.runs.map_or(1, NonZeroU32::get);
+    let mut report = PerfReport::of_runs((0..runs).map(once).collect::<Result<_, _>>()?)?;
     let verdict = judge(&report, budget.as_ref(), &reference);
     report.record(&verdict);
     Ok(Run { report, verdict })
@@ -213,18 +220,22 @@ impl Session {
         };
         self.prime(scene, scene.pose(0, frames))?;
         let total = warmup + frames;
+        let mut game = Vec::with_capacity(total as usize);
         for seq in 0..total {
             let pose = scene.pose(seq.saturating_sub(warmup), frames);
+            let start = Instant::now();
             if scene.play.is_some() {
                 self.call("sim.step", json!({"ticks": 1, "actor": "tool:perf"}))?;
             }
+            let simulated = start.elapsed();
             self.queue(scene, pose, seq)?;
+            game.push((ms(simulated), ms(start.elapsed() - simulated)));
         }
-        let samples = self
-            .collect(total)?
-            .into_iter()
-            .skip(warmup as usize)
-            .collect();
+        let mut samples = self.collect(total)?;
+        for (sample, (simulate_ms, extract_ms)) in samples.iter_mut().zip(game) {
+            (sample.cpu.simulate_ms, sample.cpu.extract_ms) = (simulate_ms, extract_ms);
+        }
+        samples.drain(..warmup as usize);
         let pose = scene.pose(0, frames);
         let readback = (0..READBACK_CAPTURES)
             .map(|_| Ok(("readback".to_owned(), self.readback(scene, pose)?)))
@@ -371,7 +382,11 @@ fn engine_error(method: &str, message: String) -> PerfError {
     }
 }
 
-/// A frame's GPU times from `render.stats`, once they have all arrived.
+fn ms(time: Duration) -> f64 {
+    time.as_secs_f64() * 1000.0
+}
+
+/// A frame's times from `render.stats` or `render.perf_results`, once they have all arrived.
 fn sample(stats: &Value) -> Option<FrameSample> {
     let gpu_ms = stats["gpu_ms"].as_f64()?;
     let passes: Vec<(String, f64)> = stats["passes"]
@@ -380,7 +395,16 @@ fn sample(stats: &Value) -> Option<FrameSample> {
         .filter_map(|p| Some((p["name"].as_str()?.to_owned(), p["gpu_ms"].as_f64()?)))
         .collect();
     let timed = stats["pass_timing"] == "measured";
-    (!timed || !passes.is_empty()).then_some(FrameSample { gpu_ms, passes })
+    let number = |name: &str| stats[name].as_f64().unwrap_or(0.0);
+    (!timed || !passes.is_empty()).then(|| FrameSample {
+        gpu_ms,
+        passes,
+        cpu: CpuTimes {
+            render_ms: number("render_ms"),
+            ..CpuTimes::default()
+        },
+        finished_ms: number("finished_ms"),
+    })
 }
 
 /// The tick keys go down at: the second, once the game has made its first.

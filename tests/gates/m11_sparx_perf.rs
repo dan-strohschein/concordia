@@ -239,6 +239,11 @@ mod report {
                 .map(|(n, ms)| ((*n).to_owned(), summary(*ms)))
                 .collect(),
             transfer: Default::default(),
+            cpu: Default::default(),
+            interval: None,
+            limited_by: None,
+            runs: 1,
+            spread: 0.0,
             status: Status::no_budget,
             notes: Vec::new(),
         }

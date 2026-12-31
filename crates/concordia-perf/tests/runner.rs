@@ -89,6 +89,11 @@ fn runner_measures_each_pass_and_judges_on_the_reference() {
         .expect("readback measured apart");
     assert!(readback.median_ms > 0.0, "{readback:?}");
     assert!(here.report.frame.median_ms > 0.0);
+    // M7 7.0b: the CPU's share and the frame rate, not only the GPU.
+    assert!(here.report.cpu["render"].median_ms > 0.0);
+    assert!(here.report.cpu["extract"].median_ms > 0.0);
+    assert!(here.report.interval.is_some_and(|i| i.median_ms > 0.0));
+    assert!(here.report.limited_by.is_some());
     assert_eq!(here.verdict, Verdict::Pass, "{:?}", here.report);
     assert_eq!(here.report.status, Status::pass);
 

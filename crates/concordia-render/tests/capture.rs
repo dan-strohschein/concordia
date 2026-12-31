@@ -1042,6 +1042,7 @@ fn perf_frames_are_all_rendered_and_reported_by_seq() {
     for f in &frames {
         assert!(f["error"].is_null(), "{f}");
         assert!(f["gpu_ms"].as_f64().is_some_and(|ms| ms > 0.0), "{f}");
+        assert!(f["render_ms"].as_f64().is_some_and(|ms| ms > 0.0), "{f}");
         let names: Vec<&str> = f["passes"]
             .as_array()
             .unwrap()
@@ -1051,6 +1052,8 @@ fn perf_frames_are_all_rendered_and_reported_by_seq() {
         assert!(names.contains(&"forward"), "{f}");
         assert!(!names.contains(&"readback"), "{f}");
     }
+    let finished = frames.iter().map(|f| f["finished_ms"].as_f64().unwrap());
+    assert!(finished.is_sorted(), "frames finish in order");
     let again = h.ok("render.perf_results", json!({}));
     assert_eq!(again["frames"], json!([]), "results are taken once");
 }
