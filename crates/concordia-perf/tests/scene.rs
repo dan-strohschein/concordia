@@ -117,7 +117,16 @@ fn perf_scene_reads_an_optional_play_setting() {
         "fov_y: 0.9,\n    play: Some((warmup_ticks: 90)),",
     );
     let scene = PerfScene::read(&with).expect("reads");
-    assert_eq!(scene.play, Some(PerfPlay { warmup_ticks: 90 }));
+    let ninety = PerfPlay {
+        warmup_ticks: 90,
+        press: Vec::new(),
+    };
+    assert_eq!(scene.play.as_ref(), Some(&ninety));
+    let text = concordia_scene::write_document(&scene).unwrap();
+    assert!(!text.contains("press"), "no keys, nothing written: {text}");
+    let keyed = with.replace("ticks: 90", "ticks: 90, press: [\"Digit0\"]");
+    let keyed = PerfScene::read(&keyed).expect("reads").play.unwrap();
+    assert_eq!(keyed.press, ["Digit0"]);
     let back = PerfScene::read(&concordia_scene::write_document(&scene).unwrap()).unwrap();
     assert_eq!(back, scene);
     let unknown = TEXT.replace("fov_y: 0.9,", "fov_y: 0.9,\n    play: Some((ticks: 90)),");

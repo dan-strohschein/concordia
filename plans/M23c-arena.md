@@ -66,9 +66,9 @@ It has its own setting and names. Nothing in it comes from the reference port.
 
 ### Phase 23c.4: Close
 - **Deliverables:** the perf scene and the gate. After M22 and 23b.5: the latest `main`, the full regression, the mutants and a disk clean-up.
+- **The perf scene (2026-12-31):** `tests/perf/scenes/m23-arena.perf.ron` presses `0` for the crowd: perf scenes can now tap keys as play starts (`play: Some((press: ["Digit0"], ..))`).
 - **Status: started (2026-12-30).** The gate test is written and passes in a debug build (items 1 to 3). Still open:
   - item 4: 50 enemies on screen. It needs the Mac's screen unlocked.
-  - the perf scene.
   - `m6_no_plugins_unchanged` with the arena's scene in the pins. It opens every example scene and passes the Mac's 10 GB memory guard, so it hasn't finished here; run it on the Linux machine with the full regression.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
