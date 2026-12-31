@@ -9,7 +9,9 @@ PerfScene(
         ),
     ],
     play: Some((
-        press: ["Digit0"],
+        press: [
+            "Digit0",
+        ],
         warmup_ticks: 300,
     )),
     project: "../../../examples/m23-arena",
