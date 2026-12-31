@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p test-room-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p test-room-rules -p coop-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Download every crate the tests build or inspect with `--offline`, for all platforms
 fetch:
@@ -100,6 +100,11 @@ wasm:
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm
     mkdir -p examples/m23-test-room/build
     cp {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm examples/m23-test-room/build/test_room_rules.wasm
+    # The M22 co-op sample's rules (examples/m22-coop, 22.3e).
+    cargo build -p coop-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/coop_rules.wasm
+    mkdir -p examples/m22-coop/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/coop_rules.wasm examples/m22-coop/build/coop_rules.wasm
     # Lamplight's rules module (examples/m2-lamplight, 2.10c).
     cargo build -p lamplight-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm
@@ -266,6 +271,17 @@ test-room-build:
 # Walk around the M23 test room (examples/m23-test-room) with the AI's drawings on (F3 hides them)
 test-room: test-room-build
     cargo run --release -p concordia-cli -- run --project examples/m23-test-room --debug-layers ai_senses,ai_memory,ai_turns,ai_places
+
+# Build only the co-op sample's rules module into examples/m22-coop/build
+coop-build:
+    cargo build -p coop-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    mkdir -p examples/m22-coop/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/coop_rules.wasm examples/m22-coop/build/coop_rules.wasm
+
+# Play the co-op sample (examples/m22-coop): a server and N client windows with simulated lag. `just coop 2 75 10 0.01` is 75 ms one way (150 round trip), 10 ms jitter, 1% loss; closing every window or Ctrl-C stops it all
+coop clients="2" latency_ms="0" jitter_ms="0" loss="0": coop-build
+    cargo build --release -p concordia-cli
+    examples/m22-coop/play.sh {{clients}} {{latency_ms}} {{jitter_ms}} {{loss}}
 
 # Build native module library fixtures (ADR-0061), in their own target dir so their features
 # never unify into the workspace build

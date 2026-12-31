@@ -18,6 +18,7 @@ pub mod relevance;
 pub mod rewind;
 pub mod roles;
 pub mod rpc;
+pub mod simulate;
 pub mod stats;
 pub mod types;
 
@@ -25,8 +26,10 @@ pub use config::{NetRole, NetSection, PredictionSection};
 pub use error::NetEngineError;
 pub use module::NetModule;
 pub use predict::NetPredicted;
+pub use simulate::SimulateSection;
 pub use types::{
-    NetEntity, NetMap, NetOrigin, NetOwner, NetParent, NetParentLink, NetReplicated, NetSource,
+    ConnectionState, NetConnection, NetEntity, NetMap, NetOrigin, NetOwner, NetParent,
+    NetParentLink, NetReplicated, NetSource,
 };
 
 pub use concordia_script_protocol::action::{ActionRejected, PredictedActions, StartAction};
@@ -48,6 +51,7 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     concordia_terra::register_component::<concordia_scene::builtin::PresentedOffset>(registry)?;
     concordia_terra::register_component::<relevance::NetViewer>(registry)?;
     concordia_terra::register_component::<record::NetSession>(registry)?;
+    concordia_terra::register_component::<NetConnection>(registry)?;
     concordia_terra::register_component::<record::NetPlayerJoined>(registry)?;
     concordia_terra::register_component::<record::NetPlayerLeft>(registry)?;
     Ok(())

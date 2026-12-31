@@ -182,6 +182,11 @@ impl<T: Transport> SessionClient<T> {
         &self.transport
     }
 
+    /// The underlying transport, to change how it behaves (sending through it bypasses the session).
+    pub fn transport_mut(&mut self) -> &mut T {
+        &mut self.transport
+    }
+
     fn on_transport_event(&mut self, event: TransportEvent) {
         match event {
             TransportEvent::Connected { peer } => self.on_connected(peer),

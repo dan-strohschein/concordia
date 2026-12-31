@@ -24,6 +24,27 @@ fn run_reports_an_invalid_manifest_before_opening_a_window() {
     );
 }
 
+#[test]
+fn run_refuses_network_flags_that_make_no_sense() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[net]\n").unwrap();
+    for (flags, says) in [
+        (&["--server", "--connect"][..], "--connect"),
+        (&["--latency-ms", "75"], "--connect"),
+        (&["--server", "--no-window"], "--server"),
+        (&["--server", "--latency-ms", "75"], "--server"),
+        (&["--connect", "--loss", "1.5"], "simulate.loss"),
+        (&["--server", "nowhere"], "bind"),
+    ] {
+        let project = dir.path().to_str().unwrap();
+        let args = [&["run", "--project", project][..], flags].concat();
+        let output = run(&args, dir.path());
+        assert!(!output.status.success(), "{flags:?}");
+        let text = stderr(&output);
+        assert!(text.contains(says), "{flags:?}: {text}");
+    }
+}
+
 /// Needs a desktop session (run by hand or on a GUI runner): `cargo nextest run --run-ignored only -E 'test(run_opens)'`.
 #[test]
 #[ignore = "opens a real window"]

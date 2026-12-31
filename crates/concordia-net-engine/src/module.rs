@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use concordia_api::{ApiError, ApiErrorKind, Engine, EngineModule, PlaySetup};
 use concordia_core::time::TickRate;
@@ -15,7 +16,10 @@ use concordia_terra::{Phase, PredictPass, Predictor, Schedule, SystemCtx, World,
 use concordia_terra_sim::TemplateLibrary;
 
 use crate::driver::{NetClient, NetDriver, NetServer};
-use crate::{NetEngineError, NetRole, NetSection};
+use crate::{NetEngineError, NetRole, NetSection, SimulateSection};
+
+/// The longest a stopping client waits for the server to take its leave.
+pub(crate) const LEAVE_WAIT: Duration = Duration::from_millis(300);
 
 /// The running session's driver and the project's `[net]`, shared by the schedule's systems and
 /// the `net.*` tools.
@@ -55,6 +59,17 @@ impl NetHandle {
     /// Removes and returns the driver.
     pub fn take(&self) -> Option<NetDriver> {
         self.lock().take()
+    }
+
+    /// Makes a running client's connection as bad as `section` says, from now on (all zero: back to
+    /// normal). Errors without a client, or on a bad value.
+    pub fn simulate(&self, section: SimulateSection) -> Result<(), NetEngineError> {
+        match self.lock().as_mut() {
+            Some(NetDriver::Client(client)) => client.simulate(section),
+            _ => Err(NetEngineError::Config(
+                "only a running client simulates a bad connection".into(),
+            )),
+        }
     }
 
     /// True while a session runs.
@@ -168,7 +183,7 @@ impl EngineModule for NetModule {
     fn stop_play(&self, _engine: &mut Engine, _world: &mut World) {
         if let Some(NetDriver::Client(mut client)) = self.handle.take()
             && client.player().is_some()
-            && let Err(e) = client.leave()
+            && let Err(e) = client.leave_now(LEAVE_WAIT)
         {
             tracing::warn!(target: "concordia::net", error = %e, "leave not sent");
         }
@@ -262,7 +277,8 @@ pub fn start_driver(
             let transport: Box<dyn Transport> = Box::new(transport);
             let client = NetClient::new(transport, registry, build, None)?
                 .with_prediction(section.prediction.clone())?
-                .with_interpolation(section.interpolation_ms, rate);
+                .with_interpolation(section.interpolation_ms, rate)
+                .with_simulation(section.simulate, rate)?;
             Ok(NetDriver::Client(Box::new(client)))
         }
     }

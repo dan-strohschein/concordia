@@ -1,0 +1,26 @@
+[package]
+name = "coop-rules"
+description = "The M22 co-op sample's rules: walking, bolts, husks, embers and the HUD."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Export the native module C ABI from the cdylib (ADR-0061).
+dylib = []
+
+[dependencies]
+concordia-core.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

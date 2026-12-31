@@ -16,6 +16,7 @@ replays and world-hash checks.
 - `record`, `checks` (22.2e): network replays and hash checkpoints.
 - `predict` (22.3a): client-side prediction and reconciliation.
 - `interp`, `rewind` (22.3c): interpolation on clients, what players saw on the server.
+- `simulate` (22.3e): `[net.simulate]`, a client's connection made worse on purpose.
 
 ## Invariants
 - Standalone (no `[net]`, or `role = "standalone"`) adds nothing: same schedule, same hashes.
@@ -218,3 +219,12 @@ compression.
 - `net.stats`: `interpolation` on a client, `rewinds` on a server.
 - **Limits:** only `Transform` interpolates. A client's `interpolation_ms` above the server's by more than 100 ms makes its claims get clamped. Both sides must tick at the same rate. A predicted character meets others where they are shown, not where the server has them. After a long hold an entity moves to its new place in one step. A child that waited for its parent to arrive starts where it is.
 - References (concepts only): Valve's public developer wiki ("Source Multiplayer Networking", "Lag Compensation", "Interpolation"); Glenn Fiedler, "Snapshot Interpolation" (gafferongames.com); Gabriel Gambetta, "Entity Interpolation" and "Lag Compensation"; Epic's public documentation. Written from general knowledge of these; no engine source read.
+
+## 22.3e: simulated lag and the connection's state (`simulate`, `NetConnection`)
+- `[net.simulate]` (`SimulateSection`: `latency_ms`, `jitter_ms`, `loss`; all 0 is off) is the client's. **Every number is one way and applies both ways**: `latency_ms = 75` adds 150 ms to the round trip. Off, the real transport is used as it is; on, `ClientLink` puts `concordia_net::link::LinkSimulator` around it, moved on by one tick each `NetClient::receive`, so a message also waits for the next tick.
+- Change it while playing with `NetHandle::simulate` (or `NetClient::simulate`); a bad value changes nothing. 22.3d's controls go through it.
+- `NetClient::leave_now` (play stops, `net.session.stop`): says goodbye, delivers what the simulator still holds and waits up to 300 ms for the connection to close. Without it QUIC drops the goodbye with the endpoint and the server holds the slot for `reconnect_grace_secs`.
+- `NetConnection` on a client world's session entity says `Connecting`, `Joined`, `Refused` or `Lost`, and which player this is. It never replicates and servers have none.
+- What a client hangs on a networked entity (`Parent` or `OwnedBy`: shapes from a client-only system) goes when that entity is despawned, except parts that are networked themselves (`bridge::spawns::local_subtree`).
+- A client whose connection ended drops what it raises.
+- Tests: `tests/simulate.rs` (real QUIC on localhost, real time); the sample's are `coop` in `tests/integration`.

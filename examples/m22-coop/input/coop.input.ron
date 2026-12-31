@@ -1,0 +1,10 @@
+InputMap(
+    actions: {
+        "fire": (kind: Button, bindings: [MouseButton(Left), Key(Space)]),
+        "grab": (kind: Button, bindings: [Key(E)]),
+        "walk": (kind: Axis2d, bindings: [
+            KeyAxis2d(up: W, down: S, left: A, right: D),
+            KeyAxis2d(up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight),
+        ]),
+    },
+)

@@ -92,6 +92,9 @@ blake3.workspace = true
 # The M15 gate (15.5): the corpus's OBJ rock and the Fox's path, and the UV metrics.
 concordia-unwrap = { workspace = true, features = ["corpus"] }
 concordia-uv-metrics.workspace = true
+# coop (M22 22.3e): the sample's server and clients in one process.
+concordia-net.workspace = true
+concordia-net-engine.workspace = true
 # vfx_effects (M11 11.5): a linked gameplay module driving effects by name.
 concordia-script-guest.workspace = true
 concordia-scripting.workspace = true

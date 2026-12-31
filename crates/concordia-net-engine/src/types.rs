@@ -71,6 +71,31 @@ pub enum NetParentLink {
     Local,
 }
 
+/// A client's connection to its server, on the session entity of the client's own world, for a HUD
+/// or a menu. Only clients have it, and it never replicates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Reflect, Serialize, Deserialize)]
+#[reflect(category = "Networking", default)]
+pub struct NetConnection {
+    /// How it stands.
+    pub state: ConnectionState,
+    /// This client's player number, once it joined.
+    pub player: Option<u16>,
+}
+
+/// How a client's connection stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Reflect, Serialize, Deserialize)]
+pub enum ConnectionState {
+    /// Not in the game yet.
+    #[default]
+    Connecting,
+    /// In the game.
+    Joined,
+    /// The server refused the join.
+    Refused,
+    /// The connection ended.
+    Lost,
+}
+
 /// Both directions between local entities and network ids (one per world).
 #[derive(Debug, Clone, Default)]
 pub struct NetMap {

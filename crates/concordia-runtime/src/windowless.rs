@@ -1,0 +1,42 @@
+//! Playing a project without a window, in real time (M22 22.3e): a development server, or a client
+//! nobody looks at. The dedicated server binary (22.4a) will build on it.
+
+use std::future::Future;
+
+use concordia_api::{Engine, EngineConfig, EngineHandle};
+use serde_json::json;
+
+use crate::error::PlayError;
+use crate::game_loop::ENGINE_SHUTDOWN;
+
+/// Starts an engine from `config` and plays `scene` until `stop` resolves; the engine has stopped
+/// when this returns.
+pub async fn run_windowless(
+    config: EngineConfig,
+    scene: Option<String>,
+    stop: impl Future<Output = ()>,
+) -> Result<(), PlayError> {
+    let (handle, engine_thread) = Engine::new(config)?.spawn_with_thread();
+    let played = play(&handle, scene, stop).await;
+    drop(handle);
+    if !concordia_api::join_engine(engine_thread, ENGINE_SHUTDOWN) {
+        tracing::warn!(target: "concordia::runtime", "the engine did not stop within {ENGINE_SHUTDOWN:?}");
+    }
+    played
+}
+
+async fn play(
+    handle: &EngineHandle,
+    scene: Option<String>,
+    stop: impl Future<Output = ()>,
+) -> Result<(), PlayError> {
+    let session = handle.open_session().await?;
+    if let Some(main) = scene {
+        let open = json!({ "path": main });
+        handle.call(session, "scene.open", open).await?;
+    }
+    handle.call(session, "sim.play", json!({})).await?;
+    stop.await;
+    handle.call(session, "sim.stop", json!({})).await?;
+    Ok(())
+}

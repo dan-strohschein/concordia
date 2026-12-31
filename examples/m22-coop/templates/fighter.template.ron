@@ -1,0 +1,19 @@
+Template(
+    format: 1,
+    description: "A player. The server adds whose it is.",
+    traits: {},
+    components: {
+        "Name": "Fighter",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.7, layer: 1),
+        "CharacterMotion": (),
+        "CharacterMover": (max_speed: 5.0, jump_speed: 0.0),
+        "NetPredicted": (),
+        "PredictedActions": (),
+        "InputActions": (states: {}, watch: ["fire", "grab", "walk"]),
+        "ScreenView": (),
+        "coop.Fighter": (),
+        "coop.Weapon": (),
+        "coop.Look": (size: (0.7, 1.6, 0.6)),
+    },
+)

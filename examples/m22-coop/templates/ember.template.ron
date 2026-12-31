@@ -1,0 +1,12 @@
+Template(
+    format: 1,
+    description: "Loot: a player picks it up with E.",
+    traits: {},
+    components: {
+        "Name": "Ember",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "NetReplicated": (),
+        "coop.Ember": (),
+        "coop.Look": (material: "asset:01a30f10-2330-7e37-96b8-13eb5a115b17", size: (0.5, 0.5, 0.5)),
+    },
+)

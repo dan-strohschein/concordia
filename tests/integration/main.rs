@@ -8,6 +8,7 @@ mod canyon;
 mod cloth;
 mod cloth_golden;
 mod cloth_paint;
+mod coop;
 mod destruction_golden;
 mod godot_anim;
 mod godot_import;

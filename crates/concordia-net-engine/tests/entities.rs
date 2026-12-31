@@ -12,6 +12,7 @@ use concordia_core::id::{DeterministicIdGen, EntityId, IdSource, PrefabId};
 use concordia_core::jobs::JobSystem;
 use concordia_core::math::{Quat, Vec3};
 use concordia_core::time::TickRate;
+use concordia_net_engine::record::NetSession;
 use concordia_net_engine::{
     NetEntity, NetOrigin, NetOwner, NetParent, NetParentLink, NetReplicated, NetSource,
 };
@@ -355,7 +356,10 @@ fn a_scene_entity_is_linked_not_duplicated() {
     assert_eq!(g.local(ids.crate_), Some(ids.crate_));
     assert_eq!(g.local(ids.door), Some(ids.door));
     let client = g.client();
-    assert_eq!(client.entity_ids_sorted().len(), 4, "the scene and no more");
+    let mut there = client.entity_ids_sorted();
+    // The client's own session entity (`NetConnection`) is no part of the scene.
+    there.retain(|e| client.get::<NetSession>(*e).is_none());
+    assert_eq!(there.len(), 4, "the scene and no more");
     assert_eq!(only(client, "Crate"), ids.crate_);
 }
 
@@ -418,6 +422,26 @@ fn a_template_spawned_in_play_arrives_whole() {
     g.server().despawn(spawned[0]).unwrap();
     g.sync();
     assert!(!g.client().contains(slime));
+}
+
+#[test]
+fn what_a_client_hangs_on_an_entity_goes_with_it() {
+    let mut g = Game::new(100.0);
+    let spawned = g.script(vec![Command::SpawnTemplate("slime".into())]);
+    g.sync();
+    let slime = only(g.client(), "Slime");
+    // As a client-only system does: a shape, and a part on that.
+    let (shape, part) = (id(901), id(902));
+    let client = g.client();
+    for (entity, parent) in [(shape, slime), (part, shape)] {
+        client.spawn_with_id(entity).unwrap();
+        client.insert(entity, Parent(parent)).unwrap();
+    }
+    g.server().despawn(spawned[0]).unwrap();
+    g.sync();
+    for entity in [slime, shape, part] {
+        assert!(!g.client().contains(entity), "{entity} is gone");
+    }
 }
 
 #[test]
