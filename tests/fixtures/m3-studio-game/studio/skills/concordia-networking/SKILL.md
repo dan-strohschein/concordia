@@ -1,6 +1,6 @@
 ---
 name: concordia-networking
-description: "Networks gameplay: marks replicated fields and RPCs on components and signals, starts a server or client session with net_session_start and net_session_stop, reads what each client sees with net_inspect and where the bandwidth goes with net_stats, and debugs an entity missing on a client."
+description: "Networks gameplay: marks replicated fields and RPCs on components and signals, plays it with several clients on this machine with net_playtest_start, starts a server or client session with net_session_start and net_session_stop, reads what each client sees with net_inspect and where the bandwidth goes with net_stats, and debugs an entity missing on a client."
 when_to_use: "Use when a task involves multiplayer or co-op: a field clients must see, an action a client asks the server to do, an effect every client plays, a session to test, or an entity that shows on the server but not on a client."
 user-invocable: false
 ---
@@ -68,10 +68,22 @@ A client shows what it doesn't predict `[net] interpolation_ms` (100) behind the
 
 So a player aims at where things were. On the server, check a shot as its player saw the world: set `seen_by` in the query's filter, `QueryFilter { seen_by: Some(player), ..Default::default() }` (Rust `PhysicsQueries`, and scripts' traces, sweeps and overlaps). Moving bodies and characters are found where that player saw them, except the player's own. Nothing in the world moves.
 - Do it in the `server_only` or `predicted` system that handles the player's RPC. Standalone and on a client the same code queries the present.
-- It fails when the player saw the world longer ago than `[net] rewind_cap_ms` (200). That time is the round trip plus `interpolation_ms` plus a few ticks: raise the cap for slow links. On an error, query again without `seen_by`, or count a miss.
+- It fails when the player saw the world longer ago than `[net] rewind_cap_ms` (350). That time is the round trip plus `interpolation_ms` plus a few ticks: raise the cap for slow links. On an error, query again without `seen_by`, or count a miss.
 - `mcp__concordia__net_stats {}`: on a client `interpolation` (many `extrapolated_ticks` or `held_ticks`: raise `interpolation_ms`); on the server `rewinds` (`used`, `refused`, `clamped`).
 
-## Start a session
+## Play with several clients on this machine
+Use this to test a networked feature. This engine becomes the server; each client is a program of its own.
+1. `mcp__concordia__net_playtest_start {"clients": 2, "latency_ms": 75, "jitter_ms": 10, "loss": 0.01, "windows": false}`: lag is one way, so the round trip gets twice it. The open scene plays as it is, saved or not.
+2. Ask `mcp__concordia__net_playtest_status {}` until every client's `state` is `joined`. `failed` and `refused` say why in `error`.
+3. Play one: `mcp__concordia__net_playtest_call {"client": 1, "method": "input.inject", "params": {"events": [{"event": {"Key": {"key": "D", "pressed": true}}}]}}`.
+4. See what another player sees: `mcp__concordia__net_playtest_call {"client": 2, "method": "query.run", "params": {"with": ["NetOwner"], "world": "play"}}`. Compare with `query_run` here, the server.
+5. Change a connection while it plays: `mcp__concordia__net_playtest_link {"client": 2, "latency_ms": 150}`.
+6. Status counts each client's `prediction.corrections` and how far behind it shows others. `net_stats` here has the bandwidth and the rewinds.
+7. `mcp__concordia__net_playtest_stop {}` ends the clients and play. `sim_stop` does the same.
+
+It runs in real time, so poll for a result instead of counting ticks.
+
+## Start a session by hand
 1. Start the server first (it writes the certificate clients pin): `mcp__concordia__net_session_start {"role": "server", "bind": "127.0.0.1:7777"}`.
 2. In each client engine: `mcp__concordia__net_session_start {"role": "client", "connect": "127.0.0.1:7777"}`.
 3. Run the simulation (`sim_step`); the session ticks with it. A client's play stops running server-only systems and processors.

@@ -346,6 +346,6 @@ fn the_settings_are_checked_by_name_and_range() {
     let section = NetSection::default();
     assert_eq!(
         (section.interpolation_ms, section.rewind_cap_ms),
-        (100, 200)
+        (100, 350)
     );
 }

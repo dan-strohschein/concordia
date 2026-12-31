@@ -282,7 +282,7 @@ fn engine_dir(build: &PlayerBuild) -> Result<PathBuf, PackageError> {
 
 /// The engine checkout: `given`, else `$CONCORDIA_ENGINE_SRC`, else the one this packager was
 /// built from.
-pub(crate) fn engine_checkout(given: Option<&Path>) -> Result<PathBuf, PackageError> {
+pub fn engine_checkout(given: Option<&Path>) -> Result<PathBuf, PackageError> {
     let dir = given
         .map(Path::to_path_buf)
         .or_else(|| std::env::var_os(ENGINE_ENV).map(PathBuf::from))

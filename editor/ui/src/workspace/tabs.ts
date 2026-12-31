@@ -94,6 +94,13 @@ export function sceneShown(w: Workspace, path: string): Workspace {
   return { tabs, active: id, scene: path };
 }
 
+/** The scene the engine had open at startup: like `sceneShown`, but an editor opened meanwhile stays in front. */
+export function sceneFound(w: Workspace, path: string): Workspace {
+  if (w.scene !== undefined) return w;
+  const shown = sceneShown(w, path);
+  return w.active === INITIAL.active ? shown : { ...shown, active: w.active };
+}
+
 /** The engine saved its scene to `path` (Save As moves it): the scene's tab follows. */
 export function sceneSaved(w: Workspace, path: string): Workspace {
   if (w.scene === undefined || w.scene === path || path.trim() === "") return w;

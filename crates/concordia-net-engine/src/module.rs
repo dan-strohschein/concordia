@@ -169,13 +169,13 @@ impl EngineModule for NetModule {
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         // Standalone: `net.session.start` may install a driver later; until then the systems
         // do nothing and hashes are unchanged.
-        if self.section.role != NetRole::Standalone {
-            self.start(engine, world)
-                .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
-        } else if self.handle.is_running() {
-            // `net.session.start` came before play did.
+        if self.handle.is_running() {
+            // `net.session.start` came before play did, and wins over `[net] role`.
             let templates = template_library(engine);
             self.handle.with(|d| d.prepare(world, templates));
+        } else if self.section.role != NetRole::Standalone {
+            self.start(engine, world)
+                .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         }
         Ok(self.setup())
     }

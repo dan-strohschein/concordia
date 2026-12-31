@@ -1,5 +1,5 @@
 # M22: Networking and multiplayer (dedicated servers, replication, RPCs, configurable prediction)
-Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b, 22.3c and 22.3e (the sample) built; the author's play-test (checkpoint 1) next, then 22.3d; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
+Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b, 22.3c, 22.3e (the sample) and 22.3d (the editor play-test) built; checkpoint 1 passed 2026-12-30 (the author played the sample with and without lag, 2 and 4 windows); wave 4 next; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
 
 > Added on 2026-12-12 by the author's decision: **co-op play for the reference port in the future** (the port is single-player today). It starts at 4 players and is built to grow to 100+.
 >
@@ -49,7 +49,7 @@ M22 builds on them; it doesn't build a second simulation path.
 | R2 | **A groundwork step (22.3-pre) comes first**, for the gaps found in the code as built |
 | R3 | **Prediction is off unless a game opts in**, per entity and per system |
 | R4 | **The interpolation delay defaults to 100 ms**, configurable |
-| R5 | **The lag-compensation cap defaults to 200 ms**, configurable |
+| R5 | **The lag-compensation cap defaults to 350 ms**, configurable (200 ms until checkpoint 1; raised by the author on 2026-12-30) |
 | R6 | **Projectile prediction is optional and the last part of 22.3b**; it moves to the backlog if it drags |
 | R7 | **The sample (22.3e) comes before the editor play-test (22.3d)**; the author plays it with simulated lag (**checkpoint 1**) |
 | R8 | **`concordia-server` links no renderer**, so `concordia-runtime` gets a `render` feature (22.4a) |
@@ -327,7 +327,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `a_rejected_action_rolls_back_its_effects`
 - **As built (2026-12-30):** `CharacterMover` with the input `MoveInput` (system `physics.mover`); `StartAction`, `PredictedActions` and `ActionRejected` for actions; cosmetics of predicted systems play once; `replicated(tolerance = ..)`; `[net.prediction] snap_distance`; `Follow` for cameras. The protocol version is 4. ADR-0462 has the details. Riding a moving platform is corrected nearly every tick, though drawn smoothly. Projectile prediction moved to the backlog (R6; `plans/later-backlog.md`, section 18). The sample (22.3e) should use `CharacterMover`, `StartAction` and `Follow`.
 
-**22.3c: Interpolation and lag compensation** (interpolation 100 ms, rewind cap 200 ms by default)
+**22.3c: Interpolation and lag compensation** (interpolation 100 ms, rewind cap 350 ms by default)
 - **What it builds:**
   - Remote entities shown a configurable delay behind, interpolated between snapshots and extrapolated briefly on loss.
   - A server-side history buffer for rewinding hit checks to what the shooter saw, within a cap.
@@ -335,7 +335,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `remote_motion_is_smooth_under_jitter`
   - `a_hit_the_client_saw_is_honoured_within_the_cap`
   - `rewinds_past_the_cap_are_refused`
-- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 5. The cap covers the round trip and the interpolation delay together, so with the defaults a round trip over about 60 ms (less with jitter) is refused: the sample (22.3e) should set a higher cap. Only `Transform` interpolates.
+- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 5. The cap covers the round trip and the interpolation delay together, so the first default, 200 ms, refused a round trip over about 60 ms; it is 350 ms since checkpoint 1, which allows about 190 ms (less with jitter). Only `Transform` interpolates.
 
 **22.3d: Multi-client play-testing in the editor**
 - **What it builds:**
@@ -346,6 +346,14 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - an editor e2e test: start 2 clients, move one, and the other sees it
   - controls change the link
   - agents start a session over MCP
+- **As built (2026-12-30):** the crate `concordia-playtest` with `net.playtest.start`, `.status`, `.link`, `.call` and `.stop`, for the editor and agents alike.
+  - **The editor's engine is the server**, so its viewport, inspector and brain watching show the server's world. Each client is a `concordia run --connect` process with its own window. The engine talks to it over its stdin (`--serve-stdio`), and closing that ends it, even if the editor crashes.
+  - **Unsaved edits are played**, from a copy of the scene. Every way play ends closes the clients.
+  - In the editor: a choice beside Play (in the editor alone, or 1 to 4 client windows), and a Network panel with each client's lag, jitter, loss, state, bandwidth, corrections and delay. Both show only for projects with `[net]`.
+  - **Agents can play a client, not change the project through it:** `.call` takes pure queries and a short list of play and inspection methods. "Not mutating" wasn't enough: `scene.save` and `sim.stop` are neither mutating nor pure. Only projects with `[net]` get the methods.
+  - Two older editor timing bugs surfaced and are fixed: the scene's tab could come to the front over a tab opened at startup, and a graph constant could keep showing what was typed after a quick undo.
+  - Also new: `net.simulate` on a client, the client's connection in `net.stats`, `--pin-file`, and an explicit `net.session.start` now wins over `[net] role`.
+  - Not built: reopening a closed client during a play-test, seeing a client's screen from the editor or over MCP, and placing the windows side by side.
 
 **22.3e: The co-op sample**
 - **What it builds:** `examples/m22-coop`, an original small arena where up to 4 players fight server-owned enemies and pick up loot. It uses replicated properties, RPCs, predicted movement and a predicted attack. Nothing in it comes from the port.

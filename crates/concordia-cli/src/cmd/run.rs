@@ -13,6 +13,7 @@ use concordia_runtime::{GameLoop, LatencyBench, LoopMode, PlayError, run_game, r
 
 use super::headless::shutdown_signal;
 use super::net::NetArgs;
+use super::stdio_api::StdioApi;
 use super::{api_failure, block_on};
 use crate::Failure;
 
@@ -80,8 +81,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     if let Some(title) = &args.title {
         window.title.clone_from(title);
     }
+    let api = args.net.serves_stdio().then(StdioApi::default);
     let game = GameLoop {
         mode,
+        on_start: api.as_ref().map(StdioApi::on_start),
+        stop: api.map(|api| api.closed()),
         exit_after: args.exit_after_ms.map(Duration::from_millis),
         clipboard: || Box::new(concordia_app::OsClipboard::default()),
         debug_layers: args.debug_layers.clone(),
@@ -97,8 +101,16 @@ fn play_windowless(args: &Args, project: &Project) -> Result<(), Failure> {
         .map_err(|e| Failure::usage(e.to_string()))?;
     let scene = args.scene.clone().or(project.manifest.scene.main.clone());
     let exit_after = args.exit_after_ms.map(Duration::from_millis);
+    let api = args.net.serves_stdio().then(StdioApi::default);
     block_on(async move {
-        run_windowless(config, scene, stopped(exit_after))
+        let on_start = api.as_ref().map(StdioApi::on_start);
+        let stop = async {
+            tokio::select! {
+                () = stopped(exit_after) => {}
+                () = StdioApi::closed_of(api.as_ref()) => {}
+            }
+        };
+        run_windowless(config, scene, on_start, stop)
             .await
             .map_err(play_failure)
     })

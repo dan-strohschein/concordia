@@ -417,14 +417,18 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 <details>
 <summary><b>🌐 Networking (early)</b></summary>
 
-- **Built so far (M22, waves 1 and 2):** encrypted QUIC sessions with join mid-game and reconnect, a server
+- **Built so far (M22, waves 1 to 3):** encrypted QUIC sessions with join mid-game and reconnect, a server
   in charge, replicated fields and RPCs declared with one attribute, ownership, relevance by distance,
   dormancy and a byte budget per player.
+- **Hiding the distance:** a player's own movement and actions show at once and are corrected if the server
+  disagrees; others move smoothly; shots are checked against what the shooter saw. All of it is configurable,
+  and `just coop 2 75 10 0.01` plays the co-op sample at a 150 ms round trip.
+- **Play with friends you don't have:** choose 1 to 4 client windows beside Play. The editor becomes the
+  server, and each client's lag, jitter and loss can be changed while it plays.
 - **For agents:** `net.session.start`, `net.session.stop`, `net.inspect` (what each client sees, and why)
-  and `net.stats`. A server's replay reproduces the session, and hash checks name the first component
+  `net.stats` and `net.playtest.*` (the same play-tests, without windows if you like). A server's replay reproduces the session, and hash checks name the first component
   that differs.
-- **Not yet:** client prediction, lag compensation, playing with several clients from the editor, and a
-  packaged dedicated server.
+- **Not yet:** a packaged dedicated server.
 
 </details>
 

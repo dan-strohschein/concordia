@@ -42,7 +42,7 @@ bind = "127.0.0.1:7722"
 connect = "127.0.0.1:7722"
 max_players = 4
 interpolation_ms = 100
-# The default 200 covers a round trip of about 60 ms; this one 190 (see README.md).
+# Covers a round trip of about 190 ms (see README.md).
 rewind_cap_ms = 350
 
 [net.prediction]

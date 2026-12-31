@@ -30,6 +30,7 @@ const AREAS: Record<string, boolean> = {
   import: true,
   inspector: true,
   material: true,
+  network: true,
   outliner: true,
   output: true,
   questions: true,

@@ -29,7 +29,7 @@ pub use engine::{
     PackageReportParams, PackageReportResult, RunningPackage,
 };
 pub use error::{MissingVariant, PackageError};
-pub use native::{NativeCode, PlayerBuild};
+pub use native::{NativeCode, PlayerBuild, engine_checkout};
 pub use notices::{
     NOTICES_FILE, generate_notices, player_notices, player_notices_path, write_player_notices,
 };
