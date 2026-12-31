@@ -1,11 +1,10 @@
 // The side panel of a brain's tab: the picked card's parts with their names, notes and settings,
 // or, with nothing picked, what the brain remembers. In a graph file they can be changed.
-import { useState } from "react";
-
 import type { EditorSession } from "../engine/session";
 import type { GraphEdit, Library } from "../graph/model";
 import { Button } from "../ui/Button";
 import { DraftField } from "../ui/Field";
+import { useDraft } from "../ui/useDraft";
 import type { BrainGraph, Card, Part } from "./brain";
 import { setLabel } from "./edit";
 import { Factors } from "./Factors";
@@ -38,21 +37,21 @@ function Rows({ rows }: { rows: [string, string][] }) {
 
 /** A note's box: leaving it saves it. */
 function NoteField({ note, onCommit }: { note: string; onCommit: (note: string) => void }) {
-  const [draft, setDraft] = useState<{ base: string; text: string }>();
-  const text = draft?.base === note ? draft.text : note;
+  const draft = useDraft(note);
   return (
     <label className="cn-brain-field">
       <span>Note</span>
       <textarea
         className="cn-field"
         rows={2}
-        value={text}
-        onChange={(e) => setDraft({ base: note, text: e.target.value })}
+        value={draft.text}
+        onChange={(e) => draft.type(e.target.value)}
         onBlur={() => {
-          setDraft(undefined);
-          if (text.trim() !== note) onCommit(text);
+          if (draft.text.trim() === note) return draft.drop();
+          draft.sent();
+          onCommit(draft.text);
         }}
-        onKeyDown={(e) => e.key === "Escape" && setDraft(undefined)}
+        onKeyDown={(e) => e.key === "Escape" && draft.drop()}
       />
     </label>
   );

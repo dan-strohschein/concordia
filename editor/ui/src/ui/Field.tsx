@@ -1,7 +1,6 @@
 // A text box with a draft value: Enter or blur commits through `parse`, Escape reverts.
-import { useState } from "react";
-
 import "./styles";
+import { useDraft } from "./useDraft";
 
 interface Props {
   label: string;
@@ -15,28 +14,25 @@ interface Props {
 
 /** One gesture is one commit: typing alone commits nothing. */
 export function DraftField({ label, shown, parse, onCommit, style, placeholder }: Props) {
-  // The draft belongs to the value it was started from; a new value from the engine resets it.
-  const [edit, setEdit] = useState<{ base: string; text: string }>();
-  const draft = edit !== undefined && edit.base === shown ? edit.text : shown;
-  const setDraft = (text: string) => setEdit({ base: shown, text });
-  const revert = () => setEdit(undefined);
+  const draft = useDraft(shown);
   const commit = () => {
-    const parsed = parse(draft);
-    revert();
-    if (parsed !== undefined && draft !== shown) onCommit(parsed);
+    const parsed = parse(draft.text);
+    if (parsed === undefined || draft.text === shown) return draft.drop();
+    draft.sent();
+    onCommit(parsed);
   };
   return (
     <input
       className="cn-field"
       aria-label={label}
-      value={draft}
+      value={draft.text}
       placeholder={placeholder}
       style={{ width: "100%", ...style }}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => draft.type(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") commit();
-        if (e.key === "Escape") revert();
+        if (e.key === "Escape") draft.drop();
       }}
     />
   );
