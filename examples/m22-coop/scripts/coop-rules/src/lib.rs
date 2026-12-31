@@ -19,9 +19,7 @@ use concordia_script_guest::{
     ActionRejected, EntityId, InputActions, Module, ModuleDesc, MoveInput, Phase, PredictedActions,
     RunCtx, ScreenView, StartAction, describe_type, export_module, processor,
 };
-use engine::{
-    CharacterMotion, Follow, NetConnection, NetOwner, NetPlayerJoined, NetPlayerLeft, Predicted,
-};
+use engine::{CharacterMotion, Follow, NetConnection, NetOwner, NetPlayerJoined, NetPlayerLeft};
 use serde::{Deserialize, Serialize};
 
 /// A player's full health.
@@ -418,14 +416,16 @@ fn predicted_side() -> Processors {
 fn client_side() -> Processors {
     vec![
         processor("coop.steer", Phase::PrePhysics)
-            .with::<Predicted>()
+            .reads::<NetOwner>()
             .reads::<InputActions>()
             .reads::<ScreenView>()
             .reads::<Transform>()
             .reads::<Weapon>()
             .reads::<Fighter>()
             .reads::<PredictedActions>()
+            .receives::<Link>()
             .after("input.actions")
+            .after("coop.link")
             .client_only()
             .build(),
         processor("coop.follow", Phase::PostPhysics)

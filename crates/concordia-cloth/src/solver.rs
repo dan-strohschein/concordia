@@ -380,14 +380,17 @@ impl Cloth {
         batches
     }
 
+    #[cfg(feature = "gpu")]
     pub(crate) fn stretch(&self) -> &Coloured<Link> {
         &self.stretch
     }
 
+    #[cfg(feature = "gpu")]
     pub(crate) fn bend(&self) -> &Coloured<Link> {
         &self.bend
     }
 
+    #[cfg(feature = "gpu")]
     pub(crate) fn tethers(&self) -> &Coloured<Tether> {
         &self.tethers
     }

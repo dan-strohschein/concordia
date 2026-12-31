@@ -371,6 +371,8 @@ gate milestone: ci
 # M6: 6.4's capability, fs-scope and net refusals and its WASM systems' 1/8-thread determinism
 # (items 3 and 6); 6.3's approval, tamper and library-hash refusals and its native systems' 1/8-thread
 # hashes (items 6 and 8); 6.5a's opaque round trip (item 5); 6.6b's reproducible package. Needs `just wasm` and `just native-fixtures`.
+# M22: the real server binary, the play-test tools, and the editor's play-test (its e2e spec, item 8;
+# needs `pnpm install` in editor/ui and the `concordia` binary).
 # M19: the package's and the player's own tests (packaged Lamplight against `concordia run`; items 1-6).
 # Every `tests/gates/<prefix>_*.rs` module in the integration binary is picked up by its name, so
 # a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
@@ -391,9 +393,11 @@ gate-tests milestone:
         m13) extra=" | (package(concordia-anim) & binary(graph_v1_baseline) & test(/^v1_graphs_keep_their_sampled_poses$/))" ;; \
         m23a) extra=" | (package(concordia-app) & test(/::a_project_without_ai_adds_no_ai_work$/))" ;; \
         m19) extra=" | package(concordia-player) | package(concordia-package)" ;; \
+        m22) extra=" | (binary_id(concordia-tests::integration) & test(/^(server|playtest)::/))" ;; \
         *) extra="" ;; \
     esac; \
-    cargo nextest run --workspace --no-tests=fail --no-fail-fast -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"
+    cargo nextest run --workspace --no-tests=fail --no-fail-fast -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}" || exit $?; \
+    if [ "$prefix" = "m22" ]; then cd editor/ui && pnpm exec playwright test tests/e2e/playtest.spec.ts; fi
 
 # Live-agent gate: a real Claude Code session on your subscription (no API key), outcomes asserted
 gate-live milestone:

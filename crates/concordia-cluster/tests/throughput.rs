@@ -24,7 +24,7 @@ fn not_reference() -> Option<String> {
         "/../../tests/perf/reference.ron"
     );
     let reference = ReferenceMachine::read(&std::fs::read_to_string(root).unwrap()).unwrap();
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let backend = concordia_rhi_select::resolve(concordia_rhi_select::BackendChoice::Auto);
     match concordia_rhi_select::probe(backend) {
         Ok(caps) => reference.mismatch(&SystemProbe.host(&caps)),
         Err(e) => Some(format!("no GPU to identify the host: {e}")),

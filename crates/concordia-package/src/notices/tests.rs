@@ -153,12 +153,14 @@ fn a_prebuilt_player_carries_its_notices() {
     let dir = tempfile::tempdir().unwrap();
     let player = dir.path().join("player");
     std::fs::write(&player, "binary").unwrap();
-    let error = player_notices(&player).unwrap_err().to_string();
+    let error = player_notices(&player, Program::Player)
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("player.notices.txt"), "{error}");
     assert!(write_player_notices(&player, "anything").is_err());
     let notices = render::render(Vec::new());
     write_player_notices(&player, &notices).unwrap();
-    assert_eq!(player_notices(&player).unwrap(), notices);
+    assert_eq!(player_notices(&player, Program::Player).unwrap(), notices);
 }
 
 #[test]

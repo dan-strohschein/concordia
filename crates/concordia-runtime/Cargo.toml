@@ -8,35 +8,51 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+default = ["render"]
+# The renderer, windows and the machine's sound. A server builds without it (M22 22.4a).
+render = [
+    "concordia-audio/device",
+    "concordia-cloth/gpu",
+    "concordia-platform/window",
+    "dep:concordia-render",
+    "dep:concordia-rhi",
+    "dep:concordia-rhi-metal",
+    "dep:concordia-rhi-select",
+    "dep:concordia-shaders",
+]
+
 [dependencies]
 concordia-ai.workspace = true
 concordia-anim.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
-concordia-audio.workspace = true
-concordia-cloth.workspace = true
+concordia-audio = { path = "../concordia-audio", default-features = false }
+concordia-cloth = { path = "../concordia-cloth", default-features = false }
 concordia-core.workspace = true
 concordia-destruction.workspace = true
 concordia-evolve.workspace = true
 concordia-fracture.workspace = true
 concordia-gen-api.workspace = true
 concordia-input.workspace = true
+concordia-material.workspace = true
 concordia-nav.workspace = true
+concordia-reflect.workspace = true
 concordia-net-engine.workspace = true
 concordia-physics.workspace = true
-concordia-platform.workspace = true
-concordia-render.workspace = true
+concordia-platform = { path = "../concordia-platform", default-features = false }
+concordia-render = { workspace = true, optional = true }
 concordia-render-types.workspace = true
 concordia-replay.workspace = true
-concordia-rhi.workspace = true
-concordia-rhi-metal.workspace = true
-concordia-rhi-select.workspace = true
+concordia-rhi = { workspace = true, optional = true }
+concordia-rhi-metal = { workspace = true, optional = true }
+concordia-rhi-select = { workspace = true, optional = true }
 concordia-rig.workspace = true
 concordia-save.workspace = true
 concordia-scene.workspace = true
 concordia-script-protocol.workspace = true
 concordia-script-wasm.workspace = true
-concordia-shaders.workspace = true
+concordia-shaders = { workspace = true, optional = true }
 concordia-scripting.workspace = true
 concordia-sparx.workspace = true
 concordia-terra.workspace = true

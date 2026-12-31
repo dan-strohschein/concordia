@@ -16,13 +16,12 @@ use crate::code::CodeIndex;
 use crate::error::{PackageError, io};
 use crate::notices::{generate_notices, write_player_notices};
 use crate::plugins::Plugins;
+use crate::program::Program;
 use crate::stock::StockPlayer;
 
-/// The generated crate's folder, and its cargo output, under the project.
-const CRATE_DIR: &str = ".concordia/player";
-const TARGET_DIR: &str = ".concordia/build/player";
-/// The player's binary name, as the stock one's.
-pub(crate) const PLAYER_BIN: &str = "concordia-player";
+/// Where the generated crate, and its cargo output, go in the project: a folder per program.
+const CRATE_DIR: &str = ".concordia";
+const TARGET_DIR: &str = ".concordia/build";
 /// The generated crate's package name.
 const PLAYER_PACKAGE: &str = "concordia-game-player";
 /// Pins the engine's toolchain.
@@ -99,6 +98,7 @@ pub(crate) fn game_player(
     plugins: &Plugins,
     stock: &StockPlayer,
     native: &NativeCode,
+    program: Program,
 ) -> Result<GamePlayer, PackageError> {
     let modules = sources(scripts)?;
     let ids: Vec<_> = plugins
@@ -108,12 +108,12 @@ pub(crate) fn game_player(
         .collect();
     if modules.is_empty() && ids.is_empty() {
         return Ok(GamePlayer {
-            binary: stock.find()?,
+            binary: stock.find(program)?,
             index: CodeIndex::default(),
         });
     }
     let (binary, descriptions) = match native {
-        NativeCode::Linked(descriptions) => (stock.find()?, descriptions.clone()),
+        NativeCode::Linked(descriptions) => (stock.find(program)?, descriptions.clone()),
         NativeCode::Build(build) => {
             let mut crates = Vec::new();
             for (path, source) in &modules {
@@ -126,7 +126,7 @@ pub(crate) fn game_player(
                     true,
                 )?);
             }
-            let binary = build_player(root, &crates, build)?;
+            let binary = build_player(root, &crates, build, program)?;
             let descriptions = describe(&binary)?;
             (binary, descriptions)
         }
@@ -206,17 +206,18 @@ fn build_player(
     root: &Path,
     crates: &[NativeCrate],
     build: &PlayerBuild,
+    program: Program,
 ) -> Result<PathBuf, PackageError> {
     let engine = engine_dir(build)?;
-    let dir = absolute(&root.join(CRATE_DIR))?;
-    let manifest = generated_manifest(&engine, crates, build.dev)?;
+    let dir = absolute(&root.join(CRATE_DIR).join(program.short()))?;
+    let manifest = generated_manifest(&engine, crates, program, build.dev)?;
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
-    write_if_changed(&dir.join("src/main.rs"), &generated_main(crates))?;
+    write_if_changed(&dir.join("src/main.rs"), &generated_main(crates, program))?;
     lock_as_engine(&engine, &dir)?;
     toolchain_as_engine(&engine, &dir)?;
     let target = match &build.target_dir {
         Some(dir) => absolute(dir)?,
-        None => absolute(&root.join(TARGET_DIR))?,
+        None => absolute(&root.join(TARGET_DIR).join(program.short()))?,
     };
     let mut command = Command::new(cargo_program());
     command
@@ -231,9 +232,10 @@ fn build_player(
     // In the engine's folder, so its toolchain and cargo settings apply.
     run_cargo(command.current_dir(&engine))?;
     let profile = if build.release { "release" } else { "debug" };
-    let binary = target
-        .join(profile)
-        .join(format!("{PLAYER_BIN}{}", std::env::consts::EXE_SUFFIX));
+    let binary =
+        target
+            .join(profile)
+            .join(format!("{}{}", program.bin(), std::env::consts::EXE_SUFFIX));
     let notices = generate_notices(&dir.join("Cargo.toml"), PLAYER_PACKAGE)?;
     write_player_notices(&binary, &notices)?;
     Ok(binary)
@@ -301,6 +303,7 @@ pub fn engine_checkout(given: Option<&Path>) -> Result<PathBuf, PackageError> {
 fn generated_manifest(
     engine: &Path,
     crates: &[NativeCrate],
+    program: Program,
     dev: bool,
 ) -> Result<String, PackageError> {
     use toml::{Table, Value};
@@ -308,12 +311,12 @@ fn generated_manifest(
     let path = |p: &Path| Value::String(p.to_string_lossy().into_owned());
     let mut player = Table::from_iter([(
         "path".to_owned(),
-        path(&engine.join("crates/concordia-player")),
+        path(&engine.join("crates").join(program.bin())),
     )]);
     if dev {
         player.insert("features".into(), Value::Array(vec![text("dev")]));
     }
-    let mut dependencies = Table::from_iter([(PLAYER_BIN.to_owned(), Value::Table(player))]);
+    let mut dependencies = Table::from_iter([(program.bin().to_owned(), Value::Table(player))]);
     for (i, native) in crates.iter().enumerate() {
         let entry = Table::from_iter([
             ("package".to_owned(), text(&native.package)),
@@ -334,7 +337,7 @@ fn generated_manifest(
         (
             "bin".to_owned(),
             Value::Array(vec![Value::Table(Table::from_iter([
-                ("name".to_owned(), text(PLAYER_BIN)),
+                ("name".to_owned(), text(program.bin())),
                 ("path".to_owned(), text("src/main.rs")),
             ]))]),
         ),
@@ -353,8 +356,8 @@ fn generated_manifest(
     ))
 }
 
-/// The generated `main.rs`: the player with every crate's module or plugin linked.
-fn generated_main(crates: &[NativeCrate]) -> String {
+/// The generated `main.rs`: `program` with every crate's module or plugin linked.
+fn generated_main(crates: &[NativeCrate], program: Program) -> String {
     let links: String = crates
         .iter()
         .enumerate()
@@ -366,10 +369,11 @@ fn generated_main(crates: &[NativeCrate]) -> String {
             }
         })
         .collect();
+    let (short, lib) = (program.short(), program.bin().replace('-', "_"));
     format!(
-        "//! Generated by Concordia's packager: the player with this game's native code linked in.\n\n\
-         fn main() -> std::process::ExitCode {{\n    let code = concordia_player::GameCode::new()\n\
-         {links}        ;\n    concordia_player::run(code)\n}}\n"
+        "//! Generated by Concordia's packager: the {short} with this game's native code linked in.\n\n\
+         fn main() -> std::process::ExitCode {{\n    let code = {lib}::GameCode::new()\n\
+         {links}        ;\n    {lib}::run(code)\n}}\n"
     )
 }
 
@@ -432,12 +436,13 @@ mod tests {
             native("fog", "build/fog", false),
             native("hello", "acme.hello", true),
         ];
-        let main = generated_main(&crates);
+        let main = generated_main(&crates, Program::Player);
         assert!(main.contains(".module::<game_code_0::ConcordiaModule>(\"build/fog\")"));
         assert!(main.contains(".plugin(\"acme.hello\", game_code_1::plugin)"));
         let engine = engine_dir(&PlayerBuild::default()).unwrap();
         let manifest: toml::Table =
-            toml::from_str(&generated_manifest(&engine, &crates, true).unwrap()).unwrap();
+            toml::from_str(&generated_manifest(&engine, &crates, Program::Player, true).unwrap())
+                .unwrap();
         let dependencies = &manifest["dependencies"];
         assert_eq!(dependencies["game_code_0"]["package"].as_str(), Some("fog"));
         assert_eq!(
@@ -445,5 +450,8 @@ mod tests {
             Some("dev")
         );
         assert!(manifest.contains_key("workspace") && manifest.contains_key("profile"));
+        let server = generated_main(&crates, Program::Server);
+        assert!(server.contains("concordia_server::run(code)"), "{server}");
+        assert!(!server.contains("concordia_player"), "{server}");
     }
 }

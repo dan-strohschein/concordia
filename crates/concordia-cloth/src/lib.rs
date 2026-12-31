@@ -9,6 +9,7 @@ mod components;
 mod debug;
 mod embed;
 mod error;
+#[cfg(feature = "gpu")]
 pub mod gpu;
 mod maps;
 mod methods;
@@ -36,6 +37,7 @@ pub use components::{ClothStatus, ClothWind, WornGarment};
 pub use concordia_assets::{Embedded, Embedding};
 pub use embed::embed;
 pub use error::ClothError;
+#[cfg(feature = "gpu")]
 pub use gpu::{GpuCloth, GpuSolver, shader_requests};
 pub use maps::{Map, Maps, VertexMaps, project_max_distance};
 pub use methods::{

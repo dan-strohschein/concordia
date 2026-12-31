@@ -3,10 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::RenderError;
+use super::SettingsError;
+use crate::HeightFog;
 
 /// Froxels across, down and deep at most.
-pub const MAX_GRID: u32 = 256;
+pub const MAX_FOG_GRID: u32 = 256;
 
 /// How the froxel volume renders fog (`[render.fog]`; validated when read).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -32,15 +33,15 @@ impl Default for FogSettings {
 
 impl FogSettings {
     /// Refuses values out of range.
-    pub fn validate(&self) -> Result<(), RenderError> {
-        let bad = |m: String| Err(RenderError::InvalidSettings(format!("[render.fog] {m}")));
+    pub fn validate(&self) -> Result<(), SettingsError> {
+        let bad = |m: String| Err(SettingsError(format!("[render.fog] {m}")));
         let [x, y, z] = self.grid;
-        if !(1..=MAX_GRID).contains(&x)
-            || !(1..=MAX_GRID).contains(&y)
-            || !(2..=MAX_GRID).contains(&z)
+        if !(1..=MAX_FOG_GRID).contains(&x)
+            || !(1..=MAX_FOG_GRID).contains(&y)
+            || !(2..=MAX_FOG_GRID).contains(&z)
         {
             return bad(format!(
-                "grid {:?} must be 1..={MAX_GRID} across and down and 2..={MAX_GRID} deep",
+                "grid {:?} must be 1..={MAX_FOG_GRID} across and down and 2..={MAX_FOG_GRID} deep",
                 self.grid
             ));
         }
@@ -55,7 +56,7 @@ impl FogSettings {
 
     /// These settings with the world's height fog's own reach (M21 21.99, Unreal's Volumetric
     /// Fog View Distance), when it sets a valid one.
-    pub fn for_world(self, fog: Option<&concordia_render_types::HeightFog>) -> Self {
+    pub fn for_world(self, fog: Option<&HeightFog>) -> Self {
         let reach = fog
             .and_then(|f| f.volumetric_distance)
             .filter(|d| d.is_finite() && (0.1..=100_000.0).contains(d));

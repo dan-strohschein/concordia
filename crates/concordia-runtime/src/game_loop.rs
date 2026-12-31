@@ -5,7 +5,6 @@
 //! the player both run it; what each adds (file watching, the OS clipboard, a dev Engine API) is
 //! the caller's.
 
-use std::any::Any;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,12 +21,10 @@ use serde_json::{Value, json};
 use crate::clipboard::{Clipboard, NoClipboard};
 use crate::error::PlayError;
 use crate::player::Player;
+use crate::windowless::{ENGINE_SHUTDOWN, OnStart};
 
 /// How often a playing window re-reads the cursor mode between events (M21 21.109).
 const CURSOR_POLL: Duration = Duration::from_millis(100);
-
-/// The longest the loop waits for the engine to stop after play ends.
-pub(crate) const ENGINE_SHUTDOWN: Duration = Duration::from_secs(30);
 
 /// The longest the bench waits for the window's first frame (pipelines and the scene upload
 /// take seconds in a debug build).
@@ -35,10 +32,6 @@ const BENCH_WARM_UP: Duration = Duration::from_secs(30);
 
 /// Makes the clipboard a player's text fields use (one per [`Player`] the loop builds).
 pub type ClipboardFactory = fn() -> Box<dyn Clipboard>;
-
-/// Runs once the engine is up, before the window opens; what it returns lives until the window
-/// closes (a player's dev Engine API server).
-pub type OnStart = Box<dyn FnOnce(&EngineHandle) -> Result<Box<dyn Any>, PlayError>>;
 
 /// What the window does.
 #[derive(Debug, Clone)]

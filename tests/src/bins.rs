@@ -83,10 +83,36 @@ pub fn concordia_player_dev_bin() -> PathBuf {
     built(bin)
 }
 
+/// The dedicated server, built alone: in a workspace build its crates share their features with the
+/// player's, and it links the renderer it must do without. It has a target folder of its own, as
+/// building the workspace's tests puts that other server in the shared one.
+pub fn concordia_server_bin() -> PathBuf {
+    let bin = "concordia-server";
+    let target = target_dir().join("lean-server");
+    let folder = target.to_str().expect("a UTF-8 target folder");
+    cargo(&[
+        "build",
+        "-q",
+        "-p",
+        bin,
+        "--bin",
+        bin,
+        "--target-dir",
+        folder,
+    ]);
+    built_in(&target, bin)
+}
+
 /// Where cargo put the binary `bin` (debug profile).
 fn built(bin: &str) -> PathBuf {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map_or_else(|| repo_root().join("target"), PathBuf::from);
+    built_in(&target_dir(), bin)
+}
+
+fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| repo_root().join("target"), PathBuf::from)
+}
+
+fn built_in(target: &std::path::Path, bin: &str) -> PathBuf {
     let path = target
         .join("debug")
         .join(format!("{bin}{}", std::env::consts::EXE_SUFFIX));

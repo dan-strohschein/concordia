@@ -14,7 +14,7 @@ fn scratch() -> tempfile::TempDir {
 
 /// A bundle of `game` for `os` in `out`, as `bundle_project` leaves it before the archive.
 fn laid_out(os: Os, game: &str, out: &Path) -> Plan {
-    let plan = Plan::new(os, game, "1.2.0", "x").unwrap();
+    let plan = Plan::new(Program::Player, os, game, "1.2.0", "x").unwrap();
     let data = out.join(&plan.data);
     write(&data.join("package.ron"), b"package").unwrap();
     write(&data.join("base.cpak"), &[7; 5000]).unwrap();
@@ -27,7 +27,7 @@ fn laid_out(os: Os, game: &str, out: &Path) -> Plan {
 
 #[test]
 fn each_platform_has_its_layout() {
-    let plan = |os| Plan::new(os, "Lamp & Light", "1.0.0", "arch").unwrap();
+    let plan = |os| Plan::new(Program::Player, os, "Lamp & Light", "1.0.0", "arch").unwrap();
     let mac = plan(Os::MacOs);
     assert_eq!(mac.root, Path::new("Lamp-Light.app"));
     assert_eq!(
@@ -50,7 +50,10 @@ fn each_platform_has_its_layout() {
         Path::new("Lamp-Light-1.0.0-windows-arch.zip")
     );
     for bad in ["", "..", " / ", "NUL", "con.x"] {
-        assert!(Plan::new(Os::Linux, bad, "1", "x").is_err(), "{bad:?}");
+        assert!(
+            Plan::new(Program::Player, Os::Linux, bad, "1", "x").is_err(),
+            "{bad:?}"
+        );
     }
     assert!(!plan(Os::Linux).root.to_string_lossy().contains('/'));
 }
@@ -170,7 +173,14 @@ fn an_earlier_bundle_is_replaced_but_other_folders_are_not() {
 
 #[test]
 fn info_plist_describes_the_app() {
-    let plan = Plan::new(Os::MacOs, "Lamp & Light", "1.2.3-beta4", "x").unwrap();
+    let plan = Plan::new(
+        Program::Player,
+        Os::MacOs,
+        "Lamp & Light",
+        "1.2.3-beta4",
+        "x",
+    )
+    .unwrap();
     let app = plist::AppInfo::new(&plan, "Lamp & Light", "1.2.3-beta4", None).unwrap();
     let text = app.to_plist();
     for (key, value) in [
@@ -382,4 +392,15 @@ fn import_reports_of_both_engines_are_read() {
         let found = licences::report(dir.path(), &reach(&["imported/a.png"], &[])).unwrap();
         assert!(!found.imports["imported/license-report.ron"].is_empty());
     }
+}
+
+#[test]
+fn a_server_is_a_linux_folder_of_its_own() {
+    let server = |os| Plan::new(Program::Server, os, "Lamp", "1.0.0", "x86_64");
+    let plan = server(Os::Linux).unwrap();
+    let root = "Lamp-1.0.0-server-linux-x86_64";
+    assert_eq!(plan.archive, Path::new(&format!("{root}.tar.gz")));
+    assert_eq!(plan.executable, Path::new(root).join("Lamp-server"));
+    let elsewhere = server(Os::MacOs).unwrap_err().to_string();
+    assert!(elsewhere.contains("packaged on Linux"), "{elsewhere}");
 }

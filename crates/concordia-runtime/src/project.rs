@@ -7,18 +7,18 @@ use std::sync::Arc;
 use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
-use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
+use concordia_audio::{AudioModule, AudioSettings, Backend, read_buses};
 use concordia_evolve::{EVOLVE_LOCK, Lockfile, PluginId};
 use concordia_input::{InputMap, InputModule};
+use concordia_material::ClosureBudget;
 use concordia_nav::NavModule;
 use concordia_physics::PhysicsModule;
-use concordia_render::{ClosureBudget, RenderModule};
 use concordia_replay::ReplayModule;
 use concordia_scripting::{ScriptEntry, ScriptKind, ScriptsConfig, ScriptsModule};
-use concordia_shaders::ShaderCompiler;
 use concordia_terra_crowd::CrowdModule;
 
 use crate::error::AppError;
+use crate::graphics::Graphics;
 use crate::manifest::{
     AudioBackendChoice, Manifest, RenderSection, ScriptModuleKind, ScriptsSection,
 };
@@ -33,6 +33,7 @@ pub struct ProjectWith<T: ProjectTools> {
     /// `concordia.toml` (defaults if the file is absent).
     pub manifest: Manifest,
     /// Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s).
+    #[cfg(feature = "render")]
     pub caps_mask: Option<concordia_rhi::CapsMask>,
     /// Whether `[assets]` watches the project's files (`concordia run`, headless and MCP engines;
     /// off by default, so tests and one-shot commands open no watcher). The tools that watch
@@ -47,24 +48,10 @@ pub struct ProjectWith<T: ProjectTools> {
     /// Rust rig units the project's app registers on `[rig]` (R5).
     rig_units: RigUnits,
     /// What the build adds to the play-time modules.
-    tools: T,
+    pub(crate) tools: T,
     /// The shader compiler every module shares, chosen once (19.2).
-    compiler: CompilerSlot,
-}
-
-/// The project's shader compiler: injected, or the tools' once asked for.
-#[derive(Clone, Default)]
-struct CompilerSlot(std::sync::OnceLock<Option<Arc<dyn ShaderCompiler>>>);
-
-impl std::fmt::Debug for CompilerSlot {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let state = match self.0.get() {
-            None => "unset",
-            Some(None) => "none",
-            Some(Some(_)) => "set",
-        };
-        f.write_str(state)
-    }
+    #[cfg(feature = "render")]
+    pub(crate) compiler: crate::graphics::CompilerSlot,
 }
 
 /// A project with the play-time modules alone.
@@ -99,6 +86,8 @@ pub enum Playback {
     Headless,
     /// `concordia run`: audio plays on the default device.
     Windowed,
+    /// A dedicated server: nothing is mixed (when a sound ends is the simulation's to know).
+    Server,
 }
 
 impl<T: ProjectTools> ProjectWith<T> {
@@ -146,13 +135,15 @@ impl<T: ProjectTools> ProjectWith<T> {
         Ok(Self {
             root: root.to_path_buf(),
             manifest,
+            #[cfg(feature = "render")]
             caps_mask: None,
             watch_files: false,
             state_dir: None,
             user_folder: None,
             rig_units: RigUnits::default(),
             tools: T::default(),
-            compiler: CompilerSlot::default(),
+            #[cfg(feature = "render")]
+            compiler: Default::default(),
         })
     }
 
@@ -237,15 +228,14 @@ impl<T: ProjectTools> ProjectWith<T> {
         let main = self.manifest.scene.main.as_ref()?;
         let path = self.root.join(main);
         let text = std::fs::read_to_string(&path).ok()?;
-        let cameras: Vec<(_, concordia_render::Camera)> = match concordia_scene::read_components(
-            &text, "Camera",
-        ) {
-            Ok(cameras) => cameras,
-            Err(e) => {
-                tracing::warn!(target: "concordia::app", path = %path.display(), error = %e, "can't read the main scene's cameras");
-                return None;
-            }
-        };
+        let cameras: Vec<(_, concordia_render_types::Camera)> =
+            match concordia_scene::read_components(&text, "Camera") {
+                Ok(cameras) => cameras,
+                Err(e) => {
+                    tracing::warn!(target: "concordia::app", path = %path.display(), error = %e, "can't read the main scene's cameras");
+                    return None;
+                }
+            };
         let chosen = concordia_render_types::pick_camera(
             cameras.iter().map(|(id, c)| (*id, c.priority)),
             None,
@@ -262,29 +252,6 @@ impl<T: ProjectTools> ProjectWith<T> {
             .render
             .as_ref()
             .and_then(|r| closure_budget(r).ok().flatten())
-    }
-
-    /// The project's `[render] backend` (`auto` without one).
-    pub fn backend_choice(&self) -> concordia_rhi_select::BackendChoice {
-        self.manifest
-            .render
-            .as_ref()
-            .map(|r| r.backend)
-            .unwrap_or_default()
-    }
-
-    /// The GPU backend: `CONCORDIA_BACKEND`, then `[render] backend`, then the platform's.
-    pub fn render_backend(&self) -> Result<concordia_rhi::Backend, AppError> {
-        let env = std::env::var(concordia_rhi_select::BACKEND_ENV).ok();
-        self.render_backend_with(env.as_deref())
-    }
-
-    /// [`ProjectWith::render_backend`] for a given `CONCORDIA_BACKEND` value.
-    pub fn render_backend_with(
-        &self,
-        env: Option<&str>,
-    ) -> Result<concordia_rhi::Backend, AppError> {
-        Ok(concordia_rhi_select::choose(env, self.backend_choice())?)
     }
 
     /// [`ProjectWith`] watching its files (`true`) or not: re-imports, and the reloads they drive,
@@ -317,31 +284,6 @@ impl<T: ProjectTools> ProjectWith<T> {
         self
     }
 
-    /// [`ProjectWith`] whose modules compile shaders with `compiler` (a packaged game's
-    /// `PrecompiledCompiler`), not the tools' (19.2).
-    pub fn with_shader_compiler(mut self, compiler: Arc<dyn ShaderCompiler>) -> Self {
-        self.compiler = CompilerSlot(Some(compiler).into());
-        self
-    }
-
-    /// The shader compiler the renderer, cloth, `vfx` and the tools share: the injected one, else
-    /// the tools' (`concordia-app`'s `slangc` behind the project DDC), asked for once.
-    pub fn shader_compiler(&self) -> Option<Arc<dyn ShaderCompiler>> {
-        self.compiler
-            .0
-            .get_or_init(|| self.tools.shader_compiler(self))
-            .clone()
-    }
-
-    /// [`ProjectWith::shader_compiler`], or one that fails every compile saying why there is none.
-    fn render_compiler(&self) -> Arc<dyn ShaderCompiler> {
-        self.shader_compiler().unwrap_or_else(|| {
-            Arc::new(concordia_shaders::UnavailableCompiler::new(
-                "this build has no shader compiler: run `just slang-fetch` or set SLANG_DIR",
-            ))
-        })
-    }
-
     /// [`ProjectWith`] whose `[rig]` module registers `units` (a project's own Rust units, R5); a
     /// name registered twice fails when the modules are built.
     pub fn with_rig_units(
@@ -350,22 +292,6 @@ impl<T: ProjectTools> ProjectWith<T> {
     ) -> Self {
         self.rig_units.0.extend(units);
         self
-    }
-
-    /// [`ProjectWith`] with `mask`'s features hidden from the devices its modules open, whatever
-    /// `CONCORDIA_CAPS_MASK` says (tests run each fallback path in one process; M9 9.10a2).
-    pub fn with_caps_mask(mut self, mask: concordia_rhi::CapsMask) -> Self {
-        self.caps_mask = Some(mask);
-        self
-    }
-
-    /// Opens a headless device on `backend` with [`ProjectWith::caps_mask`] (or the environment's).
-    fn device_factory(&self, backend: concordia_rhi::Backend) -> concordia_rhi::DeviceFactory {
-        let mask = self.caps_mask;
-        Arc::new(move || match &mask {
-            Some(mask) => concordia_rhi_select::new_headless_masked(backend, mask),
-            None => concordia_rhi_select::new_headless(backend),
-        })
     }
 
     /// Where `[saves]` keeps the player's data (M21 21.26).
@@ -481,38 +407,21 @@ impl<T: ProjectTools> ProjectWith<T> {
         }
     }
 
-    /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
-    /// found (else `vfx.validate` generates without compiling, and says so), and the SDF
-    /// clipmap's interfaces are available only with Photon's GI.
+    /// The `vfx` module: the SDF clipmap's interfaces are available only with Photon's GI.
     fn vfx_module(
         &self,
         settings: concordia_sparx::engine::VfxSettings,
-        telemetry: Option<Arc<concordia_render::sparx::SparxTelemetry>>,
-    ) -> Result<concordia_sparx::engine::VfxModule, AppError> {
+    ) -> concordia_sparx::engine::VfxModule {
         let photon = self
             .manifest
             .render
             .as_ref()
-            .is_some_and(|r| r.gi == concordia_render::gi::GiTechnique::photon);
+            .is_some_and(|r| r.gi == concordia_render_types::settings::GiTechnique::photon);
         let provided = photon
             .then_some(concordia_sparx::interface::Requirement::SdfClipmap)
             .into_iter()
             .collect();
-        let module = concordia_sparx::engine::VfxModule::new(settings).with_requirements(&provided);
-        let module = match telemetry {
-            Some(t) => module.with_telemetry(t),
-            None => module,
-        };
-        let backend = self.render_backend()?;
-        Ok(match self.shader_compiler() {
-            Some(compiler) => {
-                module.with_compiler(concordia_render::sparx::vfx_compiler(compiler, backend))
-            }
-            None => {
-                tracing::warn!(target: "concordia::vfx", "no shader compiler: vfx.validate generates kernels without compiling them");
-                module
-            }
-        })
+        concordia_sparx::engine::VfxModule::new(settings).with_requirements(&provided)
     }
 
     /// Engine modules after the core module, in order (only those the manifest configures).
@@ -529,14 +438,11 @@ impl<T: ProjectTools> ProjectWith<T> {
                 .map_err(|e| manifest_error(&self.root.join("concordia.toml"), e.to_string()))?;
             modules.push(Arc::new(net));
         }
-        // The renderer publishes particle counts that `vfx.stats` reads (both modules on).
-        let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
-            .then(concordia_render::sparx::SparxTelemetry::new);
+        let graphics = Graphics::new(&self.manifest);
         if self.manifest.input.map.is_some() || self.manifest.ui.is_some() {
             // Gameplay's `ScreenView` projects through the camera the renderer would pick.
-            let input = InputModule::new(self.play_input_map()?)
-                .with_lens(Arc::new(concordia_render::world_ui_lens));
-            modules.push(Arc::new(input));
+            let input = InputModule::new(self.play_input_map()?);
+            modules.push(Arc::new(graphics.input(input)));
         }
         if let Some(physics) = &self.manifest.physics {
             modules.push(Arc::new(PhysicsModule::new(physics.settings())));
@@ -588,93 +494,19 @@ impl<T: ProjectTools> ProjectWith<T> {
             modules.push(Arc::new(self.audio_module(playback)?));
         }
         if let Some(vfx) = &self.manifest.vfx {
-            modules.push(Arc::new(self.vfx_module(*vfx, vfx_telemetry.clone())?));
+            modules.push(Arc::new(graphics.vfx(self, self.vfx_module(*vfx))?));
         }
         if self.manifest.ui.is_some() {
             let ui = concordia_ui::UiModule::new();
             // With a renderer, world roots are seen through its camera (they take input).
             let ui = match self.manifest.render {
-                Some(_) => ui.with_lens(Arc::new(concordia_render::world_ui_lens)),
+                Some(_) => graphics.ui(ui),
                 None => ui,
             };
             modules.push(Arc::new(ui));
         }
         if self.manifest.render.is_some() {
-            let backend = self.render_backend()?;
-            let device = self.device_factory(backend);
-            let render = RenderModule::new(device.clone(), self.render_compiler());
-            let render = match &vfx_telemetry {
-                Some(t) => render.with_vfx_telemetry(Arc::clone(t)),
-                None => render,
-            };
-            // Previews first: an `anim.preview` wins over the rig's authored pose.
-            let render = match &anim {
-                Some(a) => render.with_pose_source(a.pose_source()),
-                None => render,
-            };
-            let render = match &rig {
-                Some(r) => render
-                    .with_pose_source(r.pose_source())
-                    .with_rig_view_source(r.view_source()),
-                None => render,
-            };
-            // 3D text is laid out with the UI's fonts and glyph atlas (M21 21.19).
-            let text: Arc<dyn concordia_render_types::sprite::TextLayout> =
-                Arc::new(concordia_ui::WorldText::new());
-            let render = render.with_text_layout(text.clone());
-            modules.push(Arc::new(
-                render
-                    .with_closure_budget(self.closure_budget())
-                    .with_perf_mode(self.manifest.render.as_ref().is_some_and(|r| r.perf_mode))
-                    .with_draw_replay(self.manifest.render.as_ref().is_some_and(|r| r.draw_replay))
-                    .with_meshlets(self.manifest.render.as_ref().is_none_or(|r| r.meshlets))
-                    .with_culling(self.manifest.render.as_ref().is_none_or(|r| r.culling))
-                    .with_lod_threshold(
-                        self.manifest
-                            .render
-                            .as_ref()
-                            .map_or(concordia_render::DEFAULT_LOD_THRESHOLD, |r| {
-                                r.mesh_lod_threshold
-                            }),
-                    )
-                    .with_temporal(self.manifest.render.as_ref().map_or_else(
-                        Default::default,
-                        |r| concordia_render::temporal::Temporal {
-                            backend: r.temporal,
-                            upscale: r.upscale,
-                        },
-                    ))
-                    .with_shadows(self.manifest.render.as_ref().map_or_else(
-                        Default::default,
-                        |r| concordia_render::vsm::Shadows {
-                            technique: r.shadows,
-                            vsm: r.vsm,
-                        },
-                    ))
-                    .with_gi(
-                        self.manifest
-                            .render
-                            .as_ref()
-                            .map_or_else(Default::default, |r| concordia_render::gi::Gi {
-                                technique: r.gi,
-                                settings: r.probes,
-                                tier: r.gi_tier,
-                            }),
-                    )
-                    .with_fog(
-                        self.manifest
-                            .render
-                            .as_ref()
-                            .map_or_else(Default::default, |r| r.fog),
-                    ),
-            ));
-            // The play world's applied user settings reach the renderer (M21 21.33).
-            modules.push(Arc::new(crate::AppliedSettingsModule));
-            let stage = Stage::Render {
-                device: &device,
-                text: &text,
-            };
-            self.tools.extend(self, stage, &mut modules)?;
+            graphics.render(self, anim.as_ref(), rig.as_ref(), &mut modules)?;
         }
         self.tools.extend(self, Stage::Tools, &mut modules)?;
         if self.manifest.fracture.is_some() {
@@ -685,19 +517,7 @@ impl<T: ProjectTools> ProjectWith<T> {
                 backend: cloth.backend,
                 simulate: cloth.simulate,
             };
-            let device: Option<concordia_rhi::DeviceFactory> = match cloth.backend {
-                concordia_cloth::BackendChoice::cpu => None,
-                _ => {
-                    let backend = self.render_backend()?;
-                    Some(self.device_factory(backend))
-                }
-            };
-            let cloth = concordia_cloth::ClothModule::new(settings, device);
-            let cloth = match self.shader_compiler() {
-                Some(compiler) => cloth.with_shader_compiler(compiler),
-                None => cloth,
-            };
-            modules.push(Arc::new(cloth));
+            modules.push(Arc::new(graphics.cloth(self, settings)?));
         }
         if let Some(d) = &self.manifest.destruction {
             modules.push(Arc::new(concordia_destruction::DestructionModule::new(
@@ -798,13 +618,11 @@ impl<T: ProjectTools> ProjectWith<T> {
             }
         };
         let backend = match (audio.backend, playback) {
-            (AudioBackendChoice::None, _) => Backend::None,
+            (AudioBackendChoice::None, _) | (_, Playback::Server) => Backend::None,
             (AudioBackendChoice::Offline, _) | (AudioBackendChoice::Auto, Playback::Headless) => {
                 Backend::Offline
             }
-            (AudioBackendChoice::Auto, Playback::Windowed) => {
-                Backend::Device(std::sync::Arc::new(CpalDevice))
-            }
+            (AudioBackendChoice::Auto, Playback::Windowed) => crate::graphics::audio_device(),
         };
         Ok(Some(AudioSettings {
             voices,

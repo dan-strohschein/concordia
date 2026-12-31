@@ -14,6 +14,7 @@ mod table;
 use std::path::{Path, PathBuf};
 
 use crate::error::{PackageError, io};
+use crate::program::Program;
 
 pub(crate) use scan::is_licence;
 
@@ -65,9 +66,9 @@ pub fn write_player_notices(player: &Path, notices: &str) -> Result<PathBuf, Pac
     Ok(path)
 }
 
-/// The notices of the player binary `player`: those written beside it, else generated from the
+/// The notices of `program`'s binary `player`: those written beside it, else generated from the
 /// engine workspace it was built in (a parent folder of `target/`).
-pub fn player_notices(player: &Path) -> Result<String, PackageError> {
+pub fn player_notices(player: &Path, program: Program) -> Result<String, PackageError> {
     let path = player_notices_path(player);
     if path.is_file() {
         let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
@@ -80,7 +81,7 @@ pub fn player_notices(player: &Path) -> Result<String, PackageError> {
         };
     }
     match engine_manifest(player) {
-        Some(manifest) => generate_notices(&manifest, PLAYER_PACKAGE),
+        Some(manifest) => generate_notices(&manifest, program.bin()),
         None => Err(no_notices(&path)),
     }
 }

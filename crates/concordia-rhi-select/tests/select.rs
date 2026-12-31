@@ -1,7 +1,7 @@
 //! Backend choice and opening (M4 4.1v(b), ADR-0088).
 
 use concordia_rhi::{Backend, RhiError};
-use concordia_rhi_select::{BACKEND_ENV, BackendChoice, SelectError, choose};
+use concordia_rhi_select::{BACKEND_ENV, BackendChoice, SelectError, choose, resolve, resolve_for};
 
 #[test]
 fn choices_parse_by_lowercase_name_and_list_the_options() {
@@ -26,22 +26,22 @@ fn choices_parse_by_lowercase_name_and_list_the_options() {
 
 #[test]
 fn auto_is_metal_on_macos_and_vulkan_elsewhere() {
-    assert_eq!(BackendChoice::Auto.resolve_for(true), Backend::Metal);
-    assert_eq!(BackendChoice::Auto.resolve_for(false), Backend::Vulkan);
+    assert_eq!(resolve_for(BackendChoice::Auto, true), Backend::Metal);
+    assert_eq!(resolve_for(BackendChoice::Auto, false), Backend::Vulkan);
     for macos in [true, false] {
-        assert_eq!(BackendChoice::Metal.resolve_for(macos), Backend::Metal);
-        assert_eq!(BackendChoice::Vulkan.resolve_for(macos), Backend::Vulkan);
+        assert_eq!(resolve_for(BackendChoice::Metal, macos), Backend::Metal);
+        assert_eq!(resolve_for(BackendChoice::Vulkan, macos), Backend::Vulkan);
     }
     assert_eq!(
-        BackendChoice::Auto.resolve(),
-        BackendChoice::Auto.resolve_for(cfg!(target_os = "macos"))
+        resolve(BackendChoice::Auto),
+        resolve_for(BackendChoice::Auto, cfg!(target_os = "macos"))
     );
 }
 
 #[test]
 fn the_env_beats_the_project_setting_which_beats_auto() {
     assert_eq!(BACKEND_ENV, "CONCORDIA_BACKEND");
-    let auto = BackendChoice::Auto.resolve();
+    let auto = resolve(BackendChoice::Auto);
     assert_eq!(
         choose(Some("vulkan"), BackendChoice::Metal).unwrap(),
         Backend::Vulkan

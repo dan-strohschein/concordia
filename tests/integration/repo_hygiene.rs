@@ -404,6 +404,51 @@ fn player_links_no_editor_or_agent_crates() {
     );
 }
 
+/// The dedicated server draws nothing, opens no window and plays no sound, so it links nothing that
+/// could, and no editor or agent crate (M22 22.4a). Asked of its own build: in the workspace's, the
+/// player's features are on for every crate.
+#[test]
+fn server_links_no_renderer_or_editor_crates() {
+    const PRESENTATION: [&str; 8] = [
+        "concordia-render",
+        "concordia-shaders",
+        "ash",
+        "cpal",
+        "gilrs",
+        "objc2-metal",
+        "slang-sys",
+        "winit",
+    ];
+    let args = "tree --locked -p concordia-server -e normal --target all --prefix none -f {p}";
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = std::process::Command::new(cargo)
+        .args(args.split(' '))
+        .current_dir(repo_root())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let tree = String::from_utf8(out.stdout).unwrap();
+    let linked: std::collections::BTreeSet<&str> = tree
+        .lines()
+        .filter_map(|line| line.split(' ').next())
+        .collect();
+    assert!(linked.contains("concordia-runtime"), "{linked:?}");
+    let unwanted: Vec<_> = linked
+        .iter()
+        .filter(|name| {
+            PRESENTATION.contains(name)
+                || name.starts_with("concordia-rhi")
+                || name.starts_with("concordia-import-")
+                || TOOL_CRATES.contains(name)
+        })
+        .collect();
+    assert!(unwanted.is_empty(), "concordia-server links {unwanted:?}");
+}
+
 fn assert_contains_all(relative: &str, needles: &[&str]) {
     let text = read_repo_file(relative).to_lowercase();
     for needle in needles {

@@ -14,9 +14,11 @@ use crate::error::PackageError;
 use crate::native::{NativeCode, PlayerBuild};
 use crate::pack::check_name;
 use crate::package::Layout;
+use crate::package::PlayerInfo;
+use crate::program::Program;
 use crate::report::PackageReport;
 use crate::ship::{Bundle, BundleOptions, bundle_project};
-use crate::stock::{PlayerInfo, StockPlayer};
+use crate::stock::StockPlayer;
 
 /// The output folder when none is given, in the project.
 pub const DEFAULT_OUT: &str = "dist";
@@ -36,6 +38,8 @@ pub struct PackageRequest {
     /// Serve the Engine API on localhost (ADR-0400 D8). The version gains `+dev`, so its archive
     /// never takes a release's name.
     pub dev: bool,
+    /// The dedicated server instead of the game (Linux; M22 22.4b).
+    pub server: bool,
     /// Write the pack as a folder, for debugging.
     pub loose: bool,
     /// The caller's own warnings, for the report.
@@ -106,6 +110,7 @@ impl Packager {
             game: project.manifest.project.name.clone(),
             version: version(request, &section),
             dev: request.dev,
+            server: request.server,
             warnings: request.warnings.clone(),
             ..PackageReport::default()
         };
@@ -128,8 +133,18 @@ impl Packager {
         section: &PackageSection,
         version: &str,
     ) -> Result<Bundle, PackageError> {
+        if request.server && request.dev {
+            return Err(PackageError::Bundle(
+                "a server has no Engine API, so there is no dev build of one".into(),
+            ));
+        }
+        let program = match request.server {
+            true => Program::Server,
+            false => Program::Player,
+        };
         let options = BundleOptions {
             package: PackageOptions {
+                program,
                 player: StockPlayer::Checked {
                     path: self.player.clone(),
                     dev: request.dev,

@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["device"]
+# Plays on the machine's audio device (cpal; ALSA on Linux).
+device = ["dep:cpal"]
+
 [dependencies]
 blake3.workspace = true
 concordia-anim.workspace = true
@@ -21,7 +26,7 @@ concordia-reflect.workspace = true
 concordia-scene.workspace = true
 concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
-cpal.workspace = true
+cpal = { workspace = true, optional = true }
 hound.workspace = true
 lewton.workspace = true
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }

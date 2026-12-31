@@ -171,6 +171,5 @@ pub use view_mode::ViewMode;
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
-    concordia_render_types::register_components(registry)?;
-    concordia_terra::register_component::<Representation>(registry)
+    concordia_render_types::register_types(registry)
 }

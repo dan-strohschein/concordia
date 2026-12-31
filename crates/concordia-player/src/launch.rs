@@ -9,21 +9,32 @@ use std::sync::Arc;
 use concordia_api::EngineConfig;
 use concordia_assets::{AssetsModule, PackSource};
 use concordia_evolve::{NativeHost, PluginId};
-use concordia_package::{PackSet, PackageManifest, PackedCode, open_package, unpack_files};
+use concordia_net_engine::NetRole;
+use concordia_package::{
+    NO_BACKEND, PackSet, PackageManifest, PackedCode, open_package, unpack_files,
+};
+#[cfg(feature = "window")]
 use concordia_platform::WindowDesc;
 use concordia_runtime::{
-    AppError, Playback, ProjectTools, ProjectWith, SaveLocation, SavesSection,
+    AppError, BackendChoice, PlayError, Playback, ProjectTools, ProjectWith, RENDERS, SaveLocation,
+    SavesSection,
 };
 use concordia_save::{Os, PlatformEnv, SaveStore, UserFolder};
-use concordia_script_protocol::save::{UserSettings, WindowMode};
+use concordia_script_protocol::save::UserSettings;
+#[cfg(feature = "window")]
+use concordia_script_protocol::save::WindowMode;
 use concordia_script_wasm::WasmPluginHost;
 use concordia_scripting::ScriptsModule;
+#[cfg(feature = "window")]
 use concordia_shaders::{PrecompiledCompiler, ShaderCompiler, ShaderStore};
 
 use crate::{GameCode, PlayerError};
 
 /// The log file, relative to the per-user folder.
 pub const LOG_FILE: &str = "logs/player.log";
+
+/// The certificate a dedicated server writes in its data folder, and its players ship or are given.
+pub const SERVER_CERT: &str = "server.cert.der";
 
 /// The engine's own state (scene journals, native module copies), relative to the per-user
 /// folder.
@@ -145,6 +156,7 @@ impl ProjectTools for PlayerTools {
         Ok(native)
     }
 
+    #[cfg(feature = "window")]
     fn shader_compiler(&self, project: &ProjectWith<Self>) -> Option<Arc<dyn ShaderCompiler>> {
         let package = self.package.as_ref()?;
         let roots = concordia_runtime::shader_roots(&project.root.join(".concordia/ddc"))
@@ -190,6 +202,28 @@ impl Launch {
         env: &PlatformEnv,
         code: GameCode,
     ) -> Result<Self, PlayerError> {
+        Self::prepare_as(install, code, env.os, |project, saves| {
+            project.user_folder_in(saves, env)
+        })
+    }
+
+    /// As [`Launch::prepare_with`], keeping everything the game writes in `folder` (a server's
+    /// own, not a player's).
+    pub fn prepare_in(
+        install: &Path,
+        folder: UserFolder,
+        code: GameCode,
+    ) -> Result<Self, PlayerError> {
+        let os = PlatformEnv::current().os;
+        Self::prepare_as(install, code, os, |_, _| Ok(folder))
+    }
+
+    fn prepare_as(
+        install: &Path,
+        code: GameCode,
+        os: Os,
+        folder: impl FnOnce(&PlayerProject, &SavesSection) -> Result<UserFolder, AppError>,
+    ) -> Result<Self, PlayerError> {
         let package = Arc::new(Package::open(install)?);
         code.check(&package.code.index)?;
         let mut project = PlayerProject::from_manifest_text(install, &package.project_manifest()?)?
@@ -200,21 +234,17 @@ impl Launch {
             location: SaveLocation::User,
             ..project.manifest.saves.take().unwrap_or_default()
         };
-        let user = project.user_folder_in(&saves, env)?;
+        let user = folder(&project, &saves)?;
         project.manifest.saves = Some(saves);
-        if let Some(render) = &mut project.manifest.render {
-            render.backend = package.manifest.backend.parse().map_err(|e| {
-                PlayerError::Package(concordia_package::PackageError::Manifest(format!(
-                    "backend: {e}"
-                )))
-            })?;
+        if RENDERS && let Some(render) = &mut project.manifest.render {
+            render.backend = backend_of(&package.manifest)?;
         }
         project.root = user.root().join(GAME_DIR);
         unpack_files(&package.packs, &project.root)?;
         let project = project
             .with_user_folder(user.clone())
             .with_state_dir(user.root().join(STATE_DIR));
-        let settings = settings_for(&SaveStore::new(user.clone()), env.os)?;
+        let settings = settings_for(&SaveStore::new(user.clone()), os)?;
         Ok(Self {
             project,
             user,
@@ -228,8 +258,25 @@ impl Launch {
     }
 
     /// The window: the manifest's, as the saved settings change it.
+    #[cfg(feature = "window")]
     pub fn window(&self) -> WindowDesc {
         window_for(&self.project.manifest.window, &self.settings)
+    }
+
+    /// Makes the game join the server at `address` when it starts to play, trusting only the
+    /// certificate in the file `cert` (none: the one `[net] pin_file` names).
+    pub fn join(&mut self, address: &str, cert: Option<&Path>) -> Result<(), PlayerError> {
+        let net = self.project.manifest.net.as_mut();
+        let net = net.ok_or_else(|| refused("this game has no [net] section"))?;
+        net.role = NetRole::Client;
+        address.clone_into(&mut net.connect);
+        if let Some(cert) = cert {
+            net.pin_file = std::path::absolute(cert)
+                .map_err(|e| refused(format!("{}: {e}", cert.display())))?
+                .to_string_lossy()
+                .into_owned();
+        }
+        net.check().map_err(refused)
     }
 
     /// The log file in the per-user folder.
@@ -244,6 +291,23 @@ impl Launch {
             .package()
             .map(|p| p.manifest.entry_scene.clone())
     }
+}
+
+/// The backend the package's shaders are for.
+fn backend_of(manifest: &PackageManifest) -> Result<BackendChoice, PlayerError> {
+    let bad = |why| PlayerError::Package(concordia_package::PackageError::Manifest(why));
+    if manifest.backend == NO_BACKEND {
+        return Err(bad(
+            "this is a dedicated server's package, which has no shaders; play the game's own"
+                .into(),
+        ));
+    }
+    let backend = manifest.backend.parse();
+    backend.map_err(|e| bad(format!("backend: {e}")))
+}
+
+fn refused(why: impl std::fmt::Display) -> PlayerError {
+    PlayerError::Play(PlayError::Failed(format!("cannot join a server: {why}")))
 }
 
 /// Where a packaged player finds its package: beside the binary, or in a macOS bundle's
@@ -275,6 +339,7 @@ fn settings_for(store: &SaveStore, os: Os) -> Result<UserSettings, PlayerError> 
 /// `window` with the saved window mode and resolution applied: either fullscreen mode opens
 /// borderless fullscreen (exclusive fullscreen isn't built), and a resolution of `[0, 0]` keeps
 /// the manifest's size.
+#[cfg(feature = "window")]
 pub fn window_for(window: &WindowDesc, settings: &UserSettings) -> WindowDesc {
     let mut window = window.clone();
     window.fullscreen |= settings.window_mode != WindowMode::Windowed;
@@ -284,7 +349,7 @@ pub fn window_for(window: &WindowDesc, settings: &UserSettings) -> WindowDesc {
     window
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "window"))]
 mod tests {
     use super::*;
 
