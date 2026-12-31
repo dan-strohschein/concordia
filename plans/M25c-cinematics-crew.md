@@ -1,5 +1,5 @@
 # M25c: The cinematics crew (a second Studio team, production stages, notes become tasks)
-Status: Planned (author decision, 2026-12-08; ADR-0522 Proposed) · Depends on: M3 (Studio: roles, team config, gates, `studio sync`, StudioGate), M25a (the `cinematic.*`, `dialogue.*`, `face.*` and `blender.*` tools), M25b (`screenplay.*`, suggestions, Dailies) · Detail level: **Outline; refined at 25c.0** · Estimated effort: ~3–4 weeks, author plus agents
+Status: Planned (author decision, 2026-12-08; ADR-0522 Proposed) · Depends on: M3 (Studio: roles, team config, gates, `studio sync`, StudioGate), M25a (the `cinematic.*`, `dialogue.*` and `blender.*` tools), M24 (`face.*`, 24.2), M25b (`screenplay.*`, suggestions, Dailies) · Detail level: **Outline; refined at 25c.0** · Estimated effort: ~3–4 weeks, author plus agents
 
 > Part of M25 (ADR block 0520–0539): [M25a engine](M25a-cinematics-engine.md), [M25b script room](M25b-script-room.md), **M25c crew** (this file) and [M25d first film](M25d-first-film.md). 25c.1 (team profiles) can start at any time; the roles need M25a and M25b's tools. **Not test-first** (the author's decision, 2026-12-07): tests are added at the end of each step.
 
@@ -34,7 +34,8 @@ M25c adds **team profiles**, so a project can have a game team and a cinematics 
   - hooks
   - the StudioGate in `concordia-mcp/src/studio.rs`
   - the Studio panel (ADR-0083)
-- **M25a:** the cinematic, dialogue, face, capture and Blender tools.
+- **M25a:** the cinematic, dialogue, capture and Blender tools.
+- **M24:** the face tools (24.2).
 - **M25b:** the screenplay and suggestion tools, and Dailies notes.
 
 ## Crates, modules & directories (created / touched)
