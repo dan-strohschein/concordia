@@ -23,8 +23,8 @@
 > [!WARNING]
 > **Pre-alpha.** Concordia is under heavy, test-driven development. The headless core, the renderer
 > (Metal and Vulkan, with meshlets, virtual shadow maps, temporal upscaling and Photon's dynamic GI
-> and reflections), destruction and cloth, the editor and its animation editors, Agent Studio, visual
-> gameplay graphs, runtime AI, plugins, and Godot and Unreal import work today (see [Capabilities](#-capabilities-available-today)
+> and reflections), destruction and cloth, the editor with its animation and behavior editors, Agent
+> Studio, visual gameplay graphs, runtime AI, networking, plugins, and Godot and Unreal import work today (see [Capabilities](#-capabilities-available-today)
 > and [Roadmap](#-roadmap)). `concordia package` exports a game for macOS and Linux that runs
 > without the engine installed ([M19](plans/M19-ship-it.md)), but the engine is not ready for a
 > commercial release. It is ready to explore, break and help build.
@@ -156,6 +156,10 @@ rigs: rebuilt clean-room from public papers and talks.
   against the source engine's own results. Unity import is planned (M17).
 - **Runtime AI without an LLM:** behavior trees, utility scoring and perception (sight, hearing,
   damage, memory), deterministic and replayable, with an optional, sandboxed LLM planning hook.
+- **Actor Intelligence:** enemies, allies or animals, each described by a short text profile and a brain that
+  several kinds can share. They pick where to stand, take turns attacking, call for help, dodge, flee and
+  protect each other. Build brains in a visual editor, watch them decide while the game runs, and change
+  one without stopping it.
 - **Sparx GPU particles:** effects as declarative text (`.vfx.ron`) whose emitters stack small Slang
   modules, compiled to Spawn and Update compute kernels; sprites, ribbons and meshes drawn indirectly,
   collision against depth and the global distance field, lit by Photon, casting shadows, deterministic
@@ -372,6 +376,10 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   score curves you drag. Watch an actor's running steps light up, step back through what it decided, and
   Apply a changed brain without stopping the game. Agents make the same edits through the same API.
 - **Moves (M23a):** strafe, keep distance, dodge, flee, patrol, wander, investigate and stay near.
+- **A playable test arena (M23c):** `just arena` opens fights against swarmers, a brute, archers and a
+  caller, one beside a guard who protects you, a mixed fight, a three-phase boss and a crowd of fifty. All
+  its combat lives in the game's own script, as an example to copy; `just arena ai_turns,ai_senses` draws
+  whose turn it is and what each actor senses. Fifty enemies hold 60 fps on an M3 Pro.
 - **Utility scoring:** response curves (linear, polynomial, logistic, logit, piecewise), IAUS
   compensation, momentum, seeded top-N selection.
 - **Perception:** sight cones with line of sight through physics, hearing with falloff, damage,
@@ -532,6 +540,7 @@ What each engine has built in. ✅ supported · ❌ not built in · 🗓️ plan
 | Visual scripting | ✅ Blueprints | ❌ | ✅ graphs |
 | Behaviour trees | ✅ | ❌ | ✅ |
 | Environment queries (EQS) | ✅ | ❌ | ✅ |
+| Visual behaviour tree editor with live debugging | ✅ | ❌ | ✅ |
 | Large-scale ECS simulation | ✅ Mass | ❌ | ✅ Terra |
 | In-game UI | ✅ | ✅ | ✅ |
 | Audio mixer and spatial audio | ✅ | ✅ | ✅ |
@@ -771,7 +780,7 @@ Every milestone ends in an executable gate test.
 | **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
 | **M5** Bring your game | Godot import and GDScript translation, Unreal exporter plugin and import with Blueprint translation, licence reports, UV sets and triplanar materials | ✅ Done (2026-12-04). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0k), the Mac and real-Unreal checks and the private port gate to the pre-release list; Unity moved to M17 |
 | **M6** Evolve | Native, WebAssembly and external-program plugins whose APIs become MCP tools, with human approval and capability grants | ✅ Done (2026-12-06). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0p) |
-| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M5 and M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) M12 (rig evaluation, 7.0i) and M5 (import and translation, 7.0k), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
+| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M5 and M8–M12 recorded | 🛠️ In progress, and next up (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) M12 (rig evaluation, 7.0i) and M5 (import and translation, 7.0k), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
 | **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Done (2026-11-30). Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d), a few Mac-only checks to pre-release testing |
 | **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching | ✅ Done (2026-12-02). SMRT stays opt-in; quality gaps moved to M7 |
@@ -786,7 +795,7 @@ Every milestone ends in an executable gate test.
 | **M20** Animation editors | Unreal-style Sequence and Animation Blueprint editors: timeline, notifies, curves, bone layers, blend graphs, state machines, live preview | ✅ Built (2026-12-08). The Blueprint editor's gate test is deferred to the backlog |
 | **M21** Port gaps | What porting a full Godot game showed was missing: material graphs and Slang materials, decals, script access to the whole engine, saves and settings, input, UI, and a far more faithful Godot import | ✅ Done (2026-12-26). Full regression green on Linux and Metal |
 | **M22** Networking | Dedicated servers, replication, RPCs, configurable prediction; 4 players first, growing to 100+ | ✅ Done |
-| **M23** Actor Intelligence | Smarter actors of any kind: behavior profiles, position queries, groups, turn-taking and richer moves (M23a), a behavior editor with live debugging (M23b), a small playable test arena (M23c) | 🛠️ In progress. M23a and M23b are done, with a test room to try them in; the arena (M23c) is built and waits for its play-tests |
+| **M23** Actor Intelligence | Smarter actors of any kind: behavior profiles, position queries, groups, turn-taking and richer moves (M23a), a behavior editor with live debugging (M23b), a small playable test arena (M23c) | ✅ Done (2026-12-31). Every fight played and approved; 50 enemies hold 60 fps on an M3 Pro. Try it with `just arena` |
 | **M24** Advanced Capabilities | Characters with morph targets, facial animation, lip sync and ragdolls (M24a), terrain and world partition (M24b), Gaussian splats (M24c) | Planned |
 | **M25** Cinematics | A cinematics engine with dialogue and capture (M25a), a script room for screenplays (M25b), a cinematics crew of agents (M25c) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |

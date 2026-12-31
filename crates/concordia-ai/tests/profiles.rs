@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 
 use concordia_ai::{
     Actions, Agent, AiConfig, AiModule, AiTell, BbType, BbValue, BehaviorTree, Blackboard, Brain,
-    Calls, Faction, Following, Given, Interests, Limit, LostSight, Moves, MovesSettings, NodeKind,
-    Perceiver, Profile, Settings, Spec, TaskKind, TurnPools, Variants, check_profile,
+    Calls, Faction, Following, Given, Interests, Limit, LostSight, Memory, Moves, MovesSettings,
+    NodeKind, Perceiver, Profile, Remembered, Sense, Settings, Spec, TaskKind, TurnPools, Variants,
+    check_profile,
 };
 use concordia_api::{Engine, EngineConfig};
 use concordia_core::id::{DeterministicIdGen, EntityId};
@@ -338,6 +339,41 @@ fn a_key_only_a_variant_gives_goes_with_it() {
     s.wear(id, &[]);
     assert_eq!(s.key(id, "wander_radius"), None);
     assert_eq!(s.key(id, "stand_off"), Some(BbValue::Float(4.0)));
+}
+
+/// The brain stays the same, so nothing else empties its blackboard.
+#[test]
+fn whom_an_interest_tracked_is_forgotten_with_the_variant_that_gave_it() {
+    let ward = profile("guard").settings.interests["ward"].clone();
+    let mut p = profile("swarmer");
+    let protects = Settings {
+        interests: BTreeMap::from([("ward".into(), ward)]),
+        ..Settings::default()
+    };
+    p.variants = BTreeMap::from([("protects".into(), protects)]);
+    let mut s = setup_with([("swarmer", p)]);
+    let id = s.actor("swarmer");
+    let leader = s.bare();
+    let side = Faction {
+        name: "town_leader".into(),
+    };
+    s.world.insert(leader, side).unwrap();
+    let seen = Remembered {
+        entity: leader,
+        position: [0.0; 3],
+        strength: 1.0,
+        last_tick: 0,
+        sense: Sense::Sight,
+    };
+    let memory = Memory {
+        entries: vec![seen],
+    };
+    s.world.insert(id, memory).unwrap();
+    s.wear(id, &["protects"]);
+    assert_eq!(s.key(id, "ward"), Some(BbValue::Entity(leader)));
+    s.wear(id, &[]);
+    assert!(!s.get::<Interests>(id).by_name.contains_key("ward"));
+    assert_eq!(s.key(id, "ward"), None);
 }
 
 #[test]

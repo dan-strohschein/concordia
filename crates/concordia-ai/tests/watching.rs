@@ -12,7 +12,10 @@ use concordia_ai::{
     SENSES_LAYER, Selection, Sense, Spec, Spot, Standing, TURNS_LAYER, TaskKind, Turn, Turns,
     UtilityOption,
 };
-use concordia_ai::{BbType, BbValue, Blackboard, BtState, Moment};
+use concordia_ai::{
+    BbType, BbValue, Blackboard, BtState, Filter, Generator, Measure, Moment, PointScore,
+    PositionQuery, Queries, Subject,
+};
 use concordia_api::{DebugGeometry, Engine, EngineConfig, EngineModule, WorldSel};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
@@ -410,6 +413,59 @@ fn memory_turns_and_places_are_drawn_where_they_are() {
     assert!(reaches(MEMORY_LAYER, 3.0, 4.0));
     assert!(reaches(TURNS_LAYER, 0.0, 8.0));
     assert!(reaches(PLACES_LAYER, 2.0, 8.0));
+}
+
+#[test]
+fn a_position_querys_points_are_drawn_by_how_good_they_are() {
+    const QUERY: &str = "near.query.ron";
+    let find = TaskKind::FindPosition {
+        query: QUERY.into(),
+        key: "place".into(),
+    };
+    let mut r = rig(told(find), 1);
+    let to_goal = || Measure::Distance(Subject::Key("goal".into()));
+    // Four points 2 m around it; the goal is 10 m ahead, so they are 8, 10.2 (twice) and 12 m away.
+    let query = PositionQuery {
+        generator: Generator::Ring {
+            around: Subject::Me,
+            radii: vec![2.0],
+            count: 4,
+        },
+        filters: vec![Filter::Within {
+            measure: to_goal(),
+            min: None,
+            max: Some(11.0),
+        }],
+        scores: vec![PointScore {
+            measure: to_goal(),
+            range: (12.0, 8.0),
+            curve: Curve::Linear {
+                slope: 1.0,
+                intercept: 0.0,
+            },
+        }],
+        on_navmesh: false,
+    };
+    let queries = Queries::new([(QUERY.to_owned(), Ok(query))]);
+    r.world.insert_resource(queries);
+    let goal = r.thing(0.0, 10.0);
+    r.actor(0.0, 0.0, Some(goal));
+    r.step(1);
+    let lines = drawn(&r, QUERIES_LAYER).lines;
+    assert_eq!(lines.len(), 8, "a cross for each point");
+    let color = |x: f32, z: f32| {
+        let at = |l: &&concordia_api::DebugLine| {
+            flat((l.from + l.to) * 0.5, Vec3::new(x, 0.0, z)) < 1e-3
+        };
+        lines.iter().find(at).expect("a cross there").color
+    };
+    let ([best, ..], [fair, ..]) = (color(0.0, 2.0), color(2.0, 0.0));
+    assert!(
+        best < 1e-3 && fair > 0.3,
+        "greener is better: {best} {fair}"
+    );
+    let [red, green, ..] = color(0.0, -2.0);
+    assert!(red > 0.8 && green < 0.2, "dropped, so red");
 }
 
 #[test]

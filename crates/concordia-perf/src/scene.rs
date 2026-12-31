@@ -39,11 +39,14 @@ pub struct PerfGi {
 }
 
 /// Measuring the play world (M11 11.13): effects simulate only there.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct PerfPlay {
     /// Ticks simulated before the warm-up frames, each drawn untimed, so effects fill up.
     pub warmup_ticks: u32,
+    /// Keys tapped as play starts (`Digit0`), so a game can bring in what is measured.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub press: Vec<String>,
 }
 
 /// A scene to measure.

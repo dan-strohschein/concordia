@@ -2,7 +2,7 @@
 //! handlers makes every device idle, and no Vulkan call is made after it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, Once, PoisonError, RwLock, RwLockReadGuard, Weak};
+use std::sync::{Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 use std::time::{Duration, Instant};
 
 /// How long the exit hook waits for devices being destroyed on other threads.
@@ -64,24 +64,22 @@ impl ExitGate {
 
 static GATE: ExitGate = ExitGate::new();
 static LIVE: Mutex<Vec<Weak<dyn Quiesce>>> = Mutex::new(Vec::new());
-static HOOK: Once = Once::new();
 
 /// The process's gate.
 pub(crate) fn gate() -> &'static ExitGate {
     &GATE
 }
 
-/// Tracks `device` for the exit hook, installing the hook on first use. Call it after the
-/// instance exists, so the driver's own exit handlers are registered first and run after ours.
+/// Tracks `device` for the exit hook. Call it after the instance exists, so the driver's own exit
+/// handlers are registered first and run after ours. Every device installs the hook again: closing
+/// the last one unloads the driver, and the next registers new handlers, later than an old hook.
 pub(crate) fn register(device: Weak<dyn Quiesce>) {
     let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
     live.retain(|d| d.strong_count() > 0);
     live.push(device);
-    HOOK.call_once(|| {
-        // SAFETY: `on_exit` is a plain `extern "C"` function that never unwinds; registering it
-        // has no other precondition. A failed registration leaves the old behaviour.
-        let _ = unsafe { atexit(on_exit) };
-    });
+    // SAFETY: `on_exit` is a plain `extern "C"` function that never unwinds, and may run more than
+    // once. A failed registration leaves the old behaviour.
+    let _ = unsafe { atexit(on_exit) };
 }
 
 unsafe extern "C" {
@@ -90,7 +88,8 @@ unsafe extern "C" {
     fn atexit(callback: extern "C" fn()) -> std::ffi::c_int;
 }
 
-/// Shuts the gate, makes every live device idle, then waits for drops on other threads.
+/// Shuts the gate, makes every live device idle, then waits for drops on other threads. Running it
+/// again does nothing more.
 extern "C" fn on_exit() {
     GATE.shut();
     let live: Vec<_> = std::mem::take(&mut *LIVE.lock().unwrap_or_else(PoisonError::into_inner));

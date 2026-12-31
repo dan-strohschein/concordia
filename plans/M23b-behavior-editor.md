@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: **Done 2026-12-31:** all phases built, checkpoints 2 (2026-12-29) and 3 (2026-12-30) passed by the author, and `just gate-tests M23b` green on Linux; the full regression comes at M23's end · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: **Done 2026-12-31:** all phases built, checkpoints 2 (2026-12-29) and 3 (2026-12-30) passed by the author, and `just gate-tests M23b` green on Linux; M23's full regression passed the same day · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 

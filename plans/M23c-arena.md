@@ -1,5 +1,5 @@
 # M23c: Actor Intelligence, the lean test arena
-Status: **In progress (author, 2026-12-30).** Built on a branch while M22 finished; merged 2026-12-31 on the author's word, with checkpoints 4 and 5 and M23's full regression still open · Depends on: M23a, M23b · Detail level: Refined 2026-12-30 · Size: medium
+Status: **Done 2026-12-31, and M23 with it:** the author played every fight and the boss and approved them, 50 enemies hold 60 fps on the M3 Pro, and the full regression is green · Depends on: M23a, M23b · Detail level: Refined 2026-12-30 · Size: medium
 
 > Part three of M23 and its acceptance test. The author's decisions (D1–D16) are in [M23a](M23a-actor-intelligence.md).
 
@@ -66,17 +66,19 @@ It has its own setting and names. Nothing in it comes from the reference port.
 
 ### Phase 23c.4: Close
 - **Deliverables:** the perf scene and the gate. After M22 and 23b.5: the latest `main`, the full regression, the mutants and a disk clean-up.
-- **Status: started (2026-12-30).** The gate test is written and passes in a debug build (items 1 to 3). Still open:
-  - item 4: 50 enemies on screen. It needs the Mac's screen unlocked.
-  - the perf scene.
-  - `m6_no_plugins_unchanged` with the arena's scene in the pins. It opens every example scene and passes the Mac's 10 GB memory guard, so it hasn't finished here; run it on the Linux machine with the full regression.
+- **The perf scene (2026-12-31):** `tests/perf/scenes/m23-arena.perf.ron` presses `0` for the crowd: perf scenes can now tap keys as play starts (`play: Some((press: ["Digit0"], ..))`).
+- **Checkpoints 4 and 5: approved by the author (2026-12-31)** on Linux, all fights and the boss. The boss was hard to handle alone, which the author is fine with.
+- **Status: done (2026-12-31).**
+  - **Full regression on Linux:** 8,307 tests pass; the 61 that can't run there are the Metal backend's. Every test program that uses the GPU ran on Vulkan with strict validation on the RTX 3090. `m6_no_plugins_unchanged` passes with the arena's scene.
+  - **Mutants:** all 31 are caught. One survived at first: no test noticed when an interest's memory outlived the variant that gave it (`whom_an_interest_tracked_is_forgotten_with_the_variant_that_gave_it`).
+  - **A crash found on the way, older than M23:** on Vulkan, a program that closed its device and opened another could crash as it ended. Every device now installs the exit hook (`concordia-rhi-vulkan`, `a_second_device_after_the_first_closed_exits_cleanly`).
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate-tests M23c`, then the author's playthrough:
 1. A recorded run of the mixed fight and the boss replays exactly at 1 and 8 threads.
 2. The runs use every feature in the line-up table, shown by signals.
 3. The strike limit is never broken.
-4. In a release build on the M3 Pro, a 60 s fight with 50 enemies averages at least 58 fps.
+4. In a release build on the M3 Pro, a 60 s fight with 50 enemies averages at least 58 fps. **Met at 3c7c0d09 (2026-12-31):** 59.99 fps on mains, 59.9 to 60.0 in every 10 seconds, one gap over 17 ms (25 ms) in 3600 frames; GPU time median 13.6 ms, p95 14.1 ms, at 2560 × 1440.
 5. **The author plays it and accepts it.** M23 is done only then.
 
 ## Risks & mitigations

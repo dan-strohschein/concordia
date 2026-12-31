@@ -203,9 +203,10 @@ impl Session {
                 }
             })?;
         }
-        let warmup = match scene.play {
+        let warmup = match &scene.play {
             Some(play) => {
                 self.start_play()?;
+                self.tap(&play.press)?;
                 warmup + play.warmup_ticks
             }
             None => warmup,
@@ -239,6 +240,23 @@ impl Session {
         let actor = json!({"actor": "tool:perf"});
         self.call("sim.play", actor.clone())?;
         self.call("sim.pause", actor).map(drop)
+    }
+
+    /// Taps `keys` in the first ticks: down for two of them, as a person's tap is.
+    fn tap(&mut self, keys: &[String]) -> Result<(), PerfError> {
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let key = |tick, key: &String, pressed| json!({"tick": tick, "event": {"Key": {"key": key, "pressed": pressed}}});
+        let events: Vec<Value> = keys
+            .iter()
+            .flat_map(|k| [key(TAP_TICK, k, true), key(TAP_TICK + 2, k, false)])
+            .collect();
+        self.call(
+            "input.inject",
+            json!({"events": events, "actor": "tool:perf"}),
+        )
+        .map(drop)
     }
 
     /// Renders one frame from `pose` and waits for it, so one-time work (shader compiles, GI's
@@ -364,6 +382,9 @@ fn sample(stats: &Value) -> Option<FrameSample> {
     let timed = stats["pass_timing"] == "measured";
     (!timed || !passes.is_empty()).then_some(FrameSample { gpu_ms, passes })
 }
+
+/// The tick keys go down at: the second, once the game has made its first.
+const TAP_TICK: u64 = 2;
 
 const NEAR: f32 = 0.1;
 const FAR: f32 = 1000.0;

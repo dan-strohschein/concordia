@@ -462,7 +462,7 @@ perf-smoke:
 # Budgets pass only on the reference Mac; elsewhere runs report `not_reference` (ADR-0089).
 # Lamplight needs its scripts built (lamplight-build).
 # Measure every perf scene per pass on this GPU (release; reports in target/perf/)
-perf *args: lamplight-build
+perf *args: lamplight-build arena-build
     cargo build --release -q -p concordia-cli
     status=0; for scene in tests/perf/scenes/*.perf.ron; do \
         target/release/concordia perf run "$scene" {{args}} || status=$?; \
