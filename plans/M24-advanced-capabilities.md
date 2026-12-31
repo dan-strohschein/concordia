@@ -1,5 +1,5 @@
 # M24: Advanced Capabilities (morph targets, faces and lip sync, ragdolls, terrain, world partition, Gaussian splats)
-Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1 and 24.2 refined 2026-12-30; the rest outline** · Estimated effort: ~21–29 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.4 refined 2026-12-30; the rest outline** · Estimated effort: ~25–33 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
 
 > Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Runs before M25** (author, 2026-12-30), because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
 
@@ -30,6 +30,7 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 ## Crates & directories
 **New** (names confirmed at 24.0)
 - `crates/concordia-face`: face maps, viseme tracks, the face in play and lip sync.
+- `crates/concordia-ragdoll`: ragdoll assets, falling, getting up, flinching and lost limbs.
 - `crates/concordia-terrain`: the terrain asset, tiles, levels of detail and edits.
 - `crates/concordia-partition`: cells, streaming sources and budgets.
 - `crates/concordia-splat`: splat import, compression and sorting.
@@ -37,7 +38,7 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 **Touched**
 - `concordia-anim`, `concordia-assets`, `concordia-import-gltf`, `concordia-import-fbx`: morph weights and deltas.
 - `concordia-render`, `concordia-pathtrace`, `concordia-photon`: morphs, terrain and splats.
-- `jolt-sys`, `concordia-physics`: joints and ragdolls.
+- `jolt-sys`, `concordia-physics`: joints, Jolt's ragdolls and the effects world.
 - `concordia-nav`: navmesh tiles that load with cells.
 - `concordia-scene`, `concordia-api`, `concordia-mcp`, `concordia-package`: cells, tools and the cook.
 - `concordia-interchange` and the Godot and Unreal importers: skeleton joints and terrain.
@@ -266,25 +267,180 @@ Detail level: **Refined 2026-12-30** · ADR-0562 · Estimate: 8–11 days · Nee
 **Order and PRs.** The shared route first, then 24.1a → 24.1b, with 24.1c starting as soon as 24.1a merges. 24.1d and 24.1e run in parallel after 24.1c. 24.2a and 24.2c need only 24.1a, so they can start early. 24.2b needs 24.1c. One PR per step.
 
 ### Phase 24.3: Joints
-- **Objective:** connect two bodies.
-- **Deliverables:**
-  - Fixed, point, hinge, cone, swing-twist and six-axis joints through `jolt-sys`, with limits, motors and an optional breaking force.
-  - A `Joint` component, debug drawing, and script access.
-  - Godot's 3D joints and Unreal's physics constraints mapped.
-- **Tests:** each joint holds its limits under load; a motor reaches its target; a breaking joint breaks once and raises a signal; two runs give the same hashes.
-- **Done criteria:** a hinged door and a hanging chain work in play.
+Detail level: **Refined 2026-12-30** · ADR-0563 · Estimate: 2–2.5 weeks
 
-### Phase 24.4: Ragdolls
-- **Objective:** a character goes limp and can get up again.
-- **Deliverables:**
-  - A `.ragdoll.ron` asset (bodies, joints and limits per bone), and `ragdoll.generate`, which drafts one from a skinned mesh.
-  - Three states: animated, limp, and **powered** (motors pull toward the animation). Any bone chain can be in its own state, for hit reactions.
-  - Going limp keeps the pose and speed of the moment. Getting up blends from the ragdoll's pose into a clip.
-  - Sleep and a cap on how many are active, for crowds of dead enemies.
-  - Multiplayer: ragdolls are cosmetic on each client; the server owns only the character's position.
-  - Godot's physical bones and Unreal's physics assets mapped.
-- **Tests:** no jump on the first limp tick; limits hold after a hard hit; the same run gives the same hashes; the cap holds.
-- **Done criteria:** a character in the sample is knocked down, settles and gets up.
+**Objective.** Connect two bodies in every common way, with motors, springs and joints that snap. Godot and Unreal joints import.
+
+**The author's decision (2026-12-30):** the full everyday set plus machines (gears, pulleys, rack and pinion, rails).
+
+#### What the code does today
+- The vendored Jolt has every constraint needed. `crates/jolt-sys/shim` wraps none, and no component names one.
+- Bodies follow their entities each tick in id order, and a body is rebuilt when its collider changes (`runtime.rs`, `sync_bodies`).
+- `cj_world_save` already saves constraint state, because it saves the whole Jolt system. `PhysicsRuntime::state_hash` covers bodies and characters only.
+- `CollisionExceptions` can stop two bodies from colliding.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| J1 | **A joint is a component on an entity of its own**, naming body A and body B. No B means the world. | One body can have many joints. The joint's `Transform` is its anchor, so a gizmo can place it. |
+| J2 | **One `Joint` component with a `kind`**, not a component per kind. | One tool, one inspector, one importer target. |
+| J3 | **Gears and racks name two joints, not two bodies.** | A gear links the turning of two hinges, which is how Jolt models it. |
+| J4 | **Joints are simulation state**, stepped by the server only. | They move real bodies. |
+| J5 | **Chains and ropes are made by a tool** that spawns links and joints. | They stay ordinary entities that anyone can edit. |
+
+#### Public API
+```rust
+pub struct Joint {
+    pub a: EntityId,
+    pub b: Option<EntityId>,
+    pub kind: JointKind,
+    pub collide: bool,               // whether A and B still collide (default false)
+    pub break_force: Option<f32>,    // N; none: never breaks
+    pub break_torque: Option<f32>,   // N·m
+    pub enabled: bool,
+}
+pub enum JointKind {
+    Fixed, Point,
+    Hinge { limits_deg: Option<(f32, f32)>, spring: Option<Spring>, motor: Option<Motor> },
+    Slider { limits: Option<(f32, f32)>, spring: Option<Spring>, motor: Option<Motor> },
+    Distance { min: f32, max: f32, spring: Option<Spring> },
+    Cone { half_angle_deg: f32 },
+    SwingTwist { swing_deg: (f32, f32), twist_deg: (f32, f32), motor: Option<Motor> },
+    SixAxis { linear: [Axis; 3], angular: [Axis; 3] },
+    Gear { hinge_a: EntityId, hinge_b: EntityId, ratio: f32 },
+    RackAndPinion { slider: EntityId, hinge: EntityId, metres_per_turn: f32 },
+    Pulley { fixed_a: Vec3, fixed_b: Vec3, ratio: f32, length: (f32, f32) },
+    Rail { points: Vec<Vec3>, closed: bool, motor: Option<Motor> },
+}
+pub struct Motor { pub target: MotorTarget /* Speed | Position */, pub max_force: f32, pub spring: Spring }
+pub struct Spring { pub frequency_hz: f32, pub damping: f32 }
+pub struct JointState { pub position: f32, pub force: f32, pub torque: f32, pub broken: bool } // written by the engine
+```
+- The hinge or slide axis is the joint entity's local X.
+- **Signal:** `JointBroke { joint, a, b }`, raised once, next tick, in entity order like contacts.
+- **Tools:** `physics.joints { entity? }` lists joints with their state and problems. `physics.chain { from, to, links, … }` builds a chain or rope as one undo step. Everything else is `component.*`.
+
+#### Steps
+**24.3a: The shim and the runtime (4 days)**
+1. `cj_joint_add`, `_remove`, `_set_motor`, `_set_limits`, `_set_enabled`, `_state`, with one plain struct per kind, and layout checks like the other structs.
+2. `sync_joints` runs after `sync_bodies`, in joint id order. A joint is rebuilt when a body it uses is rebuilt, and gears and racks after the joints they name.
+3. Bad joints are skipped and reported in `TickReport::rejected`: a missing body, two static bodies, limits the wrong way round, a gear naming something that is not a hinge.
+4. The force used last tick decides breaking, after the step. A broken joint stays as a component with `JointState.broken`, so a save or a replay agrees.
+5. `state_hash` takes in each joint's position and broken flag. `restore_state` needs the same joints as well as the same bodies.
+6. A sleeping body wakes when its joint's motor or limits change, or when the joint goes.
+
+**24.3b: Motors, springs, breaking and machines (3 days)**
+1. The remaining kinds, `JointBroke`, script access to motors and limits, and the guest mirror.
+2. A client only follows the server's body poses and never steps. It needs no joints, but `JointState.broken` replicates, for sounds and effects.
+
+**24.3c: Import, tools and drawing (3–4 days)**
+1. **Godot:** `PinJoint3D`, `HingeJoint3D`, `SliderJoint3D`, `ConeTwistJoint3D` and `Generic6DOFJoint3D` map. Settings with no equal are reported by name. The interchange format gains `IxComponent::Joint`.
+2. **Unreal:** the exporter writes physics constraint components, and the importer maps them to `SixAxis`, or to a simpler kind when the limits allow.
+3. `physics.joints`, `physics.chain`, a debug layer (axis, limits, colour by strain) and a gizmo.
+4. Guide: `docs/guides/joints.md`.
+
+**Tests:** one per kind that it moves only as allowed; `a_motor_reaches_its_target`, `a_weak_joint_breaks_once`, `a_gear_keeps_its_ratio`, `a_chain_of_twenty_hangs_still`, `joints_give_the_same_hashes_at_every_thread_count`, `a_saved_joint_world_continues_the_same`, `a_rebuilt_body_keeps_its_joints`, `godot_joints_import`, `a_bad_joint_is_reported_not_fatal`.
+
+**Done when** the sample has a door on a hinge, a hanging lantern chain, a lift on a rail and a gate worked by gears, and its replay hashes match on both platforms.
+
+### Phase 24.4: Ragdolls, hit reactions and lost limbs
+Detail level: **Refined 2026-12-30** · ADR-0564 · Estimate: 4.5–6 weeks · Needs 24.3a
+
+**Objective.** Characters collapse when they die, are knocked down and get up, flinch where they are hit, and can lose limbs.
+
+#### The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| G1 | All four uses: falling at death, knock-down and getting up, flinching, lost limbs. |
+| G2 | **Looks only.** A fallen body never blocks a player, a shot or an enemy. "Real" ragdolls that do go to the backlog. |
+| G3 | **Settle, freeze, cap.** At most a set number fall at once, and the oldest bodies fade out past a second limit. Both are game settings. |
+
+#### How it works
+Everything about how the body moves is **presentation**, as garments are (`cloth.step`). It never changes the world hash and a server never computes it. Whether a character is down, for how long, and what it has lost is **simulation**.
+
+| # | Design | Why |
+|---|---|---|
+| D1 | **A second Jolt world, the effects world**, holds ragdolls. It borrows what is near them: still scenery, plus moving bodies and characters as things to bump against. | The game's own physics is hashed and shared. A looks-only body in it would change the game. |
+| D2 | **Ragdolls push only props marked `cosmetic`.** Those live in the effects world. A gameplay prop acts as a solid to a body, and doesn't move. | It follows from D1. Marking bottles and stools as cosmetic keeps the look. |
+| D3 | **A knocked-down character's position belongs to the game.** The server slides its capsule along the blow. Each client's ragdoll is pulled toward the capsule by the hips. | The character must get up in the same place on every screen. |
+| D4 | **Poses go to `PresentedPose`.** | It is drawn, blended between ticks and skinned already. |
+| D5 | **Use Jolt's own `Ragdoll`** for building, stabilising, driving by motors and parent-child collision rules. | It exists, is tested and is MIT. |
+
+#### Public API
+```ron
+// goat.ragdoll.ron
+(
+    version: 1,
+    skin: "asset:<id>#skin/0",
+    parts: {
+        "pelvis": (shape: Capsule(radius: 0.12, half_height: 0.10), mass: 12.0),
+        "thigh.L": (shape: Capsule(radius: 0.07, half_height: 0.18), mass: 7.0,
+                    joint: SwingTwist(swing_deg: (70.0, 30.0), twist_deg: (-20.0, 20.0))),
+    },
+    get_up: (front: "asset:<id>#clip/up_front", back: "asset:<id>#clip/up_back"),
+    cuts: { "forearm.L": (cap: "asset:<id>") },
+)
+```
+- **Components (simulation, replicated):** `Ragdoll { asset, state }`, where `state` is `Up`, `Dead { since }`, `Down { since, until }` or `Rising { since }`; `LostLimbs { bones }`; `Corpse { since }`.
+- **Signals in:** `RagdollDie { blow }`, `KnockDown { blow, seconds }`, `HitReact { bone, blow }`, `LoseLimb { bone, blow }`, where `Blow { point, impulse }`. **Out:** `RagdollSettled` (presentation only) and `RoseUp`.
+- **Settings:** `[ragdoll] max_falling = 20`, `max_corpses = 60`, `fade_seconds = 2.0`, `settle_seconds = 4.0`.
+- **Tools:** `ragdoll.generate { model, out }`, `ragdoll.check { path }`, `ragdoll.test { model, ragdoll, blow }` (returns a strip of stills), `ragdoll.cut { model, ragdoll, bone }`.
+
+#### Steps
+**24.4a: The asset and its generator (3–4 days)**
+1. `crates/concordia-ragdoll`: the format, canonical text, checks against the skin, the importer and the cook.
+2. `ragdoll.generate` fits a capsule or box to the vertices each bone moves, and merges small bones (fingers, toes) into their parent. Limits come from a table for known body parts, by name and position, else a 30° cone. Masses share out a total by volume.
+3. The check reports overlapping parts, missing hips and unlimited joints. A debug layer draws shapes and limits.
+4. Godot's `PhysicalBone3D` set and Unreal's physics assets map to this file.
+
+**24.4b: The effects world and falling (5–6 days)**
+1. `EffectsWorld` in `concordia-physics`: a small world of its own, built on `jolt.rs`. Each tick it takes the solids within 3 m of an active ragdoll from `PhysicsQueries::bodies_in_box`, which works on clients too, and lets go of what is far.
+2. The shim wraps Jolt's `Ragdoll`: create, set pose, drive by motors, read the pose, apply a push, stabilise.
+3. `ragdoll.step` (Presentation, after `rig.present` and before `cloth.step`): starts each fall from the pose and speed of that tick, applies the blow at its point, steps at the tick rate, and writes `PresentedPose`.
+4. **Settle and freeze:** when every part has slowed, or after `settle_seconds`, the bodies are removed and the pose is held. Past `max_falling`, the most settled freezes first.
+5. **Corpses:** `Corpse` count and age are simulation state, so every machine fades the same ones. The server despawns after the fade.
+6. **What hangs on the body:** weapons follow `Pose`, so a dropped character's sword would float. Extraction must place attachments by `PresentedPose` when there is one. Garments must read it too.
+7. A player who joins late sees bodies already lying down: the fall is run ahead before the first drawing, a few per frame.
+
+**24.4c: Knock-down and getting up (4–5 days)**
+1. `KnockDown` in the simulation: the capsule slides along the blow and slows by friction, the mover ignores input, and the state goes `Down` → `Rising` → `Up`. Predicted characters use the same code.
+2. The hips are pulled toward the capsule, gently in the air and firmly near the end.
+3. **Rising:** the client picks the front or back clip from how the body lies, turns it to match, and blends from the lying pose over 0.3 s. Both clips are played over the same `Rising` time.
+4. A blow while down or rising restarts the fall. Death while down goes straight to `Dead`.
+
+**24.4d: Flinching (4–5 days)**
+1. `HitReact` makes the parts from the hit bone up to the chest dynamic for 0.4 s, driven toward the animation by motors that go from weak to strong. The rest follows the animation exactly.
+2. Hits add up to a limit, and the feet never move. A character past the screen-size limit skips it.
+3. Flinching never changes where shots land: hit tests use the simulated pose.
+4. One tuning strip in `ragdoll.test`, since this is judged by eye.
+
+**24.4e: Lost limbs (6–9 days)**
+1. **`ragdoll.cut` prepares a limb ahead of time.** It splits the skinned mesh by a plane across the joint into a body part and a limb part, both still skinned, and saves them as derived meshes. Caps are generated by closing the cut's edge loop, with the material the file names. A model can bring its own caps instead.
+2. A cut whose edge doesn't close (an open sleeve, a cape) is refused with a note naming the mesh. That model then needs its own cap.
+3. Until a limb goes, the original mesh is drawn, so nothing costs more.
+4. `LoseLimb` records the bone. The limb becomes a small ragdoll of its own, and counts toward the limits. Anything attached to it goes with it.
+5. A living character can lose a limb: its bones past the cut stop being drawn, and animation goes on.
+6. Shapes (24.1) and garments: shapes carry over the split. A garment over a lost limb is not cut in this milestone.
+7. **A setting turns it off** (`[ragdoll] limbs = false`), for games and players who don't want it.
+
+**24.4f: Scripts, sample and docs (3 days).** The guest API, `docs/guides/ragdolls.md`, Animator and Gameplay role scopes, and a goblin-style original character in the sample with both get-up clips.
+
+**Tests:** `ragdolls_leave_the_world_hash_alone`, `the_first_limp_tick_matches_the_pose`, `limits_hold_after_a_hard_hit`, `a_settled_body_costs_no_physics`, `the_cap_freezes_the_most_settled`, `every_client_fades_the_same_corpse`, `a_knocked_down_character_rises_at_its_capsule`, `the_right_get_up_clip_plays`, `a_flinch_returns_to_the_animation`, `a_sword_falls_with_its_hand`, `a_cut_mesh_is_whole_until_cut`, `an_open_cut_is_refused`, `a_server_makes_no_effects_world`, `a_client_ragdoll_never_moves_a_real_prop`.
+
+**Targets, first measured in 24.4b:** 20 falling bodies under 1.5 ms a tick on the M3 Pro; 60 frozen ones add no physics time.
+
+**Done when** the author has watched a death, a knock-down, a flinch and a lost arm in the sample, and approved each.
+
+**Risks for 24.3 and 24.4**
+| Risk | Mitigation |
+|---|---|
+| Bodies shake or explode | Jolt's stabilising pass, generator checks, a speed limit on parts |
+| The hips' pull looks like a string | Tune it in the air and on the ground apart; judge on the strip |
+| Generated limits suit people but not beasts | Four-legged entries in the table, and `ragdoll.check`; files stay editable |
+| Limb cuts look wrong on layered clothes | Refuse them with a reason; allow made caps |
+| Two physics worlds cost memory | Borrow only what is near; frozen bodies leave |
+
+**Order.** 24.3a → 24.4a–24.4b. 24.3b–24.3c run beside them. 24.4c, 24.4d and 24.4e are independent after 24.4b.
 
 ### Phase 24.5: Terrain
 - **Objective:** large sculpted ground.
@@ -355,7 +511,8 @@ Detail level: **Refined 2026-12-30** · ADR-0562 · Estimate: 8–11 days · Nee
 ## ADRs to write (block 0560–0579)
 - **0560:** the milestone and its boundaries (written, Proposed).
 - **0561:** morph targets (written, Proposed). **0562:** faces and lip sync (written, Proposed).
-- **0563:** joints and ragdolls. **0564:** terrain. **0565:** world partition. **0566:** Gaussian splats.
+- **0563:** joints (written, Proposed). **0564:** ragdolls (written, Proposed).
+- **0565:** terrain. **0566:** world partition. **0567:** Gaussian splats.
 
 ## Effort estimate
 | Phase | Estimate |
@@ -363,8 +520,8 @@ Detail level: **Refined 2026-12-30** · ADR-0562 · Estimate: 8–11 days · Nee
 | 24.0 Refinement | 2–3 days |
 | 24.1 Morph targets | 7–9 days |
 | 24.2 Faces and lip sync | 8–11 days |
-| 24.3 Joints | 1–2 weeks |
-| 24.4 Ragdolls | 2–3 weeks |
+| 24.3 Joints | 2–2.5 weeks |
+| 24.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
 | 24.5 Terrain | 5–7 weeks |
 | 24.6 World partition | 5–7 weeks |
 | 24.7 Gaussian splats | 3–4 weeks |

@@ -118,6 +118,7 @@ Left by M19's close (2026-12-29):
 - **Hardware ray tracing and a reference path tracer** (after M4). Ground truth for golden images and GI validation.
 - **Upscaling and frame generation** (after M4). FSR (MIT) in core; MetalFX and DLSS as optional platform plugins.
 - **Foliage and water** (after M24). Each a separate plan; both build on M24's terrain (24.5). Terrain itself is planned there, and volumetric fog is done.
+- **Real ragdolls** (author, 2026-12-30; after M24). M24's ragdolls only look right (ADR-0564). Let a game mark one as real, so that it can block, be hit, be carried and push gameplay props. It would live in the game's physics, and the server would send each part's pose. About a week on top of 24.4.
 - **Vehicles** (after M24). Wheeled vehicles over Jolt, on M24's joints (24.3).
 - **Motion matching, full-body IK, physics-based animation** (after M2, realistically after M4). Extends `concordia-anim`. *Note (2026-11-20, ADR-0016):* M12 brings the rig runtime and limb IK (two-bone, FABRIK, CCD); full-body IK would extend `concordia-rig`.
 - **Rig follow-ups** (after M12). Retargeting between skeletons (now planned in M25a 25a.8), stateful units (springs, secondary motion), WASM rig units, a visual rig view in M4's graph panel, and a timeline or dope-sheet panel (M12 open questions 1, 9, 12–14).
