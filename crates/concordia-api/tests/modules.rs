@@ -498,8 +498,10 @@ fn every_stepping_path_runs_after_sim_once_per_advance() {
     assert_eq!(seen.load(Ordering::SeqCst), 2, "step_play");
     h.engine.step_play_observed(&mut |_, _| {}).unwrap();
     assert_eq!(seen.load(Ordering::SeqCst), 3, "step_play_observed");
+    h.engine.run_play(2).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 4, "run_play");
     h.engine.step_play(0).unwrap();
-    assert_eq!(seen.load(Ordering::SeqCst), 3, "zero ticks advance nothing");
+    assert_eq!(seen.load(Ordering::SeqCst), 4, "zero ticks advance nothing");
 }
 
 #[test]

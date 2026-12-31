@@ -154,6 +154,15 @@ impl Session {
         )?;
         opened.restore_generated()?;
         opened.call("scene.open", json!({"path": scene}))?;
+        // As in a game's window: the GPU draws one frame while the next is prepared.
+        concordia_render::set_frames_in_flight(
+            &mut opened.engine,
+            concordia_render::GAME_FRAMES_IN_FLIGHT,
+        )
+        .map_err(|e| PerfError::Engine {
+            method: "set_frames_in_flight".into(),
+            message: e.message,
+        })?;
         Ok(opened)
     }
 
@@ -168,6 +177,14 @@ impl Session {
             }),
             Ok(_) => Ok(()),
         }
+    }
+
+    /// Simulates `ticks` as a running game does: `sim.step` would also hash the world each time.
+    fn advance(&mut self, ticks: u32) -> Result<(), PerfError> {
+        self.engine.run_play(ticks).map_err(|e| PerfError::Engine {
+            method: "run_play".into(),
+            message: e.message,
+        })
     }
 
     fn call(&mut self, method: &str, params: Value) -> Result<Value, PerfError> {
@@ -225,7 +242,7 @@ impl Session {
             let pose = scene.pose(seq.saturating_sub(warmup), frames);
             let start = Instant::now();
             if scene.play.is_some() {
-                self.call("sim.step", json!({"ticks": 1, "actor": "tool:perf"}))?;
+                self.advance(1)?;
             }
             let simulated = start.elapsed();
             self.queue(scene, pose, seq)?;

@@ -601,6 +601,18 @@ impl Engine {
         self.finish_steps(ticks)
     }
 
+    /// [`Engine::step_play`] without hashing the world, as a running game advances: for measuring.
+    pub fn run_play(&mut self, ticks: u32) -> Result<(), ApiError> {
+        crate::methods::sim::ensure_play(self, None)?;
+        for _ in 0..ticks {
+            self.step_one(None)?;
+        }
+        if ticks > 0 {
+            self.after_sim();
+        }
+        Ok(())
+    }
+
     /// One tick: the level changes due first (M21 21.35), then the schedule, observed when
     /// `observe` is given.
     fn step_one(&mut self, observe: Option<concordia_terra::Observer<'_>>) -> Result<(), ApiError> {
