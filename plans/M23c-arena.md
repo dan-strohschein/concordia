@@ -1,16 +1,25 @@
-# M23c: Actor Intelligence, the playable arena
-Status: Planned (author decision, 2026-12-29) · Depends on: M23a, M23b, M11 (particles), M16 (post), M19 (packaging, for the final build) · Detail level: Outline; refined at 23c.0 · Size: large
+# M23c: Actor Intelligence, the lean test arena
+Status: **In progress (author, 2026-12-30).** Built on a branch while M22 finished; merged 2026-12-31 on the author's word, with checkpoints 4 and 5 and M23's full regression still open · Depends on: M23a, M23b (23b.5 still to come) · Detail level: Refined 2026-12-30 · Size: medium
 
 > Part three of M23 and its acceptance test. The author's decisions (D1–D16) are in [M23a](M23a-actor-intelligence.md).
 
 ## Goal & context
-A small, original combat arena that a person enjoys playing and that uses every new AI feature at least once. It is **one example** of what a developer can build. A fight is the hardest test of these tools, not their only purpose; M23a's test room covers a peaceful actor. **All combat is written here, not in the engine** (D3): health, damage, wind-ups, ground warnings, interrupts and boss phases.
+Small, playable test scenarios that prove the AI system, written the way a game developer would write them. **All combat is written here, not in the engine** (D3): health, damage, wind-ups, ground warnings, interrupts and boss phases. The author chose this lean version on 2026-12-30; a showcase is a separate game, later.
 
 It has its own setting and names. Nothing in it comes from the reference port.
 
+## The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| A1 | **Lean:** simple tinted characters the repository already has, a plain floor and a few walls. |
+| A2 | **Controls:** keyboard and mouse; a gamepad later. |
+| A3 | **The player:** a quick attack, a heavy attack that interrupts, and a dodge. |
+| A4 | **The boss:** slow heavy blows, then calls for help, then faster and more aggressive. |
+| A5 | **An engine gap is reported to the author first,** and fixed in the engine only if any game would need it. |
+
 ## Scope / Non-goals
-**In scope:** one arena, the player with a few attacks and a dodge, the line-up below, waves, a boss, difficulty levels, sound, and simple art that is dressed later (D10).
-**Not in scope:** loot, levelling, saving, networked play, and a reusable combat library. If the sample's combat proves useful, moving it into the engine is a separate decision.
+**In scope:** a scenario per kind, one mixed fight, a boss, a normal and a hard setting, and a crowd of 50 for the speed check.
+**Not in scope:** original art, animations, particles and sound, a long wave mode, a third difficulty level and a packaged build (`later-backlog.md` §14); loot, levelling, saving, networked play, and a reusable combat library.
 
 ### The line-up (D14)
 | Who | How it fights | What it proves |
@@ -22,58 +31,62 @@ It has its own setting and names. Nothing in it comes from the reference port.
 | Guard | Fights beside the player | Two interests at once, `StayNear`, separate groups |
 | Boss | Three phases that change its moves as its health falls | Utility scoring, variants, the blackboard |
 
-## Dependencies (what must already exist, from which milestone)
-- **M23a** and **M23b**. The brains are built with the editor where that is practical, which tests the editor too.
-- Ground warnings use the engine's existing decal materials, or flat shapes if decals prove too costly. 23c.0 measures both.
-
 ## Crates, modules & directories (created / touched)
-- `examples/m23-arena/`: scenes, profiles, brains, queries, rules script, art.
-- `tests/integration/m23_arena.rs`, `tests/replays/`, `tests/perf/scenes/m23-arena.perf.ron`.
+- `examples/m23-arena/`: scenes, profiles, brains, queries, the rules script.
+- `tests/integration/m23_arena.rs`, `tests/gates/m23c_arena.rs`, `tests/perf/scenes/m23-arena.perf.ron`.
 
 ## Phases
 ### Phase 23c.0: Refine
-- **Deliverables:** the arena's theme, controls, player moves and boss phases, each asked of the author with a recommendation (D15); a first measurement of 50 animated characters on the M3 Pro.
-- **Done criteria:** the author has answered.
+- **Deliverables:** this plan; a first measurement of 50 moving animated characters on the M3 Pro.
+- **Done criteria:** if 60 fps doesn't fit, the author gets numbers and options before 23c.1.
+- **Status: done (2026-12-30).** Fifty fit easily. GPU time a frame at 1920×1080 on the M3 Pro, in the test room with Lamplight's person and the real brains (median of 240 frames):
+
+  | Light | Empty | 50 | 100 |
+  |---|---|---|---|
+  | Bounced light at the lowest quality, virtual shadow maps | 17.5 ms | 17.7 ms | 18.3 ms |
+  | No bounced light, cascaded shadows | 7.6 ms | 7.7 ms | 7.9 ms |
+
+  So the arena runs with `gi = "off"` and `shadows = "csm"`. Whole frames on screen are measured in 23c.4.
 
 ### Phase 23c.1: The rules of combat
-- **Deliverables:** health, damage, hits, wind-up, strike, recovery, interrupts, ground warnings and `ai.Danger`, in the sample's script.
+- **Deliverables:** health, damage, hits, wind-up, strike, recovery, interrupts, ground warnings and `ai.Danger`, in the sample's script; the player's moves.
 - **Tests:** `a_warning_shows_before_every_heavy_strike`, `leaving_the_warning_area_avoids_the_hit`, `an_interrupt_during_the_wind_up_stops_the_strike`, `the_guard_and_player_cannot_hurt_each_other`.
+- **Status: built (2026-12-30).** The player also turns to the nearest foe within 3.5 m by themself, so mouse aiming isn't needed.
 
 ### Phase 23c.2: The four kinds and the guard
-- **Deliverables:** profiles, brains, tinted existing characters, one encounter per kind and one mixed.
-- **Done criteria:** **checkpoint 4:** the author plays the group fights.
+- **Deliverables:** profiles, brains, one scenario per kind and one mixed fight.
+- **Status: built (2026-12-30).** `just arena`, keys 1 to 6. Brains are written as `.bt.ron` files.
+- **Done criteria:** **checkpoint 4:** the author plays them.
 
-### Phase 23c.3: Waves, difficulty and the boss
-- **Deliverables:** waves up to 50, at least three difficulty levels, and the boss with three phases.
-- **Tests:** `each_phase_starts_at_its_health_mark_once`, `harder_levels_let_more_strike`.
+### Phase 23c.3: The boss, and hard
+- **Deliverables:** the boss with three phases, a normal and a hard setting, the crowd of 50.
+- **Tests:** `each_phase_starts_at_its_health_mark_once`, `hard_lets_more_strike`.
+- **Status: built (2026-12-30).** Keys 7, 0 and H.
 - **Done criteria:** **checkpoint 5:** the author fights the boss.
 
-### Phase 23c.4: Dress it
-- **Deliverables:** original models, animations, particles and sound, made through the Blender bridge, only after the fights feel right.
-
-### Phase 23c.5: Speed and close
-- **Deliverables:** the perf scene, a packaged Mac build, goldens, the full regression and a disk clean-up.
+### Phase 23c.4: Close
+- **Deliverables:** the perf scene and the gate. After M22 and 23b.5: the latest `main`, the full regression, the mutants and a disk clean-up.
+- **Status: started (2026-12-30).** The gate test is written and passes in a debug build (items 1 to 3). Still open:
+  - item 4: 50 enemies on screen. It needs the Mac's screen unlocked.
+  - the perf scene.
+  - `m6_no_plugins_unchanged` with the arena's scene in the pins. It opens every example scene and passes the Mac's 10 GB memory guard, so it hasn't finished here; run it on the Linux machine with the full regression.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate-tests M23c`, then the author's playthrough:
-1. A recorded run beats every wave and the boss, and replays exactly at 1 and 8 threads.
-2. The run uses every feature in the line-up table, shown by signals.
+1. A recorded run of the mixed fight and the boss replays exactly at 1 and 8 threads.
+2. The runs use every feature in the line-up table, shown by signals.
 3. The strike limit is never broken.
-4. In a packaged build on the M3 Pro, at the quality its first launch chooses, a 60 s fight with 50 enemies averages at least 58 fps.
-5. **The author plays it through and accepts it.** M23 is done only then.
+4. In a release build on the M3 Pro, a 60 s fight with 50 enemies averages at least 58 fps.
+5. **The author plays it and accepts it.** M23 is done only then.
 
 ## Risks & mitigations
 | Risk | Mitigation |
 |---|---|
-| **Drawing 50 characters may not fit.** Lamplight uses 15.5–16.2 ms of 16.7 ms on this Mac with far fewer (2026-12-29). | Measure in 23c.0, before any art. The arena is lit more simply than Lamplight. If it can't fit, tell the author with numbers and options; don't quietly lower the 50. |
-| Fights feel wrong late | Checkpoints 4 and 5 come before the art. |
+| **Drawing 50 characters may not fit.** Lamplight uses 15.5–16.2 ms of 16.7 ms on this Mac with far fewer (2026-12-29). | Measured in 23c.0. The arena is lit more simply than Lamplight. If it can't fit, tell the author with numbers and options; don't quietly lower the 50. |
 | Combat built here is wanted in the engine later | Keep it in one module with its own tests, so it can be moved. |
 
 ## Open questions
-Asked at 23c.0: theme, controls (mouse or gamepad first), the player's moves, and the boss's three phases.
+None.
 
 ## ADRs to write
 None planned.
-
-## Effort estimate
-23c.0 small; 23c.1 medium; 23c.2 large; 23c.3 large; 23c.4 large; 23c.5 medium. The author's checkpoints set the pace.

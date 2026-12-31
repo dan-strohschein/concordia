@@ -1,0 +1,22 @@
+// The boss: weighs calling for help against fighting. The rules tell it its health; its variants say what it may do.
+BehaviorTree(
+    keys: { "calls": Bool, "health": Float, "home": Vec3, "in_danger": Bool, "threat": Entity },
+    nodes: [
+        (kind: Selector, end: 16),
+        (kind: Condition(key: "threat", op: IsSet, value: None, abort: Lower), end: 12),
+        (kind: Selector, end: 12),
+        (kind: UtilitySelector(options: [(name: "call for help", weight: 2.0, considerations: [(input: Key("calls"), curve: Linear(slope: 1.0, intercept: 0.0)), (input: Key("health"), curve: Piecewise(points: [(0.1, 0.55), (0.7, 1.0)]))]), (name: "fight", weight: 1.0, considerations: [(input: Constant(1.0), curve: Linear(slope: 1.0, intercept: 0.0))])], selection: Best(momentum: 0.0)), end: 9),
+        (kind: Cooldown(seconds: 14.0), end: 8),
+        (kind: Sequence, end: 8),
+        (kind: Task(Act(action: "rally", target_key: "threat", limit_seconds: 4.0)), end: 7),
+        (kind: Task(Call(topic: "to_me", about_key: "threat")), end: 8),
+        (kind: Task(UseAction(target_key: "threat", approach: 10.0, limit_seconds: 4.0)), end: 9),
+        (kind: Task(UseAction(target_key: "threat", approach: 10.0, limit_seconds: 4.0)), end: 10),
+        (kind: Task(MoveTo(key: "threat", follow: true, pace: Run)), end: 11),
+        (kind: Task(Wait(seconds: 0.2)), end: 12),
+        (kind: Sequence, end: 15),
+        (kind: Task(Wander(radius: 4.0, around_key: "home")), end: 14),
+        (kind: Task(Wait(seconds: 1.5)), end: 15),
+        (kind: Task(Wait(seconds: 0.5)), end: 16),
+    ],
+)

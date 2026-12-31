@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "Shoots from afar.",
+    traits: {},
+    components: {
+        "Name": "Archer",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.8),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 1.8, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 20.0),
+        "ai.Agent": (profile: "ai/archer.profile.ron"),
+        "arena.Fighter": (health: 40.0, most: 40.0),
+        "arena.Look": (material: "asset:01a30f05-bbe1-7311-9911-8f0cda618a7e", size: 1.0),
+    },
+)

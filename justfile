@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p test-room-rules -p coop-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p effects-guest -p runtime-guest -p wanderers -p lamplight-rules -p test-room-rules -p arena-rules -p coop-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Download every crate the tests build or inspect with `--offline`, for all platforms
 fetch:
@@ -100,6 +100,11 @@ wasm:
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm
     mkdir -p examples/m23-test-room/build
     cp {{wasm_dir}}/wasm32-wasip2/release/test_room_rules.wasm examples/m23-test-room/build/test_room_rules.wasm
+    # The M23 arena's rules (examples/m23-arena, 23c.1).
+    cargo build -p arena-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/arena_rules.wasm
+    mkdir -p examples/m23-arena/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/arena_rules.wasm examples/m23-arena/build/arena_rules.wasm
     # The M22 co-op sample's rules (examples/m22-coop, 22.3e).
     cargo build -p coop-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/coop_rules.wasm
@@ -271,6 +276,16 @@ test-room-build:
 # Walk around the M23 test room (examples/m23-test-room) with the AI's drawings on (F3 hides them)
 test-room: test-room-build
     cargo run --release -p concordia-cli -- run --project examples/m23-test-room --debug-layers ai_senses,ai_memory,ai_turns,ai_places
+
+# Build only the M23 arena's rules module into examples/m23-arena/build
+arena-build:
+    cargo build -p arena-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    mkdir -p examples/m23-arena/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/arena_rules.wasm examples/m23-arena/build/arena_rules.wasm
+
+# Play the M23 test arena (examples/m23-arena); add `ai_turns,ai_senses` to see the AI's drawings (F3 hides them)
+arena layers="": arena-build
+    cargo run --release -p concordia-cli -- run --project examples/m23-arena {{ if layers == "" { "" } else { "--debug-layers " + layers } }}
 
 # Build only the co-op sample's rules module into examples/m22-coop/build
 coop-build:

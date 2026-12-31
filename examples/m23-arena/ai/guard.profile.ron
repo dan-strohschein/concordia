@@ -1,0 +1,17 @@
+// An ally: keeps to the player, and goes for whoever comes near.
+Profile(
+    format: 1,
+    brain: "ai/protector.bt.ron",
+    settings: (
+        side: "town",
+        moves: (walk: 2.0, run: 5.0),
+        senses: (sight_range: 12.0, sight_fov: 240.0),
+        interests: {
+            "ward": (notices: Sides(["player"]), pick: Nearest),
+            "threat": (notices: Sides(["swarm"]), pick: Nearest),
+        },
+        give_up: (after_seconds: At(8.0)),
+        pools: { "strike": (limit: 2), "shoot": (limit: 1), "close": (limit: 6, order: Nearest) },
+        actions: { "strike": (max_range: 2.0, cooldown: 1.0) },
+    ),
+)

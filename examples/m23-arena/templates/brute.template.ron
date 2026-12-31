@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "Slow and heavy.",
+    traits: {},
+    components: {
+        "Name": "Brute",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.5, height: 2.1),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.5, height: 2.1, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 12.0),
+        "ai.Agent": (profile: "ai/brute.profile.ron"),
+        "arena.Fighter": (health: 120.0, most: 120.0),
+        "arena.Look": (material: "asset:01a30f05-d65c-7b1a-9fa6-ae2d3fdc38ce", size: 1.25),
+    },
+)

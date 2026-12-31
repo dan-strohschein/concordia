@@ -1,0 +1,7 @@
+(
+    base_color: (1.0, 0.85, 0.3, 1.0),
+    emissive: (1.0, 0.7, 0.2),
+    emissive_strength: 4000.0,
+    metallic: 0.0,
+    roughness: 0.5,
+)

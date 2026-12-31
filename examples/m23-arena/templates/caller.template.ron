@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "Brings the others.",
+    traits: {},
+    components: {
+        "Name": "Caller",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.8),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 1.8, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 20.0),
+        "ai.Agent": (profile: "ai/caller.profile.ron"),
+        "arena.Fighter": (health: 40.0, most: 40.0),
+        "arena.Look": (material: "asset:01a30f05-2a1b-7e26-9c71-7508b5c5c284", size: 0.95),
+    },
+)

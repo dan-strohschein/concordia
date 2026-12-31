@@ -1,0 +1,26 @@
+// Goes for whoever threatens the one it guards; otherwise stays near them.
+BehaviorTree(
+    keys: { "home": Vec3, "in_danger": Bool, "threat": Entity, "ward": Entity },
+    nodes: [
+        (kind: Selector, end: 20),
+        (kind: Condition(key: "in_danger", op: Eq, value: Bool(true), abort: Lower), end: 5),
+        (kind: Selector, end: 5),
+        (kind: Task(Dodge), end: 4),
+        (kind: Task(Wait(seconds: 0.2)), end: 5),
+        (kind: Condition(key: "threat", op: IsSet, value: None, abort: Lower), end: 12),
+        (kind: Selector, end: 12),
+        (kind: Task(UseAction(target_key: "threat", approach: 12.0, limit_seconds: 4.0)), end: 8),
+        (kind: Sequence, end: 11),
+        (kind: Task(MoveTo(key: "threat", follow: true, pace: Run)), end: 10),
+        (kind: Task(Wait(seconds: 0.2)), end: 11),
+        (kind: Task(Wait(seconds: 0.3)), end: 12),
+        (kind: Condition(key: "ward", op: IsSet, value: None, abort: Lower), end: 16),
+        (kind: Selector, end: 16),
+        (kind: Task(StayNear(key: "ward", distance: 3.0)), end: 15),
+        (kind: Task(Wait(seconds: 0.3)), end: 16),
+        (kind: Sequence, end: 19),
+        (kind: Task(Wander(radius: 4.0, around_key: "home")), end: 18),
+        (kind: Task(Wait(seconds: 1.5)), end: 19),
+        (kind: Task(Wait(seconds: 0.5)), end: 20),
+    ],
+)

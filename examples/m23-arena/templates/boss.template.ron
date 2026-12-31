@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "The boss.",
+    traits: {},
+    components: {
+        "Name": "Boss",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.5, height: 2.9),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.5, height: 2.9, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 12.0),
+        "ai.Agent": (profile: "ai/boss.profile.ron"),
+        "arena.Fighter": (health: 500.0, most: 500.0, boss: true),
+        "arena.Look": (material: "asset:01a30f05-c0de-7a51-9b0e-3f6d2c81e594", size: 1.7),
+    },
+)

@@ -1,0 +1,328 @@
+// Concordia prefab, format 1. Canonical form: `concordia fmt` rewrites this file.
+Prefab(
+    format: 1,
+    id: "01a30f06-7c11-7b20-9d3e-5a1f0c6b2e47",
+    name: "Fighter",
+    root: "01a30f06-ecc3-7c78-9f2d-e4764a37fa2d",
+    entities: [
+        Entity(
+            id: "01a30f06-1513-7193-96d1-916909f78636",
+            components: {
+                "Name": "shin.L",
+                "Parent": "01a30f06-d0dd-7852-9321-1d42951179a0",
+                "Transform": (
+                    rotation: (0.0, -7.5497894e-8, 0.0, 1.0),
+                    scale: (1.0, 0.99999994, 1.0),
+                    translation: (0.0, 0.43, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-1b1c-715f-9fb3-7f8cb5c318e9",
+            components: {
+                "Name": "foot.R",
+                "Parent": "01a30f06-3896-79ec-9747-0657e6d30f0a",
+                "Transform": (
+                    rotation: (-0.54734874, -5.946571e-15, -3.8891433e-15, 0.83690464),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-1b6c-79ea-9c8a-b5071e90983f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#material/Skin",
+                    mesh: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#mesh/Mannequin/2",
+                    mobility: Auto,
+                ),
+                "Name": "Mannequin primitive 2",
+                "Parent": "01a30f06-9707-754a-91be-e66e5ea1a3d7",
+                "Skinned": (
+                    skin: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-2c03-79ef-9374-bc36f8821a96",
+            components: {
+                "Name": "forearm.R",
+                "Parent": "01a30f06-c879-7090-996d-a86c5e7db530",
+                "Transform": (
+                    rotation: (0.00045646974, -0.005916677, 0.005899165, 0.999965),
+                    scale: (1.0, 0.99999994, 0.99999994),
+                    translation: (7.450581e-9, 0.28071335, 4.656613e-10),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-2d79-7b7c-97ba-ca9f97323268",
+            components: {
+                "Name": "hand.L",
+                "Parent": "01a30f06-507b-792a-915f-795cd0745cc1",
+                "Transform": (
+                    rotation: (0.00075429596, 0.0082634445, -0.008229201, 0.99993175),
+                    scale: (0.9999999, 0.9999998, 0.9999999),
+                    translation: (-7.445924e-9, 0.24083203, 8.754432e-10),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-3896-79ec-9747-0657e6d30f0a",
+            components: {
+                "Name": "shin.R",
+                "Parent": "01a30f06-b9d8-7312-9447-039a71cf92e3",
+                "Transform": (
+                    rotation: (0.0, -7.5497894e-8, 0.0, 1.0),
+                    scale: (1.0, 0.99999994, 1.0),
+                    translation: (0.0, 0.43, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-468b-7f0a-992a-d21647d42701",
+            components: {
+                "Name": "foot.L",
+                "Parent": "01a30f06-1513-7193-96d1-916909f78636",
+                "Transform": (
+                    rotation: (-0.54734874, -5.946571e-15, -3.8891433e-15, 0.83690464),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-49da-78ac-94e0-c70fe50086cd",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#material/Shirt",
+                    mesh: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#mesh/Mannequin/1",
+                    mobility: Auto,
+                ),
+                "Name": "Mannequin primitive 1",
+                "Parent": "01a30f06-9707-754a-91be-e66e5ea1a3d7",
+                "Skinned": (
+                    skin: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-507b-792a-915f-795cd0745cc1",
+            components: {
+                "Name": "forearm.L",
+                "Parent": "01a30f06-f7f3-7927-9480-f981a918a1dc",
+                "Transform": (
+                    rotation: (0.00045646974, 0.005916677, -0.005899165, 0.999965),
+                    scale: (1.0, 0.99999994, 0.99999994),
+                    translation: (-7.450581e-9, 0.28071335, 4.656613e-10),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-5cdf-790c-9c28-5e62dc3260fd",
+            components: {
+                "Name": "hand.R",
+                "Parent": "01a30f06-2c03-79ef-9374-bc36f8821a96",
+                "Transform": (
+                    rotation: (0.00075429596, -0.0082634445, 0.008229201, 0.99993175),
+                    scale: (0.9999999, 0.9999998, 0.9999999),
+                    translation: (7.445924e-9, 0.24083203, 8.754432e-10),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-6bd6-7050-9833-bbf5a0aeb4e5",
+            components: {
+                "Name": "spine",
+                "Parent": "01a30f06-6c7a-7611-987b-215b5bab1eec",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.15000004, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-6c7a-7611-987b-215b5bab1eec",
+            components: {
+                "Name": "pelvis",
+                "Parent": "01a30f06-d463-7156-9045-4e86978f18a7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.95, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-6e69-75be-9c55-34a30ebbe4d0",
+            components: {
+                "Name": "chest",
+                "Parent": "01a30f06-6bd6-7050-9833-bbf5a0aeb4e5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.22000003, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-728c-7acf-9a47-2e9929e0b1f5",
+            components: {
+                "Name": "neck",
+                "Parent": "01a30f06-6e69-75be-9c55-34a30ebbe4d0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.19999993, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-7469-78c8-937e-26474227b76e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#material/Boot",
+                    mesh: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#mesh/Mannequin/3",
+                    mobility: Auto,
+                ),
+                "Name": "Mannequin primitive 3",
+                "Parent": "01a30f06-9707-754a-91be-e66e5ea1a3d7",
+                "Skinned": (
+                    skin: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-9707-754a-91be-e66e5ea1a3d7",
+            components: {
+                "AnimGraphPlayer": (
+                    bools: {},
+                    floats: {},
+                    graph: "asset:01a209fd-1a0b-73f7-8c90-9c44e16970e2",
+                    ints: {},
+                    travel: {},
+                    triggers: [],
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#material/Cloth",
+                    mesh: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#mesh/Mannequin/0",
+                    mobility: Auto,
+                ),
+                "Name": "Mannequin",
+                "Parent": "01a30f06-d463-7156-9045-4e86978f18a7",
+                "Skinned": (
+                    skin: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-b9d8-7312-9447-039a71cf92e3",
+            components: {
+                "Name": "thigh.R",
+                "Parent": "01a30f06-6c7a-7611-987b-215b5bab1eec",
+                "Transform": (
+                    rotation: (1.0, 0.0, 7.54979e-8, 0.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.1, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-c879-7090-996d-a86c5e7db530",
+            components: {
+                "Name": "upper_arm.R",
+                "Parent": "01a30f06-6e69-75be-9c55-34a30ebbe4d0",
+                "Transform": (
+                    rotation: (-0.99872935, 0.035623636, 0.03562358, 0.001270652),
+                    scale: (1.0000063, 0.9999998, 0.99999994),
+                    translation: (-0.22, 0.15999997, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-cc8b-72db-9889-ac6152cb26d8",
+            components: {
+                "Name": "head",
+                "Parent": "01a30f06-728c-7acf-9a47-2e9929e0b1f5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.08000004, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-d0dd-7852-9321-1d42951179a0",
+            components: {
+                "Name": "thigh.L",
+                "Parent": "01a30f06-6c7a-7611-987b-215b5bab1eec",
+                "Transform": (
+                    rotation: (1.0, 0.0, 7.54979e-8, 0.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.1, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-d463-7156-9045-4e86978f18a7",
+            components: {
+                "Name": "Character",
+                "Parent": "01a30f06-ecc3-7c78-9f2d-e4764a37fa2d",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-ecc3-7c78-9f2d-e4764a37fa2d",
+            components: {
+                "Name": "fighter",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a30f06-f7f3-7927-9480-f981a918a1dc",
+            components: {
+                "Name": "upper_arm.L",
+                "Parent": "01a30f06-6e69-75be-9c55-34a30ebbe4d0",
+                "Transform": (
+                    rotation: (-0.99872935, -0.035623636, -0.03562358, 0.001270652),
+                    scale: (1.0000063, 0.9999998, 0.99999994),
+                    translation: (0.22, 0.15999997, 0.0),
+                ),
+            },
+        ),
+    ],
+)

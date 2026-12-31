@@ -1,0 +1,11 @@
+Template(
+    format: 1,
+    description: "A circle on the ground where a heavy blow is about to land.",
+    traits: {},
+    components: {
+        "Name": "Warning",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (4.8, 0.04, 4.8)),
+        "MeshRenderer": (mesh: "builtin:mesh/sphere", material: "asset:01a30f05-8ca2-7d31-931b-1b2a8b339828", cast_shadows: false),
+        "ai.Danger": (shape: Circle(radius: 2.4)),
+    },
+)

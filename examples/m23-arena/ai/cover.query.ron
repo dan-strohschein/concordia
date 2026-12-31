@@ -1,0 +1,6 @@
+// Somewhere near that the target can't see.
+PositionQuery(
+    generator: HiddenFrom(from: Key("threat"), around: Me, radius: 8.0, spacing: 1.5),
+    filters: [Reachable],
+    scores: [(measure: PathLength, range: (15.0, 0.0))],
+)

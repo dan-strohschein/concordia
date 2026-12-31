@@ -79,8 +79,11 @@ mod m20_sequence;
 mod m21_port_gaps;
 #[path = "../gates/m22_networking.rs"]
 mod m22_networking;
+mod m23_arena;
 #[path = "../gates/m23a_actors.rs"]
 mod m23a_actors;
+#[path = "../gates/m23c_arena.rs"]
+mod m23c_arena;
 #[path = "../gates/m2_lamplight.rs"]
 mod m2_lamplight;
 #[path = "../gates/m3_live_studio.rs"]

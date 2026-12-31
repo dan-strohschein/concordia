@@ -1,0 +1,60 @@
+# The M23 arena: small fights that test the AI (M23c). All combat is in scripts/arena-rules.
+[project]
+name = "m23-arena"
+
+[scene]
+main = "scenes/arena.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 23
+
+[journal]
+sync = true
+
+[window]
+title = "Test arena"
+width = 1280
+height = 720
+resizable = true
+
+[input]
+map = "input/arena.input.ron"
+
+[physics]
+gravity = [0.0, -9.81, 0.0]
+
+[assets]
+
+[anim]
+
+[audio]
+
+[ui]
+
+[nav]
+
+# Simple light: bounced light alone would take more than a whole frame on a laptop.
+[render]
+gi = "off"
+shadows = "csm"
+
+# Nobody is in the scene when it opens, so every kind is loaded ahead.
+[ai]
+preload = [
+    "ai/swarmer.profile.ron",
+    "ai/brute.profile.ron",
+    "ai/archer.profile.ron",
+    "ai/caller.profile.ron",
+    "ai/guard.profile.ron",
+    "ai/boss.profile.ron",
+]
+
+[replay]
+
+# `just arena-build` builds this into build/.
+[scripts]
+[[scripts.module]]
+kind = "wasm"
+path = "build/arena_rules.wasm"
+source = "scripts/arena-rules"

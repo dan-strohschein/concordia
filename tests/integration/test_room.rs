@@ -7,7 +7,7 @@ use concordia_api::{Engine, EngineConfig};
 use concordia_app::Project;
 use serde_json::{Value, json};
 
-const ACTOR: &str = "agent:test";
+pub(crate) const ACTOR: &str = "agent:test";
 
 pub(crate) struct Room {
     _dir: tempfile::TempDir,
@@ -18,13 +18,18 @@ pub(crate) struct Room {
 
 impl Room {
     pub(crate) fn new(threads: usize) -> Self {
+        let scene = "scenes/test_room.scene.ron";
+        Self::of(threads, "m23-test-room", "test_room_rules", scene)
+    }
+
+    /// `scene` of another example, whose rules module is `rules`.
+    pub(crate) fn of(threads: usize, example: &str, rules: &str, scene: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        concordia_tests::copy_example("m23-test-room", root).unwrap();
-        let rules =
-            concordia_tests::wasm_fixture_path("test_room_rules").unwrap_or_else(|e| panic!("{e}"));
+        concordia_tests::copy_example(example, root).unwrap();
+        let built = concordia_tests::wasm_fixture_path(rules).unwrap_or_else(|e| panic!("{e}"));
         std::fs::create_dir_all(root.join("build")).unwrap();
-        std::fs::copy(rules, root.join("build/test_room_rules.wasm")).unwrap();
+        std::fs::copy(built, root.join(format!("build/{rules}.wasm"))).unwrap();
         let project = Project::load(root).unwrap();
         let mut config = EngineConfig::new(root);
         config.deterministic_ids = Some(5);
@@ -38,7 +43,7 @@ impl Room {
             session,
             tick: 0,
         };
-        room.ok("scene.open", json!({"path": "scenes/test_room.scene.ron"}));
+        room.ok("scene.open", json!({"path": scene}));
         room.step(2);
         room
     }
