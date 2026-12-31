@@ -18,6 +18,11 @@ export interface PerfFrameResult {
    */
   error?: null | string;
   /**
+   * When its GPU time arrived (Unix ms); null if it failed. The gaps between frames are the rate
+   * a game would run at.
+   */
+  finished_ms?: null | number;
+  /**
    * The frame's GPU time (ms); null if it failed.
    */
   gpu_ms?: null | number;
@@ -25,6 +30,10 @@ export interface PerfFrameResult {
    * Each timed pass, in order.
    */
   passes: PassTime[];
+  /**
+   * The render thread's work on it (ms), without waiting for the GPU; null if it failed.
+   */
+  render_ms?: null | number;
   /**
    * The caller's tag.
    */

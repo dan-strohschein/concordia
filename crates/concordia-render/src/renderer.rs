@@ -209,6 +209,8 @@ pub struct Renderer {
     timeline: Option<concordia_rhi::Timeline>,
     in_flight: std::collections::VecDeque<InFlight>,
     frames_in_flight: usize,
+    /// How long the last frame waited for the GPU to finish earlier ones.
+    gpu_wait: std::time::Duration,
     /// The least time each presented frame stays on screen (`set_min_display`).
     min_display: Option<std::time::Duration>,
     /// Transient heaps of retired frames, reused by later ones.
@@ -641,6 +643,7 @@ impl Renderer {
             timeline: None,
             in_flight: std::collections::VecDeque::new(),
             frames_in_flight: 2,
+            gpu_wait: std::time::Duration::ZERO,
             min_display: None,
             recycle: Recycler::default(),
             shadow_key: None,
@@ -741,6 +744,12 @@ impl Renderer {
         self.callbacks = callbacks;
         self.frame(world, assets, request, Output::Offscreen)
             .map(drop)
+    }
+
+    /// How long the last frame waited for the GPU to finish earlier frames: part of its time on the
+    /// CPU, but not work.
+    pub fn gpu_wait(&self) -> std::time::Duration {
+        self.gpu_wait
     }
 
     /// Frames submitted but not yet retired.
@@ -5594,6 +5603,7 @@ impl Renderer {
     /// Retires finished presented frames; with `wait`, first waits until at most `keep` remain.
     fn retire(&mut self, keep: usize) -> Result<(), RenderError> {
         let device = self.device.clone();
+        let start = std::time::Instant::now();
         if let (Some(timeline), Some(oldest)) = (
             self.timeline,
             self.in_flight
@@ -5609,6 +5619,7 @@ impl Renderer {
                 )));
             }
         }
+        self.gpu_wait = start.elapsed();
         let done = match self.timeline {
             Some(t) => device.timeline_value(t)?,
             None => return Ok(()),

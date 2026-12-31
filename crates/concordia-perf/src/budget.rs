@@ -1,4 +1,4 @@
-//! `tests/perf/budgets/<scene>.budget.ron`: a scene's GPU budgets on the reference machine.
+//! `tests/perf/budgets/<scene>.budget.ron`: a scene's budgets on the reference machine.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PerfError;
 
-/// Largest median and/or 95th-percentile GPU time (ms); an absent bound is not checked.
+/// Largest median and/or 95th-percentile time (ms); an absent bound is not checked.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct Limit {
@@ -32,6 +32,12 @@ pub struct BudgetFile {
     /// Transfers measured apart from the frame, by name (`readback`; M8 8.13).
     #[serde(default)]
     pub transfer: BTreeMap<String, Limit>,
+    /// Each part of the CPU's work, by name (`simulate`, `extract`, `render`; M7 7.0b).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cpu: BTreeMap<String, Limit>,
+    /// The time between frames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval: Option<Limit>,
 }
 
 /// Measured as transfers, never as passes of the frame (M8 8.13).
@@ -64,8 +70,11 @@ impl BudgetFile {
             }
             limit.validate(pass)?;
         }
-        for (name, limit) in &self.transfer {
+        for (name, limit) in self.transfer.iter().chain(&self.cpu) {
             limit.validate(name)?;
+        }
+        if let Some(limit) = &self.interval {
+            limit.validate("interval")?;
         }
         Ok(())
     }

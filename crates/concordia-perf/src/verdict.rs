@@ -78,7 +78,18 @@ pub fn check(report: &PerfReport, budget: &BudgetFile) -> Vec<Violation> {
         let shown = format!("transfer.{name}");
         over(&shown, report.transfer.get(name), limit).collect::<Vec<_>>()
     });
-    frame.chain(passes).chain(transfer).collect()
+    let cpu = budget.cpu.iter().flat_map(|(name, limit)| {
+        let shown = format!("cpu.{name}");
+        over(&shown, report.cpu.get(name), limit).collect::<Vec<_>>()
+    });
+    let interval = budget.interval.iter();
+    let interval = interval.flat_map(|limit| over("interval", report.interval.as_ref(), limit));
+    frame
+        .chain(passes)
+        .chain(transfer)
+        .chain(cpu)
+        .chain(interval)
+        .collect()
 }
 
 /// The bounds of `limit` that `measured` breaks (all of them when it never ran).

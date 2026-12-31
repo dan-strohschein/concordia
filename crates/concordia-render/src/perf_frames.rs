@@ -5,6 +5,7 @@
 //! frame only) can't carry them.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_reflect::Reflect;
@@ -12,6 +13,7 @@ use concordia_rhi::{GpuTimeCallback, GpuTiming};
 use serde::{Deserialize, Serialize};
 
 use crate::RenderRequest;
+use crate::frame_log::unix_ms;
 use crate::perf::{PassTime, pass_times};
 
 /// Frames the log keeps waiting to be read; the oldest go first.
@@ -23,6 +25,8 @@ struct Entry {
     seq: u64,
     names: Option<Vec<String>>,
     timing: Option<GpuTiming>,
+    render_ms: Option<f64>,
+    finished_ms: Option<f64>,
     error: Option<String>,
 }
 
@@ -59,12 +63,19 @@ impl PerfLog {
     /// The callback that stores frame `seq`'s GPU timing when it finishes.
     pub(crate) fn gpu_callback(&self, seq: u64) -> GpuTimeCallback {
         let log = self.clone();
-        Box::new(move |timing| log.update(seq, |e| e.timing = Some(timing)))
+        Box::new(move |timing| {
+            let now = unix_ms(SystemTime::now());
+            log.update(seq, |e| {
+                (e.timing, e.finished_ms) = (Some(timing), Some(now))
+            });
+        })
     }
 
-    /// Frame `seq` was recorded with these timed passes (scope order).
-    pub(crate) fn recorded(&self, seq: u64, names: Vec<String>) {
-        self.update(seq, |e| e.names = Some(names));
+    /// Frame `seq` was recorded with these timed passes (scope order), in `work` of the render
+    /// thread's time.
+    pub(crate) fn recorded(&self, seq: u64, names: Vec<String>, work: Duration) {
+        let ms = work.as_secs_f64() * 1000.0;
+        self.update(seq, |e| (e.names, e.render_ms) = (Some(names), Some(ms)));
     }
 
     /// Frame `seq` failed.
@@ -91,6 +102,11 @@ pub struct PerfFrameResult {
     pub seq: u64,
     /// The frame's GPU time (ms); null if it failed.
     pub gpu_ms: Option<f64>,
+    /// The render thread's work on it (ms), without waiting for the GPU; null if it failed.
+    pub render_ms: Option<f64>,
+    /// When its GPU time arrived (Unix ms); null if it failed. The gaps between frames are the rate
+    /// a game would run at.
+    pub finished_ms: Option<f64>,
     /// Each timed pass, in order.
     pub passes: Vec<PassTime>,
     /// Why the frame failed, if it did.
@@ -106,6 +122,8 @@ impl From<Entry> for PerfFrameResult {
         Self {
             seq: e.seq,
             gpu_ms: e.timing.and_then(|t| t.total_ms),
+            render_ms: e.render_ms,
+            finished_ms: e.finished_ms,
             passes,
             error: e.error,
         }
@@ -241,12 +259,13 @@ mod tests {
             log.begin(seq);
         }
         log.gpu_callback(1)(timing(2.0));
-        log.recorded(1, vec![]);
-        log.recorded(2, vec![]);
+        log.recorded(1, vec![], Duration::from_millis(3));
+        log.recorded(2, vec![], Duration::ZERO);
         log.failed(3, "lost".into());
         let done = log.take_finished();
         assert_eq!(done.iter().map(|f| f.seq).collect::<Vec<_>>(), [1, 3]);
-        assert_eq!(done[0].gpu_ms, Some(2.0));
+        assert_eq!((done[0].gpu_ms, done[0].render_ms), (Some(2.0), Some(3.0)));
+        assert!(done[0].finished_ms.is_some());
         assert_eq!(done[1].error.as_deref(), Some("lost"));
         assert!(
             log.take_finished().is_empty(),

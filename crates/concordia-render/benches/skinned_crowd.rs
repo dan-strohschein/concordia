@@ -24,7 +24,8 @@ const SPACING: f32 = 0.03;
 const SKIN: &str = "asset:018bcfe5-6800-7000-a424-6c55076b1300#skin/0";
 
 fn main() {
-    let Ok(device) = concordia_rhi_metal::new_headless() else {
+    let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
+    let Ok(device) = concordia_rhi_select::new_headless(backend) else {
         eprintln!("skinned_crowd: no GPU device; skipped");
         return;
     };

@@ -149,3 +149,26 @@ fn transfer_budgets_are_judged_under_their_own_name() {
         "a budgeted transfer that never ran is a violation"
     );
 }
+
+#[test]
+fn budgets_bound_cpu_and_wall_clock_too() {
+    let mut report = common::report(common::reference_host(), &[]);
+    report
+        .cpu
+        .insert("render".into(), common::summary(9.0, 9.5));
+    report.interval = Some(common::summary(17.0, 18.0));
+    let mut budget = common::budget(&[]);
+    budget.cpu.insert("render".into(), limit(Some(8.0), None));
+    budget.interval = Some(limit(Some(16.7), None));
+    let broken: Vec<String> = check(&report, &budget)
+        .into_iter()
+        .map(|v| v.pass)
+        .collect();
+    assert_eq!(broken, ["cpu.render", "interval"]);
+    report.interval = None;
+    assert_eq!(
+        check(&report, &budget)[1].measured_ms,
+        None,
+        "never measured"
+    );
+}

@@ -48,6 +48,9 @@ const SURFACES: [(&str, [f32; 4], f32); 5] = [
 fn main() -> Result<()> {
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/m11-sparx");
     sparx::write_flipbook(&project)?;
+    if std::env::args().any(|a| a == "--flipbook") {
+        return Ok(());
+    }
     let mut b = SceneBuilder::open(&project, ACTOR, "sparx-build")?;
     let mut ids = BTreeMap::new();
     ids.insert("flipbook", b.import(sparx::FLIPBOOK)?);

@@ -20,7 +20,8 @@ use concordia_shaders::{SlangToolchain, SlangcCompiler};
 use concordia_terra::World;
 
 fn main() {
-    let Ok(device) = concordia_rhi_metal::new_headless() else {
+    let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
+    let Ok(device) = concordia_rhi_select::new_headless(backend) else {
         eprintln!("crowd_100k: no GPU device; skipped");
         return;
     };

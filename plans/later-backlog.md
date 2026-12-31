@@ -267,3 +267,13 @@ Each needs the Godot editor or Metal, which the Linux build machine lacks; detai
 ## 18. Networking (from M22)
 - **Predicted projectiles** (M22 22.3b, decision R6). A predicted action can't spawn on a client, so an arrow appears a round trip late. Needed: a client-only stand-in spawned under the action's key, handed over to the server's entity when that arrives, and removed on `ActionRejected`. Until then a game plays the muzzle cue and flash at once (they are cosmetics) and lets the server spawn the projectile. Start after: M22.
 - **Predicted moving platforms** (M22 22.3b). A client moves its character against platforms as the server had them a trip ago, so riding one is corrected nearly every tick. Needed: platforms whose place is a function of a shared tick, moved to the predicted tick during the prediction pass. Start after: M22.
+
+## 19. After M7: fixes and tests moved out of it (author, 2026-12-31)
+M7 keeps performance, picture quality and the plugin security findings. These are neither; each is described, with its tests and done criteria, under its phase in [M7-terra.md](M7-terra.md). Start after: M7.
+- **Rig evaluation budgets** (7.0i): the mannequin rig and the 12-joint FABRIK solve miss M12's CPU bars.
+- **Test robustness** (7.0j): the M9 gate's shared journal, and the editor's end-to-end tests from a cold shader cache.
+- **M5's import and translation gaps** (7.0k).
+- **M15's unwrap gaps** (7.0m).
+- **C# gameplay modules start .NET on every run** (7.0o).
+- **M6's gaps** (7.0p): the gate binaries' nested build, plugin conveniences.
+- **The M6 code review's other findings** (7.0q, all but S7 to S10).

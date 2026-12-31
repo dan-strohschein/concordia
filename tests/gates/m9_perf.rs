@@ -130,6 +130,11 @@ mod report {
                 .chain([("forward".to_owned(), summary(9.0))])
                 .collect(),
             transfer: Default::default(),
+            cpu: Default::default(),
+            interval: None,
+            limited_by: None,
+            runs: 1,
+            spread: 0.0,
             status: Status::no_budget,
             notes: Vec::new(),
         }

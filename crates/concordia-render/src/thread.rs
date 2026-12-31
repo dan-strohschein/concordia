@@ -555,6 +555,7 @@ impl Worker {
                 seq,
                 log,
             } => {
+                let start = Instant::now();
                 self.update(&mut scene);
                 let world = self.scenes[scene.slot].world();
                 let callbacks = FrameCallbacks {
@@ -565,7 +566,10 @@ impl Worker {
                     .renderer
                     .render_offscreen(world, &mut self.store, &request, callbacks)
                 {
-                    Ok(()) => log.recorded(seq, self.renderer.stats().timed_passes),
+                    Ok(()) => {
+                        let work = start.elapsed().saturating_sub(self.renderer.gpu_wait());
+                        log.recorded(seq, self.renderer.stats().timed_passes, work);
+                    }
                     Err(e) => log.failed(seq, e.to_string()),
                 }
                 latest

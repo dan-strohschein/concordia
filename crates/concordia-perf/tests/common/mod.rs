@@ -55,6 +55,11 @@ pub fn report(host: HostInfo, passes: &[(&str, f64, f64)]) -> PerfReport {
             .map(|(n, m, p)| ((*n).to_owned(), summary(*m, *p)))
             .collect(),
         transfer: BTreeMap::new(),
+        cpu: Default::default(),
+        interval: None,
+        limited_by: None,
+        runs: 1,
+        spread: 0.0,
         status: Status::no_budget,
         notes: Vec::new(),
     }
@@ -73,6 +78,8 @@ pub fn budget(passes: &[(&str, Limit)]) -> BudgetFile {
             .map(|(n, l)| ((*n).to_owned(), *l))
             .collect::<BTreeMap<_, _>>(),
         transfer: BTreeMap::new(),
+        cpu: BTreeMap::new(),
+        interval: None,
     }
 }
 
