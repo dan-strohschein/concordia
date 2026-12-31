@@ -51,7 +51,7 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
   - **Groups form by place** (spawner and neighbourhood), not by list order, so a group moves as a believable cluster.
   - **A few hundred "important" agents** (named characters, anything the player engages) keep a full per-entity brain: thinking LOD, alongside simulation LOD.
 
-## What is left, measured (2026-12-31, proposed; waits for the author)
+## What is left, measured (2026-12-31, approved by the author the same day)
 M7 runs on the Linux machine with the RTX 3090 (author, 2026-12-31). Measured on `main` at b7896362, release builds, 1 run each (`just perf`, `cargo bench`); median ms.
 
 | What | Now | Target |
@@ -67,7 +67,7 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
 
 **Already done, so not in the work below:** 7.0b2 on Vulkan, 7.0n, 7.0r, and 7.1 to 7.6 (built in M2).
 
-**Proposed order**
+**Order**
 1. **7.0b, measurement:** CPU and wall-clock time beside GPU time; the missing texture.
 2. **7.7 to 7.9, the crowd:** columnar extraction, the crowd's sequential steps, groups with one brain (P2), the gate.
 3. **7.0d, Photon's cost:** the gather's resolve, the reflections' hit lighting, the cache's fine cascade, card radiosity in large scenes.
@@ -77,11 +77,11 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
 7. **7.0e, engine shader hot reload.**
 8. **The close:** full regression, mutants, one Mac prompt for every M3 Pro measurement.
 
-**Questions for the author**
-- **Q1, the lighting target:** 4.0 ms at the high tier on the RTX 3090 only, with the Mac held to 60 fps at the quality it chooses for itself (recommended), or 4.0 ms on both, as 7.0d says now.
-- **Q2, heavy scenes:** every perf scene within 16.7 ms on the RTX 3090 (recommended), or only the atrium.
-- **Q3, quality gaps:** fix the large ones and accept small ones with their numbers (recommended), or close every one.
-- **Q4, small leftovers that are neither performance nor picture quality** (7.0i to 7.0k, 7.0m, 7.0o, 7.0p and the rest of 7.0q): move them to the backlog (recommended), or keep them in M7.
+**Decisions (author, 2026-12-31)**
+- **Q1, the lighting target:** 4.0 ms of GI at the high tier on the RTX 3090 (Linux). The Mac only has to hold 60 fps at the quality level where it can.
+- **Q2, heavy scenes:** every perf scene reaches 60 fps (16.7 ms) on the RTX 3090. **Fidelity comes last:** every available optimization is tried and measured before any setting, resolution, ray count or range that changes the picture is lowered, and lowering one is the author's decision, asked with the numbers.
+- **Q3, quality gaps:** fix the large ones; accept small ones with their numbers.
+- **Q4, small leftovers:** 7.0i, 7.0j, 7.0k, 7.0m, 7.0o, 7.0p and 7.0q without S7 to S10 move to the backlog as post-M7 fixes and tests (`later-backlog.md`, "After M7"). Their text stays below as the description.
 
 ## Phases
 
@@ -244,7 +244,7 @@ The author moved these here so M8's perf targets are set and checked with 7.0b's
 - each gap fixed is removed from `m9_quality_gaps.ron` (the gate fails with "known gap now passes: remove it" until it is);
 - a GI cost test at the high tier on a scene with one closure per surface: no `gi.reflect_second` or `gi.reflect_haze` work, and the tier within its 7.0b budget.
 
-**Done when:** `m9_quality_gaps.ron` has no gaps left on either tracing path, or the author accepts what remains with its measured values; and the high tier meets its budget at 1280 × 720 on both reference machines.
+**Done when:** `m9_quality_gaps.ron` has no gaps left on either tracing path, or the author accepts what remains with its measured values; and the high tier meets its budget at 1280 × 720 on the RTX 3090 (Q1, 2026-12-31).
 
 ### Phase 7.0e: Engine shader hot reload through one pipeline registry (M1 1.3's promise; ADR-0162)
 - **Status:** planned (2026-12-01). It starts after M11's close-out merges, including the `m11/reload-fixes` PR that adds `Device::destroy_pipeline`.
@@ -361,6 +361,7 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Done when:** the gate scenes' local-light trails meet S7's bound (3 × the control) on both reference machines.
 
 ### Phase 7.0i: Rig evaluation budgets (from M12, 2026-12-02)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **Why:** M12's gate item 8 (R9) sets provisional CPU bars for rig evaluation: the mannequin rig at ≥ 2,000 instances per ms on all cores and ≥ 300 on one thread, a 12-joint FABRIK solve at 10 iterations in ≤ 2 µs, and the crowd's rig work at ≤ 1.0 ms CPU per tick. Step 12.0b measures them on the RTX 3090 Linux machine in release; any bar missed there is a known gap in `m12_rig_perf.rs` (`known_gap::judge`), and its fix lands here.
 - **Gaps (M12 12.0b, 2026-12-03, release, RTX 3090 Linux box, i7-13700KF, 24 threads; `tests/perf/m12_rig_gaps.ron`):**
   - mannequin rig on all cores: 0.736–0.812 µs per instance (1,232–1,359 per ms) against 0.5 µs (≥ 2,000 per ms);
@@ -372,12 +373,14 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Done when:** every M12 rig bar is met on both machines and its known gap is removed.
 
 ### Phase 7.0j: Test robustness found by M13's milestone-end check (2026-12-03)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **Why:** M13's gate met every bar, so it adds no performance gaps. Its `just check full` run found two robustness problems outside M13.
 - **The M9 gate shares a journal:** `tests/gates/m9_quality.rs` and `m9_fallbacks.rs` open `examples/m9-photon` in place, and the journal under its git-ignored `.concordia/journal/` keeps their commits (actor `tool:m9-gate`). A killed or overlapping run left a truncated line, and every later run failed with "journal line 11 is corrupt". Moving the file aside fixed it (16 of 16 pass). The tests should open a temporary copy of the scene, as other gates do.
 - **The editor e2e tests time out cold:** on Vulkan, all 27 Playwright tests failed with `capture.screenshot timed out after 10000 ms` (`editor/ui/src/api/client.ts:106`), because the first shader compile takes about 11 s. Warm the shader cache before the suite, or give the first capture a longer timeout; measure the cold compile itself as a perf item.
 - **Done when:** both suites pass from a cold start and after a killed run.
 
 ### Phase 7.0k: M5's known gaps (from M5's close-out, 2026-12-04)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **Why:** M5's gate (`just gate-tests M5`, Linux/Vulkan, strict validation) judges every bar it can't meet through `concordia_tests::known_gap`, so a gap can't get worse and fails with "known gap now passes: remove it" once it meets its bar. The rest below are behaviour differences the step As built entries record without a bar of their own. Values are from the RTX 3090 (Vulkan), 2026-12-04.
 - **Gaps judged by the gate:**
   - **The score is one tick late** (M5 5.8; `m5_godot_playable::godot_sample_trace_replays_within_tolerance`, bar `trace` in `tests/fixtures/godot/playable_known_gaps.ron`, |engine − Godot| / tolerance ≤ 1, margin 0.05): `name("GameState").grove.GameState.score@78` measured **2.0** (an exact value that misses scores 1 + |diff|: the score is 0 on frame 78 and 1 from 79). Godot's pickup calls `GameState.add_score` directly; the translation raises `AddScore`, which ADR-0069 delivers the next tick. **Plan:** same-tick cross-entity calls for translated scripts: a signal raised in a phase is handled by a later processor in the same tick when the schedule orders them (a deterministic in-tick delivery list), or a native-module call that writes another entity's component through a command buffer flushed before the next processor. The fix also removes the sound's restart delay below and BP_Door's two-tick overlap catch-up (M5 5.12).
@@ -405,6 +408,7 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Done when:** `m16_bloom_gaps.ron` is gone, or the author accepts what remains with its reason.
 
 ### Phase 7.0m: M15's known gaps (from M15, 2026-12-05)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **Godot `generate_lods` never reaches the sidecar** (found in M15 15.2c): the Godot importer maps `meshes/generate_lods`, but since interchange 1.2 the mapped value has never been written to the model's sidecar. 15.2c added the path that writes planned model settings over the importer's defaults (it carries `uv1: generate`). **Plan:** emit `lods` from the mapping through the same overlay, with a test that a Godot model with `generate_lods = true` imports with LODs.
 - **`gen.run` imports a generated mesh twice** (M15 15.3): one `gen.run` imports the generated mesh twice, so the unwrap runs (or is looked up) twice. **Plan:** find the second import and drop it; test one import per generated mesh.
 - **The canyon example's `uv1` is unreviewed** (M15 15.3): the `CanyonTile` generator asks for `uv1: generate`, but `examples/` needs `just canyon-build` and a GPU to re-import and review it. **Plan:** rebuild the canyon example, review its `uv1` view by eye, and add it to the canyon's goldens if it holds.
@@ -424,6 +428,7 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **As found (2026-12-12):** the test's premise, not the solver. The worn part (the tallest, `Cloth` material) is five closed boxes: pelvis, thighs and shins (40 vertices, 60 triangles, no boundary edges). A closed box is rigid under the solver's inextensible links (`stretch_compliance` 0). The still mannequin (no animator, rest pose) leaves gravity as the only force. The panel's Mirror (on by default since 8.10c) and the 0.12 m brush, with dabs logged at (−0.016, 1.067, 0.09), (0.036, 1.081, 0.09), (0.145, 1.1, 0.064) and (0.15, 1.043, −0.084), pinned 6 pelvis corners. Each thigh was pinned at two opposite top corners, (±0.03, 0.95, 0.07) and (±0.17, 0.95, −0.07): its top face's diagonal, over its centre of mass, a balanced hinge. The shins hang below their straight-line tethers. Nothing can move, and the farthest vertex drifts 0.9–1.6 mm: ClothStatus showed 1,083–1,199 CPU ticks, no error and no colliders. The solver is unchanged at stiffness 1 since #177 (#217's digests are bit for bit), and so are the simulation mesh and weld. So #177 passed because its stroke landed elsewhere: the dabs depend on the viewport's size and the timing of in-flight dabs. A 1600 × 900 window gave the same diagonal. **Fix (test):** the press dabs the aimed pelvis corner (a press always dabs; later moves may be skipped), the stroke runs left across the front face, and the brush is 0.05 m (under the 0.14 m between corners). So only the pelvis's top-front corners are pinned and it hangs off balance from that edge. The assertions are unchanged; 5 of 5 runs pass. The physics is pinned by `a_closed_box_hangs_still_from_its_diagonal_and_swings_from_a_corner` (`crates/concordia-cloth/tests/solver.rs`).
 
 ### Phase 7.0o: C# gameplay modules pay .NET's start-up on every run (known gap, recorded 2026-12-06)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **What was found:** the polyglot check (`just polyglot-test`, `crates/concordia-script-wasm/tests/polyglot.rs`) proved C++ and C# WASM modules work: each declares the same types as the Rust conformance module and integrates bit for bit like it. But every `describe` and `run` instantiates the component afresh (the M2 2.6 decision: no guest state survives a run), so a C# module starts the .NET runtime on every processor call. Measured on the M3 Pro, release build, one processor over 200 entities: **about 80M fuel per run** against the default budget of 10M (the default fails with `OutOfFuel`), and **2.6 ms per tick**, against 0.15 ms for the same processor in C++. The test gives C# a 160M budget for now.
 - **Options to evaluate:**
   - Snapshot the module after the runtime starts (Wizer-style pre-initialization, at build or load time), so each fresh instance begins initialized. This keeps fresh instances and their determinism, and is the likely fix.
@@ -432,12 +437,14 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Done when:** a C# module runs within the default fuel budget and within 2× the C++ module's time per tick, or the author accepts the cost with its reason; the test's larger budget is then removed.
 
 ### Phase 7.0p: M6's known gaps (from M6, 2026-12-06)
+- **Moved to the backlog (author, 2026-12-31):** after M7.
 - **The gate binaries' nested build stalls** (M6 6.2b, 6.8): `tests/src/bins.rs` runs `cargo build -q` inside the test process, so the first MCP gate tests wait about 4 minutes even on a warm tree, and longer under load or a cargo lock held by another worktree (`-q` hides why). It rebuilt under a running suite when a gate file changed, and a second warm build was not a no-op (628 s, W1 suites). M6's gate needed a 60 s × 10 nextest limit for `m6_evolve::`. **Plan:** build the gate binaries once in the recipe, before nextest, and have `bins.rs` only locate them (fail with the build command if they're missing); find what invalidates the second build.
 - **A WASM gen provider's `info` is `{}`** (M6 6.5b): the `concordia:evolve` world has no way to return `info`, so a WASM provider's `gen.run` reports none. **Plan:** add `info` in a world minor (ADR-0144's N-1 rule keeps older plugins loading), with a test that a WASM provider's `info` reaches `gen.run`.
 - **A plugin whose modules need more than one host is refused** (M6 6.7b): `plugin.enable` and `plugin check` refuse a plugin mixing native, WASM and process modules ("split it into one plugin per kind"), rather than loading part of it. **Plan:** load each module through its own host under one plugin id, with one approval and one disable; test a native plus process plugin enables, serves both, and disables as a unit.
 - **Enabling or disabling a plugin marks the open scene unsaved** (M6 6.5b, UX): `plugin.enable`/`disable` edit `concordia.toml` through `Engine::write_text`, which the editor shows as an unsaved change of the scene. **Plan:** keep project-file edits out of the scene's dirty state (they're still undoable and attributed), with an editor test.
 
 ### Phase 7.0q: Findings of the M6 code review (from the M6 review, 2026-12-06)
+- **Split (author, 2026-12-31):** S7 to S10 stay in M7; everything else here is in the backlog, after M7.
 - **Why:** the review after M6 (`target/m6-review/report.md`, kept locally) found 8 issues that were fixed before M7 (#445–#448) and these, which are real but not urgent. IDs are the review's: S = M6 security, C = M6 correctness, U = M15, P = M16.
 - **M6, security:**
   - [S7] **Plugin methods declare their own `mutates`** (M6 review S7): Studio's read-only gate, its mutation budget and other plugins' `api.read` trust that declaration, so a granted plugin can expose mutations as read-only tools. **Plan:** derive "mutating" from the plugin's grants (or charge nested mutations to the outer call); test that an `api.read`-only caller can't mutate through a "read-only" plugin method.
