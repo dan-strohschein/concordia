@@ -243,6 +243,66 @@ fn an_action_waits_for_its_turn_while_the_actor_does_something_else() {
     );
 }
 
+/// `name`, which reaches 3 m and takes a turn from the pool `pool`.
+fn in_turn(name: &str, pool: &str) -> Actions {
+    let turn = ActionTurn {
+        pool: pool.into(),
+        cost: 1,
+    };
+    let act = Action {
+        turn: Some(turn),
+        ..action(0.0, 3.0, 1.0)
+    };
+    list([(name, act)])
+}
+
+#[test]
+fn an_action_stops_when_its_turn_is_taken_back() {
+    let mut r = rig(build(prefer(vec![use_action(0.0)])), 1);
+    let foe = r.thing(0.0, 0.0);
+    let short = TurnPool {
+        hold_seconds: 0.5,
+        ..TurnPool::default()
+    };
+    let pools = BTreeMap::from([("strike".to_owned(), short)]);
+    r.put(foe, TurnPools { pools });
+    let me = r.actor(0.0, 1.5, Some(foe));
+    r.put(me, in_turn("bite", "strike"));
+    // The game never says the bite is done.
+    let (mut began, mut stopped) = (None, None);
+    for tick in 0..60 {
+        r.step(1);
+        if !r.world.pending_signals::<AiActStarted>().is_empty() {
+            began = began.or(Some(tick));
+        }
+        if !r.world.pending_signals::<AiActAborted>().is_empty() {
+            stopped = stopped.or(Some(tick));
+        }
+    }
+    let held = stopped.expect("it stops") - began.expect("it bites");
+    assert!((25..=33).contains(&held), "half a second: {held} ticks");
+}
+
+#[test]
+fn pools_of_one_target_are_counted_apart() {
+    let mut r = rig(build(prefer(vec![use_action(0.0)])), 1);
+    let foe = r.thing(0.0, 0.0);
+    let pools = ["strike", "shoot"].map(|p| (p.to_owned(), TurnPool::default()));
+    r.put(
+        foe,
+        TurnPools {
+            pools: pools.into(),
+        },
+    );
+    let [biter, archer] = [1.5, -1.5].map(|z| r.actor(0.0, z, Some(foe)));
+    r.put(biter, in_turn("bite", "strike"));
+    r.put(archer, in_turn("shot", "shoot"));
+    let began = play(&mut r, 30, 60);
+    for me in [biter, archer] {
+        assert!(began.iter().any(|(_, id, _)| *id == me), "{began:?}");
+    }
+}
+
 #[test]
 fn naming_an_action_obeys_its_switch_and_cooldown_but_not_its_range() {
     let act = |action: &str| TaskKind::Act {

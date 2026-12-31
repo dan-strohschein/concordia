@@ -299,6 +299,48 @@ fn everyones_variant_reaches_those_who_have_it_and_those_who_come_later() {
 }
 
 #[test]
+fn an_actors_own_variants_win_over_everyones() {
+    let mut p = profile("swarmer");
+    let walk = |walk| Settings {
+        moves: MovesSettings {
+            walk: Some(walk),
+            ..MovesSettings::default()
+        },
+        ..Settings::default()
+    };
+    p.variants = BTreeMap::from([("a".into(), walk(4.0)), ("b".into(), walk(5.0))]);
+    let mut s = setup_with([("swarmer", p)]);
+    let id = s.actor("swarmer");
+    let world = s.bare();
+    for (everyones, own, expected) in [("a", "b", 5.0), ("b", "a", 4.0)] {
+        let everyones = Variants {
+            variants: variants(&[everyones]),
+        };
+        s.world.insert(world, everyones).unwrap();
+        s.wear(id, &[own]);
+        assert_eq!(s.get::<Moves>(id).walk, expected, "{own}, its own");
+    }
+}
+
+#[test]
+fn a_key_only_a_variant_gives_goes_with_it() {
+    let mut p = profile("swarmer");
+    let far = Settings {
+        keys: BTreeMap::from([("wander_radius".into(), BbValue::Float(20.0))]),
+        ..Settings::default()
+    };
+    p.variants = BTreeMap::from([("roaming".into(), far)]);
+    let mut s = setup_with([("swarmer", p)]);
+    let id = s.actor("swarmer");
+    assert_eq!(s.key(id, "wander_radius"), None);
+    s.wear(id, &["roaming"]);
+    assert_eq!(s.key(id, "wander_radius"), Some(BbValue::Float(20.0)));
+    s.wear(id, &[]);
+    assert_eq!(s.key(id, "wander_radius"), None);
+    assert_eq!(s.key(id, "stand_off"), Some(BbValue::Float(4.0)));
+}
+
+#[test]
 fn a_scripts_change_wins_until_it_is_cleared() {
     let mut s = setup();
     let id = s.actor("brute");
