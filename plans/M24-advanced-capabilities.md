@@ -1,5 +1,5 @@
 # M24: Advanced Capabilities (morph targets, faces and lip sync, ragdolls, terrain, world partition, Gaussian splats)
-Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.5 refined 2026-12-30; the rest outline** · Estimated effort: ~26–34 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.6 refined 2026-12-30; the rest outline** · Estimated effort: ~30–39 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
 
 > Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Runs before M25** (author, 2026-12-30), because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
 
@@ -23,7 +23,7 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 - Vehicles. The joints built here are a base for them (backlog §12).
 - Foliage and water (backlog §12).
 - Terrain brushes in the editor (backlog §12), voxel ground, and ground that changes shape during play.
-- Data layers and merged far-field meshes, HLOD (backlog §1).
+- Data layers, and worlds past 16 km with 64-bit positions (backlog §1).
 - Training splats from photos. Users bring trained files.
 - Dialogue lines, subtitles and the cinematic timeline (M25a).
 - Any API-keyed service (rule zero).
@@ -468,7 +468,7 @@ Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
 |---|---|---|
 | D1 | **The source is a text list of steps**, `.terrain.ron`. Heights, weights and holes are built from it into the DDC. | It fits "text is the source of truth". An AI can read it, change one line and see a small diff. Moving a road doesn't undo the hill under it. |
 | D2 | **Imported heights stay as image files**, used by an `Image` step. | They are source art, as textures are. |
-| D3 | **Heights live in one texture; tiles share one grid mesh.** The vertex stage reads the height and blends between levels (CDLOD, Strugar 2010). | A 4 km terrain at 0.5 m has 67 million points. As ordinary meshes that would take gigabytes. |
+| D3 | **Heights live in texture pages; tiles share one grid mesh.** 24.6 loads and drops the pages. The vertex stage reads the height and blends between levels (CDLOD, Strugar 2010). | A 4 km terrain at 0.5 m has 67 million points. As ordinary meshes that would take gigabytes. |
 | D4 | **Collision uses Jolt's height field, one per tile.** | Smaller and faster than triangles, with holes built in. |
 | D5 | **Light bounces and the path tracer use a coarser mesh of each tile**, made from the same heights. | Photon and the path tracer need triangles. |
 | D6 | **Snow and mud are drawn above the collider** by their layer's depth, and dents press down to it. | Feet stand on the collider, so they look sunk into the snow and never float over a dent. |
@@ -560,17 +560,119 @@ Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
 **Order.** 24.5a, then 24.5b and 24.5c side by side, then 24.5d and 24.5e. The tools in 24.5f start after 24.5a, since `terrain.preview` helps every later step.
 
 ### Phase 24.6: World partition
-- **Objective:** worlds larger than memory, with no loading screens.
-- **Deliverables:**
-  - A partitioned scene: entities sorted into grid cells by position, one text file per cell, with always-loaded entities apart.
-  - **Streaming sources** (players, cameras, scripts) that load cells by distance. Memory and per-frame time budgets decide the order.
-  - Loading in the background, with cells added over several ticks. This extends today's level streaming (ADR-0450), and does not add a second path.
-  - Terrain tiles, physics bodies and navmesh tiles that arrive with their cell.
-  - Rules for references across cells, for changed or spawned entities in an unloaded cell, and for save games.
-  - The server loads the cells every player needs; a client loads its own.
-  - `partition.*` tools and an editor view of the cells. The cook lays out packs by cell.
-- **Tests:** a scripted flight loads and unloads the expected cells; budgets hold; a changed entity survives an unload; a replay gives the same hashes whatever the disk speed.
-- **Done criteria:** the sample is crossed end to end with no hitch above the budget set at 24.0.
+Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
+
+**Objective.** Worlds larger than memory, up to 16 km across, with no loading screens. Each game sets how it behaves.
+
+#### The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| W1 | Worlds up to **16 km** across, with today's number format. Larger worlds stay in the backlog. |
+| W2 | **The engine is for any kind of 3D game**, so the far view is a setting. Both ways are built: chosen landmarks, and automatic stand-ins for everything. |
+| W3 | **An area left behind can reset or be remembered**, as the game chooses. The default is reset. |
+| W4 | **An automatic grid, plus rooms marked by hand** that load whole. |
+
+#### What the code does today
+- `stream_in` and `stream_out` (ADR-0450) load a whole scene in one go, between ticks, on the simulation thread. Modules that set up at play start (spawners, authored subsystems) miss what streams in, and end-play processors don't run for what leaves.
+- `AssetDb` loads need `&mut` access and happen when first drawn. Nothing evicts GPU data by budget.
+- `sync_bodies` walks every entity each tick. Adding bodies has no batch path.
+- The navmesh is made of tiles, but the Recast shim can only add them.
+- The server knows which entities each player can see. A scene entity whose level isn't loaded on a client "arrives bare".
+- `concordia-cluster` and meshoptimizer simplify meshes, and M15 can unwrap a merged one.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| D1 | **What is loaded is simulation state, decided by tick.** A cell is asked for at one tick and joins a fixed number of ticks later. If the disk is late, the game waits and logs it. | Replays, servers and thread counts must agree, whatever the disk speed. |
+| D2 | **Budgets that change the simulation are counts, not milliseconds** (entities joined per tick). Drawing budgets can be in time and bytes. | Same reason. |
+| D3 | **The source is one text file per cell**, plus one for what is always loaded. | Small diffs, and two people or agents can work in different places. |
+| D4 | **A root entity takes its children along.** Big things go in a coarser grid. | A house never loses its door. A castle isn't cut in four. |
+| D5 | **This extends ADR-0450's streaming.** Both use one way in and one way out. | No second path. |
+| D6 | **Pictures may lag, never the simulation.** A mesh not yet uploaded shows its stand-in, or nothing. | A hitch is worse than a late texture. |
+
+#### The file and the settings
+```ron
+// highlands.world.ron        next to highlands.cells/always.scene.ron, 3_-2.scene.ron, …
+(
+    version: 1,
+    cell_size: 128.0,          // metres
+    coarse_levels: 2,          // 512 m and 2,048 m, for big things
+    load_distance: 256.0,
+    unload_distance: 320.0,    // farther than loading, so an edge never flickers
+    join_after_ticks: 60,
+    joins_per_tick: 256,
+    left_behind: Reset,        // or Remember
+    far_view: Full,            // Land | Landmarks | StandIns | Full
+)
+```
+- **Components:** `StreamingSource { distance_scale, look_ahead_seconds }` (players and cameras have it by default); `AlwaysLoaded`; `LoadRegion { name, shape, load: Near(f32) | Manual }` with `InRegion(name)`; `LeftBehind(Reset | Remember)`, which overrides the world's setting for an entity or a region; `Landmark { mesh, shown_from }`; `NoStandIn`.
+- **Signals:** `CellLoaded`, `CellUnloading`, `RegionLoaded`.
+- **Scripts:** `ctx.is_loaded(at)`, `ctx.load_region(name)`, `ctx.hold_loaded(at, radius)` (before a teleport or a cutscene).
+- **Tools:** `partition.create { scene }`, `partition.open { area }`, `partition.status`, `partition.check`, `partition.assign`, `partition.build_far`, `partition.fly { path }`.
+
+#### Steps
+**24.6a: Files and editing (6–8 days)**
+1. `crates/concordia-partition`: the format, sorting entities into cells, canonical text. `partition.create` splits any scene and loses nothing.
+2. The edit world opens an area, not everything. Saving writes only the cells touched, and moving something across a line moves its text. One undo step covers both files.
+3. **References:** inside a cell, a region or to what is always loaded, always fine. Across cells, a script sees "not loaded" until the other side is there. `partition.check` lists each one.
+4. The editor draws the grid, with loaded cells and regions in colour.
+5. **Tests:** `splitting_and_joining_a_scene_loses_nothing`, `moving_an_entity_moves_its_text`, `an_untouched_cell_file_is_never_rewritten`, `a_cross_cell_reference_is_reported`.
+
+**24.6b: Loading in play (8–10 days)**
+1. A system picks cells from the sources' positions and speeds, in hashed state. A background thread reads and parses. Entities join in id order, still things first, up to the count per tick.
+2. Modules get `cell_joined` and `cell_leaving` hooks. Spawners, authored subsystems and end-play processors work for them. This closes ADR-0450's known gaps.
+3. Physics bodies are added and removed in batches, and `sync_bodies` visits only what changed.
+4. **Teleports:** `hold_loaded` first, or the game waits at arrival.
+5. **Regions** load near their door, or by hand.
+6. **Tests:** `a_replay_hashes_the_same_on_a_slow_disk`, `loading_order_is_the_same_at_any_thread_count`, `walking_an_edge_never_flickers`, `a_room_loads_whole`, `spawners_in_a_cell_start_when_it_joins`, `a_late_cell_makes_the_game_wait_and_says_so`.
+
+**24.6c: Pictures, ground and paths (7–9 days)**
+1. Meshes, textures and materials load in the background from the DDC or the packs, nearest and largest on screen first. GPU data is dropped, least recently used first, past a byte budget.
+2. **Terrain:** the far levels stay loaded, and near height pages, colliders and dents come with their cell. Terrains side by side share their edge exactly.
+3. **Navigation:** the shim gains `remove_tile`. Tiles are baked per cell, with borders, and join up when both sides are loaded. A path to somewhere unloaded goes as far as it can and says so.
+4. Photon, shadows and distance fields let go of what leaves.
+5. The cook lays out packs so that a cell's data is read together.
+6. **Tests:** `gpu_memory_stays_under_its_budget`, `terrain_edges_meet_across_cells`, `a_path_crosses_a_cell_line`, `no_tick_does_file_reading_on_the_simulation_thread`.
+
+**24.6d: What is left behind (4–6 days)**
+1. **Reset (default):** a cell that leaves is forgotten. It comes back as authored.
+2. **Remember:** what changed is kept as a small difference from the authored cell: moved, changed, destroyed and newly spawned entities. It is hashed, and it can be given to and taken from a save game (`ctx.partition_memory()`).
+3. **Wanderers:** an entity belongs to the cell it stands in. One that walked away is not made twice when its home cell loads. When its new cell leaves, it resets to its home or is remembered there.
+4. Components that hold engine state are left out of the difference by the same list that saves use.
+5. **Tests:** `a_reset_camp_is_whole_again`, `a_remembered_sword_is_where_it_fell`, `a_wanderer_is_never_doubled`, `memory_survives_a_save_and_load`, `one_remembered_chest_in_a_reset_world`.
+
+**24.6e: The far view (12–15 days)**
+1. **Landmarks:** always loaded, and drawn with a simple mesh of their own or one made by simplifying. They swap for the real thing when its cell is ready, with a short dithered fade.
+2. **Stand-ins:** for each coarse cell, the still meshes are merged, simplified and unwrapped, and their materials baked into one small set of textures. Results are cached by content, so only changed cells are rebuilt. The cook builds what is missing.
+3. Up to two levels of stand-ins, for middle and far distances. They cast shadows into the far cascade and appear in fog, but light doesn't bounce from them.
+4. **Settings:** `far_view` for the world, `NoStandIn` for one thing, and the size below which small things are left out. `Land` builds nothing.
+5. **Tests:** `every_far_view_setting_shows_what_it_says`, `a_change_rebuilds_one_stand_in`, `a_swap_has_no_gap_or_double`, and a picture test of stand-ins against the real meshes at their swap distance.
+
+**24.6f: Many players (4–5 days)**
+1. The server loads what every player's sources need. A client loads what its own need, with a little more distance than the server uses to send.
+2. An entity that arrives before its cell waits for it, and is never shown bare.
+3. **Reset** happens once no player is near.
+4. **Tests:** `two_players_far_apart_load_two_areas`, `an_entity_never_arrives_bare`, `a_cell_stays_while_one_player_remains`.
+
+**24.6g: Import, sample and docs (4–5 days)**
+1. Unreal: worlds with World Partition import with their grid size and always-loaded actors. Data layers and Unreal's own far meshes are reported, not mapped.
+2. A sample world of 8 km with a town, a dungeon under a field and a landmark, seen from above and from the ground. `partition.fly` measures the crossing.
+3. Guide: `docs/guides/world-partition.md`, with settings suggested for a top-down game, a first-person game and a driving game.
+
+**Targets, first measured in 24.6b:** no tick or frame over budget because of loading at 30 m/s on the M3 Pro; at most 1 ms a tick for joining; memory flat after ten minutes of flying.
+
+**Done when** the sample is crossed on foot and at driving speed with no hitch, under both `Reset` and `Remember`, and the author approves the far view from the ground and from above.
+
+**Risks**
+| Risk | Mitigation |
+|---|---|
+| Hidden "everything is loaded" assumptions in modules | The two hooks, and a test that runs each sample scene partitioned |
+| Waiting for a slow disk is itself a hitch | Look ahead by speed; longer `join_after_ticks` for fast games |
+| Baked stand-ins look unlike the originals | Picture test at the swap distance; landmarks for what matters |
+| Remembered differences grow without end | A size report and a limit, with the oldest reset first and logged |
+| Accuracy at 8 km from the centre | A test walks, stacks boxes and animates there |
+
+**Order.** 24.6a → 24.6b. Then 24.6c, 24.6d and 24.6f side by side. 24.6e can start after 24.6a. Terrain paging in 24.6c needs 24.5b and 24.5c.
 
 ### Phase 24.7: Gaussian splats
 - **Objective:** captured real-world scenery beside ordinary meshes.
@@ -608,16 +710,15 @@ Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
 
 ## Open questions (for 24.0)
 1. **One milestone or lettered parts?** Splitting M24 as M23 and M25 are gives each part its own gate. I recommend M24a characters (24.1–24.4), M24b worlds (24.5–24.6) and M24c splats (24.7).
-2. **How large a world?** Up to a few kilometres works with today's positions. Beyond that needs large-world coordinates (backlog §1), which touch every crate. I recommend a few kilometres first.
-3. **HLOD:** without it, unloaded cells are simply absent in the distance. I recommend terrain's far levels only, then deciding from the sample.
-4. **Which compressed splat format?** Survey licences and the state of the glTF extension at 24.0.
+2. **Which compressed splat format?** Survey licences and the state of the glTF extension at 24.0.
 
 ## ADRs to write (block 0560–0579)
 - **0560:** the milestone and its boundaries (written, Proposed).
 - **0561:** morph targets (written, Proposed). **0562:** faces and lip sync (written, Proposed).
 - **0563:** joints (written, Proposed). **0564:** ragdolls (written, Proposed).
 - **0565:** terrain (written, Proposed).
-- **0566:** world partition. **0567:** Gaussian splats.
+- **0566:** world partition (written, Proposed).
+- **0567:** Gaussian splats.
 
 ## Effort estimate
 | Phase | Estimate |
@@ -628,7 +729,7 @@ Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
 | 24.3 Joints | 2–2.5 weeks |
 | 24.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
 | 24.5 Terrain | 6–8 weeks |
-| 24.6 World partition | 5–7 weeks |
+| 24.6 World partition | 9–12 weeks |
 | 24.7 Gaussian splats | 3–4 weeks |
 | 24.8 Gate and close-out | 1–2 weeks |
 

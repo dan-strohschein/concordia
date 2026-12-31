@@ -24,7 +24,7 @@ Found on 2026-12-08 by a whole-project `concordia import godot` of the reference
 ## 1. Large worlds and streaming
 - ~~**World partition and cell streaming**~~ (planned as [M24](M24-advanced-capabilities.md) 24.6, 2026-12-30). Split scenes into spatial cells streamed by distance and budget; `.scene.ron` gains cell references. Needs the asset DDC (M1) and M4's meshlet culling plus meshlet LODs (ADR-0100, M4 phase 4.5) to be worth doing at scale.
 - **Large-world coordinates** (after M1). f64 world positions with camera-relative rendering or origin rebasing; decide early because it touches `concordia-core` math types and the scene format.
-- **HLOD and proxy-mesh generation** (after M4). Automatic merged far-field proxies per cell, cached in `.concordia/ddc`; builds on meshoptimizer simplification and M4's meshlets (phase 4.5 starts it).
+- ~~**HLOD and proxy-mesh generation**~~ (in M24 24.6, 2026-12-30). Automatic merged far-field proxies per cell, cached in `.concordia/ddc`; builds on meshoptimizer simplification and M4's meshlets (phase 4.5 starts it).
 - ~~**Streaming-aware physics and navigation**~~ (in M24 24.6, 2026-12-30). Jolt bodies and Recast tiles load/unload with cells; navmesh tiles stitched across cell borders.
 - **Data layers** (after M3). Toggleable scene layers (e.g. quest states, seasons) as text, scriptable over the Engine API.
 - **Procedural zone pipeline at scale** (after M2). the reference port's procedural zones/biomes as a first real large-world consumer.
