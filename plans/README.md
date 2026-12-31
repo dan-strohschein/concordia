@@ -42,7 +42,7 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | M25d The first film: an original short made end to end with the crew, the milestone's acceptance (author decision, 2026-12-08) | [M25d-first-film.md](M25d-first-film.md) | M25a, M25b, M25c | Outline; refined at 25d.0 | Planned |
 | Later | [later-backlog.md](later-backlog.md) | none | Backlog | n/a |
 
-**Order from here (author decision, 2026-12-30).** M22 → the rest of M23 → M17 → Windows (M19 19.7) → M24 → M25 → M14, which stays last. M24 was added later the same day; it comes before M25 because M25a needs its faces.
+**Order from here (author decision, 2026-12-30).** M22 → the rest of M23 → M17 → Windows (M19 19.7) → M24 → M25 → M14, which stays last. M24 was added later the same day; its place is proposed, not yet confirmed by the author: before M25, because M25a needs its faces.
 
 **Lettered parts (author decision, 2026-12-08).** M25 is the first milestone split into lettered parts, M25a–M25d. Each part has its own plan file, phases (`25a.1`, `25b.1`, …) and gate (`just gate M25a`, …), and the four share ADR block 0520–0539. Order: a → b (b may start in parallel; only its last two steps wait for a) → c → d. M25d is the milestone's acceptance.
 

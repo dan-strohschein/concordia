@@ -9,7 +9,7 @@ The README's comparison table marks features as planned that no milestone held. 
 ## Decision
 1. **A new milestone, M24**, holds morph targets, facial animation and lip sync, ragdolls, terrain, world partition and Gaussian splats.
 2. **Morph targets and lip sync move out of M25a.** M25a's phases 25a.5 and 25a.6 become 24.1 and 24.2. M25a keeps dialogue lines, subtitles and the cinematic tracks that play them.
-3. **M24 runs before M25**, which depends on its faces. M14 stays last.
+3. **M24 runs before M25**, which depends on its faces (a proposed order, for the author to confirm). M14 stays last.
 4. **World partition extends level streaming** (ADR-0450). There is no second streaming path.
 5. **Splats carry their captured light** and are not relit.
 

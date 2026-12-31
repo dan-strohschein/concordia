@@ -1,7 +1,7 @@
 # M24: Advanced Capabilities (morph targets, faces and lip sync, ragdolls, terrain, world partition, Gaussian splats)
 Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **Outline; refined at 24.0** · Estimated effort: ~20–28 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
 
-> Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Runs before M25**, because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
+> Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Proposed to run before M25**, because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
 
 ## Goal & context
 Close six gaps between Concordia and the large engines, each usable by an agent over MCP and each shown in one sample scene.
