@@ -1,5 +1,5 @@
 # ADR-0562: Faces and lip sync
-- Status: Proposed (M24 24.2 planning, 2026-12-30)
+- Status: Proposed (24a.2 planning, 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0002 (subscription-first), ADR-0262 (`PresentedPose`), ADR-0453 (`AudioPlayback`), ADR-0520 (cinematics), ADR-0561 (morph targets)
 

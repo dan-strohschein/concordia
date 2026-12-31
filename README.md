@@ -783,7 +783,7 @@ Every milestone ends in an executable gate test.
 | **M21** Port gaps | What porting a full Godot game showed was missing: material graphs and Slang materials, decals, script access to the whole engine, saves and settings, input, UI, and a far more faithful Godot import | ✅ Done (2026-12-26). Full regression green on Linux and Metal |
 | **M22** Networking | Dedicated servers, replication, RPCs, configurable prediction; 4 players first, growing to 100+ | 🛠️ In progress. Waves 1 and 2 built (sessions, replication, RPCs, relevance); prediction and play-testing, then the packaged server, are next |
 | **M23** Actor Intelligence | Smarter actors of any kind: behavior profiles, position queries, groups, turn-taking and richer moves (M23a), a behavior editor with live debugging (M23b), a playable arena (M23c) | 🛠️ In progress. M23a is built, with a test room to try it in; M23b and M23c are planned |
-| **M24** Advanced Capabilities | Morph targets, facial animation and lip sync, ragdolls, terrain, world partition, Gaussian splats | Planned |
+| **M24** Advanced Capabilities | Characters with morph targets, facial animation, lip sync and ragdolls (M24a), terrain and world partition (M24b), Gaussian splats (M24c) | Planned |
 | **M25** Cinematics | A cinematics engine with dialogue and capture (M25a), a script room for screenplays (M25b), a cinematics crew of agents (M25c) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |

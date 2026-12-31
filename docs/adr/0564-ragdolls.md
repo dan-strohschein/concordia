@@ -1,5 +1,5 @@
 # ADR-0564: Ragdolls, hit reactions and lost limbs
-- Status: Proposed (M24 24.4, the author's decisions 2026-12-30)
+- Status: Proposed (24a.4, the author's decisions 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0183 (garments are presentation), ADR-0262 (`PresentedPose`), ADR-0462 (prediction), ADR-0563 (joints)
 

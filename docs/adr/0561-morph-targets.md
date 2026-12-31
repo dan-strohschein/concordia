@@ -1,5 +1,5 @@
 # ADR-0561: Morph targets
-- Status: Proposed (M24 24.1 planning, 2026-12-30)
+- Status: Proposed (24a.1 planning, 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0074 (animation runtime), ADR-0262 (`PresentedPose`), ADR-0282 (graph blending), ADR-0443 (property tracks), ADR-0560 (M24)
 
