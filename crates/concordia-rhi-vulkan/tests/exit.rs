@@ -13,7 +13,7 @@ use concordia_rhi::{
 use concordia_rhi_vulkan::{Options, Validation, VulkanDevice};
 use concordia_testkit::vulkan_required;
 
-/// The child's mode (`static` or `thread`); unset in the parent.
+/// The child's mode (`static`, `thread` or `second`); unset in the parent.
 const CHILD: &str = "CONCORDIA_EXIT_CHILD";
 
 fn open() -> Option<VulkanDevice> {
@@ -81,10 +81,14 @@ fn exit_child() {
     let Ok(mode) = std::env::var(CHILD) else {
         return;
     };
+    if mode == "second" {
+        // Closing the only device unloads the driver and the layers; the next one loads them again.
+        drop(open().expect("the parent found a device"));
+    }
     let device = open().expect("the parent found a device");
     busy(&device);
     match mode.as_str() {
-        "static" => {
+        "static" | "second" => {
             static KEPT: OnceLock<VulkanDevice> = OnceLock::new();
             assert!(KEPT.set(device).is_ok());
         }
@@ -133,4 +137,9 @@ fn a_device_left_in_a_static_with_work_in_flight_exits_cleanly() {
 #[test]
 fn a_device_dropped_on_another_thread_during_exit_exits_cleanly() {
     child_exits_cleanly("thread");
+}
+
+#[test]
+fn a_second_device_after_the_first_closed_exits_cleanly() {
+    child_exits_cleanly("second");
 }
