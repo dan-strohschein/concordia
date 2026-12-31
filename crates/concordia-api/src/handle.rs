@@ -74,7 +74,14 @@ pub fn join_engine(thread: JoinHandle<()>, timeout: std::time::Duration) -> bool
     thread.join().is_ok()
 }
 
+/// Serves requests until every handle is dropped, then ends play, so that no module misses its
+/// end of play when a window just closes.
 fn run(mut engine: Engine, rx: &mpsc::Receiver<Request>) {
+    serve_all(&mut engine, rx);
+    engine.end_play();
+}
+
+fn serve_all(engine: &mut Engine, rx: &mpsc::Receiver<Request>) {
     loop {
         let next = match engine.idle_timeout() {
             Some(timeout) => match rx.recv_timeout(timeout) {
@@ -89,7 +96,7 @@ fn run(mut engine: Engine, rx: &mpsc::Receiver<Request>) {
         };
         engine.poll(Instant::now());
         if let Some(request) = next {
-            serve(&mut engine, request);
+            serve(engine, request);
         }
     }
 }
