@@ -12,7 +12,7 @@ use concordia_package::{ENGINE_VERSION, PlayerInfo};
 use concordia_runtime::{GameLoop, PlayError, Playback, run_game};
 use concordia_save::PlatformEnv;
 
-use crate::{GameCode, Launch, PlayerError, install_dir};
+use crate::{GameCode, Launch, PlayerError, SERVER_CERT, install_dir};
 
 /// Plays a Concordia game.
 #[derive(Debug, Parser)]
@@ -22,6 +22,12 @@ struct Args {
     /// bundle's `Contents/Resources`).
     #[arg(long)]
     package: Option<PathBuf>,
+    /// Join the dedicated server at this address, e.g. `203.0.113.5:7777`.
+    #[arg(long, value_name = "ADDR")]
+    connect: Option<String>,
+    /// The certificate that server wrote (default: `server.cert.der` beside the package).
+    #[arg(long, value_name = "FILE", requires = "connect")]
+    server_cert: Option<PathBuf>,
     /// Close the window after this many milliseconds (smoke tests).
     #[arg(long)]
     exit_after_ms: Option<u64>,
@@ -67,6 +73,7 @@ fn describe_build() -> Result<(), PlayerError> {
     let info = PlayerInfo {
         engine_version: ENGINE_VERSION.to_owned(),
         engine_api: crate::ENGINE_API,
+        renderer: concordia_runtime::RENDERS,
         optimized: !cfg!(debug_assertions),
     };
     let json = serde_json::to_string(&info).map_err(|e| PlayerError::Code(e.to_string()))?;
@@ -84,7 +91,12 @@ fn play(args: &Args, code: GameCode) -> Result<(), PlayerError> {
                 PlayerError::Play(PlayError::Failed("cannot find this binary's folder".into()))
             })?,
     };
-    let launch = Launch::prepare_with(&install, &PlatformEnv::current(), code)?;
+    let mut launch = Launch::prepare_with(&install, &PlatformEnv::current(), code)?;
+    if let Some(address) = &args.connect {
+        let shipped = install.join(SERVER_CERT);
+        let shipped = shipped.exists().then_some(shipped);
+        launch.join(address, args.server_cert.as_deref().or(shipped.as_deref()))?;
+    }
     let mut log = LogConfig::from_env();
     log.file = Some(launch.log_file());
     let log = init(&log)?;

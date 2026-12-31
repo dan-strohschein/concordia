@@ -11,6 +11,7 @@ publish.workspace = true
 [[bin]]
 name = "concordia-player"
 path = "src/main.rs"
+required-features = ["window"]
 
 # The `--dev` player under its own name, so building one never replaces the stock player.
 [[bin]]
@@ -19,29 +20,40 @@ path = "src/bin/concordia-player-dev.rs"
 required-features = ["dev"]
 
 [features]
+default = ["window"]
+# Plays in a window. Without it only `Launch` and `GameCode` are left, for `concordia-server`.
+window = [
+    "concordia-package/cook",
+    "concordia-platform/window",
+    "concordia-runtime/render",
+    "dep:clap",
+    "dep:concordia-shaders",
+    "dep:tokio",
+]
 # The Engine API on localhost (ADR-0400 D8): `concordia package --dev` builds with it.
-dev = []
+dev = ["window"]
 
 [dependencies]
-clap.workspace = true
+clap = { workspace = true, optional = true }
 concordia-api.workspace = true
 concordia-assets.workspace = true
 concordia-core.workspace = true
 concordia-evolve.workspace = true
 concordia-evolve-api.workspace = true
-concordia-package.workspace = true
-concordia-platform.workspace = true
-concordia-runtime.workspace = true
+concordia-net-engine.workspace = true
+concordia-package = { path = "../concordia-package", default-features = false }
+concordia-platform = { path = "../concordia-platform", default-features = false }
+concordia-runtime = { path = "../concordia-runtime", default-features = false }
 concordia-save.workspace = true
 concordia-script.workspace = true
 concordia-script-guest.workspace = true
 concordia-script-protocol.workspace = true
 concordia-script-wasm.workspace = true
 concordia-scripting.workspace = true
-concordia-shaders.workspace = true
+concordia-shaders = { workspace = true, optional = true }
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, optional = true }
 tracing.workspace = true
 
 [dev-dependencies]

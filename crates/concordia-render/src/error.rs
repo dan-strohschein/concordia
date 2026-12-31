@@ -18,8 +18,8 @@ pub enum RenderError {
     #[error("invalid settings: {0}")]
     InvalidSettings(String),
     /// A `Representation`'s distances are out of order or not finite.
-    #[error("invalid Representation: {0}")]
-    InvalidRepresentation(String),
+    #[error(transparent)]
+    InvalidRepresentation(#[from] concordia_render_types::RepresentationError),
     /// Capture size out of range.
     #[error("invalid size {width}×{height}: each side must be 1..={max}")]
     InvalidSize {
@@ -50,6 +50,12 @@ pub enum RenderError {
     /// The render graph failed to compile.
     #[error("render graph: {0}")]
     Graph(#[from] crate::graph::GraphError),
+}
+
+impl From<concordia_render_types::settings::SettingsError> for RenderError {
+    fn from(e: concordia_render_types::settings::SettingsError) -> Self {
+        Self::InvalidSettings(e.0)
+    }
 }
 
 impl From<concordia_render_types::DofError> for RenderError {

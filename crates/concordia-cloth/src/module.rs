@@ -4,10 +4,7 @@ use concordia_api::{
     ApiError, DebugGeometry, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel,
 };
 use concordia_reflect::{RegistryError, TypeRegistry};
-use std::sync::Arc;
 
-use concordia_rhi::DeviceFactory;
-use concordia_shaders::ShaderCompiler;
 use concordia_terra::{World, register_component};
 use serde::{Deserialize, Serialize};
 
@@ -55,39 +52,42 @@ impl Default for ClothSettings {
 
 /// Serves `cloth.*` and solves worn garments in play; enabled by `[cloth]` (needs `[assets]`;
 /// garments follow poses from `[anim]` and meet bodies from `[physics]`).
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ClothModule {
     settings: ClothSettings,
-    device: Option<DeviceFactory>,
-    compiler: Option<Arc<dyn ShaderCompiler>>,
-}
-
-impl std::fmt::Debug for ClothModule {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ClothModule")
-            .field("settings", &self.settings)
-            .field("device", &self.device.is_some())
-            .field("compiler", &self.compiler.is_some())
-            .finish()
-    }
+    #[cfg(feature = "gpu")]
+    gpu: crate::play::GpuParts,
 }
 
 impl ClothModule {
-    /// The module with `settings`, solving on GPUs from `device` (none: always the CPU).
-    pub fn new(settings: ClothSettings, device: Option<DeviceFactory>) -> Self {
+    /// The module with `settings`, solving on the CPU.
+    pub fn on_cpu(settings: ClothSettings) -> Self {
         Self {
             settings,
-            device,
-            compiler: None,
+            #[cfg(feature = "gpu")]
+            gpu: Default::default(),
         }
+    }
+}
+
+#[cfg(feature = "gpu")]
+impl ClothModule {
+    /// The module with `settings`, solving on GPUs from `device` (none: always the CPU).
+    pub fn new(settings: ClothSettings, device: Option<concordia_rhi::DeviceFactory>) -> Self {
+        let gpu = crate::play::GpuParts {
+            factory: device,
+            compiler: None,
+        };
+        Self { settings, gpu }
     }
 
     /// The module compiling the GPU solver's kernels with `compiler` (none: always the CPU).
-    pub fn with_shader_compiler(self, compiler: Arc<dyn ShaderCompiler>) -> Self {
-        Self {
-            compiler: Some(compiler),
-            ..self
-        }
+    pub fn with_shader_compiler(
+        mut self,
+        compiler: std::sync::Arc<dyn concordia_shaders::ShaderCompiler>,
+    ) -> Self {
+        self.gpu.compiler = Some(compiler);
+        self
     }
 }
 
@@ -98,7 +98,11 @@ impl EngineModule for ClothModule {
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(EngineState {
-            solvers: crate::play::Solvers::new(self.device.clone(), self.compiler.clone()),
+            solvers: crate::play::Solvers {
+                #[cfg(feature = "gpu")]
+                parts: self.gpu.clone(),
+                gpu: None,
+            },
             brush: None,
         }))
     }

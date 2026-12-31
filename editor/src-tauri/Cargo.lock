@@ -1561,6 +1561,7 @@ dependencies = [
 name = "concordia-rhi-select"
 version = "0.0.0"
 dependencies = [
+ "concordia-render-types",
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-rhi-vulkan",
@@ -1615,10 +1616,12 @@ dependencies = [
  "concordia-fracture",
  "concordia-gen-api",
  "concordia-input",
+ "concordia-material",
  "concordia-nav",
  "concordia-net-engine",
  "concordia-physics",
  "concordia-platform",
+ "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
  "concordia-replay",

@@ -1,11 +1,15 @@
 //! Choosing where cloth is solved: the CPU reference or the GPU (M8 8.8b), like the path tracer.
 
+#[cfg(feature = "gpu")]
 use std::sync::Arc;
 
 use concordia_core::math::Vec3;
+#[cfg(feature = "gpu")]
 use concordia_rhi::Device;
+#[cfg(feature = "gpu")]
 use concordia_shaders::ShaderCompiler;
 
+#[cfg(feature = "gpu")]
 use crate::gpu::{GpuCloth, GpuSolver};
 use crate::{Cloth, ClothError, ClothState, SolverSettings, Surroundings};
 
@@ -15,11 +19,13 @@ pub enum Backend {
     /// The CPU reference (always available).
     Cpu,
     /// A GPU.
+    #[cfg(feature = "gpu")]
     Gpu(Arc<GpuSolver>),
 }
 
 impl Backend {
     /// The GPU on `device` when there is one and the solver builds there, else the CPU.
+    #[cfg(feature = "gpu")]
     pub fn auto(device: Option<(Arc<dyn Device>, &dyn ShaderCompiler)>) -> Self {
         device
             .and_then(|(device, compiler)| GpuSolver::new(device, compiler).ok())
@@ -30,6 +36,7 @@ impl Backend {
     pub fn prepare(&self, cloth: Cloth) -> Result<Simulation, ClothError> {
         let on = match self {
             Self::Cpu => On::Cpu(Box::new(cloth)),
+            #[cfg(feature = "gpu")]
             Self::Gpu(gpu) => On::Gpu(Box::new(gpu.upload(cloth)?)),
         };
         Ok(Simulation(on))
@@ -43,6 +50,7 @@ pub struct Simulation(On);
 #[derive(Debug)]
 enum On {
     Cpu(Box<Cloth>),
+    #[cfg(feature = "gpu")]
     Gpu(Box<GpuCloth>),
 }
 
@@ -51,13 +59,18 @@ impl Simulation {
     pub fn cloth(&self) -> &Cloth {
         match &self.0 {
             On::Cpu(cloth) => cloth,
+            #[cfg(feature = "gpu")]
             On::Gpu(gpu) => gpu.cloth(),
         }
     }
 
     /// Runs on a GPU.
     pub fn on_gpu(&self) -> bool {
-        matches!(self.0, On::Gpu(_))
+        match &self.0 {
+            On::Cpu(_) => false,
+            #[cfg(feature = "gpu")]
+            On::Gpu(_) => true,
+        }
     }
 
     /// The GPU time of the last step (ms); `None` on the CPU, before a step, or when the device
@@ -65,6 +78,7 @@ impl Simulation {
     pub fn gpu_ms(&self) -> Option<f32> {
         match &self.0 {
             On::Cpu(_) => None,
+            #[cfg(feature = "gpu")]
             On::Gpu(gpu) => gpu.gpu_ms(),
         }
     }
@@ -91,6 +105,7 @@ impl Simulation {
     ) -> Result<(), ClothError> {
         match &self.0 {
             On::Cpu(cloth) => cloth.step_in(state, skinned, dt, settings, around),
+            #[cfg(feature = "gpu")]
             On::Gpu(gpu) => gpu.step_in(state, skinned, dt, settings, around),
         }
     }

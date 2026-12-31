@@ -4,6 +4,7 @@
 OS integration behind engine-owned types: one winit window reporting `WindowEvent`s, and gamepads. The file watcher moved to `concordia-watch` (M19 19.1b), so play-time crates link no `notify`.
 
 ## Public entry points
+- Feature `window` (default): everything but `WindowDesc`, which `concordia.toml` needs in every build.
 - `run_window(&WindowDesc, RunOptions, &mut dyn WindowApp)`, `WindowApp`, `Flow`, `WindowEvent`, `WindowDesc` (reflected; `[window]` in `concordia.toml`)
 - `key_from_winit`, `mouse_button_from_winit`, `scroll_from_winit` (`SCROLL_LINE_PX`)
 - `Gamepads` (gilrs; `new`, `available`, `poll`), `gamepad_input`, `button_input`, `trigger_input`, `axis_input`, `gamepad_button_from_gilrs`, `gamepad_axis_from_gilrs`; `GAMEPAD_POLL` (M21 21.7)

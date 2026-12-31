@@ -1726,6 +1726,7 @@ dependencies = [
  "concordia-evolve",
  "concordia-evolve-api",
  "concordia-mcp",
+ "concordia-net-engine",
  "concordia-package",
  "concordia-platform",
  "concordia-reflect",
@@ -1951,6 +1952,7 @@ dependencies = [
 name = "concordia-rhi-select"
 version = "0.0.0"
 dependencies = [
+ "concordia-render-types",
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-rhi-vulkan",
@@ -2017,10 +2019,12 @@ dependencies = [
  "concordia-fracture",
  "concordia-gen-api",
  "concordia-input",
+ "concordia-material",
  "concordia-nav",
  "concordia-net-engine",
  "concordia-physics",
  "concordia-platform",
+ "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
  "concordia-replay",
@@ -2248,6 +2252,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-server"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "concordia-core",
+ "concordia-net-engine",
+ "concordia-package",
+ "concordia-player",
+ "concordia-runtime",
+ "concordia-save",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-shaders"
 version = "0.0.0"
 dependencies = [
@@ -2434,6 +2458,7 @@ dependencies = [
  "concordia-pathtrace",
  "concordia-perf",
  "concordia-physics",
+ "concordia-player",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
@@ -2442,6 +2467,8 @@ dependencies = [
  "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
+ "concordia-runtime",
+ "concordia-save",
  "concordia-scene",
  "concordia-script-guest",
  "concordia-scripting",

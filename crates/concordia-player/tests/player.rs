@@ -137,7 +137,7 @@ async fn player_never_writes_to_its_install_folder() {
 /// frame of the replay's end matches `concordia run`'s within the gate's golden tolerance.
 #[tokio::test(flavor = "multi_thread")]
 async fn player_renders_with_no_slangc() {
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let backend = concordia_rhi_select::resolve(concordia_rhi_select::BackendChoice::Auto);
     if concordia_rhi_select::new_headless(backend).is_err() {
         assert!(!concordia_testkit::device_required(backend), "no GPU");
         return;
@@ -179,7 +179,7 @@ async fn player_renders_with_no_slangc() {
 /// ships: the static list lacks nothing the game asks for, and nothing has no key.
 #[tokio::test(flavor = "multi_thread")]
 async fn replays_request_nothing_the_static_list_lacks() {
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let backend = concordia_rhi_select::resolve(concordia_rhi_select::BackendChoice::Auto);
     if concordia_rhi_select::new_headless(backend).is_err() {
         assert!(!concordia_testkit::device_required(backend), "no GPU");
         return;

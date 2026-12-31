@@ -21,6 +21,8 @@ mod height_fog;
 pub mod lens;
 pub mod mesh_lod;
 pub mod motion_blur;
+mod representation;
+pub mod settings;
 mod shadow_settings;
 pub mod sprite;
 pub mod ssao;
@@ -53,6 +55,7 @@ pub use height_fog::{FogFalloff, FogSample, HeightFog, volumetric_fog};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
 pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView};
 pub use motion_blur::{MotionBlur, MotionBlurError};
+pub use representation::{Representation, RepresentationError};
 pub use shadow_settings::{
     CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
     practical_splits,
@@ -79,4 +82,13 @@ pub fn register_components(
     concordia_terra::register_component::<NoDecals>(registry)?;
     concordia_terra::register_component::<LodBias>(registry)?;
     concordia_terra::register_component::<CullBounds>(registry)
+}
+
+/// Registers every type a project with `[render]` has: [`register_components`] and
+/// [`Representation`].
+pub fn register_types(
+    registry: &mut concordia_reflect::TypeRegistry,
+) -> Result<(), concordia_reflect::RegistryError> {
+    register_components(registry)?;
+    concordia_terra::register_component::<Representation>(registry)
 }

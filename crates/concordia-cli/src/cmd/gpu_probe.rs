@@ -23,7 +23,7 @@ pub(crate) struct Args {
 
 pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     let backend = match args.backend {
-        Some(choice) => choice.resolve(),
+        Some(choice) => concordia_rhi_select::resolve(choice),
         None => concordia_rhi_select::choose_from_env(BackendChoice::Auto)
             .map_err(|e| Failure::usage(e.to_string()))?,
     };

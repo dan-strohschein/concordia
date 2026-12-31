@@ -26,6 +26,7 @@ pub enum AppError {
         message: String,
     },
     /// `CONCORDIA_BACKEND` names no backend.
+    #[cfg(feature = "render")]
     #[error("{0}")]
     Backend(#[from] concordia_rhi_select::SelectError),
     /// The first-party plugins could not be linked (an engine bug).

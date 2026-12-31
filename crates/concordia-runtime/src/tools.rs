@@ -7,6 +7,7 @@ use std::sync::Arc;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
 use concordia_evolve::{FirstParty, NativeHost};
+#[cfg(feature = "render")]
 use concordia_render_types::sprite::TextLayout;
 use concordia_script_wasm::WasmPluginHost;
 use concordia_scripting::ScriptsModule;
@@ -20,6 +21,7 @@ pub enum Stage<'a> {
     /// Right after `[assets]`' module.
     Assets,
     /// After the renderer and the applied settings, with the renderer's device and text layout.
+    #[cfg(feature = "render")]
     Render {
         /// The device factory the renderer opens.
         device: &'a concordia_rhi::DeviceFactory,
@@ -28,6 +30,10 @@ pub enum Stage<'a> {
     },
     /// After the render modules, before `[fracture]`.
     Tools,
+    /// Never reached: keeps `'a` used in a build without a renderer.
+    #[cfg(not(feature = "render"))]
+    #[doc(hidden)]
+    Unrendered(std::convert::Infallible, std::marker::PhantomData<&'a ()>),
 }
 
 /// The modules, importers and plugin links a build adds to a project's play-time set. Every hook
@@ -61,6 +67,7 @@ pub trait ProjectTools: Clone + Default + std::fmt::Debug + Send + Sync + 'stati
 
     /// The shader compiler the build's modules share when none is injected
     /// ([`ProjectWith::with_shader_compiler`]); none by default (19.2).
+    #[cfg(feature = "render")]
     fn shader_compiler(
         &self,
         project: &ProjectWith<Self>,

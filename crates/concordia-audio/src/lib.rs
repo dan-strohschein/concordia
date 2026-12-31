@@ -12,6 +12,7 @@ mod core;
 mod cue;
 mod debug;
 mod decode;
+#[cfg(feature = "device")]
 mod device;
 mod downmix;
 mod effect;
@@ -24,6 +25,7 @@ mod mixer;
 mod module;
 mod offline;
 mod playback;
+mod pump;
 mod sound;
 mod spatial;
 mod stream;
@@ -43,6 +45,7 @@ pub use core::{
 pub use cue::{Cue, CueImporter, CueSound, Draw, DrawKey, Span, read_cue, write_cue};
 pub use debug::{CIRCLE_SEGMENTS, geometry as debug_geometry};
 pub use decode::{OggStream, decode_ogg, decode_wav, source_downmix};
+#[cfg(feature = "device")]
 pub use device::CpalDevice;
 pub use downmix::{ChannelOrder, Downmix, MAX_SOURCE_CHANNELS};
 pub use effect::{

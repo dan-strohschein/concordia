@@ -1,5 +1,5 @@
 # M22: Networking and multiplayer (dedicated servers, replication, RPCs, configurable prediction)
-Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b, 22.3c, 22.3e (the sample) and 22.3d (the editor play-test) built; checkpoint 1 passed 2026-12-30 (the author played the sample with and without lag, 2 and 4 windows); wave 4 next; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
+Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b, 22.3c, 22.3e (the sample) and 22.3d (the editor play-test) built; checkpoint 1 passed 2026-12-30 (the author played the sample with and without lag, 2 and 4 windows); 22.4a (`concordia-server`), 22.4b (`concordia package --server`) and 22.4c (the scale test plan) built; the gate test (22.4d) built and passing; the full regression and checkpoint 2 next; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
 
 > Added on 2026-12-12 by the author's decision: **co-op play for the reference port in the future** (the port is single-player today). It starts at 4 players and is built to grow to 100+.
 >
@@ -375,12 +375,14 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **Tests:**
   - `server_links_no_renderer_or_editor_crates`
   - `server_runs_headless_on_linux_ci`
+- **As built (2026-12-30, ADR-0463):** `crates/concordia-server` plays packages with `concordia-player`'s `Launch`, built without its new `window` feature. `concordia-runtime`'s `render` feature leaves out the renderer, RHI, shaders, windows, gamepads and the audio device; the renderer's settings types moved to `concordia-render-types`. **Changes from the plan:** the tick rate isn't a server setting (clients predict at the game's `[sim] rate_hz`), and `concordia-ui` stays linked (it does no drawing itself). **Added:** `concordia-player --connect <addr> --server-cert <file>`, because a packaged game had no way to join a server. The lean binary comes only from `cargo build -p concordia-server`: a workspace build joins features.
 
 **22.4b: Packaged server**
 - **What it builds:**
   - `concordia package --server` uses M19's cook and pack to build a Linux x86_64 server tarball, with notices.
 - **Tests:**
   - `a_packaged_server_runs_from_a_clean_folder`
+- **As built (2026-12-31, ADR-0463 D8):** `concordia package --server`, and `server` in `package.build`. The archive holds the server, the game without shaders, a commented `server.toml` and the notices. A server binary with the renderer in it is refused. A game with native code gets its own server, built as its player is.
 
 **22.4c: The 100-bot scale test plan** (written, not built; N8)
 - **What it covers:** `docs/networking/scale-test-plan.md`:
@@ -390,15 +392,17 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - relevance settings
   - what to measure and the pass lines
   - the engine features it needs first
+- **Written 2026-12-31.** Found while writing it: a snapshot is one datagram a tick (1149 bytes at most), and the server packs each connection one after another; both may matter at 100.
 
 **22.4d: The gate and close**
 - **What it covers:** the gate test, then the full regression (see the development path), Status, As built and disk cleanup.
+- **As built so far (2026-12-31):** `tests/gates/m22_networking.rs` covers gate items 1 to 7; `just gate-tests M22` also runs the server and play-test tests and the editor's `playtest.spec.ts` (item 8). Item 1 runs the real server binary. Items 2 to 7 run in one process, where a checkpoint every tick lets each client compare its state at every tick it acknowledged. **Clarified:** a player who *leaves* gives up their place, so they rejoin as a new player without the token; the token is for a connection that was *cut*. **Fixed on the way:** the sample steered only predicted characters, so with prediction off nobody could move.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M22`, run on Linux CI and the Mac:
 1. **The session.** A dedicated server (`concordia-server`) hosts `examples/m22-coop`. **Four headless clients** connect through the link simulator: 100 ms latency, 20 ms jitter, 2% loss.
 2. **Agreement.** Over a scripted session, every client's replicated state matches the server's at each acknowledged tick, and the world-hash checkpoints agree.
-3. **Join and reconnect.** A fifth connection is refused by the player cap. One client leaves and **rejoins mid-game** with its token. A dropped client **reconnects** within the grace period and gets its character back.
+3. **Join and reconnect.** A fifth connection is refused by the player cap. One client leaves and **rejoins mid-game** as a new player. A dropped client **reconnects** within the grace period and gets its character back.
 4. **Security.** A forged RPC (another player's entity) and an expired token are refused, and nothing changes.
 5. **Prediction.** It's honoured as configured: with movement prediction on, local movement responds the same tick and converges after corrections; with it off, clients show only server state.
 6. **Replay.** A server replay of the session reproduces its world hashes.

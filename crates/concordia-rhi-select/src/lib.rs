@@ -3,72 +3,24 @@
 //! `CONCORDIA_BACKEND` beats the project's `[render] backend`, which beats `auto` (Metal on
 //! macOS, Vulkan elsewhere).
 
+pub use concordia_render_types::settings::{BackendChoice, UnknownChoice};
 use concordia_rhi::{Backend, CapsMask, Device, RhiCaps, RhiError};
-use serde::{Deserialize, Serialize};
 
 /// Environment variable that overrides the project's backend.
 pub const BACKEND_ENV: &str = "CONCORDIA_BACKEND";
 
-/// A backend, or `auto` for the platform's.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum BackendChoice {
-    /// Metal on macOS, Vulkan elsewhere.
-    #[default]
-    Auto,
-    /// Apple Metal.
-    Metal,
-    /// Khronos Vulkan.
-    Vulkan,
+/// The backend on this platform.
+pub fn resolve(choice: BackendChoice) -> Backend {
+    resolve_for(choice, cfg!(target_os = "macos"))
 }
 
-impl BackendChoice {
-    const ALL: [Self; 3] = [Self::Auto, Self::Metal, Self::Vulkan];
-
-    /// The lowercase name.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Metal => "metal",
-            Self::Vulkan => "vulkan",
-        }
-    }
-
-    /// The backend on this platform.
-    pub fn resolve(self) -> Backend {
-        self.resolve_for(cfg!(target_os = "macos"))
-    }
-
-    /// The backend on macOS (`macos`) or elsewhere.
-    pub fn resolve_for(self, macos: bool) -> Backend {
-        match self {
-            Self::Metal => Backend::Metal,
-            Self::Vulkan => Backend::Vulkan,
-            Self::Auto if macos => Backend::Metal,
-            Self::Auto => Backend::Vulkan,
-        }
-    }
-}
-
-impl std::fmt::Display for BackendChoice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// A name that is no backend choice.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown backend {0:?}; expected one of: auto, metal, vulkan")]
-pub struct UnknownChoice(pub String);
-
-impl std::str::FromStr for BackendChoice {
-    type Err = UnknownChoice;
-
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|c| c.as_str() == name)
-            .ok_or_else(|| UnknownChoice(name.to_owned()))
+/// The backend on macOS (`macos`) or elsewhere.
+pub fn resolve_for(choice: BackendChoice, macos: bool) -> Backend {
+    match choice {
+        BackendChoice::Metal => Backend::Metal,
+        BackendChoice::Vulkan => Backend::Vulkan,
+        BackendChoice::Auto if macos => Backend::Metal,
+        BackendChoice::Auto => Backend::Vulkan,
     }
 }
 
@@ -86,7 +38,7 @@ pub fn choose(env: Option<&str>, project: BackendChoice) -> Result<Backend, Sele
         Some(value) => value.parse().map_err(SelectError::Env)?,
         None => project,
     };
-    Ok(choice.resolve())
+    Ok(resolve(choice))
 }
 
 /// [`choose`] with this process's `CONCORDIA_BACKEND`.

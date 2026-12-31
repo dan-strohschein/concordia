@@ -10,14 +10,14 @@ use concordia_core::math::Vec3;
 use concordia_core::time::TickRate;
 use concordia_input::ScreenView;
 use concordia_net::memory::MemoryHub;
-use concordia_net::session::ServerSecret;
+use concordia_net::session::{ServerSecret, SessionToken};
 use concordia_net_engine::checks::NetMismatches;
 use concordia_net_engine::config::channels;
 use concordia_net_engine::driver::{NetClient, NetDriver, NetServer};
 use concordia_net_engine::module::{NetHandle, build_identity};
-use concordia_net_engine::{NetRole, NetSection, SimulateSection};
+use concordia_net_engine::{NetRole, NetSection, PredictionSection, SimulateSection};
 use concordia_reflect::DynamicValue;
-use concordia_terra::RewindStats;
+use concordia_terra::{Resource, RewindStats};
 use serde_json::{Value, json};
 
 use crate::test_room::{at, flat};
@@ -31,7 +31,7 @@ const FAR: SimulateSection = SimulateSection {
 };
 
 /// One engine playing the sample.
-struct Side {
+pub(crate) struct Side {
     engine: Engine,
     session: SessionId,
     tick: u64,
@@ -43,9 +43,14 @@ impl Side {
     fn new(root: &std::path::Path, ids: u64) -> Self {
         let project = Project::load(root).unwrap();
         let mut config = EngineConfig::new(root);
+        config.modules = project.modules().unwrap();
+        Self::of(config, ids)
+    }
+
+    /// The sample as `config` runs it.
+    pub(crate) fn of(mut config: EngineConfig, ids: u64) -> Self {
         config.deterministic_ids = Some(ids);
         config.threads = NonZeroUsize::new(2).unwrap();
-        config.modules = project.modules().unwrap();
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut side = Self {
@@ -58,7 +63,7 @@ impl Side {
         side
     }
 
-    fn ok(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn ok(&mut self, method: &str, params: Value) -> Value {
         self.engine
             .call(self.session, method, params)
             .unwrap_or_else(|e| panic!("{method}: {e:?}"))
@@ -68,7 +73,7 @@ impl Side {
         self.engine.state::<NetHandle>().unwrap().clone()
     }
 
-    fn step(&mut self) {
+    pub(crate) fn step(&mut self) {
         self.tick += 1;
         self.ok("sim.step", json!({"ticks": 1}));
     }
@@ -79,7 +84,7 @@ impl Side {
     }
 
     /// Holds exactly `keys` from the next tick.
-    fn hold(&mut self, keys: &[&'static str]) {
+    pub(crate) fn hold(&mut self, keys: &[&'static str]) {
         for (key, pressed) in changes(&self.held, keys) {
             self.inject(json!({"Key": {"key": key, "pressed": pressed}}));
         }
@@ -111,12 +116,12 @@ impl Side {
     }
 
     /// The character of `player`: its id and its components.
-    fn character(&mut self, player: u16) -> Option<(String, Value)> {
+    pub(crate) fn character(&mut self, player: u16) -> Option<(String, Value)> {
         let mut all = self.all("coop.Fighter").into_iter();
         all.find(|(_, c)| c["NetOwner"]["player"] == player)
     }
 
-    fn fighter(&mut self, player: u16) -> Value {
+    pub(crate) fn fighter(&mut self, player: u16) -> Value {
         self.character(player).unwrap().1["coop.Fighter"].clone()
     }
 
@@ -125,7 +130,7 @@ impl Side {
     }
 
     /// Raises a signal the way a changed game would, on the entity `on`.
-    fn forge(&mut self, on: &str, name: &str, value: &Value) {
+    pub(crate) fn forge(&mut self, on: &str, name: &str, value: &Value) {
         let info = self.engine.registry().get_by_name(name).unwrap().info();
         let value = DynamicValue::from_json(info, value.clone()).unwrap();
         let world = self.engine.state_and_play_mut::<NetHandle>().1.unwrap();
@@ -140,14 +145,45 @@ impl Side {
         world.insert_dynamic(on.parse().unwrap(), value).unwrap();
     }
 
-    fn mismatches(&mut self) -> u64 {
-        let world = self.engine.state_and_play_mut::<NetHandle>().1.unwrap();
-        world
-            .resource::<NetMismatches>()
-            .map_or(0, NetMismatches::total)
+    pub(crate) fn mismatches(&mut self) -> u64 {
+        self.resource(NetMismatches::total).unwrap_or(0)
     }
 
-    fn errors(&mut self) -> Value {
+    /// What `f` reads from the play world's `T` (`None` without one).
+    pub(crate) fn resource<T: Resource, R>(&mut self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let world = self.engine.state_and_play_mut::<NetHandle>().1.unwrap();
+        world.resource::<T>().map(f)
+    }
+
+    fn client<R>(&self, f: impl FnOnce(&mut NetClient) -> R) -> Option<R> {
+        match self.handle().lock().as_mut() {
+            Some(NetDriver::Client(client)) => Some(f(client)),
+            _ => None,
+        }
+    }
+
+    /// This client's player, once it joined.
+    pub(crate) fn player(&self) -> Option<u16> {
+        self.client(|c| c.player().map(|p| p.0)).flatten()
+    }
+
+    /// The token this client would reconnect with.
+    pub(crate) fn token(&self) -> Option<SessionToken> {
+        self.client(|c| c.token().cloned()).flatten()
+    }
+
+    /// Why the server refused this client, if it did.
+    pub(crate) fn refused(&self) -> Option<String> {
+        self.client(|c| c.refused().map(str::to_owned)).flatten()
+    }
+
+    /// Tells the server this client leaves.
+    pub(crate) fn leave(&self) {
+        let left = self.client(|c| c.leave_now(std::time::Duration::ZERO));
+        left.expect("a client").unwrap();
+    }
+
+    pub(crate) fn errors(&mut self) -> Value {
         self.ok("log.tail", json!({"level": "error"}))["records"].clone()
     }
 }
@@ -167,36 +203,66 @@ pub(crate) fn copy_sample(root: &std::path::Path) {
     std::fs::copy(rules, root.join("build/coop_rules.wasm")).unwrap();
 }
 
+/// How a client joins a [`Yard`].
+pub(crate) struct Join {
+    pub(crate) simulate: SimulateSection,
+    /// Reconnects as the player it was issued to.
+    pub(crate) token: Option<SessionToken>,
+    /// Predicts as the sample says, or not at all.
+    pub(crate) prediction: bool,
+}
+
+impl Default for Join {
+    fn default() -> Self {
+        Self {
+            simulate: SimulateSection::default(),
+            token: None,
+            prediction: true,
+        }
+    }
+}
+
 /// A server and its clients.
-struct Yard {
+pub(crate) struct Yard {
     dir: tempfile::TempDir,
     hub: MemoryHub,
-    server: Side,
-    clients: Vec<Side>,
+    pub(crate) server: Side,
+    pub(crate) clients: Vec<Side>,
+}
+
+/// The sample's server in `root`, set up as `tweak` says, and the hub its clients connect to.
+fn serve(root: &std::path::Path, tweak: impl FnOnce(&mut NetSection)) -> (Side, MemoryHub) {
+    let server = Side::new(root, 5);
+    let (hub, transport) = MemoryHub::new(channels().unwrap());
+    let handle = server.handle();
+    let mut section = NetSection {
+        role: NetRole::Server,
+        checkpoint_every: 10,
+        ..handle.section().clone()
+    };
+    tweak(&mut section);
+    let driver = NetServer::new(
+        Box::new(transport),
+        section,
+        server.engine.registry(),
+        ServerSecret::from_seed(7),
+        build_identity(&server.engine).unwrap(),
+        TickRate::HZ_60,
+    );
+    handle.set(NetDriver::Server(Box::new(driver.unwrap())));
+    (server, hub)
 }
 
 impl Yard {
     fn new() -> Self {
+        Self::serving(|_| {})
+    }
+
+    /// A server whose `[net]` settings `tweak` changes.
+    pub(crate) fn serving(tweak: impl FnOnce(&mut NetSection)) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        copy_sample(root);
-        let server = Side::new(root, 5);
-        let (hub, transport) = MemoryHub::new(channels().unwrap());
-        let handle = server.handle();
-        let section = NetSection {
-            role: NetRole::Server,
-            checkpoint_every: 10,
-            ..handle.section().clone()
-        };
-        let driver = NetServer::new(
-            Box::new(transport),
-            section,
-            server.engine.registry(),
-            ServerSecret::from_seed(7),
-            build_identity(&server.engine).unwrap(),
-            TickRate::HZ_60,
-        );
-        handle.set(NetDriver::Server(Box::new(driver.unwrap())));
+        copy_sample(dir.path());
+        let (server, hub) = serve(dir.path(), tweak);
         Self {
             dir,
             hub,
@@ -205,37 +271,70 @@ impl Yard {
         }
     }
 
+    /// Another server of the same project, which nobody joins: for replays.
+    pub(crate) fn replayer(&self) -> Side {
+        serve(self.dir.path(), |_| {}).0
+    }
+
     /// A new client on a connection as `simulate` says; returns its place in `clients`.
-    fn join(&mut self, simulate: SimulateSection) -> usize {
-        let client = Side::new(self.dir.path(), 100 + self.clients.len() as u64);
+    pub(crate) fn join(&mut self, simulate: SimulateSection) -> usize {
+        self.join_as(Join {
+            simulate,
+            ..Join::default()
+        })
+    }
+
+    /// A client joining as `how` says; returns its place in `clients`.
+    pub(crate) fn join_as(&mut self, how: Join) -> usize {
+        let mut client = Side::new(self.dir.path(), 100 + self.clients.len() as u64);
         let handle = client.handle();
         let transport = Box::new(self.hub.connect().unwrap());
         let build = build_identity(&client.engine).unwrap();
         let section = handle.section().clone();
-        let driver = NetClient::new(transport, client.engine.registry(), build, None)
-            .and_then(|c| c.with_prediction(section.prediction))
+        let prediction = PredictionSection {
+            enabled: how.prediction,
+            ..section.prediction
+        };
+        let driver = NetClient::new(transport, client.engine.registry(), build, how.token)
+            .and_then(|c| c.with_prediction(prediction))
             .map(|c| c.with_interpolation(section.interpolation_ms, TickRate::HZ_60))
-            .and_then(|c| c.with_simulation(simulate, TickRate::HZ_60));
+            .and_then(|c| c.with_simulation(how.simulate, TickRate::HZ_60));
         handle.set(NetDriver::Client(Box::new(driver.unwrap())));
-        let mut client = client;
         client.inject(json!({"Viewport": {"width": 960.0, "height": 540.0}}));
         self.clients.push(client);
         self.clients.len() - 1
     }
 
-    fn step(&mut self, ticks: u32) {
+    pub(crate) fn step(&mut self, ticks: u32) {
         for _ in 0..ticks {
             self.server.step();
+            self.assert_within_budget();
             self.clients.iter_mut().for_each(Side::step);
         }
     }
 
+    /// No player was sent more on the last tick than `[net]` allows.
+    fn assert_within_budget(&self) {
+        let handle = self.server.handle();
+        let driver = handle.lock();
+        let Some(NetDriver::Server(server)) = driver.as_ref() else {
+            panic!("not a server");
+        };
+        let budget = u64::from(server.section().budget_bytes_per_tick);
+        for (connection, sent) in server.stats().connections() {
+            let bytes = sent.last_tick.bytes;
+            assert!(bytes <= budget, "{connection:?} was sent {bytes} bytes");
+        }
+    }
+
     /// Every client goes for an ember or a husk it sees, shooting husks and picking embers up.
-    fn fight(&mut self, ticks: u32) {
+    pub(crate) fn fight(&mut self, ticks: u32) {
         for tick in 0..ticks {
             if tick.is_multiple_of(6) {
-                for player in 0..self.clients.len() {
-                    play(&mut self.clients[player], player as u16, tick);
+                for client in &mut self.clients {
+                    if let Some(player) = client.player() {
+                        play(client, player, tick);
+                    }
                 }
             }
             self.step(1);
@@ -252,7 +351,7 @@ impl Yard {
 
 /// One decision of a scripted player: walk to the nearest ember, or keep off husks; fire at the
 /// nearest husk; grab every other time.
-fn play(side: &mut Side, player: u16, tick: u32) {
+pub(crate) fn play(side: &mut Side, player: u16, tick: u32) {
     let Some((id, me)) = side.character(player) else {
         return;
     };

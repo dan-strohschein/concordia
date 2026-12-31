@@ -109,7 +109,9 @@ async fn native_modules_link_into_the_player() {
         Path::new(env!("CARGO_BIN_EXE_concordia-player")),
         "the package reports the player built for the game"
     );
-    let notices = concordia_package::player_notices(&packaged.player).unwrap();
+    let notices =
+        concordia_package::player_notices(&packaged.player, concordia_package::Program::Player)
+            .unwrap();
     assert!(
         notices.contains("Jolt Physics"),
         "its notices are beside it"
@@ -363,7 +365,7 @@ fn effect_game(root: &Path, built: bool) {
 
 /// Whether a GPU can render the tests' frames.
 fn has_gpu() -> bool {
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let backend = concordia_rhi_select::resolve(concordia_rhi_select::BackendChoice::Auto);
     let found = concordia_rhi_select::new_headless(backend).is_ok();
     assert!(
         found || !concordia_testkit::device_required(backend),

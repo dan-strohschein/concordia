@@ -1,13 +1,21 @@
 //! Playing a project without a window, in real time (M22 22.3e): a development server, or a client
-//! nobody looks at. The dedicated server binary (22.4a) will build on it.
+//! nobody looks at. The dedicated server (`concordia-server`) builds on it.
 
+use std::any::Any;
 use std::future::Future;
+use std::time::Duration;
 
 use concordia_api::{Engine, EngineConfig, EngineHandle};
 use serde_json::json;
 
 use crate::error::PlayError;
-use crate::game_loop::{ENGINE_SHUTDOWN, OnStart};
+
+/// The longest the loop waits for the engine to stop after play ends.
+pub(crate) const ENGINE_SHUTDOWN: Duration = Duration::from_secs(30);
+
+/// Runs once the engine is up, before play; what it returns lives until play
+/// ends (a player's dev Engine API server).
+pub type OnStart = Box<dyn FnOnce(&EngineHandle) -> Result<Box<dyn Any>, PlayError>>;
 
 /// Starts an engine from `config` and plays `scene` until `stop` resolves; the engine has stopped
 /// when this returns. `on_start` runs before play, and what it returns lives as long as play.

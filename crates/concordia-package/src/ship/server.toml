@@ -1,0 +1,16 @@
+# This server's settings. What is commented out is as the game sets it.
+
+# The address and UDP port to listen on.
+# bind = "0.0.0.0:7777"
+
+# The most players at once (1 to 255).
+# max_players = 4
+
+# The most bytes sent to each player per tick (at least 64).
+# budget_bytes_per_tick = 1200
+
+# How far from a player things are sent, in metres.
+# relevance_radius = 60.0
+
+# How long a dropped player's place is kept, in seconds.
+# reconnect_grace_secs = 30

@@ -4,6 +4,7 @@
 Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns the garment asset (`.garment.ron`), its derived simulation mesh, embedding and tethers, and (from 8.8) the solver and its collision.
 
 ## Public entry points
+- Feature `gpu` (default): `GpuSolver`, `Backend::Gpu` and `ClothModule::new`'s device. Without it (a server) use `ClothModule::on_cpu`.
 - `Garment { source, simulation: SimSpec { triangles, max_error }, maps: Maps, tethers: TetherMode, solver: SolverSettings }` (`.garment.ron`, `EXTENSION`); `Garment::validate(vertices)`
 - `Maps { max_distance, backstop_distance, backstop_radius, stiffness, mass, damping }`, each a `Map::{Uniform(f32), PerVertex(Vec<f32>)}` over the simulation mesh's vertices; `Map::resolve`, `Maps::check`, `Maps::resolve -> VertexMaps` (one value per vertex each; `VertexMaps::check` holds every map's range)
 - `sim_mesh(&MeshData, &SimSpec) -> MeshData`: the render mesh welded (`concordia_assets::weld_positions`) and simplified (meshopt), with positions, triangles, joints and weights

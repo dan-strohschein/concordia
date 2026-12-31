@@ -24,12 +24,12 @@ pub(crate) use gpu::Slot;
 pub use gpu::{GiInputs, GiLight, GiPasses, GiProbes, GiSun, ProbeGrid};
 pub use probe::{BASE_HYSTERESIS, ProbeRay, ProbeState, chebyshev, hysteresis, relocate};
 pub use scene::{GiInstance, GiLook, GiScene, UpdateReport, material, proxy};
-pub use settings::{Gi, GiSettings, GiTechnique};
+pub use settings::{Gi, GiSettings, GiTechnique, GiTier};
 pub(crate) use state::GiState;
 pub(crate) use technique::GiFrame;
 pub use technique::{GiStats, PhotonStats};
-pub use tier::{GiTier, photon_supported};
 pub(crate) use tier::{Resolved, resolve};
+pub use tier::{default_tier, photon_supported, tier_on};
 
 // Photon is built in steps; its GPU parts land before the passes that use them (9.2b on).
 #[cfg_attr(not(test), allow(dead_code))]

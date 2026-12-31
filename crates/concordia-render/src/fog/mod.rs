@@ -7,12 +7,11 @@
 mod api;
 mod froxel;
 pub(crate) mod media;
-mod settings;
 mod volume;
 
 pub use api::{RenderSetFog, RenderSetFogParams, RenderSetFogResult};
+pub use concordia_render_types::settings::{FogSettings, MAX_FOG_GRID as MAX_GRID};
 pub(crate) use froxel::FroxelCamera;
 pub use froxel::{depth_at, depth_coord};
 pub(crate) use media::{MediaVolume, media_kernel, volume_rows};
-pub use settings::{FogSettings, MAX_GRID};
 pub(crate) use volume::{FogFrame, FogVolume, VolumeJob};

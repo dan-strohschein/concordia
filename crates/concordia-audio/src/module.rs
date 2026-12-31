@@ -26,7 +26,7 @@ impl AudioModule {
     pub fn new(settings: AudioSettings) -> Result<Self, crate::AudioError> {
         let shared = AudioShared::new(AudioCore::new(&settings)?);
         if shared.lock().backend_name() == "device" {
-            crate::device::spawn_pump(shared.downgrade());
+            crate::pump::spawn_pump(shared.downgrade());
         }
         Ok(Self { shared })
     }

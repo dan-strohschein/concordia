@@ -19,9 +19,12 @@
 //!   folder, sidecars, module builds (`crate::code` packs them), plugins that don't ship, and the
 //!   manifest's `[studio]`, `[gen]`, `[import]`, `[package]` and module `source`s.
 
+mod code;
 mod effects;
 mod scan;
 mod strip;
+
+pub(crate) use code::CodeContributor;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};

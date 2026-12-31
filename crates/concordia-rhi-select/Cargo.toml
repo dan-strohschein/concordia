@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+concordia-render-types.workspace = true
 concordia-rhi.workspace = true
 concordia-rhi-metal.workspace = true
 concordia-rhi-vulkan.workspace = true

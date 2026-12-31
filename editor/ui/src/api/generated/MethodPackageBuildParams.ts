@@ -22,6 +22,11 @@ export interface MethodPackageBuildParams {
    */
   out?: null | string;
   /**
+   * The dedicated server (Linux only) instead of the game: players join it with the game's
+   * `--connect`. Needs `[net]`.
+   */
+  server?: null | boolean;
+  /**
    * The game's version (default: `[package] version` in concordia.toml, else `0.1.0`).
    */
   version?: null | string;

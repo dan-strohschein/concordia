@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use concordia_save::Os;
 
 use crate::error::PackageError;
+use crate::program::Program;
 
 /// Names Windows keeps for devices, whatever their extension.
 const RESERVED: &[&str] = &["con", "prn", "aux", "nul"];
@@ -25,11 +26,35 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    /// The bundle of `game` at `version` for `os` on `arch`.
-    pub(super) fn new(os: Os, game: &str, version: &str, arch: &str) -> Result<Self, PackageError> {
+    /// The bundle of `program` for `game` at `version` for `os` on `arch`.
+    pub(super) fn new(
+        program: Program,
+        os: Os,
+        game: &str,
+        version: &str,
+        arch: &str,
+    ) -> Result<Self, PackageError> {
         let slug = file_name("the game's name", game)?;
         let version = file_name("the game's version", version)?;
         let name = |platform: &str| format!("{slug}-{version}-{platform}-{arch}");
+        if program == Program::Server {
+            return match os {
+                Os::Linux => {
+                    let executable = format!("{slug}-server");
+                    Ok(Self::folder(
+                        name("server-linux"),
+                        executable,
+                        ".tar.gz",
+                        slug,
+                    ))
+                }
+                _ => Err(PackageError::Bundle(
+                    "a server is packaged on Linux, for Linux; on this machine run it from the \
+                     project with `concordia run --server`"
+                        .into(),
+                )),
+            };
+        }
         Ok(match os {
             Os::MacOs => {
                 let root = PathBuf::from(format!("{slug}.app"));

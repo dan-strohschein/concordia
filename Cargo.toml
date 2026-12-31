@@ -84,6 +84,7 @@ concordia-material-graph = { path = "crates/concordia-material-graph" }
 concordia-nav = { path = "crates/concordia-nav" }
 concordia-assert = { path = "crates/concordia-assert" }
 concordia-replay = { path = "crates/concordia-replay" }
+concordia-player = { path = "crates/concordia-player" }
 concordia-runtime = { path = "crates/concordia-runtime" }
 concordia-package = { path = "crates/concordia-package" }
 concordia-playtest = { path = "crates/concordia-playtest" }
