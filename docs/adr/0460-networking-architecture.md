@@ -1,5 +1,5 @@
 # ADR-0460: Networking architecture: dedicated servers in charge, replication, RPCs and configurable prediction
-- Status: Proposed (M22, author decision 2026-12-12)
+- Status: Accepted (M22 gate, 2026-12-31; proposed M22, author decision 2026-12-12)
 - Date: 2026-12-12
 - Amends: `plans/later-backlog.md` §2 "Multiplayer and replication" (moved into M22); `docs/design.md` "Later: multiplayer/replication"
 - Builds on: ADR-0063 (the determinism contract, presentation-only state), ADR-0072 and ADR-0086 (replay, build identity, external inputs), ADR-0400 (the player runtime)

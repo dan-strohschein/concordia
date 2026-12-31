@@ -1,0 +1,34 @@
+[package]
+name = "concordia-server"
+description = "Concordia's dedicated server: hosts a packaged game for its players, with no renderer, window or audio device linked."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "concordia-server"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+concordia-core.workspace = true
+concordia-net-engine.workspace = true
+concordia-package = { path = "../concordia-package", default-features = false }
+concordia-player = { path = "../concordia-player", default-features = false }
+concordia-runtime = { path = "../concordia-runtime", default-features = false }
+concordia-save.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

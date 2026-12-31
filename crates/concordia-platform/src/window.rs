@@ -1,15 +1,12 @@
 //! One window on winit's event loop, reporting engine-owned events.
 
 use std::ffi::c_void;
-use std::num::NonZeroU32;
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use concordia_input::{CursorMode, InputEvent, TextInput};
-use concordia_reflect::Reflect;
-use serde::{Deserialize, Serialize};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState};
@@ -17,41 +14,13 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowId};
 
+use crate::WindowDesc;
 use crate::cursor::{CursorIcon, apply_cursor_mode, cursor_to_winit};
 use crate::error::PlatformError;
 use crate::gamepad::Gamepads;
 use crate::keys::{key_from_winit, mouse_button_from_winit};
 use crate::scroll::{magnify_from_winit, scroll_from_winit};
 use crate::typing::{Modifiers, insert, text_from_key};
-
-/// How to open a window.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[serde(deny_unknown_fields)]
-pub struct WindowDesc {
-    /// Title bar text.
-    pub title: String,
-    /// Width in logical pixels.
-    pub width: NonZeroU32,
-    /// Height in logical pixels.
-    pub height: NonZeroU32,
-    /// Whether the user can resize it.
-    pub resizable: bool,
-    /// Borderless fullscreen on the current display.
-    #[serde(default)]
-    pub fullscreen: bool,
-}
-
-impl Default for WindowDesc {
-    fn default() -> Self {
-        Self {
-            title: "Concordia".into(),
-            width: NonZeroU32::new(1280).expect("non-zero literal"),
-            height: NonZeroU32::new(720).expect("non-zero literal"),
-            resizable: true,
-            fullscreen: false,
-        }
-    }
-}
 
 /// The window's native view, for attaching a GPU surface. Valid while the window is open; use it
 /// on the main thread.

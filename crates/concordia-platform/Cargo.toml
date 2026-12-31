@@ -8,15 +8,20 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+default = ["window"]
+# Opens windows and reads gamepads; without it only `WindowDesc` is left (a server, M22 22.4a).
+window = ["dep:concordia-input", "dep:gilrs", "dep:thiserror", "dep:tracing", "dep:winit"]
+
 [dependencies]
-concordia-input.workspace = true
+concordia-input = { workspace = true, optional = true }
 concordia-reflect.workspace = true
-gilrs = "0.11.2"
+gilrs = { version = "0.11.2", optional = true }
 serde.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
+thiserror = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 # No wayland-csd-adwaita: it pulls the unmaintained ttf-parser (RUSTSEC-2026-0192); Linux windowing is not an M1 goal.
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+winit = { version = "0.30.13", optional = true, default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
 [dev-dependencies]
 concordia-scene.workspace = true

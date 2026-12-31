@@ -77,6 +77,8 @@ mod m1_physics_golden;
 mod m20_sequence;
 #[path = "../gates/m21_port_gaps.rs"]
 mod m21_port_gaps;
+#[path = "../gates/m22_networking.rs"]
+mod m22_networking;
 mod m23_arena;
 #[path = "../gates/m23a_actors.rs"]
 mod m23a_actors;
@@ -144,6 +146,7 @@ mod m9_perf;
 mod m9_quality;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
+mod playtest;
 mod port_gate;
 #[path = "../gates/port_m19.rs"]
 mod port_m19;
@@ -154,6 +157,7 @@ mod reference_blessing;
 mod replay_m1_physics;
 mod repo_hygiene;
 mod rig_fixtures;
+mod server;
 mod snuffer_twin;
 mod test_room;
 mod unreal_bundle;

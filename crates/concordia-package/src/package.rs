@@ -40,6 +40,23 @@ pub struct PackageManifest {
     pub packs: Vec<String>,
 }
 
+/// The backend `package.ron` records for a package without shaders.
+pub const NO_BACKEND: &str = "none";
+
+/// What a player binary says about its build (`--describe-build`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerInfo {
+    /// The engine's version.
+    pub engine_version: String,
+    /// It serves the Engine API on localhost.
+    pub engine_api: bool,
+    /// It links the renderer (a server mustn't).
+    #[serde(default)]
+    pub renderer: bool,
+    /// It was built with optimizations.
+    pub optimized: bool,
+}
+
 impl PackageManifest {
     /// Checks the format, the required names and the pack list (plain, distinct names).
     pub fn validate(&self) -> Result<(), PackageError> {

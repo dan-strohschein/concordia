@@ -1,12 +1,10 @@
 //! The `cpal` output: the default device, a mixer at the device's rate, and a callback that
 //! only renders and converts (no allocation, lock or system call). The stream lives on its own
-//! thread (cpal streams aren't `Send` everywhere) until the guard is dropped; a second thread
-//! refills streams and frees retired voices every 50 ms.
+//! thread (cpal streams aren't `Send` everywhere) until the guard is dropped (`pump` refills its streams).
 
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
@@ -127,25 +125,4 @@ fn fill<T: FromSample<f32>>(
             }
         }
     }
-}
-
-/// Refills streams and frees retired voices on the engine side every 50 ms, while `core` lives.
-pub(crate) fn spawn_pump(core: std::sync::Weak<std::sync::Mutex<crate::core::AudioCore>>) {
-    let _ = thread::Builder::new()
-        .name("concordia-audio-stream".into())
-        .spawn(move || {
-            while let Some(core) = core.upgrade() {
-                {
-                    let mut core = core.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(handle) = core.handle() {
-                        for e in handle.pump_streams() {
-                            tracing::warn!(target: "concordia::audio", error = %e, "a stream ended early");
-                        }
-                        handle.collect();
-                    }
-                }
-                drop(core);
-                thread::sleep(Duration::from_millis(50));
-            }
-        });
 }

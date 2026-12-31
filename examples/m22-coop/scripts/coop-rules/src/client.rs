@@ -40,9 +40,15 @@ const BOLT: &str = "asset:01a30f10-5fd5-7275-9ab6-1fff5a363212";
 const FLASH: u32 = 8;
 const BOLT_TICKS: u32 = 7;
 
-/// Turns this player's keys and pointer into inputs for their own character.
+/// Turns this player's keys and pointer into inputs for their own character. It works with
+/// `[net.prediction]` on or off: off, the character moves once the server has the input.
 pub(crate) fn steer(ctx: &mut RunCtx<'_>) -> Result<(), String> {
+    let link = ctx.signals::<Link>()?.into_iter().last();
+    let Some(me) = link.and_then(|(_, link)| link.now.player) else {
+        return Ok(());
+    };
     let ids = ctx.ids().to_vec();
+    let owners: Vec<NetOwner> = ctx.read()?;
     let inputs: Vec<InputActions> = ctx.read()?;
     let views: Vec<ScreenView> = ctx.read()?;
     let transforms: Vec<Transform> = ctx.read()?;
@@ -50,6 +56,9 @@ pub(crate) fn steer(ctx: &mut RunCtx<'_>) -> Result<(), String> {
     let fighters: Vec<Fighter> = ctx.read()?;
     let actions: Vec<PredictedActions> = ctx.read()?;
     for (i, &id) in ids.iter().enumerate() {
+        if owners[i].player != me {
+            continue;
+        }
         let direction = walk(&inputs[i]);
         let step = MoveInput {
             direction,

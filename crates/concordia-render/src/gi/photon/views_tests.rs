@@ -438,7 +438,7 @@ fn render_stats_report_the_tier_asked_for_and_the_one_that_ran() {
         boxes.image(&mut r, view(), ViewMode::lit, (32, 32));
         let gi = r.stats().gi.clone();
         let caps = r.device().caps().clone();
-        let (ran, reason) = tier.on(&caps);
+        let (ran, reason) = super::super::tier_on(tier, &caps);
         assert_eq!(gi.requested_tier, Some(tier));
         assert_eq!(gi.tier, Some(ran), "{gi:?}");
         assert_eq!(gi.tier_reason, reason, "{gi:?}");

@@ -35,6 +35,7 @@ Godot is MIT-licensed, so following its UX is compatible with the clean-room rul
 | 3D viewport and its toolbar | Viewport (native Metal, ADR-0043) | yes: Select and Move only |
 | Run controls (top right) | Play / Pause / Step / Stop (`sim.*`) | yes, with Step added (see below) |
 | Bottom panel: Output | Log (`log.tail`) | yes |
+| Run Multiple Instances | Play with 1 to 4 client windows, chosen beside Play; the Network panel shows and changes their connections (`net.playtest.*`) | networked projects |
 | History dock | Undo history (`txn.history`) | later |
 | Workspace switcher (2D/3D/Script/AssetLib) | 3D only | only "3D" shown |
 

@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["gpu"]
+# Solves on a GPU; without it, always on the CPU.
+gpu = ["dep:concordia-rhi", "dep:concordia-shaders"]
+
 [dependencies]
 concordia-anim.workspace = true
 concordia-api.workspace = true
@@ -20,9 +25,9 @@ concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-physics.workspace = true
 concordia-reflect.workspace = true
-concordia-rhi.workspace = true
+concordia-rhi = { workspace = true, optional = true }
 concordia-scene.workspace = true
-concordia-shaders.workspace = true
+concordia-shaders = { workspace = true, optional = true }
 concordia-terra.workspace = true
 meshopt-sys.workspace = true
 serde.workspace = true

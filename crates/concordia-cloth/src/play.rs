@@ -15,42 +15,47 @@ use concordia_core::ddc::Ddc;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_physics::{LayerMask, PhysicsQueries};
-use concordia_rhi::DeviceFactory;
 use concordia_scene::builtin::{Parent, world_transform};
-use concordia_shaders::ShaderCompiler;
 use concordia_terra::{
     InactiveInHierarchy, Phase, QueryFilter, Schedule, SystemCtx, Without, World, system,
 };
 
 use crate::{
     Backend, BackendChoice, BodyProxies, Cloth, ClothError, ClothState, ClothStatus, ClothWind,
-    ColliderSource, EXTENSION, Garment, GpuSolver, PROXIES_EXTENSION, Primitive, Simulation,
-    Surroundings, Tether, Wind, WornGarment, derived,
+    ColliderSource, EXTENSION, Garment, PROXIES_EXTENSION, Primitive, Simulation, Surroundings,
+    Tether, Wind, WornGarment, derived,
 };
 
 /// How far around the cloth world colliders are looked for (m).
 const REACH: f32 = 0.5;
 
-/// The engine's cloth solvers: the device factory, the shader compiler and the GPU backend once
-/// built.
+/// What a GPU solver is built from.
+#[cfg(feature = "gpu")]
+#[derive(Clone, Default)]
+pub(crate) struct GpuParts {
+    pub(crate) factory: Option<concordia_rhi::DeviceFactory>,
+    pub(crate) compiler: Option<Arc<dyn concordia_shaders::ShaderCompiler>>,
+}
+
+#[cfg(feature = "gpu")]
+impl std::fmt::Debug for GpuParts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuParts")
+            .field("device", &self.factory.is_some())
+            .field("compiler", &self.compiler.is_some())
+            .finish()
+    }
+}
+
+/// The engine's cloth solvers: what a GPU one needs, and it once built (`Some(None)`: there is
+/// none).
 pub(crate) struct Solvers {
-    factory: Option<DeviceFactory>,
-    compiler: Option<Arc<dyn ShaderCompiler>>,
-    gpu: Option<Option<Backend>>,
+    #[cfg(feature = "gpu")]
+    pub(crate) parts: GpuParts,
+    pub(crate) gpu: Option<Option<Backend>>,
 }
 
 impl Solvers {
-    pub(crate) fn new(
-        factory: Option<DeviceFactory>,
-        compiler: Option<Arc<dyn ShaderCompiler>>,
-    ) -> Self {
-        Self {
-            factory,
-            compiler,
-            gpu: None,
-        }
-    }
-
     /// The backend for `choice`; the GPU solver is built once per engine. A kernel a packaged
     /// game's shaders lack is an error naming it (D3), never a quiet fall back to the CPU.
     pub(crate) fn backend(&mut self, choice: BackendChoice) -> Result<Backend, ClothError> {
@@ -71,15 +76,22 @@ impl Solvers {
         })
     }
 
+    #[cfg(not(feature = "gpu"))]
     fn build(&self) -> Result<Option<Backend>, ClothError> {
-        let (Some(factory), Some(compiler)) = (self.factory.as_ref(), self.compiler.as_ref())
+        Ok(None)
+    }
+
+    #[cfg(feature = "gpu")]
+    fn build(&self) -> Result<Option<Backend>, ClothError> {
+        let (Some(factory), Some(compiler)) =
+            (self.parts.factory.as_ref(), self.parts.compiler.as_ref())
         else {
             return Ok(None);
         };
         let Ok(device) = factory() else {
             return Ok(None);
         };
-        match GpuSolver::new(Arc::from(device), compiler.as_ref()) {
+        match crate::GpuSolver::new(Arc::from(device), compiler.as_ref()) {
             Ok(gpu) => Ok(Some(Backend::Gpu(Arc::new(gpu)))),
             Err(e @ ClothError::MissingShader(_)) => Err(e),
             Err(_) => Ok(None),

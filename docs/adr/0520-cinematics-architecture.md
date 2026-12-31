@@ -30,7 +30,7 @@ Solo developers should be able to make high-fidelity cutscenes that the player t
    - Lip sync works offline, with opt-in aligner plugins.
 
 ## Consequences
-- Morph targets become a rendering feature, on the GPU, the CPU and in the path tracer, with glTF and FBX shape-key import.
+- Morph targets become a rendering feature, on the GPU, the CPU and in the path tracer, with glTF and FBX shape-key import. *(Moved to M24 with lip sync, 2026-12-30; ADR-0560.)*
 - Dialogue lines, subtitles, ducking and retargeting join the engine (M25a).
 - Shipped games that use pre-rendered shots need the video decoder in the M19 player.
 - The editor's cinematic timeline (M25b) reads this format. Agents edit it through `cinematic.apply`, one undo step per call.

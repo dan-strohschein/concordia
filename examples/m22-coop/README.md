@@ -17,6 +17,9 @@ just coop 2 75 10 0.01     # 75 ms each way (150 ms round trip), 10 ms jitter, 1
 The numbers are for **one way**, so the round trip gets twice as much. Closing every window, or
 Ctrl-C in the terminal, stops the server too.
 
+Or from the editor (`just coop-build`, then `just editor examples/m22-coop`): choose how many client windows beside Play. The
+editor is then the server, and its Network panel changes each window's lag while you play.
+
 By hand, one terminal each (`just coop-build` and `cargo build --release -p concordia-cli` first):
 
 ```sh
@@ -50,8 +53,8 @@ health lies down for three seconds, then starts again.
 `scripts/coop-rules/src` has one file for each side: `server.rs` decides, `predicted.rs` is what your
 client runs ahead of the server, `client.rs` is keys, camera, shapes and text.
 
-`concordia.toml` raises `rewind_cap_ms` to 350. How far back a shot may be checked has to cover the
-round trip and the 100 ms that others are shown behind; the default 200 is enough for about 60 ms.
+How far back a shot may be checked (`rewind_cap_ms`, 350 by default) has to cover the round trip and
+the 100 ms that others are shown behind.
 Measured on one machine over a real connection: with a simulated round trip of 190 ms (or 180 ms with
 10 ms jitter) every shot was checked against what the player saw; from 200 ms on none was, and shots
 are checked against where the husks are by then ("late").

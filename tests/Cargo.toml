@@ -72,6 +72,9 @@ toml.workspace = true
 [dev-dependencies]
 # The M19 gates read what a packaging run made.
 concordia-package.workspace = true
+concordia-player.workspace = true
+concordia-runtime.workspace = true
+concordia-save.workspace = true
 concordia-ai.workspace = true
 concordia-nav.workspace = true
 concordia-graph.workspace = true

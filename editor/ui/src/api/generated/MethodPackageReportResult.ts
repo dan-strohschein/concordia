@@ -34,7 +34,7 @@ export interface PackageReport {
    */
   archive_bytes: number;
   /**
-   * The GPU backend its shaders are for.
+   * The GPU backend its shaders are for (`none` for a server, which has none).
    */
   backend: string;
   /**
@@ -74,6 +74,10 @@ export interface PackageReport {
    * The player binary's bytes.
    */
   player_bytes: number;
+  /**
+   * The dedicated server, not the game.
+   */
+  server: boolean;
   /**
    * The pack's contents by kind, largest on disk first.
    */

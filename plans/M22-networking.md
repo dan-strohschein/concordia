@@ -1,5 +1,5 @@
 # M22: Networking and multiplayer (dedicated servers, replication, RPCs, configurable prediction)
-Status: **In progress**: waves 3 and 4 refined 2026-12-30 (R1–R9 below; ADR-0462 Proposed); 22.3-pre, 22.3a, 22.3b, 22.3c and 22.3e (the sample) built; the author's play-test (checkpoint 1) next, then 22.3d; M23 pauses at its checkpoint 3 until M22 is done; wave 1 (22.1a–22.1e) built and its 143 new tests green on 2026-12-12; wave 2 (22.2a–22.2e) built and its new tests green on 2026-12-13 (author decision, 2026-12-12; decisions N1–N12 settled with the author; ADR-0460 and ADR-0461 Proposed) · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
+Status: **Done 2026-12-31** (the gate and the full regression passed on Linux, the gate also on the author's Mac, and the author passed both checkpoints; see "Closed" under As built). Author decision 2026-12-12; N1–N12 settled with the author; R1–R9 refined waves 3 and 4 on 2026-12-30; ADR-0460 to ADR-0463 Accepted · Depends on: M0 (the fixed-step loop), M2 (scripts, replay), M3 (headless engines, Studio), ADR-0063 (the determinism contract and presentation-only state), ADR-0086 (replay v1), M21 (script access to gameplay, saves, level travel; wave 2 rebases on it), **M19 19.1a (`concordia-runtime`) and 19.3–19.4 (cook and pack) for wave 4's server build** · Detail level: **Refined** (waves 3 and 4: 2026-12-30) · Estimated effort: ~12 weeks of agent time (range 9–16), shortened in wall time by parallel steps
 
 > Added on 2026-12-12 by the author's decision: **co-op play for the reference port in the future** (the port is single-player today). It starts at 4 players and is built to grow to 100+.
 >
@@ -49,7 +49,7 @@ M22 builds on them; it doesn't build a second simulation path.
 | R2 | **A groundwork step (22.3-pre) comes first**, for the gaps found in the code as built |
 | R3 | **Prediction is off unless a game opts in**, per entity and per system |
 | R4 | **The interpolation delay defaults to 100 ms**, configurable |
-| R5 | **The lag-compensation cap defaults to 200 ms**, configurable |
+| R5 | **The lag-compensation cap defaults to 350 ms**, configurable (200 ms until checkpoint 1; raised by the author on 2026-12-30) |
 | R6 | **Projectile prediction is optional and the last part of 22.3b**; it moves to the backlog if it drags |
 | R7 | **The sample (22.3e) comes before the editor play-test (22.3d)**; the author plays it with simulated lag (**checkpoint 1**) |
 | R8 | **`concordia-server` links no renderer**, so `concordia-runtime` gets a `render` feature (22.4a) |
@@ -327,7 +327,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `a_rejected_action_rolls_back_its_effects`
 - **As built (2026-12-30):** `CharacterMover` with the input `MoveInput` (system `physics.mover`); `StartAction`, `PredictedActions` and `ActionRejected` for actions; cosmetics of predicted systems play once; `replicated(tolerance = ..)`; `[net.prediction] snap_distance`; `Follow` for cameras. The protocol version is 4. ADR-0462 has the details. Riding a moving platform is corrected nearly every tick, though drawn smoothly. Projectile prediction moved to the backlog (R6; `plans/later-backlog.md`, section 18). The sample (22.3e) should use `CharacterMover`, `StartAction` and `Follow`.
 
-**22.3c: Interpolation and lag compensation** (interpolation 100 ms, rewind cap 200 ms by default)
+**22.3c: Interpolation and lag compensation** (interpolation 100 ms, rewind cap 350 ms by default)
 - **What it builds:**
   - Remote entities shown a configurable delay behind, interpolated between snapshots and extrapolated briefly on loss.
   - A server-side history buffer for rewinding hit checks to what the shooter saw, within a cap.
@@ -335,7 +335,7 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - `remote_motion_is_smooth_under_jitter`
   - `a_hit_the_client_saw_is_honoured_within_the_cap`
   - `rewinds_past_the_cap_are_refused`
-- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 5. The cap covers the round trip and the interpolation delay together, so with the defaults a round trip over about 60 ms (less with jitter) is refused: the sample (22.3e) should set a higher cap. Only `Transform` interpolates.
+- **As built (2026-12-30):** `[net] interpolation_ms` and `rewind_cap_ms`; the `interp` and `rewind` modules of `concordia-net-engine`; Terra's `PlayerViews`, which carries what each player saw to physics; and `QueryFilter::seen_by` for Rust and scripts. ADR-0462 has the details. The protocol version is 5. The cap covers the round trip and the interpolation delay together, so the first default, 200 ms, refused a round trip over about 60 ms; it is 350 ms since checkpoint 1, which allows about 190 ms (less with jitter). Only `Transform` interpolates.
 
 **22.3d: Multi-client play-testing in the editor**
 - **What it builds:**
@@ -346,6 +346,14 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - an editor e2e test: start 2 clients, move one, and the other sees it
   - controls change the link
   - agents start a session over MCP
+- **As built (2026-12-30):** the crate `concordia-playtest` with `net.playtest.start`, `.status`, `.link`, `.call` and `.stop`, for the editor and agents alike.
+  - **The editor's engine is the server**, so its viewport, inspector and brain watching show the server's world. Each client is a `concordia run --connect` process with its own window. The engine talks to it over its stdin (`--serve-stdio`), and closing that ends it, even if the editor crashes.
+  - **Unsaved edits are played**, from a copy of the scene. Every way play ends closes the clients.
+  - In the editor: a choice beside Play (in the editor alone, or 1 to 4 client windows), and a Network panel with each client's lag, jitter, loss, state, bandwidth, corrections and delay. Both show only for projects with `[net]`.
+  - **Agents can play a client, not change the project through it:** `.call` takes pure queries and a short list of play and inspection methods. "Not mutating" wasn't enough: `scene.save` and `sim.stop` are neither mutating nor pure. Only projects with `[net]` get the methods.
+  - Two older editor timing bugs surfaced and are fixed: the scene's tab could come to the front over a tab opened at startup, and a graph constant could keep showing what was typed after a quick undo.
+  - Also new: `net.simulate` on a client, the client's connection in `net.stats`, `--pin-file`, and an explicit `net.session.start` now wins over `[net] role`.
+  - Not built: reopening a closed client during a play-test, seeing a client's screen from the editor or over MCP, and placing the windows side by side.
 
 **22.3e: The co-op sample**
 - **What it builds:** `examples/m22-coop`, an original small arena where up to 4 players fight server-owned enemies and pick up loot. It uses replicated properties, RPCs, predicted movement and a predicted attack. Nothing in it comes from the port.
@@ -367,12 +375,14 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
 - **Tests:**
   - `server_links_no_renderer_or_editor_crates`
   - `server_runs_headless_on_linux_ci`
+- **As built (2026-12-30, ADR-0463):** `crates/concordia-server` plays packages with `concordia-player`'s `Launch`, built without its new `window` feature. `concordia-runtime`'s `render` feature leaves out the renderer, RHI, shaders, windows, gamepads and the audio device; the renderer's settings types moved to `concordia-render-types`. **Changes from the plan:** the tick rate isn't a server setting (clients predict at the game's `[sim] rate_hz`), and `concordia-ui` stays linked (it does no drawing itself). **Added:** `concordia-player --connect <addr> --server-cert <file>`, because a packaged game had no way to join a server. The lean binary comes only from `cargo build -p concordia-server`: a workspace build joins features.
 
 **22.4b: Packaged server**
 - **What it builds:**
   - `concordia package --server` uses M19's cook and pack to build a Linux x86_64 server tarball, with notices.
 - **Tests:**
   - `a_packaged_server_runs_from_a_clean_folder`
+- **As built (2026-12-31, ADR-0463 D8):** `concordia package --server`, and `server` in `package.build`. The archive holds the server, the game without shaders, a commented `server.toml` and the notices. A server binary with the renderer in it is refused. A game with native code gets its own server, built as its player is.
 
 **22.4c: The 100-bot scale test plan** (written, not built; N8)
 - **What it covers:** `docs/networking/scale-test-plan.md`:
@@ -382,15 +392,20 @@ Added at wave 3's refinement (2026-12-30), from checking the plan against `main`
   - relevance settings
   - what to measure and the pass lines
   - the engine features it needs first
+- **Written 2026-12-31.** Found while writing it: a snapshot is one datagram a tick (1149 bytes at most), and the server packs each connection one after another; both may matter at 100.
 
 **22.4d: The gate and close**
 - **What it covers:** the gate test, then the full regression (see the development path), Status, As built and disk cleanup.
+- **As built so far (2026-12-31):** `tests/gates/m22_networking.rs` covers gate items 1 to 7; `just gate-tests M22` also runs the server and play-test tests and the editor's `playtest.spec.ts` (item 8). Item 1 runs the real server binary. Items 2 to 7 run in one process, where a checkpoint every tick lets each client compare its state at every tick it acknowledged. **Clarified:** a player who *leaves* gives up their place, so they rejoin as a new player without the token; the token is for a connection that was *cut*. **Fixed on the way:** the sample steered only predicted characters, so with prediction off nobody could move.
+- **The full regression (Linux, 2026-12-31; also covers the merged M23 work, R9):** engine 8,339 of 8,339 on the final run, doc tests, editor app, 560 editor unit tests, 69 editor end-to-end tests. The first run had 5 engine failures and none needed an engine change: 3 lacked Lamplight's built script module, and 2 open a real window, fail on the build machine's own desktop and pass on a virtual display (cause not found; the final run used the virtual display). Two editor tests failed: text typed before the last change was answered was lost (fixed for every such box in `useDraft`), and one test clicked before the form had caught up.
+- **The regression on GitHub's runners (2026-12-31, run 52919879872),** compared with the last full run from before M22 (52606719173, where about 100 GPU tests already failed on the virtual Mac). It found **a real bug:** once the server fell more than 64 ticks behind a client (a hitch, or a slow machine), it refused that player's input for good. It now takes the client's clock again after 8 server ticks of refusals (ADR-0462). Also fixed: `concordia-playtest` had no tracked `tests/`, and the Mac editor job did not build the samples' script modules. The M23 actor tests time out there (3 to 87 s here). A falling character's speed differed in its last digit on ARM: Jolt is built without fused multiply-add, but `jolt-sys`'s own C++ was not; now it is (#728).
+- **On the author's Mac (M3 Pro, 2026-12-31, #728's commit):** the character tests 7 of 7, with the same recorded steps as Linux; `just gate-tests M22` 8 of 8 and its editor test; the editor end-to-end tests 69 passed, 6 skipped. Real-Mac checks run there, not on GitHub's Macs (author decision, 2026-12-31). The gate now builds the editor page its test serves, which a fresh checkout lacks.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
-`just gate M22`, run on Linux CI and the Mac:
+`just gate M22`, run on Linux and the author's Mac:
 1. **The session.** A dedicated server (`concordia-server`) hosts `examples/m22-coop`. **Four headless clients** connect through the link simulator: 100 ms latency, 20 ms jitter, 2% loss.
 2. **Agreement.** Over a scripted session, every client's replicated state matches the server's at each acknowledged tick, and the world-hash checkpoints agree.
-3. **Join and reconnect.** A fifth connection is refused by the player cap. One client leaves and **rejoins mid-game** with its token. A dropped client **reconnects** within the grace period and gets its character back.
+3. **Join and reconnect.** A fifth connection is refused by the player cap. One client leaves and **rejoins mid-game** as a new player. A dropped client **reconnects** within the grace period and gets its character back.
 4. **Security.** A forged RPC (another player's entity) and an expired token are refused, and nothing changes.
 5. **Prediction.** It's honoured as configured: with movement prediction on, local movement responds the same tick and converges after corrections; with it off, clients show only server state.
 6. **Replay.** A server replay of the session reproduces its world hashes.
@@ -448,6 +463,12 @@ Scaffold first (the shared marks and the `concordia-net-engine` skeleton), then 
 - **22.2e** `record`: joins, leaves and RPCs are recorded per tick as one `net` external input, and a replay feeds them back with no transport (`NetPlayerJoined` / `NetPlayerLeft` signals let gameplay react). `checks`: per-connection checkpoints of the acked baseline (FNV-1a digests); the client compares replica and world and reports the first differing component; the server keeps `NetMismatches`.
 
 **Known limits carried on** (22.3-pre fixes most of them)**:** a client's world-versus-replica check covers values until the server next changes them; positions are local `Transform` translations (children are wrong until a world-position hook); a session started by `net.session.start` on a standalone project has no role tags; level travel restarts a session; RPCs raised before a client joins are dropped; client RPC order holds within one RPC type, not across types.
+
+### Closed (2026-12-31)
+- **Checkpoint 2 passed** (gate item 9): the author played the co-op sample from the editor with 4 client windows at a 150 ms round trip. "It felt good - it all worked exceptionally well."
+- **The gate** passed on Linux and on the author's Mac, and the full regression on Linux (22.4d has the numbers). The fixes merged after that regression (#726 to #728) were checked with their own and the related tests, not with another full run.
+- **Learned:** a new worktree needs `target/toolchain` linked to the main checkout's; without it the client windows quit when they can't compile shaders.
+- **Left for later:** the 100-player scale run (its plan is 22.4c's), and co-op in the port.
 
 ## References (clean room)
 - Public talks and papers on server-authoritative netcode, client-side prediction and lag compensation (for example Valve's public developer wiki on latency compensation, Glenn Fiedler's public articles on networked physics and snapshot interpolation, and GDC talks on networked action games).

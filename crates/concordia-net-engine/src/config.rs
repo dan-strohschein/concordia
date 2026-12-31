@@ -135,7 +135,7 @@ impl Default for NetSection {
             reconnect_grace_secs: 30,
             pin_file: ".concordia/net/server.cert.der".into(),
             interpolation_ms: 100,
-            rewind_cap_ms: 200,
+            rewind_cap_ms: 350,
             prediction: PredictionSection::default(),
             simulate: SimulateSection::default(),
         }

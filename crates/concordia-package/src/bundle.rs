@@ -8,18 +8,22 @@ use concordia_assets::AssetDb;
 use concordia_rhi::Backend;
 use concordia_shaders::{ShaderCompiler, Target};
 
-use crate::code::CodeContributor;
-use crate::cook::{Reach, cook};
+use crate::cook::{CodeContributor, CookContributor, Reach, cook};
 use crate::error::{PackageError, io};
 use crate::native::{NativeCode, game_player};
-use crate::package::{ENGINE_VERSION, Layout, PACKAGE_FORMAT, PackageManifest, write_package};
+use crate::package::{
+    ENGINE_VERSION, Layout, NO_BACKEND, PACKAGE_FORMAT, PackageManifest, write_package,
+};
 use crate::plugins::Plugins;
+use crate::program::Program;
 use crate::shaders::{SHADER_PREFIX, ShaderContributor};
 use crate::stock::StockPlayer;
 
 /// How to package a project.
 #[derive(Clone)]
 pub struct PackageOptions {
+    /// What the package is for.
+    pub program: Program,
     /// The stock player, copied into the bundle of a game without native code.
     pub player: StockPlayer,
     /// Where the player for a game with native modules or plugins comes from.
@@ -37,6 +41,7 @@ pub struct PackageOptions {
 impl std::fmt::Debug for PackageOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PackageOptions")
+            .field("program", &self.program)
             .field("player", &self.player)
             .field("native", &self.native)
             .field("backend", &self.backend)
@@ -76,8 +81,8 @@ pub fn backend_name(backend: Backend) -> &'static str {
 }
 
 /// Packages the project at `root` (its assets in `db`, opened with the project's importers) into
-/// the bundle folder `out`: `package.ron`, the base pack with the game's shaders for the host,
-/// and the player binary.
+/// the bundle folder `out`: `package.ron`, the base pack (a player's with the game's shaders for the
+/// host), and the program's binary.
 pub fn package_project(
     root: &Path,
     db: &mut AssetDb,
@@ -89,32 +94,27 @@ pub fn package_project(
     }
     let project =
         concordia_runtime::Project::load(root).map_err(|e| PackageError::Cook(e.to_string()))?;
-    let backend = match options.backend {
-        Some(b) => b,
-        None => project
-            .render_backend()
-            .map_err(|e| PackageError::Cook(e.to_string()))?,
-    };
     let ddc = root.join(".concordia/ddc");
-    let compiler = match &options.compiler {
-        Some(c) => Arc::clone(c),
-        None => concordia_shaders::dev_compiler(&ddc)
-            .map_err(|e| PackageError::Cook(format!("shaders: {e}")))?,
+    let shaders = match options.program {
+        Program::Player => Some(host_shaders(&project, options, &ddc)?),
+        Program::Server => None,
     };
-    let shaders = ShaderContributor::new(
-        Target::from(backend),
-        &ddc,
-        concordia_runtime::effective_closure_budget(project.closure_budget()),
-        compiler,
-    );
     let (player, code) = game_code(root, &project, options, &ddc)?;
-    let cooked = cook(root, db, &[&shaders, &code])?;
+    let backend = match &shaders {
+        Some((backend, _)) => backend_name(*backend),
+        None => NO_BACKEND,
+    };
+    let mut contributors: Vec<&dyn CookContributor> = vec![&code];
+    if let Some((_, shaders)) = &shaders {
+        contributors.insert(0, shaders);
+    }
+    let cooked = cook(root, db, &contributors)?;
     let manifest = PackageManifest {
         format: PACKAGE_FORMAT,
         game: cooked.game.clone(),
         version: options.version.clone(),
         engine_version: ENGINE_VERSION.to_owned(),
-        backend: backend_name(backend).to_owned(),
+        backend: backend.to_owned(),
         entry_scene: cooked.entry_scene.clone(),
         packs: Vec::new(),
     };
@@ -132,6 +132,32 @@ pub fn package_project(
         raw_bytes: cooked.bytes(),
         reach: cooked.reach,
     })
+}
+
+/// The backend the package's shaders are for, and what cooks them.
+fn host_shaders(
+    project: &concordia_runtime::Project,
+    options: &PackageOptions,
+    ddc: &Path,
+) -> Result<(Backend, ShaderContributor), PackageError> {
+    let backend = match options.backend {
+        Some(b) => b,
+        None => project
+            .render_backend()
+            .map_err(|e| PackageError::Cook(e.to_string()))?,
+    };
+    let compiler = match &options.compiler {
+        Some(c) => Arc::clone(c),
+        None => concordia_shaders::dev_compiler(ddc)
+            .map_err(|e| PackageError::Cook(format!("shaders: {e}")))?,
+    };
+    let shaders = ShaderContributor::new(
+        Target::from(backend),
+        ddc,
+        concordia_runtime::effective_closure_budget(project.closure_budget()),
+        compiler,
+    );
+    Ok((backend, shaders))
 }
 
 /// Puts the player binary at `to`: a hard link when the file system allows (the binary is only
@@ -164,6 +190,7 @@ fn game_code(
         &plugins,
         &options.player,
         &options.native,
+        options.program,
     )?;
     let code = CodeContributor {
         scripts,

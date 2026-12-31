@@ -31,11 +31,6 @@ pub struct NetOwner {
     pub player: u16,
 }
 
-/// The engine's `Predicted`: on a client, only its own character has it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "Predicted", default)]
-pub struct Predicted;
-
 /// The engine's `NetPlayerJoined`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "NetPlayerJoined")]

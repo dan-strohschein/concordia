@@ -108,6 +108,7 @@ pub fn package(src: &Path, bundle: &Path, native: NativeCode) -> Packaged {
 /// The tests' package options: this build's player and the shared compiler.
 pub fn package_options(native: NativeCode) -> PackageOptions {
     PackageOptions {
+        program: concordia_package::Program::Player,
         player: StockPlayer::Given(env!("CARGO_BIN_EXE_concordia-player").into()),
         native,
         backend: None,
@@ -244,7 +245,7 @@ pub async fn frame(
 /// `None`, said on stderr, on a machine without xvfb or lavapipe that isn't required to have them.
 #[cfg(target_os = "linux")]
 pub fn on_a_virtual_display(data: &Path) -> Option<std::process::Command> {
-    let backend = concordia_rhi_select::BackendChoice::Auto.resolve();
+    let backend = concordia_rhi_select::resolve(concordia_rhi_select::BackendChoice::Auto);
     let driver = std::fs::read_dir("/usr/share/vulkan/icd.d")
         .into_iter()
         .flatten()

@@ -40,6 +40,9 @@ pub struct PackageBuildParams {
     /// A dev build, which serves the Engine API on localhost so tests can drive the real game.
     /// Never hand one to players.
     pub dev: Option<bool>,
+    /// The dedicated server (Linux only) instead of the game: players join it with the game's
+    /// `--connect`. Needs `[net]`.
+    pub server: Option<bool>,
     /// Write the pack as a folder of files, for debugging.
     pub loose: Option<bool>,
     /// Who is asking.
@@ -179,6 +182,7 @@ impl Method for PackageBuild {
             out: output_folder(engine.project(), &out)?,
             version: p.version,
             dev: p.dev.unwrap_or(false),
+            server: p.server.unwrap_or(false),
             loose: p.loose.unwrap_or(false),
             warnings: unsaved_scene(engine, ctx).into_iter().collect(),
         };

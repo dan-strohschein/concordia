@@ -17,6 +17,7 @@ pub(crate) mod replay;
 pub(crate) mod rig;
 pub(crate) mod run;
 pub(crate) mod schema;
+pub(crate) mod stdio_api;
 pub(crate) mod studio;
 pub(crate) mod translate;
 pub(crate) mod vfx;

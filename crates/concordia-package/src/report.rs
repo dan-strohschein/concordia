@@ -45,7 +45,9 @@ pub struct PackageReport {
     pub version: String,
     /// A dev build: it serves the Engine API on localhost. Never hand one to players.
     pub dev: bool,
-    /// The GPU backend its shaders are for.
+    /// The dedicated server, not the game.
+    pub server: bool,
+    /// The GPU backend its shaders are for (`none` for a server, which has none).
     pub backend: String,
     /// The bundle, relative to the output folder.
     pub bundle: Option<String>,

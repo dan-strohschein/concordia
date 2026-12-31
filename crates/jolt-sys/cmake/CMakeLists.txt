@@ -27,7 +27,9 @@ target_link_libraries(concordia_jolt_ext PRIVATE Jolt)
 if(MSVC)
     target_compile_options(concordia_jolt_ext PRIVATE /GR-)
 else()
-    target_compile_options(concordia_jolt_ext PRIVATE -fno-rtti)
+    # As Jolt with CROSS_PLATFORM_DETERMINISTIC, whose flag stays in its own folder: ARM compilers
+    # would fuse a multiply and an add, and round differently from x86.
+    target_compile_options(concordia_jolt_ext PRIVATE -fno-rtti -ffp-contract=off)
 endif()
 
 install(TARGETS concordia_jolt_ext Jolt ARCHIVE DESTINATION lib)

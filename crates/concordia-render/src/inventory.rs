@@ -559,7 +559,8 @@ mod tests {
         let mut missing = Vec::new();
         let mut sites = 0;
         for path in rust_files(&src) {
-            let name = path.to_string_lossy();
+            // Inside `src` only: the checkout's own folder may be called anything.
+            let name = path.strip_prefix(&src).unwrap().to_string_lossy();
             if name.contains("test")
                 || name.ends_with("_check.rs")
                 || name.ends_with("inventory.rs")

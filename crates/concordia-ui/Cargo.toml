@@ -16,7 +16,7 @@ workspace = true
 blake3.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
-concordia-audio.workspace = true
+concordia-audio = { path = "../concordia-audio", default-features = false }
 concordia-core.workspace = true
 concordia-input.workspace = true
 concordia-material.workspace = true

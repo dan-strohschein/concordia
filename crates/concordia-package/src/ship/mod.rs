@@ -6,6 +6,8 @@
 //! - **Linux:** a folder, in a `.tar.gz`.
 //! - **Windows:** a folder whose `.exe` has the icon and opens no console, in a zip. Unsigned.
 //!
+//! A dedicated server (`Program::Server`) is a Linux folder with a `server.toml` to edit.
+//!
 //! Archives have fixed times, order, owners and modes, so two bundles of one project are
 //! byte-identical.
 
@@ -27,11 +29,15 @@ use crate::bundle::{PackageOptions, Packaged, package_project};
 use crate::error::{PackageError, io};
 use crate::notices::{NOTICES_FILE, player_notices};
 use crate::package::PACKAGE_FILE;
+use crate::program::Program;
 
 pub use licences::{ASSET_LICENCES_FILE, AssetLicence, AssetLicences};
 
 use icon::Icon;
 use plan::Plan;
+
+/// The settings file a server ships: every setting `concordia-server` reads, left as the game has it.
+const SERVER_SETTINGS: &str = include_str!("server.toml");
 
 /// How to bundle a project.
 #[derive(Debug, Clone)]
@@ -75,20 +81,29 @@ pub fn bundle_project(
         concordia_runtime::Project::load(root).map_err(|e| PackageError::Cook(e.to_string()))?;
     let game = &project.manifest.project.name;
     let version = &options.package.version;
-    let plan = Plan::new(os, game, version, std::env::consts::ARCH)?;
+    let program = options.package.program;
+    if program == Program::Server && project.manifest.net.is_none() {
+        return Err(PackageError::Bundle(
+            "this project has no [net] section, so nobody could join its server".into(),
+        ));
+    }
+    let plan = Plan::new(program, os, game, version, std::env::consts::ARCH)?;
     // Checked before the cook, which takes minutes.
     let icon = Icon::load(options.icon.as_deref())?;
 
     clear_old(&out.join(&plan.root), &plan)?;
     let data = out.join(&plan.data);
     let packaged = package_project(root, db, &data, &options.package)?;
-    let notices = player_notices(&packaged.player)?;
+    let notices = player_notices(&packaged.player, program)?;
     let licences = licences::report(root, &packaged.reach)?;
     write(&data.join(NOTICES_FILE), notices.as_bytes())?;
     write(
         &data.join(ASSET_LICENCES_FILE),
         licences.to_markdown(game).as_bytes(),
     )?;
+    if program == Program::Server {
+        write(&data.join("server.toml"), SERVER_SETTINGS.as_bytes())?;
+    }
     let mut warnings = packaged.reach.warnings.clone();
     warnings.extend(licences.warning());
 

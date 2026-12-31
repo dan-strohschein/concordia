@@ -721,6 +721,7 @@ dependencies = [
  "concordia-package",
  "concordia-pathtrace",
  "concordia-platform",
+ "concordia-playtest",
  "concordia-plugin-obj",
  "concordia-plugin-sfx",
  "concordia-render",
@@ -1399,6 +1400,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-playtest"
+version = "0.0.0"
+dependencies = [
+ "concordia-api",
+ "concordia-command",
+ "concordia-core",
+ "concordia-net-engine",
+ "concordia-reflect",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-plugin-obj"
 version = "0.0.0"
 dependencies = [
@@ -1544,6 +1561,7 @@ dependencies = [
 name = "concordia-rhi-select"
 version = "0.0.0"
 dependencies = [
+ "concordia-render-types",
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-rhi-vulkan",
@@ -1598,10 +1616,12 @@ dependencies = [
  "concordia-fracture",
  "concordia-gen-api",
  "concordia-input",
+ "concordia-material",
  "concordia-nav",
  "concordia-net-engine",
  "concordia-physics",
  "concordia-platform",
+ "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
  "concordia-replay",

@@ -1,5 +1,5 @@
-# M25a: Cinematics engine (cinematic assets, live playback, faces, dialogue, pre-rendered shots)
-Status: Planned (author decision, 2026-12-08; ADR-0520 Proposed) · Depends on: M2 (Terra signals, audio 2.7a, in-game UI 2.7b, replay 2.8), M8 (physics sensors), M12 (`.clip.ron`, curves, rigs, IK), M16 (the physical camera, DoF, motion blur), M20 (clip format additions, `anim.render` preview streaming) · Detail level: **Outline; refined at 25a.0** · Estimated effort: ~7–9 weeks, author plus parallel agent workstreams
+# M25a: Cinematics engine (cinematic assets, live playback, dialogue, pre-rendered shots)
+Status: Planned (author decision, 2026-12-08; ADR-0520 Proposed) · Depends on: M2 (Terra signals, audio 2.7a, in-game UI 2.7b, replay 2.8), M8 (physics sensors), M12 (`.clip.ron`, curves, rigs, IK), M16 (the physical camera, DoF, motion blur), M20 (clip format additions, `anim.render` preview streaming), M24a 24a.1–24a.2 (morph targets, faces and lip sync) · Detail level: **Outline; refined at 25a.0** · Estimated effort: ~6–7 weeks, author plus parallel agent workstreams
 
 > Added on 2026-12-08 by the author's decision. M25 is split into four parts, each with its own plan and gate: **M25a engine** (this file), [M25b script room](M25b-script-room.md), [M25c crew](M25c-cinematics-crew.md) and [M25d first film](M25d-first-film.md). ADR block 0520–0539. **Not test-first** (the author's decision, 2026-12-07): each step is built first, then the tests worth having are added at the end of the step, before its PR.
 
@@ -13,7 +13,7 @@ A solo developer should be able to make a high-fidelity cutscene that the player
 - deterministic replay
 - the headless Blender bridge (ADR-0085)
 
-What it lacks is the **cinematic** itself: a text asset that puts shots, cameras, performances, dialogue and sound on one timeline and binds them to live game entities. It also lacks faces, dialogue, capture and a pre-rendered path.
+What it lacks is the **cinematic** itself: a text asset that puts shots, cameras, performances, dialogue and sound on one timeline and binds them to live game entities. It also lacks dialogue, capture and a pre-rendered path. (Faces come from M24.)
 
 The author's decisions (2026-12-08):
 1. **Live playback is the default.** A cinematic plays in the running game, in real time, with the player's actual character and gear. **Pre-rendered** video is an opt-in per cinematic, for very high-quality shots such as path-traced hero shots.
@@ -25,7 +25,6 @@ The author's decisions (2026-12-08):
 - The `.cinematic.ron` format and the `concordia-cinematic` crate: shots, tracks, bindings and takes.
 - A deterministic evaluator and a player with the game handoff: trigger, input lock, camera blend, skip and restore.
 - `cinematic.*` Engine API methods and MCP tools.
-- Morph targets end to end, plus visemes and a lip-sync track.
 - Dialogue lines, subtitles and ducking.
 - Skeleton retargeting.
 - Capture: frame sequences, a playblast, a contact sheet and an optional ffmpeg encode.
@@ -33,6 +32,7 @@ The author's decisions (2026-12-08):
 - Blender bridge v2: layout export and take import.
 
 **Not in scope**
+- Morph targets, faces and lip sync. Those are M24a (24a.1–24a.2).
 - Any UI. That is M25b.
 - The crew. That is M25c.
 - Motion matching, full-body IK, physics-based animation and crowd cinematics (backlog).
@@ -52,6 +52,7 @@ The author's decisions (2026-12-08):
   - The clip format additions (ADR-0421).
   - `anim.render` streaming through the preview slot, which capture reuses.
   - The shared Hermite curves.
+- **M24a:** morph targets, viseme tracks and `face.*` (24a.1–24a.2).
 - **M4/M14:** `concordia-pathtrace` for path-traced frames.
 - **M19** (optional): the player runtime, which must play pre-rendered video in shipped games.
 
@@ -61,12 +62,12 @@ The author's decisions (2026-12-08):
 - `crates/concordia-video`: decoding the pre-rendered video, and syncing it to the audio clock.
 
 **Touched**
-- `concordia-anim`: morph weight channels in `clip.rs` (skipped today) and a retarget module.
-- `concordia-render`: GPU morph targets next to `skinning.rs`, frame-sequence capture, and a video plane or fullscreen pass.
-- `concordia-pathtrace`: morph parity and frame capture.
+- `concordia-anim`: a retarget module.
+- `concordia-render`: frame-sequence capture, and a video plane or fullscreen pass.
+- `concordia-pathtrace`: frame capture.
 - `concordia-audio`: dialogue lines, a ducking sidechain, and subtitles timing.
-- `concordia-import-gltf` and `concordia-import-fbx`: shape keys and cameras.
-- `concordia-api` and `concordia-mcp`: `cinematic.*`, `dialogue.*`, `face.*`, `blender.*`.
+- `concordia-import-gltf` and `concordia-import-fbx`: cameras.
+- `concordia-api` and `concordia-mcp`: `cinematic.*`, `dialogue.*`, `blender.*`.
 - `tools/blender-bridge`: layout export and take import.
 
 **Elsewhere**
@@ -80,7 +81,7 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 - **Objective:** turn this outline into refined steps and write ADR-0520.
 - **Deliverables:**
   - The refined plan.
-  - ADR-0520 confirmed, with ADR-0523+ as needed (the video codec, the viseme set).
+  - ADR-0520 confirmed, with ADR-0523+ as needed (the video codec).
   - The codec decision (see Open questions).
 - **Done criteria:** the author approves the refined plan.
 
@@ -132,25 +133,8 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 - **Tests (end of step):** apply all-or-nothing, undo, attribution, and the schema size per tool.
 - **Done criteria:** an MCP client builds the example cinematic from empty.
 
-### Phase 25a.5: Morph targets
-- **Objective:** shape keys play, render, and path-trace.
-- **Deliverables:**
-  - Morph weights sampled in `concordia-anim/src/clip.rs`, which skips them today.
-  - A `MorphWeights` component.
-  - GPU morph deltas applied before skinning, in the same pass family as `concordia-render/src/skinning.rs`.
-  - CPU parity in the CPU skinning reference and the path tracer.
-  - Shape keys from glTF and FBX.
-- **Tests (end of step):** CPU and GPU parity on a morphed cube within tolerance; golden stills of a face at three weights; imported weight channels sampled.
-- **Done criteria:** a glTF face with shape keys animates in the viewport and in a reference render.
-
-### Phase 25a.6: Faces and lip sync
-- **Objective:** faces that speak and emote.
-- **Deliverables:**
-  - The engine's **viseme set**, taken from public phoneme→viseme research and recorded in the ADR, plus a face map from visemes and expressions to a model's shape keys.
-  - A viseme track, plus eye look-at (reusing the M12 aim and look-at units) and blinks.
-  - `face.lipsync` builds a viseme track offline from a line's audio and its text. It uses energy and spectral features plus the text's phonemes from a small built-in grapheme→phoneme table. Better aligners are opt-in plugins.
-- **Tests (end of step):** a deterministic viseme track for a fixture line; the face map validated against the model's shape keys.
-- **Done criteria:** a fixture line plays with readable lip sync, as judged by the author on a still strip.
+### Phases 25a.5 and 25a.6: moved to M24a
+Morph targets are now [M24a](M24a-characters.md) 24a.1, and faces and lip sync are 24a.2 (author decision, 2026-12-30; ADR-0560). The numbers are not reused. Cinematics here play 24a.2's viseme tracks.
 
 ### Phase 25a.7: Dialogue, subtitles and ducking
 - **Objective:** lines spoken, captioned and mixed.
@@ -216,7 +200,6 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 ## Risks & mitigations
 | Risk | Mitigation |
 |---|---|
-| Lip sync without an ML aligner looks poor | Keep the track editable in Blender (25a.11), with opt-in aligner plugins; judge it on still strips, not by a metric |
 | The video codec's licence and size in shipped games | Pick a royalty-free codec with a permissive decoder (AV1 via dav1d, BSD-2); decide at 25a.0 |
 | Restoring game state after a cinematic is subtle | Restrict it to bound entities, with explicit `on_finish`; replay tests on every edge (skip, mid-blend) |
 | Tool schemas exceed role budgets | Slim schemas: one `cinematic.apply` with an edit enum, not one tool per edit |
@@ -225,12 +208,10 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 ## Open questions
 1. **The video codec:** AV1 (dav1d), VP9 (libvpx) or an image-sequence pack. I recommend AV1 via dav1d.
 2. **Hybrid cinematics** (some shots pre-rendered, some live): should that be in 25a.10, or later? I recommend in, since it is the common case for hero shots.
-3. **Lip sync without audio** (a scratch line from text only): timing from the text's word rate. I recommend yes.
 
 ## ADRs to write (block 0520–0539)
 - **0520:** the cinematics architecture: the `.cinematic.ron` asset, bindings and takes, live by default with pre-rendered as an opt-in, the handoff, and the Blender-as-workshop boundary.
 - **0523** (if needed): the video codec and in-game playback.
-- **0524** (if needed): the viseme set and the face map.
 
 ## Effort estimate
 | Step | Estimate |
@@ -240,8 +221,6 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 | 25a.2 Evaluator | 3–4 days |
 | 25a.3 Player and handoff | 3–4 days |
 | 25a.4 API and tools | 2 days |
-| 25a.5 Morph targets | 3–4 days |
-| 25a.6 Faces and lip sync | 4–6 days |
 | 25a.7 Dialogue | 3 days |
 | 25a.8 Retargeting | 3–4 days |
 | 25a.9 Capture | 3 days |
@@ -253,8 +232,7 @@ Each step lists its objective, deliverables, the tests added at the end of the s
 (Filled in as each step lands.)
 
 ## References (clean room)
-- Public phoneme→viseme research and published viseme tables (cited in ADR-0524 when written).
-- glTF 2.0 specification: morph targets and cameras.
+- glTF 2.0 specification: cameras.
 - Blender Python API documentation (the bridge runs in the user's own Blender).
 - dav1d (BSD-2) documentation, if chosen.
 - Film-craft literature on shot grammar is cited in M25c's skills, not here.

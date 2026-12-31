@@ -1,6 +1,7 @@
 //! `concordia.toml`: every section is optional and unknown keys are errors.
 
 use concordia_platform::WindowDesc;
+use concordia_render_types::settings;
 use serde::{Deserialize, Serialize};
 
 /// `[net]`: the session role, addresses, player cap, budgets and checkpoints.
@@ -426,7 +427,7 @@ pub struct RenderSection {
     pub draw_replay: bool,
     /// GPU backend: `auto` (Metal on macOS, Vulkan elsewhere), `metal` or `vulkan`;
     /// `CONCORDIA_BACKEND` overrides it.
-    pub backend: concordia_rhi_select::BackendChoice,
+    pub backend: settings::BackendChoice,
     /// Draw static meshes with meshlets through the meshlet path (ADR-0100); on by default.
     pub meshlets: bool,
     /// Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default.
@@ -435,24 +436,24 @@ pub struct RenderSection {
     /// `threshold_pixels`): 1 by default, 0 draws every mesh in full.
     pub mesh_lod_threshold: f32,
     /// The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
-    pub temporal: concordia_render::temporal::TemporalBackend,
+    pub temporal: settings::TemporalBackend,
     /// Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
-    pub upscale: concordia_render::temporal::Upscale,
+    pub upscale: settings::Upscale,
     /// The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device
     /// can't run virtual shadow maps) or `csm`.
-    pub shadows: concordia_render::vsm::ShadowTechnique,
+    pub shadows: settings::ShadowTechnique,
     /// `[render.vsm]`: the virtual shadow maps' pool, levels and biases.
-    pub vsm: concordia_render::vsm::VsmSettings,
+    pub vsm: settings::VsmSettings,
     /// Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon),
     /// `probes` (M4 4.8) or `off`.
-    pub gi: concordia_render::gi::GiTechnique,
+    pub gi: settings::GiTechnique,
     /// `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre).
-    pub probes: concordia_render::gi::GiSettings,
+    pub probes: settings::GiSettings,
     /// Photon's tier: `low` (probes), `medium`, `high` or `epic` (M9 9.9b); unset, the device's
     /// default (`high` with hardware ray tracing, else `medium`).
-    pub gi_tier: Option<concordia_render::gi::GiTier>,
+    pub gi_tier: Option<settings::GiTier>,
     /// `[render.fog]`: how a scene's `Fog` is drawn (on; froxels across, down and deep; reach).
-    pub fog: concordia_render::fog::FogSettings,
+    pub fog: settings::FogSettings,
 }
 
 impl Default for RenderSection {
@@ -464,13 +465,13 @@ impl Default for RenderSection {
             backend: Default::default(),
             meshlets: true,
             culling: true,
-            mesh_lod_threshold: concordia_render::DEFAULT_LOD_THRESHOLD,
+            mesh_lod_threshold: concordia_render_types::DEFAULT_LOD_THRESHOLD,
 
-            temporal: concordia_render::temporal::TemporalBackend::own,
+            temporal: settings::TemporalBackend::own,
             upscale: Default::default(),
-            shadows: concordia_render::vsm::ShadowTechnique::vsm,
+            shadows: settings::ShadowTechnique::vsm,
             vsm: Default::default(),
-            gi: concordia_render::gi::GiTechnique::photon,
+            gi: settings::GiTechnique::photon,
             probes: Default::default(),
             gi_tier: None,
             fog: Default::default(),

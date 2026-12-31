@@ -25,10 +25,13 @@ pub(crate) struct Args {
     /// A dev build: it serves the Engine API on localhost. Never hand one to players.
     #[arg(long)]
     dev: bool,
+    /// Package the dedicated server instead of the game (on Linux; needs `[net]`).
+    #[arg(long, conflicts_with = "dev")]
+    server: bool,
     /// Write the pack as a folder of files, for debugging.
     #[arg(long)]
     loose: bool,
-    /// The stock player to ship (default: the one installed with the engine).
+    /// The stock player, or server with `--server`, to ship (default: the one installed with the engine).
     #[arg(long)]
     player: Option<PathBuf>,
     /// Print the report as JSON.
@@ -50,6 +53,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
         out: out.clone(),
         version: args.game_version.clone(),
         dev: args.dev,
+        server: args.server,
         loose: args.loose,
         warnings: Vec::new(),
     };
@@ -75,7 +79,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
 fn describe(report: &PackageReport) -> String {
     let mut out = String::new();
     if let (Some(bundle), Some(archive)) = (&report.bundle, &report.archive) {
-        let kind = if report.dev { " (dev build)" } else { "" };
+        let kind = match (report.dev, report.server) {
+            (true, _) => " (dev build)",
+            (_, true) => " (server)",
+            _ => "",
+        };
         let _ = writeln!(out, "{} {}{kind}", report.game, report.version);
         let _ = writeln!(out, "  bundle   {bundle}");
         let _ = writeln!(out, "  archive  {archive} ({})", size(report.archive_bytes));

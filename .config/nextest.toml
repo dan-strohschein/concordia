@@ -193,6 +193,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = "binary_id(concordia-tests::integration) & test(/^port_m[0-9]+::/)"
 slow-timeout = { period = "120s", terminate-after = 30 }
 
+# The dedicated server's test (M22 22.4a) builds the server alone, with its own features (the engine
+# once more, minutes the first time), and packages the co-op sample.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^(server|m22_networking)::/)"
+slow-timeout = { period = "60s", terminate-after = 40 }
+
 # M19's gate packages a new project with debug binaries: every shader compiles from nothing.
 [[profile.default.overrides]]
 filter = "binary_id(concordia-tests::integration) & test(/^m19_[a-z_]+::/)"
