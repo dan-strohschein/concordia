@@ -36,7 +36,7 @@ Characters whose faces move and speak, and whose bodies react when they are hit,
 **Elsewhere:** `tests/gates/m24a.rs`, `examples/m24-characters/` (the sample).
 
 ## How M24a is built and tested
-The author's standing loop (2026-12-11): build each stream, then write its new tests and run them suite by suite, re-running only what failed. The full regression runs once, at the end of this part.
+The author's loop (2026-12-11, and 2026-12-30 for the parts): build each stream, add its new tests, run them, fix what fails, and re-run only the failed ones. **This part has no full test run.** All of M24 gets one, at the very end ([M24c](M24c-splats.md)'s 24c.3).
 
 **Streams.** Morphs → faces, and joints → ragdolls. They can run at the same time in their own worktrees.
 
@@ -433,10 +433,10 @@ Everything about how the body moves is **presentation**, as garments are (`cloth
 **Order.** 24a.3a → 24a.4a–24a.4b. 24a.3b–24a.3c run beside them. 24a.4c, 24a.4d and 24a.4e are independent after 24a.4b.
 
 ### Phase 24a.5: Gate, docs and close-out
-- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked, the full regression.
+- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked. New tests only; no full regression.
 
 ## Milestone gate
-`tests/gates/m24a.rs` (`just gate M24a`), on `examples/m24-characters/`:
+`tests/gates/m24a.rs` (`just gate-tests M24a`, which runs only these tests), on `examples/m24-characters/`:
 1. A character's face plays a spoken line through morph targets.
 2. A door on a hinge and a chain move as joints, and a weak joint breaks once.
 3. A character flinches at a hit, is knocked down and gets up. Another dies and loses a limb.
@@ -465,7 +465,7 @@ Each phase lists its own. For the whole part:
 | 24a.2 Faces and lip sync | 8–11 days |
 | 24a.3 Joints | 2–2.5 weeks |
 | 24a.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
-| 24a.5 Gate and close-out | 3–5 days |
+| 24a.5 Gate and close-out | 2–3 days |
 
 24a.1 and 24a.2 were 3–4 and 4–6 days in M25a's outline. Refining them added the path tracer's posed meshes, the Godot import, eyes and blinks, and playing in games as well as cinematics. Nothing has been measured yet.
 

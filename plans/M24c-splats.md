@@ -1,5 +1,5 @@
 # M24c: Gaussian splats (captured places to walk in)
-Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (navigation), M4 (virtual shadow maps, temporal, path tracer), M9 (Photon), M19 (the cook and the pack); M24b only for loading captures with cells · Detail level: **24c.1 refined 2026-12-30; 24c.0 and 24c.2 outline** · Estimated effort: ~6–8 weeks of work (rough until 24c.0)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (navigation), M4 (virtual shadow maps, temporal, path tracer), M9 (Photon), M19 (the cook and the pack); M24b only for loading captures with cells · Detail level: **24c.1 refined 2026-12-30; 24c.0, 24c.2 and 24c.3 outline** · Estimated effort: ~6–8 weeks of work (rough until 24c.0)
 
 > Added on 2026-12-30 by the author's decision, and split into three parts the same day, each with its own plan and gate: [M24a characters](M24a-characters.md), [M24b worlds](M24b-worlds.md) and **M24c splats** (this file). ADR block 0560–0579.
 
@@ -19,7 +19,7 @@ Captures of real places, made with a phone or a camera, become places in a game.
 - **Elsewhere:** `tests/gates/m24c.rs`, `examples/m24-capture/` (the sample).
 
 ## How M24c is built and tested
-The author's standing loop (2026-12-11): build each stream, then write its new tests and run them suite by suite, re-running only what failed. The full regression runs once, at the end of this part.
+The author's loop (2026-12-11, and 2026-12-30 for the parts): build each stream, add its new tests, run them, fix what fails, and re-run only the failed ones. **This part has no full test run.** All of M24 gets one, at the very end (24c.3).
 
 It can run beside M24a and M24b in its own worktree. M24a's morphs and M24b's terrain also touch the renderer, so the lead merges them in turn.
 
@@ -142,10 +142,15 @@ pub struct SplatCloud {
 - `KHR_gaussian_splatting`: reported as ratified on 2026-09-03 by [one secondary source](https://radiancefields.com/platforms/the-khronos-group), with SPZ compression a separate draft. Confirm in Khronos' registry.
 
 ### Phase 24c.2: Gate, docs and close-out
-- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked, the full regression.
+- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked. New tests only; no full regression.
+
+### Phase 24c.3: The end of M24
+Runs once, after the last of M24a, M24b and M24c is done, whichever that is.
+- **Deliverables:** one full test run over everything (`just ci`, all three parts' gates, and the goldens on Metal and Vulkan). Fix what fails and re-run only the failed tests. Then close the milestone and clean up the disk.
+- **Done criteria:** every test in that run has passed, in the run itself or after its fix.
 
 ## Milestone gate
-`tests/gates/m24c.rs` (`just gate M24c`), on `examples/m24-capture/`:
+`tests/gates/m24c.rs` (`just gate-tests M24c`, which runs only these tests), on `examples/m24-capture/`:
 1. PLY, SPZ and glTF files of one capture import and agree.
 2. The player walks through a captured room, casts a shadow in it and is lit by it.
 3. Meshes pass in front of and behind a capture correctly.
@@ -167,7 +172,8 @@ Listed in 24c.1. The largest is speed on the dev Mac, measured at the end of 24c
 |---|---|
 | 24c.0 Refinement | 1 day |
 | 24c.1 Gaussian splats | 5–6.5 weeks |
-| 24c.2 Gate and close-out | 3–5 days |
+| 24c.2 Gate and close-out | 2–3 days |
+| 24c.3 The end of M24 | 3–5 days |
 
 Nothing has been measured yet.
 
