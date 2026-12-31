@@ -165,6 +165,27 @@ PositionQuery(
 - **Renaming what it remembers:** `ai.key_rename { path, from, to }` changes a key everywhere it is used, as one undo step: the brain, its profiles and their variants, scoring graphs, position queries, and other brains that share one of those. Scripts and scenes that name it are listed, not changed. Ask with `preview: true` first. The keys the engine fills (`home`, `in_danger`, `call…`) and a group's can't be renamed.
 - **Reading one as a tree:** `ai.brain_read { path }` takes either kind of file and gives its graph, its steps in the order they are tried (the numbers `ai.history` uses) and its problems.
 
+## The behavior editor
+Everything above can be done by hand in the editor (`just editor <project>`). It uses the same API as agents, so each sees the other's changes at once, and every gesture is one undo step.
+
+- **Making files:** the File menu has New Behavior…, New Profile… and New Position Query…. A new profile uses the brain whose tab shows, if one does.
+- **Opening files:** double-click one in the FileSystem dock. Hold ⌥ to open a profile or query as text.
+- **A brain** is a tree that reads left to right and arranges itself. Conditions and limits sit on top of the step they guard, and the numbers are the order steps are tried.
+  - Click a step in the list to add it by the picked card, or drag it to its place.
+  - Drag a card to change its order or parent. Copy, cut, paste and Delete take the whole branch.
+  - The side panel changes a step's settings, name and note. With no step picked, it shows what the brain remembers; click a name to rename it everywhere.
+  - A `.bt.ron` opens to look at. Convert makes a graph from it that you can edit, and keeps the original.
+- **A profile** is a form. Bright values are set in the file; dim ones come from the engine's defaults or, in a variant, from the profile. Reset takes a value out again.
+- **A position query** is a form too. During play, "Try it" draws every point it weighs for an actor.
+- **Scores:** a step under "Pick what scores best" shows its factors, each with a curve you can drag.
+
+**To change an actor while the game plays:**
+1. Click the actor in the picture and press "Watch … think" in the Inspector. The steps it runs are green, and the side panel shows what it knows and why it did what it did.
+2. Press "‹ Back" to pause and go through its last minute, moment by moment. The picture stays where it paused.
+3. Change the brain and press Apply. The actor decides afresh and still knows what it knew. While play is being recorded, Apply asks first.
+
+The View menu draws the five layers under [Watching actors](#watching-actors).
+
 ## Perception
 - `ai.Perceiver` (sight range and cone, hearing range, memory length, eye height, factions noticed) and `ai.Faction`.
 - Sight checks line of sight through physics. Raise `ai.Noise` on a noise's source and `ai.Damaged` on a victim. `ai.Memory` decays, and an actor forgets at once what despawns, so let the source of a frightening noise stay for a while.

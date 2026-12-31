@@ -1,5 +1,5 @@
 # M23b: Actor Intelligence, the behavior editor
-Status: **In progress** (it waited before 23b.5 for M22, done 2026-12-31): 23b.0 written, checkpoint 2 passed (author, 2026-12-29); 23b.1–23b.4 done, checkpoint 3 passed (author, 2026-12-30); 23b.5 next · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
+Status: **Done 2026-12-31:** all phases built, checkpoints 2 (2026-12-29) and 3 (2026-12-30) passed by the author, and `just gate-tests M23b` green on Linux; the full regression comes at M23's end · Depends on: M23a, M18 (tabs, Nightfall), M20 (the animgraph editor's canvas and preview) · Detail level: Refined 2026-12-29 · Size: large
 
 > Part two of M23. The author's decisions D1–D16 are in [M23a](M23a-actor-intelligence.md). Next: [M23c the arena](M23c-arena.md).
 
@@ -87,6 +87,7 @@ A person can build, read and fix any actor's behavior profile and brain by hand,
 
 ### Phase 23b.5: Close
 - **Deliverables:** `docs/guides/ai.md` (the editor), agent docs, `just editor-schemas`, the gate; File menu entries that make a profile and a position query, as New Behavior… makes a brain.
+- **As built (2026-12-31):** New Profile… uses the brain whose tab shows, if one does; New Position Query… starts with points around the actor, the nearest to walk to first. Neither replaces a file. `just gate-tests M23b` runs `just behavior-gate`: the three behavior specs (item 1 is `a_brain_is_built_from_nothing_undone_and_redone`) and `m23b.spec.ts` (items 2 and 3).
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate-tests M23b`:
