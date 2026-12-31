@@ -8,13 +8,14 @@ use std::sync::Arc;
 use concordia_anim::PoseSource;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
-use concordia_scene::builtin::Parent;
+use concordia_scene::builtin::{Parent, Transform};
 use concordia_terra::World;
 
-use crate::{EntityItems, RenderWorld};
+use crate::extract::Assembly;
+use crate::{DrawItem, DrawKinds, EntityItems, RenderWorld};
 
 /// Render items by entity (entities with a `Transform`, and environments), in id order.
-pub type SceneItems = BTreeMap<EntityId, EntityItems>;
+pub type SceneItems = BTreeMap<EntityId, Box<EntityItems>>;
 
 /// What the render side must apply to catch up with a world.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,20 +25,66 @@ pub enum SceneDelta {
     /// New or changed entities, and entities no longer rendered.
     Changes {
         /// Changed entities' new items.
-        upserts: Vec<(EntityId, EntityItems)>,
+        upserts: Vec<(EntityId, Box<EntityItems>)>,
+        /// Entities of which only the draws moved, and where to, in id order (M7 7.7).
+        moved: Vec<(EntityId, Transform)>,
         /// Entities to drop.
         removed: Vec<EntityId>,
     },
 }
 
-/// The engine side: the items last sent for one world.
+impl SceneDelta {
+    /// Nothing to apply.
+    pub fn none() -> Self {
+        Self::Changes {
+            upserts: Vec::new(),
+            moved: Vec::new(),
+            removed: Vec::new(),
+        }
+    }
+}
+
+/// What the render side holds of one entity.
+#[derive(Debug, Clone, Copy)]
+struct Sent {
+    /// Its instances, as far as they were sent.
+    instances: Option<concordia_assets::InstanceStamp>,
+    moves: Moves,
+}
+
+/// What the entity's `Transform` alone changing means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Moves {
+    /// Its items must be made again.
+    Items,
+    /// Its draws are at the new place, and nothing else.
+    Draws,
+    /// Nothing: it draws nothing.
+    Nothing,
+}
+
+impl Sent {
+    fn of(items: &EntityItems) -> Self {
+        Self {
+            instances: items.instanced.as_ref().map(|i| i.stamp),
+            moves: match (items.only_draws(), &items.draw) {
+                (false, _) => Moves::Items,
+                (true, Some(_)) => Moves::Draws,
+                (true, None) => Moves::Nothing,
+            },
+        }
+    }
+}
+
+/// The engine side: what was last sent for one world.
 #[derive(Debug, Default)]
 pub struct SceneCache {
     world: Option<u64>,
     tick: u64,
     /// The pose source's generation at the last update.
     poses: u64,
-    items: SceneItems,
+    sent: BTreeMap<EntityId, Sent>,
+    kinds: DrawKinds,
     /// The hierarchy of every entity seen, rendered or not (an inactive subtree comes back
     /// whole).
     children: BTreeMap<EntityId, BTreeSet<EntityId>>,
@@ -55,55 +102,94 @@ impl SceneCache {
     pub fn update_with(&mut self, world: &World, poses: Option<&dyn PoseSource>) -> SceneDelta {
         let generation = poses.map_or(0, |p| p.generation());
         let same = self.world == Some(world.identity()) && self.poses == generation;
-        let changes = same.then(|| world.changes_since(self.tick)).flatten();
+        let inputs = concordia_terra::Inputs {
+            read: &crate::extract::inputs(),
+            entangled: &crate::extract::placed_by(),
+        };
+        let changes = same.then(|| world.changes_for::<Transform>(self.tick, inputs));
         self.tick = world.change_tick();
         self.poses = generation;
-        let Some(changes) = changes else {
+        let Some(changes) = changes.flatten() else {
             return self.rebuild(world, poses);
         };
         let mut dirty: BTreeSet<EntityId> = changes.changed.into_iter().collect();
-        for id in &changes.despawned {
-            dirty.insert(*id);
-        }
-        let roots: Vec<EntityId> = dirty.iter().copied().collect();
-        for id in roots {
+        dirty.extend(&changes.despawned);
+        let mut moved = self.sort_moved(changes.written, &mut dirty);
+        for id in dirty.iter().copied().collect::<Vec<_>>() {
             self.descendants(id, &mut dirty);
+        }
+        if !dirty.is_empty() {
+            moved.retain(|(id, _)| !dirty.contains(id));
         }
         let (mut upserts, mut removed) = (Vec::new(), Vec::new());
         for id in dirty {
             self.link(id, world.get::<Parent>(id).map(|p| p.0));
             match crate::extract::placement(world, id) {
                 Some(matrix) => {
-                    let items = EntityItems::extract_with(world, id, matrix, poses);
-                    let sent = instance_patch(world, id, self.items.get(&id), &items);
-                    self.items.insert(id, items.clone());
-                    upserts.push((id, sent.unwrap_or(items)));
+                    let mut items = Box::new(EntityItems::extract_with(world, id, matrix, poses));
+                    self.kinds.share_items(&mut items);
+                    let before = self.sent.insert(id, Sent::of(&items));
+                    if let Some(patch) = instance_patch(world, id, before, &items) {
+                        items.instanced = Some(patch);
+                    }
+                    upserts.push((id, items));
                 }
                 None => {
-                    if self.items.remove(&id).is_some() {
+                    if self.sent.remove(&id).is_some() {
                         removed.push(id);
                     }
                 }
             }
         }
-        SceneDelta::Changes { upserts, removed }
+        SceneDelta::Changes {
+            upserts,
+            moved,
+            removed,
+        }
+    }
+
+    /// Of the entities `written` somewhere new (in id order), those whose draws just move; the
+    /// ones that must be extracted again, and those with children, join `dirty`.
+    fn sort_moved(
+        &self,
+        mut written: Vec<(EntityId, Transform)>,
+        dirty: &mut BTreeSet<EntityId>,
+    ) -> Vec<(EntityId, Transform)> {
+        let mut sent = self.sent.iter().peekable();
+        written.retain(|(id, _)| {
+            while sent.next_if(|(s, _)| *s < id).is_some() {}
+            // One never sent is inactive: nothing of it is drawn.
+            let Some((_, held)) = sent.next_if(|(s, _)| *s == id) else {
+                return false;
+            };
+            if held.moves == Moves::Items || self.children.contains_key(id) {
+                dirty.insert(*id);
+                return false;
+            }
+            held.moves == Moves::Draws
+        });
+        written
     }
 
     fn rebuild(&mut self, world: &World, poses: Option<&dyn PoseSource>) -> SceneDelta {
         self.world = Some(world.identity());
-        self.items.clear();
+        self.sent.clear();
+        self.kinds = DrawKinds::default();
         self.children.clear();
         self.parents.clear();
         for (id, parent) in world.iter::<Parent>() {
             self.link(id, Some(parent.0));
         }
         let activity = concordia_scene::builtin::Activity::of(world);
+        let mut all = SceneItems::new();
         for (id, matrix) in crate::extract::placements(world, &activity) {
             let drawn = activity.is_drawn(id);
-            let items = EntityItems::extract_shown(world, id, matrix, poses, drawn);
-            self.items.insert(id, items);
+            let mut items = Box::new(EntityItems::extract_shown(world, id, matrix, poses, drawn));
+            self.kinds.share_items(&mut items);
+            self.sent.insert(id, Sent::of(&items));
+            all.insert(id, items);
         }
-        SceneDelta::Full(self.items.clone())
+        SceneDelta::Full(all)
     }
 
     /// Adds every (known) descendant of `id` to `out`.
@@ -134,28 +220,25 @@ impl SceneCache {
     }
 }
 
-/// `now` carrying only the instances changed since `before` was sent (M21 21.11), when the
-/// component's journal can tell; `None`: send `now` whole.
+/// `now`'s instances as only those changed since `before` was sent (M21 21.11), when the
+/// component's journal can tell; `None`: send them whole.
 fn instance_patch(
     world: &World,
     id: EntityId,
-    before: Option<&EntityItems>,
+    before: Option<Sent>,
     now: &EntityItems,
-) -> Option<EntityItems> {
-    let seen = before?.instanced.as_ref()?.stamp;
+) -> Option<crate::InstancedItems> {
+    let seen = before?.instances?;
     let instanced = now.instanced.as_ref()?;
     let mesh = world.get::<concordia_assets::InstancedMesh>(id)?;
     let changed = mesh.edits.since(seen)?;
-    Some(EntityItems {
-        instanced: Some(instanced.patch_of(mesh, changed)),
-        ..now.clone()
-    })
+    Some(instanced.patch_of(mesh, changed))
 }
 
 /// `new` with its instances placed (M21 21.11): an instance patch merged into the instances
 /// `old` holds, and the placements `old` had brought up to date where the patch (or nothing)
 /// changed them.
-fn merge_patch(old: Option<EntityItems>, mut new: EntityItems) -> EntityItems {
+fn merge_patch(old: Option<Box<EntityItems>>, mut new: Box<EntityItems>) -> Box<EntityItems> {
     let before = old.and_then(|o| o.instanced);
     let Some(instanced) = &mut new.instanced else {
         return new;
@@ -199,16 +282,99 @@ fn without_instances(items: &EntityItems) -> EntityItems {
 }
 
 /// The render side: the mirror of a [`SceneCache`], assembled into a [`RenderWorld`] on demand.
-/// For a playing world it also keeps the previous tick's items of what moved, to draw between
+/// For a playing world it also keeps where the previous tick had what moved, to draw between
 /// ticks ([`RenderScene::world_at`]).
 #[derive(Debug, Default)]
 pub struct RenderScene {
-    items: SceneItems,
+    held: BTreeMap<EntityId, Held>,
+    /// What moved in the latest tick, in id order.
+    motions: Vec<Motion>,
+    /// The latest tick's changed entities as the tick before had them.
+    previous: BTreeMap<EntityId, EntityItems>,
     world: RenderWorld,
+    /// Whether `world` must be assembled again, not just moved.
     stale: bool,
-    previous: SceneItems,
+    /// How far between the ticks `world` is drawn.
+    shown: Option<f32>,
     /// Simulated seconds of the latest update (material shader graphs' time).
     time: f32,
+}
+
+/// One entity's items, and where a move put its draws since they came.
+#[derive(Debug)]
+struct Held {
+    items: Box<EntityItems>,
+    at: Option<Transform>,
+    /// Its first draw in the assembled world.
+    row: usize,
+}
+
+impl Held {
+    fn new(items: Box<EntityItems>) -> Self {
+        Self {
+            items,
+            at: None,
+            row: 0,
+        }
+    }
+
+    /// The items with its draws where they are now.
+    fn now(&mut self) -> &EntityItems {
+        if let Some(at) = self.at {
+            self.items.place_draws(at.matrix());
+        }
+        &self.items
+    }
+
+    /// Where its draws are.
+    fn place(&self) -> Transform {
+        self.at.unwrap_or_else(|| {
+            let matrix = self.items.draw.as_ref().map_or(Mat4::IDENTITY, |d| d.world);
+            let (scale, rotation, translation) = matrix.to_scale_rotation_translation();
+            Transform {
+                translation,
+                rotation,
+                scale,
+            }
+        })
+    }
+}
+
+/// One entity's move over the latest tick.
+#[derive(Debug, Clone, Copy)]
+struct Motion {
+    entity: EntityId,
+    /// Its first draw in the assembled world.
+    row: usize,
+    from: Transform,
+    to: Transform,
+}
+
+impl Motion {
+    /// Its matrix `alpha` of the way: scale and translation linearly, rotation spherically.
+    fn at(&self, alpha: f32) -> Mat4 {
+        if alpha >= 1.0 {
+            return self.to.matrix();
+        }
+        let (a, b) = (&self.from, &self.to);
+        let rotation = match a.rotation == b.rotation {
+            true => b.rotation,
+            false => a.rotation.slerp(b.rotation, alpha),
+        };
+        Mat4::from_scale_rotation_translation(
+            a.scale.lerp(b.scale, alpha),
+            rotation,
+            a.translation.lerp(b.translation, alpha),
+        )
+    }
+
+    /// Puts its draws there in `draws`.
+    fn show(&self, draws: &mut [DrawItem], alpha: f32) {
+        let matrix = self.at(alpha);
+        let mine = draws.get_mut(self.row..).into_iter().flatten();
+        mine.take_while(|d| d.entity == self.entity)
+            .for_each(|d| d.world = matrix);
+    }
 }
 
 impl RenderScene {
@@ -220,69 +386,143 @@ impl RenderScene {
 
     /// Applies the delta of a new simulation tick, remembering the moved entities' previous items.
     pub fn apply_tick(&mut self, delta: SceneDelta) {
-        self.previous.clear();
+        let mut previous = BTreeMap::new();
         if let SceneDelta::Changes { upserts, .. } = &delta {
             for (id, _) in upserts {
-                if let Some(old) = self.items.get(id) {
-                    self.previous.insert(*id, without_instances(old));
+                if let Some(old) = self.held.get_mut(id) {
+                    previous.insert(*id, without_instances(old.now()));
                 }
             }
         }
         self.apply(delta);
-    }
-
-    /// The scene `alpha` of the way from the previous tick to the latest (clamped to [0, 1]).
-    pub fn world_at(&self, alpha: f32) -> RenderWorld {
-        let alpha = if alpha.is_finite() {
-            alpha.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-        let mut world = RenderWorld::assemble_owned(self.items.iter().map(|(id, now)| {
-            match self.previous.get(id) {
-                Some(before) => blend(before, now, alpha),
-                None => now.clone(),
-            }
-        }));
-        world.time = self.time;
-        world
+        self.previous = previous;
     }
 
     /// Applies a delta from the engine side.
     pub fn apply(&mut self, delta: SceneDelta) {
+        // What was drawn between ticks is drawn anew.
+        self.stale |= !std::mem::take(&mut self.previous).is_empty();
         match delta {
             SceneDelta::Full(items) => {
-                self.items = items;
-                for item in self.items.values_mut() {
-                    item.instanced.iter_mut().for_each(|i| i.ensure_placed());
-                }
+                self.held = items
+                    .into_iter()
+                    .map(|(id, mut items)| {
+                        items.instanced.iter_mut().for_each(|i| i.ensure_placed());
+                        (id, Held::new(items))
+                    })
+                    .collect();
+                self.motions.clear();
+                self.stale = true;
             }
-            SceneDelta::Changes { upserts, removed } => {
+            SceneDelta::Changes {
+                upserts,
+                moved,
+                removed,
+            } => {
+                self.move_to(&moved);
                 if upserts.is_empty() && removed.is_empty() {
                     return;
                 }
                 // The stale world's hold on placements goes, so edits update them in place.
                 self.world.instanced.clear();
+                self.stale = true;
                 for id in removed {
-                    self.items.remove(&id);
+                    self.held.remove(&id);
                 }
                 for (id, items) in upserts {
-                    let merged = merge_patch(self.items.remove(&id), items);
-                    self.items.insert(id, merged);
+                    let old = self.held.remove(&id).map(|h| h.items);
+                    self.held.insert(id, Held::new(merge_patch(old, items)));
                 }
             }
         }
-        self.stale = true;
     }
 
-    /// The current render world.
-    pub fn world(&mut self) -> &RenderWorld {
-        if self.stale {
-            self.world = RenderWorld::assemble(self.items.values());
-            self.world.time = self.time;
-            self.stale = false;
+    /// Starts the moves of a new tick (in id order).
+    fn move_to(&mut self, moved: &[(EntityId, Transform)]) {
+        self.settle(moved);
+        self.motions.clear();
+        self.shown = None;
+        let mut held = self.held.iter_mut().peekable();
+        for &(entity, to) in moved {
+            while held.next_if(|(id, _)| **id < entity).is_some() {}
+            let Some((_, held)) = held.next_if(|(id, _)| **id == entity) else {
+                continue;
+            };
+            self.motions.push(Motion {
+                entity,
+                row: held.row,
+                from: held.place(),
+                to,
+            });
+            held.at = Some(to);
+        }
+    }
+
+    /// Draws what moved last tick where it ended, unless it is among `moved` again.
+    fn settle(&mut self, moved: &[(EntityId, Transform)]) {
+        if self.stale || self.shown == Some(1.0) {
+            return;
+        }
+        let mut again = moved.iter().map(|(id, _)| *id).peekable();
+        for motion in &self.motions {
+            while again.next_if(|id| *id < motion.entity).is_some() {}
+            if again.peek() != Some(&motion.entity) {
+                motion.show(&mut self.world.draws, 1.0);
+            }
+        }
+    }
+
+    /// The scene `alpha` of the way from the previous tick to the latest (clamped to [0, 1]).
+    pub fn world_at(&mut self, alpha: f32) -> &RenderWorld {
+        let alpha = match alpha.is_finite() {
+            true => alpha.clamp(0.0, 1.0),
+            false => 1.0,
+        };
+        if self.stale || (self.shown != Some(alpha) && !self.previous.is_empty()) {
+            self.assemble(alpha);
+        }
+        if self.shown != Some(alpha) {
+            for motion in &self.motions {
+                motion.show(&mut self.world.draws, alpha);
+            }
+            self.shown = Some(alpha);
         }
         &self.world
+    }
+
+    /// The current render world: the latest tick's.
+    pub fn world(&mut self) -> &RenderWorld {
+        self.world_at(1.0)
+    }
+
+    /// Joins every entity's items again, the changed ones `alpha` of the way.
+    fn assemble(&mut self, alpha: f32) {
+        let mut out = Assembly::default();
+        for (id, held) in &mut self.held {
+            let now = held.now();
+            match self.previous.get(id).filter(|_| alpha < 1.0) {
+                Some(before) => out.push(&blend(before, now, alpha)),
+                None => out.push(now),
+            }
+        }
+        self.world = out.finish();
+        self.world.time = self.time;
+        self.find_rows();
+        self.stale = false;
+        self.shown = None;
+    }
+
+    /// Finds each entity's draws in the assembled world (both are in id order).
+    fn find_rows(&mut self) {
+        let draws = &self.world.draws;
+        let (mut row, mut motions) = (0, self.motions.iter_mut().peekable());
+        for (id, held) in &mut self.held {
+            row += draws[row..].iter().take_while(|d| d.entity < *id).count();
+            held.row = row;
+            if let Some(motion) = motions.next_if(|m| m.entity == *id) {
+                motion.row = row;
+            }
+        }
     }
 }
 

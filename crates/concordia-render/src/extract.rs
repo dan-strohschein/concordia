@@ -1,5 +1,6 @@
 //! The render snapshot: what to draw, copied from the ECS once per frame.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use concordia_anim::{AnimLibrary, Pose, PoseSource, PresentedPose, Skeleton};
@@ -7,8 +8,8 @@ use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Ski
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::{
-    Activity, Parent, Transform, drawn_world_transform, drawn_world_transforms, is_drawn,
-    is_simulated,
+    Activity, Follow, Hidden, Inactive, Parent, PresentedOffset, Transform, drawn_world_transform,
+    drawn_world_transforms, is_drawn, is_simulated,
 };
 use concordia_terra::{SimLod, World};
 
@@ -17,13 +18,41 @@ use crate::{
     LodBias, NoDecals, PointLight, RenderError, SpotLight,
 };
 
-/// A mesh to draw.
+/// A mesh to draw. What it shares with others like it is in its [`DrawKind`], read as its own
+/// fields (`draw.mesh`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawItem {
     /// The entity.
     pub entity: EntityId,
     /// World matrix.
     pub world: Mat4,
+    /// What is drawn; equal kinds are one allocation where a [`DrawKinds`] made them.
+    pub kind: Arc<DrawKind>,
+    /// The entity whose pose deforms it (itself or an ancestor with the same skin), if any.
+    pub skin: Option<EntityId>,
+    /// Whose `representation` it has: its own, else its nearest ancestor's with the same skin.
+    pub represented_by: Option<EntityId>,
+    /// Drawn as its representation's cheaper mesh this frame (set by [`RenderWorld::represented`]).
+    pub instanced: bool,
+    /// Its simulation LOD level (its own `SimLod`, else its pose owner's; the `lod` view mode).
+    pub sim_lod: Option<u8>,
+    /// The garment deforming it on the GPU (a `ClothRenderer`; M8 8.10a), drawn unskinned.
+    pub cloth: Option<crate::ClothDraw>,
+    /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
+    pub instance: Option<crate::DrawInstance>,
+}
+
+impl std::ops::Deref for DrawItem {
+    type Target = DrawKind;
+
+    fn deref(&self) -> &DrawKind {
+        &self.kind
+    }
+}
+
+/// What a draw is, apart from which entity it is and where: a crowd's members share one (M7 7.7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawKind {
     /// Mesh.
     pub mesh: AssetRef,
     /// Material.
@@ -32,27 +61,47 @@ pub struct DrawItem {
     pub cast_shadows: bool,
     /// The shadow cache's hint (`MeshRenderer.mobility`, M4 4.7b).
     pub mobility: concordia_assets::Mobility,
-    /// The entity whose pose deforms it (itself or an ancestor with the same skin), if any.
-    pub skin: Option<EntityId>,
-    /// How it is drawn by distance from the camera, and whose it is: its own, else its nearest
-    /// ancestor's with the same skin (a character's parts follow the bind mesh; 2.4b.2).
-    pub representation: Option<(EntityId, Arc<crate::Representation>)>,
-    /// Drawn as its representation's cheaper mesh this frame (set by [`RenderWorld::represented`]).
-    pub instanced: bool,
-    /// Its simulation LOD level (its own `SimLod`, else its pose owner's; the `lod` view mode).
-    pub sim_lod: Option<u8>,
-    /// The garment deforming it on the GPU (a `ClothRenderer`; M8 8.10a), drawn unskinned.
-    pub cloth: Option<crate::ClothDraw>,
+    /// How it is drawn by distance from the camera, if it says (a character's parts follow the
+    /// bind mesh; 2.4b.2).
+    pub representation: Option<Arc<crate::Representation>>,
     /// Its per-instance material parameters (`MaterialParams`, M21 21.10), if it has any.
     pub params: Option<Arc<concordia_assets::MaterialParams>>,
     /// Decals project onto it (false with `NoDecals`; M21 21.18).
     pub receives_decals: bool,
     /// Its `LodBias` (1 without one; M21 21.89): how long its mesh keeps detail with distance.
     pub lod_bias: f32,
-    /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
-    pub instance: Option<crate::DrawInstance>,
     /// Its `CullBounds` (M21 21.100), if it has a valid one.
     pub cull: Option<concordia_render_types::CullBounds>,
+}
+
+/// The kinds made lately, so equal ones are shared.
+#[derive(Debug, Default)]
+pub struct DrawKinds(std::collections::BTreeMap<(AssetRef, AssetRef), VecDeque<Arc<DrawKind>>>);
+
+impl DrawKinds {
+    /// Different kinds remembered for each mesh and material: entities with values of their own
+    /// (material parameters) must not make every search long.
+    const KEPT: usize = 8;
+
+    /// Makes `draw`'s kind the shared one equal to it.
+    fn share(&mut self, draw: &mut DrawItem) {
+        let key = (draw.mesh.clone(), draw.material.clone());
+        let like = self.0.entry(key).or_default();
+        if let Some(kind) = like.iter().find(|k| ***k == *draw.kind) {
+            draw.kind = kind.clone();
+            return;
+        }
+        if like.len() == Self::KEPT {
+            like.pop_front();
+        }
+        like.push_back(draw.kind.clone());
+    }
+
+    /// [`DrawKinds::share`] for each draw `items` places itself.
+    pub(crate) fn share_items(&mut self, items: &mut EntityItems) {
+        let draws = items.draw.iter_mut().chain(&mut items.overlay);
+        draws.for_each(|d| self.share(d));
+    }
 }
 
 /// A decal in world space (M21 21.18).
@@ -219,11 +268,15 @@ impl RenderWorld {
     /// (edit views, M12 12.6a).
     pub fn extract_with(world: &World, poses: Option<&dyn PoseSource>) -> Self {
         let activity = Activity::of(world);
-        let mut out = Self::assemble_owned(placements(world, &activity).iter().map(
-            |(&entity, &matrix)| {
-                EntityItems::extract_shown(world, entity, matrix, poses, activity.is_drawn(entity))
-            },
-        ));
+        let mut kinds = DrawKinds::default();
+        let mut out = Assembly::default();
+        for (entity, matrix) in placements(world, &activity) {
+            let drawn = activity.is_drawn(entity);
+            let mut items = EntityItems::extract_shown(world, entity, matrix, poses, drawn);
+            kinds.share_items(&mut items);
+            out.push(&items);
+        }
+        let mut out = out.finish();
         out.time = world
             .resource::<concordia_terra::SimClock>()
             .map_or(0.0, |c| c.time as f32);
@@ -232,48 +285,10 @@ impl RenderWorld {
 
     /// Joins per-entity items (in entity-id order) into a render world (palettes are built per
     /// frame by [`RenderWorld::represented`]).
-    pub fn assemble<'a>(items: impl Iterator<Item = &'a EntityItems>) -> Self {
-        Self::assemble_owned(items.cloned())
-    }
-
-    /// [`RenderWorld::assemble`] from owned items, without copying them.
-    pub fn assemble_owned(items: impl IntoIterator<Item = EntityItems>) -> Self {
-        let mut out = Self::default();
-        let mut parts = Vec::new();
-        for item in items {
-            out.poses.extend(item.pose);
-            out.draws.extend(item.draw);
-            out.draws.extend(item.overlay);
-            if let Some(mut instanced) = item.instanced {
-                instanced.ensure_placed();
-                out.instanced.push(instanced);
-            }
-            parts.extend(item.pieces);
-            out.lights.extend(item.light);
-            out.punctual.extend(item.punctual);
-            if out.environment.is_none() {
-                out.environment = item.environment;
-            }
-            if out.fog.is_none() {
-                out.fog = item.fog;
-            }
-            if out.height_fog.is_none() {
-                out.height_fog = item.height_fog;
-            }
-            out.cameras.extend(item.camera);
-            out.effects.extend(item.effect);
-            out.sprites.extend(item.sprites);
-            out.decals.extend(item.decal);
-            out.fog_volumes.extend(item.fog_volume);
-        }
-        let (draws, pieces) = crate::pieces::join(parts);
-        if !draws.is_empty() {
-            out.draws.extend(draws);
-            out.draws.sort_by_key(|d| d.entity);
-        }
-        out.pieces = pieces;
-        out.drop_missing_poses();
-        out
+    pub fn assemble<'a>(items: impl IntoIterator<Item = &'a EntityItems>) -> Self {
+        let mut out = Assembly::default();
+        items.into_iter().for_each(|i| out.push(i));
+        out.finish()
     }
 
     /// Draws whose posed entity isn't extracted (removed) use their bind mesh.
@@ -293,6 +308,109 @@ impl RenderWorld {
     pub fn camera(&self, requested: Option<EntityId>) -> Result<&CameraView, RenderError> {
         crate::pointer::choose_camera(&self.cameras, requested)
     }
+}
+
+/// A [`RenderWorld`] being joined from per-entity items, in entity-id order.
+#[derive(Default)]
+pub(crate) struct Assembly {
+    world: RenderWorld,
+    parts: Vec<crate::PieceItems>,
+}
+
+impl Assembly {
+    /// Adds the next entity's items.
+    pub(crate) fn push(&mut self, item: &EntityItems) {
+        let out = &mut self.world;
+        out.poses.extend(item.pose.clone());
+        out.draws.extend(item.draw.clone());
+        out.draws.extend(item.overlay.clone());
+        if let Some(mut instanced) = item.instanced.clone() {
+            instanced.ensure_placed();
+            out.instanced.push(instanced);
+        }
+        self.parts.extend(item.pieces.clone());
+        out.lights.extend(item.light.clone());
+        out.punctual.extend_from_slice(&item.punctual);
+        if out.environment.is_none() {
+            out.environment.clone_from(&item.environment);
+        }
+        if out.fog.is_none() {
+            out.fog.clone_from(&item.fog);
+        }
+        if out.height_fog.is_none() {
+            out.height_fog.clone_from(&item.height_fog);
+        }
+        out.cameras.extend(item.camera.clone());
+        out.effects.extend(item.effect.clone());
+        out.sprites.extend_from_slice(&item.sprites);
+        out.decals.extend(item.decal.clone());
+        out.fog_volumes.extend(item.fog_volume.clone());
+    }
+
+    /// The world joined from everything added.
+    pub(crate) fn finish(self) -> RenderWorld {
+        let Self {
+            world: mut out,
+            parts,
+        } = self;
+        let (draws, pieces) = crate::pieces::join(parts);
+        if !draws.is_empty() {
+            out.draws.extend(draws);
+            out.draws.sort_by_key(|d| d.entity);
+        }
+        out.pieces = pieces;
+        out.drop_missing_poses();
+        out
+    }
+}
+
+/// The components extraction reads of an entity beside its `Transform`, as the scene cache
+/// follows them ([`World::changes_for`]). One missing here would draw stale: whatever
+/// [`EntityItems::extract_with`] or [`placement`] reads must be listed.
+pub(crate) fn inputs() -> [&'static str; 32] {
+    fn of<T: concordia_reflect::Reflect>() -> &'static str {
+        T::type_info().name
+    }
+    [
+        of::<Parent>(),
+        of::<Follow>(),
+        of::<PresentedOffset>(),
+        of::<Hidden>(),
+        of::<Inactive>(),
+        of::<Environment>(),
+        of::<Fog>(),
+        of::<HeightFog>(),
+        of::<FogVolume>(),
+        of::<Camera>(),
+        of::<DirectionalLight>(),
+        of::<PointLight>(),
+        of::<SpotLight>(),
+        of::<Decal>(),
+        of::<NoDecals>(),
+        of::<LodBias>(),
+        of::<concordia_render_types::CullBounds>(),
+        of::<crate::Representation>(),
+        of::<MeshRenderer>(),
+        of::<PieceRenderer>(),
+        of::<ClothRenderer>(),
+        of::<concordia_assets::InstancedMesh>(),
+        of::<concordia_assets::MaterialParams>(),
+        of::<concordia_assets::MaterialOverlay>(),
+        of::<Skinned>(),
+        of::<Pose>(),
+        of::<PresentedPose>(),
+        of::<SimLod>(),
+        of::<crate::Billboard>(),
+        of::<crate::TextRender>(),
+        of::<concordia_sparx::engine::VfxEffect>(),
+        of::<concordia_sparx::engine::VfxRuntime>(),
+    ]
+}
+
+/// The [`inputs`] that place an entity by more than its own `Transform`.
+pub(crate) fn placed_by() -> [&'static str; 3] {
+    let [parent, follow, offset, ..] = inputs();
+    [parent, follow, offset]
 }
 
 /// One entity's share of a [`RenderWorld`], plus its parent (for incremental updates).
@@ -507,19 +625,22 @@ fn piece_draw(
     DrawItem {
         entity,
         world: matrix,
-        mesh: m.mesh.clone(),
-        material: m.material.clone(),
-        cast_shadows: m.cast_shadows,
-        mobility: m.mobility,
+        kind: Arc::new(DrawKind {
+            mesh: m.mesh.clone(),
+            material: m.material.clone(),
+            cast_shadows: m.cast_shadows,
+            mobility: m.mobility,
+            representation: None,
+            params: material_params(world, entity),
+            receives_decals: receives_decals(world, entity),
+            lod_bias: lod_bias(world, entity),
+            cull: cull_bounds(world, entity),
+        }),
         skin: Some(entity),
-        representation: None,
+        represented_by: None,
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: None,
-        params: material_params(world, entity),
-        receives_decals: receives_decals(world, entity),
-        lod_bias: lod_bias(world, entity),
-        cull: cull_bounds(world, entity),
         instance: None,
     }
 }
@@ -530,19 +651,22 @@ fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crat
     let template = DrawItem {
         entity,
         world: matrix,
-        mesh: m.mesh.clone(),
-        material: m.material.clone(),
-        cast_shadows: m.cast_shadows,
-        mobility: m.mobility,
+        kind: Arc::new(DrawKind {
+            mesh: m.mesh.clone(),
+            material: m.material.clone(),
+            cast_shadows: m.cast_shadows,
+            mobility: m.mobility,
+            representation: None,
+            params: material_params(world, entity),
+            receives_decals: receives_decals(world, entity),
+            lod_bias: lod_bias(world, entity),
+            cull: cull_bounds(world, entity),
+        }),
         skin: None,
-        representation: None,
+        represented_by: None,
         instanced: false,
         sim_lod: None,
         cloth: None,
-        params: material_params(world, entity),
-        receives_decals: receives_decals(world, entity),
-        lod_bias: lod_bias(world, entity),
-        cull: cull_bounds(world, entity),
         instance: None,
     };
     crate::InstancedItems::of(entity, m, template)
@@ -580,27 +704,66 @@ fn cloth_draw(
     let r = world.get::<ClothRenderer>(entity)?;
     let cloth = crate::ClothDraw::of(r)?;
     let space = r.space.and_then(|s| drawn_world_transform(world, s));
+    let representation = representation_of(world, entity);
     Some(DrawItem {
         entity,
         world: space.unwrap_or(matrix),
-        mesh: r.mesh.mesh.clone(),
-        material: r.mesh.material.clone(),
-        cast_shadows: r.mesh.cast_shadows,
-        mobility: r.mesh.mobility,
+        represented_by: representation.as_ref().map(|(by, _)| *by),
+        kind: Arc::new(DrawKind {
+            mesh: r.mesh.mesh.clone(),
+            material: r.mesh.material.clone(),
+            cast_shadows: r.mesh.cast_shadows,
+            mobility: r.mesh.mobility,
+            representation: representation.map(|(_, r)| r),
+            params: material_params(world, entity),
+            receives_decals: receives_decals(world, entity),
+            lod_bias: lod_bias(world, entity),
+            cull: cull_bounds(world, entity),
+        }),
         skin: None,
-        representation: representation_of(world, entity),
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: Some(cloth),
-        params: material_params(world, entity),
-        receives_decals: receives_decals(world, entity),
-        lod_bias: lod_bias(world, entity),
-        cull: cull_bounds(world, entity),
         instance: None,
     })
 }
 
 impl EntityItems {
+    /// Whether moving the entity only moves its draws: it has nothing else that is placed.
+    pub(crate) fn only_draws(&self) -> bool {
+        let Self {
+            draw,
+            overlay: _,
+            light,
+            punctual,
+            environment,
+            fog,
+            height_fog,
+            camera,
+            pose,
+            pieces,
+            effect,
+            sprites,
+            decal,
+            fog_volume,
+            instanced,
+            parent,
+        } = self;
+        draw.as_ref().is_none_or(|d| d.cloth.is_none())
+            && light.is_none()
+            && punctual.is_empty()
+            && (environment.is_none() && fog.is_none() && height_fog.is_none())
+            && (camera.is_none() && pose.is_none() && pieces.is_none())
+            && (effect.is_none() && sprites.is_empty() && decal.is_none())
+            && (fog_volume.is_none() && instanced.is_none() && parent.is_none())
+    }
+
+    /// Places its draws at `matrix`.
+    pub(crate) fn place_draws(&mut self, matrix: Mat4) {
+        let draws = self.draw.iter_mut().chain(&mut self.overlay);
+        draws.for_each(|d| d.world = matrix);
+    }
+
     /// The render items of `entity`, whose world matrix is `matrix`.
     pub fn extract(world: &World, entity: EntityId, matrix: Mat4) -> Self {
         Self::extract_with(world, entity, matrix, None)
@@ -674,23 +837,29 @@ impl EntityItems {
             world
                 .get::<MeshRenderer>(entity)
                 .filter(|r| !concordia_assets::is_no_mesh(&r.mesh))
-                .map(|r| DrawItem {
-                    entity,
-                    world: matrix,
-                    mesh: r.mesh.clone(),
-                    material: r.material.clone(),
-                    cast_shadows: r.cast_shadows,
-                    mobility: r.mobility,
-                    skin: pose_owner(world, entity, poses),
-                    representation: representation_of(world, entity),
-                    instanced: false,
-                    sim_lod: sim_lod_of(world, entity, poses),
-                    cloth: None,
-                    params: material_params(world, entity),
-                    receives_decals: receives_decals(world, entity),
-                    lod_bias: lod_bias(world, entity),
-                    cull: cull_bounds(world, entity),
-                    instance: None,
+                .map(|r| {
+                    let representation = representation_of(world, entity);
+                    DrawItem {
+                        entity,
+                        world: matrix,
+                        represented_by: representation.as_ref().map(|(by, _)| *by),
+                        kind: Arc::new(DrawKind {
+                            mesh: r.mesh.clone(),
+                            material: r.material.clone(),
+                            cast_shadows: r.cast_shadows,
+                            mobility: r.mobility,
+                            representation: representation.map(|(_, r)| r),
+                            params: material_params(world, entity),
+                            receives_decals: receives_decals(world, entity),
+                            lod_bias: lod_bias(world, entity),
+                            cull: cull_bounds(world, entity),
+                        }),
+                        skin: pose_owner(world, entity, poses),
+                        instanced: false,
+                        sim_lod: sim_lod_of(world, entity, poses),
+                        cloth: None,
+                        instance: None,
+                    }
                 })
         });
         Self {
@@ -736,12 +905,16 @@ impl EntityItems {
 /// decals; the entity's `MaterialParams` still feed it.
 fn overlay_draw(world: &World, draw: &DrawItem) -> Option<DrawItem> {
     let overlay = world.get::<concordia_assets::MaterialOverlay>(draw.entity)?;
-    Some(DrawItem {
+    let kind = DrawKind {
         material: overlay.material.clone(),
         cast_shadows: false,
         receives_decals: false,
         lod_bias: 1.0,
         cull: None,
+        ..(*draw.kind).clone()
+    };
+    Some(DrawItem {
+        kind: Arc::new(kind),
         ..draw.clone()
     })
 }

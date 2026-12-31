@@ -3,9 +3,11 @@
 
 use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::{DeterministicIdGen, EntityId};
-use concordia_core::math::Vec3;
-use concordia_render::{Camera, PointLight, RenderScene, RenderWorld, SceneCache, SceneDelta};
-use concordia_scene::builtin::{Parent, Transform};
+use concordia_core::math::{Quat, Vec3};
+use concordia_render::{
+    Camera, LodBias, PointLight, RenderScene, RenderWorld, SceneCache, SceneDelta,
+};
+use concordia_scene::builtin::{Follow, Hidden, Parent, PresentedOffset, Transform};
 use concordia_terra::World;
 use proptest::prelude::*;
 
@@ -38,9 +40,7 @@ fn an_unchanged_world_sends_an_empty_delta() {
     let mut cache = SceneCache::default();
     assert!(matches!(cache.update(&world), SceneDelta::Full(_)));
     match cache.update(&world) {
-        SceneDelta::Changes { upserts, removed } => {
-            assert!(upserts.is_empty() && removed.is_empty())
-        }
+        changes @ SceneDelta::Changes { .. } => assert_eq!(changes, SceneDelta::none()),
         SceneDelta::Full(_) => panic!("a known world is updated incrementally"),
     }
 }
@@ -74,6 +74,14 @@ enum Op {
     Unparent(usize),
     Light(usize),
     Camera(usize),
+    /// Every entity at once, as a crowd's processor writes.
+    MoveAll(f32),
+    Hide(usize),
+    Show(usize),
+    Offset(usize, f32),
+    Follow(usize, usize),
+    Bias(usize),
+    BiasAll(f32),
 }
 
 fn op() -> impl Strategy<Value = Op> {
@@ -85,6 +93,14 @@ fn op() -> impl Strategy<Value = Op> {
         (0usize..16).prop_map(Op::Unparent),
         (0usize..16).prop_map(Op::Light),
         (0usize..16).prop_map(Op::Camera),
+        (-5.0f32..5.0).prop_map(Op::MoveAll),
+        (-5.0f32..5.0).prop_map(Op::MoveAll),
+        (0usize..16).prop_map(Op::Hide),
+        (0usize..16).prop_map(Op::Show),
+        (0usize..16, -5.0f32..5.0).prop_map(|(i, x)| Op::Offset(i, x)),
+        (0usize..16, 0usize..16).prop_map(|(a, b)| Op::Follow(a, b)),
+        (0usize..16).prop_map(Op::Bias),
+        (0.5f32..2.0).prop_map(Op::BiasAll),
     ]
 }
 
@@ -130,6 +146,50 @@ fn apply(world: &mut World, ids: &mut DeterministicIdGen, live: &mut Vec<EntityI
                 world.insert(id, Camera::reference()).unwrap();
             }
         }
+        Op::MoveAll(x) => {
+            let mut all = world.query::<&mut Transform>().unwrap();
+            all.for_each(world, |_, t| {
+                t.translation.x += x;
+                t.rotation = Quat::from_rotation_y(x);
+            });
+        }
+        Op::Hide(i) => {
+            if let Some(id) = pick(i) {
+                world.insert(id, Hidden {}).unwrap();
+            }
+        }
+        Op::Show(i) => {
+            if let Some(id) = pick(i) {
+                world.remove::<Hidden>(id).unwrap();
+            }
+        }
+        Op::Offset(i, y) => {
+            if let Some(id) = pick(i) {
+                let offset = PresentedOffset {
+                    translation: Vec3::new(0.0, y, 0.0),
+                    ..PresentedOffset::default()
+                };
+                world.insert(id, offset).unwrap();
+            }
+        }
+        Op::Follow(a, b) => {
+            if let (Some(id), Some(target)) = (pick(a), pick(b)) {
+                let follow = Follow {
+                    target: (id != target).then_some(target),
+                    offset: Vec3::ZERO,
+                };
+                world.insert(id, follow).unwrap();
+            }
+        }
+        Op::Bias(i) => {
+            if let Some(id) = pick(i) {
+                world.insert(id, LodBias { bias: 1.5 }).unwrap();
+            }
+        }
+        Op::BiasAll(bias) => {
+            let mut all = world.query::<&mut LodBias>().unwrap();
+            all.for_each(world, |_, b| b.bias = bias);
+        }
     }
 }
 
@@ -145,6 +205,22 @@ proptest! {
                 apply(&mut world, &mut ids, &mut live, op);
             }
             mirror.apply(cache.update(&world));
+            prop_assert_eq!(mirror.world(), &RenderWorld::extract(&world));
+        }
+    }
+
+    /// The same, drawing each tick between the two before it is over (M7 7.7).
+    #[test]
+    fn moving_crowd_extraction_matches_full_extraction(batches in prop::collection::vec((prop::collection::vec(op(), 0..4), 0.0f32..1.0), 1..12)) {
+        let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(3));
+        let mut live = Vec::new();
+        let (mut cache, mut mirror) = (SceneCache::default(), RenderScene::default());
+        for (batch, alpha) in &batches {
+            for op in batch {
+                apply(&mut world, &mut ids, &mut live, op);
+            }
+            mirror.apply_tick(cache.update(&world));
+            mirror.world_at(*alpha);
             prop_assert_eq!(mirror.world(), &RenderWorld::extract(&world));
         }
     }
@@ -168,7 +244,7 @@ fn play_scenes_blend_between_the_last_two_ticks() {
             .transform_point3(Vec3::ZERO)
             .x
     };
-    let half = mirror.world_at(0.5);
+    let half = mirror.world_at(0.5).clone();
     assert!(
         (x_of(&half, moving) - 1.0).abs() < 1e-5,
         "halfway between ticks"
@@ -177,10 +253,10 @@ fn play_scenes_blend_between_the_last_two_ticks() {
         (x_of(&half, still) - 5.0).abs() < 1e-5,
         "unmoved entities stay put"
     );
-    assert!((x_of(&mirror.world_at(0.0), moving)).abs() < 1e-5);
-    assert!((x_of(&mirror.world_at(1.0), moving) - 2.0).abs() < 1e-5);
+    assert!((x_of(mirror.world_at(0.0), moving)).abs() < 1e-5);
+    assert!((x_of(mirror.world_at(1.0), moving) - 2.0).abs() < 1e-5);
     assert_eq!(
-        mirror.world_at(1.0),
+        mirror.world_at(1.0).clone(),
         *mirror.world(),
         "alpha 1 is the latest tick"
     );
@@ -258,6 +334,7 @@ fn effect_instances_reach_the_renderer_through_the_scene_cache() {
     assert_eq!(upserts.len(), 1, "the runtime changed");
     scene.apply_tick(SceneDelta::Changes {
         upserts,
+        moved: vec![],
         removed: vec![],
     });
     let effects = &scene.world().effects;
@@ -300,4 +377,38 @@ fn a_presented_offset_moves_what_is_drawn_and_its_children() {
     world.remove::<PresentedOffset>(root).unwrap();
     scene.apply(cache.update(&world));
     assert_eq!(drawn_at(scene.world(), child), Vec3::new(3.0, 0.0, 0.0));
+}
+
+/// A crowd that only moved sends its places, and nothing at all once it stands still (M7 7.7).
+#[test]
+fn unchanged_entities_are_not_reextracted() {
+    let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(1));
+    let mover = spawn(&mut world, &mut ids, 0.0);
+    spawn(&mut world, &mut ids, 1.0);
+    let unseen = world.spawn(&mut ids).unwrap();
+    world.insert(unseen, Transform::default()).unwrap();
+    let (mut cache, mut scene) = (SceneCache::default(), RenderScene::default());
+    scene.apply_tick(cache.update(&world));
+    let mut all = world.query::<&mut Transform>().unwrap();
+    all.for_each(&mut world, |_, t| t.translation.x += 1.0);
+    let delta = cache.update(&world);
+    let SceneDelta::Changes {
+        upserts,
+        moved,
+        removed,
+    } = &delta
+    else {
+        panic!("incremental")
+    };
+    assert!(upserts.is_empty() && removed.is_empty(), "{delta:?}");
+    assert_eq!(moved.len(), 2, "what draws nothing sends nothing");
+    assert_eq!((moved[0].0, moved[0].1.translation.x), (mover, 1.0));
+    scene.apply_tick(delta);
+    let shared = |w: &RenderWorld| std::sync::Arc::ptr_eq(&w.draws[0].kind, &w.draws[1].kind);
+    assert!(shared(scene.world()), "one kind for a crowd's members");
+    assert_eq!(cache.update(&world), SceneDelta::none());
+    // Standing still, it is drawn where it ended whatever was shown last.
+    scene.world_at(0.25);
+    scene.apply_tick(SceneDelta::none());
+    assert_eq!(*scene.world_at(0.25), RenderWorld::extract(&world));
 }

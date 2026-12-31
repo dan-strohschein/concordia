@@ -3902,7 +3902,8 @@ impl Renderer {
     /// Logs each entity whose `Representation` is invalid once (it is drawn full).
     fn report_invalid_representations(&mut self, world: &RenderWorld) {
         for draw in &world.draws {
-            let Some((by, representation)) = &draw.representation else {
+            let (Some(by), Some(representation)) = (&draw.represented_by, &draw.representation)
+            else {
                 continue;
             };
             if let Err(e) = representation.validate()

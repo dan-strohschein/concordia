@@ -327,7 +327,7 @@ fn presentation_pose_never_changes_world_hash() {
         let world = scene.world_at(alpha);
         assert_eq!(world.represented(Vec3::ZERO).skins.len(), 1);
         if let Some(mut r) = renderer() {
-            render(&mut r, &mut s, &world, 64, 64, ViewMode::lit);
+            render(&mut r, &mut s, world, 64, 64, ViewMode::lit);
         }
     }
     assert_eq!(
@@ -437,7 +437,7 @@ fn presented_pose_never_changes_world_hash() {
             );
         }
         if let Some(mut r) = renderer() {
-            render(&mut r, &mut s, &world, 64, 64, ViewMode::lit);
+            render(&mut r, &mut s, world, 64, 64, ViewMode::lit);
         }
     }
     assert_eq!(

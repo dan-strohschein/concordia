@@ -278,3 +278,50 @@ fn entities_named_finds_rust_and_dynamic_components() {
     );
     assert_eq!(world.entities_named("Missing").count(), 0);
 }
+
+/// A reader following one component is told apart a write to it alone, to what else it reads,
+/// and to nothing it reads (M7 7.7).
+#[test]
+fn a_reader_is_told_what_was_only_written() {
+    use concordia_terra::Inputs;
+    let (mut world, ids) = world_with(3);
+    world.insert(ids[1], Extra { value: 1 }).unwrap();
+    world.insert(ids[2], Speed { value: 1.0 }).unwrap();
+    let inputs = Inputs {
+        read: &["Extra"],
+        entangled: &["Extra"],
+    };
+    let since = world.change_tick();
+    world
+        .query::<&mut Speed>()
+        .unwrap()
+        .for_each(&mut world, |_, s| s.value = 2.0);
+    let quiet = world.changes_for::<Hp>(since, inputs).unwrap();
+    assert!(
+        quiet.changed.is_empty() && quiet.written.is_empty(),
+        "{quiet:?}"
+    );
+    world
+        .query::<&mut Hp>()
+        .unwrap()
+        .for_each(&mut world, |_, h| h.value += 10.0);
+    let moved = world.changes_for::<Hp>(since, inputs).unwrap();
+    assert_eq!(moved.changed, [ids[1]], "Extra decides what its Hp means");
+    assert_eq!(
+        moved.written.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        [ids[0], ids[2]]
+    );
+    assert_eq!(moved.written[1].1.value, 12.0, "the value now");
+    world.get_mut::<Hp>(ids[0]).unwrap().value = 0.0;
+    let one = world.changes_for::<Hp>(since, inputs).unwrap();
+    assert_eq!(
+        one.changed,
+        [ids[0], ids[1]],
+        "a write to one entity is a whole change"
+    );
+    world.despawn(ids[0]).unwrap();
+    assert_eq!(
+        world.changes_for::<Hp>(since, inputs).unwrap().despawned,
+        [ids[0]]
+    );
+}

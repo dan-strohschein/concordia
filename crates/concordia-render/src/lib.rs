@@ -109,8 +109,8 @@ pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use exposure::ExposurePush;
 pub use extract::{
-    CameraView, DecalView, DrawItem, EntityItems, FogVolumeView, LightView, PoseView, PunctualKind,
-    PunctualLight, RenderWorld, SkinView,
+    CameraView, DecalView, DrawItem, DrawKind, DrawKinds, EntityItems, FogVolumeView, LightView,
+    PoseView, PunctualKind, PunctualLight, RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;

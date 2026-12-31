@@ -101,14 +101,18 @@ impl EntityTable {
     /// An entity's change tick is the later of its own and its archetype's: entering an archetype
     /// always touches the entity, so an older bulk write never counts for a newcomer.
     pub(crate) fn changed_since(&self, tick: u64, bulk: impl Fn(usize) -> u64) -> Vec<EntityId> {
-        self.ids
-            .iter()
-            .filter(|(_, e)| {
-                let slot = &self.slots[e.index as usize];
-                slot.changed.max(bulk(slot.location.archetype)) > tick
-            })
-            .map(|(id, _)| *id)
+        self.slots()
+            .filter(|(_, at, own)| (*own).max(bulk(at.archetype)) > tick)
+            .map(|(id, ..)| id)
             .collect()
+    }
+
+    /// Every entity with its location and its own change tick, in id order.
+    pub(crate) fn slots(&self) -> impl Iterator<Item = (EntityId, Location, u64)> + '_ {
+        self.ids.iter().map(|(id, e)| {
+            let slot = &self.slots[e.index as usize];
+            (*id, slot.location, slot.changed)
+        })
     }
 
     pub(crate) fn set_location(&mut self, id: EntityId, location: Location) {

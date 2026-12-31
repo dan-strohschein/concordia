@@ -6,11 +6,12 @@
 use concordia_core::math::Vec3;
 pub use concordia_render_types::Representation;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use concordia_core::id::EntityId;
 
-use crate::{DrawItem, RenderWorld, SkinView};
+use crate::{DrawItem, DrawKind, RenderWorld, SkinView};
 
 /// How it is drawn `distance` meters from the camera (an invalid one is drawn full).
 fn choose(representation: &Representation, distance: f32) -> Drawn {
@@ -37,10 +38,11 @@ impl RenderWorld {
     /// This world as a camera at `eye` draws it: each draw full, instanced or hidden, and joint
     /// palettes only for draws still skinned.
     pub fn represented(&self, eye: Vec3) -> RenderWorld {
+        let mut kinds = HashMap::new();
         let draws: Vec<DrawItem> = self
             .draws
             .iter()
-            .filter_map(|draw| self.draw_from(draw, eye))
+            .filter_map(|draw| self.draw_from(draw, eye, &mut kinds))
             .collect();
         let mut out = RenderWorld {
             draws,
@@ -66,8 +68,14 @@ impl RenderWorld {
     }
 
     /// `draw` as seen from `eye`, or `None` when hidden (or a part its owner's cheap mesh replaces).
-    fn draw_from(&self, draw: &DrawItem, eye: Vec3) -> Option<DrawItem> {
-        let Some((by, representation)) = &draw.representation else {
+    /// `kinds` holds the cheap kinds made so far, by the kind each stands in for.
+    fn draw_from(
+        &self,
+        draw: &DrawItem,
+        eye: Vec3,
+        kinds: &mut HashMap<*const DrawKind, Arc<DrawKind>>,
+    ) -> Option<DrawItem> {
+        let (Some(by), Some(representation)) = (&draw.represented_by, &draw.representation) else {
             return Some(draw.clone());
         };
         let distance = self.position_of(*by, draw).distance(eye);
@@ -77,11 +85,17 @@ impl RenderWorld {
             Drawn::Instanced if *by != draw.entity => None,
             Drawn::Instanced => {
                 let cheap = representation.instanced.as_ref()?;
+                let kind = kinds.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
+                    Arc::new(DrawKind {
+                        mesh: cheap.mesh.clone(),
+                        material: cheap.material.clone(),
+                        cast_shadows: cheap.cast_shadows,
+                        mobility: cheap.mobility,
+                        ..(*draw.kind).clone()
+                    })
+                });
                 Some(DrawItem {
-                    mesh: cheap.mesh.clone(),
-                    material: cheap.material.clone(),
-                    cast_shadows: cheap.cast_shadows,
-                    mobility: cheap.mobility,
+                    kind: kind.clone(),
                     skin: None,
                     instanced: true,
                     cloth: None,

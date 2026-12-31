@@ -23,6 +23,7 @@
 //! ```
 
 mod active;
+mod changes;
 mod command;
 mod component;
 mod dynamic;
@@ -51,6 +52,7 @@ mod view;
 mod world;
 
 pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy, set_tagged};
+pub use changes::{ChangesFor, Inputs};
 pub use command::{ApplyReport, CommandBuffer, Pending, Target, TerraStats};
 pub use component::{Component, ReflectComponent, register_component, register_dynamic_component};
 pub use dynamic::{ComponentCodecs, DynamicQuery, JsonComponent, component_from_json};

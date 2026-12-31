@@ -182,21 +182,18 @@ impl World {
 
     /// What changed after `tick`; `None` if `tick` predates the despawn history (re-read everything).
     pub fn changes_since(&self, tick: u64) -> Option<Changes> {
-        if tick < self.changes.floor {
-            return None;
-        }
+        let despawned = self.despawned_since(tick)?;
+        let bulk = |a: usize| self.archetypes.list[a].changed;
         Some(Changes {
-            changed: self
-                .entities
-                .changed_since(tick, |a| self.archetypes.list[a].changed),
-            despawned: self
-                .changes
-                .despawned
-                .iter()
-                .filter(|(t, _)| *t > tick)
-                .map(|(_, id)| *id)
-                .collect(),
+            changed: self.entities.changed_since(tick, bulk),
+            despawned,
         })
+    }
+
+    /// Entities despawned after `tick`, oldest first; `None` if `tick` predates the history.
+    pub(crate) fn despawned_since(&self, tick: u64) -> Option<Vec<EntityId>> {
+        let recent = self.changes.despawned.iter().filter(|(t, _)| *t > tick);
+        (tick >= self.changes.floor).then(|| recent.map(|(_, id)| *id).collect())
     }
 
     /// Marks `id` changed now; returns the tick.

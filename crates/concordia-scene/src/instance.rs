@@ -79,7 +79,7 @@ fn placement(prefab: &PrefabDoc, at: &Transform) -> Mat4 {
         .and_then(|t| t.to_json().ok())
         .and_then(|j| serde_json::from_value::<Transform>(j).ok())
         .unwrap_or_default();
-    matrix(at) * matrix(&own).inverse()
+    at.matrix() * own.matrix().inverse()
 }
 
 /// Moves a top-level entity's `Transform` by `place` (it stays where it was relative to the root).
@@ -90,7 +90,7 @@ fn follow(components: &mut BTreeMap<String, Json>, place: &Mat4) {
     let Ok(own) = serde_json::from_value::<Transform>(json.clone()) else {
         return;
     };
-    let (scale, rotation, translation) = (*place * matrix(&own)).to_scale_rotation_translation();
+    let (scale, rotation, translation) = (*place * own.matrix()).to_scale_rotation_translation();
     let moved = Transform {
         translation,
         rotation: rotation.normalize(),
@@ -99,10 +99,6 @@ fn follow(components: &mut BTreeMap<String, Json>, place: &Mat4) {
     if let Ok(value) = serde_json::to_value(moved) {
         *json = value;
     }
-}
-
-fn matrix(t: &Transform) -> Mat4 {
-    Mat4::from_scale_rotation_translation(t.scale, t.rotation, t.translation)
 }
 
 /// Hands out ids already given to spawned entities.

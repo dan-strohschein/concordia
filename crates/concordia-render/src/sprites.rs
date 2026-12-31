@@ -11,7 +11,7 @@ use concordia_core::id::EntityId;
 use concordia_render_types::generated::GeneratedAssets;
 use concordia_render_types::sprite::{SpriteDraw, SpriteView, Sprites, TextLayout};
 
-use crate::{CameraView, DrawItem, Projection, RenderWorld};
+use crate::{CameraView, DrawItem, DrawKind, Projection, RenderWorld};
 
 /// Frames a generated mesh or texture stays on the GPU after its last use.
 const KEEP_FRAMES: u64 = 120;
@@ -72,19 +72,22 @@ fn draw_item(d: SpriteDraw) -> DrawItem {
     DrawItem {
         entity: d.entity,
         world: d.world,
-        mesh: d.mesh,
-        material: d.material,
-        cast_shadows: d.cast_shadows,
-        mobility: Mobility::Movable,
+        kind: Arc::new(DrawKind {
+            mesh: d.mesh,
+            material: d.material,
+            cast_shadows: d.cast_shadows,
+            mobility: Mobility::Movable,
+            representation: None,
+            params: None,
+            receives_decals: false,
+            lod_bias: 1.0,
+            cull: None,
+        }),
         skin: None,
-        representation: None,
+        represented_by: None,
         instanced: false,
         sim_lod: None,
         cloth: None,
-        params: None,
-        receives_decals: false,
-        lod_bias: 1.0,
-        cull: None,
         instance: None,
     }
 }
