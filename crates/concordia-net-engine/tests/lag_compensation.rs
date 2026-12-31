@@ -215,10 +215,15 @@ struct Game {
 impl Game {
     /// The server alone, playing back `recorded` if given.
     fn server(recorded: Option<Vec<ExternalRecord>>) -> Self {
+        Self::server_with(recorded, NetSection::default())
+    }
+
+    /// The same with `section`'s settings.
+    fn server_with(recorded: Option<Vec<ExternalRecord>>, section: NetSection) -> Self {
         let (hub, transport) = MemoryHub::new(channels().unwrap());
         let section = NetSection {
             role: NetRole::Server,
-            ..NetSection::default()
+            ..section
         };
         let server = NetServer::new(
             Box::new(transport),
@@ -335,8 +340,8 @@ impl Game {
 fn a_hit_the_client_saw_is_honoured_within_the_cap() {
     for predicted in [false, true] {
         let prediction = if predicted { on() } else { Default::default() };
-        // With the default delay and cap, a round trip of about 60 ms is the most that fits.
-        let mut game = Game::new(link(20, 8, 0.0), prediction);
+        // The default delay and cap cover a round trip of 150 ms, unevenly.
+        let mut game = Game::new(link(75, 8, 0.0), prediction);
         game.fire(40, predicted);
         let outcomes = game.outcomes();
         assert_eq!(outcomes.len(), 40);
@@ -372,13 +377,13 @@ fn a_miss_stays_a_miss() {
 
 #[test]
 fn rewinds_past_the_cap_are_refused() {
-    let mut game = Game::new(link(90, 0, 0.0), PredictionSection::default());
+    let mut game = Game::new(link(130, 0, 0.0), PredictionSection::default());
     game.fire(10, false);
     let outcomes = game.outcomes();
     assert_eq!(outcomes.len(), 10);
     for o in &outcomes {
         let refused = o.seen.as_ref().unwrap_err();
-        assert!(refused.contains("rewind_cap_ms (200)"), "{refused}");
+        assert!(refused.contains("rewind_cap_ms (350)"), "{refused}");
     }
     assert_eq!(
         game.score(),
@@ -424,7 +429,12 @@ fn a_session_with_rewinds_replays_to_the_same_hashes() {
 
 #[test]
 fn forged_views_are_bounded() {
-    let mut game = Game::server(None);
+    // Too low a cap for the oldest view a client may show.
+    let section = NetSection {
+        rewind_cap_ms: 200,
+        ..NetSection::default()
+    };
+    let mut game = Game::server_with(None, section);
     let config = ClientConfig::new(CONTROL, build());
     let mut forger = SessionClient::new(game.hub.connect().unwrap(), config).unwrap();
     while forger.player().is_none() {

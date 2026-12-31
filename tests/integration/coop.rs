@@ -159,6 +159,14 @@ fn changes(old: &[&'static str], new: &[&'static str]) -> Vec<(&'static str, boo
     up.chain(down).collect()
 }
 
+/// The sample's project, with its rules built, copied to `root`.
+pub(crate) fn copy_sample(root: &std::path::Path) {
+    concordia_tests::copy_example("m22-coop", root).unwrap();
+    let rules = concordia_tests::wasm_fixture_path("coop_rules").unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(root.join("build")).unwrap();
+    std::fs::copy(rules, root.join("build/coop_rules.wasm")).unwrap();
+}
+
 /// A server and its clients.
 struct Yard {
     dir: tempfile::TempDir,
@@ -171,11 +179,7 @@ impl Yard {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        concordia_tests::copy_example("m22-coop", root).unwrap();
-        let rules =
-            concordia_tests::wasm_fixture_path("coop_rules").unwrap_or_else(|e| panic!("{e}"));
-        std::fs::create_dir_all(root.join("build")).unwrap();
-        std::fs::copy(rules, root.join("build/coop_rules.wasm")).unwrap();
+        copy_sample(root);
         let server = Side::new(root, 5);
         let (hub, transport) = MemoryHub::new(channels().unwrap());
         let handle = server.handle();

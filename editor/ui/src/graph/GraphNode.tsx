@@ -34,24 +34,27 @@ function ErrorMark({ node, pin, messages }: { node: string; pin: string; message
   );
 }
 
-/** An unlinked input's constant, applied on blur when it parses as the pin's type. */
+/** An unlinked input's constant, applied on Enter or blur when it parses as the pin's type. What is
+ * typed shows only until it is applied: from then on the field shows the graph's own value. */
 function ConstantField({ node, pin, text }: { node: string; pin: PinDef; text: string }) {
   const { apply } = useContext(GraphActionsContext);
-  const [value, setValue] = useState(text);
+  const [typed, setTyped] = useState<string>();
   const [bad, setBad] = useState(false);
   const commit = () => {
-    if (value === text) return;
-    const literal = parseLiteral(value, pin.ty);
-    setBad(literal === undefined);
+    if (typed === undefined) return;
+    const literal = typed === text ? undefined : parseLiteral(typed, pin.ty);
+    setBad(typed !== text && literal === undefined);
+    if (typed !== text && literal === undefined) return;
+    setTyped(undefined);
     if (literal !== undefined) apply([{ SetValue: { node, pin: pin.name, value: literal } }]);
   };
   return (
     <input
       aria-label={`${node} ${pin.name}`}
       aria-invalid={bad}
-      value={value}
+      value={typed ?? text}
       placeholder={pin.ty}
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => setTyped(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => (e.key === "Enter" ? commit() : undefined)}
       className="nodrag cn-graph-const"

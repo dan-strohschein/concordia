@@ -39,6 +39,7 @@ import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/csr/ArrowSquareOu
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
+import { NetworkIcon } from "@phosphor-icons/react/dist/csr/Network";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
@@ -77,6 +78,7 @@ const GLYPHS = {
   lut: SwatchesIcon,
   material: PaletteIcon,
   move: ArrowsOutCardinalIcon,
+  network: NetworkIcon,
   pause: PauseIcon,
   person: PersonSimpleIcon,
   play: PlayIcon,

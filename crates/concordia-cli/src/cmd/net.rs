@@ -47,12 +47,25 @@ pub(crate) struct NetArgs {
         conflicts_with = "server"
     )]
     loss: Option<f64>,
+    /// The server's certificate: a server writes it here and its clients read it (default:
+    /// `[net] pin_file`; relative to the project).
+    #[arg(long, value_name = "PATH")]
+    pin_file: Option<String>,
+    /// Serve the Engine API on stdin and stdout, and stop when stdin closes: how the program that
+    /// started this client drives it (the editor's play-test).
+    #[arg(long, requires = "connect", conflicts_with = "server")]
+    serve_stdio: bool,
 }
 
 impl NetArgs {
     /// Whether this run is one side of a session.
     pub(crate) fn is_session(&self) -> bool {
         self.server.is_some() || self.connect.is_some()
+    }
+
+    /// Whether the program that started it drives it over stdin and stdout.
+    pub(crate) fn serves_stdio(&self) -> bool {
+        self.serve_stdio
     }
 
     /// Whether it runs without a window.
@@ -78,6 +91,9 @@ impl NetArgs {
         if let Some(connect) = &self.connect {
             net.role = NetRole::Client;
             set_address(&mut net.connect, connect);
+        }
+        if let Some(pin_file) = &self.pin_file {
+            net.pin_file.clone_from(pin_file);
         }
         let simulate = &mut net.simulate;
         simulate.latency_ms = self.latency_ms.unwrap_or(simulate.latency_ms);

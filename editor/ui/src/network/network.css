@@ -1,0 +1,38 @@
+/* The Network panel (M22 22.3d): a play-test's clients, one row each. */
+.cn-net {
+  padding: var(--space-2) var(--space-3);
+  font: var(--size-sm) var(--font-ui);
+}
+.cn-net table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cn-net th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--c-haze);
+}
+.cn-net th,
+.cn-net td {
+  padding: var(--space-1) var(--space-2);
+}
+.cn-net td {
+  font-family: var(--font-mono);
+}
+.cn-net td .cn-field {
+  max-width: 6rem;
+}
+.cn-net tr[data-state="joined"] .cn-net-state {
+  color: var(--c-pulse);
+}
+.cn-net tr[data-state="refused"] .cn-net-state,
+.cn-net tr[data-state="lost"] .cn-net-state,
+.cn-net tr[data-state="failed"] .cn-net-state,
+.cn-net-error {
+  color: var(--c-plasma);
+}
+.cn-net-error {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

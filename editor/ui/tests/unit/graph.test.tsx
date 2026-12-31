@@ -262,6 +262,21 @@ test("graph_panel_constants_follow_the_graph_when_it_changes_underneath", async 
   expect((screen.getByLabelText(`${id(2)} b`) as HTMLInputElement).value).toBe("0.75");
 });
 
+test("graph_panel_constant_shows_the_graphs_value_when_an_undo_beats_the_reread", async () => {
+  // The panel never reads the graph while it holds 0.5: every read says 0.01.
+  const engine = engineWith(() => ({ text: "Graph(...)", graph, diagnostics: [], authors: {} }));
+  engine.handlers["graph.apply"] = () => ({});
+  const session = await EditorSession.open(new EngineClient(engine));
+  render(<GraphPanel session={session} path={PATH} />);
+  const field = (await screen.findByLabelText(`${id(2)} b`)) as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "0.5" } });
+  expect(field.value).toBe("0.5");
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+  expect(engine.called("graph.apply")).toHaveLength(1);
+  expect(field.value).toBe("0.01");
+});
+
 // M18 18.3 (ADR-0381): the graph's workspace tab shows agent presence when an agent's edit changed
 // this graph; an edit event doesn't name its file, so the panel compares what it reads.
 test("graph_panel_reports_an_agent_edit_that_changed_it", async () => {

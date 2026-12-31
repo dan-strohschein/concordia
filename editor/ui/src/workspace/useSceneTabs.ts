@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
-import { INITIAL, neighbourScene, sceneClosed, sceneSaved, sceneShown, type Workspace } from "./tabs";
+import { INITIAL, neighbourScene, sceneClosed, sceneFound, sceneSaved, sceneShown, type Workspace } from "./tabs";
 
 type SetWorkspace = React.Dispatch<React.SetStateAction<Workspace>>;
 
@@ -20,7 +20,7 @@ export function useSceneTabs(session: EditorSession, reopen?: (path: string) => 
       .call<{ path?: unknown }>("scene.info")
       .then((info) => {
         const path = info.path;
-        if (live && typeof path === "string") setWorkspace((w) => (w.scene === undefined ? sceneShown(w, path) : w));
+        if (live && typeof path === "string") setWorkspace((w) => sceneFound(w, path));
       })
       .catch(() => undefined);
     const stop = session.onEvent((e) => {

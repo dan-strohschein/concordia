@@ -141,6 +141,7 @@ mod m9_perf;
 mod m9_quality;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
+mod playtest;
 mod port_gate;
 #[path = "../gates/port_m19.rs"]
 mod port_m19;

@@ -28,6 +28,7 @@ concordia-package.workspace = true
 concordia-pathtrace.workspace = true
 concordia-platform.workspace = true
 concordia-watch.workspace = true
+concordia-playtest.workspace = true
 concordia-plugin-obj.workspace = true
 concordia-plugin-sfx.workspace = true
 concordia-render.workspace = true

@@ -17,6 +17,7 @@ use concordia_import_obj::ObjImporter;
 use concordia_import_unreal::UnrealFormat;
 use concordia_interchange::{ImportModule, IxFormat};
 use concordia_package::{PackageModule, Packager};
+use concordia_playtest::{PlaytestModule, Program};
 use concordia_runtime::{AppError, FirstPartyError, ProjectTools, ProjectWith, Stage};
 use concordia_studio::StudioModule;
 
@@ -73,6 +74,9 @@ impl ProjectTools for AppTools {
                 }));
             }
             Stage::Tools => {
+                if project.manifest.net.is_some() {
+                    modules.push(Arc::new(PlaytestModule::new(client_program())));
+                }
                 if let Some(studio) = &project.manifest.studio {
                     modules.push(Arc::new(StudioModule::new(&project.root, &studio.dir)));
                 }
@@ -148,6 +152,13 @@ fn watch_project() -> concordia_assets::WatchFactory {
         .map(|w| Box::new(WatchedChanges(w)) as Box<dyn concordia_assets::FileChanges>)
         .map_err(|e| e.to_string())
     })
+}
+
+/// The `concordia` a play-test runs its clients with: this one, or an engine checkout's build.
+fn client_program() -> Program {
+    let checkout = concordia_package::engine_checkout(None).ok();
+    let builds = checkout.map(|dir| ["release", "debug"].map(|b| dir.join("target").join(b)));
+    Program::with_builds(builds.into_iter().flatten().collect())
 }
 
 /// Packages the project at `root` (M19 19.9), its assets opened with every importer: what

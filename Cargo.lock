@@ -770,6 +770,7 @@ dependencies = [
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
+ "concordia-playtest",
  "concordia-plugin-obj",
  "concordia-plugin-sfx",
  "concordia-reflect",
@@ -1749,6 +1750,23 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
+ "tracing",
+]
+
+[[package]]
+name = "concordia-playtest"
+version = "0.0.0"
+dependencies = [
+ "concordia-api",
+ "concordia-command",
+ "concordia-core",
+ "concordia-net-engine",
+ "concordia-reflect",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tracing",
 ]
 

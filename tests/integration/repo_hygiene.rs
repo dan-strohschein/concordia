@@ -345,7 +345,7 @@ fn wasm_guests_never_depend_on_sys_crates() {
 /// Crates no play-time build may link (ADR-0400 D1): the importers (`concordia-import-*`),
 /// translation, Agent Studio, generators, the path tracer, the OS clipboard, the MCP server, the
 /// tool composition root and the file watcher (`notify`, M19 19.1b).
-const TOOL_CRATES: [&str; 15] = [
+const TOOL_CRATES: [&str; 16] = [
     "concordia-app",
     "concordia-cli",
     "concordia-mcp",
@@ -358,6 +358,7 @@ const TOOL_CRATES: [&str; 15] = [
     "concordia-plugin-obj",
     "concordia-plugin-sfx",
     "concordia-watch",
+    "concordia-playtest",
     "arboard",
     "notify",
     "notify-debouncer-full",

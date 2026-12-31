@@ -353,6 +353,21 @@ test("closing_the_only_scene_tab_closes_the_scene", async () => {
   expect(closeScene).toHaveBeenCalledOnce();
 });
 
+test("an_editor_opened_before_the_scene_is_known_stays_in_front", async () => {
+  const town = "scenes/town.scene.ron";
+  const e = new FakeEngine({
+    ...engine().handlers,
+    "scene.info": () => ({ name: "Town", path: town, dirty: false }),
+  });
+  const session = await EditorSession.open(new EngineClient(e));
+  const { result } = renderHook(() => useSceneTabs(session));
+  // The answer about the scene is still on its way.
+  act(() => result.current[1]((w) => openTab(w, { kind: "graph", path: "graphs/lava.graph.ron" })));
+  await waitFor(() => expect(result.current[0].scene).toBe(town));
+  expect(result.current[0].active).toBe("graph:graphs/lava.graph.ron");
+  expect(result.current[0].tabs[0]).toEqual({ kind: "scene", path: town });
+});
+
 test("a_closed_scene_reopens_its_neighbours_tab", async () => {
   const e = new FakeEngine({
     ...engine().handlers,

@@ -16,7 +16,7 @@ use crate::bridge::PropertyTable;
 use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::module::NetHandle;
 use crate::stats::{ConnectionStats, Tally};
-use crate::{NetEngineError, NetRole, NetSection};
+use crate::{ConnectionState, NetEngineError, NetRole, NetSection, SimulateSection};
 
 /// Entries `net.stats` lists per table by default.
 const DEFAULT_TOP: u32 = 20;
@@ -155,12 +155,76 @@ pub struct NetStatsResult {
     pub role: SessionRole,
     /// Per player, in number order (empty on a client: statistics are kept on the server).
     pub players: Vec<PlayerBandwidth>,
+    /// How this client's connection stands (clients only).
+    pub connection: Option<ClientConnection>,
     /// This client's prediction, when `[net.prediction]` is on (clients only).
     pub prediction: Option<ClientPrediction>,
     /// How far behind this client shows what it doesn't predict (clients only).
     pub interpolation: Option<ClientInterpolation>,
     /// Queries that found bodies where a player saw them (servers with rewind_cap_ms above 0).
     pub rewinds: Option<ServerRewinds>,
+}
+
+/// A client's connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClientConnection {
+    /// How it stands.
+    pub state: ConnectionState,
+    /// This client's player number, once it joined.
+    pub player: Option<u16>,
+    /// Why the server refused it, if it did.
+    pub refused: Option<String>,
+    /// The bad connection simulated now (net.simulate).
+    pub simulated: SimulatedLink,
+}
+
+/// A connection made worse on purpose. Every number is one way and applies both ways.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+pub struct SimulatedLink {
+    /// Milliseconds added to every message, so the round trip gets twice this.
+    pub latency_ms: u32,
+    /// How much each message's latency varies, in milliseconds more or less.
+    pub jitter_ms: u32,
+    /// The share of unreliable messages lost, 0 to 1.
+    pub loss: f64,
+}
+
+impl From<SimulateSection> for SimulatedLink {
+    fn from(s: SimulateSection) -> Self {
+        Self {
+            latency_ms: s.latency_ms,
+            jitter_ms: s.jitter_ms,
+            loss: s.loss,
+        }
+    }
+}
+
+impl From<SimulatedLink> for SimulateSection {
+    fn from(l: SimulatedLink) -> Self {
+        Self {
+            latency_ms: l.latency_ms,
+            jitter_ms: l.jitter_ms,
+            loss: l.loss,
+        }
+    }
+}
+
+/// Make this client's connection to its server worse, or normal again, while it plays: latency, jitter and loss, each one way. What you leave out stays as it is; all zero is off. Runs on a client; in a play-test started here, use net.playtest.link instead.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct NetSimulate;
+
+/// `net.simulate` params.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct NetSimulateParams {
+    /// Milliseconds added to every message (0 to 2000).
+    pub latency_ms: Option<u32>,
+    /// How much each message's latency varies, in milliseconds more or less (0 to 2000).
+    pub jitter_ms: Option<u32>,
+    /// The share of unreliable messages lost, 0 to 1.
+    pub loss: Option<f64>,
+    /// Who is changing it (required; logged).
+    pub actor: Option<Actor>,
 }
 
 /// What a client's interpolation did this session.
@@ -282,38 +346,45 @@ impl Method for NetSessionStart {
         _: &CallCtx,
         p: NetSessionStartParams,
     ) -> Result<NetSessionStartResult, ApiError> {
-        let handle = handle(engine)?;
-        if handle.is_running() {
-            return Err(invalid(
-                "a network session is already running; call net.session.stop first",
-            ));
-        }
         let section = session_section(engine, &p)?;
-        let build = crate::module::build_identity(engine).map_err(internal)?;
-        let driver = crate::module::start_driver(
-            &section,
-            engine.registry(),
-            build,
-            engine.sim_rate(),
-            engine.project(),
-        )
-        .map_err(start_error)?;
-        let templates = crate::module::template_library(engine);
-        if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
-            driver.prepare(world, templates);
-        }
-        if let Err(e) = engine.set_play_net_role(crate::roles::run_role(section.role)) {
-            release_play(engine, &driver);
-            return Err(e);
-        }
-        handle.set(driver);
         let role = session_role(section.role).ok_or_else(|| internal_msg("standalone"))?;
         let address = match role {
-            SessionRole::server => section.bind,
-            SessionRole::client => section.connect,
+            SessionRole::server => section.bind.clone(),
+            SessionRole::client => section.connect.clone(),
         };
+        open_session(engine, &section)?;
         Ok(NetSessionStartResult { role, address })
     }
+}
+
+/// Opens `section`'s session in this engine, whether it plays already or will later. Errors when
+/// one runs, or it can't open.
+pub fn open_session(engine: &mut Engine, section: &NetSection) -> Result<(), ApiError> {
+    let handle = handle(engine)?;
+    if handle.is_running() {
+        return Err(invalid(
+            "a network session is already running; call net.session.stop first",
+        ));
+    }
+    let build = crate::module::build_identity(engine).map_err(internal)?;
+    let driver = crate::module::start_driver(
+        section,
+        engine.registry(),
+        build,
+        engine.sim_rate(),
+        engine.project(),
+    )
+    .map_err(start_error)?;
+    let templates = crate::module::template_library(engine);
+    if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
+        driver.prepare(world, templates);
+    }
+    if let Err(e) = engine.set_play_net_role(crate::roles::run_role(section.role)) {
+        release_play(engine, &driver);
+        return Err(e);
+    }
+    handle.set(driver);
+    Ok(())
 }
 
 impl Method for NetSessionStop {
@@ -399,6 +470,7 @@ impl Method for NetStatsMethod {
                 return Ok(NetStatsResult {
                     role: SessionRole::client,
                     players: Vec::new(),
+                    connection: Some(client_connection(client)),
                     prediction: client_prediction(client),
                     interpolation: Some(client_interpolation(client)),
                     rewinds: None,
@@ -418,10 +490,59 @@ impl Method for NetStatsMethod {
         Ok(NetStatsResult {
             role: SessionRole::server,
             players,
+            connection: None,
             prediction: None,
             interpolation: None,
             rewinds: server_rewinds(server),
         })
+    }
+}
+
+impl Method for NetSimulate {
+    const NAME: &'static str = "net.simulate";
+    const MUTATES: bool = true;
+    type Params = NetSimulateParams;
+    type Result = SimulatedLink;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        p: NetSimulateParams,
+    ) -> Result<SimulatedLink, ApiError> {
+        let handle = handle(engine)?;
+        let now = match handle.lock().as_ref().ok_or_else(not_running)? {
+            NetDriver::Client(client) => SimulatedLink::from(client.simulated()),
+            NetDriver::Server(_) => {
+                return Err(invalid(
+                    "net.simulate runs on a client: a server simulates no bad connection",
+                ));
+            }
+        };
+        let link = now.with(p.latency_ms, p.jitter_ms, p.loss);
+        handle.simulate(link.into()).map_err(start_error)?;
+        Ok(link)
+    }
+}
+
+impl SimulatedLink {
+    /// This link with what is given changed.
+    pub fn with(self, latency_ms: Option<u32>, jitter_ms: Option<u32>, loss: Option<f64>) -> Self {
+        Self {
+            latency_ms: latency_ms.unwrap_or(self.latency_ms),
+            jitter_ms: jitter_ms.unwrap_or(self.jitter_ms),
+            loss: loss.unwrap_or(self.loss),
+        }
+    }
+}
+
+/// How a client's connection stands.
+fn client_connection(client: &NetClient) -> ClientConnection {
+    let connection = client.connection();
+    ClientConnection {
+        state: connection.state,
+        player: connection.player,
+        refused: client.refused().map(str::to_owned),
+        simulated: client.simulated().into(),
     }
 }
 
@@ -468,6 +589,7 @@ pub fn methods() -> Vec<MethodInfo> {
         MethodInfo::of::<NetSessionStop>(),
         MethodInfo::of::<NetInspect>(),
         MethodInfo::of::<NetStatsMethod>(),
+        MethodInfo::of::<NetSimulate>(),
     ]
 }
 

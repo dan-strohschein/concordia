@@ -43,6 +43,27 @@ test("the_run_toolbar_shows_the_playing_state", () => {
   expect(screen.getByRole("status", { name: "Simulation running" })).toBeTruthy();
 });
 
+// M22 22.3d: a networked project's Play can bring client windows.
+test("play_offers_client_windows_only_to_networked_projects", () => {
+  const { rerender } = render(<RunToolbar playing={false} onRun={() => {}} />);
+  expect(screen.queryByLabelText("Play with")).toBeNull();
+  const choose = vi.fn();
+  const clients = { count: 0, onChoose: choose };
+  rerender(<RunToolbar playing={false} onRun={() => {}} clients={clients} />);
+  const select = screen.getByLabelText<HTMLSelectElement>("Play with");
+  expect([...select.options].map((o) => o.text)).toEqual([
+    "In the editor",
+    "1 client window",
+    "2 client windows",
+    "3 client windows",
+    "4 client windows",
+  ]);
+  fireEvent.change(select, { target: { value: "2" } });
+  expect(choose).toHaveBeenCalledWith(2);
+  rerender(<RunToolbar playing={true} onRun={() => {}} clients={clients} />);
+  expect(select.disabled).toBe(true);
+});
+
 test("the_title_bar_shows_the_scene_agents_and_questions", () => {
   const { rerender } = render(
     <TitleBar menus={[]} sceneFile="quarry_ridge.scene.ron" agents={3} questions={1} error={undefined}>

@@ -89,6 +89,8 @@ pub struct GameLoop {
     pub debug_layers: Vec<String>,
     /// Runs once the engine is up (nothing by default).
     pub on_start: Option<OnStart>,
+    /// Closes the window once true (nothing by default).
+    pub stop: Option<Arc<AtomicBool>>,
 }
 
 impl GameLoop {
@@ -103,6 +105,7 @@ impl GameLoop {
             clipboard: || Box::new(NoClipboard),
             debug_layers: Vec::new(),
             on_start: None,
+            stop: None,
         }
     }
 }
@@ -131,6 +134,7 @@ pub fn run_game(config: EngineConfig, game: GameLoop) -> Result<(), PlayError> {
         clipboard,
         debug_layers,
         on_start,
+        stop,
     } = game;
     let (handle, engine_thread) = Engine::new(config)?.spawn_with_thread();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -157,7 +161,7 @@ pub fn run_game(config: EngineConfig, game: GameLoop) -> Result<(), PlayError> {
                 + Duration::from_secs_f64(f64::from(b.settings.frames) / b.settings.hz + 6.0)
         })
     });
-    let stop = bench.as_ref().map(|b| b.done.clone());
+    let stop = bench.as_ref().map(|b| b.done.clone()).or(stop);
     let player = plays.then(|| Player::with_clipboard(false, clipboard()));
     let mut viewer = Viewer {
         name: name.clone(),

@@ -22,6 +22,8 @@ import { Outliner } from "../outliner/Outliner";
 import { escalated } from "../questions/questions";
 import { TeamDesk, Threads } from "../questions/TeamQuestions";
 import { useTeamQuestions } from "../questions/questions";
+import { NetworkPanel } from "../network/NetworkPanel";
+import { usePlaytest } from "../network/usePlaytest";
 import { Output } from "../output/Output";
 import { CueContext } from "../sound/context";
 import { soundMenuItems } from "../sound/menu";
@@ -33,7 +35,7 @@ import { IconButton } from "../ui/IconButton";
 import { Tabs } from "../ui/Tabs";
 import { isNative } from "../viewport/native";
 import { Viewport } from "../viewport/Viewport";
-import { ALL_DOCKS, DOCKS, TEAM_DOCKS, visibleDocks, windowGrid, type DockSet } from "./docks";
+import { ALL_DOCKS, offeredDocks, visibleDocks, windowGrid, type DockSet } from "./docks";
 import type { Menu } from "./MenuBar";
 import { StatusBar } from "./StatusBar";
 import { RunToolbar, type RunMethod } from "./RunToolbar";
@@ -63,6 +65,11 @@ import { Workspace } from "../workspace/Workspace";
 const projectShell = tauriProjectShell();
 const projectStore = browserStore();
 
+/** The bottom panel's tabs and their icons. */
+const BOTTOM = { Output: "view", Network: "network", Studio: "agent" } as const;
+type BottomTab = keyof typeof BOTTOM;
+const BOTTOM_TABS = Object.keys(BOTTOM) as BottomTab[];
+
 export function Editor({ session }: { session: EditorSession }) {
   const [selected, setSelected] = useState<string>();
   // A material or rig picked in the FileSystem dock; selecting an entity shows the entity again.
@@ -87,7 +94,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const team = useTeamQuestions(session);
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
-  const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
+  const [bottom, setBottom] = useState<BottomTab>("Studio");
   const [workspace, setWorkspace] = useSceneTabs(session, (path) => void scene.switchScene(path));
   const project = useProjectName(session);
   const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
@@ -111,9 +118,11 @@ export function Editor({ session }: { session: EditorSession }) {
   const { code: codeSettings, setCode: setCodeSettings } = useCodeSettings();
   const [dialog, setDialog] = useState<"settings" | "controls" | "codeKeys">();
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
-  const visible = visibleDocks(shown, teamMode);
+  const playtest = usePlaytest(session);
+  const offered = { teamMode, networked: playtest.networked };
+  const visible = visibleDocks(shown, offered);
 
-  const bottomTabs = (["Output", "Studio"] as const).filter((d) => visible[d]);
+  const bottomTabs = BOTTOM_TABS.filter((d) => visible[d]);
   const bottomTab = bottomTabs.includes(bottom) ? bottom : bottomTabs[0];
   const layout = windowGrid(visible);
   const act = (method: string, params: Record<string, unknown> = {}) =>
@@ -156,7 +165,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const viewMenu: Menu = {
     label: "View",
     items: [
-      ...DOCKS.filter((d) => teamMode || !TEAM_DOCKS.includes(d)).map((d) => ({
+      ...offeredDocks(offered).map((d) => ({
         label: d,
         checked: shown[d],
         run: () => setShown((s) => ({ ...s, [d]: !s[d] })),
@@ -166,7 +175,14 @@ export function Editor({ session }: { session: EditorSession }) {
     ],
   };
   const thinker = useActorOf(session, world === "play" ? selected : undefined);
+  const playWithClients = async () => {
+    setShown((s) => ({ ...s, Network: true }));
+    setBottom("Network");
+    if (await playtest.start()) setWorld("play");
+  };
   const runCommand = (method: RunMethod) => {
+    // Paused play goes on as it was; new play may bring clients.
+    if (method === "sim.play" && world === "edit" && playtest.windows > 0) return void playWithClients();
     const params = method === "sim.step" ? { ticks: 1 } : {};
     void session.call(method, params).then(() => setWorld(method === "sim.stop" ? "edit" : "play"));
   };
@@ -213,7 +229,11 @@ export function Editor({ session }: { session: EditorSession }) {
           questions={team.teamMode ? escalated(team.questions).length : 0}
           error={scene.error ?? projectMenu.error}
         >
-          <RunToolbar playing={world === "play"} onRun={runCommand} />
+          <RunToolbar
+            playing={world === "play"}
+            onRun={runCommand}
+            clients={playtest.networked ? { count: playtest.windows, onChoose: playtest.setWindows } : undefined}
+          />
         </TitleBar>
         <div style={{ display: "grid", gridAutoRows: "minmax(0, 1fr)", minHeight: 0 }}>
           {shown.Scene && (
@@ -334,9 +354,9 @@ export function Editor({ session }: { session: EditorSession }) {
           >
             <Tabs
               label="Bottom panel"
-              tabs={bottomTabs.map((d) => ({ id: d, label: d, icon: d === "Studio" ? "agent" : "view" }))}
+              tabs={bottomTabs.map((d) => ({ id: d, label: d, icon: BOTTOM[d] }))}
               active={bottomTab}
-              onActivate={(id) => setBottom(id as "Output" | "Studio")}
+              onActivate={(id) => setBottom(id as BottomTab)}
             />
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
               {bottomTab === "Output" && (
@@ -344,6 +364,7 @@ export function Editor({ session }: { session: EditorSession }) {
                   <Output session={session} />
                 </section>
               )}
+              {bottomTab === "Network" && <NetworkPanel playtest={playtest} />}
               {bottomTab === "Studio" && (
                 <StudioPanel session={session} studio={studio} onOpenBoard={() => open({ kind: "board" })} />
               )}
