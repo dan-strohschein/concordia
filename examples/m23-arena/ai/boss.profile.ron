@@ -1,0 +1,23 @@
+// The boss: slow heavy blows; then it also calls for help; then it is fast and furious.
+Profile(
+    format: 1,
+    brain: "ai/champion.bt.ron",
+    settings: (
+        side: "swarm",
+        moves: (walk: 1.8, run: 3.2, turn: 120.0, can_dodge: false),
+        senses: (sight_range: 30.0, sight_fov: 300.0),
+        interests: { "threat": (notices: Sides(["player", "town"]), pick: Nearest) },
+        calls: (range: 40.0),
+        actions: {
+            // Never drawn by weight: the brain asks for it by name.
+            "rally": (max_range: 30.0, weight: 0.0),
+            "crush": (max_range: 3.0, weight: 2.0, cooldown: 1.8, turn: (pool: "strike", cost: 1)),
+            "flurry": (enabled: false, max_range: 2.4, weight: 3.0, cooldown: 0.4, turn: (pool: "strike", cost: 1)),
+        },
+    ),
+    variants: {
+        "hard": (moves: (run: 3.8), actions: { "crush": (cooldown: 1.0) }),
+        "calls": (keys: { "calls": Bool(true) }),
+        "furious": (moves: (run: 4.8, turn: 240.0), actions: { "crush": (cooldown: 1.0), "flurry": (enabled: true) }),
+    },
+)

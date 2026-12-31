@@ -1,0 +1,16 @@
+// Shouts, which brings more, then runs. Never strikes, so it takes no turns.
+Profile(
+    format: 1,
+    brain: "ai/caller.bt.ron",
+    settings: (
+        side: "swarm",
+        moves: (walk: 2.0, run: 4.2),
+        senses: (sight_range: 22.0),
+        interests: { "threat": (notices: Sides(["player", "town"]), pick: Nearest) },
+        calls: (range: 40.0),
+        actions: { "howl": (max_range: 22.0, cooldown: 12.0) },
+    ),
+    variants: {
+        "hard": (actions: { "howl": (cooldown: 8.0) }),
+    },
+)

@@ -2,7 +2,7 @@
 
 Runtime AI that needs no LLM: brains that run behavior trees over a blackboard, utility scoring, and perception. Everything is deterministic and replayable.
 
-**See it work:** `just test-room` opens a room with six kinds of actor, built from profiles alone (`examples/m23-test-room`).
+**See it work:** `just test-room` opens a room with six kinds of actor, built from profiles alone (`examples/m23-test-room`). `just arena` plays small fights, with health, blows and a boss written as a game would (`examples/m23-arena`).
 
 ## Brains
 - Add `[ai]` to `concordia.toml` (`agents_per_tick`, `sight_per_tick`, default 64 each; `query_points_per_tick`, default 256; `preload`, below). Without it, no AI runs.

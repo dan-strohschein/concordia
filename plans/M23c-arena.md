@@ -39,18 +39,29 @@ It has its own setting and names. Nothing in it comes from the reference port.
 ### Phase 23c.0: Refine
 - **Deliverables:** this plan; a first measurement of 50 moving animated characters on the M3 Pro.
 - **Done criteria:** if 60 fps doesn't fit, the author gets numbers and options before 23c.1.
+- **Status: done (2026-12-30).** Fifty fit easily. GPU time a frame at 1920×1080 on the M3 Pro, in the test room with Lamplight's person and the real brains (median of 240 frames):
+
+  | Light | Empty | 50 | 100 |
+  |---|---|---|---|
+  | Bounced light at the lowest quality, virtual shadow maps | 17.5 ms | 17.7 ms | 18.3 ms |
+  | No bounced light, cascaded shadows | 7.6 ms | 7.7 ms | 7.9 ms |
+
+  So the arena runs with `gi = "off"` and `shadows = "csm"`. Whole frames on screen are measured in 23c.4.
 
 ### Phase 23c.1: The rules of combat
 - **Deliverables:** health, damage, hits, wind-up, strike, recovery, interrupts, ground warnings and `ai.Danger`, in the sample's script; the player's moves.
 - **Tests:** `a_warning_shows_before_every_heavy_strike`, `leaving_the_warning_area_avoids_the_hit`, `an_interrupt_during_the_wind_up_stops_the_strike`, `the_guard_and_player_cannot_hurt_each_other`.
+- **Status: built (2026-12-30).** The player also turns to the nearest foe within 3.5 m by themself, so mouse aiming isn't needed.
 
 ### Phase 23c.2: The four kinds and the guard
 - **Deliverables:** profiles, brains, one scenario per kind and one mixed fight.
+- **Status: built (2026-12-30).** `just arena`, keys 1 to 6. Brains are written as `.bt.ron` files.
 - **Done criteria:** **checkpoint 4:** the author plays them.
 
 ### Phase 23c.3: The boss, and hard
 - **Deliverables:** the boss with three phases, a normal and a hard setting, the crowd of 50.
 - **Tests:** `each_phase_starts_at_its_health_mark_once`, `hard_lets_more_strike`.
+- **Status: built (2026-12-30).** Keys 7, 0 and H.
 - **Done criteria:** **checkpoint 5:** the author fights the boss.
 
 ### Phase 23c.4: Close

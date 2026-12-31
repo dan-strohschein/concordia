@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "The ally.",
+    traits: {},
+    components: {
+        "Name": "Guard",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.9),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 1.9, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 20.0),
+        "ai.Agent": (profile: "ai/guard.profile.ron"),
+        "arena.Fighter": (health: 200.0, most: 200.0, friend: true),
+        "arena.Look": (material: "asset:01a30f05-c6a2-7995-9751-bc9a5a1b0d99", size: 1.05),
+    },
+)

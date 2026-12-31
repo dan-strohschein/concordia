@@ -51,7 +51,7 @@ side() {
 }
 
 # WASM guest packages (their clippy needs the wasm target: `just lint` covers them).
-GUESTS=" hello-guest concordia-script-guest conformance-guest nav-guest audio-guest input-guest wanderers lamplight-rules test-room-rules "
+GUESTS=" hello-guest concordia-script-guest conformance-guest nav-guest audio-guest input-guest wanderers lamplight-rules test-room-rules arena-rules "
 
 affected() {
     local selection mode filter packages

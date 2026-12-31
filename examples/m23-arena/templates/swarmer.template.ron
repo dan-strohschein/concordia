@@ -1,0 +1,16 @@
+Template(
+    format: 1,
+    description: "Fast and weak.",
+    traits: {},
+    components: {
+        "Name": "Swarmer",
+        "Transform": (translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)),
+        "CharacterController": (radius: 0.35, height: 1.6),
+        "CharacterMotion": (),
+        "NavAgent": (radius: 0.35, height: 1.6, target_desired_distance: 0.4),
+        "CrowdAgent": (max_acceleration: 20.0),
+        "ai.Agent": (profile: "ai/swarmer.profile.ron"),
+        "arena.Fighter": (health: 30.0, most: 30.0),
+        "arena.Look": (material: "asset:01a30f05-abfd-777d-9bcf-ec1bd1822037", size: 0.85),
+    },
+)

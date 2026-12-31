@@ -182,6 +182,11 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M22 22.3e",
         apply: coop_scene,
     },
+    Deliberate {
+        what: "the M23 arena: a new example project with one scene",
+        pr: "M23c",
+        apply: arena_scene,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -369,6 +374,11 @@ fn test_room_scene(pins: &mut Pins, now: &Pins) {
 /// M22 22.3e: the co-op sample's scene, as it is now.
 fn coop_scene(pins: &mut Pins, now: &Pins) {
     new_scene(pins, now, "examples/m22-coop/scenes/arena.scene.ron");
+}
+
+/// M23c: the arena's scene, as it is now.
+fn arena_scene(pins: &mut Pins, now: &Pins) {
+    new_scene(pins, now, "examples/m23-arena/scenes/arena.scene.ron");
 }
 
 /// Pins a scene added since, as it is now; it must open.

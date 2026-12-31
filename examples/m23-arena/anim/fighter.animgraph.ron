@@ -1,0 +1,50 @@
+AnimGraph(
+    nodes: {
+        "flinch": OneShot(
+            abort: None,
+            abort_on_reset: true,
+            autorestart: false,
+            autorestart_delay: 1.0,
+            autorestart_random_delay: 0.0,
+            base: "locomotion",
+            break_loop_at_end: true,
+            fade_in: 0.05,
+            fade_in_curve: Smooth,
+            fade_out: 0.15,
+            fade_out_curve: Smooth,
+            fade_out_request: None,
+            filter: [],
+            mix: Blend,
+            reference: None,
+            request: "startle_now",
+            shot: "startle",
+        ),
+        "idle": Clip(
+            clip: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#clip/Idle",
+            looping: true,
+            start_position: 0.0,
+        ),
+        "locomotion": Blend2(
+            a: "idle",
+            amount: "walk_amount",
+            b: "walk",
+            filter: [],
+        ),
+        "startle": Clip(
+            clip: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#clip/Startle",
+            looping: false,
+            start_position: 0.0,
+        ),
+        "walk": Clip(
+            clip: "asset:01a209fb-29ed-76d3-b691-6c465bcdeec7#clip/Walk",
+            looping: true,
+            start_position: 0.0,
+        ),
+    },
+    parameters: {
+        "startle_now": Trigger,
+        "walk_amount": Float(0.0),
+    },
+    root: "flinch",
+    version: 2,
+)
