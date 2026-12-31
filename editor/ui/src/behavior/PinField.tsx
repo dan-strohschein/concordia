@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import type { GraphEdit, Input, PinDef } from "../graph/model";
+import { useDraft } from "../ui/useDraft";
 import { readValue } from "./edit";
 import { literalText, opName } from "./words";
 
@@ -26,20 +27,23 @@ interface Props {
 
 export function PinField({ node, pin, input, keys, onEdit }: Props) {
   const shown = input !== undefined && "Value" in input ? rawText(input) : "";
-  const [draft, setDraft] = useState<{ base: string; text: string }>();
+  const draft = useDraft(shown);
   const [wrong, setWrong] = useState<string>();
   const list = useId();
   const label = opName(`.${pin.name}`);
-  const text = draft?.base === shown ? draft.text : shown;
+  const said = draft.typed ? wrong : undefined;
 
   const send = (next: string) => {
-    setDraft(undefined);
     setWrong(undefined);
-    if (next === shown) return;
-    if (next.trim() === "" && !pin.required) return onEdit([{ Disconnect: { to: node, to_pin: pin.name } }]);
+    if (next === shown) return draft.drop();
+    const change = (edit: GraphEdit) => {
+      draft.sent();
+      onEdit([edit]);
+    };
+    if (next.trim() === "" && !pin.required) return change({ Disconnect: { to: node, to_pin: pin.name } });
     const read = readValue(pin.ty, next);
-    if ("value" in read) return onEdit([{ SetValue: { node, pin: pin.name, value: read.value } }]);
-    setDraft({ base: shown, text: next });
+    if ("value" in read) return change({ SetValue: { node, pin: pin.name, value: read.value } });
+    draft.type(next);
     setWrong(read.wrong);
   };
 
@@ -64,16 +68,16 @@ export function PinField({ node, pin, input, keys, onEdit }: Props) {
       <span>{label}</span>
       <input
         className="cn-field"
-        value={text}
+        value={draft.text}
         placeholder={pin.required ? "needed" : "(default)"}
-        aria-invalid={wrong !== undefined}
+        aria-invalid={said !== undefined}
         list={KEYS.has(pin.name) ? list : undefined}
-        onChange={(e) => setDraft({ base: shown, text: e.target.value })}
-        onBlur={() => send(text)}
+        onChange={(e) => draft.type(e.target.value)}
+        onBlur={() => send(draft.text)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") send(text);
+          if (e.key === "Enter") send(draft.text);
           if (e.key === "Escape") {
-            setDraft(undefined);
+            draft.drop();
             setWrong(undefined);
           }
         }}
@@ -85,9 +89,9 @@ export function PinField({ node, pin, input, keys, onEdit }: Props) {
           ))}
         </datalist>
       )}
-      {wrong !== undefined && (
+      {said !== undefined && (
         <small role="alert" className="cn-graph-error">
-          {wrong}
+          {said}
         </small>
       )}
     </label>

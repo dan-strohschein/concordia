@@ -2,6 +2,7 @@
 // stays, with the reason, and isn't sent.
 import { useId, useState } from "react";
 
+import { useDraft } from "../ui/useDraft";
 import type { Kind } from "./values";
 
 interface Props {
@@ -17,19 +18,20 @@ interface Props {
 
 export function ValueField({ label, kind, value, unit, offers, onCommit }: Props) {
   const shown = value === undefined || value === null ? "" : kind.show(value);
-  const [draft, setDraft] = useState<{ base: string; text: string }>();
+  const draft = useDraft(shown);
   const [wrong, setWrong] = useState<string>();
   const list = useId();
-  const typed = draft?.base === shown ? draft.text : shown;
+  const said = draft.typed ? wrong : undefined;
   const revert = () => {
-    setDraft(undefined);
+    draft.drop();
     setWrong(undefined);
   };
   const send = () => {
-    if (typed === shown) return revert();
-    const read = kind.read(typed);
+    if (draft.text === shown) return revert();
+    const read = kind.read(draft.text);
     if ("wrong" in read) return setWrong(read.wrong);
-    revert();
+    setWrong(undefined);
+    draft.sent();
     onCommit(read.value);
   };
   if (kind.choices !== undefined)
@@ -51,11 +53,11 @@ export function ValueField({ label, kind, value, unit, offers, onCommit }: Props
       <input
         className="cn-field"
         aria-label={label}
-        value={typed}
+        value={draft.text}
         placeholder="not set"
-        aria-invalid={wrong !== undefined}
+        aria-invalid={said !== undefined}
         list={offers === undefined ? undefined : list}
-        onChange={(e) => setDraft({ base: shown, text: e.target.value })}
+        onChange={(e) => draft.type(e.target.value)}
         onBlur={send}
         onKeyDown={(e) => {
           if (e.key === "Enter") send();
@@ -70,9 +72,9 @@ export function ValueField({ label, kind, value, unit, offers, onCommit }: Props
           ))}
         </datalist>
       )}
-      {wrong !== undefined && (
+      {said !== undefined && (
         <small role="alert" className="cn-graph-error">
-          {wrong}
+          {said}
         </small>
       )}
     </span>

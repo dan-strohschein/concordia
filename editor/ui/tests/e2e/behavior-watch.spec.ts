@@ -146,6 +146,8 @@ test("a_changed_brain_is_applied_and_watched", async ({ page, engine }) => {
   await box.fill(path);
   await box.press("Enter");
   await expect.poll(() => readFileSync(join(engine.dir, "ai/brute.profile.ron"), "utf8")).toContain(path);
+  // The button opens the brain the form shows, which follows the file.
+  await expect(box).toHaveValue(path);
   await page.getByRole("button", { name: "Open its brain" }).click();
 
   // Play starts afresh with the new profile: during play the engine looks for changed ones only
