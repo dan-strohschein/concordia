@@ -212,6 +212,23 @@ fn editing_a_query_keeps_the_rest_of_its_text() {
 }
 
 #[test]
+fn one_item_of_a_list_can_be_taken_out() {
+    let mut p = Project::new();
+    let seen = json!({"SeenBy": {"from": {"Key": "scare"}}});
+    let add = json!([
+        {"at": "/filters/-", "value": "Reachable"},
+        {"at": "/filters/-", "value": seen},
+    ]);
+    p.edit(QUERY, add).unwrap();
+    p.edit(QUERY, json!([{"at": "/filters/0"}])).unwrap();
+    let read = p.call("ai.query_read", json!({"path": QUERY})).unwrap();
+    let left = read["query"]["filters"].as_array().unwrap();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["SeenBy"]["from"], seen["SeenBy"]["from"]);
+    assert!(p.text(QUERY).contains("// Close by."), "{}", p.text(QUERY));
+}
+
+#[test]
 fn a_score_curve_samples_as_scoring_does() {
     let mut p = Project::new();
     let at = json!([0.0, 0.25, 1.0]);

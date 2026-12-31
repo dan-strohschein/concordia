@@ -1,5 +1,5 @@
 # M23c: Actor Intelligence, the lean test arena
-Status: **In progress (author, 2026-12-30).** Built on a branch while M22 finished; merged 2026-12-31 on the author's word, with checkpoints 4 and 5 and M23's full regression still open · Depends on: M23a, M23b (23b.5 still to come) · Detail level: Refined 2026-12-30 · Size: medium
+Status: **In progress (author, 2026-12-30).** Built on a branch while M22 finished; merged 2026-12-31 on the author's word, with checkpoints 4 and 5 and M23's full regression still open · Depends on: M23a, M23b · Detail level: Refined 2026-12-30 · Size: medium
 
 > Part three of M23 and its acceptance test. The author's decisions (D1–D16) are in [M23a](M23a-actor-intelligence.md).
 

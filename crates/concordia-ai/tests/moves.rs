@@ -742,3 +742,31 @@ fn dodging_beside_a_wall_goes_round_the_way_that_is_open() {
     assert!(x.hypot(z + 1.6) > 1.5 && z < -0.5, "{x} {z}");
     assert!(x.abs() < 3.0, "not around the wall: {x} {z}");
 }
+
+#[test]
+fn a_patrols_wait_counts_from_when_it_arrives() {
+    let kind = TaskKind::Patrol {
+        route_key: String::new(),
+    };
+    let mut r = rig(told(kind), 1);
+    let me = r.actor(0.0, 0.0, None);
+    r.put(
+        me,
+        Route {
+            points: vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]],
+            wait_seconds: 1.0,
+            ..Route::default()
+        },
+    );
+    // The way there takes nearly as long as the wait.
+    while r.at(me).z < 3.0 - walkers::NEAR {
+        assert!(r.ticks < 200, "never got there: {:?}", r.at(me));
+        r.step(1);
+    }
+    r.step(3);
+    let there = r.at(me).z;
+    r.step(50);
+    assert_eq!(r.at(me).z, there, "waiting its whole second");
+    r.step(30);
+    assert!(r.at(me).z < there - 0.5, "and on: {:?}", r.at(me));
+}

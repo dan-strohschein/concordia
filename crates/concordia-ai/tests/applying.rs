@@ -161,6 +161,27 @@ fn applying_a_brain_keeps_what_actors_know() {
 }
 
 #[test]
+fn moments_from_before_an_applied_brain_are_gone() {
+    let mut p = Project::live();
+    p.step(5);
+    let steps = |p: &mut Project| -> Vec<u64> {
+        let actor = json!({"entity": p.actor});
+        let moments = p.ok("ai.history", actor)["moments"].clone();
+        let ran = moments.as_array().unwrap().iter();
+        ran.flat_map(|m| m["running"].as_array().unwrap().clone())
+            .map(|n| n.as_u64().unwrap())
+            .collect()
+    };
+    assert!(steps(&mut p).contains(&2), "the old brain's wait");
+    p.brain(&second(50.0));
+    p.apply().unwrap();
+    p.step(3);
+    // The new brain has one step: number 2 would say nothing about it.
+    let ran = steps(&mut p);
+    assert!(!ran.is_empty() && ran.iter().all(|n| *n == 0), "{ran:?}");
+}
+
+#[test]
 fn two_applies_before_a_tick_and_one_after_a_profile_edit_all_land() {
     let mut p = Project::live();
     p.step(5);

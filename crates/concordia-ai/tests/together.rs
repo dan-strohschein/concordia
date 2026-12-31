@@ -6,8 +6,8 @@ use std::num::NonZeroUsize;
 use concordia_ai::{
     Agent, AiCalled, AiConfig, BbType, BbValue, BehaviorTree, Blackboard, Brain, BtState, Calls,
     Faction, Filter, Generator, Group, Heard, Measure, Member, Memory, NodeKind, Perceiver,
-    PositionQuery, Queries, Role, Sense, Spec, Standing, Subject, TaskKind, Trees, WhenLost,
-    add_ai_processors, insert_ai_resources,
+    PositionQuery, Queries, Remembered, Role, Sense, Spec, Standing, Subject, TaskKind, Trees,
+    WhenLost, add_ai_processors, insert_ai_resources,
 };
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
@@ -538,6 +538,31 @@ fn answering_tells_where_the_caller_last_saw_them() {
     assert_eq!(s.key(ids[1], "target"), None, "its own side is no target");
     s.step(360);
     assert_eq!(s.key(ids[0], "target"), None, "it fades like any memory");
+}
+
+#[test]
+fn what_a_hearer_saw_itself_since_is_not_replaced_by_a_call() {
+    let mut s = setup(1);
+    let enemy = s.thing(-5.0, 0.0);
+    let ids = hearers(&mut s);
+    let itself = |last_tick| Remembered {
+        entity: enemy,
+        position: [9.0, 0.0, 9.0],
+        sense: Sense::Sight,
+        strength: 1.0,
+        last_tick,
+    };
+    // The first saw it after the call was raised, the second before.
+    s.step(10);
+    for (id, tick) in [(ids[0], 1000), (ids[1], 0)] {
+        let entries = vec![itself(tick)];
+        s.world.insert(id, Memory { entries }).unwrap();
+    }
+    s.actor("shout", 0.0, 0.0, Some(enemy));
+    s.step(60);
+    let knows = |id| s.world.get::<Memory>(id).unwrap().entries[0].position;
+    assert_eq!(knows(ids[0]), [9.0, 0.0, 9.0], "its own eyes");
+    assert_eq!(knows(ids[1]), [-5.0, 0.0, 0.0], "newer news");
 }
 
 #[test]

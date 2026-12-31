@@ -179,3 +179,35 @@ test("a_position_query_is_edited_and_tried", async ({ page, engine }) => {
   await undo(page, panel.getByRole("heading", { name: "Points to look at" }), 3);
   await expect.poll(() => text(engine, path)).toBe(before);
 });
+
+test("a_profile_and_a_position_query_are_made_from_the_file_menu", async ({ page, engine }) => {
+  await openFile(page, engine, "skirmisher.bt.ron");
+  const make = async (what: string, path: string) => {
+    await page.getByRole("menuitem", { name: "File", exact: true }).click();
+    await page.getByRole("menuitem", { name: `${what}…` }).click();
+    const ask = page.getByRole("dialog", { name: what });
+    await ask.getByRole("textbox").fill(path);
+    await ask.getByRole("button", { name: "Create" }).click();
+  };
+  // The new profile uses the brain whose tab shows.
+  await expect(page.getByRole("tab", { name: "skirmisher", selected: true })).toBeVisible();
+  const profile = "ai/kinds/scout.profile.ron";
+  await make("New Profile", profile);
+  const form = page.getByRole("group", { name: `Profile: ${profile}` });
+  await expect(form.getByLabel("Brain", { exact: true })).toHaveValue("ai/skirmisher.bt.ron");
+  await type(form.getByLabel("Running speed", { exact: true }), "6");
+  await expect.poll(() => text(engine, profile)).toContain("run: 6.0");
+
+  const query = "ai/kinds/corner.query.ron";
+  await make("New Position Query", query);
+  const panel = page.getByRole("group", { name: `Position query: ${query}` });
+  await expect(panel.getByLabel("Points each of the points")).toHaveValue("12");
+  const { problem } = await engine.agent.call<{ problem: string | null }>("ai.query_read", { path: query });
+  expect(problem ?? null).toBeNull();
+  await shot(page, "new-query");
+
+  const before = text(engine, profile);
+  await make("New Profile", profile);
+  await expect(page.getByRole("dialog", { name: "New Profile" })).toContainText("already exists");
+  expect(text(engine, profile)).toBe(before);
+});

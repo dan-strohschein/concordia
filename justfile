@@ -389,11 +389,13 @@ gate milestone: ci
 # M22: the real server binary, the play-test tools, and the editor's play-test (its e2e spec, item 8;
 # needs `pnpm install` in editor/ui and the `concordia` binary).
 # M19: the package's and the player's own tests (packaged Lamplight against `concordia run`; items 1-6).
+# M23b is editor-only too: `just behavior-gate` (the behavior editor's specs and tests/e2e/m23b.spec.ts).
 # Every `tests/gates/<prefix>_*.rs` module in the integration binary is picked up by its name, so
 # a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
 gate-tests milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
     if [ "$prefix" = "m18" ]; then just editor-gate; exit $?; fi; \
+    if [ "$prefix" = "m23b" ]; then just behavior-gate; exit $?; fi; \
     if ! ls tests/gates/${prefix}_*.rs >/dev/null 2>&1; then \
         echo "No gate tests for {{milestone}} yet (expected tests/gates/${prefix}_*.rs); they are written when the milestone's gate is built." >&2; \
         exit 1; \
@@ -546,6 +548,11 @@ editor-test: need-pnpm
 editor-gate: need-pnpm
     just editor-test
     cd editor/ui && pnpm exec playwright test tests/e2e/m18.spec.ts
+
+# The behavior editor's gate (M23b): its engine and the page it serves are built first.
+behavior-gate: need-pnpm test-room-build
+    cargo build -p concordia-cli
+    cd editor/ui && pnpm exec vite build && pnpm exec playwright test tests/e2e/behavior.spec.ts tests/e2e/behavior-panels.spec.ts tests/e2e/behavior-watch.spec.ts tests/e2e/m23b.spec.ts
 
 # Editor UI dev server (pass ?engine=ws://127.0.0.1:<port>/?token=<token> from `concordia headless --ws`).
 editor-dev: need-pnpm

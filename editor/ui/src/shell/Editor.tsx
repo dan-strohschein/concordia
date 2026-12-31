@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity } from "../activity/Activity";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import { graphTab } from "../behavior/open";
-import { useNewBrain } from "../behavior/useNewBrain";
+import { useNewAiFile } from "../behavior/useNewAiFile";
 import { useActorOf } from "../behavior/useActorOf";
 import { WatchLink } from "../behavior/WatchLink";
 import { FileSystem } from "../files/FileSystem";
@@ -105,7 +105,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const openMaterial = useCallback((path: string) => open({ kind: "material", path }), [open]);
   const openClip = useCallback((clip: string) => open({ kind: "anim", clip }), [open]);
   const openAnimGraph = useCallback((path: string) => open({ kind: "animgraph", path }), [open]);
-  const newBrain = useNewBrain(session, open);
+  const newAiFile = useNewAiFile(session, workspace.active, open);
   const activeCode = codePath(workspace.active);
   const presence = usePresence(session, studio.tasks);
   const openable = [
@@ -201,7 +201,7 @@ export function Editor({ session }: { session: EditorSession }) {
       >
         <TitleBar
           menus={[
-            { ...fileMenu.menu, items: [newBrain.item, "separator", ...fileMenu.menu.items] },
+            { ...fileMenu.menu, items: [...newAiFile.items, "separator", ...fileMenu.menu.items] },
             scene.menu,
             editMenu,
             viewMenu,
@@ -376,7 +376,7 @@ export function Editor({ session }: { session: EditorSession }) {
         {codeGuard.dialog}
         {projectMenu.overlay}
         {fileMenu.dialog}
-        {newBrain.dialog}
+        {newAiFile.dialog}
         {dialog === "settings" && (
           <EditorSettings
             nav={nav}

@@ -22,7 +22,7 @@ import {
 } from "../../src/behavior/edit";
 import { CARD_WIDTH, layout } from "../../src/behavior/layout";
 import { paletteOf } from "../../src/behavior/Palette";
-import { makeBrain } from "../../src/behavior/useNewBrain";
+import { makeBrain, makeProfile, makeQuery } from "../../src/behavior/useNewAiFile";
 import { EditorSession } from "../../src/engine/session";
 import type { GraphEdit, Input, Library, NodeDef } from "../../src/graph/model";
 import { FakeEngine, oneEntity, RpcFailure } from "./support/engine";
@@ -449,4 +449,24 @@ test("a_new_brain_never_replaces_a_file", async () => {
   await makeBrain(session, "ai/kit.graph.ron");
   expect(engine.called("graph.apply")[0]).toMatchObject({ path: "ai/kit.graph.ron", kind: "Behavior" });
   expect(shape(brain())).toBe(START);
+});
+
+test("a_new_profile_and_query_never_replace_a_file", async () => {
+  let saved = true;
+  const engine = new FakeEngine({
+    ...oneEntity({ translation: [0, 0, 0] }),
+    "file.write": () => ({ saved, version: "1" }),
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  await makeProfile(session, "ai/pup.profile.ron", "ai/pup.graph.ron");
+  await makeQuery(session, "ai/spot.query.ron");
+  const [profile, query] = engine.called("file.write") as { path: string; text: string }[];
+  expect(profile).toMatchObject({ path: "ai/pup.profile.ron" });
+  expect(profile?.text).toContain('brain: "ai/pup.graph.ron"');
+  expect(query).toMatchObject({ path: "ai/spot.query.ron" });
+  // No version: the engine writes only where nothing is.
+  expect(profile).not.toHaveProperty("version");
+  saved = false;
+  await expect(makeProfile(session, "ai/pup.profile.ron", "")).rejects.toThrow("already exists");
+  await expect(makeQuery(session, "ai/spot.query.ron")).rejects.toThrow("already exists");
 });
