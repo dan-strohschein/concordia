@@ -11,9 +11,10 @@ The README's comparison table marks features as planned that no milestone held. 
 2. **Morph targets and lip sync move out of M25a.** M25a's phases 25a.5 and 25a.6 become 24.1 and 24.2. M25a keeps dialogue lines, subtitles and the cinematic tracks that play them.
 3. **M24 runs before M25**, which depends on its faces. M14 stays last.
 4. **World partition extends level streaming** (ADR-0450). There is no second streaming path.
-5. **Splats carry their captured light** and are not relit.
+5. **Splats carry their captured light.** Game objects shade them and lamps brighten them roughly (ADR-0567), with no full relighting.
 
 ## Consequences
 - M25a gets shorter, and M25 waits for 24.1 and 24.2 but not for the rest of M24.
 - Joints enter the physics crate, which has none today. Vehicles can build on them later.
-- Vehicles, motion matching, foliage, water, HLOD and large-world coordinates stay in the backlog.
+- Merged far meshes (HLOD) come in with world partition (ADR-0566).
+- Vehicles, motion matching, foliage, water, terrain brushes, ragdolls that affect play and large-world coordinates stay in the backlog.

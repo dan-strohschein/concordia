@@ -1,5 +1,5 @@
 # M24: Advanced Capabilities (morph targets, faces and lip sync, ragdolls, terrain, world partition, Gaussian splats)
-Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.6 refined 2026-12-30; the rest outline** · Estimated effort: ~30–39 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.7 refined 2026-12-30; 24.0 and 24.8 outline** · Estimated effort: ~30–41 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
 
 > Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Runs before M25** (author, 2026-12-30), because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
 
@@ -10,10 +10,10 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 |---|---|---|
 | Morph targets | glTF weight channels import (`ChannelPath::Weights`) | Sampling skips them; no mesh deltas, no GPU pass |
 | Faces and lip sync | Aim and look-at rig units (M12) | Visemes, expressions, a lip-sync track |
-| Ragdolls | Jolt bodies, skeletons, kinematic attachment (M21) | Joints of any kind; the shim wraps none |
-| Terrain | `HeightField` colliders; imported landscapes become fixed chunks with up to four paint layers | A terrain asset, levels of detail, sculpting, painting |
-| World partition | Scripts stream whole scenes in and out (ADR-0450), loaded in one step | Cells, automatic loading by distance, background loading, budgets |
-| Gaussian splats | Nothing | Import, sorting, drawing, depth and lighting rules |
+| Ragdolls | Jolt bodies, skeletons, kinematic attachment (M21) | Joints of any kind (the shim wraps none), falling, getting up, flinches, lost limbs |
+| Terrain | `HeightField` colliders; imported landscapes become fixed chunks with up to four paint layers | A terrain asset an AI can edit as text, levels of detail, holes, dents and footprints |
+| World partition | Scripts stream whole scenes in and out (ADR-0450), loaded in one step | Cells, automatic loading by distance, background loading, budgets, a far view |
+| Gaussian splats | Nothing | Import, clean-up, sorting, drawing, collision and simple light |
 
 ## Scope / Non-goals
 **In scope:** the six features, their Engine API methods and MCP tools, importer mappings where a source engine has the same thing, packaging, and a sample.
@@ -24,7 +24,8 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 - Foliage and water (backlog §12).
 - Terrain brushes in the editor (backlog §12), voxel ground, and ground that changes shape during play.
 - Data layers, and worlds past 16 km with 64-bit positions (backlog §1).
-- Training splats from photos. Users bring trained files.
+- Training splats from photos (users bring trained files), moving captures and full relighting.
+- Ragdolls that affect play (backlog §12).
 - Dialogue lines, subtitles and the cinematic timeline (M25a).
 - Any API-keyed service (rule zero).
 
@@ -33,8 +34,8 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 - `crates/concordia-face`: face maps, viseme tracks, the face in play and lip sync.
 - `crates/concordia-ragdoll`: ragdoll assets, falling, getting up, flinching and lost limbs.
 - `crates/concordia-terrain`: the terrain asset, tiles, levels of detail and edits.
-- `crates/concordia-partition`: cells, streaming sources and budgets.
-- `crates/concordia-splat`: splat import, compression and sorting.
+- `crates/concordia-partition`: cells, streaming sources, budgets, what is left behind and the far view.
+- `crates/concordia-splat`: splat import, clean-up, compression and proxies.
 
 **Touched**
 - `concordia-anim`, `concordia-assets`, `concordia-import-gltf`, `concordia-import-fbx`: morph weights and deltas.
@@ -49,11 +50,11 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 ## How M24 is built and tested
 The author's standing loop (2026-12-11): build each stream, then write its new tests and run them suite by suite, re-running only what failed. The full regression runs once, at the milestone's end.
 
-**Streams.** Morphs → faces (A), ragdolls (B), terrain → world partition (C), splats (D). A, B, C and D can run at the same time in their own worktrees. A and D both touch the renderer, so the lead merges them in turn.
+**Streams.** Morphs → faces (A), joints → ragdolls (B), terrain → world partition (C), splats (D). A, B, C and D can run at the same time in their own worktrees. A and D both touch the renderer, so the lead merges them in turn.
 
 ## Phases
 ### Phase 24.0: Refinement and ADRs
-- **Deliverables:** refined steps, answers to the open questions, ADR-0560 confirmed, budgets for each feature on both reference machines.
+- **Deliverables:** the refined steps re-checked against the code as it is by then, answers to the open questions, ADR-0560 to 0567 confirmed, budgets for each feature on both reference machines.
 - **Done criteria:** the author approves the refined plan.
 
 ### Phase 24.1: Morph targets (was 25a.5)
@@ -675,26 +676,127 @@ Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
 **Order.** 24.6a → 24.6b. Then 24.6c, 24.6d and 24.6f side by side. 24.6e can start after 24.6a. Terrain paging in 24.6c needs 24.5b and 24.5c.
 
 ### Phase 24.7: Gaussian splats
-- **Objective:** captured real-world scenery beside ordinary meshes.
-- **Deliverables:**
-  - Import of trained `.ply` files, and of a compressed format chosen at 24.0, into a chunked artifact.
-  - A GPU sort and draw on Metal and Vulkan, reusing Sparx's sorting where it fits.
-  - Correct hiding between splats and meshes, and a stable image under temporal anti-aliasing.
-  - A `SplatCloud` component with a crop box, tint and exposure.
-  - A stated lighting rule: splats carry their captured light. They are not relit. Optional simple proxy geometry gives them collision, shadows and a place in Photon.
-  - `splat.*` tools: import, crop and stats.
-- **Tests:** the sort matches a CPU reference; a small cloud matches a CPU-drawn image; a mesh passes in front of and behind a cloud correctly.
-- **Done criteria:** a captured backdrop sits in the sample at the budget set at 24.0.
+Detail level: **Refined 2026-12-30** · ADR-0567 · Estimate: 5–6.5 weeks
+
+**Objective.** Photo-real captures of real places that players can walk through, beside ordinary game objects that look as if they belong there.
+
+#### The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| S1 | **Places to walk in**, as well as objects and backdrops. A hidden shape gives collision. No moving captures. |
+| S2 | **Tint, shadows and simple light.** A capture keeps its own light, game objects shade it, and lamps brighten it roughly. Each part can be turned off. No full relighting. |
+| S3 | **PLY, SPZ and glTF** import. |
+| S4 | **Clean-up by AI tools:** crop, remove floaters, turn upright, scale and thin out. Nothing changes the original file. |
+
+#### What the code does today
+- Nothing knows about splats.
+- Sparx sorts particles on the GPU per emitter (`sparx_sort.slang`). A capture needs millions sorted together.
+- The translucent pass, the temporal resolve, fog and depth of field all read scene depth.
+- `concordia-gen` turns distance fields into meshes (surface nets), and meshoptimizer simplifies them. `TriMesh` colliders and the navmesh take the result.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| D1 | **Work from the paper only** (Kerbl et al. 2023). The authors' own code is non-commercial and is never opened. | Clean-room rule. |
+| D2 | **Splats are blended in the colour space they were trained in**, in a target of their own, then turned into scene light and laid over the frame. | Trained colours blend as screen colours. Blending them as linear light looks wrong. |
+| D3 | **One sort for all captures in view**, by distance. | Two captures that overlap must mix correctly. |
+| D4 | **Every capture can have a proxy:** a plain mesh of its solid parts, made by a tool. | Collision, navigation, shadows, lamps and Photon all need a surface. |
+| D5 | **Clean-up is a list of steps in a text file**, applied at import. | Same idea as terrain (ADR-0565): readable, undoable, and the source stays whole. |
+| D6 | **A budget of splats per frame**, with coarser levels made at import. | A phone scan has a million; a street can have ten. |
+
+#### The file and the component
+```ron
+// chapel.splat.ron           beside the source file, chapel.spz
+(
+    version: 1,
+    source: "chapel.spz",
+    steps: [
+        Upright(up: (0.02, 0.99, -0.05)),
+        Scale(from: 1.37, to_metres: 2.0),       // a known length in the capture
+        CropBox(min: (-6.0, -0.2, -9.0), max: (6.0, 8.0, 9.0)),
+        RemoveFloaters(neighbours: 8, distance: 0.3, min_opacity: 0.05),
+        Thin(keep: 0.7),
+    ],
+    colour_detail: 2,                            // 0 to 3: how much colour shifts with the view
+    proxy: (voxel: 0.08, solid_above: 0.5, max_triangles: 60000),
+)
+```
+```rust
+pub struct SplatCloud {
+    pub asset: AssetRef,
+    pub tint: [f32; 3],
+    pub brightness: f32,          // how bright the capture is in scene light
+    pub receive_shadows: f32,     // 0 to 1; 0 turns it off
+    pub receive_lights: f32,      // 0 to 1
+    pub cast_shadows: bool,       // the proxy casts
+    pub light_others: bool,       // Photon bounces the capture's colours onto game objects
+}
+```
+- **Tools:** `splat.import`, `splat.edit` (steps), `splat.proxy`, `splat.stats` (counts, memory, size, floaters, what each step removed), `splat.preview` (overhead and side pictures, with a metre grid).
+- **Settings:** `[render.splats] budget = 2000000`, `memory_mb = 512`.
+
+#### Steps
+**24.7a: Reading and cleaning (5–6 days)**
+1. `crates/concordia-splat`: readers for PLY and SPZ in Rust, and glTF's splat extension in the glTF importer. Bad numbers, wrong counts and huge files are refused with a reason.
+2. Each format's axes and units become ours. Captures rarely know their real size, so the stats say so until `Scale` is set.
+3. The clean-up steps run in order, the same on every platform, and the result is cached.
+4. The artifact: splats in groups of 256 by position, packed small, with coarser levels made by merging near ones.
+5. **Tests:** one per format from files the tests generate; `the_same_steps_give_the_same_bytes`, `a_floater_goes_and_the_wall_stays`, `a_broken_file_is_refused_with_a_reason`, `spz_and_ply_of_one_capture_agree`.
+
+**24.7b: Drawing (8–10 days)**
+1. The GPU drops groups out of view, picks levels to fit the budget, sorts by distance with a radix sort, and draws one quad per splat with an indirect draw. Works on Metal and Vulkan.
+2. Blending as in D2. Meshes in front hide splats by depth, and splats cover meshes behind them by their opacity.
+3. A depth is written where a capture is mostly solid, so fog, depth of field, picking and the temporal resolve work.
+4. **Limit, stated in the guide:** glass and particles sort against a capture as a whole, by the depth above, and not against single splats.
+5. **Measure at the end of this step.** If two million splats cost over 5 ms on the M3 Pro at 1440p, lower the default budget before going on.
+6. **Tests:** `the_sort_matches_the_cpu`, `a_small_cloud_matches_a_cpu_drawn_picture`, `a_mesh_passes_in_front_and_behind`, `two_clouds_mix_in_order`, `a_still_camera_gives_a_still_picture`, `the_budget_holds`.
+
+**24.7c: The proxy (4–5 days)**
+1. `splat.proxy` adds up how solid each small cube is, makes a surface from that, simplifies it, and keeps the capture's average colours on its corners.
+2. It becomes a static collider and feeds the navmesh. It is an ordinary mesh asset, so a person or an AI can replace it with a better one.
+3. The preview draws the proxy over the capture, so holes in a floor are easy to see. `splat.stats` reports gaps in walkable ground.
+4. **Tests:** `a_character_walks_through_a_captured_room`, `the_proxy_stays_within_two_cubes_of_the_surface`, `a_path_crosses_a_captured_floor`.
+
+**24.7d: Light (5–6 days)**
+1. **Shadows on it:** the sun's and lamps' shadows from game objects darken the capture, using the depth from 24.7b and the proxy's normals. The proxy itself never shadows the capture, since the photo already has those shadows.
+2. **Lamps:** a lamp adds the capture's colour times its light, by distance and the proxy's normal.
+3. **Onto others:** the proxy casts shadows on game objects, and Photon treats its colours as a faint light, so a character in a red room picks up red.
+4. The path tracer draws the proxy with its colours and says so. It doesn't draw splats.
+5. **Tests:** `feet_cast_a_shadow_on_a_captured_floor`, `the_capture_never_shadows_itself`, `each_part_turns_off`, and goldens for each.
+
+**24.7e: Tools, sample and docs (3–4 days)**
+1. The five tools, their role scopes, and captures inside 24.6's cells and regions, loaded and dropped by the memory budget.
+2. The cook ships the cleaned artifact, never the original, and lists the capture's licence with the other assets.
+3. A sample room with a character, a lamp and thrown boxes. The capture must be the author's own or openly licensed.
+4. Guide: `docs/guides/gaussian-splats.md`: how to capture, clean up and set the size, and what splats can't do.
+
+**Done when** a character walks through a captured room, casts a shadow, is lit by it, and the author approves the pictures.
+
+**Risks**
+| Risk | Mitigation |
+|---|---|
+| Too slow on the dev Mac, with many soft layers over each pixel | The measure in 24.7b; levels, the budget and dropping nearly invisible splats |
+| Popping as the sort or the levels change | Sort every frame; fade between levels |
+| Shiny or thin things leave holes in the proxy | Reported gaps; replaceable proxy |
+| Private things in real captures (faces, papers, plates) | The guide says to check, and the crop removes them from what ships |
+| glTF's compressed splat extension was still a draft when this was planned | Read the registry at the start; take the base extension first |
+
+**Order.** 24.7a → 24.7b. 24.7c needs only 24.7a. 24.7d needs both. The phase needs nothing from 24.1–24.6 except the last tie-in in 24.7e.
+
+**References (documents and permissive code only)**
+- Kerbl, Kopanas, Leimkühler and Drettakis, "3D Gaussian Splatting for Real-Time Radiance Field Rendering" (SIGGRAPH 2023): the paper, not its code.
+- [SPZ](https://github.com/nianticlabs/spz), Niantic's compressed format (MIT, by Niantic's statement).
+- `KHR_gaussian_splatting`: reported as ratified on 2026-09-03 by [one secondary source](https://radiancefields.com/platforms/the-khronos-group), with SPZ compression a separate draft. Confirm in Khronos' registry.
 
 ### Phase 24.8: Gate, docs and close-out
 - **Deliverables:** the gate, guides for each feature, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked, the full regression.
 
 ## Milestone gate
 `tests/gates/m24.rs` (`just gate M24`), on `examples/m24-valley/`:
-1. The player crosses a partitioned terrain; cells load and unload within budget.
+1. The player crosses a partitioned terrain on foot and at driving speed. Cells load and unload within budget, footprints show in the snow, and far landmarks and stand-ins swap without a gap.
 2. A character's face plays a spoken line through morph targets.
-3. A character is knocked into a ragdoll, settles, and gets up.
-4. A splat backdrop draws with meshes in front of it and behind it.
+3. A character flinches at a hit, is knocked down and gets up. Another dies and loses a limb. A door on a hinge and a chain move as joints.
+4. The player walks through a captured room and casts a shadow in it.
 5. Golden stills at fixed points on Metal and Vulkan.
 6. The replay gives the same hashes twice, and the packaged build plays the same replay.
 
@@ -703,14 +805,15 @@ Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
 |---|---|
 | Six features make a long milestone | Independent streams, each merged when ready; M25 needs only 24.1 and 24.2 |
 | Background loading breaks deterministic replay | Cells join the world on a recorded tick, never "when the disk is ready" |
-| Large worlds lose position precision | Decide the supported size at 24.0 (open question 2) |
+| Large worlds lose position precision | 16 km at most (24.6, W1), with a test 8 km from the centre |
 | Splats cost too much on the dev Mac | A splat budget with levels of detail; measure early in 24.7 |
 | Splat reference code has a non-commercial licence | Work from the papers only, and record it in the crate's `AGENTS.md` (clean-room rule) |
 | Lip sync without a trained aligner looks poor | Tracks stay editable; opt-in aligner plugins; judged on still strips |
 
 ## Open questions (for 24.0)
 1. **One milestone or lettered parts?** Splitting M24 as M23 and M25 are gives each part its own gate. I recommend M24a characters (24.1–24.4), M24b worlds (24.5–24.6) and M24c splats (24.7).
-2. **Which compressed splat format?** Survey licences and the state of the glTF extension at 24.0.
+2. **What M22 and M23 changed.** These steps were written before M22 and M23 finished. Check the network and actor parts of 24.4 and 24.6 against them.
+3. **Is the glTF splat extension final?** Read Khronos' registry (24.7).
 
 ## ADRs to write (block 0560–0579)
 - **0560:** the milestone and its boundaries (written, Proposed).
@@ -718,7 +821,7 @@ Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
 - **0563:** joints (written, Proposed). **0564:** ragdolls (written, Proposed).
 - **0565:** terrain (written, Proposed).
 - **0566:** world partition (written, Proposed).
-- **0567:** Gaussian splats.
+- **0567:** Gaussian splats (written, Proposed).
 
 ## Effort estimate
 | Phase | Estimate |
@@ -730,7 +833,7 @@ Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
 | 24.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
 | 24.5 Terrain | 6–8 weeks |
 | 24.6 World partition | 9–12 weeks |
-| 24.7 Gaussian splats | 3–4 weeks |
+| 24.7 Gaussian splats | 5–6.5 weeks |
 | 24.8 Gate and close-out | 1–2 weeks |
 
 24.1 and 24.2 were 3–4 and 4–6 days in M25a's outline. Refining them added the path tracer's posed meshes, the Godot import, eyes and blinks, and playing in games as well as cinematics. The rest are first guesses.
