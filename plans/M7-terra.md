@@ -51,6 +51,38 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
   - **Groups form by place** (spawner and neighbourhood), not by list order, so a group moves as a believable cluster.
   - **A few hundred "important" agents** (named characters, anything the player engages) keep a full per-entity brain: thinking LOD, alongside simulation LOD.
 
+## What is left, measured (2026-12-31, proposed; waits for the author)
+M7 runs on the Linux machine with the RTX 3090 (author, 2026-12-31). Measured on `main` at b7896362, release builds, 1 run each (`just perf`, `cargo bench`); median ms.
+
+| What | Now | Target |
+|---|---|---|
+| 100,000 instanced entities, all moving, CPU: extract 89.5, cache update 404.6, interpolate 69.0; the frame call 144.6 | about 700 | all within 16.7, beside the simulation |
+| 10,000 crowd agents, one tick, 8 threads, avoidance: 12.8; with LOD 13.8 | 12.8 | 100,000 within the same 16.7 |
+| Photon, atrium, high tier, 1280 × 720 | GI 15.3 | GI 4.0 |
+| Photon, canyon from above with upscaling | GI 39.7, frame 44.7 | none yet |
+| Lantern hall: `vsm.bin` 15.7, forward 13.3 | frame 33.2 | none yet |
+| Spell arena: forward 13.4, `vsm.render` 13.3 | frame 29.9 | none yet |
+
+M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawing benchmarks couldn't open a Vulkan device until now, so nothing had measured this on Linux. `m11-brazier-hall` didn't run: `just perf` doesn't make its flipbook texture.
+
+**Already done, so not in the work below:** 7.0b2 on Vulkan, 7.0n, 7.0r, and 7.1 to 7.6 (built in M2).
+
+**Proposed order**
+1. **7.0b, measurement:** CPU and wall-clock time beside GPU time; the missing texture.
+2. **7.7 to 7.9, the crowd:** columnar extraction, the crowd's sequential steps, groups with one brain (P2), the gate.
+3. **7.0d, Photon's cost:** the gather's resolve, the reflections' hit lighting, the cache's fine cascade, card radiosity in large scenes.
+4. **Many lights:** `vsm.bin`, `vsm.render` and the forward pass in the lantern hall and the spell arena (new).
+5. **Picture quality, 7.0d and 7.0f to 7.0h, 7.0l:** the fog behind windows, bounced light without ray tracing, pieces of broken walls, trails.
+6. **7.0q's security findings** (S7 to S10).
+7. **7.0e, engine shader hot reload.**
+8. **The close:** full regression, mutants, one Mac prompt for every M3 Pro measurement.
+
+**Questions for the author**
+- **Q1, the lighting target:** 4.0 ms at the high tier on the RTX 3090 only, with the Mac held to 60 fps at the quality it chooses for itself (recommended), or 4.0 ms on both, as 7.0d says now.
+- **Q2, heavy scenes:** every perf scene within 16.7 ms on the RTX 3090 (recommended), or only the atrium.
+- **Q3, quality gaps:** fix the large ones and accept small ones with their numbers (recommended), or close every one.
+- **Q4, small leftovers that are neither performance nor picture quality** (7.0i to 7.0k, 7.0m, 7.0o, 7.0p and the rest of 7.0q): move them to the backlog (recommended), or keep them in M7.
+
 ## Phases
 
 ### Phase 7.0: Rename `concordia-ecs` to `concordia-terra` (right after the M0 PR merges)
