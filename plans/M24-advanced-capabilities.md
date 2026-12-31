@@ -1,5 +1,5 @@
 # M24: Advanced Capabilities (morph targets, faces and lip sync, ragdolls, terrain, world partition, Gaussian splats)
-Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.4 refined 2026-12-30; the rest outline** · Estimated effort: ~25–33 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
+Status: Planned (author decision, 2026-12-30; ADR-0560 Proposed) · Depends on: M1 (Jolt, glTF), M2 (animation, FBX, navigation), M4 (meshlets, virtual shadow maps, path tracer), M9 (Photon), M12 (rigs), M13 (animation graphs), M19 (the cook and the pack), M21 (`HeightField` colliders, level streaming), M22 (what a server owns) · Detail level: **24.1–24.5 refined 2026-12-30; the rest outline** · Estimated effort: ~26–34 weeks of work, less in calendar time because four streams run in parallel (rough until 24.0)
 
 > Added on 2026-12-30 by the author's decision: six features the README's comparison table marks as planned, gathered into one milestone. ADR block 0560–0579. **Runs before M25** (author, 2026-12-30), because M25a needs its faces. Morph targets and lip sync moved here from M25a (its 25a.5 and 25a.6).
 
@@ -22,6 +22,7 @@ Close six gaps between Concordia and the large engines, each usable by an agent 
 - Motion matching, full-body IK and muscle-driven animation (backlog §12).
 - Vehicles. The joints built here are a base for them (backlog §12).
 - Foliage and water (backlog §12).
+- Terrain brushes in the editor (backlog §12), voxel ground, and ground that changes shape during play.
 - Data layers and merged far-field meshes, HLOD (backlog §1).
 - Training splats from photos. Users bring trained files.
 - Dialogue lines, subtitles and the cinematic timeline (M25a).
@@ -443,17 +444,120 @@ Everything about how the body moves is **presentation**, as garments are (`cloth
 **Order.** 24.3a → 24.4a–24.4b. 24.3b–24.3c run beside them. 24.4c, 24.4d and 24.4e are independent after 24.4b.
 
 ### Phase 24.5: Terrain
-- **Objective:** large sculpted ground.
-- **Deliverables:**
-  - A tiled terrain asset: small text settings, with heights and layer weights as source images. A canonical text heightmap would be too large to diff.
-  - Levels of detail by distance with no cracks between tiles.
-  - Paint layers through the existing material system, more than today's four.
-  - Colliders and navmesh from the same data, tile by tile; holes for caves.
-  - Shadows, Photon, decals and the path tracer all see it.
-  - `terrain.*` tools (create, sculpt, paint, import a heightmap), each stroke one undo step with its `Actor`. Editor brushes are clients of those tools.
-  - Imported Unreal landscapes and raw heightmaps become this asset.
-- **Tests:** no cracks at any level boundary; collider and drawn ground agree within a bound; an edit rebuilds only the tiles it touched; undo restores them exactly.
-- **Done criteria:** an agent makes a valley over MCP, and a character walks across it.
+Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
+
+**Objective.** Real ground, up to 4 km across, that an AI can shape in words, that looks right from far and near, and that shows footprints and dents during play.
+
+#### The author's decisions (2026-12-30)
+| # | Decision |
+|---|---|
+| T1 | One terrain is **up to 4 km** across. 24.6 places several side by side. |
+| T2 | **A sheet with holes.** Caves are models placed in an opening. No voxels. |
+| T3 | **The ground's shape is fixed during play. Dents, footprints and trails are looks only.** |
+| T4 | Ground is made by **AI tools, generation and import**. Editor brushes go to the backlog. |
+
+#### What the code does today
+- `ColliderShape::HeightField` (up to 4,096 samples a side) becomes a triangle mesh in Jolt, although Jolt has its own `HeightFieldShape` with holes and up to 16 bits a sample.
+- Imported landscapes turn into 32-quad chunk models, a triangle collider and a material of at most four layers.
+- `EditOp::Document` edits text files with undo. Materials with world position offset already specialise the vertex stage in every pass, so terrain can use the same route.
+- `concordia-gen` has seeded noise that avoids platform maths, so its results are the same on macOS and Linux.
+- No raycast says what kind of surface it hit.
+
+#### Decisions
+| # | Decision | Why |
+|---|---|---|
+| D1 | **The source is a text list of steps**, `.terrain.ron`. Heights, weights and holes are built from it into the DDC. | It fits "text is the source of truth". An AI can read it, change one line and see a small diff. Moving a road doesn't undo the hill under it. |
+| D2 | **Imported heights stay as image files**, used by an `Image` step. | They are source art, as textures are. |
+| D3 | **Heights live in one texture; tiles share one grid mesh.** The vertex stage reads the height and blends between levels (CDLOD, Strugar 2010). | A 4 km terrain at 0.5 m has 67 million points. As ordinary meshes that would take gigabytes. |
+| D4 | **Collision uses Jolt's height field, one per tile.** | Smaller and faster than triangles, with holes built in. |
+| D5 | **Light bounces and the path tracer use a coarser mesh of each tile**, made from the same heights. | Photon and the path tracer need triangles. |
+| D6 | **Snow and mud are drawn above the collider** by their layer's depth, and dents press down to it. | Feet stand on the collider, so they look sunk into the snow and never float over a dent. |
+
+#### The file
+```ron
+// highlands.terrain.ron
+(
+    version: 1,
+    size: (2048.0, 2048.0),     // metres, up to 4096
+    spacing: 0.5,               // metres between points: 0.5, 1 or 2
+    height: (-50.0, 450.0),     // stored as 16 bits over this range
+    layers: [
+        (name: "grass", material: "asset:<id>"),
+        (name: "rock",  material: "asset:<id>", triplanar: true),
+        (name: "snow",  material: "asset:<id>", soft_depth: 0.25, recover_seconds: 120.0),
+    ],
+    steps: [
+        (id: "land", do: Mountains(seed: 7, scale: 900.0, height: 320.0)),
+        (id: "rain", do: Erode(seed: 7, amount: 0.6)),
+        (id: "camp", do: Flatten(at: (310.0, 140.0), radius: 35.0, edge: 15.0, height: None)),
+        (id: "road", do: Road(points: [(300.0, 150.0), (420.0, 260.0)], width: 4.0, edge: 3.0)),
+        (id: "rocky", do: Paint(layer: "rock", where: Slope(from_deg: 35.0, to_deg: 45.0))),
+        (id: "mine", do: Hole(at: (512.0, 88.0), radius: 3.0)),
+    ],
+)
+```
+**Steps:** `Mountains`, `Hills`, `Noise`, `Erode`, `Terrace`, `Raise`, `Flatten`, `Smooth`, `Road`, `River` (a channel, no water), `Image`, `Paint`, `PaintImage`, `Hole`. Any step can be limited by a mask: slope, height, a circle, a box, a line or an earlier step.
+
+- **Components:** `Terrain { asset }`, `TerrainMarker { radius, depth, strength }` (presents dents under an entity), and the signal `TerrainDent { at, radius, depth }`.
+- **Tools:** `terrain.create`, `terrain.edit` (add, change, move or remove steps; one undo step), `terrain.at { points }` (height, slope, layers), `terrain.preview` (a shaded overhead picture with contour lines and coordinates), `terrain.import`, `terrain.check`.
+- **Scripts:** `ctx.terrain_at(x, z)` → height, normal and strongest layer, for footstep sounds and spawning.
+
+#### Steps
+**24.5a: The asset and the builder (6–8 days)**
+1. `crates/concordia-terrain`: the format, canonical text, checks, and limits (at most 8,193 points a side, 16 layers, 1,000 steps).
+2. The builder evaluates steps in order over 128-quad tiles. Each step reports the area it touches, so a change rebuilds only the tiles from that step on. Noise is shared with `concordia-gen`.
+3. **`Erode` touches everything**, so its result is cached by the hash of the steps before it. Steps after it stay quick to change.
+4. Only `+ − × ÷`, `sqrt` and `floor` are used, so every platform builds the same bytes.
+5. **Tests:** `the_same_file_builds_the_same_bytes_at_any_thread_count`, `an_edit_rebuilds_only_its_tiles`, `moving_a_road_restores_the_hill_under_it`, `neighbouring_tiles_share_their_edge_exactly`, `bad_steps_name_their_id`.
+
+**24.5b: Drawing it (8–10 days)**
+1. Tiles are chosen from a quadtree by distance and size on screen, and culled by the frustum. One index buffer is shared, with blending near each level's edge so there are no cracks or pops.
+2. The vertex stage is a variant of every pass that uses vertices: forward, prepass, shadows, motion vectors and card capture. Holes discard their quads.
+3. **Layers:** each point stores its four strongest layers of the sixteen. Pixels blend by weight and by the layer materials' height, so stones poke through sand. `triplanar` stops stretching on cliffs, and a second scale hides tiling far away.
+4. Decals, fog, view modes and picking work on it.
+5. **Tests:** a golden per feature; `no_cracks_at_any_level_boundary` (a bright backdrop must never show through); `drawn_ground_stays_within_5_cm_of_the_collider_near_the_camera`; `a_hole_shows_what_is_below`.
+
+**24.5c: Standing on it (4–5 days)**
+1. The shim gains Jolt's height field. Tiles are padded to the sizes Jolt wants, and triangles split the same way as the drawn ones.
+2. The navmesh reads terrain tiles as triangles, holes included, for each volume that touches them. Blocking and cost areas work as today.
+3. Existing `ColliderShape::HeightField` uses the new shape where the grid allows, else the triangle mesh as now. If simulation hashes of existing scenes change, the goldens are updated on purpose, in their own commit.
+4. **Tests:** `a_character_walks_over_a_tile_seam_without_a_bump`, `a_body_falls_through_a_hole`, `paths_go_around_a_hole`, `hashes_match_at_every_thread_count`.
+
+**24.5d: Light (3–4 days)**
+1. Coarse tile meshes feed Photon's distance fields and cards, and the path tracer. Level by distance, rebuilt with their tile.
+2. **Test:** the ground's shading agrees with the path tracer within the usual bounds.
+
+**24.5e: Dents and footprints (5–7 days)**
+1. A texture centred on the camera (1,024² over 64 m, about 6 cm a texel) holds how pressed the ground is. It scrolls with the camera. It is presentation only: each client makes its own, and nothing is sent or hashed.
+2. `TerrainMarker` on feet, wheels or bodies presses it while touching. `TerrainDent` presses it once, for spells. Ragdolls from 24.4 press it too.
+3. The vertex stage lowers the soft layer, and the pixel stage takes normals from the dents. Near tiles get up to two finer levels where dents are, about 12 cm between vertices.
+4. Depth depends on the layer: snow is deep, mud shallow, rock none. Dents fill back in over `recover_seconds`.
+5. **Limit:** dents more than 32 m from the camera are forgotten.
+6. **Tests:** `dents_leave_the_world_hash_alone`, `feet_on_snow_never_float`, `a_trail_fades`, `rock_takes_no_dent`, a golden of footprints.
+
+**24.5f: Tools, import and the sample (6–8 days)**
+1. The six tools, the script call, and scopes for the level-building roles. `terrain.preview` is how an AI checks its work.
+2. **Unreal** landscapes import as an `Image` step with `PaintImage` steps, holes included. The old chunk path is removed.
+3. **Height images** import from 16-bit PNG and raw files. That needs a 16-bit reader; textures stay 8-bit.
+4. **Godot** has no terrain of its own. The two common add-ons, Terrain3D and HTerrain, are mapped from their documented files. Check their formats and licences first; one that can't be read is reported by name.
+5. The editor lists the steps in the inspector and shows the chosen step's area in the viewport. No brushes.
+6. A sample valley with a road, a river bed, a mine entrance and snow above a height. Guide: `docs/guides/terrain.md`.
+7. **Tests:** `an_agent_makes_a_valley_over_mcp`, `an_unreal_landscape_imports_with_all_its_layers`, `undo_restores_the_ground_exactly`.
+
+**Targets, first measured at the end of 24.5b:** 4 km at 0.5 m draws in under 1.5 ms on the M3 Pro at 1440p; under 400 MB of GPU memory; a `Flatten` shows within half a second.
+
+**Done when** an agent makes a valley over MCP, a character crosses it leaving footprints, and the author approves the pictures.
+
+**Risks**
+| Risk | Mitigation |
+|---|---|
+| Sixteen layers cost too much per pixel | Blend four; drop to two far away |
+| Erosion on 67 million points is slow | Erode at a coarser grid, then add detail; cache |
+| Long step lists get slow | Cache checkpoints every few steps; `terrain.check` warns |
+| Many new shader variants | One terrain vertex part, reusing the world-position-offset route |
+| Memory at the largest size | 16-bit heights; weights at half the resolution if needed |
+
+**Order.** 24.5a, then 24.5b and 24.5c side by side, then 24.5d and 24.5e. The tools in 24.5f start after 24.5a, since `terrain.preview` helps every later step.
 
 ### Phase 24.6: World partition
 - **Objective:** worlds larger than memory, with no loading screens.
@@ -512,7 +616,8 @@ Everything about how the body moves is **presentation**, as garments are (`cloth
 - **0560:** the milestone and its boundaries (written, Proposed).
 - **0561:** morph targets (written, Proposed). **0562:** faces and lip sync (written, Proposed).
 - **0563:** joints (written, Proposed). **0564:** ragdolls (written, Proposed).
-- **0565:** terrain. **0566:** world partition. **0567:** Gaussian splats.
+- **0565:** terrain (written, Proposed).
+- **0566:** world partition. **0567:** Gaussian splats.
 
 ## Effort estimate
 | Phase | Estimate |
@@ -522,7 +627,7 @@ Everything about how the body moves is **presentation**, as garments are (`cloth
 | 24.2 Faces and lip sync | 8–11 days |
 | 24.3 Joints | 2–2.5 weeks |
 | 24.4 Ragdolls, hit reactions, lost limbs | 4.5–6 weeks |
-| 24.5 Terrain | 5–7 weeks |
+| 24.5 Terrain | 6–8 weeks |
 | 24.6 World partition | 5–7 weeks |
 | 24.7 Gaussian splats | 3–4 weeks |
 | 24.8 Gate and close-out | 1–2 weeks |
