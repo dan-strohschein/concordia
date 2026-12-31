@@ -1,5 +1,5 @@
 # ADR-0463: The dedicated server is the player's package loading without the renderer
-- Status: Proposed (M22 22.4a, 2026-12-30)
+- Status: Accepted (M22 gate, 2026-12-31; proposed M22 22.4a, 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0400 (the player and packages), ADR-0460 (networking)
 

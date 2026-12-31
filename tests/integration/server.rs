@@ -8,9 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use concordia_net_engine::SimulateSection;
+#[cfg(target_os = "linux")]
+use concordia_package::{BundleOptions, bundle_project, open_package};
 use concordia_package::{
-    BundleOptions, Layout, NativeCode, PackageOptions, Program, StockPlayer, bundle_project,
-    open_package, package_project,
+    Layout, NativeCode, PackageOptions, Program, StockPlayer, package_project,
 };
 use concordia_player::{GameCode, Launch, SERVER_CERT};
 use concordia_runtime::Playback;

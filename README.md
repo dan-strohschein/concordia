@@ -415,9 +415,9 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 </details>
 
 <details>
-<summary><b>🌐 Networking (early)</b></summary>
+<summary><b>🌐 Networking</b></summary>
 
-- **Built so far (M22, waves 1 to 3):** encrypted QUIC sessions with join mid-game and reconnect, a server
+- **The basics (M22):** encrypted QUIC sessions with join mid-game and reconnect, a server
   in charge, replicated fields and RPCs declared with one attribute, ownership, relevance by distance,
   dormancy and a byte budget per player.
 - **Hiding the distance:** a player's own movement and actions show at once and are corrected if the server
@@ -428,7 +428,8 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 - **For agents:** `net.session.start`, `net.session.stop`, `net.inspect` (what each client sees, and why)
   `net.stats` and `net.playtest.*` (the same play-tests, without windows if you like). A server's replay reproduces the session, and hash checks name the first component
   that differs.
-- **Not yet:** a packaged dedicated server.
+- **Dedicated servers:** `concordia package --server` packs your game with a server that needs no GPU or window.
+- **Not yet:** a full-scale run with 100 players.
 
 </details>
 
@@ -533,9 +534,9 @@ What each engine has built in. ✅ supported · ❌ not built in · 🗓️ plan
 | Audio mixer and spatial audio | ✅ | ✅ | ✅ |
 | Save games and user settings | ✅ | ✅ | ✅ |
 | **Networking** | | | |
-| Replication and RPCs | ✅ | ✅ | ✅ early |
-| Client prediction | ✅ | ❌ | 🗓️ |
-| Dedicated servers | ✅ | ✅ | 🗓️ |
+| Replication and RPCs | ✅ | ✅ | ✅ |
+| Client prediction | ✅ | ❌ | ✅ |
+| Dedicated servers | ✅ | ✅ | ✅ |
 | **Tools and workflow** | | | |
 | Visual editor | ✅ | ✅ | ✅ |
 | Scenes as diffable text | ❌ | ✅ | ✅ |
@@ -781,7 +782,7 @@ Every milestone ends in an executable gate test.
 | **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | ✅ Done (2026-12-29). Gate green; Lamplight played from a clean macOS account at a steady 60 fps on an M3 Pro. Windows builds come after M17 |
 | **M20** Animation editors | Unreal-style Sequence and Animation Blueprint editors: timeline, notifies, curves, bone layers, blend graphs, state machines, live preview | ✅ Built (2026-12-08). The Blueprint editor's gate test is deferred to the backlog |
 | **M21** Port gaps | What porting a full Godot game showed was missing: material graphs and Slang materials, decals, script access to the whole engine, saves and settings, input, UI, and a far more faithful Godot import | ✅ Done (2026-12-26). Full regression green on Linux and Metal |
-| **M22** Networking | Dedicated servers, replication, RPCs, configurable prediction; 4 players first, growing to 100+ | 🛠️ In progress. Waves 1 and 2 built (sessions, replication, RPCs, relevance); prediction and play-testing, then the packaged server, are next |
+| **M22** Networking | Dedicated servers, replication, RPCs, configurable prediction; 4 players first, growing to 100+ | ✅ Done |
 | **M23** Actor Intelligence | Smarter actors of any kind: behavior profiles, position queries, groups, turn-taking and richer moves (M23a), a behavior editor with live debugging (M23b), a playable arena (M23c) | 🛠️ In progress. M23a is built, with a test room to try it in; M23b and M23c are planned |
 | **M24** Advanced Capabilities | Characters with morph targets, facial animation, lip sync and ragdolls (M24a), terrain and world partition (M24b), Gaussian splats (M24c) | Planned |
 | **M25** Cinematics | A cinematics engine with dialogue and capture (M25a), a script room for screenplays (M25b), a cinematics crew of agents (M25c) | Planned |

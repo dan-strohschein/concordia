@@ -1,5 +1,5 @@
 # ADR-0462: Prediction, interpolation and lag compensation
-- Status: Proposed (M22 wave 3; defaults approved by the author 2026-12-30)
+- Status: Accepted (M22 gate, 2026-12-31; proposed M22 wave 3; defaults approved by the author 2026-12-30)
 - Date: 2026-12-30
 - Builds on: ADR-0460 (networking architecture), ADR-0461 (wire format and replication), ADR-0063 (determinism, presentation-only state)
 

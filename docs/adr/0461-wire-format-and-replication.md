@@ -1,5 +1,5 @@
 # ADR-0461: The wire format and the replication model
-- Status: Proposed (M22 22.1b)
+- Status: Accepted (M22 gate, 2026-12-31; proposed M22 22.1b)
 - Date: 2026-12-12
 - Builds on: ADR-0460 (networking architecture), ADR-0062 (reflect wire encoding), ADR-0072 (replay build identity)
 
