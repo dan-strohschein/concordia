@@ -287,27 +287,85 @@ impl RenderWorld {
     /// frame by [`RenderWorld::represented`]).
     pub fn assemble<'a>(items: impl IntoIterator<Item = &'a EntityItems>) -> Self {
         let mut out = Assembly::default();
-        items.into_iter().for_each(|i| out.push(i));
+        for item in items {
+            out.push(item);
+        }
         out.finish()
     }
 
     /// Draws whose posed entity isn't extracted (removed) use their bind mesh.
     fn drop_missing_poses(&mut self) {
         let (poses, pieces) = (&self.poses, &self.pieces);
-        for draw in &mut self.draws {
-            if let Some(owner) = draw.skin
-                && poses.binary_search_by_key(&owner, |p| p.entity).is_err()
-                && pieces.binary_search_by_key(&owner, |p| p.entity).is_err()
-            {
-                draw.skin = None;
-            }
+        let draws = self.draws.iter_mut().filter(|d| d.skin.is_some());
+        draws.for_each(|draw| keep_posed(draw, poses, pieces));
+    }
+
+    /// Where the next entity's items would go.
+    pub(crate) fn rows(&self) -> Rows {
+        Rows {
+            draws: self.draws.len(),
+            lights: self.lights.len(),
+            punctual: self.punctual.len(),
+            cameras: self.cameras.len(),
+            poses: self.poses.len(),
+            effects: self.effects.len(),
+            sprites: self.sprites.len(),
+            decals: self.decals.len(),
+            fog_volumes: self.fog_volumes.len(),
         }
+    }
+
+    /// Puts an entity's items where it had as many of each ([`EntityItems::takes`]).
+    pub(crate) fn put(&mut self, at: Rows, items: EntityItems) {
+        fn put<T>(list: &mut [T], at: usize, items: impl IntoIterator<Item = T>) {
+            let places = list.get_mut(at..).into_iter().flatten();
+            places.zip(items).for_each(|(place, item)| *place = item);
+        }
+        put(&mut self.poses, at.poses, items.pose);
+        let (poses, pieces) = (&self.poses, &self.pieces);
+        let draws = items.draw.into_iter().chain(items.overlay);
+        let draws = draws.map(|mut draw| {
+            keep_posed(&mut draw, poses, pieces);
+            draw
+        });
+        put(&mut self.draws, at.draws, draws);
+        put(&mut self.lights, at.lights, items.light);
+        put(&mut self.punctual, at.punctual, items.punctual);
+        put(&mut self.cameras, at.cameras, items.camera);
+        put(&mut self.effects, at.effects, items.effect);
+        put(&mut self.sprites, at.sprites, items.sprites);
+        put(&mut self.decals, at.decals, items.decal);
+        put(&mut self.fog_volumes, at.fog_volumes, items.fog_volume);
     }
 
     /// The requested camera, or the highest-priority one (ties: lowest id).
     pub fn camera(&self, requested: Option<EntityId>) -> Result<&CameraView, RenderError> {
         crate::pointer::choose_camera(&self.cameras, requested)
     }
+}
+
+/// A draw whose posed entity isn't extracted (removed) uses its bind mesh.
+fn keep_posed(draw: &mut DrawItem, poses: &[PoseView], pieces: &[SkinView]) {
+    if let Some(owner) = draw.skin
+        && poses.binary_search_by_key(&owner, |p| p.entity).is_err()
+        && pieces.binary_search_by_key(&owner, |p| p.entity).is_err()
+    {
+        draw.skin = None;
+    }
+}
+
+/// A place in each of a [`RenderWorld`]'s lists that hold entities' items, or how many of each.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Rows {
+    pub(crate) draws: usize,
+    lights: usize,
+    punctual: usize,
+    cameras: usize,
+    poses: usize,
+    effects: usize,
+    sprites: usize,
+    decals: usize,
+    fog_volumes: usize,
 }
 
 /// A [`RenderWorld`] being joined from per-entity items, in entity-id order.
@@ -318,9 +376,11 @@ pub(crate) struct Assembly {
 }
 
 impl Assembly {
-    /// Adds the next entity's items.
-    pub(crate) fn push(&mut self, item: &EntityItems) {
+    /// Adds the next entity's items; returns where they went (its draws may move while rigid
+    /// pieces are joined).
+    pub(crate) fn push(&mut self, item: &EntityItems) -> Rows {
         let out = &mut self.world;
+        let rows = out.rows();
         out.poses.extend(item.pose.clone());
         out.draws.extend(item.draw.clone());
         out.draws.extend(item.overlay.clone());
@@ -345,6 +405,7 @@ impl Assembly {
         out.sprites.extend_from_slice(&item.sprites);
         out.decals.extend(item.decal.clone());
         out.fog_volumes.extend(item.fog_volume.clone());
+        rows
     }
 
     /// The world joined from everything added.
@@ -756,6 +817,27 @@ impl EntityItems {
             && (camera.is_none() && pose.is_none() && pieces.is_none())
             && (effect.is_none() && sprites.is_empty() && decal.is_none())
             && (fog_volume.is_none() && instanced.is_none() && parent.is_none())
+    }
+
+    /// How many of each it puts in a [`RenderWorld`]; `None` when it can't be put in place: its
+    /// share is joined with others' (rigid pieces), chosen among them (environment, fog), or held
+    /// for editing (instances).
+    pub(crate) fn takes(&self) -> Option<Rows> {
+        let shared = self.pieces.is_some()
+            || self.instanced.is_some()
+            || (self.environment.is_some() || self.fog.is_some() || self.height_fog.is_some());
+        let one = |held: bool| usize::from(held);
+        (!shared).then(|| Rows {
+            draws: one(self.draw.is_some()) + one(self.overlay.is_some()),
+            lights: one(self.light.is_some()),
+            punctual: self.punctual.len(),
+            cameras: one(self.camera.is_some()),
+            poses: one(self.pose.is_some()),
+            effects: one(self.effect.is_some()),
+            sprites: self.sprites.len(),
+            decals: one(self.decal.is_some()),
+            fog_volumes: one(self.fog_volume.is_some()),
+        })
     }
 
     /// Places its draws at `matrix`.

@@ -2,6 +2,7 @@
 //! changed ([`SceneCache`]); the render side keeps the mirror and re-assembles it on change
 //! ([`RenderScene`]). Both agree with a full [`RenderWorld::extract`].
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use concordia_core::math::Mat4;
 use concordia_scene::builtin::{Parent, Transform};
 use concordia_terra::World;
 
-use crate::extract::Assembly;
+use crate::extract::{Assembly, Rows};
 use crate::{DrawItem, DrawKinds, EntityItems, RenderWorld};
 
 /// Render items by entity (entities with a `Transform`, and environments), in id order.
@@ -289,8 +290,9 @@ pub struct RenderScene {
     held: BTreeMap<EntityId, Held>,
     /// What moved in the latest tick, in id order.
     motions: Vec<Motion>,
-    /// The latest tick's changed entities as the tick before had them.
-    previous: BTreeMap<EntityId, EntityItems>,
+    /// The entities changed in the latest tick, and how the tick before had them (`None`: they
+    /// are new, or aren't drawn between ticks).
+    changed: BTreeMap<EntityId, Option<EntityItems>>,
     world: RenderWorld,
     /// Whether `world` must be assembled again, not just moved.
     stale: bool,
@@ -305,8 +307,8 @@ pub struct RenderScene {
 struct Held {
     items: Box<EntityItems>,
     at: Option<Transform>,
-    /// Its first draw in the assembled world.
-    row: usize,
+    /// Where its items are in the assembled world.
+    rows: Rows,
 }
 
 impl Held {
@@ -314,7 +316,7 @@ impl Held {
         Self {
             items,
             at: None,
-            row: 0,
+            rows: Rows::default(),
         }
     }
 
@@ -368,13 +370,33 @@ impl Motion {
         )
     }
 
-    /// Puts its draws there in `draws`.
-    fn show(&self, draws: &mut [DrawItem], alpha: f32) {
+    /// Puts its draws there in `draws`, the assembled world's from row `start` on.
+    fn show(&self, draws: &mut [DrawItem], start: usize, alpha: f32) {
         let matrix = self.at(alpha);
-        let mine = draws.get_mut(self.row..).into_iter().flatten();
+        let mine = self.row.checked_sub(start);
+        let mine = mine
+            .and_then(|row| draws.get_mut(row..))
+            .into_iter()
+            .flatten();
         mine.take_while(|d| d.entity == self.entity)
             .for_each(|d| d.world = matrix);
     }
+}
+
+/// [`Motion::show`] for every one of `motions` (their rows go up).
+fn show_all(motions: &[Motion], draws: &mut [DrawItem], alpha: f32) {
+    let (mut parts, mut rest, mut start) = (Vec::new(), draws, 0);
+    let mut ranges = crate::wide::ranges(motions.len()).peekable();
+    while let Some(range) = ranges.next() {
+        let next = ranges.peek().map(|r| motions[r.start].row);
+        let end = next.map_or(start + rest.len(), |row| row.max(start));
+        let (mine, after) = rest.split_at_mut(end - start);
+        parts.push((&motions[range], start, mine));
+        (rest, start) = (after, end);
+    }
+    crate::wide::each(&mut parts, motions.len(), |(motions, start, draws)| {
+        motions.iter().for_each(|m| m.show(draws, *start, alpha));
+    });
 }
 
 impl RenderScene {
@@ -386,22 +408,21 @@ impl RenderScene {
 
     /// Applies the delta of a new simulation tick, remembering the moved entities' previous items.
     pub fn apply_tick(&mut self, delta: SceneDelta) {
-        let mut previous = BTreeMap::new();
+        let mut previous = Vec::new();
         if let SceneDelta::Changes { upserts, .. } = &delta {
             for (id, _) in upserts {
                 if let Some(old) = self.held.get_mut(id) {
-                    previous.insert(*id, without_instances(old.now()));
+                    previous.push((*id, Some(without_instances(old.now()))));
                 }
             }
         }
         self.apply(delta);
-        self.previous = previous;
+        self.changed.extend(previous);
     }
 
     /// Applies a delta from the engine side.
     pub fn apply(&mut self, delta: SceneDelta) {
-        // What was drawn between ticks is drawn anew.
-        self.stale |= !std::mem::take(&mut self.previous).is_empty();
+        self.settle_changed();
         match delta {
             SceneDelta::Full(items) => {
                 self.held = items
@@ -423,17 +444,47 @@ impl RenderScene {
                 if upserts.is_empty() && removed.is_empty() {
                     return;
                 }
-                // The stale world's hold on placements goes, so edits update them in place.
-                self.world.instanced.clear();
-                self.stale = true;
+                self.shown = None;
+                self.stale |= !removed.is_empty() || !upserts.iter().all(|u| self.fits(u));
+                if self.stale {
+                    // Its hold on placements goes, so edits update them in place.
+                    self.world.instanced.clear();
+                }
                 for id in removed {
                     self.held.remove(&id);
                 }
                 for (id, items) in upserts {
-                    let old = self.held.remove(&id).map(|h| h.items);
-                    self.held.insert(id, Held::new(merge_patch(old, items)));
+                    let old = self.held.remove(&id);
+                    let rows = old.as_ref().map_or_else(Rows::default, |h| h.rows);
+                    let items = merge_patch(old.map(|h| h.items), items);
+                    let held = Held {
+                        rows,
+                        ..Held::new(items)
+                    };
+                    self.held.insert(id, held);
+                    self.changed.insert(id, None);
                 }
             }
+        }
+    }
+
+    /// Whether an entity's new items can go where its old ones are.
+    fn fits(&self, (id, items): &(EntityId, Box<EntityItems>)) -> bool {
+        let takes = items.takes();
+        let held = self.held.get(id);
+        takes.is_some() && held.is_some_and(|h| h.items.takes() == takes)
+    }
+
+    /// Draws what changed last tick as it is now.
+    fn settle_changed(&mut self) {
+        let settled = self.stale || self.shown == Some(1.0);
+        for (id, _) in std::mem::take(&mut self.changed) {
+            let Some(held) = self.held.get_mut(&id).filter(|_| !settled) else {
+                continue;
+            };
+            self.stale |= held.items.takes().is_none();
+            let rows = held.rows;
+            self.world.put(rows, held.now().clone());
         }
     }
 
@@ -450,7 +501,7 @@ impl RenderScene {
             };
             self.motions.push(Motion {
                 entity,
-                row: held.row,
+                row: held.rows.draws,
                 from: held.place(),
                 to,
             });
@@ -467,7 +518,7 @@ impl RenderScene {
         for motion in &self.motions {
             while again.next_if(|id| *id < motion.entity).is_some() {}
             if again.peek() != Some(&motion.entity) {
-                motion.show(&mut self.world.draws, 1.0);
+                motion.show(&mut self.world.draws, 0, 1.0);
             }
         }
     }
@@ -478,13 +529,12 @@ impl RenderScene {
             true => alpha.clamp(0.0, 1.0),
             false => 1.0,
         };
-        if self.stale || (self.shown != Some(alpha) && !self.previous.is_empty()) {
+        if self.stale {
             self.assemble(alpha);
         }
         if self.shown != Some(alpha) {
-            for motion in &self.motions {
-                motion.show(&mut self.world.draws, alpha);
-            }
+            self.show_changed(alpha);
+            show_all(&self.motions, &mut self.world.draws, alpha);
             self.shown = Some(alpha);
         }
         &self.world
@@ -495,15 +545,27 @@ impl RenderScene {
         self.world_at(1.0)
     }
 
+    /// Draws what changed `alpha` of the way, in place where it can be.
+    fn show_changed(&mut self, alpha: f32) {
+        for (id, before) in &self.changed {
+            let Some(held) = self.held.get_mut(id) else {
+                continue;
+            };
+            if held.items.takes().is_none() {
+                return self.assemble(alpha);
+            }
+            let rows = held.rows;
+            let items = between(before.as_ref(), held.now(), alpha);
+            self.world.put(rows, items.into_owned());
+        }
+    }
+
     /// Joins every entity's items again, the changed ones `alpha` of the way.
     fn assemble(&mut self, alpha: f32) {
         let mut out = Assembly::default();
         for (id, held) in &mut self.held {
-            let now = held.now();
-            match self.previous.get(id).filter(|_| alpha < 1.0) {
-                Some(before) => out.push(&blend(before, now, alpha)),
-                None => out.push(now),
-            }
+            let before = self.changed.get(id).and_then(Option::as_ref);
+            held.rows = out.push(&between(before, held.now(), alpha));
         }
         self.world = out.finish();
         self.world.time = self.time;
@@ -518,11 +580,23 @@ impl RenderScene {
         let (mut row, mut motions) = (0, self.motions.iter_mut().peekable());
         for (id, held) in &mut self.held {
             row += draws[row..].iter().take_while(|d| d.entity < *id).count();
-            held.row = row;
+            held.rows.draws = row;
             if let Some(motion) = motions.next_if(|m| m.entity == *id) {
                 motion.row = row;
             }
         }
+    }
+}
+
+/// `now`'s items `alpha` of the way from `before`'s, when there are any.
+fn between<'a>(
+    before: Option<&EntityItems>,
+    now: &'a EntityItems,
+    alpha: f32,
+) -> Cow<'a, EntityItems> {
+    match before.filter(|_| alpha < 1.0) {
+        Some(before) => Cow::Owned(blend(before, now, alpha)),
+        None => Cow::Borrowed(now),
     }
 }
 

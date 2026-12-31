@@ -9,7 +9,10 @@ use std::hash::{Hash, Hasher};
 use concordia_assets::{AssetRef, instance_block};
 use concordia_core::id::EntityId;
 
+use concordia_material_graph::ShaderProgram;
+
 use crate::extract::DrawItem;
+use crate::kinds::PerKind;
 use crate::programs::Programs;
 
 /// The bytes of one `uint4` row.
@@ -18,14 +21,14 @@ const ROW_BYTES: usize = 16;
 /// Appends each draw's block (in `order`) to `materials` and returns each one's code for the
 /// instance row (`(row + 1) << 1`, 0 without one).
 pub(crate) fn append_blocks<'a>(
-    programs: &Programs,
-    draws: impl Iterator<Item = &'a DrawItem>,
+    programs: &PerKind<'_, Option<&ShaderProgram>>,
+    draws: impl Iterator<Item = (usize, &'a DrawItem)>,
     materials: &mut Vec<u8>,
 ) -> Vec<u32> {
     debug_assert_eq!(materials.len() % ROW_BYTES, 0);
     draws
-        .map(|draw| {
-            let Some(program) = programs.per_instance(&draw.material) else {
+        .map(|(item, draw)| {
+            let Some(program) = programs[item] else {
                 return 0;
             };
             let row = (materials.len() / ROW_BYTES) as u32;

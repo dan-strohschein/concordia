@@ -29,6 +29,7 @@ pub mod ibl;
 mod instance_params;
 mod instanced;
 pub mod inventory;
+mod kinds;
 mod light_switch;
 mod lighting;
 #[cfg(test)]
@@ -85,6 +86,7 @@ mod view;
 mod view_mode;
 mod visibility;
 pub mod vsm;
+mod wide;
 #[cfg(test)]
 mod wrap_check;
 

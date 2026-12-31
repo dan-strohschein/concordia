@@ -6,11 +6,12 @@
 use concordia_core::math::Vec3;
 pub use concordia_render_types::Representation;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use concordia_core::id::EntityId;
 
+use crate::kinds::Kinds;
 use crate::{DrawItem, DrawKind, RenderWorld, SkinView};
 
 /// How it is drawn `distance` meters from the camera (an invalid one is drawn full).
@@ -26,6 +27,18 @@ fn choose(representation: &Representation, distance: f32) -> Drawn {
     }
 }
 
+/// The cheaper kind `kind`'s representation draws far away, if it has one.
+fn cheap_kind(kind: &DrawKind) -> Option<Arc<DrawKind>> {
+    let cheap = kind.representation.as_ref()?.instanced.as_ref()?;
+    Some(Arc::new(DrawKind {
+        mesh: cheap.mesh.clone(),
+        material: cheap.material.clone(),
+        cast_shadows: cheap.cast_shadows,
+        mobility: cheap.mobility,
+        ..kind.clone()
+    }))
+}
+
 /// One frame's choice for a draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drawn {
@@ -38,12 +51,11 @@ impl RenderWorld {
     /// This world as a camera at `eye` draws it: each draw full, instanced or hidden, and joint
     /// palettes only for draws still skinned.
     pub fn represented(&self, eye: Vec3) -> RenderWorld {
-        let mut kinds = HashMap::new();
-        let draws: Vec<DrawItem> = self
-            .draws
-            .iter()
-            .filter_map(|draw| self.draw_from(draw, eye, &mut kinds))
-            .collect();
+        let kinds = Kinds::of(&self.draws);
+        let cheap = kinds.each(cheap_kind);
+        let draws = crate::wide::filter_map(self.draws.len(), |i| {
+            self.draw_from(&self.draws[i], eye, cheap[i].as_ref())
+        });
         let mut out = RenderWorld {
             draws,
             lights: self.lights.clone(),
@@ -68,12 +80,12 @@ impl RenderWorld {
     }
 
     /// `draw` as seen from `eye`, or `None` when hidden (or a part its owner's cheap mesh replaces).
-    /// `kinds` holds the cheap kinds made so far, by the kind each stands in for.
+    /// `cheap` is its representation's cheaper kind.
     fn draw_from(
         &self,
         draw: &DrawItem,
         eye: Vec3,
-        kinds: &mut HashMap<*const DrawKind, Arc<DrawKind>>,
+        cheap: Option<&Arc<DrawKind>>,
     ) -> Option<DrawItem> {
         let (Some(by), Some(representation)) = (&draw.represented_by, &draw.representation) else {
             return Some(draw.clone());
@@ -83,25 +95,13 @@ impl RenderWorld {
             Drawn::Full => Some(draw.clone()),
             Drawn::Hidden => None,
             Drawn::Instanced if *by != draw.entity => None,
-            Drawn::Instanced => {
-                let cheap = representation.instanced.as_ref()?;
-                let kind = kinds.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
-                    Arc::new(DrawKind {
-                        mesh: cheap.mesh.clone(),
-                        material: cheap.material.clone(),
-                        cast_shadows: cheap.cast_shadows,
-                        mobility: cheap.mobility,
-                        ..(*draw.kind).clone()
-                    })
-                });
-                Some(DrawItem {
-                    kind: kind.clone(),
-                    skin: None,
-                    instanced: true,
-                    cloth: None,
-                    ..draw.clone()
-                })
-            }
+            Drawn::Instanced => Some(DrawItem {
+                kind: cheap?.clone(),
+                skin: None,
+                instanced: true,
+                cloth: None,
+                ..draw.clone()
+            }),
         }
     }
 

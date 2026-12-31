@@ -441,6 +441,22 @@ fn add_layer_passes(
 pub(crate) fn world_bounds(
     boxes: impl Iterator<Item = ((Vec3, Vec3), concordia_core::math::Mat4)>,
 ) -> (Vec3, Vec3) {
+    or_unit(extents(boxes))
+}
+
+/// `extents`, or a unit box when they hold nothing.
+pub(crate) fn or_unit((min, max): (Vec3, Vec3)) -> (Vec3, Vec3) {
+    if min.x > max.x {
+        (Vec3::splat(-1.0), Vec3::ONE)
+    } else {
+        (min, max)
+    }
+}
+
+/// World-space bounds of `boxes`; the lowest corner is above the highest when there are none.
+pub(crate) fn extents(
+    boxes: impl Iterator<Item = ((Vec3, Vec3), concordia_core::math::Mat4)>,
+) -> (Vec3, Vec3) {
     let (mut min, mut max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
     for ((lo, hi), world) in boxes {
         for i in 0..8 {
@@ -454,9 +470,5 @@ pub(crate) fn world_bounds(
             max = max.max(w);
         }
     }
-    if min.x > max.x {
-        (Vec3::splat(-1.0), Vec3::ONE)
-    } else {
-        (min, max)
-    }
+    (min, max)
 }
