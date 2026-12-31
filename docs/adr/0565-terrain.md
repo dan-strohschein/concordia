@@ -25,5 +25,5 @@ Ground today is a set of fixed chunk models with up to four layers, made only by
 - The imported chunk meshes and their four-layer material go away.
 
 ## References
-- Strugar, "Continuous Distance-Dependent Level of Detail for Rendering Heightmaps" (2010).
+- Strugar, "Continuous Distance-Dependent Level of Detail for Rendering Heightmaps" (2009).
 - Musgrave, Kolb and Mace, "The Synthesis and Rendering of Eroded Fractal Terrains" (SIGGRAPH 1989); Mei, Decaudin and Hu, "Fast Hydraulic Erosion Simulation and Visualization on GPU" (2007).

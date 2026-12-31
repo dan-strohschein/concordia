@@ -469,7 +469,7 @@ Detail level: **Refined 2026-12-30** · ADR-0565 · Estimate: 6–8 weeks
 |---|---|---|
 | D1 | **The source is a text list of steps**, `.terrain.ron`. Heights, weights and holes are built from it into the DDC. | It fits "text is the source of truth". An AI can read it, change one line and see a small diff. Moving a road doesn't undo the hill under it. |
 | D2 | **Imported heights stay as image files**, used by an `Image` step. | They are source art, as textures are. |
-| D3 | **Heights live in texture pages; tiles share one grid mesh.** 24.6 loads and drops the pages. The vertex stage reads the height and blends between levels (CDLOD, Strugar 2010). | A 4 km terrain at 0.5 m has 67 million points. As ordinary meshes that would take gigabytes. |
+| D3 | **Heights live in texture pages; tiles share one grid mesh.** 24.6 loads and drops the pages. The vertex stage reads the height and blends between levels (CDLOD, Strugar 2009). | A 4 km terrain at 0.5 m has 67 million points. As ordinary meshes that would take gigabytes. |
 | D4 | **Collision uses Jolt's height field, one per tile.** | Smaller and faster than triangles, with holes built in. |
 | D5 | **Light bounces and the path tracer use a coarser mesh of each tile**, made from the same heights. | Photon and the path tracer need triangles. |
 | D6 | **Snow and mud are drawn above the collider** by their layer's depth, and dents press down to it. | Feet stand on the collider, so they look sunk into the snow and never float over a dent. |
@@ -836,7 +836,7 @@ pub struct SplatCloud {
 | 24.7 Gaussian splats | 5–6.5 weeks |
 | 24.8 Gate and close-out | 1–2 weeks |
 
-24.1 and 24.2 were 3–4 and 4–6 days in M25a's outline. Refining them added the path tracer's posed meshes, the Godot import, eyes and blinks, and playing in games as well as cinematics. The rest are first guesses.
+24.1 and 24.2 were 3–4 and 4–6 days in M25a's outline. Refining them added the path tracer's posed meshes, the Godot import, eyes and blinks, and playing in games as well as cinematics. The other phases are sized from their refined steps, and nothing has been measured yet.
 
 ## As built
 (Filled in as each step lands.)
