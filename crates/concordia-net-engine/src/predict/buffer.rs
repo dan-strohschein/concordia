@@ -6,7 +6,9 @@
 //! ticks wait, two are taken on one server tick (their inputs act together), but only for ticks the
 //! server spent without input, plus a trickle for clock drift. So a client can't act faster than
 //! time passes. Client ticks are claims: one may be at most [`MAX_LEAD_TICKS`] ahead of the
-//! server ticks that passed, and one already received is ignored.
+//! server ticks that passed, and one already received is ignored. A client whose messages all run too
+//! far ahead for [`RESYNC_TICKS`] is taken at its word again: the server fell behind it, and without
+//! this the player could never act again.
 
 use std::collections::BTreeMap;
 
@@ -16,6 +18,8 @@ use crate::rpc::RpcCall;
 
 /// How far a client's ticks may run ahead of the time that passed on the server.
 pub const MAX_LEAD_TICKS: u64 = 64;
+/// Server ticks of refused messages after which the client's clock is taken as it is.
+pub const RESYNC_TICKS: u64 = 8;
 /// The most client ticks that wait; older ones are dropped unprocessed.
 pub const MAX_QUEUED_TICKS: usize = 32;
 /// The most server ticks without input that count towards catching up.
@@ -44,6 +48,8 @@ pub struct InputBuffer {
     received: Option<(u64, u64)>,
     /// How far the client may still run ahead, in 1/[`DRIFT_TICKS`] ticks.
     slack: u64,
+    /// The server tick since which every new message ran too far ahead.
+    ahead_since: Option<u64>,
     /// The newest client tick whose inputs were given to the simulation.
     released: Option<u64>,
     /// The newest one whose inputs the simulation has acted on (they act a tick after release).
@@ -57,14 +63,16 @@ impl InputBuffer {
     /// one whose ticks run too far ahead of the server's clock.
     pub fn accept(&mut self, frame: InputFrame, now: u64) -> Result<(), NetEngineError> {
         let newest = frame.newest;
-        let slack = self
-            .slack_after(newest, now)
-            .inspect_err(|_| self.refuse())?;
+        let slack = match self.slack_after(newest, now) {
+            Err(_) if self.fell_behind(now) => Some(MAX_LEAD_TICKS * DRIFT_TICKS),
+            slack => slack.inspect_err(|_| self.refuse())?,
+        };
         let Some(slack) = slack else {
             return Ok(());
         };
         let before = self.received.map(|(tick, _)| tick);
         self.slack = slack;
+        self.ahead_since = None;
         self.received = Some((newest, now));
         let new = |tick: &u64| before.is_none_or(|b| *tick > b);
         self.waiting
@@ -97,6 +105,12 @@ impl InputBuffer {
                 now.saturating_sub(at)
             ))),
         }
+    }
+
+    /// Notes a message too far ahead; whether they have come for [`RESYNC_TICKS`] now.
+    fn fell_behind(&mut self, now: u64) -> bool {
+        let since = *self.ahead_since.get_or_insert(now);
+        now.saturating_sub(since) >= RESYNC_TICKS
     }
 
     /// Counts a refused message.

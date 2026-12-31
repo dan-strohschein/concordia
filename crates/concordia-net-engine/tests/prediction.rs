@@ -351,6 +351,26 @@ fn a_full_input_buffer_drops_the_oldest_and_catches_up_only_on_time_lost() {
 }
 
 #[test]
+fn a_player_keeps_acting_when_the_server_falls_behind() {
+    // The server runs at half the client's speed for 20 seconds, and once stands still for 10.
+    let mut b = InputBuffer::default();
+    let (mut client, mut taken, mut idle, mut longest) = (0, 0, 0, 0);
+    let ticks = 1200;
+    for now in 0..ticks {
+        client += if now == 600 { 600 } else { 2 };
+        let _ = b.accept(frame(client, 60), now);
+        let released = b.release(now, 3).len() as u64;
+        taken += released;
+        idle = if released == 0 { idle + 1 } else { 0 };
+        longest = longest.max(idle);
+    }
+    assert!(longest <= 10, "no input for {longest} ticks");
+    assert!(b.stats().refused > 0, "it ran too far ahead");
+    // Running ahead gains nothing: an input a tick, and one more every 16 for drift.
+    assert!(taken <= ticks + ticks / 16, "{taken} in {ticks} ticks");
+}
+
+#[test]
 fn inputs_and_headers_survive_the_wire_and_refuse_garbage() {
     let f = frame(300, 4);
     let bytes = encode_inputs(&f, 1000).unwrap();

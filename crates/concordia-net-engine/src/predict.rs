@@ -21,7 +21,9 @@ mod smooth;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-pub use buffer::{InputBuffer, InputStats, MAX_CREDIT_TICKS, MAX_LEAD_TICKS, MAX_QUEUED_TICKS};
+pub use buffer::{
+    InputBuffer, InputStats, MAX_CREDIT_TICKS, MAX_LEAD_TICKS, MAX_QUEUED_TICKS, RESYNC_TICKS,
+};
 pub(crate) use client::Side;
 pub use client::{Prediction, PredictionStats};
 pub(crate) use header::processed_by_server;

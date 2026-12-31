@@ -145,6 +145,8 @@ jobs:
         run: just slang-fetch
       - name: The pinned toolchain everywhere (a test builds a WASM project outside this folder)
         run: rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
+      - name: The samples' script modules
+        run: just test-room-build coop-build
       - name: Build the engine CLI
         run: cargo build -p concordia-cli -p concordia-player
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
