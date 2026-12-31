@@ -35,7 +35,7 @@ Ground that an AI can shape in words, and worlds larger than memory with no load
 **Elsewhere:** `tests/gates/m24b.rs`, `examples/m24-valley/` (the sample).
 
 ## How M24b is built and tested
-The author's standing loop (2026-12-11): build each stream, then write its new tests and run them suite by suite, re-running only what failed. The full regression runs once, at the end of this part.
+The author's loop (2026-12-11, and 2026-12-30 for the parts): build each stream, add its new tests, run them, fix what fails, and re-run only the failed ones. **This part has no full test run.** All of M24 gets one, at the very end ([M24c](M24c-splats.md)'s 24c.3).
 
 **Streams.** Terrain, and world partition. 24b.2a, 24b.2b and 24b.2e can run beside terrain; 24b.2c joins the two.
 
@@ -276,10 +276,10 @@ Detail level: **Refined 2026-12-30** · ADR-0566 · Estimate: 9–12 weeks
 **Order.** 24b.2a → 24b.2b. Then 24b.2c, 24b.2d and 24b.2f side by side. 24b.2e can start after 24b.2a. Terrain paging in 24b.2c needs 24b.1b and 24b.1c.
 
 ### Phase 24b.3: Gate, docs and close-out
-- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked, the full regression.
+- **Deliverables:** the gate, the guides, Studio role scopes for the new tools (within ADR-0073's budgets), the README's comparison rows ticked. New tests only; no full regression.
 
 ## Milestone gate
-`tests/gates/m24b.rs` (`just gate M24b`), on `examples/m24-valley/`:
+`tests/gates/m24b.rs` (`just gate-tests M24b`, which runs only these tests), on `examples/m24-valley/`:
 1. An agent makes a valley over MCP, and undo restores the ground exactly.
 2. The player crosses the partitioned terrain on foot and at driving speed. Cells load and unload within budget, and footprints show in the snow.
 3. Far landmarks and stand-ins swap without a gap, and every far-view setting shows what it says.
@@ -307,7 +307,7 @@ Each phase lists its own. For the whole part:
 | 24b.0 Refinement | 1–2 days |
 | 24b.1 Terrain | 6–8 weeks |
 | 24b.2 World partition | 9–12 weeks |
-| 24b.3 Gate and close-out | 3–5 days |
+| 24b.3 Gate and close-out | 2–3 days |
 
 Nothing has been measured yet.
 

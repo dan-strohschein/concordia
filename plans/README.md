@@ -48,7 +48,7 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 
 **Lettered parts (author decision, 2026-12-08).** M25 is the first milestone split into lettered parts, M25a–M25d. Each part has its own plan file, phases (`25a.1`, `25b.1`, …) and gate (`just gate M25a`, …), and the four share ADR block 0520–0539. Order: a → b (b may start in parallel; only its last two steps wait for a) → c → d. M25d is the milestone's acceptance.
 
-M24 is split the same way (author decision, 2026-12-30): M24a characters, M24b worlds, M24c splats, with phases `24a.1`, `24b.1`, …, a gate each and ADR block 0560–0579. Order: a → b → c, and they may overlap. M25a waits only for 24a.1 and 24a.2.
+M24 is split the same way (author decision, 2026-12-30): M24a characters, M24b worlds, M24c splats, with phases `24a.1`, `24b.1`, …, a gate each and ADR block 0560–0579. Order: a → b → c, and they may overlap. M25a waits only for 24a.1 and 24a.2. **One full test run covers all of M24, at its very end** (24c.3; author, 2026-12-30). Each part runs only its new tests, fixes what fails and re-runs those.
 
 Status values: `Planned` → `Refined` → `In progress (phase N)` → `Gate passed`.
 
