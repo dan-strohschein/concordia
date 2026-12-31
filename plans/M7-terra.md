@@ -56,7 +56,7 @@ M7 runs on the Linux machine with the RTX 3090 (author, 2026-12-31). Measured on
 
 | What | Now | Target |
 |---|---|---|
-| 100,000 instanced entities, all moving, CPU: extract 89.5, cache update 404.6, interpolate 69.0; the frame call 144.6 | about 700 | all within 16.7, beside the simulation |
+| 100,000 instanced entities, all moving: cache update 404.6, interpolate 69.0, the frame call 144.6 (a full extraction, which a normal frame skips, is 89.5) | about 620 | all within 16.7, beside the simulation |
 | 10,000 crowd agents, one tick, 8 threads, avoidance: 12.8; with LOD 13.8 | 12.8 | 100,000 within the same 16.7 |
 | Photon, atrium, high tier, 1280 × 720 | GI 15.3 | GI 4.0 |
 | Photon, canyon from above with upscaling | GI 39.7, frame 44.7 | none yet |
