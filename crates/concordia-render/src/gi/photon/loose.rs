@@ -1,5 +1,5 @@
-//! Draws without lit cards of their own (M7 7.0d): the atlas had no room, they moved this frame,
-//! or their cards aren't captured yet. A hit on one reads the captured surface of an identical
+//! Draws without lit cards of their own (M7 7.0d): the atlas had no room, or they moved
+//! this frame. A hit on one reads the captured surface of an identical
 //! draw that has cards (the same mesh and look; its own from before it moved), and the light
 //! `card_loose.slang` gathers for it each frame: irradiance at its box's six faces. Without an
 //! identical draw it has its material's mean look.
@@ -79,6 +79,14 @@ struct Owner {
     placed: Mat4,
 }
 
+impl Owner {
+    /// Whether `draw`'s first captures are only a few frames away: it rests. (Approximate light
+    /// until then would linger in what its own light is blended into.)
+    fn waits(&self, draw: &DrawItem) -> bool {
+        !self.held && self.placed == draw.world
+    }
+}
+
 impl LooseSet {
     /// The entities whose cards are read.
     pub(crate) fn donors(&self) -> impl Iterator<Item = EntityId> + '_ {
@@ -103,7 +111,7 @@ impl LooseSet {
                 let key = (&main.mesh, crate::instance_params::look_hash(main));
                 donors.entry(key).or_insert((o.entity, o.placed));
             }
-            if owner.is_none_or(|o| o.captured < count) {
+            if owner.is_none_or(|o| o.captured < count && !o.waits(main)) {
                 loose.push(main);
             }
             // An entity has one set of cards; its draws elsewhere (an instanced mesh's) have none.

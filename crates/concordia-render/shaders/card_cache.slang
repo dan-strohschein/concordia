@@ -86,8 +86,15 @@ struct CardSearch : IBvhPointVisitor {
             float3 held = linear(m, x) + float3(m[0].w, m[1].w, m[2].w);
             // A hair behind, so cards of its own win.
             search(at.x, at.y, held, normal_through(m, n), slack * m[4].z, 0.99, record);
-        } else if (best <= 0.0) {
-            best = 1e-3;
+            return;
+        }
+        // No surface to match: of such boxes, the one whose face along `n` is nearest. Less than
+        // any card's.
+        float3 half = (hi.xyz - lo.xyz) * 0.5;
+        float gap = abs(dot(x - (lo.xyz + half), n) - dot(half, abs(n)));
+        float close = 1e-3 / (1.0 + gap);
+        if (close > best) {
+            best = close;
             found = NO_CARD;
             loose = record;
         }
