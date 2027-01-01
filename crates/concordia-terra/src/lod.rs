@@ -169,11 +169,16 @@ pub type LodPosition = fn(&World, EntityId) -> Option<[f32; 3]>;
 
 /// The `terra.lod` exclusive system; add it first in `PrePhysics`.
 pub fn lod_system(position: LodPosition) -> impl System {
-    LodSystem { position }
+    LodSystem {
+        position,
+        work: Vec::new(),
+    }
 }
 
 struct LodSystem {
     position: LodPosition,
+    /// Every profiled entity this tick; kept for its memory.
+    work: Vec<(EntityId, LodProfile, SimLod)>,
 }
 
 impl System for LodSystem {
@@ -185,7 +190,8 @@ impl System for LodSystem {
         let start = world.resource::<SimClock>().map_or(0.0, |c| c.time);
         let viewers = viewer_positions(world, self.position);
         sync_sim_lods(world, start);
-        let mut work = profiled(world);
+        let work = &mut self.work;
+        profiled(world, work);
         let step = Step {
             tick: ctx.tick.0,
             end: start + ctx.dt_exact,
@@ -212,7 +218,7 @@ impl System for LodSystem {
                 });
             pieces.into_iter().map(|(_, levelled)| levelled).collect()
         };
-        write_sim_lods(world, &work);
+        write_sim_lods(world, work);
         // The column is written every tick; a new level also counts as a change of the entity, so a
         // reader of the level alone needn't follow the column (`World::changes_for`).
         for id in levelled.into_iter().flatten() {
@@ -272,12 +278,11 @@ fn sync_sim_lods(world: &mut World, start: f64) {
 }
 
 /// Every profiled entity with its profile and current `SimLod`, in query order.
-fn profiled(world: &mut World) -> Vec<(EntityId, LodProfile, SimLod)> {
-    let mut work = Vec::new();
+fn profiled(world: &mut World, work: &mut Vec<(EntityId, LodProfile, SimLod)>) {
+    work.clear();
     if let Ok(mut query) = world.query::<(&LodProfile, &SimLod)>() {
         query.for_each(world, |id, (profile, lod)| work.push((id, *profile, *lod)));
     }
-    work
 }
 
 /// Writes the new `SimLod`s back, in the order [`profiled`] read them.

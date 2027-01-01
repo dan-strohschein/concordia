@@ -190,6 +190,13 @@ impl World {
         })
     }
 
+    /// True if `id` is alive and changed after `tick`, as [`World::changes_since`] tells it.
+    pub fn entity_changed_since(&self, id: EntityId, tick: u64) -> bool {
+        self.entities
+            .slot_tick(id)
+            .is_some_and(|(at, own)| own.max(self.archetypes.list[at.archetype].changed) > tick)
+    }
+
     /// Entities despawned after `tick`, oldest first; `None` if `tick` predates the history.
     pub(crate) fn despawned_since(&self, tick: u64) -> Option<Vec<EntityId>> {
         let recent = self.changes.despawned.iter().filter(|(t, _)| *t > tick);
