@@ -435,6 +435,9 @@ pub struct RenderSection {
     /// Pixels of error a mesh's level of detail may show at bias 1 (M21 21.89; Godot's
     /// `threshold_pixels`): 1 by default, 0 draws every mesh in full.
     pub mesh_lod_threshold: f32,
+    /// The fewest pixels across an object's bounds may cover and still be drawn (M7 7.0d): 0, the
+    /// default, draws every size. Smaller ones still cast shadows and bounce light.
+    pub min_object_pixels: f32,
     /// The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
     pub temporal: settings::TemporalBackend,
     /// Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
@@ -466,7 +469,7 @@ impl Default for RenderSection {
             meshlets: true,
             culling: true,
             mesh_lod_threshold: concordia_render_types::DEFAULT_LOD_THRESHOLD,
-
+            min_object_pixels: 0.0,
             temporal: settings::TemporalBackend::own,
             upscale: Default::default(),
             shadows: settings::ShadowTechnique::vsm,

@@ -167,6 +167,8 @@ pub struct Renderer {
     culling: crate::Culling,
     /// Pixels of error a mesh's level of detail may show at bias 1 (0: always in full; 21.89).
     lod_threshold: f32,
+    /// The fewest pixels across an object is drawn at (0: every size).
+    min_object_pixels: f32,
     /// A fixed sub-pixel offset and mip bias instead of the temporal sequence (M4 4.6).
     subpixel: Option<crate::temporal::SubpixelOverride>,
     /// The temporal resolve and its ratio (`[render] temporal`, `upscale`).
@@ -628,6 +630,7 @@ impl Renderer {
             meshlets: true,
             culling: crate::Culling::default(),
             lod_threshold: concordia_render_types::DEFAULT_LOD_THRESHOLD,
+            min_object_pixels: 0.0,
             subpixel: None,
             temporal: Default::default(),
             resolution_scale: Default::default(),
@@ -1507,6 +1510,21 @@ impl Renderer {
         }
     }
 
+    /// Sets the fewest pixels across an object's bounds may cover and still be drawn (`[render]
+    /// min_object_pixels`; 0, the default, draws every size; M7 7.0d). Smaller ones still cast
+    /// shadows and bounce light.
+    pub fn set_min_object_pixels(&mut self, pixels: f32) -> Result<(), RenderError> {
+        match pixels.is_finite() && pixels >= 0.0 {
+            true => {
+                self.min_object_pixels = pixels;
+                Ok(())
+            }
+            false => Err(RenderError::InvalidSettings(format!(
+                "min_object_pixels {pixels} must be finite and 0 or more"
+            ))),
+        }
+    }
+
     /// Chooses the temporal resolve and its ratio (off by default; M4 4.6).
     pub fn set_temporal(&mut self, temporal: crate::temporal::Temporal) {
         self.temporal = temporal;
@@ -2123,13 +2141,24 @@ impl Renderer {
                 .for_each(|(i, (_, m))| indices[i] = *m);
             (cascades.as_slice(), settings, indices)
         });
+        let lod_view = concordia_render_types::LodView::new(
+            eye(&view.world),
+            &view.camera.projection,
+            height.get(),
+            self.lod_threshold,
+        );
+        let size_cut = lod_view.size_cut(self.min_object_pixels);
         let mut visibility = std::mem::take(&mut self.visibility);
         let blocks = self.instance_data(
             (device, &mut up),
             (world, &kinds, &skinning.placements),
             &materials,
             &view_m,
-            (&crate::cull::Frustum::new(view_proj), &dynamic_items),
+            (
+                &crate::cull::Frustum::new(view_proj),
+                &size_cut,
+                &dynamic_items,
+            ),
             &mut visibility,
         );
         self.visibility = visibility;
@@ -2425,12 +2454,6 @@ impl Renderer {
             shape: programs.shape(&k.material).cloned(),
             pipeline: None,
         });
-        let lod_view = concordia_render_types::LodView::new(
-            eye(&view.world),
-            &view.camera.projection,
-            height.get(),
-            self.lod_threshold,
-        );
         for (
             instance,
             DrawOrder {
@@ -2788,7 +2811,8 @@ impl Renderer {
                 concordia_render_types::Projection::Perspective { .. }
             ),
             self.culling,
-        );
+        )
+        .with_size_cut(size_cut);
         let camera = match &hzb {
             Some(h) => camera.with_occlusion(
                 (view_m, proj),
@@ -3999,7 +4023,11 @@ impl Renderer {
         (world, kinds, placements): (&RenderWorld, &Kinds, &[Placement]),
         materials: &BTreeMap<AssetRef, Material>,
         view: &Mat4,
-        (frustum, dynamic): (&crate::cull::Frustum, &[bool]),
+        (frustum, size_cut, dynamic): (
+            &crate::cull::Frustum,
+            &concordia_render_types::SizeCut,
+            &[bool],
+        ),
         visibility: &mut crate::visibility::Visibility<crate::visibility::VisKey>,
     ) -> Result<FrameBlocks, RenderError> {
         let texture = |r: &AssetRef| self.assets.textures.get(r).map(|(_, i)| *i);
@@ -4014,6 +4042,7 @@ impl Renderer {
                 CasterKind::of_material(material),
             )
         });
+        let large = |p: &Placement| crate::cull::large_enough(size_cut, &p.world, p.bounds);
         let placed = |item: usize, visible: bool| DrawOrder {
             item,
             material: surfaces[item].0,
@@ -4025,12 +4054,17 @@ impl Renderer {
         let mut order: Vec<DrawOrder> = match world.instance_clusters.is_empty() {
             true => crate::wide::collect(world.draws.len(), |item| {
                 let p = &placements[item];
-                placed(item, frustum.sees(&p.world, p.bounds.0, p.bounds.1))
+                placed(
+                    item,
+                    frustum.sees(&p.world, p.bounds.0, p.bounds.1) && large(p),
+                )
             }),
             false => {
                 let draws = world.draws.iter().zip(placements).enumerate();
                 draws
-                    .map(|(item, (d, p))| placed(item, clusters.sees(d, &p.world, p.bounds)))
+                    .map(|(item, (d, p))| {
+                        placed(item, clusters.sees(d, &p.world, p.bounds) && large(p))
+                    })
                     .collect()
             }
         };

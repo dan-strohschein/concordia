@@ -180,3 +180,20 @@ fn lod_bias_trades_detail_as_godots_lod_bias_does() {
         "bias 4 keeps more detail"
     );
 }
+
+/// An object covering fewer pixels than `min_object_pixels` isn't drawn (M7 7.0d); by default
+/// every size is.
+#[test]
+fn objects_below_the_least_size_are_not_drawn() {
+    let Some(mut r) = renderer() else { return };
+    // 222 px per unit one unit away: 40 m off the sphere's box (√3 m round) is 19 px across.
+    let mut s = stage(&sphere(), 40.0, None);
+    assert!(draw(&mut r, &mut s, 1.0).1 > 0, "drawn by default");
+    r.set_min_object_pixels(18.0).unwrap();
+    assert!(draw(&mut r, &mut s, 1.0).1 > 0, "just large enough");
+    r.set_min_object_pixels(21.0).unwrap();
+    let (covered, triangles) = draw(&mut r, &mut s, 1.0);
+    assert_eq!(triangles, 0, "too small");
+    assert!(!covered.contains(&true));
+    assert!(r.set_min_object_pixels(-1.0).is_err());
+}

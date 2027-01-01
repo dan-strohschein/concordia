@@ -4,6 +4,7 @@
 
 use concordia_cluster::Meshlet;
 use concordia_core::math::{Mat4, Vec3, Vec4};
+use concordia_render_types::SizeCut;
 
 /// Which of the meshlet path's GPU culling tests run (all on by default; off for comparisons).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,7 +124,7 @@ pub(crate) enum Coverage {
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CullCode {
-    /// Its instance's box is outside the view.
+    /// Its instance's box is outside the view, or the instance covers too few pixels.
     Instance = 1,
     /// Its sphere is outside the view.
     Frustum = 2,
@@ -202,6 +203,8 @@ pub struct CullView {
     occlusion: Option<Occlusion>,
     /// A virtual shadow map level's page test, with its view-projection (GPU only).
     pages: Option<(PageTest, Mat4)>,
+    /// The least size drawn (the camera's; M7 7.0d).
+    cut: SizeCut,
 }
 
 impl CullView {
@@ -214,6 +217,7 @@ impl CullView {
             tests,
             occlusion: None,
             pages: None,
+            cut: SizeCut::default(),
         }
     }
 
@@ -234,6 +238,11 @@ impl CullView {
         Self { occlusion, ..self }
     }
 
+    /// This view without objects smaller than `cut`.
+    pub fn with_size_cut(self, cut: SizeCut) -> Self {
+        Self { cut, ..self }
+    }
+
     /// True if the view tests occlusion (it has an HZB and the test is on).
     pub(crate) fn occludes(&self) -> bool {
         self.tests.occlusion && self.occlusion.is_some()
@@ -248,6 +257,7 @@ impl CullView {
             tests,
             occlusion: None,
             pages: None,
+            cut: SizeCut::default(),
         }
     }
 
@@ -284,7 +294,8 @@ impl CullView {
         flags
     }
 
-    /// The view's rows for the GPU: six planes, the eye, the flags (and the near plane); then for
+    /// The view's rows for the GPU: six planes, the eye, the flags (with
+    /// the near plane and the least size); then for
     /// occlusion the view matrix's first three rows, the projection terms and the HZB (buffer,
     /// width, height).
     pub(crate) fn rows(&self) -> [[u32; 4]; VIEW_ROWS] {
@@ -295,7 +306,8 @@ impl CullView {
         }
         rows[6] = bits(self.eye.unwrap_or(Vec3::ZERO).extend(0.0));
         let near = self.occlusion.map_or(0.0, |o| o.terms.near);
-        rows[7] = [self.flags(), near.to_bits(), 0, 0];
+        let cut = [self.cut.per_metre, self.cut.flat].map(f32::to_bits);
+        rows[7] = [self.flags(), near.to_bits(), cut[0], cut[1]];
         if let Some(o) = self.occlusion {
             for (k, row) in rows[8..11].iter_mut().enumerate() {
                 *row = bits(o.view.row(k));
@@ -339,6 +351,9 @@ impl CullView {
         let grow = (bounds.1 - bounds.0) * margin;
         let (lo, hi) = (bounds.0 - grow, bounds.1 + grow);
         if self.tests.frustum && !self.frustum.sees_box(world, lo, hi, self.near) {
+            return CullCode::Instance;
+        }
+        if !large_enough(&self.cut, world, (lo, hi)) {
             return CullCode::Instance;
         }
         let center = Vec3::from_array(meshlet.bounds.center);
@@ -495,6 +510,12 @@ pub(crate) fn cone_space(world: &Mat4, eye: Vec3) -> Option<Vec3> {
 /// The radius of local bounds `lo..hi`: their farthest corner from the origin (M21 21.84).
 pub(crate) fn radius((lo, hi): (Vec3, Vec3)) -> f32 {
     lo.abs().max(hi.abs()).length()
+}
+
+/// Whether the box `bounds` placed by `world` is as large as `cut` asks (by its bounding sphere).
+pub(crate) fn large_enough(cut: &SizeCut, world: &Mat4, (lo, hi): (Vec3, Vec3)) -> bool {
+    let radius = 0.5 * lo.distance(hi) * max_scale(world);
+    cut.keeps(world.transform_point3((lo + hi) * 0.5), radius)
 }
 
 /// The largest scale of `world`'s axes (a local radius times this bounds the world radius).
