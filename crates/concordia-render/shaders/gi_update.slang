@@ -114,13 +114,7 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
         gi_rays(v)[idx] = float4(sky(p, u, ray.d), GI_MISS);
         return;
     }
-    // The geometric normal, object → world through the inverse's transpose.
-    uint4 m = bvh_meshes(b)[asuint(bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 3].x)];
-    uint t = (m.y + h.prim) * 3;
-    float3 a = bvh_tris(b)[t].xyz, e1 = bvh_tris(b)[t + 1].xyz - a, e2 = bvh_tris(b)[t + 2].xyz - a;
-    float3 no = cross(e1, e2);
-    float4 r0 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS], r1 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 1], r2 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 2];
-    float3 n = normalize(r0.xyz * no.x + r1.xyz * no.y + r2.xyz * no.z);
+    float3 n = bvh_face_normal(bvh_meshes(b), bvh_tris(b), bvh_insts(b), h.inst, h.prim);
     if (dot(n, ray.d) > 0.0) {
         gi_rays(v)[idx] = float4(0.0, 0.0, 0.0, -GI_BACKFACE * h.t);
         return;

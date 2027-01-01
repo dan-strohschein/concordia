@@ -67,7 +67,7 @@ impl Technique for Lit {
             }),
             clip: self.scene.clip_refs(),
             eye: frame.camera.w_axis.truncate(),
-            tlas: self.scene.tlas(),
+            rays: self.scene.rays(),
             radiance: None,
             far: self.scene.far_field(),
         };

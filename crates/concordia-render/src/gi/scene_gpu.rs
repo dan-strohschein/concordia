@@ -40,6 +40,25 @@ pub(crate) struct SceneRefs {
     pub tlas: Option<u32>,
 }
 
+/// The scene for ray queries: its top level, and its meshes', triangles' and instances' rows
+/// (`bvh_face_normal`: the normal of what a query hit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RayScene {
+    pub tlas: u32,
+    pub faces: [u32; 3],
+}
+
+impl SceneRefs {
+    /// The scene for ray queries, where the device has them.
+    pub(crate) fn rays(&self) -> Option<RayScene> {
+        let [_, _, triangles, meshes, instances] = self.bvh;
+        self.tlas.map(|tlas| RayScene {
+            tlas,
+            faces: [meshes, triangles, instances],
+        })
+    }
+}
+
 /// A [`SceneGpu`] several users read.
 #[derive(Clone, Default)]
 pub(crate) struct SharedScene(Arc<Mutex<SceneGpu>>);

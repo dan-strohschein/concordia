@@ -5,6 +5,7 @@ import bindless;
 import dispatch;
 import trace;
 #ifdef TRACE_RAY_QUERY
+import bvh;
 import raytracing;
 #endif
 
@@ -30,6 +31,10 @@ void trace_hw(uint3 dtid : SV_DispatchThreadID, uniform TracePush push) {
         return;
     }
     float t = q.CommittedRayT();
-    hits[idx] = trace_hit(push, ray.Origin + ray.Direction * t, t);
+    uint4* meshes = (uint4*)g_buffers.ptr[push.meshes];
+    float4* tris = (float4*)g_buffers.ptr[push.tris];
+    float4* insts = (float4*)g_buffers.ptr[push.insts];
+    float3 n = bvh_face_normal(meshes, tris, insts, q.CommittedInstanceID(), q.CommittedPrimitiveIndex());
+    hits[idx] = trace_hit_facing(push, ray.Origin + ray.Direction * t, n, t);
 #endif
 }
