@@ -3,6 +3,7 @@
 //! environment.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
@@ -16,6 +17,8 @@ use crate::provider::{ContentProvider, GenContext, GenKind, Generated};
 pub struct PluginProvider {
     config: PluginConfig,
     owner: Option<String>,
+    /// The folder it runs in (`None`: the engine's own).
+    dir: Option<PathBuf>,
 }
 
 impl PluginProvider {
@@ -24,6 +27,7 @@ impl PluginProvider {
         Self {
             config,
             owner: None,
+            dir: None,
         }
     }
 
@@ -31,6 +35,13 @@ impl PluginProvider {
     #[must_use]
     pub fn owned_by(mut self, plugin: &str) -> Self {
         self.owner = Some(plugin.to_owned());
+        self
+    }
+
+    /// The same provider, run in folder `dir` (a process module's plugin folder).
+    #[must_use]
+    pub fn in_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.dir = Some(dir.into());
         self
     }
 
@@ -69,7 +80,9 @@ impl ContentProvider for PluginProvider {
         seed: u64,
         ctx: &GenContext<'_>,
     ) -> Result<Generated, GenError> {
-        let dir = ctx.project.join(".concordia/gen");
+        // Absolute, because the program may run in another folder.
+        let dir = std::path::absolute(ctx.project.join(".concordia/gen"))
+            .map_err(|e| GenError::Output(e.to_string()))?;
         std::fs::create_dir_all(&dir).map_err(|e| GenError::Output(e.to_string()))?;
         let out = dir.join(format!(
             "plugin-{}-{}.out",
@@ -78,7 +91,12 @@ impl ContentProvider for PluginProvider {
         ));
         let job = json!({"request": request, "seed": seed, "out": out});
         let command: Vec<OsString> = self.config.command.iter().map(OsString::from).collect();
-        let done = run(&command, job.to_string().as_bytes(), self.config.timeout());
+        let done = run(
+            &command,
+            self.dir.as_deref(),
+            job.to_string().as_bytes(),
+            self.config.timeout(),
+        );
         let read = std::fs::read(&out);
         let _ = std::fs::remove_file(&out);
         let done = done.map_err(|e| match e {

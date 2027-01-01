@@ -232,6 +232,25 @@ fn process_module_command_is_launcher_then_path_then_args() {
     assert_eq!(argv, ["-c", path.to_str().unwrap(), "--one", "two"]);
 }
 
+/// M6 review S9: the program runs in its plugin's folder, not the engine's.
+#[test]
+fn process_module_runs_in_the_plugin_folder() {
+    let code =
+        "import json,sys,os; job=json.load(sys.stdin); open(job['out'],'w').write(os.getcwd())";
+    let manifest = MANIFEST.replace(
+        r#"launcher = ["python3", "-I"]"#,
+        &format!("launcher = [\"python3\", \"-I\", \"-c\", {code:?}]"),
+    );
+    let dir = plugin_with(&manifest, &[]);
+    let providers = providers(dir.path(), &lock(dir.path(), true)).unwrap();
+    let out = run(&providers[0], json!({})).unwrap();
+    let real = std::fs::canonicalize(dir.path()).unwrap();
+    assert_eq!(
+        String::from_utf8(out.bytes).unwrap(),
+        real.to_str().unwrap()
+    );
+}
+
 /// Each process module is its own provider.
 #[test]
 fn every_process_module_is_a_provider() {

@@ -106,7 +106,7 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
      - `m2_lamplight_mid_night` (FLIP 0.078 against 0.02): the townsfolk stand elsewhere, because far walkers now collide at their LOD rate (#733, ADR-0077's update); the carts and stalls are also lit differently. The simulation work in step 4 isn't the cause: Lamplight's hashes are equal with and without it.
      - `m11_sparx/glass_and_fog` (0.024 against 0.02): bounced light in the hall's corners.
      - `m10_moving_shadow_trail_is_within_the_bound`: `lantern_hall_walker_1_vsm` is 13.83 over the bound, against a recorded 13.43 + 0.25.
-6. **7.0q's security findings** (S7 to S10).
+6. **7.0q's security findings** (S7 to S10): **done (2027-01-01).** A plugin method declared read-only can't make a mutating call, whatever it was granted (S7); a process provider's time limit lasts until its output closes, and nothing it started outlives the run (S8); launchers must be commands on `PATH` whose arguments stay in the hashed plugin, skipped folders match in any letter case, and the process runs in the plugin's folder (S9); native copies are created exclusively in a private random folder and hashed through their handle (S10; loading stays by path, as loading by descriptor makes glibc reuse the first library).
 7. **7.0e, engine shader hot reload.**
 8. **The close:** full regression, mutants, one Mac prompt for every M3 Pro measurement.
 

@@ -495,6 +495,47 @@ fn process_module_fields_are_validated() {
     }
 }
 
+/// M6 review S9: the content hash covers neither a program named by path nor files in skipped
+/// folders, and macOS and Windows open `target/` as `Target/`.
+#[test]
+fn process_launchers_cannot_run_unhashed_files() {
+    let parse = |from: &str, to: &str| {
+        let text = PROCESS.replace(from, to);
+        assert_ne!(text, PROCESS, "{from}");
+        PluginManifest::parse(&text).map_err(|e| e.to_string())
+    };
+    let launcher = "launcher = [\"python3\", \"-I\"]";
+    for refused in [
+        r#"["target/evil"]"#,
+        r#"["./run"]"#,
+        r#"["bin/run"]"#,
+        r#"["/usr/bin/python3"]"#,
+        r#"["..\\run.exe"]"#,
+        r#"["C:run.exe"]"#,
+        r#"["python3", "target/evil.py"]"#,
+        r#"["python3", "Target/evil.py"]"#,
+        r#"["python3", "--init=target/evil.py"]"#,
+        r#"["python3", ".GIT/hooks/x"]"#,
+        r#"["python3", "../evil.py"]"#,
+        r#"["python3", "/tmp/evil.py"]"#,
+        r#"["python3", "C:\\evil.py"]"#,
+    ] {
+        let err = parse(launcher, &format!("launcher = {refused}")).unwrap_err();
+        assert!(err.contains("`launcher`"), "{refused}: {err}");
+    }
+    for allowed in [
+        r#"["python3"]"#,
+        r#"["python3.12", "-I", "-X", "utf8"]"#,
+        r#"["node", "--import", "lib/setup.mjs"]"#,
+    ] {
+        parse(launcher, &format!("launcher = {allowed}")).unwrap_or_else(|e| panic!("{e}"));
+    }
+    for path in ["Target/echo", "bin/TARGET/echo", ".Git/echo"] {
+        let err = parse("path = \"bin/echo.py\"", &format!("path = {path:?}")).unwrap_err();
+        assert!(err.contains("content hash skips"), "{path}: {err}");
+    }
+}
+
 /// Each process-only field on its own makes a non-process module invalid.
 #[test]
 fn non_process_modules_refuse_each_process_field() {
