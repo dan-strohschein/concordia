@@ -64,7 +64,7 @@ public float4 trace_hit(TracePush push, float3 x, float t) {
     float3 indirect;
     float4 lit = card_light_around(tables, x, n, slack, push.hit_texels, push.albedo, push.indirect, albedo, indirect);
     float3 at = x + n * slack;
-    if (lit.w > 0.0 && cache_covers(push.hit_cache - 1, at)) {
+    if (lit.w == 1.0 && cache_covers(push.hit_cache - 1, at)) {
         float3 cached = cache_radiance(push.hit_cache - 1, at, -n);
         lit.rgb += albedo * max(cached - indirect / 3.14159265, float3(0.0));
     }

@@ -68,7 +68,7 @@ const MIN_TRIANGLES: usize = 32;
 /// Proxies stay within this fraction of their mesh's extent.
 const PROXY_ERROR: f32 = 0.01;
 /// What GI sees of a material it doesn't know.
-const FALLBACK: GiLook = GiLook {
+pub(crate) const FALLBACK: GiLook = GiLook {
     albedo: Vec3::splat(0.5),
     emission: Vec3::ZERO,
 };

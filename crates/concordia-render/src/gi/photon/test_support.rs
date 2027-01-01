@@ -68,6 +68,7 @@ impl Technique for Lit {
             clip: self.scene.clip_refs(),
             eye: frame.camera.w_axis.truncate(),
             tlas: self.scene.tlas(),
+            radiance: None,
             far: self.scene.far_field(),
         };
         let light = self

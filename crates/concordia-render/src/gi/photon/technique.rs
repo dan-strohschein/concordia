@@ -21,7 +21,7 @@ use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
 use super::view::ViewPass;
 use crate::RenderError;
 use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
-use crate::gi::{GiLight, GiSettings, GiSun, GiTier};
+use crate::gi::{GiLight, GiLook, GiSettings, GiSun, GiTier};
 use crate::view_mode::GiView;
 
 /// Photon's parts' settings.
@@ -126,6 +126,8 @@ pub(crate) struct PhotonTechnique {
     radiance: Option<RadianceCache>,
     /// Each material's lobes beyond the first (M7 7.0d, [`LobeUse`]).
     lobes: HashMap<AssetRef, LobeUse>,
+    /// Each material's mean look, for the cache when it is made.
+    looks: HashMap<AssetRef, GiLook>,
 }
 
 /// Which reflection lobes beyond the first closure's a material can give a pixel (M7 7.0d): a
@@ -196,6 +198,7 @@ impl PhotonTechnique {
             sky: None,
             radiance: settings.radiance.map(RadianceCache::new),
             lobes: HashMap::new(),
+            looks: HashMap::new(),
         }
     }
 
@@ -242,6 +245,9 @@ impl PhotonTechnique {
             for (reference, mesh) in self.pending.drain(..) {
                 parts.cache.add_mesh(&reference, &mesh)?;
                 parts.scene.add_mesh(&reference, &mesh)?;
+            }
+            for (reference, look) in &self.looks {
+                parts.cache.add_look(reference, *look);
             }
             self.parts = Some(parts);
         }
@@ -301,6 +307,11 @@ impl Technique for PhotonTechnique {
         if let Some(c) = &mut self.radiance {
             c.add_material(reference, material);
         }
+        let look = crate::gi::material(material);
+        if let Some(p) = &mut self.parts {
+            p.cache.add_look(reference, look);
+        }
+        self.looks.insert(reference.clone(), look);
         self.lobes.insert(reference.clone(), LobeUse::of(material));
     }
 
@@ -345,10 +356,11 @@ impl Technique for PhotonTechnique {
             clip: parts.scene.clip_refs(),
             eye,
             tlas: parts.scene.tlas(),
+            radiance: table,
             far: parts.scene.far_field(),
         };
         // Changes this frame relight the cards and restart the gathers now, not a frame late.
-        parts.cache.track(frame.world);
+        parts.cache.follow(frame.world);
         let light = parts
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;

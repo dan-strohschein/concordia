@@ -3,7 +3,7 @@
 //! opacity; octahedral normal, card depth and coverage; emission). Each frame it plans the cards
 //! still to capture within its texel budget; the renderer draws them (`capture`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::num::{NonZeroU32, NonZeroU64};
 
 use concordia_assets::{AssetRef, MeshData};
@@ -17,6 +17,9 @@ use concordia_rhi::{
     TextureDesc, TextureUsage, transfer,
 };
 
+use super::card_tables::LooseCards;
+use super::loose::{Held, LooseSet};
+use crate::gi::GiLook;
 use crate::{RenderError, RenderWorld};
 
 /// The first [`MOST_NAMED`] of `entities`.
@@ -115,6 +118,8 @@ pub(crate) struct CachedCard {
     pub card: Card,
     pub rect: Rect,
     pub captured: bool,
+    /// Its texels hold a capture of its look, wherever the instance was then.
+    pub held: bool,
     /// Clip → world of its capture (identity until captured).
     pub inv_view_proj: Mat4,
     /// World → clip of its capture.
@@ -144,6 +149,7 @@ impl CachedCard {
             card,
             rect,
             captured: false,
+            held: false,
             inv_view_proj: Mat4::IDENTITY,
             view_proj: Mat4::IDENTITY,
             world: draw.world,
@@ -164,7 +170,7 @@ impl CachedCard {
             eye,
             depth_extent,
         } = card_view(&self.card, world);
-        self.captured = true;
+        (self.captured, self.held) = (true, true);
         self.inv_view_proj = view_proj.inverse();
         self.view_proj = view_proj;
         self.world = *world;
@@ -223,6 +229,10 @@ pub(crate) struct SurfaceCache {
     /// Each mesh's smallest card's longer side in metres.
     least: BTreeMap<AssetRef, f32>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
+    /// Each material's mean look.
+    looks: HashMap<AssetRef, GiLook>,
+    /// This frame's draws without lit cards of their own.
+    loose: LooseSet,
     captured_last: usize,
     /// Frames lit so far.
     frame: u64,
@@ -293,6 +303,8 @@ impl SurfaceCache {
             cards: BTreeMap::new(),
             least: BTreeMap::new(),
             entries: BTreeMap::new(),
+            looks: HashMap::new(),
+            loose: LooseSet::default(),
             captured_last: 0,
             frame: 0,
             changed: false,
@@ -326,6 +338,11 @@ impl SurfaceCache {
         Ok(())
     }
 
+    /// Keeps material `reference`'s mean look.
+    pub(crate) fn add_look(&mut self, reference: &AssetRef, look: GiLook) {
+        self.looks.insert(reference.clone(), look);
+    }
+
     /// Drops mesh `reference`'s cards (its instances' atlas space is freed once unseen).
     pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
         self.cards.remove(reference);
@@ -357,6 +374,23 @@ impl SurfaceCache {
             self.mark_dirty_all();
         }
         seen
+    }
+
+    /// [`SurfaceCache::track`], and finds the draws without lit cards of their own this frame (to
+    /// call once a frame, before the lighting).
+    pub(crate) fn follow(&mut self, world: &RenderWorld) {
+        let seen = self.track(world);
+        let held = Held {
+            meshes: &self.cards,
+            cards: &self.entries,
+            looks: &self.looks,
+        };
+        self.loose = LooseSet::find(world, &seen, &held);
+    }
+
+    /// The draws without lit cards of their own this frame.
+    pub(crate) fn loose(&self) -> &LooseSet {
+        &self.loose
     }
 
     /// This frame's cards to capture: every drawn instance's cards get atlas space (freed when
@@ -459,15 +493,15 @@ impl SurfaceCache {
                 continue;
             };
             let draw = &world.draws[item];
-            if !entry.captured {
+            if !entry.held {
                 continue;
             }
             let material = crate::instance_params::look_hash(draw);
-            if entry.world != draw.world || entry.material != material {
-                entry.captured = false;
-                entry.material = material;
-                any = true;
-            }
+            let same_look = entry.material == material;
+            any |= entry.captured && !(same_look && entry.world == draw.world);
+            entry.captured &= same_look && entry.world == draw.world;
+            entry.held = same_look;
+            entry.material = material;
         }
         any
     }
@@ -652,8 +686,17 @@ impl SurfaceCache {
         budget: u64,
     ) -> Result<super::card_tables::TableRefs, RenderError> {
         let captured: Vec<CachedCard> = self.cards().into_iter().filter(|c| c.captured).collect();
+        let donors = self.donor_cards(&captured);
         let work = light_schedule(&captured, eye, budget);
-        let refs = self.tables.upload(device, &captured, &work)?;
+        let refs = {
+            let loose = LooseCards {
+                set: &self.loose,
+                donors: &donors,
+                textures: [CacheTarget::Albedo, CacheTarget::Emission]
+                    .map(|t| self.indices[t as usize]),
+            };
+            self.tables.upload(device, &captured, &loose, &work)?
+        };
         self.frame += 1;
         self.lit_last = work.len() as u32;
         let keys: Vec<_> = self
@@ -671,6 +714,26 @@ impl SurfaceCache {
             }
         }
         Ok(refs)
+    }
+
+    /// The cards the loose draws read, by entity, that `captured` lacks (their instance moved: its
+    /// texels still hold its look).
+    fn donor_cards(&self, captured: &[CachedCard]) -> Vec<CachedCard> {
+        let donors: BTreeSet<EntityId> = self.loose.donors().collect();
+        let whole = |entity| {
+            let first = captured.partition_point(|c| c.entity < entity);
+            let all = self.entries.range((entity, 0)..=(entity, usize::MAX));
+            captured[first..]
+                .iter()
+                .take_while(|c| c.entity == entity)
+                .count()
+                == all.count()
+        };
+        let lacking = donors.into_iter().filter(|e| !whole(*e));
+        lacking
+            .flat_map(|e| self.entries.range((e, 0)..=(e, usize::MAX)))
+            .map(|(_, c)| *c)
+            .collect()
     }
 
     /// `target`'s texels in `rect`, row by row, as floats (tests and tools).
@@ -741,12 +804,12 @@ impl Seen {
     }
 
     /// Each entity with its draws.
-    fn entities(&self) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
+    pub(crate) fn entities(&self) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
         self.0.chunk_by(|a, b| a.0 == b.0).map(|d| (d[0].0, d))
     }
 
     /// Of one entity's `draws`, the one card `c` is captured from: the last that has it.
-    fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
+    pub(crate) fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
         let has = draws.iter().rev().find(|(_, (_, n))| *n > c);
         has.map(|(_, (item, _))| *item)
     }
