@@ -1652,6 +1652,15 @@ impl Renderer {
         self.last_culling.as_deref()
     }
 
+    /// Reads a finished frame's shadow counts into the stats, logging a full page pool once.
+    fn read_shadows(&mut self, readback: &crate::vsm::VsmReadback) -> Result<(), RenderError> {
+        let s = &mut self.stats.shadows;
+        readback.read(self.device.as_ref(), s)?;
+        self.shadow_notices
+            .starved(s.pages_starved, s.pages_requested, s.pool_pages);
+        Ok(())
+    }
+
     /// Reads a frame's cull codes back into the stats (and the records, if kept).
     fn read_cull(&mut self, cull: &crate::cull_stats::CullReadback) -> Result<(), RenderError> {
         let words = |buffer: Buffer, count: u32| -> Result<Vec<u32>, RenderError> {
@@ -5218,7 +5227,7 @@ impl Renderer {
             self.read_cull(c)?;
         }
         if let Some(v) = &vsm_readback {
-            v.read(device, &mut self.stats.shadows)?;
+            self.read_shadows(v)?;
         }
         if let Some((buffer, depth)) = prepass_readback {
             let (sw, sh) = (scene.0.get(), scene.1.get());
@@ -5729,11 +5738,7 @@ impl Renderer {
             };
             let overflow = read_overflow(device.as_ref(), f.overflow, f.clusters);
             let culled = f.cull.as_ref().map(|c| self.read_cull(c)).transpose();
-            let vsm = f
-                .vsm
-                .as_ref()
-                .map(|v| v.read(device.as_ref(), &mut self.stats.shadows))
-                .transpose();
+            let vsm = f.vsm.as_ref().map(|v| self.read_shadows(v)).transpose();
             f.resources.release(device.as_ref(), &mut self.recycle);
             self.record_overflow(overflow?);
             culled?;

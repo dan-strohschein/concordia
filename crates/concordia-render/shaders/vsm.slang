@@ -270,12 +270,18 @@ public float2 vsm_texel(float4 clip) {
     return float2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5) * float(VSM_VIRTUAL_TEXELS);
 }
 
+// The word of texel `t` (0..127 each) within its page: 4x4 blocks of texels, rows within a block
+// and blocks within a page in order, so a kernel's texels share cache lines.
+public uint vsm_texel_word(uint2 t) {
+    return ((t.y / 4) * (VSM_PAGE_TEXELS / 4) + t.x / 4) * 16 + (t.y % 4) * 4 + t.x % 4;
+}
+
 // The pool word holding texel `t` (0..127 each) of physical page `page`.
 public uint* vsm_word(VsmParams* p, uint page, uint2 t) {
     uint chunk = page / VSM_CHUNK_PAGES;
     uint buffer = p.chunks[chunk / 4][chunk % 4];
     uint* base = (uint*)g_buffers.ptr[buffer];
-    return base + (page % VSM_CHUNK_PAGES) * VSM_PAGE_WORDS + t.y * VSM_PAGE_TEXELS + t.x;
+    return base + (page % VSM_CHUNK_PAGES) * VSM_PAGE_WORDS + vsm_texel_word(t);
 }
 
 // Transmittance layers (M10 10.3, ADR-0221; `vsm::layer`): per physical page texel two words,

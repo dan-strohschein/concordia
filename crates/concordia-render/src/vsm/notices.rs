@@ -1,6 +1,6 @@
 //! Shadow losses logged once per renderer (M10 S2): shadowed local lights left unshadowed because
-//! `vsm` fell back to CSM, and shadowed lights beyond `[render.vsm] max_local_lights`. The counts
-//! are in `render.stats.shadows` every frame; the log says it once, with the reason.
+//! `vsm` fell back to CSM, shadowed lights beyond `[render.vsm] max_local_lights`, and shadow pages
+//! the pool had no room for. The counts are in `render.stats.shadows` every frame; the log says it once, with the reason.
 
 use concordia_core::id::EntityId;
 
@@ -14,6 +14,7 @@ pub(crate) const NAMED_LIGHTS: usize = 16;
 pub(crate) struct ShadowNotices {
     fallback_logged: bool,
     dropped_logged: bool,
+    starved_logged: bool,
 }
 
 impl ShadowNotices {
@@ -46,6 +47,23 @@ impl ShadowNotices {
             max,
             "shadowed spot and point lights beyond max_local_lights render unshadowed ([render.vsm] max_local_lights)"
         );
+    }
+
+    /// Logs, the first time it happens, that a pool of `pool` pages had no room for `starved` of
+    /// the `requested` shadow pages. True when it logged.
+    pub(crate) fn starved(&mut self, starved: u64, requested: u64, pool: u32) -> bool {
+        if starved == 0 || self.starved_logged {
+            return false;
+        }
+        self.starved_logged = true;
+        tracing::warn!(
+            target: "concordia::render",
+            starved,
+            requested,
+            pool_pages = pool,
+            "the shadow page pool is full: some shadows are coarser or missing; raise [render.vsm] pool_pages (64 KB each)"
+        );
+        true
     }
 }
 
@@ -90,6 +108,14 @@ mod tests {
         let many = named(&ids(NAMED_LIGHTS as u64 + 3));
         assert!(many.ends_with(" and 3 more"), "{many}");
         assert_eq!(many.matches(", ").count(), NAMED_LIGHTS - 1, "{many}");
+    }
+
+    #[test]
+    fn a_full_pool_is_logged_once() {
+        let mut notices = ShadowNotices::default();
+        assert!(!notices.starved(0, 10, 64), "nothing starved");
+        assert!(notices.starved(3, 67, 64));
+        assert!(!notices.starved(3, 67, 64), "already said");
     }
 
     #[test]

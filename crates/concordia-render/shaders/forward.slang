@@ -1170,12 +1170,13 @@ float vsm_page_pcf(uint* texels, int2 c, float2 f, int k, float depth) {
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
         float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
-        int row = (c.y + dy) * int(VSM_PAGE_TEXELS / 4);
+        uint y = uint(c.y + dy);
+        uint row = (y / 4) * VSM_PAGE_TEXELS + y % 4;
         for (int q = first; q <= last; q++) {
             // The kernel's weights along x: 1 - f.x and f.x at its ends, 1 between, 0 past them.
             float4 d = float4(int4(0, 1, 2, 3) + q * 4 - c.x);
             float4 wx = min(saturate(d + float(k) + 1.0 - f.x), saturate(float(k) + 1.0 + f.x - d));
-            lit += wy * dot(wx, select(asfloat(fours[row + q]) <= depth, float4(1.0), float4(0.0)));
+            lit += wy * dot(wx, select(asfloat(fours[row + uint(q) * 4]) <= depth, float4(1.0), float4(0.0)));
         }
     }
     float width = float(2 * k + 1);
