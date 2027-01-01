@@ -271,6 +271,8 @@ pub struct LocalShadowSettings {
     pub normal_bias: f32,
     /// Filter.
     pub pcf: PcfKernel,
+    /// How near the light (m) things cast no shadow.
+    pub near: f32,
 }
 
 impl Default for LocalShadowSettings {
@@ -279,6 +281,7 @@ impl Default for LocalShadowSettings {
             depth_bias: 1.0,
             normal_bias: 1.0,
             pcf: PcfKernel::X3,
+            near: 0.05,
         }
     }
 }

@@ -75,6 +75,9 @@ fn lighting_a_lamp_in_reach_takes_twenty_oil() {
     let oil = state["oil"].as_f64().unwrap();
     assert!(oil > 59.0 && oil <= 60.0, "{state}");
     assert_eq!(n.play(&lamp, "PointLight")["intensity_lumens"], 2400.0);
+    // Lighting it keeps its shadows, which start outside the lantern's head.
+    let near = n.play(&lamp, "PointLight")["shadows"]["near"].as_f64();
+    assert!(near.is_some_and(|m| (m - 0.6).abs() < 1e-4), "{near:?}");
     let lighter = n.play(&walker, "lamplight.Lamplighter");
     assert_eq!(lighter["can"], 80.0, "{lighter}");
     assert_eq!(lighter["lit"], 1, "{lighter}");
