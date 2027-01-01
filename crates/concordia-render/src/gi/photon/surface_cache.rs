@@ -384,6 +384,7 @@ impl SurfaceCache {
             meshes: &self.cards,
             cards: &self.entries,
             looks: &self.looks,
+            missing: &self.missing,
         };
         self.loose = LooseSet::find(world, &seen, &held);
     }

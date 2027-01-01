@@ -173,3 +173,45 @@ fn card_lookup_visits_grow_logarithmically_with_instances() {
         4 * levels
     );
 }
+
+/// A glowing panel close in front of a dark wall faces as the wall does: a hit on the panel sees
+/// the panel, and one on the wall beside it the wall, whichever came first.
+#[test]
+fn a_hit_sees_the_nearest_of_surfaces_facing_alike() {
+    const GLOW: f32 = 30.0;
+    for panel_first in [false, true] {
+        let Some(mut r) = renderer(CardLightSettings {
+            rays: 0,
+            budget: u64::MAX,
+            ..CardLightSettings::default()
+        }) else {
+            return;
+        };
+        let mut boxes = Boxes::new();
+        let dark = boxes.material("dark", 0.5, 0.0);
+        let glow = boxes.material("glow", 0.0, GLOW);
+        let wall = (&dark, Vec3::new(0.0, 1.5, -0.1), Vec3::new(4.0, 3.0, 0.2));
+        let panel = (&glow, Vec3::new(0.5, 1.5, 0.1), Vec3::new(1.0, 1.0, 0.2));
+        let order = if panel_first {
+            [panel, wall]
+        } else {
+            [wall, panel]
+        };
+        for (material, at, size) in order {
+            boxes.block(material, at, size);
+        }
+        for _ in 0..4 {
+            boxes.frame(&mut r, Vec3::new(0.0, 1.5, 4.0), Vec3::new(0.0, 1.5, 0.0));
+        }
+        let points = [
+            (Vec3::new(0.5, 1.5, 0.2), Vec3::Z),
+            (Vec3::new(-1.0, 1.5, 0.0), Vec3::Z),
+        ];
+        let (_, light) = probe::<4>(&mut r, "card_light_probe", &points, 0.25);
+        let [on_panel, on_wall] = [light[0], light[1]].map(|l| f32::from_bits(l[1]));
+        assert!(
+            (on_panel - GLOW).abs() < 0.01 * GLOW && on_wall == 0.0,
+            "panel first {panel_first}: {on_panel} on the panel, {on_wall} on the wall"
+        );
+    }
+}

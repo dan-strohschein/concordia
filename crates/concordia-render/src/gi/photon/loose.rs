@@ -43,9 +43,17 @@ pub(crate) struct Held<'a> {
     pub cards: &'a BTreeMap<(EntityId, usize), CachedCard>,
     /// Materials' mean looks.
     pub looks: &'a HashMap<AssetRef, GiLook>,
+    /// The entities the last plan had no room for, in order.
+    pub missing: &'a [EntityId],
 }
 
 impl Held<'_> {
+    /// Whether `entity`, without cards, is new: it gets them this frame, or joins the missing.
+    fn is_new(&self, entity: EntityId) -> bool {
+        debug_assert!(self.missing.is_sorted());
+        self.missing.binary_search(&entity).is_err()
+    }
+
     /// Each entity with cards: how many are captured now, and whether all hold a capture.
     fn owners(&self) -> Vec<Owner> {
         let mut out: Vec<Owner> = Vec::new();
@@ -103,6 +111,9 @@ impl LooseSet {
         for (entity, draws) in seen.entities() {
             while at.next_if(|o| o.entity < entity).is_some() {}
             let owner = at.next_if(|o| o.entity == entity);
+            if owner.is_none() && held.is_new(entity) {
+                continue;
+            }
             let Some(main) = Seen::item(draws, 0).map(draw) else {
                 continue;
             };
