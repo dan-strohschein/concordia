@@ -8,8 +8,8 @@ mod common;
 use common::{Level, Rig, going};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_nav::CrowdAgent;
-use concordia_scene::builtin::lod_position;
+use concordia_nav::{CrowdAgent, CrowdGroup, CrowdMind, NavAgent};
+use concordia_scene::builtin::{Transform, lod_position};
 use concordia_terra::{LodProfile, Phase, lod_system};
 use criterion::{Criterion, criterion_group, criterion_main};
 
@@ -18,8 +18,8 @@ const WARM_UP_TICKS: u32 = 160;
 
 /// 2.5c.1's lattice of `side` × `side` agents (1.5 m apart, each walking to the point opposite the
 /// centre), planned and walking; `lod` adds a viewer at one corner with the template example's
-/// profile.
-fn field(side: usize, threads: usize, avoidance: bool, lod: bool) -> Rig {
+/// profile. With a `mind`, its groups are sent instead.
+fn field(side: usize, threads: usize, avoidance: bool, lod: bool, mind: Option<&CrowdMind>) -> Rig {
     let edge = 0.75 * side as f32;
     let mut level = Level::floor(edge + 5.0, edge + 5.0);
     let crowd = CrowdAgent {
@@ -32,7 +32,11 @@ fn field(side: usize, threads: usize, avoidance: bool, lod: bool) -> Rig {
             let along = |k: usize| 0.75 - edge + 1.5 * k as f32;
             let at = Vec3::new(along(i), 0.0, along(j));
             let target = Vec3::new(-at.x, 0.0, -at.z);
-            ids.push(level.crowd_agent_with(at, going(target, 3.0), crowd.clone()));
+            let id = level.crowd_agent_with(at, going(target, 3.0), crowd.clone());
+            if let Some(mind) = mind {
+                level.world.insert(id, mind.clone()).unwrap();
+            }
+            ids.push(id);
         }
     }
     if lod {
@@ -45,8 +49,35 @@ fn field(side: usize, threads: usize, avoidance: bool, lod: bool) -> Rig {
             schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
         }
     });
+    if mind.is_some() {
+        send_groups(&mut rig);
+    }
     rig.step(WARM_UP_TICKS);
     rig
+}
+
+/// Sends every group to the point opposite the centre.
+fn send_groups(rig: &mut Rig) {
+    rig.step(3);
+    let mut groups = Vec::new();
+    let mut query = rig
+        .world
+        .query::<(&CrowdGroup, &NavAgent, &Transform)>()
+        .unwrap();
+    query.for_each(&mut rig.world, |id, (_, agent, t)| {
+        let at = t.translation;
+        let target = Some(Vec3::new(-at.x, at.y, -at.z));
+        groups.push((
+            id,
+            NavAgent {
+                target,
+                ..agent.clone()
+            },
+        ));
+    });
+    for (id, agent) in groups {
+        rig.world.insert(id, agent).unwrap();
+    }
 }
 
 fn crowd_10k(c: &mut Criterion) {
@@ -59,7 +90,7 @@ fn crowd_10k(c: &mut Criterion) {
         (true, true, "avoidance_lod"),
     ] {
         for threads in [1, 8] {
-            let mut rig = field(100, threads, avoidance, lod);
+            let mut rig = field(100, threads, avoidance, lod, None);
             group.bench_function(format!("{name}_{threads}_threads"), |b| {
                 b.iter(|| rig.step(1));
             });
@@ -72,9 +103,18 @@ fn crowd_10k(c: &mut Criterion) {
 fn crowd_100k(c: &mut Criterion) {
     let mut group = c.benchmark_group("crowd_100k");
     group.sample_size(10);
-    for threads in [1, 8, 16, 24] {
-        let mut rig = field(316, threads, true, true);
-        group.bench_function(format!("avoidance_lod_{threads}_threads"), |b| {
+    let mind = CrowdMind::default();
+    let runs = [
+        ("avoidance_lod", None, 1),
+        ("avoidance_lod", None, 8),
+        ("avoidance_lod", None, 16),
+        ("avoidance_lod", None, 24),
+        ("groups", Some(&mind), 8),
+        ("groups", Some(&mind), 16),
+    ];
+    for (name, mind, threads) in runs {
+        let mut rig = field(316, threads, true, true, mind);
+        group.bench_function(format!("{name}_{threads}_threads"), |b| {
             b.iter(|| rig.step(1));
         });
         for (step, took) in rig.times().into_iter().take(12) {

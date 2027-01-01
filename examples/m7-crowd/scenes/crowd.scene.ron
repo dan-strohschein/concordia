@@ -1,0 +1,798 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a2cec9-72d3-7251-b02a-3eaea7e3fc20",
+    name: "Crowd",
+    entities: [
+        Entity(
+            id: "01a2cec9-72d3-7251-b02a-3eaf546c4c0f",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (245.0, 0.5, 245.0),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc0-7788-abb5-8476e166590c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Paving",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (490.0, 1.0, 490.0),
+                    translation: (0.0, -0.5, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-72f5-767b-9c80-620f88be0e43",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 1",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-150.0, 5.0, -150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7316-7471-9c36-cb4fbf3adb8d",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 2",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-50.0, 5.0, -150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7337-773c-a41a-01ab95e4fb47",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 3",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (50.0, 5.0, -150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7359-7095-af04-347125d7544b",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 4",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (150.0, 5.0, -150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-737a-7562-851d-e3f455e56836",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 5",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-150.0, 5.0, -50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-739c-76a8-ae92-e0c314a2d295",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 6",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-50.0, 5.0, -50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-73bd-7392-864c-93c253533547",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 7",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (50.0, 5.0, -50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-73df-742c-924d-a538f830a74e",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 8",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (150.0, 5.0, -50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7400-7400-af32-e6954a5153d2",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 9",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-150.0, 5.0, 50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7432-74f1-91ba-ed149550a81b",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 10",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-50.0, 5.0, 50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7453-7667-b9be-cd876589c4ba",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 11",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (50.0, 5.0, 50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7485-76eb-a7d6-5722711d3471",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 12",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (150.0, 5.0, 50.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-74a7-7557-ad5b-3db667e2ba6c",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 13",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-150.0, 5.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-74c8-72fc-a73e-459f5a1e4b0a",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 14",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (-50.0, 5.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-74f2-7032-aea8-b62e16459064",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 15",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (50.0, 5.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7513-7695-a5d8-e567849457f7",
+            components: {
+                "Collider": (
+                    is_sensor: false,
+                    layer: 0,
+                    offset: (0.0, 0.0, 0.0),
+                    shape: Box(
+                        half_extents: (1.5, 5.0, 1.5),
+                    ),
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a2cec9-6fc2-7462-9496-182eb823cdf3",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 16",
+                "RigidBody": (
+                    angular_damping: 0.05,
+                    ccd: false,
+                    friction: 0.5,
+                    gravity_scale: 1.0,
+                    kind: Static,
+                    linear_damping: 0.05,
+                    mass: None,
+                    restitution: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.0, 10.0, 3.0),
+                    translation: (150.0, 5.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7535-7264-b6dd-6649762b0927",
+            components: {
+                "Name": "Navmesh",
+                "NavMeshVolume": (
+                    agent_height: 1.8,
+                    agent_max_climb: 0.3,
+                    agent_max_slope_deg: 45.0,
+                    agent_radius: 0.25,
+                    cell_height: 0.2,
+                    cell_size: 0.25,
+                    edge_max_error: 1.3,
+                    half_extents: (245.0, 3.0, 245.0),
+                    tile_size: 128,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7556-75ab-975e-8546b2243979",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 40000.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        distribution: None,
+                        max_distance: 60.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        softness: 1.0,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                        transition: 0.0,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.38268343, 0.0, 0.0, 0.9238795),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 50.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7578-773e-8dab-e707b3b9f77e",
+            components: {
+                "LodViewer": (),
+                "Name": "Viewer",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 9.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-7732-7109-a401-b62aef48a82c",
+            components: {
+                "Camera": (
+                    bloom: (
+                        intensity: 0.1,
+                        knee: 0.5,
+                        radius: 1.0,
+                        threshold: 0.0,
+                    ),
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    depth_of_field: (
+                        aperture: 4.0,
+                        enabled: false,
+                        focus_distance: 10.0,
+                        max_coc: 0.025,
+                        sensor: (
+                            height: 24.0,
+                            width: 36.0,
+                        ),
+                    ),
+                    exposure: (
+                        compensation: 0.0,
+                        mode: Auto((
+                            calibration_ev: 1.5,
+                            high_percent: 95.0,
+                            low_percent: 80.0,
+                            max_ev100: 16.0,
+                            metering: Average,
+                            min_ev100: -4.0,
+                            speed_down: 1.0,
+                            speed_up: 3.0,
+                        )),
+                    ),
+                    exposure_ev100: 13.0,
+                    grading: (
+                        global: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights_min: 0.5,
+                        lut: None,
+                        lut_intensity: 1.0,
+                        midtones: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows_max: 0.09,
+                        white_balance: (
+                            temperature: 6500.0,
+                            tint: 0.0,
+                        ),
+                    ),
+                    lens: (
+                        chromatic_aberration: (
+                            intensity: 0.0,
+                            start_offset: 0.0,
+                        ),
+                        dirt: (
+                            intensity: 0.0,
+                            texture: None,
+                        ),
+                        grain: (
+                            intensity: 0.0,
+                            response: 0.0,
+                            size: 1,
+                        ),
+                        vignette: (
+                            intensity: 0.0,
+                        ),
+                    ),
+                    motion_blur: (
+                        amount: 0.0,
+                        max: 0.05,
+                        target_fps: None,
+                    ),
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 1000.0,
+                        fov_y: 0.87,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.07437623, 0.0, 0.0, 0.9972303),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 9.0, 150.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a2cec9-783e-72e9-b997-26f1e96513c7",
+            components: {
+                "Name": "Walkers",
+                "Spawner": (
+                    count: 100000,
+                    distribution: Grid(
+                        spacing: 1.5,
+                    ),
+                    seed: 7,
+                    template: "walker",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+    ],
+)

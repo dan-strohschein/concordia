@@ -13,7 +13,6 @@ use concordia_net::quic::{CertificatePin, QuicConfig, QuicTransport};
 use concordia_net::session::{BuildIdentity, ServerSecret};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, PredictPass, Predictor, Schedule, SystemCtx, World, system};
-use concordia_terra_sim::TemplateLibrary;
 
 use crate::driver::{NetClient, NetDriver, NetServer};
 use crate::{NetEngineError, NetRole, NetSection, SimulateSection};
@@ -129,7 +128,7 @@ impl NetModule {
             engine.sim_rate(),
             engine.project(),
         )?;
-        driver.prepare(world, template_library(engine));
+        driver.prepare(world, engine.template_library());
         self.handle.set(driver);
         Ok(())
     }
@@ -171,7 +170,7 @@ impl EngineModule for NetModule {
         // do nothing and hashes are unchanged.
         if self.handle.is_running() {
             // `net.session.start` came before play did, and wins over `[net] role`.
-            let templates = template_library(engine);
+            let templates = engine.template_library();
             self.handle.with(|d| d.prepare(world, templates));
         } else if self.section.role != NetRole::Standalone {
             self.start(engine, world)
@@ -225,15 +224,6 @@ impl Predictor for DriverPredictor {
     fn predict(&mut self, world: &mut World, ctx: &SystemCtx<'_>, pass: &mut PredictPass<'_>) {
         self.0.with(|d| d.predict(world, ctx, pass));
     }
-}
-
-/// The project's templates, for a client to spawn what the server spawned from them.
-pub(crate) fn template_library(engine: &Engine) -> TemplateLibrary {
-    let templates = engine.compiled_templates().unwrap_or_else(|e| {
-        tracing::warn!(target: "concordia::net", error = %e.message, "templates unavailable to the client");
-        std::collections::BTreeMap::new()
-    });
-    TemplateLibrary(Arc::new(templates))
 }
 
 /// Runs one driver half, logging a failure (the session keeps going next tick).

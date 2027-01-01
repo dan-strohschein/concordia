@@ -88,6 +88,12 @@ pub enum EcsError {
 /// A query's access pattern is invalid.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryError {
+    /// A processor looks up a component it also writes.
+    #[error("`{component}` can't be looked up by a processor that writes it")]
+    WrittenLookup {
+        /// The component.
+        component: &'static str,
+    },
     /// A wire batch does not match the view (row count, unknown entity, wrong type).
     #[error("batch for {component} does not match: {message}")]
     BatchMismatch {

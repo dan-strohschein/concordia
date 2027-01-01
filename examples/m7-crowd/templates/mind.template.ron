@@ -1,0 +1,9 @@
+Template(
+    format: 1,
+    description: "A group's mind: where its walkers stroll to.",
+    traits: {},
+    components: {
+        "Name": "Mind",
+        "ai.Brain": (tree: "ai/stroll.bt.ron"),
+    },
+)

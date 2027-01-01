@@ -13,6 +13,7 @@ mod cache;
 mod click;
 mod components;
 mod crowd_agent;
+mod crowd_group;
 mod data;
 mod debug;
 mod error;
@@ -39,6 +40,7 @@ pub use components::{
     NavArea, NavAreaGrid, NavAreaKind, NavBakedMesh, NavMeshVolume, register_types,
 };
 pub use crowd_agent::{CrowdAgent, CrowdAvoidance};
+pub use crowd_group::{CrowdGroup, CrowdMember, CrowdMind};
 pub use data::NavMeshData;
 pub use error::NavError;
 pub use gather::NavInput;

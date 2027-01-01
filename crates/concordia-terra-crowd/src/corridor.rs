@@ -25,6 +25,24 @@ pub(crate) fn merge_start_moved(path: &[u64], visited: &[u64]) -> Vec<u64> {
         .collect()
 }
 
+/// `dtMergeCorridorEndMoved`: the corridor after its end moved through `visited` (the old end's
+/// polygon first). Unchanged when they share no polygon.
+pub(crate) fn merge_end_moved(path: &[u64], visited: &[u64]) -> Vec<u64> {
+    let shared = path.iter().enumerate().find_map(|(i, p)| {
+        let on_visit = visited.iter().rposition(|v| v == p)?;
+        Some((i, on_visit))
+    });
+    match shared {
+        Some((on_path, on_visit)) => path[..on_path]
+            .iter()
+            .chain(&visited[on_visit..])
+            .take(MAX_CORRIDOR)
+            .copied()
+            .collect(),
+        None => path.to_vec(),
+    }
+}
+
 /// `dtMergeCorridorStartShortcut`: the corridor after a visible shortcut through `visited` (a
 /// raycast's polygons, the start's first). Unchanged when they share no polygon.
 pub(crate) fn merge_start_shortcut(path: &[u64], visited: &[u64]) -> Vec<u64> {
@@ -87,6 +105,22 @@ mod tests {
             "nothing shared"
         );
         assert_eq!(merge_start_moved(&[A], &[A, E]), vec![E, A]);
+    }
+
+    #[test]
+    fn merge_end_moved_matches_detour() {
+        // Detour finds the first corridor polygon the end's move visited, and continues from there
+        // with the polygons visited after it.
+        let path = [A, B, C, D];
+        assert_eq!(merge_end_moved(&path, &[D]), vec![A, B, C, D], "stayed");
+        assert_eq!(merge_end_moved(&path, &[D, E]), vec![A, B, C, D, E]);
+        assert_eq!(merge_end_moved(&path, &[D, C]), vec![A, B, C], "came back");
+        assert_eq!(merge_end_moved(&path, &[D, C, X]), vec![A, B, C, X]);
+        assert_eq!(
+            merge_end_moved(&path, &[X]),
+            vec![A, B, C, D],
+            "nothing shared"
+        );
     }
 
     #[test]

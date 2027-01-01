@@ -1,0 +1,5 @@
+# Generated meshes and textures are restored from their sidecars' recipes (gen.restore); only the
+# sidecars are in git.
+assets/**/*.glb
+textures/**/*.png
+.concordia/

@@ -104,6 +104,8 @@ pub(crate) struct Request<'a> {
     pub controller: bool,
     /// The crowd's settings, for a crowd agent (which needs no controller).
     pub crowd: Option<&'a CrowdAgent>,
+    /// It is a crowd's group: it plans for its members and never walks itself.
+    pub group: bool,
 }
 
 /// Plans `request` on the navmesh of its volume.
@@ -116,6 +118,7 @@ pub(crate) fn plan(request: &Request<'_>, volumes: &[Volume], meshes: &NavMeshes
         position,
         controller,
         crowd,
+        group,
     } = *request;
     if let Err(e) = agent.validate(entity) {
         return failed(NavFailure::InvalidAgent, e.to_string());
@@ -123,7 +126,7 @@ pub(crate) fn plan(request: &Request<'_>, volumes: &[Volume], meshes: &NavMeshes
     if let Some(Err(e)) = crowd.map(|c| c.validate(entity)) {
         return failed(NavFailure::InvalidAgent, e.to_string());
     }
-    if !controller && crowd.is_none() {
+    if !controller && crowd.is_none() && !group {
         let detail = format!("{entity} has a NavAgent but no CharacterController to move");
         return failed(NavFailure::InvalidAgent, detail);
     }
@@ -150,9 +153,9 @@ pub(crate) fn plan(request: &Request<'_>, volumes: &[Volume], meshes: &NavMeshes
             volume: volume.id,
             waypoints: path.waypoints,
             partial: path.partial,
-            corridor: match crowd {
-                Some(_) => path.corridor,
-                None => Vec::new(),
+            corridor: match crowd.is_some() || group {
+                true => path.corridor,
+                false => Vec::new(),
             },
         },
         Err(e) => failed(NavFailure::NoNavmesh, e.to_string()),

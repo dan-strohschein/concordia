@@ -14,6 +14,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, View, With, Without, World, pr
 use crate::agent::{NavAgent, NavAgentState};
 use crate::components::NavMeshVolume;
 use crate::crowd_agent::CrowdAgent;
+use crate::crowd_group::{CrowdGroup, CrowdMember};
 use crate::follow::follow;
 use crate::module::NavMeshes;
 use crate::plan::{Request, Volume, apply, mismatch, place, plan, volume_for, wants_plan};
@@ -64,6 +65,8 @@ pub fn add_agent_processors(schedule: &mut Schedule, config: AgentConfig) {
             .reads::<Transform>()
             .reads::<CharacterController>()
             .reads::<CrowdAgent>()
+            .reads::<CrowdGroup>()
+            .reads::<CrowdMember>()
             .reads::<NavMeshVolume>()
             .writes::<NavAgentState>()
             .reads_resource::<NavMeshes>()
@@ -125,6 +128,12 @@ fn plan_all(
             crowds.insert(id, c.clone());
         });
     }
+    let mut groups: BTreeSet<EntityId> = BTreeSet::new();
+    if let Ok(query) = view.query::<&CrowdGroup>() {
+        query.for_each_of(&chosen, |id, _| {
+            groups.insert(id);
+        });
+    }
     let mut failures = Vec::new();
     if let Ok(query) = view.query::<(&NavAgent, &Transform, &mut NavAgentState)>() {
         query.for_each_of(&chosen, |id, (agent, t, state)| {
@@ -137,6 +146,7 @@ fn plan_all(
                 position: t.translation,
                 controller: controller.is_some(),
                 crowd: crowds.get(&id),
+                group: groups.contains(&id),
             };
             let planned = plan(&request, &volumes, &meshes);
             if let (Some(c), Some((volume, _))) = (
@@ -159,7 +169,8 @@ fn plan_all(
 }
 
 /// Updates every agent's status; returns those that need a plan, with the tick they began to
-/// wait. Crowd agents without a corridor are put on their navmesh.
+/// wait. Crowd agents without a corridor are put on their navmesh. A member of a group needs a
+/// plan only when `alone`: the crowd gives the others their group's.
 fn survey(
     view: &mut View<'_>,
     ctx: &SystemCtx<'_>,
@@ -169,14 +180,44 @@ fn survey(
     type Agents<'a> = (&'a NavAgent, &'a Transform, &'a mut NavAgentState);
     let tick = ctx.tick.0;
     let mut waiting = Vec::new();
-    if let Ok(query) = view.query_filtered::<Agents<'_>, Without<CrowdAgent>>() {
+    if let Ok(query) =
+        view.query_filtered::<Agents<'_>, (Without<CrowdAgent>, Without<CrowdGroup>)>()
+    {
         waiting = query.par_gather(ctx.jobs, CHUNK, |waiting, id, (agent, t, state)| {
             if wants_plan(agent, state, t.translation, tick, false) {
                 waiting.push((state.waiting_since, id));
             }
         });
     }
-    if let Ok(query) = view.query_filtered::<Agents<'_>, With<CrowdAgent>>() {
+    if let Ok(query) = view.query_filtered::<Agents<'_>, With<CrowdGroup>>() {
+        query.for_each(|id, (agent, t, state)| {
+            if wants_plan(agent, state, t.translation, tick, true) {
+                waiting.push((state.waiting_since, id));
+            }
+        });
+    }
+    type Member<'a> = (
+        &'a CrowdMember,
+        &'a NavAgent,
+        &'a Transform,
+        &'a mut NavAgentState,
+    );
+    if let Ok(query) = view.query_filtered::<Member<'_>, With<CrowdAgent>>() {
+        waiting.extend(query.par_gather(
+            ctx.jobs,
+            CHUNK,
+            |waiting, id, (member, agent, t, state)| {
+                let wants = wants_plan(agent, state, t.translation, tick, true);
+                if wants && member.alone {
+                    waiting.push((state.waiting_since, id));
+                } else {
+                    place(agent, state, t.translation, volumes, meshes);
+                }
+            },
+        ));
+    }
+    type Lone = (With<CrowdAgent>, Without<CrowdMember>);
+    if let Ok(query) = view.query_filtered::<Agents<'_>, Lone>() {
         waiting.extend(
             query.par_gather(ctx.jobs, CHUNK, |waiting, id, (agent, t, state)| {
                 if wants_plan(agent, state, t.translation, tick, true) {

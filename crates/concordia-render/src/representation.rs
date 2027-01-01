@@ -29,7 +29,7 @@ fn choose(representation: &Representation, distance: f32) -> Drawn {
 }
 
 /// The cheaper kind `kind`'s representation draws far away, if it has one.
-fn cheap_kind(kind: &DrawKind) -> Option<Arc<DrawKind>> {
+pub(crate) fn cheap_kind(kind: &DrawKind) -> Option<Arc<DrawKind>> {
     let cheap = kind.representation.as_ref()?.instanced.as_ref()?;
     Some(Arc::new(DrawKind {
         mesh: cheap.mesh.clone(),

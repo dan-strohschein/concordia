@@ -130,6 +130,8 @@ mod m5_uv;
 mod m6_evolve;
 #[path = "../gates/m6_live_plugin.rs"]
 mod m6_live_plugin;
+#[path = "../gates/m7_crowd.rs"]
+mod m7_crowd;
 #[path = "../gates/m8_destruction.rs"]
 mod m8_destruction;
 #[path = "../gates/m8_garments.rs"]

@@ -22,8 +22,10 @@ concordia-terra.workspace = true
 concordia-terra-sim.workspace = true
 serde.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
+concordia-ai.workspace = true
 concordia-input.workspace = true
 criterion.workspace = true
 serde_json.workspace = true
