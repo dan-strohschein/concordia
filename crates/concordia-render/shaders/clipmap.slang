@@ -140,6 +140,8 @@ public float clip_instance_distance(float4* rows, uint at, uint fields, uint tab
         return length(float3(dot(rows[at + 8].xyz, gap), dot(rows[at + 9].xyz, gap), dot(rows[at + 10].xyz, gap)));
     }
     float dl = sdf_distance(f, tables, atlas, local);
+    // The same scale along every axis: no gradient needed.
+    if (rows[at + 5].x <= lo.w * 1.0001) { return dl * lo.w; }
     float h = f.voxel;
     float3 g = float3(
         sdf_distance(f, tables, atlas, local + float3(h, 0, 0)) - sdf_distance(f, tables, atlas, local - float3(h, 0, 0)),
