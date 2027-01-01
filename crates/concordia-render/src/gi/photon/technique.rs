@@ -4,6 +4,7 @@
 //! before wait for them).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::math::Vec3;
@@ -172,10 +173,9 @@ impl LobeUse {
 
     /// The lobes of `world`'s draws' materials.
     fn drawn(world: &crate::RenderWorld, known: &HashMap<AssetRef, LobeUse>) -> Self {
-        world
-            .draws
-            .iter()
-            .map(|d| known.get(&d.material).copied().unwrap_or(Self::ALL))
+        // One of each run of a kind.
+        let runs = world.draws.chunk_by(|a, b| Arc::ptr_eq(&a.kind, &b.kind));
+        runs.map(|run| known.get(&run[0].material).copied().unwrap_or(Self::ALL))
             .fold(
                 Self {
                     second: false,

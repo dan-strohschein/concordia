@@ -2460,11 +2460,13 @@ impl Renderer {
             hash_casters(world, &order, &skinning.placements, &mut casting);
         }
         // The surface cache captures any drawn instance's cards, seen or culled (M9 9.3b).
-        let capturing = self.gi.surface_cache().is_some();
-        let mut capture_sources: Vec<Option<CaptureSource>> = match capturing {
-            true => vec![None; world.draws.len()],
-            false => Vec::new(),
+        let captures = match self.gi.surface_cache() {
+            Some(cache) => cache.plan(world, frame_params.eye),
+            None => Vec::new(),
         };
+        let mut captured = vec![false; world.draws.len()];
+        captures.iter().for_each(|job| captured[job.item] = true);
+        let mut capture_sources: BTreeMap<usize, CaptureSource> = BTreeMap::new();
         let programs = &self.programs;
         let mut looks = kinds.each(|k| KindLook {
             mesh: self.assets.meshes[&k.mesh],
@@ -2552,13 +2554,14 @@ impl Renderer {
                 custom3: mesh.custom[3],
                 prepass: 0,
             };
-            if capturing {
-                capture_sources[item] = Some(CaptureSource {
+            if captured[item] {
+                let source = CaptureSource {
                     push,
                     vertices: mesh.count,
                     shape: shape.clone(),
                     cull: state.cull,
-                });
+                };
+                capture_sources.insert(item, source);
             }
             if let (Some(mesh_row), Some((_, info))) = (meshlet_row, mesh.meshlets) {
                 // The GPU culls meshlet-path instances (M4 4.4): every one gets its bucket.
@@ -2775,9 +2778,8 @@ impl Renderer {
         });
         let capture = self.capture_pass(
             device,
-            world,
             &frame_params,
-            &capture_sources,
+            (captures, &capture_sources),
             &mut up,
             frame,
         )?;
@@ -4205,9 +4207,11 @@ impl Renderer {
     fn capture_pass(
         &mut self,
         device: &dyn Device,
-        world: &RenderWorld,
         params: &FrameParams<'_>,
-        sources: &[Option<CaptureSource>],
+        (jobs, sources): (
+            Vec<crate::gi::photon::surface_cache::CardJob>,
+            &BTreeMap<usize, CaptureSource>,
+        ),
         up: &mut Uploads,
         frame: &mut FrameResources,
     ) -> Result<Option<crate::gi::photon::capture::CapturePass>, RenderError> {
@@ -4215,7 +4219,6 @@ impl Renderer {
         let Some(cache) = self.gi.surface_cache() else {
             return Ok(None);
         };
-        let jobs = cache.plan(world, params.eye);
         let light = cache.take_lighting();
         let gathers = cache.take_gathers();
         let view = cache.take_view();
@@ -4233,7 +4236,7 @@ impl Renderer {
         let first_use = !jobs.is_empty() && cache.take_first_use();
         let mut draws = Vec::with_capacity(jobs.len());
         for job in jobs {
-            let Some(source) = &sources[job.item] else {
+            let Some(source) = sources.get(&job.item) else {
                 continue;
             };
             let block = frame_block(&FrameParams {

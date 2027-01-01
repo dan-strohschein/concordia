@@ -459,16 +459,21 @@ pub(crate) fn extents(
 ) -> (Vec3, Vec3) {
     let (mut min, mut max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
     for ((lo, hi), world) in boxes {
-        for i in 0..8 {
-            let p = Vec3::new(
-                if i & 1 == 0 { lo.x } else { hi.x },
-                if i & 2 == 0 { lo.y } else { hi.y },
-                if i & 4 == 0 { lo.z } else { hi.z },
-            );
-            let w = world.transform_point3(p);
-            min = min.min(w);
-            max = max.max(w);
+        // Each axis reaches its least and most at one of its ends (Arvo, "Transforming
+        // Axis-Aligned Bounding Boxes", Graphics Gems 1990).
+        let at = world.w_axis.truncate();
+        let (mut low, mut high) = (at, at);
+        for (axis, lo, hi) in [
+            (world.x_axis, lo.x, hi.x),
+            (world.y_axis, lo.y, hi.y),
+            (world.z_axis, lo.z, hi.z),
+        ] {
+            let (a, b) = (axis.truncate() * lo, axis.truncate() * hi);
+            low += a.min(b);
+            high += a.max(b);
         }
+        min = min.min(low);
+        max = max.max(high);
     }
     (min, max)
 }

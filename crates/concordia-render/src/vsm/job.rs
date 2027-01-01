@@ -195,12 +195,9 @@ impl VsmJob {
         };
         let stale = stale_for(&mut res.views, picked.slot, reset.is_some(), &verdict.stale);
         let stale_count = stale.len() as u32;
-        let stale_buf = up.buffer(device, &sphere_rows(&stale), "vsm stale spheres")?;
-        let movers_buf = up.buffer(
-            device,
-            &sphere_rows(&verdict.dynamic_spheres),
-            "vsm dynamic spheres",
-        )?;
+        let stale_buf = sphere_rows(device, up, &stale, "vsm stale spheres")?;
+        let movers = &verdict.dynamic_spheres;
+        let movers_buf = sphere_rows(device, up, movers, "vsm dynamic spheres")?;
         keep.extend([stale_buf, movers_buf]);
         let store_reset = reset.map(|_| match fresh_owners {
             true => StoreReset::All,
@@ -317,13 +314,20 @@ fn stale_for(views: &mut ViewTables, slot: usize, reset: bool, now: &[Vec4]) -> 
 }
 
 /// World spheres as `float4` rows, with a zero row after (never empty).
-fn sphere_rows(spheres: &[Vec4]) -> Vec<u8> {
-    spheres
-        .iter()
-        .flat_map(|v| v.to_array())
-        .flat_map(f32::to_le_bytes)
-        .chain([0; 16])
-        .collect()
+fn sphere_rows(
+    device: &dyn Device,
+    up: &mut Uploads,
+    spheres: &[Vec4],
+    label: &str,
+) -> Result<Buffer, RenderError> {
+    Ok(
+        up.buffer_filled(device, (spheres.len() + 1) * 16, label, &mut |rows| {
+            crate::wide::set(rows.as_chunks_mut().0, |i| {
+                let sphere = spheres.get(i).copied().unwrap_or(Vec4::ZERO);
+                crate::frame::le_row(sphere.to_array().map(f32::to_bits))
+            });
+        })?,
+    )
 }
 
 /// The view rows (each slot's table and idle frames) uploaded for the eviction kernels.
