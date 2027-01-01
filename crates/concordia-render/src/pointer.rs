@@ -52,15 +52,18 @@ pub fn world_ui_lens(world: &World, viewport: [f32; 2]) -> Option<Mat4> {
 /// `world`'s camera `requested`, or its highest-priority one (ties: lowest id), with its world
 /// matrix.
 pub fn scene_camera(world: &World, requested: Option<EntityId>) -> Result<CameraView, RenderError> {
-    let cameras = world.entity_ids_sorted().into_iter().filter_map(|entity| {
-        let camera = world.get::<Camera>(entity)?.clone();
-        let matrix = world_transform(world, entity)?;
-        Some(CameraView {
-            entity,
-            world: matrix,
-            camera,
-        })
-    });
+    let cameras = world
+        .sorted_with::<Camera>()
+        .into_iter()
+        .filter_map(|entity| {
+            let camera = world.get::<Camera>(entity)?.clone();
+            let matrix = world_transform(world, entity)?;
+            Some(CameraView {
+                entity,
+                world: matrix,
+                camera,
+            })
+        });
     choose_camera(cameras, requested)
 }
 

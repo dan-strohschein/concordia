@@ -9,7 +9,7 @@ use concordia_core::math::{Ray, Vec3, portable};
 use concordia_physics::{LayerMask, PhysicsQueries};
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::Transform;
-use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
+use concordia_terra::{Phase, Schedule, SystemCtx, View, With, processor};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::THINK;
@@ -153,6 +153,8 @@ struct Sensed {
 /// Everything perception reads this tick.
 struct World2 {
     factions: BTreeMap<EntityId, String>,
+    /// Where the perceivers, those with a faction and the sources of damage are: no one notices
+    /// anything else.
     transforms: BTreeMap<EntityId, Transform>,
     interests: BTreeMap<EntityId, Interests>,
     noises: Vec<(EntityId, AiNoise)>,
@@ -180,8 +182,19 @@ fn sense(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) {
             w.factions.insert(id, f.name.clone());
         });
     }
-    if let Ok(q) = view.query::<&Transform>() {
+    if let Ok(q) = view.query_filtered::<&Transform, With<Faction>>() {
         q.for_each(|id, t| {
+            w.transforms.insert(id, *t);
+        });
+    }
+    if let Ok(q) = view.query_filtered::<&Transform, With<Perceiver>>() {
+        q.for_each(|id, t| {
+            w.transforms.insert(id, *t);
+        });
+    }
+    let sources: Vec<EntityId> = w.damage.iter().map(|(_, hurt)| hurt.source).collect();
+    if let Ok(q) = view.query::<&Transform>() {
+        q.for_each_of(&sources, |id, t| {
             w.transforms.insert(id, *t);
         });
     }

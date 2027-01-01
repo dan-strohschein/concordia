@@ -159,6 +159,19 @@ fn ground_removed_or_moved_in_play_rebuilds() {
 }
 
 #[test]
+fn ground_that_loses_its_collider_in_play_rebuilds() {
+    let (mut rig, volume) = rig(4);
+    let slab = raise_slab(&mut rig);
+    rig.step(1);
+    assert!(mesh(&rig, volume).nearest_point(EAST).is_some());
+    let world = rig.engine.play_world_mut().unwrap();
+    world.remove::<Collider>(slab).unwrap();
+    rig.step(1);
+    assert!(mesh(&rig, volume).nearest_point(EAST).is_none());
+    matches_a_fresh_build(&rig, volume);
+}
+
+#[test]
 fn a_volume_added_in_play_gets_a_navmesh() {
     let (mut rig, first) = rig(4);
     let world = rig.engine.play_world_mut().unwrap();

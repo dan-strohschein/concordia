@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use concordia_core::id::EntityId;
 use concordia_terra::{FnSystem, SystemCtx, World, system};
 
 use crate::consumed::ConsumedActions;
@@ -67,16 +66,16 @@ fn publish_devices(world: &mut World, lens: Option<&ViewLens>) {
     else {
         return;
     };
-    let ids = world.entity_ids_sorted();
-    if ids.iter().any(|id| world.get::<ScreenView>(*id).is_some()) {
+    let views = world.sorted_with::<ScreenView>();
+    if !views.is_empty() {
         let view = crate::screen::seen(world, lens, devices.viewport, devices.pointer);
-        for id in &ids {
-            if let Some(v) = world.get_mut::<ScreenView>(*id) {
+        for id in views {
+            if let Some(v) = world.get_mut::<ScreenView>(id) {
                 *v = view.clone();
             }
         }
     }
-    for id in ids {
+    for id in world.sorted_with::<InputDevices>() {
         if let Some(d) = world.get_mut::<InputDevices>(id) {
             *d = devices.clone();
         }
@@ -108,11 +107,7 @@ fn mirror_all(world: &mut World) {
         .resource::<ConsumedActions>()
         .cloned()
         .unwrap_or_default();
-    let ids: Vec<EntityId> = world
-        .entity_ids_sorted()
-        .into_iter()
-        .filter(|id| world.get::<InputActions>(*id).is_some())
-        .collect();
+    let ids = world.sorted_with::<InputActions>();
     for id in ids {
         if let Some(actions) = world.get_mut::<InputActions>(id) {
             actions.states = mirrored(actions, &states, &consumed);
@@ -123,11 +118,7 @@ fn mirror_all(world: &mut World) {
 
 /// Every `InputButton`'s action, by the same rules as `InputActions`.
 fn mirror_buttons(world: &mut World, states: &ActionStates, consumed: &ConsumedActions) {
-    let ids: Vec<EntityId> = world
-        .entity_ids_sorted()
-        .into_iter()
-        .filter(|id| world.get::<InputButton>(*id).is_some())
-        .collect();
+    let ids = world.sorted_with::<InputButton>();
     for id in ids {
         if let Some(button) = world.get_mut::<InputButton>(id) {
             let next = states.get(&button.action).map(|raw| {

@@ -5,7 +5,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_terra::World;
 
-use crate::components::{BodyKind, Collider};
+use crate::components::{BodyKind, Collider, RigidBody};
 use crate::runtime::{source_of, validate};
 
 /// A static, non-sensor body physics accepts.
@@ -24,7 +24,7 @@ pub struct StaticSolid {
 /// Every static solid in `world`, by entity id; bodies physics would reject are left out.
 pub fn static_solids(world: &World) -> Vec<StaticSolid> {
     world
-        .entity_ids_sorted()
+        .sorted_with::<RigidBody>()
         .into_iter()
         .filter_map(|entity| {
             let (t, source) = source_of(world, entity)?;

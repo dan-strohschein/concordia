@@ -120,7 +120,7 @@ impl PhysicsRuntime {
         sync: SyncFor,
     ) -> Vec<(EntityId, String)> {
         let wanted: BTreeMap<EntityId, (Vec3, CharacterController)> = world
-            .entity_ids_sorted()
+            .sorted_with::<CharacterController>()
             .into_iter()
             .filter_map(|id| Some((id, wanted(world, id)?)))
             .collect();

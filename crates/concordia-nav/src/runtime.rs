@@ -134,21 +134,8 @@ impl NavRuntime {
 
     /// Finds what changed since the last scan and refreshes the affected volumes' digests.
     fn scan(&mut self, world: &World) {
-        let candidates: Option<Vec<EntityId>> = world.changes_since(self.scanned).map(|c| {
-            let mut ids = c.changed;
-            ids.extend(c.despawned);
-            ids
-        });
-        self.scanned = world.change_tick();
-        let changed = match candidates {
-            Some(ids) => self.update_relevant(world, ids),
-            None => {
-                let now = relevant_entities(world);
-                let changed = now != self.relevant;
-                self.relevant = now;
-                changed
-            }
-        };
+        let since = std::mem::replace(&mut self.scanned, world.change_tick());
+        let changed = self.update_relevant(world, since);
         let volumes = crate::service::volumes(world);
         let set_changed = volumes.iter().ne(self.volumes.keys());
         self.volumes.retain(|id, _| volumes.contains(id));
@@ -162,11 +149,20 @@ impl NavRuntime {
         }
     }
 
-    /// Updates the relevant set from `ids` (changed or despawned); true if any relevant entity
-    /// changed, appeared or went.
-    fn update_relevant(&mut self, world: &World, ids: Vec<EntityId>) -> bool {
-        let mut changed = false;
-        for id in ids {
+    /// Updates the relevant set from what changed after `since`; true if any relevant entity
+    /// changed, appeared or went. Looks only at what has a component navigation reads: most of
+    /// what changes in a tick (a crowd that walks) never mattered.
+    fn update_relevant(&mut self, world: &World, since: u64) -> bool {
+        let could = could_matter(world);
+        let before = self.relevant.len();
+        // Despawned, or without its components now.
+        self.relevant
+            .retain(|id, _| could.binary_search(id).is_ok());
+        let mut changed = self.relevant.len() != before;
+        for id in could {
+            if !world.entity_changed_since(id, since) {
+                continue;
+            }
             let now = fingerprint(world, id);
             let before = match now {
                 Some(f) => self.relevant.insert(id, f),
@@ -295,10 +291,18 @@ fn fingerprint(world: &World, id: EntityId) -> Option<Fingerprint> {
     Some(Fingerprint { pose, changed })
 }
 
+/// The entities with a component navigation reads, by id; the rest have no fingerprint.
+fn could_matter(world: &World) -> Vec<EntityId> {
+    let colliders = world.entities_with::<Collider>();
+    let areas = world.entities_with::<NavArea>();
+    let grids = world.entities_with::<NavAreaGrid>();
+    let volumes = world.entities_with::<NavMeshVolume>();
+    concordia_terra::sorted_ids(colliders.chain(areas).chain(grids).chain(volumes))
+}
+
 /// Every navigation-relevant entity's fingerprint.
 fn relevant_entities(world: &World) -> BTreeMap<EntityId, Fingerprint> {
-    world
-        .entity_ids_sorted()
+    could_matter(world)
         .into_iter()
         .filter_map(|id| fingerprint(world, id).map(|f| (id, f)))
         .collect()

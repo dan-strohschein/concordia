@@ -41,11 +41,7 @@ pub fn cursor_over(world: &mut World, trace: impl Fn(&Trace) -> Option<Vec<RayHi
     let ui_took = world
         .resource::<ConsumedActions>()
         .is_some_and(ConsumedActions::pointer_consumed);
-    let views: Vec<EntityId> = world
-        .entity_ids_sorted()
-        .into_iter()
-        .filter(|id| world.get::<CursorOverEvents>(*id).is_some())
-        .collect();
+    let views: Vec<EntityId> = world.sorted_with::<CursorOverEvents>();
     for view in views {
         let Some(events) = world.get::<CursorOverEvents>(view).cloned() else {
             continue;

@@ -381,7 +381,7 @@ impl PhysicsRuntime {
     /// Creates, rebuilds, moves and removes bodies to match the world.
     fn sync_bodies(&mut self, world: &World, sync: SyncFor) -> Vec<(EntityId, String)> {
         let wanted: BTreeMap<EntityId, (Transform, Source)> = world
-            .entity_ids_sorted()
+            .sorted_with::<RigidBody>()
             .into_iter()
             .filter_map(|id| source_of(world, id).map(|s| (id, s)))
             .collect();
@@ -481,7 +481,12 @@ impl PhysicsRuntime {
 
     /// One-shot `Impulse` and `Sleep` requests, in entity order; each is removed once seen.
     fn apply_requests(&mut self, world: &mut World) {
-        for entity in world.entity_ids_sorted() {
+        let asked = world
+            .entities_with::<Impulse>()
+            .chain(world.entities_with::<Sleep>())
+            .chain(world.entities_with::<crate::CharacterLaunch>())
+            .chain(world.entities_with::<Teleport>());
+        for entity in concordia_terra::sorted_ids(asked) {
             if let Some(impulse) = world.get::<Impulse>(entity).copied() {
                 if let Some(tracked) = self.bodies.get(&entity)
                     && tracked.source.body.kind == BodyKind::Dynamic

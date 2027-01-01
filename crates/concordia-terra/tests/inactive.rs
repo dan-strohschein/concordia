@@ -85,6 +85,10 @@ fn set_inactive_in_hierarchy_tags_exactly_the_wanted_living_entities() {
     let mut tagged: Vec<EntityId> = world.entities_with::<InactiveInHierarchy>().collect();
     tagged.sort();
     assert_eq!(tagged, [ids[0], ids[3]]);
+    assert_eq!(world.sorted_with::<InactiveInHierarchy>(), tagged);
+    let twice = world.entities_with::<InactiveInHierarchy>();
+    let twice = twice.chain(world.entities_with::<InactiveInHierarchy>());
+    assert_eq!(concordia_terra::sorted_ids(twice), tagged, "no repeats");
     // A dead id is refused quietly; the rest still apply.
     world.despawn(ids[4]).unwrap();
     let changed = set_inactive_in_hierarchy(&mut world, BTreeSet::from([ids[3], ids[4]]));

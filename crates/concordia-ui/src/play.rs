@@ -155,11 +155,7 @@ fn interact_system(
         let Some(states) = world.resource::<ActionStates>().cloned() else {
             return;
         };
-        let has_roots = world
-            .entity_ids_sorted()
-            .iter()
-            .any(|id| world.get::<UiRoot>(*id).is_some());
-        if !has_roots {
+        if world.entities_with::<UiRoot>().next().is_none() {
             return;
         }
         let mut input = UiInput::read(&states);

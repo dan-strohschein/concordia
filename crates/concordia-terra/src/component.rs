@@ -4,6 +4,7 @@ use std::any::TypeId;
 use std::collections::HashMap;
 
 use concordia_core::id::EntityId;
+use concordia_core::quick_hash::QuickMap;
 use concordia_reflect::wire::{WireColumn, WireError};
 use concordia_reflect::{DynReflect, Reflect, RegistryError, TypeInfo, TypeRegistry};
 
@@ -50,7 +51,7 @@ impl NewColumn {
 #[derive(Clone, Default)]
 pub(crate) struct ComponentIndex {
     infos: Vec<ComponentInfo>,
-    by_type: HashMap<TypeId, ComponentId>,
+    by_type: QuickMap<TypeId, ComponentId>,
     by_name: HashMap<&'static str, ComponentId>,
 }
 

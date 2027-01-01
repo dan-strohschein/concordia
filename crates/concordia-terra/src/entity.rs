@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_core::id::EntityId;
+use concordia_core::quick_hash::QuickMap;
 
 use crate::error::EcsError;
 
@@ -40,6 +41,8 @@ pub(crate) struct EntityTable {
     slots: Vec<Slot>,
     free: Vec<u32>,
     ids: BTreeMap<EntityId, Entity>,
+    /// The same map, hashed: every component read by id looks here.
+    by_id: QuickMap<EntityId, Entity>,
     /// Changes whenever an id is added or removed (0: never changed, so empty).
     version: u64,
 }
@@ -50,7 +53,7 @@ impl EntityTable {
     }
 
     pub(crate) fn contains(&self, id: EntityId) -> bool {
-        self.ids.contains_key(&id)
+        self.by_id.contains_key(&id)
     }
 
     /// The id set's version: equal versions (of any tables) hold equal id sets.
@@ -63,7 +66,7 @@ impl EntityTable {
     }
 
     pub(crate) fn handle(&self, id: EntityId) -> Option<Entity> {
-        self.ids.get(&id).copied()
+        self.by_id.get(&id).copied()
     }
 
     pub(crate) fn ids(&self) -> impl Iterator<Item = EntityId> + '_ {
@@ -78,20 +81,20 @@ impl EntityTable {
     }
 
     pub(crate) fn location(&self, id: EntityId) -> Result<Location, EcsError> {
-        let entity = self.ids.get(&id).ok_or(EcsError::NoSuchEntity(id))?;
+        let entity = self.by_id.get(&id).ok_or(EcsError::NoSuchEntity(id))?;
         Ok(self.slots[entity.index as usize].location)
     }
 
     /// Records that `id` changed at `tick`.
     pub(crate) fn touch(&mut self, id: EntityId, tick: u64) {
-        if let Some(entity) = self.ids.get(&id) {
+        if let Some(entity) = self.by_id.get(&id) {
             self.slots[entity.index as usize].changed = tick;
         }
     }
 
     /// `id`'s location and its own change tick (without its archetype's bulk writes).
     pub(crate) fn slot_tick(&self, id: EntityId) -> Option<(Location, u64)> {
-        let entity = self.ids.get(&id)?;
+        let entity = self.by_id.get(&id)?;
         let slot = &self.slots[entity.index as usize];
         Some((slot.location, slot.changed))
     }
@@ -116,7 +119,7 @@ impl EntityTable {
     }
 
     pub(crate) fn set_location(&mut self, id: EntityId, location: Location) {
-        if let Some(entity) = self.ids.get(&id) {
+        if let Some(entity) = self.by_id.get(&id) {
             self.slots[entity.index as usize].location = location;
         }
     }
@@ -137,6 +140,7 @@ impl EntityTable {
             None => self.push_slot(id, location)?,
         };
         self.ids.insert(id, entity);
+        self.by_id.insert(id, entity);
         self.bump();
         Ok(entity)
     }
@@ -158,6 +162,7 @@ impl EntityTable {
         let Some(entity) = self.ids.remove(&id) else {
             return;
         };
+        self.by_id.remove(&id);
         self.bump();
         let slot = &mut self.slots[entity.index as usize];
         slot.id = None;

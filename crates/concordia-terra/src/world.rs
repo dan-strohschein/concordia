@@ -190,6 +190,13 @@ impl World {
         })
     }
 
+    /// True if `id` is alive and changed after `tick`, as [`World::changes_since`] tells it.
+    pub fn entity_changed_since(&self, id: EntityId, tick: u64) -> bool {
+        self.entities
+            .slot_tick(id)
+            .is_some_and(|(at, own)| own.max(self.archetypes.list[at.archetype].changed) > tick)
+    }
+
     /// Entities despawned after `tick`, oldest first; `None` if `tick` predates the history.
     pub(crate) fn despawned_since(&self, tick: u64) -> Option<Vec<EntityId>> {
         let recent = self.changes.despawned.iter().filter(|(t, _)| *t > tick);
@@ -266,6 +273,12 @@ impl World {
     /// scan of the archetypes, not the entities.
     pub fn entities_with<C: Component>(&self) -> impl Iterator<Item = EntityId> + '_ {
         self.iter::<C>().map(|(id, _)| id)
+    }
+
+    /// Every entity with `C`, ascending: what to walk each tick in place of
+    /// [`World::entity_ids_sorted`], whose cost grows with every entity there is.
+    pub fn sorted_with<C: Component>(&self) -> Vec<EntityId> {
+        crate::active::sorted_ids(self.entities_with::<C>())
     }
 
     /// Every entity with `C` and its value, archetype by archetype, read straight from the

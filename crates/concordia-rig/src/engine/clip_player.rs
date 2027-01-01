@@ -157,7 +157,7 @@ impl RigClips {
 /// Every clip path a `RigClipPlayer` in `world` names, sorted.
 fn player_clips(world: &World) -> BTreeSet<String> {
     world
-        .entity_ids_sorted()
+        .sorted_with::<RigClipPlayer>()
         .into_iter()
         .filter_map(|id| world.get::<RigClipPlayer>(id).map(|p| p.clip.clone()))
         .collect()

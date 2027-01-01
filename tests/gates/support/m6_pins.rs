@@ -187,6 +187,17 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M23c",
         apply: arena_scene,
     },
+    Deliberate {
+        what: "slowest steps: `terra_stats` also lists the play schedule's slowest steps \
+               (`slowest`, with its `StepTime`)",
+        pr: "M7 7.7",
+        apply: slowest_steps,
+    },
+    Deliberate {
+        what: "the M7 crowd: a new example project with two scenes",
+        pr: "#733, #734 (M7 7.7, 7.9)",
+        apply: crowd_scenes,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -379,6 +390,17 @@ fn coop_scene(pins: &mut Pins, now: &Pins) {
 /// M23c: the arena's scene, as it is now.
 fn arena_scene(pins: &mut Pins, now: &Pins) {
     new_scene(pins, now, "examples/m23-arena/scenes/arena.scene.ron");
+}
+
+/// M7 7.7: `terra_stats` gains `slowest`.
+fn slowest_steps(pins: &mut Pins, now: &Pins) {
+    replace_tools(pins, now, &["terra_stats"]);
+}
+
+/// M7: the crowd project's scenes.
+fn crowd_scenes(pins: &mut Pins, now: &Pins) {
+    new_scene(pins, now, "examples/m7-crowd/scenes/crowd.scene.ron");
+    new_scene(pins, now, "examples/m7-crowd/scenes/square.scene.ron");
 }
 
 /// Pins a scene added since, as it is now; it must open.

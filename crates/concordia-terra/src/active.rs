@@ -31,8 +31,8 @@ pub fn set_tagged<T: Component + Default>(
     world: &mut World,
     wanted: impl IntoIterator<Item = EntityId>,
 ) -> usize {
-    let wanted = sorted(wanted);
-    let tagged = sorted(world.entities_with::<T>());
+    let wanted = sorted_ids(wanted);
+    let tagged = sorted_ids(world.entities_with::<T>());
     let missing = |list: &[EntityId], id: &EntityId| list.binary_search(id).is_err();
     let mut changed = 0;
     for id in tagged.iter().filter(|id| missing(&wanted, id)) {
@@ -44,8 +44,9 @@ pub fn set_tagged<T: Component + Default>(
     changed
 }
 
-/// `ids` sorted, without repeats.
-fn sorted(ids: impl IntoIterator<Item = EntityId>) -> Vec<EntityId> {
+/// `ids` sorted, without repeats: entities found archetype by archetype
+/// ([`World::entities_with`]), of one component or of any of several, in a deterministic order.
+pub fn sorted_ids(ids: impl IntoIterator<Item = EntityId>) -> Vec<EntityId> {
     let mut out: Vec<EntityId> = ids.into_iter().collect();
     out.sort_unstable();
     out.dedup();

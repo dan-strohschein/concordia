@@ -152,7 +152,7 @@ pub fn expand_spawners(
     registry: &TypeRegistry,
 ) -> Result<Vec<EntityId>, TemplateError> {
     let spawners: Vec<(EntityId, Spawner)> = world
-        .entity_ids_sorted()
+        .sorted_with::<Spawner>()
         .into_iter()
         .filter_map(|id| Some((id, world.get::<Spawner>(id)?.clone())))
         .collect();

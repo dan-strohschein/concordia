@@ -25,7 +25,7 @@ impl ClothPushes {
     /// tick (read this before the destruction system ages them).
     pub fn of(world: &World) -> Self {
         let fields = world
-            .entity_ids_sorted()
+            .sorted_with::<Field>()
             .into_iter()
             .filter_map(|id| {
                 let field = world.get::<Field>(id)?;
