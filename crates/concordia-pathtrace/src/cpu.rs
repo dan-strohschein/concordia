@@ -934,10 +934,10 @@ fn through_fog(
 /// the sun's disc or the light's sphere subtends, and the distance to the sphere's near surface
 /// along it; `centre` (direction, distance) unchanged for a hard light or from inside the sphere.
 /// Draws random numbers only for a sized light, so hard lights keep their sample streams. The ray
-/// stops where things near the light cast no shadow (`Light::near`).
+/// stops where things near the light cast no shadow (`Light::near_reach`).
 fn toward_size(light: &Light, p: Vec3, centre: (Vec3, f32), rng: &mut SampleStream) -> (Vec3, f32) {
     let (l, dist) = toward_surface(light, p, centre, rng);
-    (l, (dist - light.near()).max(0.0))
+    (l, (dist - light.near_reach(l)).max(0.0))
 }
 
 /// [`toward_size`] to the light's surface itself.

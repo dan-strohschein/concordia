@@ -6,6 +6,7 @@ import wrap;
 import bvh;
 import material;
 import fog_medium;
+import shadow_near;
 #ifdef PT_DECALS
 import decal;
 #endif
@@ -938,7 +939,7 @@ bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 
 // stops where things near the light cast no shadow.
 void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng) {
     toward_surface(c, i, l, dist, rng);
-    dist = max(dist - c.lights[i * LIGHT_ROWS + 3].z, 0.0);
+    dist = max(dist - near_reach(c.lights[i * LIGHT_ROWS + 3].z, l, c.lights[i * LIGHT_ROWS + 1].xyz), 0.0);
 }
 
 // `toward_size` to the light's surface itself.

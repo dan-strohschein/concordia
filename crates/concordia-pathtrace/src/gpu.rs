@@ -896,7 +896,7 @@ fn light_rows(lights: &[Light]) -> Vec<Row> {
 }
 
 /// A light's first four rows: position + range, axis or travel + kind, intensity, cone and the
-/// shadows' near distance.
+/// shadows' `ray_near`.
 fn light_shape(light: &Light) -> [Row; 4] {
     let kind = |k: u32| f32::from_bits(k);
     match *light {

@@ -1,5 +1,6 @@
 // Light falloff shared by the forward pass and GI's hit shading (M4 4.8b; moved from forward).
 module light;
+import shadow_near;
 
 // Inverse-square falloff windowed to zero at the range (Karis 2013).
 public float distance_attenuation(float d2, float range) {
@@ -26,9 +27,9 @@ public float spot_attenuation(float cos_angle, float scale, float offset) {
 }
 
 // Light `i` of a GI light buffer (`gi::gpu::light_rows`: position and range; axis; intensity;
-// spot scale, offset, shadows' near distance (0: none) and falloff exponent) at `x` with normal `n`, unshadowed: whether it reaches (in
+// spot scale, offset, the shadows' `ray_near` (0: none) and falloff exponent) at `x` with normal `n`, unshadowed: whether it reaches (in
 // range, in front, inside the cone), its irradiance, the unit direction and distance to it,
-// whether it casts shadows, and how near it things cast none. Probe GI and the surface cache share it (M9 9.4a).
+// whether it casts shadows, and how far from it along `l` things cast none. Probe GI and the surface cache share it (M9 9.4a).
 public struct LightSample { public bool reaches; public float3 e; public float3 l; public float dist; public bool shadowed; public float near; };
 
 // Falloff stops rising within `nearest` metres of the light (0: never), for sparse samples that
@@ -53,8 +54,8 @@ public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n, f
     if (att <= 0.0) return s;
     s.reaches = true;
     s.dist = sqrt(d2);
-    s.shadowed = spot.z > 0.0;
-    s.near = spot.z;
+    s.shadowed = spot.z != 0.0;
+    s.near = near_reach(spot.z, s.l, lights[i * 4 + 1].xyz);
     s.e = lights[i * 4 + 2].rgb * att * ndl;
     return s;
 }

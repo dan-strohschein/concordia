@@ -22,8 +22,7 @@ pub const LOCAL_MIPS: u32 = 7;
 pub const MAP_ENTRIES: u32 = 5461;
 /// Maps per light slot (a point light's six faces; a spot uses the first).
 pub const FACES: u32 = 6;
-/// Widest spot cone (full angle, radians) drawn as one map; wider cones use six faces.
-pub const MAX_SPOT_FOV: f32 = 120.0 * std::f32::consts::PI / 180.0;
+pub use concordia_render_types::MAX_SPOT_FOV;
 /// Texels of guard band past a cube face's edge at mip 0.
 pub const GUARD_TEXELS: f32 = 2.0;
 
