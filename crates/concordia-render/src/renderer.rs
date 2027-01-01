@@ -3175,14 +3175,10 @@ impl Renderer {
         // ones (local maps only, 4.7c).
         let casters: Vec<ShadowDraw> = m1.iter().chain(locals).cloned().collect();
         let spheres: Vec<_> = m1_spheres.iter().chain(local_spheres).copied().collect();
-        let views = |draw: usize, sphere: concordia_core::math::Vec4| {
+        let views = |draw: usize, sphere: concordia_core::math::Vec4, each: &mut dyn FnMut(u32)| {
             let sun = if draw < m1.len() { 0..levels } else { 0..0 };
-            sun.chain(crate::vsm::local::views_in_range(
-                &job.local_slots,
-                levels,
-                sphere,
-            ))
-            .collect()
+            let local = crate::vsm::local::views_in_range(&job.local_slots, levels, sphere);
+            sun.chain(local).for_each(each);
         };
         let (units, spans) = crate::vsm::units_for(&casters, &spheres, views);
         let casters = &casters[..];
@@ -3749,45 +3745,55 @@ impl Renderer {
     ) -> Vec<(crate::visibility::VisKey, crate::vsm::CasterInput)> {
         use std::hash::{Hash, Hasher};
         let occurrence = occurrences(world);
-        world
-            .draws
-            .iter()
-            .zip(placements)
-            .zip(occurrence)
-            .filter(|((d, _), _)| d.cast_shadows)
-            .filter_map(|((d, placed), n)| {
-                let mesh = self.assets.meshes.get(&d.mesh)?;
-                let mut shape = std::hash::DefaultHasher::new();
-                d.mesh.hash(&mut shape);
-                d.material.hash(&mut shape);
-                crate::instance_params::hash_block(&self.programs, d, &mut shape);
-                if let Some(cloth) = &d.cloth {
-                    crate::cloth::hash_positions(cloth, &mut shape);
+        // What a kind's draws share: its mesh, whether it is redrawn every frame, and the hash's
+        // start.
+        let kinds = crate::kinds::Kinds::of(&world.draws);
+        let shared = kinds.each(|kind| {
+            let mesh = self.assets.meshes.get(&kind.mesh)?;
+            let mut shape = std::hash::DefaultHasher::new();
+            kind.mesh.hash(&mut shape);
+            kind.material.hash(&mut shape);
+            Some((
+                mesh,
+                self.programs.redrawn_every_frame(&kind.material),
+                shape,
+            ))
+        });
+        let programs = &self.programs;
+        let n = world.draws.len().min(placements.len());
+        crate::wide::filter_map(n, |i| {
+            let (d, placed, n) = (&world.draws[i], &placements[i], occurrence[i]);
+            if !d.cast_shadows {
+                return None;
+            }
+            let (mesh, redrawn, shape) = shared[i].as_ref()?;
+            let mut shape = shape.clone();
+            crate::instance_params::hash_block(programs, d, &mut shape);
+            if let Some(cloth) = &d.cloth {
+                crate::cloth::hash_positions(cloth, &mut shape);
+            }
+            let bounds = match placed.pose {
+                _ if d.cloth.is_some() => placed.bounds,
+                Some(pose) => {
+                    world.skins[pose]
+                        .palette
+                        .iter()
+                        .for_each(|m| hash_matrix(m, &mut shape));
+                    placed.bounds
                 }
-                let bounds = match placed.pose {
-                    _ if d.cloth.is_some() => placed.bounds,
-                    Some(pose) => {
-                        world.skins[pose]
-                            .palette
-                            .iter()
-                            .for_each(|m| hash_matrix(m, &mut shape));
-                        placed.bounds
-                    }
-                    None => mesh.caster_aabb,
-                };
-                let state = crate::vsm::CasterState {
-                    sphere: crate::vsm::caster_sphere(bounds, &placed.world),
-                    shape: shape.finish(),
-                };
-                let input = crate::vsm::CasterInput {
-                    state,
-                    skinned: placed.pose.is_some()
-                        || self.programs.redrawn_every_frame(&d.material),
-                    hint: d.mobility,
-                };
-                Some(((d.entity, d.mesh.clone(), n), input))
-            })
-            .collect()
+                None => mesh.caster_aabb,
+            };
+            let state = crate::vsm::CasterState {
+                sphere: crate::vsm::caster_sphere(bounds, &placed.world),
+                shape: shape.finish(),
+            };
+            let input = crate::vsm::CasterInput {
+                state,
+                skinned: placed.pose.is_some() || *redrawn,
+                hint: d.mobility,
+            };
+            Some(((d.entity, d.mesh.clone(), n), input))
+        })
     }
 
     /// Records the frame's dynamic casters in the stats and warns, once per entity, about a

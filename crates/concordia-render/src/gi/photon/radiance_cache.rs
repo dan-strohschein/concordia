@@ -8,7 +8,7 @@ use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::math::Vec3;
 
 use crate::RenderError;
-use crate::gi::probe_technique::instances;
+use crate::gi::probe_technique::placements;
 use crate::gi::probe_volume::{ProbeVolume, VolumeFrame};
 use crate::gi::technique::GiFrame;
 use crate::gi::{GiPasses, GiScene, GiSettings, Slot};
@@ -119,7 +119,7 @@ impl RadianceCache {
         frame: &GiFrame<'_>,
         sky: Option<[Vec3; 9]>,
     ) -> Result<(GiPasses, u32), RenderError> {
-        let changed = self.scene.update(&instances(frame.world)).changed;
+        let changed = self.scene.place(placements(frame.world)).changed;
         let mut passes = GiPasses::new();
         for (volume, names) in self.cascades.iter_mut().zip(PASSES) {
             let update = volume.prepare(

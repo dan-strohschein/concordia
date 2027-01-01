@@ -2,11 +2,12 @@
 //! volume, fed each frame from the render world.
 
 use concordia_assets::{AssetRef, Material, MeshData};
+use concordia_core::math::Mat4;
 
 use super::photon::radiance_cache::{table_rows, words};
 use super::probe_volume::{ProbeVolume, VolumeFrame};
 use super::technique::{GiFrame, Prepared, ScreenInputs, Technique};
-use super::{GiInstance, GiScene, GiSettings, Slot};
+use super::{GiScene, GiSettings, Slot};
 use crate::RenderError;
 
 /// DDGI-style probes around the camera (`[render] gi = "probes"`).
@@ -68,7 +69,7 @@ impl Technique for ProbeTechnique {
 
     /// This frame's probe update and the parameter block's bindless index for sampling.
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
-        let changed = self.scene.update(&instances(frame.world)).changed;
+        let changed = self.scene.place(placements(frame.world)).changed;
         let passes = self.volume.prepare(
             VolumeFrame {
                 device: frame.device,
@@ -98,15 +99,9 @@ impl Technique for ProbeTechnique {
     }
 }
 
-/// The world's draws as GI's instances.
-pub(crate) fn instances(world: &crate::RenderWorld) -> Vec<GiInstance> {
-    world
-        .draws
-        .iter()
-        .map(|d| GiInstance {
-            mesh: d.mesh.clone(),
-            material: d.material.clone(),
-            world: d.world,
-        })
-        .collect()
+/// The world's draws as GI's scene places them: mesh, material and world.
+pub(crate) fn placements(
+    world: &crate::RenderWorld,
+) -> impl Iterator<Item = (&AssetRef, &AssetRef, Mat4)> {
+    world.draws.iter().map(|d| (&d.mesh, &d.material, d.world))
 }

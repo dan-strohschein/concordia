@@ -12,6 +12,7 @@ use concordia_rhi::Device;
 
 use super::surface_cache::CachedCard;
 use crate::RenderError;
+use crate::frame::row_bytes;
 use crate::gi::Slot;
 
 /// Rows per card.
@@ -70,12 +71,9 @@ impl CardTables {
         close(&mut run, &mut instance_rows, cards.len());
         let instance_count = (instance_rows.len() / 2) as u32;
         instance_rows.extend(hierarchy_rows(&instance_rows));
-        let words = |rows: &[[u32; 4]]| -> Vec<u8> {
-            let rows = if rows.is_empty() { &[[0; 4]][..] } else { rows };
-            rows.iter()
-                .flatten()
-                .flat_map(|w| w.to_le_bytes())
-                .collect()
+        let words = |rows: &[[u32; 4]]| match rows.is_empty() {
+            true => row_bytes(&[[0; 4]]),
+            false => row_bytes(rows),
         };
         self.cards.write(device, &words(&card_rows), "card table")?;
         self.instances

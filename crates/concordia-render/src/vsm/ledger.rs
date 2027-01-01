@@ -2,8 +2,6 @@
 //! is static or dynamic, so a frame can list the spheres whose static pages went stale and the
 //! dynamic casters' spheres.
 
-use std::collections::BTreeMap;
-
 use concordia_assets::Mobility;
 use concordia_core::math::{Vec3, Vec4};
 
@@ -63,17 +61,17 @@ struct Entry {
     moved_at: Option<u64>,
 }
 
-/// Last frame's casters by key.
+/// Last frame's casters, in key order.
 #[derive(Debug, Clone)]
 pub struct CasterLedger<K> {
-    last: BTreeMap<K, Entry>,
+    last: Vec<(K, Entry)>,
     frame: u64,
 }
 
 impl<K> Default for CasterLedger<K> {
     fn default() -> Self {
         Self {
-            last: BTreeMap::new(),
+            last: Vec::new(),
             frame: 0,
         }
     }
@@ -84,18 +82,20 @@ impl<K: Ord + Clone> CasterLedger<K> {
     pub fn update(&mut self, now: impl IntoIterator<Item = (K, CasterInput)>) -> LedgerFrame<K> {
         self.frame += 1;
         let frame = self.frame;
-        let now: BTreeMap<K, CasterInput> = now.into_iter().collect();
-        let keys: std::collections::BTreeSet<&K> = self.last.keys().chain(now.keys()).collect();
+        let now = crate::by_key::sorted(now.into_iter().collect());
         let mut out = LedgerFrame::default();
-        let mut next = BTreeMap::new();
-        for key in keys {
-            let old = self.last.get(key);
-            let Some(input) = now.get(key) else {
-                // Removed: a static caster leaves its old pages stale.
-                out.stale
-                    .extend(old.filter(|o| !o.dynamic).map(|o| o.state.sphere));
-                continue;
-            };
+        let mut next = Vec::with_capacity(now.len());
+        let mut before = std::mem::take(&mut self.last).into_iter().peekable();
+        // Both lists are in key order: one walk pairs them. Removed: a static caster leaves its
+        // old pages stale.
+        let gone = |out: &mut LedgerFrame<K>, old: Entry| {
+            out.stale.extend((!old.dynamic).then_some(old.state.sphere));
+        };
+        for (key, input) in now {
+            while let Some((_, old)) = before.next_if(|(k, _)| *k < key) {
+                gone(&mut out, old);
+            }
+            let old = before.next_if(|(k, _)| *k == key).map(|(_, e)| e);
             let changed = old.is_some_and(|o| !same(&o.state, &input.state));
             let moved_at = match changed {
                 true => Some(frame),
@@ -122,15 +122,16 @@ impl<K: Ord + Clone> CasterLedger<K> {
             if changed && input.hint == Mobility::Static && !input.skinned {
                 out.static_hint_moved.push(key.clone());
             }
-            next.insert(
-                key.clone(),
+            next.push((
+                key,
                 Entry {
                     state: input.state,
                     dynamic,
                     moved_at,
                 },
-            );
+            ));
         }
+        before.for_each(|(_, old)| gone(&mut out, old));
         self.last = next;
         out
     }

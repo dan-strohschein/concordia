@@ -87,6 +87,17 @@ impl Tree {
         Ok(())
     }
 
+    /// What walking it costs, to compare its shapes over the same primitives: its nodes' summed
+    /// surface over the root's (the surface area heuristic).
+    pub fn cost(&self) -> f32 {
+        let area = |n: &Node| {
+            let d = (n.max - n.min).max(Vec3::ZERO);
+            d.x * d.y + d.y * d.z + d.z * d.x
+        };
+        let root = self.nodes.first().map_or(0.0, area);
+        self.nodes.iter().map(area).sum::<f32>() / root.max(f32::MIN_POSITIVE)
+    }
+
     /// Visits the primitives whose boxes lie within `radius` of `point`, nearest box first.
     /// `leaf` returns the primitive's distance if it is nearer than any so far; the search then
     /// shrinks to it, so only boxes that could hold something nearer are opened.

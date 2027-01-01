@@ -19,11 +19,14 @@ use concordia_shaders::ShaderCompiler;
 
 use super::card_tables::corner;
 use crate::RenderError;
+use crate::frame::row_bytes;
 use crate::gi::Slot;
 use crate::pipelines::compute_pipeline;
 
 /// Threads per group of the composition pass.
 const GROUP: u32 = 64;
+/// How much dearer than when built the far field's hierarchy gets before it is built again.
+const FAR_TREE_WEAR: f32 = 1.3;
 /// Rows per instance in the instance buffer.
 const INSTANCE_ROWS: usize = 11;
 
@@ -50,9 +53,11 @@ pub(crate) struct GpuClipmap {
     params: Slot,
     instances: Slot,
     bricks: Slot,
-    /// The far field's instance rows (M9 9.8b2): those reaching past the coarsest level.
+    /// The far field's instance rows (M9 9.8b2) and hierarchy.
     far: Slot,
     far_count: u32,
+    /// The far field's hierarchy last frame, and its cost when it was built.
+    far_tree: Option<(Tree, f32)>,
     compose: Pipeline,
 }
 
@@ -96,6 +101,7 @@ impl GpuClipmap {
             bricks: Slot::default(),
             far: Slot::default(),
             far_count: 0,
+            far_tree: None,
             compose: compute_pipeline(device, compiler, "clipmap.slang", "clipmap_compose")?,
         })
     }
@@ -184,34 +190,16 @@ impl GpuClipmap {
             );
             jobs.push((k, first_instance, first_brick, bricks.len()));
         }
-        let words = |rows: &[[u32; 4]]| -> Vec<u8> {
-            rows.iter()
-                .flatten()
-                .flat_map(|w| w.to_le_bytes())
-                .collect()
-        };
         self.params
-            .write(device, &words(&params), "global sdf levels")?;
+            .write(device, &row_bytes(&params), "global sdf levels")?;
         self.instances
-            .write(device, &words(&instance_rows), "global sdf instances")?;
+            .write(device, &row_bytes(&instance_rows), "global sdf instances")?;
         self.bricks
-            .write(device, &words(&brick_rows), "global sdf bricks")?;
-        let mut far = self.far_rows(instances);
+            .write(device, &row_bytes(&brick_rows), "global sdf bricks")?;
+        let far = self.far_rows(instances);
         self.far_count = (far.len() / INSTANCE_ROWS) as u32;
-        // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
-        // one keeps that read in bounds.
-        let bounds: Vec<(Vec3, Vec3)> = far
-            .as_chunks::<INSTANCE_ROWS>()
-            .0
-            .iter()
-            .map(|r| (corner(&r[3]), corner(&r[4])))
-            .collect();
-        far.extend([[0; 4]; INSTANCE_ROWS]);
-        if !bounds.is_empty() {
-            far.extend(GpuBvh::packed_rows(&Tree::build(&bounds)));
-        }
-        self.far
-            .write(device, &words(&far), "global sdf far field")?;
+        let far = row_bytes(&self.with_hierarchy(far));
+        self.far.write(device, &far, "global sdf far field")?;
         let mut list = CommandList::new("global sdf");
         let voxels = self.brick.pow(3);
         for (k, first_instance, first_brick, count) in jobs {
@@ -243,21 +231,52 @@ impl GpuClipmap {
         Ok(list)
     }
 
-    /// The far field's rows: the instances whose bounds reach past the coarsest level, with
-    /// that level's rows (M9 9.8b2).
+    /// The far field's rows (M9 9.8b2): every instance's, with the coarsest level's rows, once any
+    /// reaches past that level; else none. (All of them, so the hierarchy keeps its shape as
+    /// instances cross the edge; rays leaving the clipmap don't meet those inside it.)
     fn far_rows(&self, instances: &[ClipInstance<'_>]) -> Vec<[u32; 4]> {
         let last = self.levels.len().saturating_sub(1);
         let Some((lo, hi)) = self.model.level_bounds(last) else {
             return Vec::new();
         };
-        instances
+        let rows =
+            crate::wide::collect(instances.len(), |i| self.instance_rows(&instances[i], last));
+        let past = |r: &[[u32; 4]; INSTANCE_ROWS]| {
+            corner(&r[3]).cmplt(lo).any() || corner(&r[4]).cmpgt(hi).any()
+        };
+        match rows.iter().any(past) {
+            true => rows.into_flattened(),
+            false => Vec::new(),
+        }
+    }
+
+    /// `far`'s rows, a spare instance's, then the hierarchy over their bounds: last frame's shape
+    /// fitted to them (M7 7.0d), built again when it no longer fits them well.
+    fn with_hierarchy(&mut self, mut far: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
+        let bounds: Vec<(Vec3, Vec3)> = far
+            .as_chunks::<INSTANCE_ROWS>()
+            .0
             .iter()
-            .filter(|i| {
-                let (a, b) = self.world_bounds(i);
-                a.cmplt(lo).any() || b.cmpgt(hi).any()
-            })
-            .flat_map(|i| self.instance_rows(i, last))
-            .collect()
+            .map(|r| (corner(&r[3]), corner(&r[4])))
+            .collect();
+        // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
+        // one keeps that read in bounds.
+        far.extend([[0; 4]; INSTANCE_ROWS]);
+        if bounds.is_empty() {
+            self.far_tree = None;
+            return far;
+        }
+        let kept = self.far_tree.take().and_then(|(mut tree, built)| {
+            tree.refit(&bounds).ok()?;
+            (tree.cost() <= built * FAR_TREE_WEAR).then_some((tree, built))
+        });
+        let (tree, _) = self.far_tree.insert(kept.unwrap_or_else(|| {
+            let tree = Tree::build(&bounds);
+            let cost = tree.cost();
+            (tree, cost)
+        }));
+        far.extend(GpuBvh::packed_rows(tree));
+        far
     }
 
     /// `instance`'s rows for level `k`: world → instance rows, bounds with its smallest axis scale

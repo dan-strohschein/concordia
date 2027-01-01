@@ -73,18 +73,22 @@ fn trace(count: usize) -> Option<Vec<Found>> {
     };
     let mut map = GpuClipmap::new(device, &test_gpu::compiler(), settings).unwrap();
     map.follow(Vec3::ZERO);
-    let instances: Vec<ClipInstance<'_>> = placements(count)
-        .into_iter()
-        .map(|world| ClipInstance {
-            field: &field,
-            first_record: atlas.first_record(0),
-            world,
-        })
-        .collect();
-    let list = map
-        .update(device, atlas.refs(), &instances, usize::MAX)
-        .unwrap();
-    transfer::submit_and_wait(device, &list).unwrap();
+    // Two frames, the boxes a little elsewhere in the first: the second fits the first's hierarchy
+    // to them.
+    for moved in [Vec3::new(0.9, 0.0, -0.7), Vec3::ZERO] {
+        let instances: Vec<ClipInstance<'_>> = placements(count)
+            .into_iter()
+            .map(|world| ClipInstance {
+                field: &field,
+                first_record: atlas.first_record(0),
+                world: Mat4::from_translation(moved) * world,
+            })
+            .collect();
+        let list = map
+            .update(device, atlas.refs(), &instances, usize::MAX)
+            .unwrap();
+        transfer::submit_and_wait(device, &list).unwrap();
+    }
 
     let rays = rays();
     let bytes: Vec<u8> = rays
