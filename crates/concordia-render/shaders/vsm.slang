@@ -362,9 +362,9 @@ public uint vsm_mip_side(uint mip) { return VSM_LOCAL_PAGES >> mip; }
 
 // Where `mip` starts within a map (coarsest first; `mip_offset`).
 public uint vsm_mip_offset(uint mip) {
-    uint o = 0;
-    for (uint m = mip + 1; m < VSM_LOCAL_MIPS; m++) { uint s = VSM_LOCAL_PAGES >> m; o += s * s; }
-    return o;
+    // The coarser mips' pages, 1 + 4 + 16 + …, in closed form.
+    uint s = VSM_LOCAL_PAGES >> mip;
+    return (s * s - 1) / 3;
 }
 
 // The table entry of page `page` of `mip` of local map `map` (`map_entry`).

@@ -1180,14 +1180,23 @@ float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 t
         return vsm_local_soft(p, table, at.map, at.mip, at.st, at.depth, float4(at.dist, at.texel, radius, l.position_range.w), at.tan_theta, vsm_ign(px, p.soft.z));
     }
     float2 f = at.st - float2(at.base);
+    // Most kernels lie within the centre's page: no tap looks its own up then.
+    int2 within = at.base - int2(at.page) * int(VSM_PAGE_TEXELS);
+    bool one_page = all(within >= k) && all(within + k + 1 < int(VSM_PAGE_TEXELS));
+    uint* texels = vsm_word(p, vsm_physical(at.centre) - 1, uint2(0));
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
         float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
         for (int dx = -k; dx <= k + 1; dx++) {
             float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
-            uint2 local;
-            uint physical = vsm_local_tap_page(p, table, at, int2(dx, dy), local);
-            float stored = asfloat(vsm_word(p, physical, local)[0]);
+            float stored;
+            if (one_page) {
+                stored = asfloat(texels[uint(within.y + dy) * VSM_PAGE_TEXELS + uint(within.x + dx)]);
+            } else {
+                uint2 local;
+                uint physical = vsm_local_tap_page(p, table, at, int2(dx, dy), local);
+                stored = asfloat(vsm_word(p, physical, local)[0]);
+            }
             lit += wx * wy * (stored <= at.depth ? 1.0 : 0.0);
         }
     }
@@ -2440,6 +2449,10 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float atten = distance_attenuation_pow(d2, light.position_range.w, light.spot.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
+#ifndef SHAPE_LIGHT
+        // Out of reach or in full shadow: nothing to add (a shape's own light may still).
+        if (atten <= 0.0) { continue; }
+#endif
         float3 scale = begin_light(light.radiance.rgb, atten, false);
         g_specular_scale = light.radiance.w;
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
