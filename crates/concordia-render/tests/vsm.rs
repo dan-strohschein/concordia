@@ -2022,6 +2022,46 @@ fn csm_fallback_reports_unshadowed_local_lights() {
     assert_eq!(s.local_lights_unshadowed_by_fallback, 0, "{s:?}");
 }
 
+/// More page draws than the first lists hold: the lists grow and the cached pages are redrawn, so
+/// no caster's shadow stays missing.
+#[test]
+fn page_draws_beyond_their_room_are_redrawn() {
+    for mut r in meshlet_renderers() {
+        r.set_shadows(ShadowTechnique::vsm);
+        let settings = concordia_render::vsm::VsmSettings {
+            pool_pages: 64,
+            ..Default::default()
+        };
+        r.set_vsm_settings(settings).unwrap();
+        let mut scene = yard(Msaa::Off, true);
+        let stone = scene.material("pebble", lit([0.5, 0.5, 0.5]));
+        let pebble = scene
+            .assets
+            .insert_mesh("pebble", concordia_assets::shapes::cube([0.1; 3]));
+        for i in 0..4000 {
+            let at = Vec3::new((i % 20) as f32 * 0.01, 0.5, (i / 20) as f32 * 0.001);
+            let id = scene.entity(at, Quat::IDENTITY, Vec3::ONE);
+            let renderer = concordia_assets::MeshRenderer {
+                mesh: pebble.clone(),
+                material: stone.clone(),
+                cast_shadows: true,
+                ..Default::default()
+            };
+            scene.world.insert(id, renderer).unwrap();
+        }
+        for _ in 0..2 {
+            render(&mut r, &mut scene, ShadowTechnique::vsm, ViewMode::lit);
+        }
+        let s = r.stats().shadows;
+        assert_eq!(s.page_draws_dropped, 0, "{s:?}");
+        assert_eq!(
+            s.cache_reset,
+            Some(concordia_render::vsm::CacheReset::Overflow),
+            "{s:?}"
+        );
+    }
+}
+
 /// Shadowed lights beyond `[render.vsm] max_local_lights` are counted (4.7c) and logged once
 /// (M10 10.0, gate item 6: no silent loss).
 #[test]

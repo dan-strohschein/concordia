@@ -233,6 +233,7 @@ pub struct Renderer {
     vsm_settings: crate::vsm::VsmSettings,
     /// The pool, the page store, the depth range and the cache's key, kept between frames.
     vsm_res: crate::vsm::VsmResources,
+    vsm_room: crate::vsm::PairRoom,
     /// Materials fitted to the closure budget, as programs.
     programs: Programs,
     /// GPU copies of forgotten assets; the next frame takes them and frees them when it retires,
@@ -667,6 +668,7 @@ impl Renderer {
             fog: Default::default(),
             vsm_settings: Default::default(),
             vsm_res: Default::default(),
+            vsm_room: Default::default(),
             programs,
             retired: FrameResources::default(),
             patches: Vec::new(),
@@ -1652,12 +1654,18 @@ impl Renderer {
         self.last_culling.as_deref()
     }
 
-    /// Reads a finished frame's shadow counts into the stats, logging a full page pool once.
+    /// Reads a finished frame's shadow counts into the stats; makes room for the page draws it
+    /// dropped, redrawing the pages, and logs lost shadows once.
     fn read_shadows(&mut self, readback: &crate::vsm::VsmReadback) -> Result<(), RenderError> {
         let s = &mut self.stats.shadows;
-        readback.read(self.device.as_ref(), s)?;
+        let shortest = readback.read(self.device.as_ref(), s)?;
         self.shadow_notices
             .starved(s.pages_starved, s.pages_requested, s.pool_pages);
+        if self.vsm_room.grow(readback.room, shortest) {
+            self.vsm_res.reset(crate::vsm::CacheReset::Overflow);
+        } else if readback.room == self.vsm_room {
+            self.shadow_notices.undrawn(s.page_draws_dropped);
+        }
         Ok(())
     }
 
@@ -3293,7 +3301,7 @@ impl Renderer {
                 &units,
                 &spans,
                 rows,
-                self.vsm_settings.pool_pages.saturating_mul(32),
+                self.vsm_room.units(self.vsm_settings.pool_pages),
             ),
             (job.params, job.views, index(job.work.table)?),
             u32::from(cache),
@@ -3342,7 +3350,7 @@ impl Renderer {
             device,
             up,
             pipelines.bin,
-            (units, spans, rows, pool.saturating_mul(32)),
+            (units, spans, rows, self.vsm_room.units(pool)),
             blocks,
             class,
             keep,
@@ -3357,7 +3365,7 @@ impl Renderer {
                     (
                         input,
                         plan.buckets.len() as u32,
-                        pool.saturating_mul(128),
+                        self.vsm_room.meshlets(pool),
                         vertices,
                     ),
                     blocks,
@@ -5094,6 +5102,7 @@ impl Renderer {
                     counts: counts_rb,
                     drawn,
                     totals: pair_totals,
+                    room: self.vsm_room,
                 })
             }
             None => None,

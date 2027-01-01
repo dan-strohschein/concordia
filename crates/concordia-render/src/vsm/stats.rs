@@ -96,15 +96,18 @@ pub(crate) struct VsmReadback {
     pub(crate) drawn: Option<Buffer>,
     /// Each binning's (pairs wanted, pairs kept).
     pub(crate) totals: Vec<Buffer>,
+    /// The binnings' room when the frame was recorded.
+    pub(crate) room: super::PairRoom,
 }
 
 impl VsmReadback {
-    /// Reads the counts into `stats`.
+    /// Reads the counts into `stats`; returns the (wanted, kept) pairs of the binning shortest of
+    /// room.
     pub(crate) fn read(
         &self,
         device: &dyn Device,
         stats: &mut ShadowStats,
-    ) -> Result<(), RenderError> {
+    ) -> Result<(u64, u64), RenderError> {
         let words = words_of(device, self.counts, COUNT_WORDS)?;
         stats.pages_requested = u64::from(words[0]);
         stats.pages_allocated = u64::from(words[1]);
@@ -125,12 +128,17 @@ impl VsmReadback {
             None => 0,
         };
         let (mut wanted, mut kept) = (0u64, 0u64);
+        let mut shortest = (0u64, 0u64);
         for buffer in &self.totals {
             let w = words_of(device, *buffer, 2)?;
-            (wanted, kept) = (wanted + u64::from(w[0]), kept + u64::from(w[1]));
+            let pair = (u64::from(w[0]), u64::from(w[1]));
+            (wanted, kept) = (wanted + pair.0, kept + pair.1);
+            if pair.0 * shortest.1.max(1) > shortest.0 * pair.1.max(1) {
+                shortest = pair;
+            }
         }
         (stats.page_draws, stats.page_draws_dropped) = (kept, wanted - kept);
-        Ok(())
+        Ok(shortest)
     }
 }
 

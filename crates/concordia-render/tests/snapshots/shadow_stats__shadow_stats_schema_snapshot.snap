@@ -38,6 +38,10 @@ expression: schema()
         {
           "const": "Technique",
           "description": "The shadow technique changed."
+        },
+        {
+          "const": "Overflow",
+          "description": "A frame had more page draws than room, so its pages were missing casters."
         }
       ],
       "title": "CacheReset",

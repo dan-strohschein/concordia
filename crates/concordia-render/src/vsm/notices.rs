@@ -1,6 +1,6 @@
 //! Shadow losses logged once per renderer (M10 S2): shadowed local lights left unshadowed because
-//! `vsm` fell back to CSM, shadowed lights beyond `[render.vsm] max_local_lights`, and shadow pages
-//! the pool had no room for. The counts are in `render.stats.shadows` every frame; the log says it once, with the reason.
+//! `vsm` fell back to CSM, shadowed lights beyond `[render.vsm] max_local_lights`, shadow pages
+//! the pool had no room for, and page draws beyond the most the lists grow to. The counts are in `render.stats.shadows` every frame; the log says it once, with the reason.
 
 use concordia_core::id::EntityId;
 
@@ -15,6 +15,7 @@ pub(crate) struct ShadowNotices {
     fallback_logged: bool,
     dropped_logged: bool,
     starved_logged: bool,
+    undrawn_logged: bool,
 }
 
 impl ShadowNotices {
@@ -64,6 +65,20 @@ impl ShadowNotices {
             "the shadow page pool is full: some shadows are coarser or missing; raise [render.vsm] pool_pages (64 KB each)"
         );
         true
+    }
+
+    /// Logs, the first time it happens, that `dropped` casters' page draws didn't fit even the
+    /// largest list.
+    pub(crate) fn undrawn(&mut self, dropped: u64) {
+        if dropped == 0 || self.undrawn_logged {
+            return;
+        }
+        self.undrawn_logged = true;
+        tracing::warn!(
+            target: "concordia::render",
+            dropped,
+            "too many shadow casters for the page draw lists: some shadows are missing; raise [render.vsm] pool_pages"
+        );
     }
 }
 

@@ -29,7 +29,8 @@ export type RasterPath = "forward" | "compute_indirect" | "mesh_shader";
 /**
  * Why the cache was cleared.
  */
-export type CacheReset = "First" | "View" | "Light" | "Settings" | "DepthRange" | "Off" | "Scene" | "Technique";
+export type CacheReset =
+  "First" | "View" | "Light" | "Settings" | "DepthRange" | "Off" | "Scene" | "Technique" | "Overflow";
 /**
  * The technique asked for (`[render] shadows` or `render.set_shadows`).
  */
