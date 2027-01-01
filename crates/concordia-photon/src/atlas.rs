@@ -86,6 +86,12 @@ impl Atlas {
         })
     }
 
+    /// Whether no square `side` texels across, or larger, can be free (M7 7.0d: one question for
+    /// all of an instance's cards). `false` when it isn't known.
+    pub fn is_full_for(&self, side: u32) -> bool {
+        side.next_power_of_two() >= self.full_from
+    }
+
     /// Returns `rect` (from [`Atlas::alloc`]); free siblings merge back into their parent.
     pub fn free(&mut self, rect: Rect) {
         if release(&mut self.root, (0, 0, self.size), rect) {

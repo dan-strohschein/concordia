@@ -37,6 +37,8 @@ pub struct LedgerFrame<K> {
     pub stale: Vec<Vec4>,
     /// The dynamic casters, in key order.
     pub dynamic: Vec<K>,
+    /// Where each came in the frame's casters, in the same order.
+    pub dynamic_at: Vec<u32>,
     /// Their spheres, in the same order.
     pub dynamic_spheres: Vec<Vec4>,
     /// `Static`-hinted casters that moved this frame.
@@ -48,6 +50,7 @@ impl<K> Default for LedgerFrame<K> {
         Self {
             stale: Vec::new(),
             dynamic: Vec::new(),
+            dynamic_at: Vec::new(),
             dynamic_spheres: Vec::new(),
             static_hint_moved: Vec::new(),
         }
@@ -82,7 +85,12 @@ impl<K: Ord + Clone> CasterLedger<K> {
     pub fn update(&mut self, now: impl IntoIterator<Item = (K, CasterInput)>) -> LedgerFrame<K> {
         self.frame += 1;
         let frame = self.frame;
-        let now = crate::by_key::sorted(now.into_iter().collect());
+        let now = crate::by_key::sorted(
+            now.into_iter()
+                .zip(0u32..)
+                .map(|((key, input), at)| (key, (at, input)))
+                .collect(),
+        );
         let mut out = LedgerFrame::default();
         let mut next = Vec::with_capacity(now.len());
         let mut before = std::mem::take(&mut self.last).into_iter().peekable();
@@ -91,7 +99,7 @@ impl<K: Ord + Clone> CasterLedger<K> {
         let gone = |out: &mut LedgerFrame<K>, old: Entry| {
             out.stale.extend((!old.dynamic).then_some(old.state.sphere));
         };
-        for (key, input) in now {
+        for (key, (at, input)) in now {
             while let Some((_, old)) = before.next_if(|(k, _)| *k < key) {
                 gone(&mut out, old);
             }
@@ -117,6 +125,7 @@ impl<K: Ord + Clone> CasterLedger<K> {
             }
             if dynamic {
                 out.dynamic.push(key.clone());
+                out.dynamic_at.push(at);
                 out.dynamic_spheres.push(sphere);
             }
             if changed && input.hint == Mobility::Static && !input.skinned {

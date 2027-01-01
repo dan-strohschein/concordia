@@ -35,7 +35,7 @@ use crate::shadow::{Cascade, CascadeSettings, fit_cascades};
 use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
     CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, extents,
-    or_unit, world_bounds,
+    or_unit,
 };
 use crate::shape::{ProgramShape, ShaderShape};
 use crate::skinning::{Placement, SkinFrame};
@@ -2080,11 +2080,9 @@ impl Renderer {
         let dynamic_items: Vec<bool> = match &vsm {
             Some(job) => {
                 self.note_casters(world, job);
-                occurrences(world)
-                    .into_iter()
-                    .zip(&world.draws)
-                    .map(|(n, d)| job.dynamic.contains(&(d.entity, d.mesh.clone(), n)))
-                    .collect()
+                let mut dynamic = vec![false; world.draws.len()];
+                job.dynamic.iter().for_each(|i| dynamic[*i as usize] = true);
+                dynamic
             }
             None => vec![false; world.draws.len()],
         };
@@ -3182,12 +3180,13 @@ impl Renderer {
         };
         let (units, spans) = crate::vsm::units_for(&casters, &spheres, views);
         let casters = &casters[..];
+        let rows = crate::vsm::UnitRows::upload(device, up, &units, &spans, keep)?;
         let mut layer = |class: u32| {
             self.vsm_caster_layer(
                 (device, &mut *up),
                 (pipelines, job),
                 (meshlets.as_ref(), plan),
-                (casters, &units, &spans),
+                (casters, &units, &spans, rows),
                 (tables, class),
                 &mut *keep,
             )
@@ -3254,6 +3253,7 @@ impl Renderer {
         let (units, spans) = PageCasters::units(&casters, views, cache);
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let mut keep = Vec::new();
+        let rows = crate::vsm::UnitRows::upload(device, up, &units, &spans, &mut keep)?;
         let bins = crate::vsm::UnitBins::prepare(
             device,
             up,
@@ -3263,6 +3263,7 @@ impl Renderer {
                 &spans,
                 self.vsm_settings.pool_pages.saturating_mul(32),
             ),
+            rows,
             (job.params, job.views, index(job.work.table)?),
             u32::from(cache),
             &mut keep,
@@ -3294,7 +3295,12 @@ impl Renderer {
             Option<&MeshletJob>,
             Option<&crate::meshlet::MeshletPlan<BucketKey>>,
         ),
-        (casters, units, spans): (&[ShadowDraw], &[crate::vsm::Unit], &[crate::vsm::DrawSpan]),
+        (casters, units, spans, rows): (
+            &[ShadowDraw],
+            &[crate::vsm::Unit],
+            &[crate::vsm::DrawSpan],
+            Option<crate::vsm::UnitRows>,
+        ),
         ([frame_i, inst_i, meshes_i], class): ([u32; 3], u32),
         keep: &mut Vec<Buffer>,
     ) -> Result<crate::vsm::CasterLayer, RenderError> {
@@ -3306,6 +3312,7 @@ impl Renderer {
             up,
             pipelines.bin,
             (units, spans, pool.saturating_mul(32)),
+            rows,
             blocks,
             class,
             keep,
@@ -3677,7 +3684,7 @@ impl Renderer {
         blended: Vec<concordia_core::math::Vec4>,
         (up, frame): (&mut Uploads, &mut FrameResources),
     ) -> Result<crate::vsm::VsmJob, RenderError> {
-        let casters = caster_boxes(world, placements, particles);
+        let casters = caster_bounds(world, placements, particles);
         let pcf = world
             .lights
             .first()
@@ -3691,18 +3698,19 @@ impl Renderer {
                 crate::vsm::Footprint::Fixed(h / height.get() as f32)
             }
         };
-        let states = self.caster_states(world, placements);
+        let (items, states) = self.caster_states(world, placements).into_iter().unzip();
         let locals = local_candidates(world, view, &view_proj);
-        let input = crate::vsm::JobIn {
+        let mut input = crate::vsm::JobIn {
             settings: &self.vsm_settings,
             light_dir: dir,
             eye: eye(&view.world),
             camera: view_proj,
             footprint,
             pcf_radius: pcf,
-            casters: world_bounds(casters),
+            casters,
             view: self.current.as_ref().map_or(0, |v| v.key.id()),
             states,
+            items,
             locals,
             sun: sun_casts(world),
             soft: (
@@ -3724,7 +3732,7 @@ impl Renderer {
             self.device.as_ref(),
             up,
             pipelines,
-            &input,
+            &mut input,
             &mut self.vsm_res,
             &mut keep,
         )?;
@@ -3736,13 +3744,13 @@ impl Renderer {
         Ok(job)
     }
 
-    /// Every shadow caster's key and state for the VSM ledger (M4 4.7b): its world sphere (the
+    /// Every shadow caster's draw, key and state for the VSM ledger (M4 4.7b): its world sphere (the
     /// mesh's caster box, or the posed bounds when skinned) and a hash of its mesh, material and pose.
     fn caster_states(
         &self,
         world: &RenderWorld,
         placements: &[Placement],
-    ) -> Vec<(crate::visibility::VisKey, crate::vsm::CasterInput)> {
+    ) -> Vec<(u32, (crate::visibility::VisKey, crate::vsm::CasterInput))> {
         use std::hash::{Hash, Hasher};
         let occurrence = occurrences(world);
         // What a kind's draws share: its mesh, whether it is redrawn every frame, and the hash's
@@ -3792,7 +3800,7 @@ impl Renderer {
                 skinned: placed.pose.is_some() || *redrawn,
                 hint: d.mobility,
             };
-            Some(((d.entity, d.mesh.clone(), n), input))
+            Some((i as u32, ((d.entity, d.mesh.clone(), n), input)))
         })
     }
 
@@ -6245,23 +6253,8 @@ fn cascade_counts(cascades: Option<(usize, &CascadeSettings)>) -> (u32, u32) {
     })
 }
 
-/// Every shadow caster's object box and world matrix: the casting draws, then the casting
-/// particles' emitter bounds (M10 10.3b), so the shadow volume holds them.
-fn caster_boxes<'a>(
-    world: &'a RenderWorld,
-    placements: &'a [Placement],
-    particles: &'a [crate::sparx::shadow::CasterBounds],
-) -> impl Iterator<Item = ((Vec3, Vec3), Mat4)> + 'a {
-    let draws = world
-        .draws
-        .iter()
-        .zip(placements)
-        .filter(|(d, _)| d.cast_shadows)
-        .map(|(_, p)| (p.bounds, p.world));
-    draws.chain(particles.iter().map(|b| (b.bounds, b.world)))
-}
-
-/// The world bounds of every [`caster_boxes`] box, or a unit box when there are none.
+/// The world bounds of every shadow caster's box (draws, then `particles`), or a unit box when there
+/// are none.
 fn caster_bounds(
     world: &RenderWorld,
     placements: &[Placement],

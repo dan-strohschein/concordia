@@ -220,6 +220,8 @@ pub(crate) struct SurfaceCache {
     view: Option<super::view::ViewWork>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
+    /// Each mesh's smallest card's longer side in metres.
+    least: BTreeMap<AssetRef, f32>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
     captured_last: usize,
     /// Frames lit so far.
@@ -289,6 +291,7 @@ impl SurfaceCache {
             view: None,
             tables: Default::default(),
             cards: BTreeMap::new(),
+            least: BTreeMap::new(),
             entries: BTreeMap::new(),
             captured_last: 0,
             frame: 0,
@@ -313,6 +316,12 @@ impl SurfaceCache {
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
         let cards = place_cards(&triangles, &self.settings.cards)
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
+        let longer = |c: &Card| {
+            let [a, b] = c.facing.tangents();
+            (c.max[a] - c.min[a]).max(c.max[b] - c.min[b])
+        };
+        let least = cards.iter().map(longer).fold(f32::INFINITY, f32::min);
+        self.least.insert(reference.clone(), least);
         self.cards.insert(reference.clone(), cards);
         Ok(())
     }
@@ -320,6 +329,7 @@ impl SurfaceCache {
     /// Drops mesh `reference`'s cards (its instances' atlas space is freed once unseen).
     pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
         self.cards.remove(reference);
+        self.least.remove(reference);
     }
 
     /// Notes the instances in `world` that went, moved or changed material since they were
@@ -366,6 +376,17 @@ impl SurfaceCache {
                 .next()
                 .is_some();
             let mut left_out = false;
+            if !holds && let [(_, (item, _))] = draws {
+                let draw = &world.draws[*item];
+                let least = self.least.get(&draw.mesh).copied().unwrap_or(0.0);
+                if self
+                    .atlas
+                    .is_full_for(self.least_texels(least, &draw.world))
+                {
+                    self.missing.push(entity);
+                    continue;
+                }
+            }
             for c in 0..most {
                 let Some(item) = Seen::item(draws, c) else {
                     continue;
@@ -494,6 +515,14 @@ impl SurfaceCache {
             stale_count: stale.len() as u32,
             stale: names(&mut stale.into_iter()),
         }
+    }
+
+    /// A number of texels every card is at least across on an instance placed by `world` whose
+    /// mesh's smallest card is `least` metres across its longer side.
+    fn least_texels(&self, least: f32, world: &Mat4) -> u32 {
+        let across = least * axis_scales(world).min_element() * self.settings.texels_per_metre;
+        // Whole texels, a hair under for rounding.
+        ((across * 0.999).round().max(1.0) as u32).min(self.settings.max_card)
     }
 
     /// A card's texels across at LOD 0 on an instance placed by `world`, within `max_card`.

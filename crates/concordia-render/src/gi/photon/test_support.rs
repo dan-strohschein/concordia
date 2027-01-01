@@ -46,9 +46,12 @@ impl Technique for Lit {
     }
     fn add_material(&mut self, _: &AssetRef, _: &Material) {}
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
-        let sdf = self
-            .scene
-            .prepare(frame.device, frame.world, frame.camera.w_axis.truncate())?;
+        let sdf = self.scene.prepare(
+            frame.device,
+            frame.world,
+            frame.camera.w_axis.truncate(),
+            None,
+        )?;
         let inputs = CardLightInputs {
             sun: GiSun::of(frame.world),
             lights: frame

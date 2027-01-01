@@ -45,10 +45,7 @@ impl GpuBvh {
             }
             out.push_tree(mesh.nodes(), mesh.order());
         }
-        for (instance, inverse) in accel.instances().iter().zip(accel.inverses()) {
-            out.instances.extend((0..3).map(|r| bits(row(inverse, r))));
-            out.instances.push([instance.mesh, 0, 0, 0]);
-        }
+        out.instances = Self::instance_rows(accel);
         let tree: &Tree = accel.tree();
         (out.tlas_node, out.tlas_order) = if tree.nodes().is_empty() {
             (NO_TLAS, 0)
@@ -57,6 +54,17 @@ impl GpuBvh {
         };
         out.push_tree(tree.nodes(), tree.order());
         out
+    }
+
+    /// [`GpuBvh::instances`] alone: what changes as instances move.
+    pub fn instance_rows(accel: &Accel) -> Vec<[u32; 4]> {
+        let placed = accel.instances().iter().zip(accel.inverses());
+        placed
+            .flat_map(|(instance, inverse)| {
+                let [a, b, c] = [0, 1, 2].map(|r| bits(row(inverse, r)));
+                [a, b, c, [instance.mesh, 0, 0, 0]]
+            })
+            .collect()
     }
 
     fn push_tree(&mut self, nodes: &[Node], order: &[u32]) {

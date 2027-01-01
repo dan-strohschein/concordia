@@ -2,6 +2,7 @@
 //! this frame (refitted when only transforms change).
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_assets::{AssetRef, Material, MaterialNode, MeshData};
 use concordia_bvh::{Accel, Bvh, Triangle};
@@ -58,6 +59,8 @@ pub struct GiScene {
     /// What the instance level was built over: (proxy, world) per instance.
     placed: Vec<(u32, Mat4)>,
     instance_materials: Vec<u32>,
+    /// Changes with anything in it; no two scenes' are equal (0: never changed).
+    revision: u64,
 }
 
 /// Proxies keep at least this many triangles (smaller meshes are used whole).
@@ -155,6 +158,17 @@ pub fn material(material: &Material) -> GiLook {
 }
 
 impl GiScene {
+    /// Changes whenever what the GPU holds of it would.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Takes a new revision.
+    fn revise(&mut self) {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// Adds (or replaces) `reference`'s proxy.
     pub fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), GiError> {
         let bvh = Bvh::build(&proxy(mesh)?);
@@ -169,6 +183,7 @@ impl GiScene {
         // The instance level holds copies of the proxies: rebuild it next update.
         self.placed.clear();
         self.mesh_version += 1;
+        self.revise();
         Ok(())
     }
 
@@ -186,12 +201,14 @@ impl GiScene {
         }
         self.placed.clear();
         self.mesh_version += 1;
+        self.revise();
         true
     }
 
     /// Adds (or replaces) `reference`'s look.
     pub fn add_material(&mut self, reference: &AssetRef, look: &Material) {
         let look = material(look);
+        self.revise();
         match self.materials.get(reference) {
             Some(&i) => self.looks[i as usize] = look,
             None => {
@@ -235,6 +252,9 @@ impl GiScene {
                 }
                 None => skipped += 1,
             }
+        }
+        if materials != self.instance_materials || placed != self.placed {
+            self.revise();
         }
         self.instance_materials = materials;
         let same = placed.len() == self.placed.len()
