@@ -82,10 +82,9 @@ pub(crate) struct TraceScene {
     /// The cache's normal and radiance textures.
     pub normal: u32,
     pub radiance: u32,
-    /// The cache's albedo, and the radiosity's indirect irradiance its radiance was lit with
-    /// (`NONE` without radiosity; M9 9.7d).
-    pub albedo: u32,
-    pub indirect: u32,
+    /// The cards' means (`card_means.slang`; M9 9.7d), and the atlas's side in texels.
+    pub means: u32,
+    pub side: u32,
     /// The sky's SH9 rows.
     pub sky: u32,
     /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
@@ -135,8 +134,8 @@ impl TraceScene {
             instance_count: 0,
             normal: u32::MAX,
             radiance: u32::MAX,
-            albedo: u32::MAX,
-            indirect: u32::MAX,
+            means: u32::MAX,
+            side: 0,
             sky: u32::MAX,
             tlas: u32::MAX,
             faces: [u32::MAX; 3],
@@ -365,8 +364,8 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         scene.tlas,
         batch.hit_texels,
         batch.hit_cache,
-        scene.albedo,
-        scene.indirect,
+        scene.means,
+        scene.side,
     ];
     let tail = scene.far.words().into_iter().chain(scene.faces);
     let push: Vec<u32> = head.into_iter().chain(tail).collect();

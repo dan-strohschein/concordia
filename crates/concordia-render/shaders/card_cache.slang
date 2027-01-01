@@ -191,53 +191,56 @@ public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 te
 // The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,
 // else 0): `card_find`'s card, or a loose instance's own light (w 2).
 public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
-    return card_lookup_around(t, x, n, slack, 0);
+    CardMeans around;
+    return card_light_around(t, x, n, slack, 0, NO_CARD, 0, around);
 }
 
-// `card_lookup` averaged over the card's texels within `radius` of the one under `x` (a square,
-// inside the card) that hold a surface within `slack` of that texel's depth (M9 9.7d): a
-// reflection sees a hit's texel at about screen size, so its radiosity noise, which a diffuse
-// gather averages away over many hits, would show in it as grain.
-public float4 card_lookup_around(CardTables t, float3 x, float3 n, float slack, uint radius) {
-    float3 albedo;
-    float3 indirect;
-    return card_light_around(t, x, n, slack, radius, NO_CARD, NO_CARD, albedo, indirect);
+// The world position of texel `at` of the card with rows `r`, at captured depth `depth`.
+public float3 card_texel_position(float4* r, uint2 at, float depth) {
+    uint4 rect = asuint(r[8]);
+    float4 clip = float4((float(at.x) + 0.5) / float(rect.z) * 2.0 - 1.0,
+                         1.0 - (float(at.y) + 0.5) / float(rect.w) * 2.0, 1.0 - depth, 1.0);
+    float4 h = float4(dot(r[0], clip), dot(r[1], clip), dot(r[2], clip), dot(r[3], clip));
+    return h.xyz / h.w;
 }
 
-// `card_lookup_around`, with the same texels' mean albedo from texture `albedo_tex` and mean
-// indirect irradiance from `indirect_tex` (radiosity's, as the card's light read it: none before
-// the card's first lighting); zero for a texture that is `NO_CARD`. With w 2 the light is a loose
-// instance's, which has the radiance cache's already.
-public float4 card_light_around(CardTables t, float3 x, float3 n, float slack, uint radius, uint albedo_tex,
-                                uint indirect_tex, out float3 albedo, out float3 indirect) {
-    albedo = float3(0.0);
-    indirect = float3(0.0);
+// A texel's means over the card's texels round it (`card_means.slang`; M9 9.7d): a reflection sees
+// a hit's texel at about screen size, so its radiosity noise, which a diffuse gather averages away
+// over many hits, would show in it as grain.
+public struct CardMeans { public float3 radiance; public float3 indirect; public float3 albedo; };
+
+// Two rows a texel: radiance and packed albedo, then indirect irradiance.
+public void card_means_write(uint means, uint at, CardMeans m) {
+    float4* rows = ((float4*)g_buffers.ptr[means]) + at * 2;
+    uint3 tint = uint3(round(saturate(m.albedo) * 1023.0));
+    rows[0] = float4(m.radiance, asfloat(tint.x | tint.y << 10 | tint.z << 20));
+    rows[1] = float4(m.indirect, 0.0);
+}
+
+CardMeans card_means_read(uint means, uint at) {
+    float4* rows = ((float4*)g_buffers.ptr[means]) + at * 2;
+    uint tint = asuint(rows[0].w);
+    CardMeans m;
+    m.radiance = rows[0].rgb;
+    m.indirect = rows[1].rgb;
+    m.albedo = float3(uint3(tint, tint >> 10, tint >> 20) & 1023) / 1023.0;
+    return m;
+}
+
+// `card_lookup` with the means round the texel from buffer `means`, an atlas `side` texels wide
+// (`NO_CARD`: the texel's own light, and neither albedo nor indirect light). A loose instance's
+// light averages its donor's look over `radius` texels; with w 2, it has the radiance cache's
+// already.
+public float4 card_light_around(CardTables t, float3 x, float3 n, float slack, uint radius, uint means, uint side,
+                                out CardMeans around) {
+    around.radiance = float3(0.0);
+    around.indirect = float3(0.0);
+    around.albedo = float3(0.0);
     uint visited;
     CardSearch s = card_search(t, x, n, slack, visited);
-    if (s.loose != NO_CARD) { return float4(loose_radiance(s, n, slack, int(radius), albedo), 2.0); }
+    if (s.loose != NO_CARD) { return float4(loose_radiance(s, n, slack, int(radius), around.albedo), 2.0); }
     if (s.found == NO_CARD) { return float4(0.0); }
-    int2 px = s.texel;
-    float4* r = card_rows(t, s.found);
-    uint4 rect = asuint(r[8]);
-    int2 lo = int2(rect.xy);
-    int2 hi = lo + int2(rect.zw) - 1;
-    bool lit = asuint(r[10]).x > 0;
-    float depth = g_textures.tex[t.normal].Load(int3(px, 0)).z;
-    float3 sum = float3(0.0);
-    float count = 0.0;
-    int k = int(radius);
-    for (int dy = -k; dy <= k; dy++) {
-        for (int dx = -k; dx <= k; dx++) {
-            int2 q = clamp(px + int2(dx, dy), lo, hi);
-            float4 nd = g_textures.tex[t.normal].Load(int3(q, 0));
-            if ((dx != 0 || dy != 0) && (nd.w < 0.5 || abs(nd.z - depth) * r[9].w > slack)) { continue; }
-            sum += g_textures.tex[t.radiance].Load(int3(q, 0)).rgb;
-            if (albedo_tex != NO_CARD) { albedo += g_textures.tex[albedo_tex].Load(int3(q, 0)).rgb; }
-            if (indirect_tex != NO_CARD && lit) { indirect += g_textures.tex[indirect_tex].Load(int3(q, 0)).rgb; }
-            count += 1.0;
-        }
-    }
-    albedo /= count;
-    indirect /= count;
-    return float4(sum / count, 1.0);
+    if (means == NO_CARD || radius == 0) { return float4(g_textures.tex[t.radiance].Load(int3(s.texel, 0)).rgb, 1.0); }
+    around = card_means_read(means, uint(s.texel.y) * side + uint(s.texel.x));
+    return float4(around.radiance, 1.0);
 }

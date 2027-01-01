@@ -28,6 +28,8 @@ pub(crate) const RADIANCE_USAGE: concordia_rhi::TextureUsage = concordia_rhi::Te
 
 /// Texels per thread group side.
 const TILE: u32 = 8;
+/// The card texels round a reflection's hit its light averages, as a radius.
+pub(crate) const REFLECTION_TEXELS: u32 = 2;
 /// No buffer or texture (the kernels skip what it would hold).
 const NONE: u32 = u32::MAX;
 
@@ -80,7 +82,10 @@ pub(crate) struct CardLighting {
     light: Pipeline,
     gather: Pipeline,
     loose: Pipeline,
+    means: Pipeline,
     settings: CardLightSettings,
+    /// Each atlas texel's means (`card_means.slang`).
+    averages: Slot,
     sun: Slot,
     lights: Slot,
     sky: Slot,
@@ -111,7 +116,9 @@ impl CardLighting {
                 rays,
             )?,
             loose: ray_pipeline(device, compiler, ("card_loose.slang", "card_loose"), rays)?,
+            means: compute_pipeline(device, compiler, "card_means.slang", "card_means")?,
             settings,
+            averages: Slot::gpu(),
             sun: Slot::default(),
             lights: Slot::default(),
             sky: Slot::default(),
@@ -208,6 +215,14 @@ impl CardLighting {
             0,
         ];
         let loose = self.light_loose(inputs, &tables);
+        let means = self.average(
+            device,
+            cache,
+            inputs,
+            &tables,
+            indirect.map(|pair| pair.read.1),
+            groups,
+        )?;
         let tlas = inputs.rays.map_or(NONE, |r| r.tlas);
         cache.set_trace_scene(TraceScene {
             clip: inputs.clip,
@@ -216,8 +231,8 @@ impl CardLighting {
             instance_count: tables.instance_count,
             normal: index(CacheTarget::Normal),
             radiance: index(CacheTarget::Radiance),
-            albedo: index(CacheTarget::Albedo),
-            indirect: indirect.map_or(NONE, |pair| pair.read.1),
+            means: self.averages.index(),
+            side: cache.side(),
             sky: if inputs.sky.is_some() {
                 self.sky.index()
             } else {
@@ -231,9 +246,47 @@ impl CardLighting {
         Ok(Some(CardWork {
             radiosity,
             light: [loose, dispatch(self.light, &push, groups)].concat(),
+            means,
             first_radiance: cache.take_first_light(),
             indirect,
         }))
+    }
+
+    /// The commands averaging the lit cards' texels for reflections (`card_means.slang`).
+    fn average(
+        &mut self,
+        device: &dyn Device,
+        cache: &SurfaceCache,
+        inputs: &CardLightInputs,
+        tables: &TableRefs,
+        indirect: Option<u32>,
+        groups: [u32; 3],
+    ) -> Result<Vec<Command>, RenderError> {
+        let side = cache.side();
+        let size = u64::from(side) * u64::from(side) * 32;
+        self.averages.ensure(device, size, "card means")?;
+        let push = [
+            tables.cards,
+            tables.work_count,
+            tables.work,
+            cache.texture_index(CacheTarget::Normal),
+            cache.texture_index(CacheTarget::Radiance),
+            cache.texture_index(CacheTarget::Albedo),
+            indirect.unwrap_or(NONE),
+            self.averages.index(),
+            side,
+            inputs.clip[0],
+            inputs.clip[1],
+            REFLECTION_TEXELS,
+        ];
+        // Last frame's hits read the same buffer.
+        let barrier = vec![crate::scan::compute_barrier(&[self.averages.buffer()?])];
+        Ok([
+            barrier.clone(),
+            dispatch(self.means, &push, groups),
+            barrier,
+        ]
+        .concat())
     }
 
     /// The commands lighting the loose instances of `tables` (none without any).

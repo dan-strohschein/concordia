@@ -29,6 +29,7 @@ public static const float GI_BACKFACE = 0.2;
 //  25 the probes near moved bounds (buffer index, any; one bit a slot) (M9 9.0b5); the updates
 //     the probes share the work over, and 1 when only this one's probes are dispatched (M19)
 //  26 the tiles as textures (`tiles.rs`): irradiance (× GI_TILE_SCALE), distance; columns, rows
+//  27 the rays near each distance texel (`gi_update.slang`, `gi_near`; buffer index)
 public struct GiVolume {
     public float3 origin; public float spacing;
     // The world cell of probe (0, 0, 0) (row 24): never rounded here, so the CPU agrees.

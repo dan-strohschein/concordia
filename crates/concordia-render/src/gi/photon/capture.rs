@@ -50,8 +50,8 @@ pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::RENDER_TARGET)
     .union(TextureUsage::COPY_SRC);
 
-/// Adds `gi.capture` (when cards are captured), then `gi.card_light` and `gi.card_radiosity`
-/// (when lit), then the gathers (with the camera prepass's normals and lobes targets, `prepass`)
+/// Adds `gi.capture` (when cards are captured), then `gi.card_light`, `gi.card_means` and
+/// `gi.card_radiosity` (when lit), then the gathers (with the camera prepass's normals and lobes targets, `prepass`)
 /// to the frame.
 /// Light goes first, using the indirect irradiance radiosity gathered last frame, so radiosity
 /// reads this frame's radiance: no pass reads what a later one writes. Then the debug view
@@ -207,7 +207,10 @@ fn add_lighting(
     let mut reads = captured.to_vec();
     reads.extend(pair.map(|(previous, _)| previous));
     add_commands(graph, "gi.card_light", &reads, radiance, work.light);
-    let mut names = vec!["gi.card_light"];
+    let mut names = vec!["gi.card_light", "gi.card_means"];
+    let mut reads = vec![captured[0], captured[1], radiance];
+    reads.extend(pair.map(|(previous, _)| previous));
+    add_compute(graph, "gi.card_means", &reads, &[], work.means);
     if let (Some(commands), Some((previous, next))) = (work.radiosity, pair) {
         names.push("gi.card_radiosity");
         // Reads the radiance just lit at the hits, the cards' normals and last frame's gather.
