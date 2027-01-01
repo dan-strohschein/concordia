@@ -3197,10 +3197,11 @@ impl Renderer {
         // ones (local maps only, 4.7c).
         let casters: Vec<ShadowDraw> = m1.iter().chain(locals).cloned().collect();
         let spheres: Vec<_> = m1_spheres.iter().chain(local_spheres).copied().collect();
+        let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
         let views = |draw: usize, sphere: concordia_core::math::Vec4, each: &mut dyn FnMut(u32)| {
             let sun = if draw < m1.len() { 0..levels } else { 0..0 };
-            let local = crate::vsm::local::views_in_range(&job.local_slots, levels, sphere);
-            sun.chain(local).for_each(each);
+            sun.for_each(&mut *each);
+            locals.views(sphere, each);
         };
         let (units, spans) = crate::vsm::units_for(&casters, &spheres, views);
         let casters = &casters[..];
@@ -3264,14 +3265,11 @@ impl Renderer {
             return Ok(None);
         };
         let levels = job.clipmap.levels.len() as u32;
+        let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
         let views = |sphere| {
-            (0..levels)
-                .chain(crate::vsm::local::views_in_range(
-                    &job.local_slots,
-                    levels,
-                    sphere,
-                ))
-                .collect()
+            let mut out: Vec<u32> = (0..levels).collect();
+            locals.views(sphere, &mut |view| out.push(view));
+            out
         };
         let cache = self.vsm_settings.cache;
         let (units, spans) = PageCasters::units(&casters, views, cache);
