@@ -31,7 +31,7 @@ Crowds (M2 phase 2.5c, ADR-0077's 2.5c update): `NavAgent`s with a `CrowdAgent`,
 - **The local boundary** (`boundary.rs`, `dtLocalBoundary`): gathered in `crowd.avoid` for walking agents with avoidance, when there is none yet or the agent is more than `collision_query_range / 4` from where it was gathered.
   - It takes the polygons within range around the corridor's first (≤ 16), their walls (≤ 18 each) within range, and the nearest 8 by `addSegment`'s insertion (an equal distance goes before; after the last it is appended while there is room).
   - There is no validity re-check: navmeshes don't change at runtime.
-- **Simulation LOD:** `crowd.corridor`, `crowd.steer` and `crowd.avoid` are `.lod()`, so a far agent re-picks its corners, desired velocity, walls and chosen velocity only when due, and holds them in between. Everything else, arrival included, is full-rate. Without `LodProfile`s every agent is due every tick.
+- **Simulation LOD:** `crowd.corridor`, `crowd.neighbours`, `crowd.steer`, `crowd.avoid` and `crowd.collide` are `.lod()` (the neighbours and collisions since M7 7.7), so a far agent re-picks its corners, neighbours, desired velocity, walls and chosen velocity, and is pushed out of overlaps, only when due, and holds them in between. Everything else, arrival included, is full-rate. Without `LodProfile`s every agent is due every tick.
 - The crowd and the Detour it calls build at `opt-level = 2` in dev (the workspace `Cargo.toml`), so the 1,000- and 10,000-agent tests stay fast.
 
 - **Traffic** (`src/traffic/`, ADR-0079):
@@ -64,7 +64,7 @@ Crowds (M2 phase 2.5c, ADR-0077's 2.5c update): `NavAgent`s with a `CrowdAgent`,
 - DetourCrowd v1.6.0's zlib source (`DetourCrowd.cpp`, `DetourPathCorridor.cpp`, `DetourObstacleAvoidance.cpp`, `DetourLocalBoundary.cpp`, `DetourProximityGrid.cpp`, commit `6dc1667f`, read, not vendored) and Mikko Mononen's blog posts on DetourCrowd; van den Berg, Lin and Manocha, "Reciprocal Velocity Obstacles for Real-Time Multi-Agent Navigation" (ICRA 2008), and van den Berg, Guy, Lin and Manocha, "Reciprocal n-Body Collision Avoidance" (ISRR 2009); Godot's `NavigationAgent3D` avoidance docs (MIT), for semantics only. Traffic: Treiber, Hennecke and Helbing, "Congested traffic states in empirical observations and microscopic simulations" (Phys. Rev. E 62, 2000), and Treiber and Kesting, *Traffic Flow Dynamics* (2013), for the IDM and its ballistic update; Dijkstra (1959); SplitMix64 (Steele, Lea and Flood, 2014). No Unreal or other non-open source, and no traffic engine's code, was consulted.
 
 ## Status
-M2 phases 2.5c.1 (crowd core), 2.5c.2 (avoidance, the local boundary and LOD; the `crowd_10k` bench) and 2.5d (lane traffic). Scale (100k, parallel or incremental grid and snapshots) is M7 7.7.
+M2 phases 2.5c.1 (crowd core), 2.5c.2 (avoidance, the local boundary and LOD; the `crowd_10k` bench) and 2.5d (lane traffic). M7 7.7: 100,000 agents a tick (`crowd_100k`): `CrowdGrid::renewed` keeps the id index while the members stay the same, `crowd.collide` iterates over plain arrays, and the gathering steps use `ViewQuery::par_gather`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -29,6 +29,10 @@ export interface MethodTerraStatsResult {
    * Commands whose target was gone.
    */
   skipped_commands: number;
+  /**
+   * The play schedule's slowest steps (at most 20), slowest first.
+   */
+  slowest: StepTime[];
 }
 /**
  * Simulation LOD.
@@ -59,4 +63,17 @@ export interface PhaseStats {
    * In order; a wave's names run in parallel.
    */
   waves: string[][];
+}
+/**
+ * How long one system or processor took.
+ */
+export interface StepTime {
+  /**
+   * Milliseconds when it last ran.
+   */
+  ms: number;
+  /**
+   * e.g. "crowd.avoid".
+   */
+  step: string;
 }

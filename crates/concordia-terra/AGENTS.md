@@ -12,7 +12,7 @@
 - `Schedule` (`add` = exclusive system in `PostPhysics`, `add_in(phase, ..)`, `add_processor`, `append`, `plan`), `system(name, closure)`, `SystemCtx` (`dt`, `dt_exact`), `SimLoop::new(rate, schedule, &mut world) -> Result<_, ScheduleError>` (`step`, `advance`, `rate`, `set_rate`), `SimClock` (`time_scale`, `time`), `TimeScale`, `Timer`, `World::register_presentation`, `WorldHash` (hex `Display`/`FromStr`, serde)
 - `component_from_json(&TypeRegistry, name, json)` (validate a component value without a world); `JsonComponent::of(registry, name)` → `set(world, id, json)` (2.4.4: a copyable codec, so play systems write components by name without the registry)
 - Storage kinds (2.0b): `World::register_shared`, `storage_kind`, `storage_stats` (`StorageStats`), `chunk` / `set_chunk`, `CHUNK_ROWS`, `StorageKind` (`Dense`, `Shared`, `Tag`; zero-sized types are tags)
-- Commands (2.0b): `View::commands` → `CommandBuffer` (`spawn` → `Pending`, `insert`, `remove`, `despawn`, `signal`, `append`, `apply` → `ApplyReport`), `ViewQuery::par_for_each_deferred`, `TerraStats` (skipped commands)
+- Commands (2.0b): `View::commands` → `CommandBuffer` (`spawn` → `Pending`, `insert`, `remove`, `despawn`, `signal`, `append`, `apply` → `ApplyReport`), `ViewQuery::par_for_each_deferred`, `TerraStats` (skipped commands); `ViewQuery::par_gather` gathers what parallel pieces push, in piece order (M7 7.7)
 - `CommandBuffer::world(f)` (M21 21.9): a `FnOnce(&mut World)` applied in order with the buffer's other commands (how script runs queue asset commands as world resources).
 - Signals and observers (2.0b): `World::signal` / `signals` / `pending_signals` (2.4.4: raised, not yet delivered, sorted by entity), `ProcessorDecl::receives`, `View::signals`, `ViewQuery::for_each_of`; `observer::<T>(name, Observe::Add | Remove)`, `View::observed`; `World::signal_now` + `FnSystem::input` (M21 21.92, ADR-0527): an input system runs before every processor of its phase not ordered before it, and its `signal_now` events are delivered on the same tick
 - Phase-end systems and phase-end signals (M21 21.98, ADR-0533): `Schedule::add_phase_end_system` runs exclusive systems after each simulation phase's commands and observers; `World::signal_after_phase` stages a signal so each reader gets it once at its next run (later phases this tick, that phase and earlier ones next tick: `SignalQueue` `staged`/`carried`, readers see `overlay` for the phase set by `enter_phase`); staged raises are hashed. Tested through `concordia-ui` `node_signals`.
@@ -118,6 +118,10 @@ These apply to every change, by humans and agents alike.
 8. **Idiomatic code.**
    - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
    - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.
+
+## 7.7 (M7): what changed, and how long steps take
+- `World::changes_for::<C>(tick, Inputs { read, entangled })` tells a reader that depends on many components which entities changed, which only had `C` written and which are gone, in one pass over the archetypes (the scene cache: a crowd that moved).
+- `Schedule::step_times` is each system's and processor's last wall-clock time (`terra.stats` lists the slowest). Never simulation state.
 
 ## 22.2a (M22): per-column change ticks and dynamic presentation
 - Each archetype keeps one change tick per dense column (never hashed). Mutable queries mark only the columns they write; `get_mut` and dense inserts (Rust and dynamic) mark that component's column. Bulk writes that name no columns (processor waves through `schedule::apply_touches`, migrations) set the archetype's `changed` and count for every column until the next attributed write folds them in.

@@ -16,25 +16,43 @@ pub(crate) fn neighbours_step(view: &mut View<'_>, ctx: &SystemCtx<'_>) {
         return;
     };
     query.par_for_each(ctx.jobs, CHUNK, |id, (tuning, state)| {
-        state.neighbours = match grid.get(id) {
-            Some(me) => nearest(&grid, me, tuning.collision_query_range),
-            None => Vec::new(),
-        };
+        state.neighbours.clear();
+        if let Some(me) = grid.get(id) {
+            let near = nearest(&grid, me, tuning.collision_query_range);
+            state
+                .neighbours
+                .extend(near.into_iter().flatten().map(|(_, id)| id));
+        }
     });
 }
 
-/// DetourCrowd's `getNeighbours`, taking everything in range rather than the grid's first 32.
-pub(crate) fn nearest(grid: &CrowdGrid, me: &GridEntry, range: f32) -> Vec<EntityId> {
-    let mut found: Vec<(f32, EntityId)> = grid
-        .around(me.position, range)
-        .filter(|o| o.id != me.id)
-        .filter(|o| (me.position.y - o.position.y).abs() < (me.height + o.height) * 0.5)
-        .map(|o| (flat(me.position - o.position).length_squared(), o.id))
-        .filter(|(d2, _)| *d2 <= range * range)
-        .collect();
-    found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    found.truncate(MAX_NEIGHBOURS);
-    found.into_iter().map(|(_, id)| id).collect()
+/// DetourCrowd's `getNeighbours`, taking everything in range rather than the grid's first 32:
+/// each with its distance squared, nearest first, then empty places.
+fn nearest(
+    grid: &CrowdGrid,
+    me: &GridEntry,
+    range: f32,
+) -> [Option<(f32, EntityId)>; MAX_NEIGHBOURS] {
+    let mut found = [None; MAX_NEIGHBOURS];
+    for o in grid.around(me.position, range) {
+        let d2 = flat(me.position - o.position).length_squared();
+        let level = (me.position.y - o.position.y).abs() < (me.height + o.height) * 0.5;
+        if d2 <= range * range && level && o.id != me.id {
+            keep_nearest(&mut found, (d2, o.id));
+        }
+    }
+    found
+}
+
+/// Puts `new` in its place in `found` (ties by id); the last one falls out of a full list.
+fn keep_nearest(found: &mut [Option<(f32, EntityId)>], new: (f32, EntityId)) {
+    let after = |held: &Option<(f32, EntityId)>| {
+        held.is_none_or(|(d2, id)| new.0.total_cmp(&d2).then(new.1.cmp(&id)).is_lt())
+    };
+    if let Some(at) = found.iter().position(after) {
+        found[at..].rotate_right(1);
+        found[at] = Some(new);
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +96,7 @@ mod tests {
         ];
         let grid = CrowdGrid::new([&[me][..], &others].concat(), 3.6);
         let want: Vec<EntityId> = [8, 9, 6, 5, 4, 3].into_iter().map(id).collect();
-        assert_eq!(nearest(&grid, &me, 3.6), want);
+        let found = nearest(&grid, &me, 3.6).into_iter().flatten();
+        assert!(found.map(|(_, id)| id).eq(want));
     }
 }

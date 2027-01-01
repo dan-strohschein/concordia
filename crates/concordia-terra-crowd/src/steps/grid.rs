@@ -1,83 +1,103 @@
 //! `crowd.grid`: the snapshot of last tick's state.
 
-use std::collections::{BTreeSet, HashMap};
-
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_nav::{CrowdAgent, NavAgent};
 use concordia_physics::{CharacterController, CharacterMotion};
 use concordia_scene::builtin::Transform;
-use concordia_terra::{SystemCtx, View};
+use concordia_terra::{QueryFilter, SystemCtx, View, With, Without};
 
+use super::CHUNK;
 use crate::grid::{CrowdGrid, GridEntry};
 use crate::processors::standing;
 use crate::state::CrowdState;
 
 /// `crowd.grid`: the snapshot of last tick's state, and states for new crowd agents.
-pub(crate) fn grid_step(view: &mut View<'_>, _: &SystemCtx<'_>) {
-    let mut motions: HashMap<EntityId, Vec3> = HashMap::new();
-    if let Ok(query) = view.query::<&CharacterMotion>() {
-        query.for_each(|id, m| {
-            motions.insert(id, m.velocity);
-        });
-    }
-    let mut controllers: HashMap<EntityId, (f32, f32)> = HashMap::new();
-    let mut characters = Vec::new();
-    if let Ok(query) = view.query::<(&CharacterController, &Transform)>() {
-        query.for_each(|id, (c, t)| {
-            controllers.insert(id, (c.radius, c.height));
-            characters.push((id, t.translation, c.radius, c.height));
-        });
-    }
-    let mut entries = Vec::new();
-    let mut crowd = BTreeSet::new();
-    let mut cell = 0.0f32;
-    if let Ok(query) = view.query::<(&NavAgent, &CrowdAgent, &Transform, &CrowdState)>() {
-        query.for_each(|id, (agent, tuning, t, state)| {
-            crowd.insert(id);
-            cell = cell.max(tuning.collision_query_range);
-            entries.push(GridEntry {
-                id,
-                position: t.translation,
-                radius: agent.radius,
-                height: agent.height,
-                velocity: state.velocity,
-                desired_velocity: state.desired_velocity,
-                solid: controllers.contains_key(&id),
-                crowd: true,
-            });
-        });
-    }
-    for (id, position, radius, height) in characters {
-        if crowd.contains(&id) {
-            continue;
-        }
-        entries.push(GridEntry {
-            id,
-            position,
-            radius,
-            height,
-            velocity: motions.get(&id).copied().unwrap_or(Vec3::ZERO),
-            desired_velocity: Vec3::ZERO,
-            solid: true,
-            crowd: false,
-        });
-    }
-    give_states(view, &crowd);
+pub(crate) fn grid_step(view: &mut View<'_>, ctx: &SystemCtx<'_>) {
+    let mut entries = agents::<Without<CharacterController>>(view, ctx, false);
+    entries.extend(agents::<With<CharacterController>>(view, ctx, true));
+    // Other characters: few, so each is looked for among the agents.
+    entries.sort_by_key(|e| e.id);
+    let others = characters(view, &entries);
+    entries.extend(others);
+    give_states(view);
+    let cell = widest_range(view, ctx);
     if let Ok(grid) = view.resource_mut::<CrowdGrid>() {
-        *grid = CrowdGrid::new(entries, if cell > 0.0 { cell } else { 1.0 });
+        *grid = grid.renewed(entries, if cell > 0.0 { cell } else { 1.0 });
     }
 }
 
-/// Queues a standing state for each crowd agent without one (it joins from the next tick).
-pub(crate) fn give_states(view: &mut View<'_>, stated: &BTreeSet<EntityId>) {
-    let mut missing = Vec::new();
-    if let Ok(query) = view.query::<(&NavAgent, &CrowdAgent, &Transform)>() {
-        query.for_each(|id, (_, _, t)| {
-            if !stated.contains(&id) {
-                missing.push((id, t.translation));
+/// The entries of the crowd agents that pass `F`.
+fn agents<F: QueryFilter>(view: &mut View<'_>, ctx: &SystemCtx<'_>, solid: bool) -> Vec<GridEntry> {
+    type Agent<'a> = (&'a NavAgent, &'a Transform, &'a CrowdState);
+    let Ok(query) = view.query_filtered::<Agent<'_>, (With<CrowdAgent>, F)>() else {
+        return Vec::new();
+    };
+    query.par_gather(ctx.jobs, CHUNK, |entries, id, (agent, t, state)| {
+        entries.push(GridEntry {
+            id,
+            position: t.translation,
+            radius: agent.radius,
+            height: agent.height,
+            velocity: state.velocity,
+            desired_velocity: state.desired_velocity,
+            solid,
+            crowd: true,
+        });
+    })
+}
+
+/// The entries of the characters not among `agents` (in id order).
+fn characters(view: &mut View<'_>, agents: &[GridEntry]) -> Vec<GridEntry> {
+    let mut out = Vec::new();
+    if let Ok(query) = view.query::<(&CharacterController, &Transform)>() {
+        query.for_each(|id, (c, t)| {
+            if agents.binary_search_by_key(&id, |e| e.id).is_err() {
+                out.push(GridEntry {
+                    id,
+                    position: t.translation,
+                    radius: c.radius,
+                    height: c.height,
+                    velocity: Vec3::ZERO,
+                    desired_velocity: Vec3::ZERO,
+                    solid: true,
+                    crowd: false,
+                });
             }
         });
+    }
+    out.sort_by_key(|e| e.id);
+    let ids: Vec<EntityId> = out.iter().map(|e| e.id).collect();
+    if let Ok(query) = view.query::<&CharacterMotion>() {
+        query.for_each_of(&ids, |id, m| {
+            if let Ok(i) = ids.binary_search(&id) {
+                out[i].velocity = m.velocity;
+            }
+        });
+    }
+    out
+}
+
+/// The widest `collision_query_range` of any crowd agent (0 without one).
+fn widest_range(view: &mut View<'_>, ctx: &SystemCtx<'_>) -> f32 {
+    let Ok(query) = view.query::<&CrowdAgent>() else {
+        return 0.0;
+    };
+    let rising = query.par_gather(ctx.jobs, CHUNK, |widest: &mut Vec<f32>, _, tuning| {
+        let range = tuning.collision_query_range;
+        if widest.last().is_none_or(|w| range > *w) {
+            widest.push(range);
+        }
+    });
+    rising.into_iter().fold(0.0, f32::max)
+}
+
+/// Queues a standing state for each crowd agent without one (it joins from the next tick).
+pub(crate) fn give_states(view: &mut View<'_>) {
+    let mut missing = Vec::new();
+    type Agent<'a> = (&'a NavAgent, &'a CrowdAgent, &'a Transform);
+    if let Ok(query) = view.query_filtered::<Agent<'_>, Without<CrowdState>>() {
+        query.for_each(|id, (_, _, t)| missing.push((id, t.translation)));
     }
     if let Ok(commands) = view.commands() {
         for (id, at) in missing {

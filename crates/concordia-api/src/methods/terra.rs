@@ -26,6 +26,9 @@ const LISTED: usize = 1000;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TerraSpawnBatch;
 
+/// Most steps `terra.stats` lists by time.
+const MAX_STEPS: usize = 20;
+
 /// `terra.spawn_batch` params.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -173,6 +176,15 @@ pub struct PhaseStats {
     pub waves: Vec<Vec<String>>,
 }
 
+/// How long one system or processor took.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct StepTime {
+    /// e.g. "crowd.avoid".
+    pub step: String,
+    /// Milliseconds when it last ran.
+    pub ms: f64,
+}
+
 /// Simulation LOD counts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct LodBuckets {
@@ -199,6 +211,8 @@ pub struct StatsResult {
     pub skipped_commands: u64,
     /// Play schedule (empty for edit).
     pub phases: Vec<PhaseStats>,
+    /// The play schedule's slowest steps (at most 20), slowest first.
+    pub slowest: Vec<StepTime>,
     /// Simulation LOD.
     pub lod: LodBuckets,
 }
@@ -227,6 +241,7 @@ impl Method for TerraStats {
                 .resource::<Counters>()
                 .map_or(0, |c| c.skipped_commands),
             phases: sim.map(phases).unwrap_or_default(),
+            slowest: sim.map(slowest).unwrap_or_default(),
             lod: buckets(world),
         })
     }
@@ -339,6 +354,20 @@ fn phases(sim: &SimLoop) -> Vec<PhaseStats> {
                 .collect(),
         })
         .collect()
+}
+
+/// The play schedule's [`MAX_STEPS`] slowest steps, slowest first.
+fn slowest(sim: &SimLoop) -> Vec<StepTime> {
+    let times = sim.schedule().step_times();
+    let mut steps: Vec<StepTime> = times
+        .map(|(step, took)| StepTime {
+            step: step.to_owned(),
+            ms: took.as_secs_f64() * 1e3,
+        })
+        .collect();
+    steps.sort_by(|a, b| b.ms.total_cmp(&a.ms));
+    steps.truncate(MAX_STEPS);
+    steps
 }
 
 fn storage_name(kind: StorageKind) -> &'static str {

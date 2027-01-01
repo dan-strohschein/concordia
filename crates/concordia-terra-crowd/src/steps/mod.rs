@@ -58,7 +58,10 @@ pub(crate) fn move_on_surface(
     let Ok(moved) = mesh.move_along_surface(first, state.surface, to, MAX_VISITED) else {
         return false;
     };
-    nav.corridor = merge_start_moved(&nav.corridor, &moved.visited);
+    // Most moves stay on the corridor's first polygon, which changes nothing.
+    if moved.visited != [first] || nav.corridor[1..].contains(&first) {
+        nav.corridor = merge_start_moved(&nav.corridor, &moved.visited);
+    }
     let y = nav
         .corridor
         .first()

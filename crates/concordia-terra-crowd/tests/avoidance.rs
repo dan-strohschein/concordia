@@ -13,7 +13,7 @@
 
 mod common;
 
-use common::{Level, Rig, deepest_overlap, going, idle, lane, overlap_bound, sideways};
+use common::{Level, Rig, close, deepest_overlap, going, idle, lane, overlap_bound, sideways};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_nav::{CrowdAgent, NavStatus};
@@ -252,14 +252,15 @@ fn far_crowd_agents_steer_less_often_and_still_arrive() {
 }
 
 #[test]
-fn neighbours_read_last_tick_state_whatever_their_lod() {
+fn neighbours_are_listed_from_last_tick_state_whatever_their_lod() {
     // A stands idle at the origin (the viewer's spot; it has no profile, so it is level 0). B
     // walks +x at 3 m/s along z = 3.2 from x = −6 without avoidance, 3.2 m from the viewer or
     // more, past the profile's 3 m: level 3, due every 8th tick. Its desired velocity is the same
     // on a straight line, so it walks `crowd.rs`'s kinematics: x after tick k ≥ 21 is
     // −6 + 0.562222 + 0.05 (k − 21).
-    // Neighbours are rebuilt every tick from the grid (last tick's positions), B's included,
-    // though B steers only when due. B is within A's 3.6 m range (and A within B's) once |x| ≤ √(3.6² − 3.2²) = 1.649242: from tick 97 (x = −1.637778), so A
+    // A's neighbours are rebuilt every tick from the grid (last tick's positions, B's included,
+    // though B steers only when due). B's own list is rebuilt on its due ticks and held between
+    // them (M7 7.7). B is within A's 3.6 m range (and A within B's) once |x| ≤ √(3.6² − 3.2²) = 1.649242: from tick 97 (x = −1.637778), so A
     // lists it from tick 98; it leaves after tick 163 (x = 1.662222), so A drops it on tick 164.
     let mut level = Level::floor(10.0, 10.0);
     let a = level.crowd_agent(Vec3::ZERO, idle());
@@ -271,20 +272,49 @@ fn neighbours_read_last_tick_state_whatever_their_lod() {
     let near = LodProfile::new([1.0, 2.0, 3.0], [2, 4, 8], 0.1).unwrap();
     level.lod(Vec3::ZERO, &[b], near);
     let mut rig = Rig::with_lod(level, 3);
+    let mut held = false;
     for tick in 0..=200u64 {
         rig.step(1);
         assert_eq!(rig.lod(b).map(|l| l.level), Some(3), "tick {tick}");
         let listed = rig.crowd(a).neighbours.contains(&b);
         assert_eq!(listed, (98..=163).contains(&tick), "tick {tick}");
         let back = rig.crowd(b).neighbours.contains(&a);
-        assert_eq!(
-            back, listed,
-            "B's neighbours are rebuilt every tick too: tick {tick}"
-        );
+        let due = rig.lod(b).is_some_and(|l| l.due);
+        let want = if due { listed } else { held };
+        assert_eq!(back, want, "B's neighbours, due {due}: tick {tick}");
+        held = back;
         if tick == 97 {
             assert!((rig.pos(b).x - -1.637778).abs() < 1e-3, "{}", rig.pos(b));
         }
     }
+}
+
+#[test]
+fn far_overlapping_agents_are_pushed_apart_on_their_due_ticks() {
+    // Two idle agents 0.2 m apart (0.3 m of overlap), 200 m from the viewer: level 3, due every
+    // 8th tick. An agent moves only on its own due ticks. When just one is due, each of the 4
+    // iterations moves it 0.35 of the overlap left, leaving 0.65⁴ = 0.179 of it; 48 ticks hold at
+    // least 5 due ticks of each, so under 0.3 × 0.179⁵ = 0.00006 m is left.
+    let mut level = Level::floor(10.0, 10.0);
+    let agents = [-0.1, 0.1].map(|x| level.crowd_agent(Vec3::new(x, 0.0, 0.0), idle()));
+    level.lod(Vec3::new(0.0, 0.0, 200.0), &agents, profile());
+    let mut rig = Rig::with_lod(level, 3);
+    rig.step(1);
+    let mut last = agents.map(|a| rig.pos(a));
+    for tick in 1..=48 {
+        rig.step(1);
+        for (a, last) in agents.iter().zip(&mut last) {
+            let now = rig.pos(*a);
+            let due = rig.lod(*a).is_some_and(|l| l.due);
+            assert!(
+                due || close(now, *last, 1e-6),
+                "tick {tick}: moved to {now}"
+            );
+            *last = now;
+        }
+    }
+    let overlap = deepest_overlap(&last, 0.25);
+    assert!(overlap < 1e-4, "{overlap} m left");
 }
 
 #[test]

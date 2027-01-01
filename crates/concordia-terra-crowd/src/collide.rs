@@ -26,7 +26,7 @@ pub(crate) fn displacement(
     position: Vec3,
     radius: f32,
     desired: Vec3,
-    contacts: &[Contact],
+    contacts: impl IntoIterator<Item = Contact>,
 ) -> Vec3 {
     let mut disp = Vec3::ZERO;
     let mut count = 0.0f32;

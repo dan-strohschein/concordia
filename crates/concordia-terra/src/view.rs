@@ -325,24 +325,46 @@ impl<'v, D: QueryData> ViewQuery<'v, '_, D> {
         chunk: NonZeroUsize,
         f: impl Fn(&mut CommandBuffer, EntityId, Due, D::Item<'_>) + Sync,
     ) {
+        let (made, commands) = self.par_pieces(jobs, chunk, f);
+        for buffer in made {
+            commands.append(buffer);
+        }
+    }
+
+    /// Like [`ViewQuery::par_for_each`], gathering what `f` pushes: each piece's in row order, in
+    /// piece order, so the result never depends on the thread count.
+    pub fn par_gather<T: Send>(
+        self,
+        jobs: &JobSystem,
+        chunk: NonZeroUsize,
+        f: impl Fn(&mut Vec<T>, EntityId, D::Item<'_>) + Sync,
+    ) -> Vec<T> {
+        let (made, _) = self.par_pieces(jobs, chunk, |out, id, _, item| f(out, id, item));
+        let mut all = Vec::with_capacity(made.iter().map(Vec::len).sum());
+        made.into_iter()
+            .for_each(|mut piece| all.append(&mut piece));
+        all
+    }
+
+    /// Runs `f` on every piece in parallel with an `A` of its own; returns those in piece order.
+    fn par_pieces<A: Default + Send>(
+        self,
+        jobs: &JobSystem,
+        chunk: NonZeroUsize,
+        f: impl Fn(&mut A, EntityId, Due, D::Item<'_>) + Sync,
+    ) -> (Vec<A>, &'v mut CommandBuffer) {
         let mut run = self.run(chunk.get());
         let step = run.step;
-        let mut work: Vec<_> = run
-            .pieces()
-            .into_iter()
-            .map(|rows| (rows, CommandBuffer::new()))
-            .collect();
+        let pieces = run.pieces().into_iter();
+        let mut work: Vec<_> = pieces.map(|rows| (rows, A::default())).collect();
         jobs.par_chunks_mut(&mut work, NonZeroUsize::MIN, |_, items| {
-            for ((piece, lod), commands) in items.iter_mut() {
-                visit::<D>(piece, *lod, step, |id, due, item| {
-                    f(commands, id, due, item)
-                });
+            for ((piece, lod), made) in items.iter_mut() {
+                visit::<D>(piece, *lod, step, |id, due, item| f(made, id, due, item));
             }
         });
-        for (_, commands) in work {
-            run.commands.append(commands);
-        }
+        let made = work.into_iter().map(|(_, made)| made).collect();
         run.touched.record();
+        (made, run.commands)
     }
 
     /// Calls `f` for each of `ids` that is alive and matches, in the order given, whatever its

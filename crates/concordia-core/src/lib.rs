@@ -10,6 +10,7 @@ pub mod machine;
 pub mod math;
 pub mod patch;
 pub mod process;
+pub mod quick_hash;
 pub mod rng;
 pub mod suggest;
 pub mod time;

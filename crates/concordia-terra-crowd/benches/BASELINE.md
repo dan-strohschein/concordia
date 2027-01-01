@@ -18,3 +18,23 @@ Command: `cargo bench -p concordia-terra-crowd --bench crowd -- --warm-up-time 1
   - every Detour call went through one mutex-guarded pool of query objects, so 8 threads queued on it, and `crowd.corridor` and `crowd.move` were slower at 8 threads than at one. `NavMesh` now shards its pool 16 ways by thread. Results can't change: every Detour call resets the object it is given.
   - `crowd.collide` rebuilt a hash map of candidates each iteration. It now fills a vector indexed by grid slot.
 - **Follow-ups for M7 7.7:** the sequential parts are `crowd.grid`'s build (hash maps and a sort by id), the collision snapshots and `nav.plan`'s scan of every agent. They are about 4 ms a tick at 10k, so a 100k crowd needs them parallel or incremental.
+
+## 100,000 agents (M7 7.7, 2026-12-31)
+
+`cargo bench -p concordia-terra-crowd --bench crowd -- crowd_100k` on an i7-13700KF (8 fast and 8 slow cores, 24 threads), Linux, release profile, otherwise idle. One tick of the same field at 316 × 316 agents, avoidance and LOD on. It prints each step's last time after each group.
+
+| Threads | Before | After |
+|---|---|---|
+| 1 | 260.6 ms | 84.2 ms |
+| 8 | 84.8 ms | 16.4 ms |
+| 16 | | 13.8 ms |
+| 24 | | 13.3 ms |
+
+What each change gave (8 threads, in the order made):
+
+- **84.8 → 44 ms:** `nav.plan`, `crowd.grid` and their state checks no longer copy every agent into side tables (filtered queries and `ViewQuery::par_gather` instead); ids hash with `concordia_core::quick_hash`; `crowd.collide` iterates over plain arrays.
+- **44 → 33 ms:** neighbours and contacts are fixed-size lists, not a heap allocation an agent.
+- **33 → 28 ms:** `crowd.neighbours` follows simulation LOD.
+- **28 → 22 ms:** each thread has a Detour query pool of its own, on its own cache lines (hashing 16 pools made threads share); a corridor is rebuilt only when its agent leaves the first polygon.
+- **22 → 16.4 ms:** the grid keeps its id index while its members are the same; `crowd.collide` follows simulation LOD.
+- **Left, at 16 threads:** `crowd.grid` 3.0 ms (mostly one thread: the cells), `terra.lod` 1.8, `crowd.move` 1.8, `crowd.collide` 1.6, `crowd.avoid` 1.6.
