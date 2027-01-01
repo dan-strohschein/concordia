@@ -67,13 +67,16 @@ pub struct GiScene {
 const MIN_TRIANGLES: usize = 32;
 /// Proxies stay within this fraction of their mesh's extent.
 const PROXY_ERROR: f32 = 0.01;
+/// And within this many metres: rays start about a voxel (0.125 m) off the drawn surface, and must
+/// not start under its proxy.
+const PROXY_METRES: f32 = 0.05;
 /// What GI sees of a material it doesn't know.
 pub(crate) const FALLBACK: GiLook = GiLook {
     albedo: Vec3::splat(0.5),
     emission: Vec3::ZERO,
 };
 
-/// `mesh` simplified for GI rays (1% of its extent, at least 32 triangles).
+/// `mesh` simplified for GI rays (within 1% of its extent and 5 cm, at least 32 triangles).
 pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
     let fail = |reason: String| GiError::Proxy {
         mesh: format!("{} triangles", mesh.indices.len() / 3),
@@ -83,11 +86,13 @@ pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
         check(mesh).map_err(fail)?;
         mesh.indices.clone()
     } else {
+        let (lo, hi) = mesh.aabb;
+        let extent = (Vec3::from(hi) - Vec3::from(lo)).max_element();
         meshopt_sys::safe::simplify(
             &mesh.indices,
             &mesh.positions,
             MIN_TRIANGLES * 3,
-            PROXY_ERROR,
+            PROXY_ERROR.min(PROXY_METRES / extent.max(f32::MIN_POSITIVE)),
         )
         .map_err(|e| fail(e.to_string()))?
         .indices
