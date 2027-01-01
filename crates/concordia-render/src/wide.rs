@@ -55,6 +55,17 @@ pub(crate) fn filter_map<T: Send>(
     }
 }
 
+/// Sets each item of `out` to `f` of its index.
+pub(crate) fn set<T: Send>(out: &mut [T], f: impl Fn(usize) -> T + Sync) {
+    match pool(out.len()) {
+        Some(jobs) => jobs.par_chunks_mut(out, CHUNK, |at, part| {
+            let first = at * CHUNK.get();
+            part.iter_mut().zip(first..).for_each(|(to, i)| *to = f(i));
+        }),
+        None => out.iter_mut().zip(0..).for_each(|(to, i)| *to = f(i)),
+    }
+}
+
 /// Calls `f` with each item of `parts`, of `n` items' work in all.
 pub(crate) fn each<T: Send>(parts: &mut [T], n: usize, f: impl Fn(&mut T) + Sync) {
     match pool(n) {
@@ -70,4 +81,16 @@ pub(crate) fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
     (0..n)
         .step_by(CHUNK.get())
         .map(move |a| a..(a + CHUNK.get()).min(n))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn items_are_set_by_their_index_on_one_thread_or_many() {
+        for n in [3, 10_000] {
+            let mut out = vec![0; n];
+            super::set(&mut out, |i| i + 1);
+            assert!(out.into_iter().eq(1..=n));
+        }
+    }
 }

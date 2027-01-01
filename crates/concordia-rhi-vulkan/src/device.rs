@@ -1656,10 +1656,22 @@ impl Device for VulkanDevice {
     }
 
     fn write_buffer(&self, buffer: Buffer, offset: u64, data: &[u8]) -> Result<(), RhiError> {
+        self.fill_buffer(buffer, offset, data.len(), &mut |to| {
+            to.copy_from_slice(data)
+        })
+    }
+
+    fn fill_buffer(
+        &self,
+        buffer: Buffer,
+        offset: u64,
+        len: usize,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(), RhiError> {
         let mut state = self.lock()?;
         let bytes = state.resources.buffer_mut(buffer)?.mapped()?;
-        let range = byte_range(bytes.len(), offset, data.len() as u64)?;
-        copy_wide(&mut bytes[range], data);
+        let range = byte_range(bytes.len(), offset, len as u64)?;
+        fill(&mut bytes[range]);
         Ok(())
     }
 
@@ -1964,25 +1976,6 @@ impl Device for VulkanDevice {
         }
         self.release_surface(wsi, entry);
     }
-}
-
-/// Copies `from` to `to` (as long), on several threads when it is large: one core fills mapped
-/// memory at a fraction of the bus's rate (M7 7.7: a crowd's instance rows are 22 MB a frame).
-fn copy_wide(to: &mut [u8], from: &[u8]) {
-    const PART: usize = 4 << 20;
-    const THREADS: usize = 4;
-    debug_assert_eq!(to.len(), from.len());
-    let part = from.len().div_ceil(THREADS).max(PART);
-    std::thread::scope(|scope| {
-        let mut parts = to.chunks_mut(part).zip(from.chunks(part));
-        let first = parts.next();
-        for (to, from) in parts {
-            scope.spawn(move || to.copy_from_slice(from));
-        }
-        if let Some((to, from)) = first {
-            to.copy_from_slice(from);
-        }
-    });
 }
 
 fn byte_range(available: usize, offset: u64, len: u64) -> Result<std::ops::Range<usize>, RhiError> {

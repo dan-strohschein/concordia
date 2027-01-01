@@ -64,18 +64,16 @@ impl SkinFrame {
                     ..placed
                 })
             });
-            let refused = pose.is_some() && posed.is_none();
-            (
-                culled_as(posed.unwrap_or(unskinned), d.cull.as_ref()),
-                refused,
-            )
+            culled_as(posed.unwrap_or(unskinned), d.cull.as_ref())
         };
-        let (placements, refused): (Vec<_>, Vec<_>) =
-            crate::wide::collect(world.draws.len(), place)
-                .into_iter()
-                .unzip();
-        let refused = refused.iter().zip(&world.draws).filter(|(r, _)| **r);
-        let refused = refused.map(|(_, d)| d.mesh.clone()).collect();
+        let placements = crate::wide::collect(world.draws.len(), place);
+        let bound = placements.iter().zip(&world.draws);
+        let refused = bound
+            .filter(|(p, d)| {
+                p.pose.is_none() && d.skin.is_some_and(|s| pose_of(world, s).is_some())
+            })
+            .map(|(_, d)| d.mesh.clone())
+            .collect();
         Self {
             placements,
             palette,

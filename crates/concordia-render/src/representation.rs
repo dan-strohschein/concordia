@@ -6,6 +6,7 @@
 use concordia_core::math::Vec3;
 pub use concordia_render_types::Representation;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -77,6 +78,16 @@ impl RenderWorld {
         };
         out.build_skins();
         out
+    }
+
+    /// [`Self::represented`], or this world itself when that would equal it.
+    pub(crate) fn as_represented(&self, eye: Vec3) -> Cow<'_, RenderWorld> {
+        let plain = |d: &DrawItem| d.skin.is_none() && d.represented_by.is_none();
+        let same = self.skins.is_empty() && self.instance_clusters.is_empty();
+        match same && self.draws.iter().all(plain) {
+            true => Cow::Borrowed(self),
+            false => Cow::Owned(self.represented(eye)),
+        }
     }
 
     /// `draw` as seen from `eye`, or `None` when hidden (or a part its owner's cheap mesh replaces).

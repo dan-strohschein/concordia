@@ -3,6 +3,7 @@
 //! are culled, sorted with the other translucents, shaded and shadowed like any mesh. Glyph meshes
 //! and atlas pages are generated assets; ones no frame has drawn for a while are forgotten.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -28,11 +29,11 @@ pub(crate) struct SpriteFrames {
 
 impl SpriteFrames {
     /// `world` with its sprites drawn facing `view`, and the assets they generate.
-    pub(crate) fn place(
+    pub(crate) fn place<'a>(
         &mut self,
-        mut world: RenderWorld,
+        mut world: Cow<'a, RenderWorld>,
         view: &CameraView,
-    ) -> (RenderWorld, GeneratedAssets) {
+    ) -> (Cow<'a, RenderWorld>, GeneratedAssets) {
         self.frame += 1;
         if world.sprites.is_empty() {
             return (world, GeneratedAssets::default());
@@ -52,7 +53,8 @@ impl SpriteFrames {
         for reference in sprites.generated.held_refs() {
             self.last_used.insert(reference.clone(), self.frame);
         }
-        world.draws.extend(sprites.draws.into_iter().map(draw_item));
+        let drawn = sprites.draws.into_iter().map(draw_item);
+        world.to_mut().draws.extend(drawn);
         (world, sprites.generated)
     }
 

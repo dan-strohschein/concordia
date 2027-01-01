@@ -331,7 +331,8 @@ struct DrawOrder {
 
 /// Per-frame instance, material and mesh-table bytes, and the draw order.
 struct FrameBlocks {
-    instances: Vec<u8>,
+    /// The instance rows' buffer.
+    instances: Buffer,
     materials: Vec<u8>,
     /// The meshlet path's mesh table (two `uint4` per mesh; see `meshlet::mesh_row`).
     meshes: Vec<u8>,
@@ -1007,10 +1008,10 @@ impl Renderer {
         let mut frame = FrameResources::default();
         // Representation LOD is this camera's choice for this frame only (ADR-0076, E2).
         self.report_invalid_representations(world);
-        let represented = world.represented(crate::camera::eye(&view.world));
+        let represented = world.as_represented(crate::camera::eye(&view.world));
         // Billboards and 3D text face this frame's camera (M21 21.19).
         let (placed, generated) = self.sprites.place(represented, view);
-        let world = &placed;
+        let world: &RenderWorld = &placed;
         for stale in self.sprites.stale() {
             self.forget(&stale);
         }
@@ -1863,11 +1864,13 @@ impl Renderer {
             }
         };
         let kinds = Kinds::of(&world.draws);
-        crate::instance_params::report_problems(
-            &self.programs,
-            world.draws.iter(),
-            &mut self.invalid_params,
-        );
+        if kinds.iter().any(|k| k.params.is_some()) {
+            crate::instance_params::report_problems(
+                &self.programs,
+                world.draws.iter(),
+                &mut self.invalid_params,
+            );
+        }
         let device_arc = self.device.clone();
         let garments = self.garments.prepare(
             (device_arc.as_ref(), self.pipelines.compiler()),
@@ -2124,8 +2127,8 @@ impl Renderer {
         });
         let mut visibility = std::mem::take(&mut self.visibility);
         let blocks = self.instance_data(
-            (world, &kinds),
-            &skinning.placements,
+            (device, &mut up),
+            (world, &kinds, &skinning.placements),
             &materials,
             &view_m,
             (&crate::cull::Frustum::new(view_proj), &dynamic_items),
@@ -2336,7 +2339,7 @@ impl Renderer {
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
-        let inst_buf = frame.keep(up.buffer(device, &instances, "instances")?);
+        let inst_buf = frame.keep(instances);
         let mat_buf = frame.keep(up.buffer(device, &material_bytes, "materials")?);
         let mesh_buf = frame.keep(up.buffer(device, &mesh_table, "meshlet meshes")?);
         let post_fills = ui.post.clone();
@@ -2406,6 +2409,12 @@ impl Renderer {
         let mut path_instances: Vec<Option<(concordia_core::id::EntityId, u32)>> =
             vec![None; order.len()];
         let mut casting = std::hash::DefaultHasher::new();
+        let mut last_caster = None;
+        // Only the cascades' reuse asks what casts.
+        let keyed = shadows.is_some();
+        if keyed {
+            hash_casters(world, &order, &skinning.placements, &mut casting);
+        }
         // The surface cache captures any drawn instance's cards, seen or culled (M9 9.3b).
         let capturing = self.gi.surface_cache().is_some();
         let mut capture_sources: Vec<Option<CaptureSource>> = match capturing {
@@ -2463,13 +2472,16 @@ impl Renderer {
                 (Some(pass), Some(s)) if casts => Some(self.pipelines.mask_pass(device, pass, s)?),
                 _ => None,
             };
-            if casts {
+            if casts && keyed {
                 if caster_shader.as_ref().is_some_and(ShaderShape::per_frame) {
                     std::hash::Hash::hash(&world.time.to_bits(), &mut casting);
                 }
-                std::hash::Hash::hash(&mesh.indices, &mut casting);
-                std::hash::Hash::hash(&(kind, material_index), &mut casting);
-                hash_matrix(&placed.world, &mut casting);
+                let looks = (mesh.indices, kind, material_index);
+                if last_caster != Some(looks) {
+                    // Hashed once for a run of like casters, with where the run starts.
+                    std::hash::Hash::hash(&(looks, instance), &mut casting);
+                    last_caster = Some(looks);
+                }
                 if let Some(cloth) = &world.draws[item].cloth {
                     crate::cloth::hash_positions(cloth, &mut casting);
                 }
@@ -3004,7 +3016,7 @@ impl Renderer {
         );
         // A time-varying World Position Offset moves its surfaces though nothing else does.
         let ticked = self.motion.advance_time(world.time);
-        let swaying = ticked && self.programs.sways(world.draws.iter().map(|d| &d.material));
+        let swaying = ticked && self.programs.sways(kinds.iter().map(|k| &k.material));
         let draped = self
             .motion
             .advance_garments(world.draws.iter().filter_map(|d| {
@@ -3970,8 +3982,8 @@ impl Renderer {
 
     fn instance_data(
         &self,
-        (world, kinds): (&RenderWorld, &Kinds),
-        placements: &[Placement],
+        (device, up): (&dyn Device, &mut Uploads),
+        (world, kinds, placements): (&RenderWorld, &Kinds, &[Placement]),
         materials: &BTreeMap<AssetRef, Material>,
         view: &Mat4,
         (frustum, dynamic): (&crate::cull::Frustum, &[bool]),
@@ -4070,8 +4082,10 @@ impl Renderer {
             }
             .bytes()
         };
-        let instances = crate::wide::collect(order.len(), row).into_flattened();
-        debug_assert_eq!(instances.len(), order.len() * crate::frame::INSTANCE_BYTES);
+        let bytes = order.len() * crate::frame::INSTANCE_BYTES;
+        let instances = up.buffer_filled(device, bytes, "instances", &mut |rows| {
+            crate::wide::set(rows.as_chunks_mut().0, row);
+        })?;
         Ok(FrameBlocks {
             instances,
             materials: material_bytes,
@@ -6156,6 +6170,25 @@ fn hash_matrix(m: &Mat4, hasher: &mut impl std::hash::Hasher) {
         *at = v.to_bits().to_ne_bytes();
     }
     hasher.write(&bytes);
+}
+
+/// Hashes where the shadow casters among `order` are.
+fn hash_casters(
+    world: &RenderWorld,
+    order: &[DrawOrder],
+    placements: &[Placement],
+    hasher: &mut impl std::hash::Hasher,
+) {
+    let mut parts: Vec<_> = crate::wide::ranges(order.len()).map(|r| (r, 0)).collect();
+    crate::wide::each(&mut parts, order.len(), |(range, hash)| {
+        let mut hasher = std::hash::DefaultHasher::new();
+        let casts = |d: &&DrawOrder| world.draws[d.item].cast_shadows && d.caster.is_some();
+        for d in order[range.clone()].iter().filter(casts) {
+            hash_matrix(&placements[d.item].world, &mut hasher);
+        }
+        *hash = std::hash::Hasher::finish(&hasher);
+    });
+    parts.iter().for_each(|(_, hash)| hasher.write_u64(*hash));
 }
 
 /// Identifies the shadow maps' contents: the casters (meshes and world matrices), the cascades

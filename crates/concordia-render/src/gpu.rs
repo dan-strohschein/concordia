@@ -123,18 +123,24 @@ impl Uploads {
     }
 
     fn stage(&mut self, device: &dyn Device, bytes: &[u8]) -> Result<Buffer, RhiError> {
+        let staging = self.staging(device, bytes.len())?;
+        device.write_buffer(staging, 0, bytes)?;
+        Ok(staging)
+    }
+
+    /// A staging buffer for `len` bytes.
+    fn staging(&mut self, device: &dyn Device, len: usize) -> Result<Buffer, RhiError> {
         let staging = self.alloc(
             device,
             &BufferDesc {
-                size: nonzero(bytes.len()),
+                size: nonzero(len),
                 usage: BufferUsage::COPY_SRC,
                 memory: MemoryLocation::Upload,
                 label: "staging".into(),
             },
         )?;
-        device.write_buffer(staging, 0, bytes)?;
         self.staging.push(staging);
-        self.staged += bytes.len() as u64;
+        self.staged += len as u64;
         Ok(staging)
     }
 
@@ -169,18 +175,48 @@ impl Uploads {
             }
             _ => bytes,
         };
-        let usage = BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_DST | extra;
-        let gpu = self.alloc(
-            device,
-            &BufferDesc {
-                size: nonzero(bytes.len()),
-                usage,
-                memory: MemoryLocation::GpuOnly,
-                label: label.into(),
-            },
-        )?;
-        self.buffers.push(gpu);
+        let gpu = self.gpu_only(device, bytes.len(), label, extra)?;
         self.write_into(device, gpu, bytes)?;
+        Ok(gpu)
+    }
+
+    /// [`Uploads::buffer`] of `len` bytes that `fill` writes straight into the staging memory.
+    pub(crate) fn buffer_filled(
+        &mut self,
+        device: &dyn Device,
+        len: usize,
+        label: &str,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<Buffer, RhiError> {
+        if len < 16 {
+            let mut bytes = vec![0; len];
+            fill(&mut bytes);
+            return self.buffer(device, &bytes, label);
+        }
+        let gpu = self.gpu_only(device, len, label, BufferUsage::empty())?;
+        let staging = self.staging(device, len)?;
+        device.fill_buffer(staging, 0, len, fill)?;
+        self.copy_staged(staging, gpu, 0, len);
+        Ok(gpu)
+    }
+
+    /// A GPU-only bindless buffer of `len` bytes, to copy into.
+    fn gpu_only(
+        &mut self,
+        device: &dyn Device,
+        len: usize,
+        label: &str,
+        extra: BufferUsage,
+    ) -> Result<Buffer, RhiError> {
+        let usage = BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_DST | extra;
+        let desc = BufferDesc {
+            size: nonzero(len),
+            usage,
+            memory: MemoryLocation::GpuOnly,
+            label: label.into(),
+        };
+        let gpu = self.alloc(device, &desc)?;
+        self.buffers.push(gpu);
         Ok(gpu)
     }
 
@@ -226,14 +262,18 @@ impl Uploads {
             return Ok(());
         }
         let src = self.stage(device, bytes)?;
+        self.copy_staged(src, dst, offset, bytes.len());
+        Ok(())
+    }
+
+    fn copy_staged(&mut self, src: Buffer, dst: Buffer, dst_offset: u64, len: usize) {
         self.list.push(Command::CopyBuffer {
             src,
             src_offset: 0,
             dst,
-            dst_offset: offset,
-            size: bytes.len() as u64,
+            dst_offset,
+            size: len as u64,
         });
-        Ok(())
     }
 
     /// A sampled bindless texture with every mip of `data`.
