@@ -24,6 +24,7 @@ Bounding-volume hierarchies for ray queries on the CPU: a binned-SAH tree over b
 
 ## Common tasks
 - Moving objects: `Accel::set_transforms` for the instance level; `Bvh::refit` for a deformed mesh with the same triangles.
+- `Accel::place` moves instances without refitting the tree: only for devices that trace with ray queries, which never walk it.
 
 ## Don'ts
 - Don't change the node layout without updating every Slang traversal that reads it.
