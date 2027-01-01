@@ -17,12 +17,22 @@ use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
 use super::tracer::FarField;
 use crate::gi::GiScene;
-use crate::gi::probe_technique::placements;
+use crate::gi::scene::Walk;
 use crate::gi::scene_gpu::{RayScene, SharedScene};
+use crate::kinds::Kinds;
 use crate::{RenderError, RenderWorld, by_key};
 
 /// A drawn instance's field (its place among the scene's) and placement.
 type Placed = (u32, Mat4);
+
+/// Who reads the frame's distance field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    /// Something does.
+    Always,
+    /// Rays, where there are no ray queries.
+    WithoutRays,
+}
 
 /// The scene's fields and clipmap.
 pub(crate) struct PhotonScene {
@@ -94,15 +104,27 @@ impl PhotonScene {
     }
 
     /// This frame's clipmap work round `eye`: the atlas repacked when fields arrived, the bricks
-    /// near instances that moved, came or went marked, and the dirty bricks rebuilt. `rays`: the radiance
-    /// cache's scene of the same proxies, if it has one (else this keeps its own).
+    /// near instances that moved, came or went marked, and the dirty bricks rebuilt, unless rays need
+    /// none of it (`needed`). `rays`: the radiance cache's scene of the same proxies, if it has one
+    /// (else this keeps its own).
     pub(crate) fn prepare(
         &mut self,
         device: &dyn Device,
-        world: &RenderWorld,
+        (world, kinds): (&RenderWorld, &Kinds),
         eye: Vec3,
         rays: Option<RayScene>,
+        needed: Field,
     ) -> Result<Vec<Command>, RenderError> {
+        match rays {
+            Some(shared) => self.rays = Some(shared),
+            None => self.sync_hardware(device, (world, kinds))?,
+        }
+        self.clipmap.follow(eye);
+        if needed == Field::WithoutRays && self.rays.is_some() {
+            // Its levels' places alone; what moves meanwhile is found when it is needed again.
+            let list = self.clipmap.update(device, self.atlas.refs(), &[], 0)?;
+            return Ok(list.commands);
+        }
         if self.repack {
             let fields: Vec<&MeshSdf> = self.fields.values().collect();
             self.atlas.set_fields(device, &fields)?;
@@ -110,7 +132,6 @@ impl PhotonScene {
             // Records moved: every instance is rebuilt.
             self.placed.clear();
         }
-        self.clipmap.follow(eye);
         // Each mesh's field and its first record, in the atlas's order.
         let fields: Vec<(&MeshSdf, u32)> = self
             .fields
@@ -119,14 +140,13 @@ impl PhotonScene {
             .map(|(k, field)| (field, self.atlas.first_record(k)))
             .collect();
         let places: BTreeMap<&AssetRef, u32> = self.fields.keys().zip(0..).collect();
-        let kinds = crate::kinds::Kinds::of(&world.draws);
         let field_of = kinds.each(|k| places.get(&k.mesh).copied());
-        let now = by_key::sorted(crate::wide::filter_map(world.draws.len(), |i| {
+        let now = by_key::sorted(concordia_core::wide::filter_map(world.draws.len(), |i| {
             let draw = &world.draws[i];
             Some((draw.entity, (field_of[i]?, draw.world)))
         }));
         let changed = by_key::differing(&now, &self.placed);
-        let boxes = crate::wide::collect(changed.len(), |i| {
+        let boxes = concordia_core::wide::collect(changed.len(), |i| {
             let (field, world) = *changed[i];
             self.clipmap.world_bounds(&ClipInstance {
                 field: fields[field as usize].0,
@@ -138,7 +158,7 @@ impl PhotonScene {
         for (lo, hi) in boxes {
             self.clipmap.mark_changed(lo, hi);
         }
-        let instances: Vec<ClipInstance<'_>> = crate::wide::collect(now.len(), |i| {
+        let instances: Vec<ClipInstance<'_>> = concordia_core::wide::collect(now.len(), |i| {
             let (field, world) = now[i].1;
             let (field, first_record) = fields[field as usize];
             ClipInstance {
@@ -151,10 +171,6 @@ impl PhotonScene {
             .clipmap
             .update(device, self.atlas.refs(), &instances, usize::MAX)?;
         self.placed = now;
-        match rays {
-            Some(shared) => self.rays = Some(shared),
-            None => self.sync_hardware(device, world)?,
-        }
         Ok(list.commands)
     }
 
@@ -162,12 +178,12 @@ impl PhotonScene {
     fn sync_hardware(
         &mut self,
         device: &dyn Device,
-        world: &RenderWorld,
+        (world, kinds): (&RenderWorld, &Kinds),
     ) -> Result<(), RenderError> {
         let Some((proxies, hardware)) = &mut self.hardware else {
             return Ok(());
         };
-        proxies.place(placements(world));
+        proxies.place(world, kinds, Walk::on(device));
         self.rays = match proxies.accel().instances().is_empty() {
             true => None,
             false => hardware.sync(device, proxies)?.rays(),
@@ -181,9 +197,9 @@ impl PhotonScene {
     }
 
     /// The draws of `world` its own ray queries see, by instance (none without them).
-    pub(crate) fn traced(&self, world: &RenderWorld) -> Vec<u32> {
+    pub(crate) fn traced(&self, world: &RenderWorld, kinds: &Kinds) -> Vec<u32> {
         let own = self.hardware.as_ref().filter(|_| self.rays.is_some());
-        own.map_or_else(Vec::new, |(proxies, _)| proxies.placed_draws(world))
+        own.map_or_else(Vec::new, |(proxies, _)| proxies.placed_draws(world, kinds))
     }
 
     /// The far field beyond the clipmap (M9 9.8b2): its instances and the fields' atlas.

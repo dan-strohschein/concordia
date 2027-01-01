@@ -2,6 +2,7 @@
 //! drawn many times is stored once).
 
 use concordia_core::math::{Mat4, Vec3};
+use concordia_core::wide;
 
 use crate::BvhError;
 use crate::bvh::{Bvh, Tree};
@@ -64,28 +65,38 @@ impl Accel {
 
     /// Moves instances (`(index, world)`) and refits the instance level.
     pub fn set_transforms(&mut self, moves: &[(u32, Mat4)]) -> Result<(), BvhError> {
-        for &(index, world) in moves {
-            if index as usize >= self.instances.len() {
-                return Err(BvhError::NoInstance {
-                    index,
-                    count: self.instances.len(),
-                });
-            }
-            let det = world.determinant();
-            if det == 0.0 || !det.is_finite() {
-                return Err(BvhError::Singular { index });
-            }
-        }
-        for &(index, world) in moves {
-            self.instances[index as usize].world = world;
-            self.inverse[index as usize] = world.inverse();
-        }
-        let bounds: Vec<_> = self
-            .instances
-            .iter()
-            .map(|i| world_bounds(self.meshes[i.mesh as usize].bounds(), &i.world))
-            .collect();
+        self.place(moves)?;
+        let (meshes, instances) = (&self.meshes, &self.instances);
+        let bounds = wide::collect(instances.len(), |i| {
+            let instance = &instances[i];
+            world_bounds(meshes[instance.mesh as usize].bounds(), &instance.world)
+        });
         self.tree.refit(&bounds)
+    }
+
+    /// [`Accel::set_transforms`] leaving the instance level as it was: for hardware's own rays
+    /// ([`Accel::instances`] and [`Accel::inverses`] are right; `intersect`, `occluded` and
+    /// [`Accel::tree`] aren't until the next `set_transforms`).
+    pub fn place(&mut self, moves: &[(u32, Mat4)]) -> Result<(), BvhError> {
+        let count = self.instances.len();
+        let singular = |world: &Mat4| {
+            let det = world.determinant();
+            det == 0.0 || !det.is_finite()
+        };
+        let bad = |k: usize| moves[k].0 as usize >= count || singular(&moves[k].1);
+        if !wide::all(moves.len(), |k| !bad(k)) {
+            let index = (0..moves.len()).find(|k| bad(*k)).map_or(0, |k| moves[k].0);
+            return Err(match index as usize >= count {
+                true => BvhError::NoInstance { index, count },
+                false => BvhError::Singular { index },
+            });
+        }
+        let inverses = wide::collect(moves.len(), |k| moves[k].1.inverse());
+        for (&(index, world), inverse) in moves.iter().zip(inverses) {
+            self.instances[index as usize].world = world;
+            self.inverse[index as usize] = inverse;
+        }
+        Ok(())
     }
 
     /// The nearest hit along `ray`.

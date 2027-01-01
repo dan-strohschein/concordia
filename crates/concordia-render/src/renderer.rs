@@ -24,7 +24,7 @@ use crate::forward_pass::{Draw, add_forward};
 use crate::frame::{DrawPush, FrameParams, IblParams, frame_block};
 use crate::gpu::{GpuAssets, GpuMesh, SharedPool, Uploads};
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
-use crate::kinds::Kinds;
+use crate::kinds::{Kinds, MeshId, PerKind};
 use crate::lighting::punctual_lights;
 use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
 use crate::pipelines::{Geometry, MaskPass, OUTPUT, Pipelines};
@@ -191,6 +191,9 @@ pub struct Renderer {
     last_culling: Option<Vec<crate::CulledMeshlet>>,
     /// The visibility runs of meshlet-path instances (two-pass occlusion, M4 4.4b).
     visibility: crate::visibility::Visibility<crate::visibility::VisKey>,
+    mesh_ids: crate::kinds::MeshIds,
+    /// The last frame's world as its camera drew it.
+    represented: crate::representation::KeptWorld,
     /// The GPU buffer they live in.
     visibility_buffer: crate::visibility::VisibilityBuffer,
     /// A surface image acquired ahead of its frame (`acquire_ahead`), with its size.
@@ -314,6 +317,8 @@ impl std::fmt::Debug for FrameCallbacks {
 struct KindLook {
     mesh: GpuMesh,
     shape: Option<ProgramShape>,
+    /// Whether it casts shadows.
+    casts: bool,
     /// Its forward pipeline, once one of them is seen.
     pipeline: Option<Pipeline>,
 }
@@ -643,6 +648,8 @@ impl Renderer {
             cull_readback: false,
             last_culling: None,
             visibility: Default::default(),
+            mesh_ids: Default::default(),
+            represented: Default::default(),
             visibility_buffer: Default::default(),
             ahead: None,
             environments: EnvironmentCache::default(),
@@ -1012,8 +1019,10 @@ impl Renderer {
         let allocated = self.recycle.created();
         let mut frame = FrameResources::default();
         // Representation LOD is this camera's choice for this frame only (ADR-0076, E2).
-        self.report_invalid_representations(world);
-        let represented = world.as_represented(crate::camera::eye(&view.world));
+        let mut kept = std::mem::take(&mut self.represented);
+        let drawn = Kinds::of(&world.draws);
+        self.report_invalid_representations(world, &drawn);
+        let represented = kept.draw(world, &drawn, crate::camera::eye(&view.world));
         // Billboards and 3D text face this frame's camera (M21 21.19).
         let (placed, generated) = self.sprites.place(represented, view);
         let world: &RenderWorld = &placed;
@@ -1044,6 +1053,8 @@ impl Renderer {
             }
             Err(e) => Err(e),
         };
+        kept.keep(placed);
+        self.represented = kept;
         self.note_post_settings(&view.camera);
         self.leave_view();
         if !matches!(output, Output::Readback) {
@@ -1737,6 +1748,7 @@ impl Renderer {
             self.retired.buffers.extend(mesh.buffers());
             self.gi.forget_mesh(reference);
         }
+        self.mesh_ids.forget(reference);
         self.assets.joint_bounds.remove(reference);
         if let Some((texture, _)) = self.assets.textures.remove(reference) {
             self.retired.textures.push(texture);
@@ -1876,7 +1888,8 @@ impl Renderer {
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
         let target_draws = self.render_targets.take();
-        let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
+        let mut kinds = std::sync::Arc::new(Kinds::of(&world.draws));
+        let mut resolved = crate::assets::resolve_kinds(world, &kinds, assets, &|r| self.holds(r))?;
         crate::assets::add_draws(&mut resolved, &target_draws, assets, &|r| self.holds(r))?;
         crate::assets::add_ui_materials(&mut resolved, &ui, assets, &|r| self.holds(r));
         let mut materials = self.load_assets(&resolved, &mut up)?;
@@ -1895,10 +1908,10 @@ impl Renderer {
             }
             false => {
                 expanded = self.expand_instances(world, view_proj);
+                kinds = std::sync::Arc::new(Kinds::of(&expanded.draws));
                 &expanded
             }
         };
-        let kinds = Kinds::of(&world.draws);
         if kinds.iter().any(|k| k.params.is_some()) {
             crate::instance_params::report_problems(
                 &self.programs,
@@ -1917,6 +1930,7 @@ impl Renderer {
             frame.keep(*b);
         });
         self.stats.cloth = garments.stats;
+        let mesh_ids = kinds.each(|k| self.mesh_ids.of(&k.mesh));
         let mut skinning = SkinFrame::new(
             world,
             &kinds.each(|k| &self.assets.meshes[&k.mesh]),
@@ -2077,19 +2091,106 @@ impl Renderer {
                 Vec::new()
             }
         };
-        let vsm = match vsm_on {
-            true => match vsm_set {
-                Some(set) => Some(self.prepare_vsm(
-                    world,
-                    (&skinning.placements, &particle_bounds),
-                    (view, dir, view_proj, height, set.page),
-                    blended,
-                    (&mut up, frame),
-                )?),
-                None => None,
-            },
-            false => None,
+        // Captures wait for a new environment's prefiltering; viewport frames draw without it.
+        let wait = matches!(output, Output::Readback);
+        self.stats.sky_captured = false;
+        let lighting = self.environment_lighting(
+            world,
+            (device, &mut up, &mut resolved),
+            (&materials, eye(&view.world)),
+            wait,
+        )?;
+        let sky_drawn = self.sky_material_drawn(world, &materials);
+        self.stats.environment_pending = world.environment.is_some() && lighting.is_none();
+        // A solid background is drawn by the plain sky pass, over any sky material (M21 21.44).
+        let environment = match (lighting, &world.environment) {
+            (Some(l), Some(env)) => {
+                let plain = sky_drawn.is_none() || env.background.is_some();
+                Some((ambient_sh(env, &l), l.levels, env.skybox && plain))
+            }
+            _ => None,
         };
+        let lod_view = concordia_render_types::LodView::new(
+            eye(&view.world),
+            &view.camera.projection,
+            height.get(),
+            self.lod_threshold,
+        );
+        let size_cut = lod_view.size_cut(self.min_object_pixels);
+        // The ambient SH9 is already in nits (its intensity applied).
+        let sky_sh = environment.as_ref().map(|(sh, _, _)| (*sh, 1.0));
+        let screen = match normals_target {
+            Some(t) => Some(crate::gi::photon::gather::GiScreen {
+                normals: device.texture_index(t)?.0,
+                size: (width.get(), height.get()),
+                view_proj,
+                inv_view_proj: view_proj.inverse(),
+                eye: eye(&view.world),
+                lobes: lobes_target
+                    .map(|l| device.texture_index(l).map(|i| i.0))
+                    .transpose()?,
+            }),
+            None => None,
+        };
+        let compiler = self.pipelines.shared_compiler();
+        let gi_frame = crate::gi::GiFrame {
+            device,
+            compiler: compiler.as_ref(),
+            world,
+            kinds: &kinds,
+            camera: &view.world,
+            sky: sky_sh,
+            screen,
+            view_mode,
+        };
+        // GI reads nothing the shadows' plan or the instances make, so a crowd's are made beside it.
+        let mut gi_state = std::mem::take(&mut self.gi);
+        let shadows_and_instances = || {
+            let vsm = match vsm_on {
+                true => match vsm_set {
+                    Some(set) => Some(self.prepare_vsm(
+                        (world, &kinds, &mesh_ids),
+                        (&skinning.placements, &particle_bounds),
+                        (view, dir, view_proj, height, set.page),
+                        blended,
+                        (&mut up, frame),
+                    )?),
+                    None => None,
+                },
+                false => None,
+            };
+            // Each draw's shadow class (4.7b): drawn into dynamic pages.
+            let dynamic_items: Vec<bool> = match &vsm {
+                Some(job) => {
+                    self.note_casters((world, &kinds), job);
+                    let mut dynamic = vec![false; world.draws.len()];
+                    job.dynamic.iter().for_each(|i| dynamic[*i as usize] = true);
+                    dynamic
+                }
+                None => vec![false; world.draws.len()],
+            };
+            let mut visibility = std::mem::take(&mut self.visibility);
+            let blocks = self.instance_data(
+                (device, &mut up),
+                (world, &kinds, &mesh_ids),
+                &skinning.placements,
+                (&materials, &view_m),
+                (
+                    &crate::cull::Frustum::new(view_proj),
+                    &size_cut,
+                    &dynamic_items,
+                ),
+                &mut visibility,
+            );
+            self.visibility = visibility;
+            Ok::<_, RenderError>((vsm, dynamic_items, blocks?))
+        };
+        let (made, gi) =
+            concordia_core::wide::both(world.draws.len(), shadows_and_instances, || {
+                gi_state.prepare(&gi_frame)
+            });
+        self.gi = gi_state;
+        let ((vsm, dynamic_items, blocks), gi) = (made?, gi?);
         self.stats.shadows.transmittance_layers = match &vsm {
             Some(job) => job.layers.count(),
             None => u64::from(!cascade_layers.is_empty()),
@@ -2111,16 +2212,6 @@ impl Renderer {
             );
         }
         let light_buf = frame.keep(up.buffer(device, &lights.rows, "lights")?);
-        // Each draw's shadow class (4.7b): drawn into dynamic pages.
-        let dynamic_items: Vec<bool> = match &vsm {
-            Some(job) => {
-                self.note_casters(world, job);
-                let mut dynamic = vec![false; world.draws.len()];
-                job.dynamic.iter().for_each(|i| dynamic[*i as usize] = true);
-                dynamic
-            }
-            None => vec![false; world.draws.len()],
-        };
         let vsm_rows = match &vsm {
             Some(j) => Some([
                 j.views,
@@ -2131,25 +2222,6 @@ impl Renderer {
             None => None,
         };
         let palette_buf = frame.keep(up.buffer(device, &skinning.palette, "joint palettes")?);
-        // Captures wait for a new environment's prefiltering; viewport frames draw without it.
-        let wait = matches!(output, Output::Readback);
-        self.stats.sky_captured = false;
-        let lighting = self.environment_lighting(
-            world,
-            (device, &mut up, &mut resolved),
-            (&materials, eye(&view.world)),
-            wait,
-        )?;
-        let sky_drawn = self.sky_material_drawn(world, &materials);
-        self.stats.environment_pending = world.environment.is_some() && lighting.is_none();
-        // A solid background is drawn by the plain sky pass, over any sky material (M21 21.44).
-        let environment = match (lighting, &world.environment) {
-            (Some(l), Some(env)) => {
-                let plain = sky_drawn.is_none() || env.background.is_some();
-                Some((ambient_sh(env, &l), l.levels, env.skybox && plain))
-            }
-            _ => None,
-        };
         let shadow_params = shadows.as_ref().map(|(cascades, settings, maps)| {
             let mut indices = [0u32; 4];
             maps.iter()
@@ -2158,34 +2230,13 @@ impl Renderer {
                 .for_each(|(i, (_, m))| indices[i] = *m);
             (cascades.as_slice(), settings, indices)
         });
-        let lod_view = concordia_render_types::LodView::new(
-            eye(&view.world),
-            &view.camera.projection,
-            height.get(),
-            self.lod_threshold,
-        );
-        let size_cut = lod_view.size_cut(self.min_object_pixels);
-        let mut visibility = std::mem::take(&mut self.visibility);
-        let blocks = self.instance_data(
-            (device, &mut up),
-            (world, &kinds, &skinning.placements),
-            &materials,
-            &view_m,
-            (
-                &crate::cull::Frustum::new(view_proj),
-                &size_cut,
-                &dynamic_items,
-            ),
-            &mut visibility,
-        );
-        self.visibility = visibility;
         let FrameBlocks {
             instances,
             materials: material_bytes,
             meshes: mesh_table,
             order,
             rows: material_rows,
-        } = blocks?;
+        } = blocks;
         self.stats.instances = crate::InstanceCounts {
             instances: self.instances.instances,
             clusters: self.instances.clusters,
@@ -2240,30 +2291,6 @@ impl Renderer {
             (None, Some(s)) => (s.offset, s.mip_bias),
             (None, None) => ([0.0; 2], 0.0),
         };
-        // The ambient SH9 is already in nits (its intensity applied).
-        let sky_sh = environment.as_ref().map(|(sh, _, _)| (*sh, 1.0));
-        let screen = match normals_target {
-            Some(t) => Some(crate::gi::photon::gather::GiScreen {
-                normals: device.texture_index(t)?.0,
-                size: (width.get(), height.get()),
-                view_proj,
-                inv_view_proj: view_proj.inverse(),
-                eye: eye(&view.world),
-                lobes: lobes_target
-                    .map(|l| device.texture_index(l).map(|i| i.0))
-                    .transpose()?,
-            }),
-            None => None,
-        };
-        let gi = self.gi.prepare(&crate::gi::GiFrame {
-            device,
-            compiler: self.pipelines.compiler(),
-            world,
-            camera: &view.world,
-            sky: sky_sh,
-            screen,
-            view_mode,
-        })?;
         let gi_params = gi.as_ref().and_then(|p| p.params);
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
         let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
@@ -2471,8 +2498,28 @@ impl Renderer {
         let mut looks = kinds.each(|k| KindLook {
             mesh: self.assets.meshes[&k.mesh],
             shape: programs.shape(&k.material).cloned(),
+            casts: k.cast_shadows,
             pipeline: None,
         });
+        // What each instance's placement decides, which a crowd's order scatters in memory.
+        let places = concordia_core::wide::collect(order.len(), |i| {
+            let (item, meshlet_row) = (order[i].item, order[i].meshlet_row);
+            let (draw, placed) = (&world.draws[item], &skinning.placements[item]);
+            let sphere = match vsm_on || local_on {
+                true => crate::vsm::world_sphere(placed.bounds, &placed.world),
+                false => concordia_core::math::Vec4::ZERO,
+            };
+            // The M1 path draws the coarsest level within the view's pixel error (21.89).
+            let lod = match (meshlet_row, &draw.cloth) {
+                (None, None) => {
+                    crate::mesh_lod::pick(&lod_view, &looks[item].mesh, placed.world, draw.lod_bias)
+                }
+                _ => 0,
+            };
+            (sphere, lod)
+        });
+        // The last instance's mesh: a run of like ones shares it.
+        let mut last_mesh: (Option<(usize, usize)>, Option<crate::gpu::GpuMesh>) = (None, None);
         for (
             instance,
             DrawOrder {
@@ -2488,20 +2535,19 @@ impl Renderer {
             let instance = instance as u32;
             let placed = &skinning.placements[item];
             let look = looks.get_mut(item);
-            let full = look.mesh;
-            // The M1 path draws the coarsest level within the view's pixel error (21.89).
-            let lod = match (meshlet_row, &world.draws[item].cloth) {
-                (None, None) => crate::mesh_lod::pick(
-                    &lod_view,
-                    &full,
-                    placed.world,
-                    world.draws[item].lod_bias,
-                ),
-                _ => 0,
-            };
-            let mesh = crate::cloth::streams(full.at_lod(lod), garments.deformed[item]);
+            let (sphere, lod) = places[instance as usize];
+            // A garment's streams are its own.
+            let deformed = garments.deformed[item];
+            let drawn = deformed.is_none().then(|| (kinds.number(item), lod));
+            if drawn.is_none() || last_mesh.0 != drawn {
+                last_mesh = (
+                    drawn,
+                    Some(crate::cloth::streams(look.mesh.at_lod(lod), deformed)),
+                );
+            }
+            let Some(mesh) = &last_mesh.1 else { continue };
             // Additive surfaces cast nothing (M21 21.12).
-            let casts = world.draws[item].cast_shadows && kind.is_some();
+            let casts = look.casts && kind.is_some();
             let shape = &look.shape;
             // The shader graph's part its mask or tint runs in its shadow passes (ADR-0386).
             let caster_pass = kind.and_then(|k| k.mask_pass(vsm_on));
@@ -2533,7 +2579,7 @@ impl Renderer {
                 }
             }
             let variant = (samples, state);
-            let push = DrawPush {
+            let push = || DrawPush {
                 frame: frame_i,
                 instances: inst_i,
                 instance,
@@ -2556,7 +2602,7 @@ impl Renderer {
             };
             if captured[item] {
                 let source = CaptureSource {
-                    push,
+                    push: push(),
                     vertices: mesh.count,
                     shape: shape.clone(),
                     cull: state.cull,
@@ -2590,32 +2636,23 @@ impl Renderer {
                 });
                 if whole && local_on {
                     // Local maps draw meshlet-path casters whole (4.7c, C8).
-                    local_spheres.push((
-                        crate::vsm::world_sphere(placed.bounds, &placed.world),
-                        dynamic_items[item],
-                    ));
-                    append_caster(&mut local_casters, caster_draw(instance, &mesh));
+                    local_spheres.push((sphere, dynamic_items[item]));
+                    append_caster(&mut local_casters, caster_draw(instance, mesh));
                 }
                 if let Some(kind) = kind.filter(|_| casts && !whole) {
                     if vsm_on {
-                        caster_spheres.push((
-                            crate::vsm::world_sphere(placed.bounds, &placed.world),
-                            dynamic_items[item],
-                        ));
+                        caster_spheres.push((sphere, dynamic_items[item]));
                     }
-                    let draw = shadow_caster(instance, &mesh, material_index, (kind, shaped));
+                    let draw = shadow_caster(instance, mesh, material_index, (kind, shaped));
                     append_caster(&mut casters, draw);
                 }
                 continue;
             }
             if let Some(kind) = kind.filter(|_| casts) {
                 if vsm_on {
-                    caster_spheres.push((
-                        crate::vsm::world_sphere(placed.bounds, &placed.world),
-                        dynamic_items[item],
-                    ));
+                    caster_spheres.push((sphere, dynamic_items[item]));
                 }
-                let draw = shadow_caster(instance, &mesh, material_index, (kind, shaped));
+                let draw = shadow_caster(instance, mesh, material_index, (kind, shaped));
                 append_caster(&mut casters, draw);
             }
             if !visible {
@@ -2639,9 +2676,9 @@ impl Renderer {
                             .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, &s))
                             .transpose()?;
                         let cutout = (CasterKind::Cutout, graph);
-                        shadow_caster(instance, &mesh, material_index, cutout)
+                        shadow_caster(instance, mesh, material_index, cutout)
                     }
-                    _ => caster_draw(instance, &mesh),
+                    _ => caster_draw(instance, mesh),
                 };
                 depth.push.cascade = crate::meshlet_pass::CAMERA_DEPTH_VIEW;
                 if state.blended() {
@@ -2662,7 +2699,7 @@ impl Renderer {
             };
             let batch = (pipeline, material_index, mesh.indices, mesh.positions);
             // The blended draws' sort key (`instance_data`), for placing particles.
-            let depth_key = {
+            let depth_key = || {
                 let (lo, hi) = placed.bounds;
                 view_m
                     .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
@@ -2682,10 +2719,14 @@ impl Renderer {
                     shape.as_ref(),
                     Geometry::Mesh,
                 )?;
-                draw_depths.push(depth_key);
+                draw_depths.push(depth_key());
                 draws.push(Draw {
                     pipeline: depth_pipeline,
-                    push: DrawPush { prepass: 1, ..push }.bytes(),
+                    push: DrawPush {
+                        prepass: 1,
+                        ..push()
+                    }
+                    .bytes(),
                     vertices: mesh.count,
                     instances: 1,
                     batch: (depth_pipeline, material_index, mesh.indices, mesh.positions),
@@ -2699,10 +2740,10 @@ impl Renderer {
                     d.instances += 1
                 }
                 _ => draws.push({
-                    draw_depths.push(depth_key);
+                    draw_depths.push(depth_key());
                     Draw {
                         pipeline,
-                        push: push.bytes(),
+                        push: push().bytes(),
                         vertices: mesh.count,
                         instances: 1,
                         batch,
@@ -3715,7 +3756,7 @@ impl Renderer {
     /// with (unjittered) `view_proj` at `height` scene pixels; buffers are kept by `frame`.
     fn prepare_vsm(
         &mut self,
-        world: &RenderWorld,
+        (world, kinds, mesh_ids): (&RenderWorld, &Kinds, &PerKind<'_, MeshId>),
         (placements, particles): (&[Placement], &[crate::sparx::shadow::CasterBounds]),
         (view, dir, view_proj, height, pipelines): (
             &CameraView,
@@ -3741,7 +3782,7 @@ impl Renderer {
                 crate::vsm::Footprint::Fixed(h / height.get() as f32)
             }
         };
-        let (items, states) = self.caster_states(world, placements).into_iter().unzip();
+        let (items, states) = self.caster_states((world, kinds, mesh_ids), placements);
         let locals = local_candidates(world, view, &view_proj);
         let mut input = crate::vsm::JobIn {
             settings: &self.vsm_settings,
@@ -3787,20 +3828,26 @@ impl Renderer {
         Ok(job)
     }
 
-    /// Every shadow caster's draw, key and state for the VSM ledger (M4 4.7b): its world sphere (the
+    /// Every shadow caster's draw, and its key and state for the VSM ledger (M4 4.7b): its world sphere (the
     /// mesh's caster box, or the posed bounds when skinned) and a hash of its mesh, material and pose.
+    #[allow(clippy::type_complexity)]
     fn caster_states(
         &self,
-        world: &RenderWorld,
+        (world, kinds, mesh_ids): (&RenderWorld, &Kinds, &PerKind<'_, MeshId>),
         placements: &[Placement],
-    ) -> Vec<(u32, (crate::visibility::VisKey, crate::vsm::CasterInput))> {
+    ) -> (
+        Vec<u32>,
+        Vec<(crate::visibility::VisKey, crate::vsm::CasterInput)>,
+    ) {
         use std::hash::{Hash, Hasher};
         let occurrence = occurrences(world);
         // What a kind's draws share: its mesh, whether it is redrawn every frame, and the hash's
         // start.
-        let kinds = crate::kinds::Kinds::of(&world.draws);
         let shared = kinds.each(|kind| {
             let mesh = self.assets.meshes.get(&kind.mesh)?;
+            if !kind.cast_shadows {
+                return None;
+            }
             let mut shape = std::hash::DefaultHasher::new();
             kind.mesh.hash(&mut shape);
             kind.material.hash(&mut shape);
@@ -3812,11 +3859,11 @@ impl Renderer {
         });
         let programs = &self.programs;
         let n = world.draws.len().min(placements.len());
-        crate::wide::filter_map(n, |i| {
+        let items =
+            concordia_core::wide::filter_map(n, |i| shared[i].is_some().then_some(i as u32));
+        let states = concordia_core::wide::filter_map(items.len(), |k| {
+            let i = items[k] as usize;
             let (d, placed, n) = (&world.draws[i], &placements[i], occurrence[i]);
-            if !d.cast_shadows {
-                return None;
-            }
             let (mesh, redrawn, shape) = shared[i].as_ref()?;
             let mut shape = shape.clone();
             crate::instance_params::hash_block(programs, d, &mut shape);
@@ -3843,16 +3890,14 @@ impl Renderer {
                 skinned: placed.pose.is_some() || *redrawn,
                 hint: d.mobility,
             };
-            Some((
-                i as u32,
-                ((d.entity, crate::kinds::MeshKey::of(d), n), input),
-            ))
-        })
+            Some(((d.entity, mesh_ids[i], n), input))
+        });
+        (items, states)
     }
 
     /// Records the frame's dynamic casters in the stats and warns, once per entity, about a
     /// `Static` hint on a caster that moved or is skinned (4.7b).
-    fn note_casters(&mut self, world: &RenderWorld, job: &crate::vsm::VsmJob) {
+    fn note_casters(&mut self, (world, kinds): (&RenderWorld, &Kinds), job: &crate::vsm::VsmJob) {
         let s = &mut self.stats.shadows;
         s.casters_dynamic = job.dynamic.len() as u64;
         s.local_lights_shadowed = job.local_lights.iter().flatten().count() as u64;
@@ -3861,14 +3906,19 @@ impl Renderer {
             .dropped(job.local_dropped, self.vsm_settings.max_local_lights);
         s.static_hint_moved = job.static_hint_moved.len() as u64;
         for (entity, mesh, _) in &job.static_hint_moved {
-            if self.hint_warned.insert(*entity) {
-                tracing::warn!(target: "concordia::render", %entity, mesh = %mesh.mesh(), "mobility Static, but it moves: each move redraws its shadow pages; Auto or Movable is cheaper");
+            if let Some(mesh) = self.mesh_ids.mesh(*mesh)
+                && self.hint_warned.insert(*entity)
+            {
+                tracing::warn!(target: "concordia::render", %entity, mesh = %mesh, "mobility Static, but it moves: each move redraws its shadow pages; Auto or Movable is cheaper");
             }
         }
-        let skinned_static = world.draws.iter().filter(|d| {
-            d.skin.is_some() && d.cast_shadows && d.mobility == concordia_assets::Mobility::Static
-        });
-        for d in skinned_static {
+        let fixed = |k: &crate::DrawKind| {
+            k.cast_shadows && k.mobility == concordia_assets::Mobility::Static
+        };
+        if !kinds.iter().any(fixed) {
+            return;
+        }
+        for d in world.draws.iter().filter(|d| d.skin.is_some() && fixed(d)) {
             if self.hint_warned.insert(d.entity) {
                 tracing::warn!(target: "concordia::render", entity = %d.entity, "mobility Static ignored on a skinned mesh: its shadow is redrawn every frame");
             }
@@ -3986,9 +4036,16 @@ impl Renderer {
         out
     }
 
-    /// Logs, once per mesh, skinned meshes drawn at their bind pose.
     /// Logs each entity whose `Representation` is invalid once (it is drawn full).
-    fn report_invalid_representations(&mut self, world: &RenderWorld) {
+    fn report_invalid_representations(&mut self, world: &RenderWorld, kinds: &Kinds) {
+        let invalid = |k: &crate::DrawKind| {
+            k.representation
+                .as_ref()
+                .is_some_and(|r| r.validate().is_err())
+        };
+        if !kinds.iter().any(invalid) {
+            return;
+        }
         for draw in &world.draws {
             let (Some(by), Some(representation)) = (&draw.represented_by, &draw.representation)
             else {
@@ -4043,9 +4100,9 @@ impl Renderer {
     fn instance_data(
         &self,
         (device, up): (&dyn Device, &mut Uploads),
-        (world, kinds, placements): (&RenderWorld, &Kinds, &[Placement]),
-        materials: &BTreeMap<AssetRef, Material>,
-        view: &Mat4,
+        (world, kinds, mesh_ids): (&RenderWorld, &Kinds, &PerKind<'_, MeshId>),
+        placements: &[Placement],
+        (materials, view): (&BTreeMap<AssetRef, Material>, &Mat4),
         (frustum, size_cut, dynamic): (
             &crate::cull::Frustum,
             &concordia_render_types::SizeCut,
@@ -4075,7 +4132,7 @@ impl Renderer {
             meshlet_row: None,
         };
         let mut order: Vec<DrawOrder> = match world.instance_clusters.is_empty() {
-            true => crate::wide::collect(world.draws.len(), |item| {
+            true => concordia_core::wide::collect(world.draws.len(), |item| {
                 let p = &placements[item];
                 placed(
                     item,
@@ -4098,7 +4155,7 @@ impl Renderer {
                 .z
         };
         let places = kinds.each(|k| &k.mesh).ranked();
-        crate::wide::sort_by(&mut order, |a, b| {
+        concordia_core::wide::sort_by(&mut order, |a, b| {
             match (a.state.blended(), b.state.blended()) {
                 // Opaque: those with their own depth state last (untested ones draw over the rest,
                 // unwritten ones aren't painted over by what is behind them), grouped by pipeline,
@@ -4124,7 +4181,7 @@ impl Renderer {
             }
         });
         let meshes = self.assign_mesh_rows(kinds, placements, &mut order);
-        let bases = self.visibility_bases(world, &order, visibility);
+        let bases = self.visibility_bases((world, mesh_ids), &order, visibility);
         let blocks = crate::instance_params::append_blocks(
             &kinds.each(|k| self.programs.per_instance(&k.material)),
             order.iter().map(|d| (d.item, &world.draws[d.item])),
@@ -4156,7 +4213,7 @@ impl Renderer {
         };
         let bytes = order.len() * crate::frame::INSTANCE_BYTES;
         let instances = up.buffer_filled(device, bytes, "instances", &mut |rows| {
-            crate::wide::set(rows.as_chunks_mut().0, row);
+            concordia_core::wide::set(rows.as_chunks_mut().0, row);
         })?;
         Ok(FrameBlocks {
             instances,
@@ -4171,7 +4228,7 @@ impl Renderer {
     /// occurrence) holds in `visibility`, whose other keys are pruned.
     fn visibility_bases(
         &self,
-        world: &RenderWorld,
+        (world, mesh_ids): (&RenderWorld, &PerKind<'_, MeshId>),
         order: &[DrawOrder],
         visibility: &mut crate::visibility::Visibility<crate::visibility::VisKey>,
     ) -> Vec<u32> {
@@ -4186,8 +4243,7 @@ impl Renderer {
             let draw = &world.draws[d.item];
             let meshlets = self.assets.meshes[&draw.mesh].meshlets;
             if let (Some(_), Some((_, info))) = (d.meshlet_row, meshlets) {
-                let mesh = crate::kinds::MeshKey::of(draw);
-                let key = (draw.entity, mesh, occurrence[d.item]);
+                let key = (draw.entity, mesh_ids[d.item], occurrence[d.item]);
                 wanted.push((key, info.meshlets));
                 at.push(i);
             }
@@ -6250,8 +6306,10 @@ fn hash_casters(
     placements: &[Placement],
     hasher: &mut impl std::hash::Hasher,
 ) {
-    let mut parts: Vec<_> = crate::wide::ranges(order.len()).map(|r| (r, 0)).collect();
-    crate::wide::each(&mut parts, order.len(), |(range, hash)| {
+    let mut parts: Vec<_> = concordia_core::wide::ranges(order.len())
+        .map(|r| (r, 0))
+        .collect();
+    concordia_core::wide::each(&mut parts, order.len(), |(range, hash)| {
         let mut hasher = std::hash::DefaultHasher::new();
         let casts = |d: &&DrawOrder| world.draws[d.item].cast_shadows && d.caster.is_some();
         for d in order[range.clone()].iter().filter(casts) {
@@ -6324,10 +6382,10 @@ fn caster_bounds(
             .map(|(_, p)| (p.bounds, p.world))
     };
     let count = world.draws.len();
-    let mut parts: Vec<_> = crate::wide::ranges(count)
+    let mut parts: Vec<_> = concordia_core::wide::ranges(count)
         .map(|range| (range, (Vec3::ZERO, Vec3::ZERO)))
         .collect();
-    crate::wide::each(&mut parts, count, |(range, bounds)| {
+    concordia_core::wide::each(&mut parts, count, |(range, bounds)| {
         *bounds = extents(casters(range.clone()));
     });
     let particles = extents(particles.iter().map(|b| (b.bounds, b.world)));
@@ -6404,33 +6462,29 @@ fn draw_seed(draw: &crate::DrawItem) -> u128 {
 /// How many draws of the same entity and mesh come before each draw.
 fn occurrences(world: &RenderWorld) -> Vec<u32> {
     let draws = &world.draws;
+    let pairs = draws.len().saturating_sub(1);
+    let sorted = concordia_core::wide::all(pairs, |i| draws[i].entity <= draws[i + 1].entity);
     // Entities with more than one draw, wherever they are, are counted; the rest have one each.
-    let mut seen: BTreeMap<(EntityId, &AssetRef), u32> = BTreeMap::new();
-    let sorted = draws.windows(2).take_while(|w| w[0].entity <= w[1].entity);
-    let sorted = sorted.count() + 1;
-    let alone = |i: usize| {
-        let same = |j: Option<usize>| {
-            let other = j.and_then(|j| draws.get(j));
-            other.is_some_and(|d| d.entity == draws[i].entity)
-        };
-        sorted >= draws.len() && !same(i.checked_sub(1)) && !same(Some(i + 1))
+    const COUNTED: u32 = u32::MAX;
+    let same = |i: usize, j: Option<usize>| {
+        let other = j.and_then(|j| draws.get(j));
+        other.is_some_and(|d| d.entity == draws[i].entity)
     };
-    draws
-        .iter()
-        .enumerate()
-        .map(|(i, d)| {
-            // An instance is its own occurrence, whichever of its entity's clusters are drawn.
-            if let Some(instance) = d.instance {
-                return instance.index | 1 << 31;
-            }
-            if alone(i) {
-                return 0;
-            }
+    let mut out = concordia_core::wide::collect(draws.len(), |i| match draws[i].instance {
+        // An instance is its own occurrence, whichever of its entity's clusters are drawn.
+        Some(instance) => instance.index | 1 << 31,
+        None if sorted && !same(i, i.checked_sub(1)) && !same(i, Some(i + 1)) => 0,
+        None => COUNTED,
+    });
+    let mut seen: BTreeMap<(EntityId, &AssetRef), u32> = BTreeMap::new();
+    for (d, out) in draws.iter().zip(&mut out) {
+        if *out == COUNTED && d.instance.is_none() {
             let n = seen.entry((d.entity, &d.mesh)).or_insert(0);
+            *out = *n;
             *n += 1;
-            *n - 1
-        })
-        .collect()
+        }
+    }
+    out
 }
 
 fn shadow_key(casters: u64, cascades: &[Cascade], resolution: u32, maps: &[(Texture, u32)]) -> u64 {

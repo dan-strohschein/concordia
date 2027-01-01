@@ -88,9 +88,12 @@ impl MotionHistory {
     ) -> bool {
         let palettes: HashMap<_, _> = palettes.into_iter().collect();
         let mut now = std::mem::take(&mut self.spare);
-        crate::wide::fill(&mut now, draws, world);
+        concordia_core::wide::fill(&mut now, draws, world);
         let moved = self.view_proj.is_some_and(|before| {
-            before != view_proj || self.worlds != now || self.palettes != palettes
+            let was = &self.worlds;
+            let still = was.len() == now.len()
+                && concordia_core::wide::all(now.len(), |i| was[i] == now[i]);
+            before != view_proj || !still || self.palettes != palettes
         });
         self.palettes = palettes;
         self.spare = std::mem::replace(&mut self.worlds, now);

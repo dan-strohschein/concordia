@@ -89,6 +89,13 @@ struct Verdict {
     changed: bool,
 }
 
+impl Verdict {
+    /// Whether the caster, seen as `input`, moved though it says it never does.
+    fn hint_broken(&self, input: &CasterInput) -> bool {
+        self.changed && input.hint == Mobility::Static && !input.skinned
+    }
+}
+
 /// Judges a caster seen as `input` on frame `frame` and as `old` the frame before.
 fn judge(old: Option<&Entry>, input: &CasterInput, frame: u64) -> Verdict {
     let changed = old.is_some_and(|o| !same(&o.state, &input.state));
@@ -121,48 +128,54 @@ fn judge(old: Option<&Entry>, input: &CasterInput, frame: u64) -> Verdict {
     }
 }
 
-impl<K: Clone> LedgerFrame<K> {
+impl<K: Copy> LedgerFrame<K> {
     /// Notes `verdict` on caster `key`, the frame's caster `at` seen as `input`; what the ledger
     /// keeps of it.
     fn note(&mut self, key: K, (at, input): (u32, &CasterInput), verdict: Verdict) -> (K, Entry) {
         self.stale.extend(verdict.stale.into_iter().flatten());
         if verdict.entry.dynamic {
-            self.dynamic.push(key.clone());
+            self.dynamic.push(key);
             self.dynamic_at.push(at);
             self.dynamic_spheres.push(input.state.sphere);
         }
-        if verdict.changed && input.hint == Mobility::Static && !input.skinned {
-            self.static_hint_moved.push(key.clone());
+        if verdict.hint_broken(input) {
+            self.static_hint_moved.push(key);
         }
         (key, verdict.entry)
     }
 }
 
-impl<K: Ord + Clone + Sync> CasterLedger<K> {
+/// The frame's casters in key order, and where each came (`None`: they came in order).
+#[allow(clippy::type_complexity)]
+fn in_order<K: Ord + Copy + Send + Sync>(
+    now: Vec<(K, CasterInput)>,
+) -> (Vec<(K, CasterInput)>, Option<Vec<u32>>) {
+    if concordia_core::wide::all(now.len().saturating_sub(1), |i| now[i].0 < now[i + 1].0) {
+        return (now, None);
+    }
+    let placed = now.into_iter().zip(0u32..);
+    let now = crate::by_key::sorted(placed.map(|((k, input), at)| (k, (input, at))).collect());
+    let at = now.iter().map(|(_, (_, at))| *at).collect();
+    let now = now.into_iter().map(|(k, (input, _))| (k, input)).collect();
+    (now, Some(at))
+}
+
+impl<K: Ord + Copy + Send + Sync> CasterLedger<K> {
     /// Records this frame's casters, classifies them and lists what went stale.
     pub fn update(&mut self, now: impl IntoIterator<Item = (K, CasterInput)>) -> LedgerFrame<K> {
         self.frame += 1;
         let frame = self.frame;
-        let now = crate::by_key::sorted(
-            now.into_iter()
-                .zip(0u32..)
-                .map(|((key, input), at)| (key, (at, input)))
-                .collect(),
-        );
+        let (now, at) = in_order(now.into_iter().collect());
+        let at = |i: usize| at.as_ref().map_or(i as u32, |at| at[i]);
+        // The same casters as last frame, usually: each is judged against the one in its place.
+        let last = &self.last;
+        let same = last.len() == now.len()
+            && concordia_core::wide::all(now.len(), |i| last[i].0 == now[i].0);
+        if same {
+            return self.update_same(&now, at);
+        }
         let mut out = LedgerFrame::default();
         let last = std::mem::take(&mut self.last);
-        // The same casters as last frame, usually: each is judged against the one in its place.
-        let same = last.len() == now.len() && last.iter().zip(&now).all(|(a, b)| a.0 == b.0);
-        if same {
-            let verdicts =
-                crate::wide::collect(now.len(), |i| judge(Some(&last[i].1), &now[i].1.1, frame));
-            self.last = now
-                .into_iter()
-                .zip(verdicts)
-                .map(|((key, (at, input)), verdict)| out.note(key, (at, &input), verdict))
-                .collect();
-            return out;
-        }
         let mut next = Vec::with_capacity(now.len());
         let mut before = last.into_iter().peekable();
         // Both lists are in key order: one walk pairs them. Removed: a static caster leaves its
@@ -170,16 +183,44 @@ impl<K: Ord + Clone + Sync> CasterLedger<K> {
         let gone = |out: &mut LedgerFrame<K>, old: Entry| {
             out.stale.extend((!old.dynamic).then_some(old.state.sphere));
         };
-        for (key, (at, input)) in now {
+        for (i, (key, input)) in now.into_iter().enumerate() {
             while let Some((_, old)) = before.next_if(|(k, _)| *k < key) {
                 gone(&mut out, old);
             }
             let old = before.next_if(|(k, _)| *k == key).map(|(_, e)| e);
             let verdict = judge(old.as_ref(), &input, frame);
-            next.push(out.note(key, (at, &input), verdict));
+            next.push(out.note(key, (at(i), &input), verdict));
         }
         before.for_each(|(_, old)| gone(&mut out, old));
         self.last = next;
+        out
+    }
+
+    /// [`CasterLedger::update`] with last frame's casters, each now as `now` says and from where
+    /// `at` says: shared among cores.
+    fn update_same(
+        &mut self,
+        now: &[(K, CasterInput)],
+        at: impl Fn(usize) -> u32 + Sync + Send,
+    ) -> LedgerFrame<K> {
+        use concordia_core::wide::filter_map;
+        let (last, frame, n) = (&self.last, self.frame, now.len());
+        let verdicts =
+            concordia_core::wide::collect(n, |i| judge(Some(&last[i].1), &now[i].1, frame));
+        let dynamic = filter_map(n, |i| verdicts[i].entry.dynamic.then_some(i));
+        let many = dynamic.len();
+        let out = LedgerFrame {
+            stale: filter_map(2 * n, |i| verdicts[i / 2].stale[i % 2]),
+            dynamic: concordia_core::wide::collect(many, |k| now[dynamic[k]].0),
+            dynamic_at: concordia_core::wide::collect(many, |k| at(dynamic[k])),
+            dynamic_spheres: concordia_core::wide::collect(many, |k| {
+                now[dynamic[k]].1.state.sphere
+            }),
+            static_hint_moved: filter_map(n, |i| {
+                verdicts[i].hint_broken(&now[i].1).then(|| now[i].0)
+            }),
+        };
+        concordia_core::wide::update(&mut self.last, |i, (_, entry)| *entry = verdicts[i].entry);
         out
     }
 

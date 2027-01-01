@@ -66,14 +66,18 @@ impl SkinFrame {
             });
             culled_as(posed.unwrap_or(unskinned), d.cull.as_ref())
         };
-        let placements = crate::wide::collect(world.draws.len(), place);
-        let bound = placements.iter().zip(&world.draws);
-        let refused = bound
-            .filter(|(p, d)| {
-                p.pose.is_none() && d.skin.is_some_and(|s| pose_of(world, s).is_some())
-            })
-            .map(|(_, d)| d.mesh.clone())
-            .collect();
+        let placements = concordia_core::wide::collect(world.draws.len(), place);
+        // Nothing is refused where nothing is posed.
+        let posable = if world.skins.is_empty() {
+            0
+        } else {
+            placements.len()
+        };
+        let refused = concordia_core::wide::filter_map(posable, |i| {
+            let d = &world.draws[i];
+            let posed = || d.skin.is_some_and(|s| pose_of(world, s).is_some());
+            (placements[i].pose.is_none() && posed()).then(|| d.mesh.clone())
+        });
         Self {
             placements,
             palette,

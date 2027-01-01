@@ -8,8 +8,8 @@ use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::math::Vec3;
 
 use crate::RenderError;
-use crate::gi::probe_technique::placements;
 use crate::gi::probe_volume::{ProbeVolume, VolumeFrame};
+use crate::gi::scene::Walk;
 use crate::gi::scene_gpu::{RayScene, SharedScene};
 use crate::gi::technique::GiFrame;
 use crate::gi::{GiPasses, GiScene, GiSettings, Slot};
@@ -127,7 +127,10 @@ impl RadianceCache {
         frame: &GiFrame<'_>,
         sky: Option<[Vec3; 9]>,
     ) -> Result<(GiPasses, u32), RenderError> {
-        let changed = self.scene.place(placements(frame.world)).changed;
+        let changed = self
+            .scene
+            .place(frame.world, frame.kinds, Walk::on(frame.device))
+            .changed;
         let refs = self.shared.sync(frame.device, &self.scene)?;
         let placed = !self.scene.accel().instances().is_empty();
         self.rays = refs.rays().filter(|_| placed);
@@ -159,8 +162,12 @@ impl RadianceCache {
     }
 
     /// The draws of `world` ray queries see, by instance (none without them).
-    pub(crate) fn traced(&self, world: &crate::RenderWorld) -> Option<Vec<u32>> {
-        self.rays.map(|_| self.scene.placed_draws(world))
+    pub(crate) fn traced(
+        &self,
+        world: &crate::RenderWorld,
+        kinds: &crate::kinds::Kinds,
+    ) -> Option<Vec<u32>> {
+        self.rays.map(|_| self.scene.placed_draws(world, kinds))
     }
 
     /// The lookup table over the cascades' parameter blocks.

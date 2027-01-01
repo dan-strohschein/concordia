@@ -16,7 +16,7 @@ use crate::gpu::Uploads;
 
 /// A meshlet-path instance's key: its entity, its mesh, and which of the entity's draws of that
 /// mesh it is.
-pub(crate) type VisKey = (EntityId, crate::kinds::MeshKey, u32);
+pub(crate) type VisKey = (EntityId, crate::kinds::MeshId, u32);
 
 /// Fewest words the GPU buffer holds.
 const MIN_WORDS: u32 = 1024;

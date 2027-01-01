@@ -40,6 +40,8 @@ pub(crate) struct GiFrame<'a> {
     pub device: &'a dyn Device,
     pub compiler: &'a dyn ShaderCompiler,
     pub world: &'a RenderWorld,
+    /// Its draws' kinds.
+    pub kinds: &'a std::sync::Arc<crate::kinds::Kinds>,
     /// The camera's world transform.
     pub camera: &'a Mat4,
     /// The environment's SH9 and intensity, if any.

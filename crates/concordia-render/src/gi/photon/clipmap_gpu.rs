@@ -176,7 +176,10 @@ impl GpuClipmap {
             ]);
             params.push(lo.extend(0.0).to_array().map(f32::to_bits));
             params.push(hi.extend(0.0).to_array().map(f32::to_bits));
-            let bricks = self.model.take_dirty(k, budget);
+            let bricks = match budget {
+                0 => Vec::new(),
+                _ => self.model.take_dirty(k, budget),
+            };
             if bricks.is_empty() {
                 continue;
             }
@@ -245,7 +248,7 @@ impl GpuClipmap {
         rows.clear();
         if let Some((lo, hi)) = self.model.level_bounds(last) {
             let row = |i: usize| self.instance_rows(&instances[i], last);
-            crate::wide::fill(&mut rows, instances.len(), row);
+            concordia_core::wide::fill(&mut rows, instances.len(), row);
             let past = |r: &[[u32; 4]; INSTANCE_ROWS]| {
                 corner(&r[3]).cmplt(lo).any() || corner(&r[4]).cmpgt(hi).any()
             };
@@ -254,8 +257,9 @@ impl GpuClipmap {
             }
         }
         self.far_count = rows.len() as u32;
-        let bounds =
-            crate::wide::collect(rows.len(), |i| (corner(&rows[i][3]), corner(&rows[i][4])));
+        let bounds = concordia_core::wide::collect(rows.len(), |i| {
+            (corner(&rows[i][3]), corner(&rows[i][4]))
+        });
         let tree = self.far_tree.over(&bounds);
         let tree = tree.map_or_else(Vec::new, GpuBvh::packed_rows);
         // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed

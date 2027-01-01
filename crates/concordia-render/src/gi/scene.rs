@@ -1,6 +1,7 @@
 //! What GI's rays see: simplified proxy meshes, one look per material, and the instances placed
 //! this frame (refitted when only transforms change).
 
+use crate::kinds::Kinds;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -107,15 +108,11 @@ pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
         .collect())
 }
 
-/// An instance's mesh and material.
-type Kind<'a> = (&'a AssetRef, &'a AssetRef);
-
 /// The placements of `now` and of `before` that aren't the same at the same index.
 #[allow(clippy::type_complexity)]
 fn differing(now: &[(u32, Mat4)], before: &[(u32, Mat4)]) -> (Vec<(u32, Mat4)>, Vec<(u32, Mat4)>) {
     let other = |a: &[(u32, Mat4)], b: &[(u32, Mat4)]| -> Vec<(u32, Mat4)> {
-        let paired = a.iter().zip(b).filter(|(x, y)| x != y).map(|(x, _)| *x);
-        paired.chain(a.iter().skip(b.len()).copied()).collect()
+        concordia_core::wide::filter_map(a.len(), |i| (b.get(i) != Some(&a[i])).then_some(a[i]))
     };
     (other(now, before), other(before, now))
 }
@@ -165,23 +162,30 @@ pub fn material(material: &Material) -> GiLook {
     }
 }
 
+/// What walks the scene's rays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Walk {
+    /// Our own tree over the instances (on the CPU or in shaders).
+    Software,
+    /// Hardware's: ours isn't kept up with instances that move.
+    Hardware,
+}
+
+impl Walk {
+    /// What walks them on `device`.
+    pub(crate) fn on(device: &dyn concordia_rhi::Device) -> Self {
+        match device.caps().ray_tracing {
+            true => Self::Hardware,
+            false => Self::Software,
+        }
+    }
+}
+
 impl GiScene {
     /// The draws of `world` it places, by instance.
-    pub(crate) fn placed_draws(&self, world: &crate::RenderWorld) -> Vec<u32> {
-        // Neighbours usually share their mesh.
-        let mut last: Option<(&AssetRef, bool)> = None;
-        let mut out = Vec::with_capacity(world.draws.len());
-        for (i, draw) in world.draws.iter().enumerate() {
-            let known = match last {
-                Some((mesh, known)) if *mesh == draw.mesh => known,
-                _ => self.has_mesh(&draw.mesh),
-            };
-            last = Some((&draw.mesh, known));
-            if known {
-                out.push(i as u32);
-            }
-        }
-        out
+    pub(crate) fn placed_draws(&self, world: &crate::RenderWorld, kinds: &Kinds) -> Vec<u32> {
+        let known = kinds.each(|k| self.has_mesh(&k.mesh));
+        concordia_core::wide::filter_map(world.draws.len(), |i| known[i].then_some(i as u32))
     }
 
     /// Changes whenever what the GPU holds of it would.
@@ -248,61 +252,66 @@ impl GiScene {
     /// Places this frame's instances: a refit when the same meshes keep their order, else a
     /// rebuild.
     pub fn update(&mut self, instances: &[GiInstance]) -> UpdateReport {
-        self.place(instances.iter().map(|i| (&i.mesh, &i.material, i.world)))
+        let known = instances.iter().filter_map(|i| {
+            let (mesh, look) = self.known(&i.mesh, &i.material)?;
+            Some(((mesh, i.world), look))
+        });
+        let (placed, looks): (Vec<_>, Vec<_>) = known.unzip();
+        let skipped = instances.len() - placed.len();
+        self.put((placed, looks), skipped, Walk::Software)
     }
 
-    /// [`GiScene::update`] from each instance's mesh, material and placement.
-    pub(crate) fn place<'a>(
+    /// [`GiScene::update`] with `world`'s draws, for rays that `walk` it so.
+    pub(crate) fn place(
         &mut self,
-        instances: impl Iterator<Item = (&'a AssetRef, &'a AssetRef, Mat4)>,
+        world: &crate::RenderWorld,
+        kinds: &Kinds,
+        walk: Walk,
     ) -> UpdateReport {
-        let mut placed = Vec::with_capacity(instances.size_hint().0);
-        let mut materials = Vec::with_capacity(instances.size_hint().0);
-        let mut skipped = 0;
-        // Neighbours usually share their mesh and material.
-        let mut last: Option<(Kind<'_>, Option<(u32, u32)>)> = None;
-        for (mesh, material, world) in instances {
-            let known = match last {
-                // One kind's draws name the same allocation.
-                Some((kind, known))
-                    if std::ptr::eq(kind.0, mesh) && std::ptr::eq(kind.1, material)
-                        || kind == (mesh, material) =>
-                {
-                    known
-                }
-                _ => self
-                    .meshes
-                    .get(mesh)
-                    .copied()
-                    .map(|m| (m, self.look_of(material))),
-            };
-            last = Some(((mesh, material), known));
-            match known {
-                Some((proxy, look)) => {
-                    placed.push((proxy, world));
-                    materials.push(look);
-                }
-                None => skipped += 1,
-            }
-        }
-        if materials != self.instance_materials || placed != self.placed {
+        let draws = &world.draws;
+        let known = kinds.each(|k| self.known(&k.mesh, &k.material));
+        let placed =
+            concordia_core::wide::filter_map(draws.len(), |i| Some((known[i]?.0, draws[i].world)));
+        let looks = concordia_core::wide::filter_map(draws.len(), |i| Some(known[i]?.1));
+        let skipped = draws.len() - placed.len();
+        self.put((placed, looks), skipped, walk)
+    }
+
+    /// The proxy of `mesh` and the look of `material`; `None` for a mesh without a proxy.
+    fn known(&mut self, mesh: &AssetRef, material: &AssetRef) -> Option<(u32, u32)> {
+        let proxy = *self.meshes.get(mesh)?;
+        Some((proxy, self.look_of(material)))
+    }
+
+    /// Places instances of proxies (`placed`) with the looks `materials`.
+    fn put(
+        &mut self,
+        (placed, materials): (Vec<(u32, Mat4)>, Vec<u32>),
+        skipped: usize,
+        walk: Walk,
+    ) -> UpdateReport {
+        let was = &self.placed;
+        let alike = |f: fn(&(u32, Mat4), &(u32, Mat4)) -> bool| {
+            placed.len() == was.len()
+                && concordia_core::wide::all(placed.len(), |i| f(&placed[i], &was[i]))
+        };
+        let same = alike(|a, b| a.0 == b.0);
+        if materials != self.instance_materials || !(same && alike(|a, b| a.1 == b.1)) {
             self.revise();
         }
         self.instance_materials = materials;
-        let same = placed.len() == self.placed.len()
-            && placed.iter().zip(&self.placed).all(|(a, b)| a.0 == b.0);
-        let moves: Vec<(u32, Mat4)> = if same {
-            placed
-                .iter()
-                .zip(&self.placed)
-                .enumerate()
-                .filter(|(_, (a, b))| a.1 != b.1)
-                .map(|(k, (a, _))| (k as u32, a.1))
-                .collect()
-        } else {
-            Vec::new()
+        let moves: Vec<(u32, Mat4)> = match same {
+            true => concordia_core::wide::filter_map(placed.len(), |i| {
+                let world = placed[i].1;
+                (world != self.placed[i].1).then_some((i as u32, world))
+            }),
+            false => Vec::new(),
         };
-        let refit = same && self.accel.set_transforms(&moves).is_ok();
+        let refit = same
+            && match walk {
+                Walk::Software => self.accel.set_transforms(&moves).is_ok(),
+                Walk::Hardware => self.accel.place(&moves).is_ok(),
+            };
         if !refit {
             self.accel = Accel::build(
                 self.proxies.clone(),

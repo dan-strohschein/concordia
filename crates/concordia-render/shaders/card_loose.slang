@@ -9,12 +9,10 @@ import card_cache;
 import clipmap;
 import dispatch;
 import gi;
+import gi_clear;
 import light;
 import radiance_cache;
 import sh;
-#ifdef TRACE_RAY_QUERY
-import raytracing;
-#endif
 
 struct LoosePush {
     // The card instances, the first loose one, their count and where the light goes.
@@ -31,23 +29,9 @@ struct LoosePush {
 
 static const uint SKY_RAYS = 4;
 
-// Whether nothing lies along `dir` from `origin` within `dist`: a ray query where built with them,
-// else the distance field and the far field.
+// Whether nothing lies along `dir` from `origin` within `dist`.
 bool clear(LoosePush push, FarField far, float3 origin, float3 dir, float dist) {
-#ifdef TRACE_RAY_QUERY
-    if (push.tlas != NO_CARD) {
-        RayDesc r;
-        r.Origin = origin;
-        r.Direction = dir;
-        r.TMin = 0.0;
-        r.TMax = dist;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
-        q.TraceRayInline(g_accels.accel[push.tlas], RAY_FLAG_NONE, 0xff, r);
-        while (q.Proceed()) {}
-        return q.CommittedStatus() != COMMITTED_TRIANGLE_HIT;
-    }
-#endif
-    return clip_visible_far(push.clip, push.levels, far, origin, dir, dist);
+    return gi_clear(push.tlas, push.clip, push.levels, far, origin, dir, dist);
 }
 
 // The sky's irradiance at `from` facing `n`, along a few fixed rays (none: no sky).

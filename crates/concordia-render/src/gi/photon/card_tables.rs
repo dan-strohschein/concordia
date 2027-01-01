@@ -109,7 +109,7 @@ impl CardTables {
         card_rows.extend(loose.donors.iter().flat_map(|c| rows_of(c, 0)));
         let owners = self.upload_owners(device, loose.owners, &lit)?;
         let members = &loose.set.members;
-        let boxes = crate::wide::collect(members.len(), |i| {
+        let boxes = concordia_core::wide::collect(members.len(), |i| {
             let (group, world) = &members[i];
             world_box(loose.set.groups[*group as usize].bounds, world)
         });
@@ -126,7 +126,7 @@ impl CardTables {
         let tree = tree.map_or_else(Vec::new, GpuBvh::packed_rows);
         let loose_count = boxes.len() as u32;
         let records = instance_rows.len() + boxes.len() * 2 + tree.len();
-        let boxes = crate::wide::collect(boxes.len(), |i| {
+        let boxes = concordia_core::wide::collect(boxes.len(), |i| {
             let (lo, hi) = boxes[i];
             let record = (records + i * LOOSE_ROWS) as u32;
             [with_word(lo, record), with_word(hi, LOOSE)]
@@ -182,7 +182,7 @@ impl CardTables {
         if owners.is_empty() {
             return Ok(u32::MAX);
         }
-        let words = crate::wide::collect(owners.len(), |i| match owners[i] {
+        let words = concordia_core::wide::collect(owners.len(), |i| match owners[i] {
             HitOwner::Loose(k) => lit.len() as u32 + k,
             HitOwner::Cards(entity) => lit.binary_search(&entity).map_or(u32::MAX, |k| k as u32),
         });
@@ -211,7 +211,7 @@ fn loose_records(
         },
     };
     let spans: Vec<(u32, u32)> = loose.set.groups.iter().map(span).collect();
-    crate::wide::collect(loose.set.members.len(), |i| {
+    concordia_core::wide::collect(loose.set.members.len(), |i| {
         let (group, world) = &loose.set.members[i];
         let (at, of) = (spans[*group as usize], &loose.set.groups[*group as usize]);
         let held = of.donor.map_or(*world, |(_, placed)| placed) * world.inverse();

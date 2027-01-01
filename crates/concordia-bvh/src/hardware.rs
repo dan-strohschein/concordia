@@ -4,6 +4,7 @@
 
 use std::num::NonZeroU64;
 
+use concordia_core::wide;
 use concordia_rhi::{
     AccelDesc, AccelInstance, AccelerationStructure, Buffer, BufferDesc, BufferUsage, Device,
     MemoryLocation, RhiError, TriangleGeometry,
@@ -38,29 +39,25 @@ impl HardwareAccel {
             }
             self.mesh_version = Some(mesh_version);
         }
-        let placed: Vec<(u32, [[f32; 4]; 3])> = accel
-            .instances()
-            .iter()
-            .map(|i| (i.mesh, rows3x4(&i.world)))
-            .collect();
-        if self.top.is_none() || placed != self.placed {
+        let now = accel.instances();
+        let placed = wide::collect(now.len(), |i| (now[i].mesh, rows3x4(&now[i].world)));
+        let was = &self.placed;
+        let same = placed.len() == was.len() && wide::all(placed.len(), |i| placed[i] == was[i]);
+        if self.top.is_none() || !same {
             if let Some(top) = self.top.take() {
                 device.destroy_acceleration_structure(top);
             }
-            let instances: Vec<AccelInstance> = placed
-                .iter()
-                .enumerate()
-                .filter_map(|(k, (mesh, transform))| {
-                    self.bottoms
-                        .get(*mesh as usize)
-                        .map(|(blas, _)| AccelInstance {
-                            geometry: *blas,
-                            transform: *transform,
-                            id: k as u32,
-                            mask: 0xff,
-                        })
+            let bottoms = &self.bottoms;
+            let instances = wide::filter_map(placed.len(), |k| {
+                let (mesh, transform) = placed[k];
+                let (blas, _) = bottoms.get(mesh as usize)?;
+                Some(AccelInstance {
+                    geometry: *blas,
+                    transform,
+                    id: k as u32,
+                    mask: 0xff,
                 })
-                .collect();
+            });
             self.top = Some(device.build_acceleration_structure(
                 &AccelDesc::Instances(&instances),
                 "scene instances",

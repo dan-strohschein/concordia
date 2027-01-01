@@ -333,7 +333,7 @@ impl Slot {
                 let (mut to, _) = to.as_chunks_mut::<16>();
                 for part in parts {
                     let (now, rest) = to.split_at_mut(part.len());
-                    crate::wide::set(now, |i| crate::frame::le_row(part[i]));
+                    concordia_core::wide::set(now, |i| crate::frame::le_row(part[i]));
                     to = rest;
                 }
             })?;

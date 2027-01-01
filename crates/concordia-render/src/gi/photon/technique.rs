@@ -16,7 +16,7 @@ use concordia_shaders::ShaderCompiler;
 use super::card_light::{CardLightInputs, CardLightSettings, CardLighting};
 use super::gather::{Gather, GatherSettings, ReflectionLobe};
 use super::radiance_cache::{CacheSettings, RadianceCache};
-use super::scene::PhotonScene;
+use super::scene::{Field, PhotonScene};
 use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
 use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
 use super::view::ViewPass;
@@ -335,7 +335,10 @@ impl Technique for PhotonTechnique {
             .gi_view()
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
         let rays = self.radiance.as_ref().and_then(RadianceCache::rays);
-        let shared = self.radiance.as_ref().and_then(|c| c.traced(frame.world));
+        let shared = self
+            .radiance
+            .as_ref()
+            .and_then(|c| c.traced(frame.world, frame.kinds));
         let lobes = LobeUse::drawn(frame.world, &self.lobes);
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
@@ -345,7 +348,16 @@ impl Technique for PhotonTechnique {
             .flatten()
             .for_each(|r| r.set_hit_cache(table));
         let eye = frame.camera.w_axis.truncate();
-        let sdf = parts.scene.prepare(frame.device, frame.world, eye, rays)?;
+        // Ray queries leave the distance field to the debug views and the effects that read it.
+        let hardware = parts.tracer.kind() == TracerKind::Hardware;
+        let field = match hardware && gi_view.is_none() && frame.world.effects.is_empty() {
+            true => Field::WithoutRays,
+            false => Field::Always,
+        };
+        let sdf =
+            parts
+                .scene
+                .prepare(frame.device, (frame.world, frame.kinds), eye, rays, field)?;
         let inputs = CardLightInputs {
             sun: GiSun::of(frame.world),
             lights: frame
@@ -362,8 +374,8 @@ impl Technique for PhotonTechnique {
             far: parts.scene.far_field(),
         };
         // Changes this frame relight the cards and restart the gathers now, not a frame late.
-        let traced = shared.unwrap_or_else(|| parts.scene.traced(frame.world));
-        parts.cache.follow(frame.world, &traced);
+        let traced = shared.unwrap_or_else(|| parts.scene.traced(frame.world, frame.kinds));
+        parts.cache.follow(frame.world, frame.kinds, &traced);
         let light = parts
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;

@@ -2,13 +2,14 @@
 // per texel of each card the scheduler picked (group z indexes the work list, 9.4c; cards are
 // `card_cache.slang`'s table), its world
 // position rebuilt from the card's clip → world rows and the captured depth, lit by the sun and
-// the punctual lights, shadowed through the global distance field and past it the far field
-// (M10 10.7), plus the indirect irradiance radiosity gathered; writes albedo / π · irradiance +
+// the punctual lights, shadowed by ray queries, or through the global distance field and past it the
+// far field (M10 10.7), plus the indirect irradiance radiosity gathered; writes albedo / π · irradiance +
 // emission.
 import bindless;
 import card_cache;
 import clipmap;
 import gi;
+import gi_clear;
 import light;
 
 struct LightPush {
@@ -16,7 +17,9 @@ struct LightPush {
     uint lights; uint light_count; uint sun; uint clip; uint levels; uint indirect;
     uint work;
     // The far field (`clipmap.slang`'s `FarField`): its instance rows and count, and the atlas.
-    uint far; uint far_count; uint fields; uint tables; uint atlas; uint _a; uint _b;
+    uint far; uint far_count; uint fields; uint tables; uint atlas;
+    // GI's proxy scene's top level, for ray queries (`NO_CARD`: none).
+    uint tlas; uint _a;
 };
 
 FarField light_far(LightPush push) {
@@ -48,14 +51,14 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     if (sun[0].w > 0.5) {
         float3 l = -normalize(sun[0].xyz);
         float ndl = dot(n, l);
-        if (ndl > 0.0 && clip_visible_far(push.clip, push.levels, far, from, l, 1e4)) { e += sun[1].rgb * ndl; }
+        if (ndl > 0.0 && gi_clear(push.tlas, push.clip, push.levels, far, from, l, 1e4)) { e += sun[1].rgb * ndl; }
     }
     float4* lights = (float4*)g_buffers.ptr[push.lights];
     for (uint i = 0; i < push.light_count; i++) {
         LightSample s = punctual_sample(lights, i, x, n, 0.0);
         if (!s.reaches) continue;
         float3 to_light = x + s.l * s.dist - from;
-        if (s.shadowed && !clip_visible_far(push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;
+        if (s.shadowed && !gi_clear(push.tlas, push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;
         e += s.e;
     }
     // Radiosity's indirect irradiance, gathered last frame (none before a card's first gather).

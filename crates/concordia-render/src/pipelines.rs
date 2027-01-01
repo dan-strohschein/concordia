@@ -417,7 +417,7 @@ fn color_only() -> ColorWrites {
 /// Compiled shaders and lazily created pipelines.
 pub(crate) struct Pipelines {
     /// Kept to compile a forward fragment variant per program shape on first use.
-    compiler: Box<dyn ShaderCompiler>,
+    compiler: std::sync::Arc<dyn ShaderCompiler>,
     /// Where generated shader-graph modules are written (ADR-0386): one folder per code hash.
     material_shaders: PathBuf,
     forward: (ShaderSource, ShaderSource),
@@ -604,7 +604,7 @@ impl Pipelines {
         );
         let hzb_view = compile("forward.slang", "hzb_view_fs", Stage::Fragment)?;
         Ok(Self {
-            compiler,
+            compiler: compiler.into(),
             forward,
             meshlet_vs,
             shaped: BTreeMap::new(),
@@ -1395,6 +1395,11 @@ impl Pipelines {
     /// The shader compiler (pipelines built on demand elsewhere, e.g. GI's).
     pub(crate) fn compiler(&self) -> &dyn ShaderCompiler {
         self.compiler.as_ref()
+    }
+
+    /// [`Pipelines::compiler`], to hold while the pipelines change.
+    pub(crate) fn shared_compiler(&self) -> std::sync::Arc<dyn ShaderCompiler> {
+        std::sync::Arc::clone(&self.compiler)
     }
 
     /// The own temporal resolve's compute pipelines.

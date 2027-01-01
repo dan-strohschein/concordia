@@ -58,13 +58,12 @@ impl GpuBvh {
 
     /// [`GpuBvh::instances`] alone: what changes as instances move.
     pub fn instance_rows(accel: &Accel) -> Vec<[u32; 4]> {
-        let placed = accel.instances().iter().zip(accel.inverses());
-        placed
-            .flat_map(|(instance, inverse)| {
-                let [a, b, c] = [0, 1, 2].map(|r| bits(row(inverse, r)));
-                [a, b, c, [instance.mesh, 0, 0, 0]]
-            })
-            .collect()
+        let (placed, inverses) = (accel.instances(), accel.inverses());
+        concordia_core::wide::collect(placed.len(), |i| {
+            let [a, b, c] = [0, 1, 2].map(|r| bits(row(&inverses[i], r)));
+            [a, b, c, [placed[i].mesh, 0, 0, 0]]
+        })
+        .into_flattened()
     }
 
     fn push_tree(&mut self, nodes: &[Node], order: &[u32]) {

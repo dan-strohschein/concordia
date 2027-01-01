@@ -322,7 +322,7 @@ fn sphere_rows(
 ) -> Result<Buffer, RenderError> {
     Ok(
         up.buffer_filled(device, (spheres.len() + 1) * 16, label, &mut |rows| {
-            crate::wide::set(rows.as_chunks_mut().0, |i| {
+            concordia_core::wide::set(rows.as_chunks_mut().0, |i| {
                 let sphere = spheres.get(i).copied().unwrap_or(Vec4::ZERO);
                 crate::frame::le_row(sphere.to_array().map(f32::to_bits))
             });

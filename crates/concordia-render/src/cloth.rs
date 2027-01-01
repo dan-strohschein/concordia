@@ -164,7 +164,12 @@ impl Garments {
         if std::mem::take(&mut self.forget_previous) {
             previous.clear();
         }
-        for (i, draw) in world.draws.iter().enumerate() {
+        let draws = &world.draws;
+        let dressed = concordia_core::wide::filter_map(draws.len(), |i| {
+            draws[i].cloth.is_some().then_some(i)
+        });
+        for i in dressed {
+            let draw = &draws[i];
             let (Some(cloth), Some(mesh)) = (&draw.cloth, meshes.get(&draw.mesh)) else {
                 continue;
             };

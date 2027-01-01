@@ -790,12 +790,8 @@ impl Inner {
         }
         let (index, generation) = state.resources.accels.insert(built);
         drop(guard);
-        if !self.wait_value(self.progress, value, Duration::from_secs(120))? {
-            return Err(RhiError::DeviceLost(format!(
-                "building {label:?} timed out"
-            )));
-        }
-        self.retire();
+        // Not waited for: the build's barriers order it among the queue's work, and what it reads
+        // is kept until it is done.
         self.checked()?;
         Ok(AccelerationStructure::from_raw(index, generation))
     }
