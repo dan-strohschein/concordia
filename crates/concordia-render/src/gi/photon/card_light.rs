@@ -60,7 +60,7 @@ pub(crate) struct CardLightSettings {
     pub floor: f32,
     /// Card texels lit a frame (the first card is lit even over it).
     pub budget: u64,
-    /// Radiosity's rays past the clipmap, and the loose draws' rays, use ray queries, on devices with them (M7 7.0d).
+    /// Radiosity's rays and the loose draws' rays use ray queries, on devices with them (M7 7.0d).
     pub ray_queries: bool,
 }
 
@@ -151,8 +151,9 @@ impl CardLighting {
         let indirect = gathering.then(|| cache.swap_indirect());
         let index = |t| cache.texture_index(t);
         let far = inputs.far.words();
+        let faces = inputs.rays.map_or([NONE; 3], |r| r.faces);
         let radiosity = indirect.map(|pair| {
-            let push: [u32; 21] = [
+            let push: [u32; 24] = [
                 tables.cards,
                 tables.work_count,
                 index(CacheTarget::Normal),
@@ -178,6 +179,9 @@ impl CardLighting {
                 far[3],
                 far[4],
                 inputs.rays.map_or(NONE, |r| r.tlas),
+                faces[0],
+                faces[1],
+                faces[2],
             ];
             dispatch(self.gather, &push, groups)
         });
@@ -220,7 +224,7 @@ impl CardLighting {
                 NONE
             },
             tlas,
-            faces: inputs.rays.map_or([NONE; 3], |r| r.faces),
+            faces,
             far: inputs.far,
         });
         self.frame = self.frame.wrapping_add(1);
