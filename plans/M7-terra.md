@@ -524,6 +524,17 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
   - `terra.stats` lists the slowest steps with their times (7.8).
   - **Groups (P2):** agents with a `CrowdMind` near each other are led by one group entity, spawned from the mind's template with its brain (100 to a group by default, `group_size`). `nav.plan` plans for the group only; members join its path. 100,000 agents in 1,000 groups take 14.3 ms a tick on 16 threads (no brains in that figure). An agent without a `CrowdMind` keeps its own target or brain.
   - **Found by the gate's map (`examples/m7-crowd`): Photon's cost grows with every walker.** GPU times at 1,000 and 10,000 walkers: `gi.card_radiosity` 23 and 239 ms, `gi.gather` 4 and 89, `gi.reflect` 6 and 128; at 100,000 no frame finished. `crowd_100k`'s 14 ms did not include it. So the drawing half of gate item 3 is not met yet and waits for 7.0d. The far mesh of a `Representation` was also never loaded unless something else used it (fixed).
+  - **Mostly fixed (7.0d, 2026-12-31), without lowering any setting.** `examples/m7-crowd`, 1080p, RTX 3090, in ms:
+
+    | Walkers | GPU frame, before | GPU frame, now | Render thread, before | Render thread, now | Frame interval, now |
+    |---|---|---|---|---|---|
+    | 1,000 | 41 | 11.8 | 10 | 1.7 | 11.7 |
+    | 10,000 | 478 | 14.6 | 110 | 9.4 | 14.6 |
+
+    - GPU: far objects are found through a hierarchy (every ray tested every one of them), and card radiosity uses ray queries where the device has them.
+    - Render thread: a full card atlas is remembered, the per-draw lists are compared sorted, GI's scene is uploaded once for the probes and the tracers, and shadow units once for both page classes.
+    - Both threads: scheduled systems marked every column of the archetypes they visited as written, and the renderer followed all of `SimLod`. So every walker was extracted and applied anew each tick (14.6 ms of extraction, now 0.3). Any world with moving entities gains from this.
+    - Left: 9,955 of the 10,000 walkers have no card, so they read black in GI (shared cards for identical objects, the author's choice E); a distance cutoff (choice C); 100,000 walkers with GI are not measured yet.
 - **Tests first:** `crowd_of_10k_agents_avoids_overlap`; `traffic_follows_lanes_and_yields_at_junctions`; `behavior_from_runtime_ai_drives_terra_agents`; `crowd_is_deterministic_across_runs_and_threads`.
 - **Notes:** builds on M2 2.5c's crowds (per-agent Terra processors in the parallel scheduler, N1) and M4 runtime AI. `crowd_of_10k_agents_avoids_overlap` is a perf test on the reference machine and lives here (M2 2.5 refinement); M2 proves overlap at 1,000 agents and determinism at 10,000. The columnar extraction below is the natural first user of ADR-0069's chunk components (per-chunk "moved" flags).
 - **Carry-overs from M2 (M2 completion, 2026-11-23):**

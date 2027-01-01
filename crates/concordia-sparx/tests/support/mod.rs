@@ -9,11 +9,12 @@ use concordia_sparx::codegen::{
     KernelCompiler, KernelError, KernelRequest, KernelStore, KernelTarget,
 };
 
-/// The engine's built-in shaders and `concordia-render`'s (where `clipmap.slang`, which the
-/// `scene_sdf` API imports, lives), as `concordia-render::sparx`'s compiler adapter passes them.
+/// The engine's built-in shaders, `concordia-bvh`'s and `concordia-render`'s (where
+/// `clipmap.slang`, which the `scene_sdf` API imports, lives; it walks the former's trees), as `concordia-render::sparx`'s compiler adapter passes them.
 pub fn shader_dirs() -> Vec<PathBuf> {
     vec![
         concordia_shaders::builtin_dir(),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../concordia-bvh/shaders"),
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../concordia-render/shaders"),
     ]
 }
