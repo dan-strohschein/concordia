@@ -1,4 +1,4 @@
-//! One crowd tick at 10,000 agents (`just bench -p concordia-terra-crowd`); results recorded in
+//! One crowd tick at 10,000 and 100,000 agents (`just bench -p concordia-terra-crowd`); results recorded in
 //! `BASELINE.md`, with no pass/fail line (`crowd_of_10k_agents_avoids_overlap` is M7 7.7's).
 #![allow(missing_docs)]
 
@@ -9,36 +9,42 @@ use common::{Level, Rig, going};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_nav::CrowdAgent;
-use concordia_terra::LodProfile;
+use concordia_scene::builtin::lod_position;
+use concordia_terra::{LodProfile, Phase, lod_system};
 use criterion::{Criterion, criterion_group, criterion_main};
 
-/// Ticks before timing: 10,000 agents at 64 plans a tick are all planned after 157.
+/// Ticks before timing: every agent is planned for after 157.
 const WARM_UP_TICKS: u32 = 160;
 
-/// 2.5c.1's 10,000-agent lattice (1.5 m apart, each walking to the point opposite the centre),
-/// planned and walking; `lod` adds a viewer at one corner with the template example's profile.
-fn field(threads: usize, avoidance: bool, lod: bool) -> Rig {
-    let mut level = Level::floor(80.0, 80.0);
+/// 2.5c.1's lattice of `side` × `side` agents (1.5 m apart, each walking to the point opposite the
+/// centre), planned and walking; `lod` adds a viewer at one corner with the template example's
+/// profile.
+fn field(side: usize, threads: usize, avoidance: bool, lod: bool) -> Rig {
+    let edge = 0.75 * side as f32;
+    let mut level = Level::floor(edge + 5.0, edge + 5.0);
     let crowd = CrowdAgent {
         avoidance: avoidance.then(Default::default),
         ..CrowdAgent::default()
     };
     let mut ids: Vec<EntityId> = Vec::new();
-    for i in 0..100 {
-        for j in 0..100 {
-            let at = Vec3::new(-74.25 + 1.5 * i as f32, 0.0, -74.25 + 1.5 * j as f32);
+    for i in 0..side {
+        for j in 0..side {
+            let along = |k: usize| 0.75 - edge + 1.5 * k as f32;
+            let at = Vec3::new(along(i), 0.0, along(j));
             let target = Vec3::new(-at.x, 0.0, -at.z);
             ids.push(level.crowd_agent_with(at, going(target, 3.0), crowd.clone()));
         }
     }
-    let mut rig = match lod {
-        true => {
-            let profile = LodProfile::new([20.0, 60.0, 120.0], [2, 4, 8], 2.0).unwrap();
-            level.lod(Vec3::new(-75.0, 0.0, -75.0), &ids, profile);
-            Rig::with_lod(level, threads)
+    if lod {
+        let profile = LodProfile::new([20.0, 60.0, 120.0], [2, 4, 8], 2.0).unwrap();
+        level.lod(Vec3::new(-edge, 0.0, -edge), &ids, profile);
+    }
+    let plans = (side * side).div_ceil(156) as u32;
+    let mut rig = Rig::planning(level, threads, plans, |schedule| {
+        if lod {
+            schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
         }
-        false => Rig::with(level, threads, |_| {}),
-    };
+    });
     rig.step(WARM_UP_TICKS);
     rig
 }
@@ -53,7 +59,7 @@ fn crowd_10k(c: &mut Criterion) {
         (true, true, "avoidance_lod"),
     ] {
         for threads in [1, 8] {
-            let mut rig = field(threads, avoidance, lod);
+            let mut rig = field(100, threads, avoidance, lod);
             group.bench_function(format!("{name}_{threads}_threads"), |b| {
                 b.iter(|| rig.step(1));
             });
@@ -62,5 +68,21 @@ fn crowd_10k(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, crowd_10k);
+/// M7 7.9's gate: 99,856 agents, avoiding, with LOD.
+fn crowd_100k(c: &mut Criterion) {
+    let mut group = c.benchmark_group("crowd_100k");
+    group.sample_size(10);
+    for threads in [1, 8, 16, 24] {
+        let mut rig = field(316, threads, true, true);
+        group.bench_function(format!("avoidance_lod_{threads}_threads"), |b| {
+            b.iter(|| rig.step(1));
+        });
+        for (step, took) in rig.times().into_iter().take(12) {
+            println!("  {step}: {:.2} ms", took.as_secs_f64() * 1e3);
+        }
+    }
+    group.finish();
+}
+
+criterion_group!(benches, crowd_10k, crowd_100k);
 criterion_main!(benches);

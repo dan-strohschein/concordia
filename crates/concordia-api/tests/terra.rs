@@ -243,6 +243,16 @@ fn terra_stats_and_inspect_report_storage() {
         post["waves"].to_string().contains("integrate_velocity"),
         "{stats}"
     );
+    assert_eq!(stats["slowest"], json!([]), "nothing has run yet");
+    h.ok("sim.step", json!({"ticks": 2}));
+    let stats = h.ok("terra.stats", json!({"world": "play"}));
+    let slowest = stats["slowest"].as_array().unwrap();
+    let ms: Vec<f64> = slowest.iter().map(|s| s["ms"].as_f64().unwrap()).collect();
+    assert!(ms.is_sorted_by(|a, b| a >= b) && ms[0] > 0.0, "{stats}");
+    assert!(
+        slowest.iter().any(|s| s["step"] == "integrate_velocity"),
+        "{stats}"
+    );
     let id = &spawned["entities"][0];
     let info = h.ok("terra.inspect", json!({"entity": id, "world": "play"}));
     let storage = |name: &str| {

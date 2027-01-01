@@ -3,6 +3,7 @@
 //! at once with the same results: every Detour call resets the object it is given.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use concordia_core::math::Vec3;
@@ -100,11 +101,16 @@ pub struct NavMesh {
     polygons: Vec<NavPoly>,
     index: HashMap<PolyRef, usize>,
     islands: usize,
-    queries: [Mutex<Vec<DtQuery>>; SHARDS],
+    queries: [Shard; SHARDS],
 }
 
-/// Query pools per navmesh; a thread uses the one its id hashes to.
-const SHARDS: usize = 16;
+/// Query pools per navmesh.
+const SHARDS: usize = 64;
+
+/// A query pool on cache lines of its own, so threads using different ones don't slow each other.
+#[derive(Debug, Default)]
+#[repr(align(128))]
+struct Shard(Mutex<Vec<DtQuery>>);
 
 impl NavMesh {
     /// Loads built data into Detour.
@@ -148,7 +154,7 @@ impl NavMesh {
             polygons,
             index,
             islands,
-            queries: std::array::from_fn(|_| Mutex::new(Vec::new())),
+            queries: std::array::from_fn(|_| Shard::default()),
         })
     }
 
@@ -379,7 +385,7 @@ impl NavMesh {
         &self,
         f: impl FnOnce(&mut DtQuery) -> Result<T, NavError>,
     ) -> Result<T, NavError> {
-        let shard = &self.queries[shard_of(std::thread::current().id())];
+        let shard = &self.queries[shard()].0;
         let pooled = shard.lock().ok().and_then(|mut q| q.pop());
         let mut query = match pooled {
             Some(q) => q,
@@ -393,12 +399,12 @@ impl NavMesh {
     }
 }
 
-/// The pool shard of thread `id` (which shard never affects results).
-fn shard_of(id: std::thread::ThreadId) -> usize {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    id.hash(&mut h);
-    (h.finish() as usize) % SHARDS
+/// This thread's pool (which one never affects results): threads take them in turn, so up to
+/// [`SHARDS`] threads never wait for each other.
+fn shard() -> usize {
+    static THREADS: AtomicUsize = AtomicUsize::new(0);
+    thread_local!(static MINE: usize = THREADS.fetch_add(1, Ordering::Relaxed) % SHARDS);
+    MINE.with(|mine| *mine)
 }
 
 /// A raw reference as a `PolyRef` (zero is no polygon).

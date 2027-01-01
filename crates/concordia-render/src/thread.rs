@@ -467,10 +467,7 @@ impl Worker {
         push_frame(&log, self.own_ids, record);
         let scene = SceneUpdate {
             slot,
-            delta: SceneDelta::Changes {
-                upserts: Vec::new(),
-                removed: Vec::new(),
-            },
+            delta: SceneDelta::none(),
             assets: MemoryAssets::default(),
             tick: None,
             time: 0.0,
@@ -586,10 +583,7 @@ impl Worker {
                 Some(ViewportFrame {
                     scene: SceneUpdate {
                         slot,
-                        delta: SceneDelta::Changes {
-                            upserts: Vec::new(),
-                            removed: Vec::new(),
-                        },
+                        delta: SceneDelta::none(),
                         assets: MemoryAssets::default(),
                         tick: None,
                         time: 0.0,
@@ -678,10 +672,7 @@ impl Worker {
         if !draws.is_empty() {
             self.renderer.queue_material_draws(draws);
         }
-        let empty = SceneDelta::Changes {
-            upserts: Vec::new(),
-            removed: Vec::new(),
-        };
+        let empty = SceneDelta::none();
         let delta = std::mem::replace(&mut scene.delta, empty);
         let (steps, max) = std::mem::take(&mut scene.particle_steps);
         if !steps.is_empty() {
@@ -803,7 +794,7 @@ impl Worker {
         let world = self.scenes[scene.slot].world_at(self.alpha(scene.slot));
         let presented =
             self.renderer
-                .present_with(&world, &mut self.store, &request, surface, callbacks);
+                .present_with(world, &mut self.store, &request, surface, callbacks);
         match presented {
             Ok(true) => {
                 let cpu_ms = start.elapsed().as_secs_f64() * 1000.0;

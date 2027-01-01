@@ -1,8 +1,8 @@
 //! Perf measurement (not a gate, M2 2.4b.2): a crowd of cheap unskinned meshes at 1,000 and
 //! 100,000 entities, 1080p with a shadow-casting sun. Times each stage separately: full
-//! extraction, the scene cache's update after every entity moved (a playing crowd), interpolation
-//! (`RenderScene::world_at`) and the frame itself (CPU work, the synchronous submit and the
-//! readback). Run with `cargo bench -p concordia-render --bench crowd_100k`.
+//! extraction, the scene cache's update after every entity moved (a playing crowd), and the
+//! render thread's applying it, interpolating (`RenderScene::world_at`) and drawing, frames
+//! overlapping as a game's do. Run with `cargo bench -p concordia-render --bench crowd_100k`.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,8 +12,8 @@ use concordia_core::id::DeterministicIdGen;
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::shadow::CascadeSettings;
 use concordia_render::{
-    Camera, DirectionalLight, MemoryAssets, Projection, RenderRequest, RenderScene, RenderWorld,
-    Renderer, SceneCache,
+    Camera, DirectionalLight, FrameCallbacks, MemoryAssets, Projection, RenderRequest, RenderScene,
+    RenderWorld, Renderer, SceneCache, SceneDelta,
 };
 use concordia_scene::builtin::Transform;
 use concordia_shaders::{SlangToolchain, SlangcCompiler};
@@ -35,14 +35,6 @@ fn main() {
         let mut cache = SceneCache::default();
         let mut scene = RenderScene::default();
         scene.apply(cache.update(&world));
-        let update = median(5, || {
-            shift(&mut world);
-            scene.apply_tick(cache.update(&world));
-        });
-        let blend = median(5, || {
-            std::hint::black_box(scene.world_at(0.5));
-        });
-        let rw = scene.world_at(0.5);
         let request = RenderRequest {
             camera: None,
             view: None,
@@ -54,36 +46,67 @@ fn main() {
             rigs: Vec::new(),
             ui: Default::default(),
         };
-        renderer.render(&rw, &mut assets, &request).expect("render");
-        let frame = median(11, || {
-            renderer.render(&rw, &mut assets, &request).expect("render");
-        });
+        // As a game: one tick, then two frames between it and the last, overlapping on the GPU.
+        let mut at: [Vec<Duration>; 4] = Default::default();
+        let mut time = |stage: usize, f: &mut dyn FnMut()| {
+            let start = Instant::now();
+            f();
+            at[stage].push(start.elapsed());
+        };
+        let mut waited = Vec::new();
+        for _ in 0..TICKS {
+            shift(&mut world);
+            let mut delta = SceneDelta::none();
+            time(0, &mut || delta = cache.update(&world));
+            time(1, &mut || {
+                scene.apply_tick(std::mem::replace(&mut delta, SceneDelta::none()))
+            });
+            for alpha in [0.25, 0.75] {
+                time(2, &mut || {
+                    std::hint::black_box(scene.world_at(alpha));
+                });
+                let world = scene.world_at(alpha);
+                time(3, &mut || {
+                    let none = FrameCallbacks::default();
+                    let drew = renderer.render_offscreen(world, &mut assets, &request, none);
+                    drew.expect("render");
+                });
+                waited.push(renderer.gpu_wait());
+            }
+        }
+        for (frame, waited) in at[3].iter_mut().zip(&waited) {
+            *frame -= *waited;
+        }
+        let [update, apply, blend, frame] = at.map(middle).map(ms);
         println!(
-            "crowd_100k {n}: extract {:.1} ms, cache update {:.1} ms, interpolate {:.1} ms, frame {:.1} ms; {} draw calls, {} culled",
+            "crowd_100k {n}: extract {:.1} ms; game thread: cache update {update:.1} ms; render thread: apply {apply:.1} ms, interpolate {blend:.1} ms, frame {frame:.1} ms (and {:.1} ms waiting for the GPU); {} draw calls, {} culled",
             ms(extract),
-            ms(update),
-            ms(blend),
-            ms(frame),
+            ms(middle(waited)),
             renderer.stats().draw_calls,
             renderer.stats().culled,
         );
     }
 }
 
+/// Ticks measured.
+const TICKS: usize = 20;
+
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
 fn median(runs: usize, mut f: impl FnMut()) -> Duration {
-    let mut times: Vec<Duration> = (0..runs)
-        .map(|_| {
-            let start = Instant::now();
-            f();
-            start.elapsed()
-        })
-        .collect();
+    let time = |_| {
+        let start = Instant::now();
+        f();
+        start.elapsed()
+    };
+    middle((0..runs).map(time).collect())
+}
+
+fn middle(mut times: Vec<Duration>) -> Duration {
     times.sort();
-    times[runs / 2]
+    times[times.len() / 2]
 }
 
 /// Moves every entity a little, as a playing crowd would each tick.

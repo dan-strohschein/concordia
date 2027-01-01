@@ -1027,9 +1027,9 @@ pub(crate) fn shipped_update(
     extra: &mut MemoryAssets,
 ) -> Result<SceneUpdate, ApiError> {
     let changed = match &delta {
-        SceneDelta::Full(items) => RenderWorld::assemble(items.values()),
+        SceneDelta::Full(items) => RenderWorld::assemble(items.values().map(|i| &**i)),
         SceneDelta::Changes { upserts, .. } => {
-            RenderWorld::assemble(upserts.iter().map(|(_, i)| i))
+            RenderWorld::assemble(upserts.iter().map(|(_, i)| &**i))
         }
     };
     match ship(engine, slot, &changed, extra) {

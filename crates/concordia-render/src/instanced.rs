@@ -14,8 +14,8 @@ use concordia_assets::{InstanceStamp, InstancedMesh, MaterialParams, MeshInstanc
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 
-use crate::DrawItem;
 use crate::cull::{Coverage, Frustum};
+use crate::{DrawItem, DrawKind};
 
 /// Instances per cluster.
 pub const CLUSTER_SIZE: usize = 64;
@@ -278,7 +278,7 @@ impl InstancedItems {
             let inst = &drawn[k];
             draws.push(DrawItem {
                 world: placed.worlds[k],
-                params: params_of(base.params.as_ref(), inst),
+                kind: kind_of(&base.kind, inst),
                 instance: Some(DrawInstance {
                     index: k as u32,
                     color: inst.color,
@@ -288,6 +288,17 @@ impl InstancedItems {
             });
         }
     }
+}
+
+/// An instance's kind: `base` itself unless the instance's custom data differs.
+fn kind_of(base: &Arc<DrawKind>, inst: &MeshInstance) -> Arc<DrawKind> {
+    if inst.custom == base.params.as_ref().map_or([0.0; 4], |p| p.custom) {
+        return base.clone();
+    }
+    Arc::new(DrawKind {
+        params: params_of(base.params.as_ref(), inst),
+        ..(**base).clone()
+    })
 }
 
 /// An instance's material parameters: the entity's, with the instance's custom data.

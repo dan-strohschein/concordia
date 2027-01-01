@@ -518,6 +518,10 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Tests first:** `spawner_places_count_with_seeded_distribution`; `representation_switches_between_full_instanced_and_hidden`; `instanced_representation_draws_100k_in_one_pass` (GPU, golden image).
 
 ### Phase 7.7: Crowds & traffic (basic crowds and lane traffic moved to M2 phase 2.5; AI-driven behavior and 10k+ scale stay here)
+- **Status (2026-12-31):** the crowd's drawing and its sequential steps are done; groups with one brain (P2) are next.
+  - **Drawing:** 100,000 movers cost the render thread 14 ms and the game thread 3.5 ms (235 and 405 before), no golden changed. Extraction sends places, not items, for what only moved; the frame asks once per kind of draw, shares per-draw work among cores and writes instance rows straight into upload memory. Not columnar chunk flags as first sketched: Terra's column ticks (M22 22.2a) already say what moved.
+  - **Simulation:** 100,000 agents with avoidance and LOD take 16.4 ms a tick on 8 threads and 13.3 on 24 (84.8 on 8 before). Steps and gains: `concordia-terra-crowd/benches/BASELINE.md`. Neighbours and collisions now follow simulation LOD (ADR-0077's update).
+  - `terra.stats` lists the slowest steps with their times (7.8).
 - **Tests first:** `crowd_of_10k_agents_avoids_overlap`; `traffic_follows_lanes_and_yields_at_junctions`; `behavior_from_runtime_ai_drives_terra_agents`; `crowd_is_deterministic_across_runs_and_threads`.
 - **Notes:** builds on M2 2.5c's crowds (per-agent Terra processors in the parallel scheduler, N1) and M4 runtime AI. `crowd_of_10k_agents_avoids_overlap` is a perf test on the reference machine and lives here (M2 2.5 refinement); M2 proves overlap at 1,000 agents and determinism at 10,000. The columnar extraction below is the natural first user of ADR-0069's chunk components (per-chunk "moved" flags).
 - **Carry-overs from M2 (M2 completion, 2026-11-23):**

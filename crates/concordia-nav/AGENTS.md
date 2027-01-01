@@ -19,7 +19,7 @@ Navigation (M2 phase 2.5, ADR-0077): navmeshes built with Recast from the static
 
 ## Invariants
 - Sources: `concordia_physics::static_solids` (static, non-sensor bodies physics accepts), tessellated from fixed tables (`tessellate.rs`, no trigonometry) at `translation + rotation × (local + offset)`; scale never applies, as in physics. Triangles are kept if they touch the volume.
-- **Queries are pooled per thread shard.** `NavMesh` keeps 16 pools of Detour query objects, picked by hashing the thread id, so the crowd's parallel steps rarely wait on one lock. With one pool, 8 threads were slower than one. Which object serves a call never changes its result, since Detour resets it.
+- **Queries are pooled per thread shard.** `NavMesh` keeps 64 pools of Detour query objects, each on its own cache lines; threads take them in turn, so up to 64 never wait for each other. With one pool, 8 threads were slower than one. Which object serves a call never changes its result, since Detour resets it.
 - Marks: `NavArea`s by entity id, then `NavAreaGrid`s by entity id; upper bounds exclusive (half-open cells); blocked becomes null before erosion (in the shim). Distinct costs get area ids 2..=62 in ascending order; more than 61 is `TooManyCosts`.
 - The input, its key and the built bytes never depend on entity insertion order or thread count: everything is gathered by entity id, tiles build independently and are kept in (z, x) order (`navmesh_build_is_deterministic_byte_identical`).
 - Tiles get the triangles that touch them plus Recast's border, each with its own copy of its vertices, so no tile validates the whole level.

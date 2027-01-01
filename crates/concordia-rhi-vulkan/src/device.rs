@@ -1656,10 +1656,22 @@ impl Device for VulkanDevice {
     }
 
     fn write_buffer(&self, buffer: Buffer, offset: u64, data: &[u8]) -> Result<(), RhiError> {
+        self.fill_buffer(buffer, offset, data.len(), &mut |to| {
+            to.copy_from_slice(data)
+        })
+    }
+
+    fn fill_buffer(
+        &self,
+        buffer: Buffer,
+        offset: u64,
+        len: usize,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(), RhiError> {
         let mut state = self.lock()?;
         let bytes = state.resources.buffer_mut(buffer)?.mapped()?;
-        let range = byte_range(bytes.len(), offset, data.len() as u64)?;
-        bytes[range].copy_from_slice(data);
+        let range = byte_range(bytes.len(), offset, len as u64)?;
+        fill(&mut bytes[range]);
         Ok(())
     }
 

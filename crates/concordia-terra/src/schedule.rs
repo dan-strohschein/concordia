@@ -11,6 +11,7 @@ mod predicted;
 use std::any::TypeId;
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
+use std::time::{Duration, Instant};
 
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
@@ -357,6 +358,8 @@ pub struct Schedule {
     role: NetRunRole,
     /// Runs the predicted nodes on a client (M22 22.3a).
     predictor: Option<Box<dyn Predictor>>,
+    /// How long each node took when it last ran (shorter than `nodes` until all have).
+    times: Vec<Duration>,
 }
 
 /// The phase an exclusive system added with [`Schedule::add`] runs in.
@@ -866,6 +869,20 @@ impl Schedule {
         Ok(order)
     }
 
+    /// How long each system and processor took when it last ran, in the order added. Wall-clock,
+    /// so never part of the simulation.
+    pub fn step_times(&self) -> impl Iterator<Item = (&str, Duration)> {
+        let names = self.nodes.iter().map(Node::name);
+        names.zip(self.times.iter().copied())
+    }
+
+    fn note_time(&mut self, node: usize, took: Duration) {
+        if self.times.len() <= node {
+            self.times.resize(self.nodes.len(), Duration::ZERO);
+        }
+        self.times[node] = took;
+    }
+
     /// Runs one wave: an exclusive system alone, or processors in parallel on disjoint views.
     /// Processors' command buffers go to `buffers`, tagged with their node index.
     fn run_wave(
@@ -878,7 +895,9 @@ impl Schedule {
         if let [single] = wave
             && let Node::System { system, .. } = &mut self.nodes[*single]
         {
+            let start = Instant::now();
             system.run(world, ctx);
+            self.note_time(*single, start.elapsed());
             return;
         }
         let (indices, mut members): (Vec<usize>, Vec<&mut Box<dyn Processor>>) = self
@@ -893,9 +912,10 @@ impl Schedule {
             .unzip();
         let outputs = run_processors(world, &mut members, &[], ctx);
         let mut touched = Vec::with_capacity(outputs.len());
-        for (i, (t, commands)) in indices.into_iter().zip(outputs) {
-            touched.push(t);
-            buffers.push((i, commands));
+        for (i, out) in indices.into_iter().zip(outputs) {
+            touched.push(out.touched);
+            buffers.push((i, out.commands));
+            self.note_time(i, out.took);
         }
         apply_touches(world, touched);
     }
@@ -930,9 +950,10 @@ impl Schedule {
                 };
                 let mut one = [p];
                 let outputs = run_processors(world, &mut one, observed, ctx);
-                for (touched, commands) in outputs {
-                    apply_touches(world, vec![touched]);
-                    buffers.push(commands);
+                for out in outputs {
+                    apply_touches(world, vec![out.touched]);
+                    buffers.push(out.commands);
+                    self.note_time(i, out.took);
                 }
             }
             flush(world, buffers.into_iter(), ids);
@@ -960,9 +981,14 @@ fn flush(
     }
 }
 
-/// What one processor run left behind: the archetypes its mutable queries visited, and its
-/// command buffer.
-type Output = (Vec<Vec<usize>>, CommandBuffer);
+/// What one processor run left behind.
+struct Output {
+    /// The archetypes its mutable queries visited.
+    touched: Vec<Vec<usize>>,
+    commands: CommandBuffer,
+    /// How long it ran.
+    took: Duration,
+}
 
 /// Runs non-conflicting processors in parallel (`observed` goes to every view, for observers).
 fn run_processors(
@@ -985,19 +1011,27 @@ fn run_processors(
                 level: 0,
             };
         }
-        let mut work: Vec<(&mut Box<dyn Processor>, &mut View<'_>)> = members
+        let mut work: Vec<_> = members
             .iter_mut()
             .map(|p| &mut **p)
             .zip(views.iter_mut())
+            .map(|(processor, view)| (processor, view, Duration::ZERO))
             .collect();
         ctx.jobs
             .par_chunks_mut(&mut work, NonZeroUsize::MIN, |_, items| {
-                for (processor, view) in items.iter_mut() {
+                for (processor, view, took) in items.iter_mut() {
+                    let start = Instant::now();
                     processor.run(view, ctx);
+                    *took = start.elapsed();
                 }
             });
-        drop(work);
-        views.into_iter().map(|v| (v.touched, v.commands)).collect()
+        let took: Vec<Duration> = work.into_iter().map(|(_, _, took)| took).collect();
+        let outputs = views.into_iter().zip(took).map(|(view, took)| Output {
+            touched: view.touched,
+            commands: view.commands,
+            took,
+        });
+        outputs.collect()
     };
     for (t, value) in lent {
         world.resources.put(t, value);

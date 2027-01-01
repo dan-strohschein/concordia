@@ -9,7 +9,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_physics::{CharacterController, CharacterMotion};
 use concordia_scene::builtin::Transform;
-use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, World, processor};
+use concordia_terra::{Phase, Schedule, SystemCtx, View, With, Without, World, processor};
 
 use crate::agent::{NavAgent, NavAgentState};
 use crate::components::NavMeshVolume;
@@ -23,7 +23,7 @@ pub const PLAN: &str = "nav.plan";
 /// `nav.follow`: walks agents along their paths and raises the signals.
 pub const FOLLOW: &str = "nav.follow";
 
-/// Agents per parallel piece in `nav.follow` (fixed, never from the thread count).
+/// Agents per parallel piece (fixed, never from the thread count).
 const CHUNK: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 
 /// How the agent processors run.
@@ -102,28 +102,6 @@ pub(crate) fn volumes(view: &mut View<'_>) -> Vec<Volume> {
     out
 }
 
-/// Each controller's (radius, height), by entity.
-fn controllers(view: &mut View<'_>) -> BTreeMap<EntityId, (f32, f32)> {
-    let mut out = BTreeMap::new();
-    if let Ok(query) = view.query::<&CharacterController>() {
-        query.for_each(|id, c| {
-            out.insert(id, (c.radius, c.height));
-        });
-    }
-    out
-}
-
-/// Each crowd agent's settings, by entity.
-fn crowd_agents(view: &mut View<'_>) -> BTreeMap<EntityId, CrowdAgent> {
-    let mut out = BTreeMap::new();
-    if let Ok(query) = view.query::<&CrowdAgent>() {
-        query.for_each(|id, c| {
-            out.insert(id, c.clone());
-        });
-    }
-    out
-}
-
 /// Gives new agents a state, marks who needs a plan, and plans the budget's worth.
 fn plan_all(
     view: &mut View<'_>,
@@ -133,26 +111,20 @@ fn plan_all(
 ) {
     let meshes = view.resource::<NavMeshes>().cloned().unwrap_or_default();
     let volumes = volumes(view);
-    let controllers = controllers(view);
-    let crowds = crowd_agents(view);
     give_states(view);
-    let mut waiting: Vec<(u64, EntityId)> = Vec::new();
-    if let Ok(query) = view.query::<(&NavAgent, &Transform, &mut NavAgentState)>() {
-        query.for_each(|id, (agent, t, state)| {
-            let crowd = crowds.contains_key(&id);
-            if wants_plan(agent, state, t.translation, ctx.tick.0, crowd) {
-                waiting.push((state.waiting_since, id));
-            } else if crowd {
-                place(agent, state, t.translation, &volumes, &meshes);
-            }
+    let chosen = longest_waiting(survey(view, ctx, &volumes, &meshes), config);
+    let mut controllers: BTreeMap<EntityId, (f32, f32)> = BTreeMap::new();
+    if let Ok(query) = view.query::<&CharacterController>() {
+        query.for_each_of(&chosen, |id, c| {
+            controllers.insert(id, (c.radius, c.height));
         });
     }
-    waiting.sort_unstable();
-    let chosen: Vec<EntityId> = waiting
-        .into_iter()
-        .take(config.plans_per_tick.get() as usize)
-        .map(|(_, id)| id)
-        .collect();
+    let mut crowds: BTreeMap<EntityId, CrowdAgent> = BTreeMap::new();
+    if let Ok(query) = view.query::<&CrowdAgent>() {
+        query.for_each_of(&chosen, |id, c| {
+            crowds.insert(id, c.clone());
+        });
+    }
     let mut failures = Vec::new();
     if let Ok(query) = view.query::<(&NavAgent, &Transform, &mut NavAgentState)>() {
         query.for_each_of(&chosen, |id, (agent, t, state)| {
@@ -186,21 +158,54 @@ fn plan_all(
     }
 }
 
-/// Queues an idle state for each agent without one (it plans from the next tick).
-fn give_states(view: &mut View<'_>) {
-    let mut stated = BTreeSet::new();
-    if let Ok(query) = view.query::<&NavAgentState>() {
-        query.for_each(|id, _| {
-            stated.insert(id);
-        });
-    }
-    let mut missing = Vec::new();
-    if let Ok(query) = view.query::<&NavAgent>() {
-        query.for_each(|id, _| {
-            if !stated.contains(&id) {
-                missing.push(id);
+/// Updates every agent's status; returns those that need a plan, with the tick they began to
+/// wait. Crowd agents without a corridor are put on their navmesh.
+fn survey(
+    view: &mut View<'_>,
+    ctx: &SystemCtx<'_>,
+    volumes: &[Volume],
+    meshes: &NavMeshes,
+) -> Vec<(u64, EntityId)> {
+    type Agents<'a> = (&'a NavAgent, &'a Transform, &'a mut NavAgentState);
+    let tick = ctx.tick.0;
+    let mut waiting = Vec::new();
+    if let Ok(query) = view.query_filtered::<Agents<'_>, Without<CrowdAgent>>() {
+        waiting = query.par_gather(ctx.jobs, CHUNK, |waiting, id, (agent, t, state)| {
+            if wants_plan(agent, state, t.translation, tick, false) {
+                waiting.push((state.waiting_since, id));
             }
         });
+    }
+    if let Ok(query) = view.query_filtered::<Agents<'_>, With<CrowdAgent>>() {
+        waiting.extend(
+            query.par_gather(ctx.jobs, CHUNK, |waiting, id, (agent, t, state)| {
+                if wants_plan(agent, state, t.translation, tick, true) {
+                    waiting.push((state.waiting_since, id));
+                } else {
+                    place(agent, state, t.translation, volumes, meshes);
+                }
+            }),
+        );
+    }
+    waiting
+}
+
+/// This tick's budget of `waiting`, the longest waiting first.
+fn longest_waiting(mut waiting: Vec<(u64, EntityId)>, config: AgentConfig) -> Vec<EntityId> {
+    let budget = config.plans_per_tick.get() as usize;
+    if budget < waiting.len() {
+        waiting.select_nth_unstable(budget);
+        waiting.truncate(budget);
+    }
+    waiting.sort_unstable();
+    waiting.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Queues an idle state for each agent without one (it plans from the next tick).
+fn give_states(view: &mut View<'_>) {
+    let mut missing = Vec::new();
+    if let Ok(query) = view.query_filtered::<&NavAgent, Without<NavAgentState>>() {
+        query.for_each(|id, _| missing.push(id));
     }
     if let Ok(commands) = view.commands() {
         for id in missing {

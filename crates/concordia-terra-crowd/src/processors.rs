@@ -16,7 +16,7 @@ use crate::steps::{avoid, collide, corridor, grid, integrate, movement, neighbou
 pub const GRID: &str = "crowd.grid";
 /// `crowd.corridor`: keeps corridors and picks corners (LOD-aware).
 pub const CORRIDOR: &str = "crowd.corridor";
-/// `crowd.neighbours`: the nearest agents and characters in range.
+/// `crowd.neighbours`: the nearest agents and characters in range (LOD-aware).
 pub const NEIGHBOURS: &str = "crowd.neighbours";
 /// `crowd.steer`: desired velocities, slowing at the end, with separation (LOD-aware).
 pub const STEER: &str = "crowd.steer";
@@ -24,7 +24,7 @@ pub const STEER: &str = "crowd.steer";
 pub const AVOID: &str = "crowd.avoid";
 /// `crowd.integrate`: velocities toward the chosen one, and candidate positions.
 pub const INTEGRATE: &str = "crowd.integrate";
-/// `crowd.collide`: pushes overlapping agents apart (Jacobi iterations).
+/// `crowd.collide`: pushes overlapping agents apart (Jacobi iterations; LOD-aware).
 pub const COLLIDE: &str = "crowd.collide";
 /// `crowd.move`: moves surface agents along the navmesh, drives physics agents, and arrives.
 pub const MOVE: &str = "crowd.move";
@@ -87,6 +87,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
     );
     schedule.add_processor(
         processor(NEIGHBOURS, Phase::PrePhysics)
+            .lod()
             .reads::<NavAgent>()
             .reads::<CrowdAgent>()
             .writes::<CrowdState>()
@@ -132,6 +133,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
     );
     schedule.add_processor(
         processor(COLLIDE, Phase::PrePhysics)
+            .lod()
             .reads::<NavAgent>()
             .reads::<CrowdAgent>()
             .writes::<CrowdState>()

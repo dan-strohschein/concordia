@@ -205,7 +205,17 @@ impl Rig {
     }
 
     /// `extra` is registered first (so a test system in `PrePhysics` runs before the crowd).
-    pub fn with(mut level: Level, threads: usize, extra: impl FnOnce(&mut Schedule)) -> Self {
+    pub fn with(level: Level, threads: usize, extra: impl FnOnce(&mut Schedule)) -> Self {
+        Self::planning(level, threads, 64, extra)
+    }
+
+    /// [`Rig::with`], planning at most `plans` paths a tick.
+    pub fn planning(
+        mut level: Level,
+        threads: usize,
+        plans: u32,
+        extra: impl FnOnce(&mut Schedule),
+    ) -> Self {
         if let Some(volume) = level.volume {
             let mesh = Arc::new(level.build());
             level
@@ -220,7 +230,7 @@ impl Rig {
         add_agent_processors(
             &mut schedule,
             AgentConfig {
-                plans_per_tick: NonZeroU32::new(64).unwrap(),
+                plans_per_tick: NonZeroU32::new(plans).unwrap(),
             },
         );
         add_crowd_processors(&mut schedule);
@@ -247,6 +257,14 @@ impl Rig {
 
     pub fn step(&mut self, ticks: u32) {
         self.sim.step(&mut self.world, &self.jobs, ticks);
+    }
+
+    /// Each step's last time, slowest first.
+    pub fn times(&self) -> Vec<(String, std::time::Duration)> {
+        let times = self.sim.schedule().step_times();
+        let mut times: Vec<_> = times.map(|(n, t)| (n.to_owned(), t)).collect();
+        times.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
+        times
     }
 
     pub fn hash(&self) -> WorldHash {

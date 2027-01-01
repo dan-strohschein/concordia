@@ -547,14 +547,14 @@ mod tests {
         push_rows_u32(&mut meshes, &row);
         let mut rows = Vec::new();
         for &model in models {
-            crate::frame::InstanceRow {
+            let row = crate::frame::InstanceRow {
                 model,
                 previous: model,
                 skin: [0, 0, 0, 1],
                 motion: [0; 4],
                 color: concordia_core::math::Vec4::ONE,
-            }
-            .write(&mut rows);
+            };
+            rows.extend(row.bytes());
         }
         let mut table = Vec::new();
         views

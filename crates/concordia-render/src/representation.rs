@@ -6,11 +6,14 @@
 use concordia_core::math::Vec3;
 pub use concordia_render_types::Representation;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use concordia_core::id::EntityId;
 
-use crate::{DrawItem, RenderWorld, SkinView};
+use crate::kinds::Kinds;
+use crate::{DrawItem, DrawKind, RenderWorld, SkinView};
 
 /// How it is drawn `distance` meters from the camera (an invalid one is drawn full).
 fn choose(representation: &Representation, distance: f32) -> Drawn {
@@ -25,6 +28,18 @@ fn choose(representation: &Representation, distance: f32) -> Drawn {
     }
 }
 
+/// The cheaper kind `kind`'s representation draws far away, if it has one.
+fn cheap_kind(kind: &DrawKind) -> Option<Arc<DrawKind>> {
+    let cheap = kind.representation.as_ref()?.instanced.as_ref()?;
+    Some(Arc::new(DrawKind {
+        mesh: cheap.mesh.clone(),
+        material: cheap.material.clone(),
+        cast_shadows: cheap.cast_shadows,
+        mobility: cheap.mobility,
+        ..kind.clone()
+    }))
+}
+
 /// One frame's choice for a draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drawn {
@@ -37,11 +52,11 @@ impl RenderWorld {
     /// This world as a camera at `eye` draws it: each draw full, instanced or hidden, and joint
     /// palettes only for draws still skinned.
     pub fn represented(&self, eye: Vec3) -> RenderWorld {
-        let draws: Vec<DrawItem> = self
-            .draws
-            .iter()
-            .filter_map(|draw| self.draw_from(draw, eye))
-            .collect();
+        let kinds = Kinds::of(&self.draws);
+        let cheap = kinds.each(cheap_kind);
+        let draws = crate::wide::filter_map(self.draws.len(), |i| {
+            self.draw_from(&self.draws[i], eye, cheap[i].as_ref())
+        });
         let mut out = RenderWorld {
             draws,
             lights: self.lights.clone(),
@@ -65,9 +80,25 @@ impl RenderWorld {
         out
     }
 
+    /// [`Self::represented`], or this world itself when that would equal it.
+    pub(crate) fn as_represented(&self, eye: Vec3) -> Cow<'_, RenderWorld> {
+        let plain = |d: &DrawItem| d.skin.is_none() && d.represented_by.is_none();
+        let same = self.skins.is_empty() && self.instance_clusters.is_empty();
+        match same && self.draws.iter().all(plain) {
+            true => Cow::Borrowed(self),
+            false => Cow::Owned(self.represented(eye)),
+        }
+    }
+
     /// `draw` as seen from `eye`, or `None` when hidden (or a part its owner's cheap mesh replaces).
-    fn draw_from(&self, draw: &DrawItem, eye: Vec3) -> Option<DrawItem> {
-        let Some((by, representation)) = &draw.representation else {
+    /// `cheap` is its representation's cheaper kind.
+    fn draw_from(
+        &self,
+        draw: &DrawItem,
+        eye: Vec3,
+        cheap: Option<&Arc<DrawKind>>,
+    ) -> Option<DrawItem> {
+        let (Some(by), Some(representation)) = (&draw.represented_by, &draw.representation) else {
             return Some(draw.clone());
         };
         let distance = self.position_of(*by, draw).distance(eye);
@@ -75,19 +106,13 @@ impl RenderWorld {
             Drawn::Full => Some(draw.clone()),
             Drawn::Hidden => None,
             Drawn::Instanced if *by != draw.entity => None,
-            Drawn::Instanced => {
-                let cheap = representation.instanced.as_ref()?;
-                Some(DrawItem {
-                    mesh: cheap.mesh.clone(),
-                    material: cheap.material.clone(),
-                    cast_shadows: cheap.cast_shadows,
-                    mobility: cheap.mobility,
-                    skin: None,
-                    instanced: true,
-                    cloth: None,
-                    ..draw.clone()
-                })
-            }
+            Drawn::Instanced => Some(DrawItem {
+                kind: cheap?.clone(),
+                skin: None,
+                instanced: true,
+                cloth: None,
+                ..draw.clone()
+            }),
         }
     }
 

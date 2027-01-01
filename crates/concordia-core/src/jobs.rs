@@ -61,6 +61,26 @@ impl JobSystem {
         });
     }
 
+    /// `f(0)` to `f(n - 1)` in `out` (cleared first), in order; `chunk` or more calls to a job.
+    pub fn par_fill<T, F>(&self, out: &mut Vec<T>, n: usize, chunk: NonZeroUsize, f: F)
+    where
+        T: Send,
+        F: Fn(usize) -> T + Sync + Send,
+    {
+        let each = (0..n).into_par_iter().with_min_len(chunk.get()).map(f);
+        self.pool.install(|| each.collect_into_vec(out));
+    }
+
+    /// What `f(0)` to `f(n - 1)` give, in order; `chunk` or more calls to a job.
+    pub fn par_filter_map<T, F>(&self, n: usize, chunk: NonZeroUsize, f: F) -> Vec<T>
+    where
+        T: Send,
+        F: Fn(usize) -> Option<T> + Sync + Send,
+    {
+        let each = (0..n).into_par_iter().with_min_len(chunk.get());
+        self.pool.install(|| each.filter_map(f).collect())
+    }
+
     /// Maps each chunk in parallel, then reduces the results in chunk order; `None` if `data` is empty.
     pub fn par_map_reduce<T, A, M, R>(
         &self,
@@ -79,5 +99,23 @@ impl JobSystem {
             .pool
             .install(|| data.par_chunks(chunk.get()).map(&map).collect());
         partials.into_iter().reduce(reduce)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filled_and_filtered_results_keep_their_order_on_any_number_of_threads() {
+        for threads in [1, 3] {
+            let jobs = JobSystem::new(NonZeroUsize::new(threads).unwrap()).unwrap();
+            let chunk = NonZeroUsize::new(7).unwrap();
+            let mut out = vec![9];
+            jobs.par_fill(&mut out, 100, chunk, |i| i * 2);
+            assert!(out.iter().copied().eq((0..100).map(|i| i * 2)));
+            let odd = jobs.par_filter_map(100, chunk, |i| (i % 2 == 1).then_some(i));
+            assert!(odd.into_iter().eq((0..100).filter(|i| i % 2 == 1)));
+        }
     }
 }

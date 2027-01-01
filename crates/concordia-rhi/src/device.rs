@@ -64,6 +64,19 @@ pub trait Device: Send + Sync {
     fn create_mesh_pipeline(&self, desc: &MeshPipelineDesc) -> Result<Pipeline, RhiError>;
     /// Writes CPU data into an `Upload` or `Readback` buffer.
     fn write_buffer(&self, buffer: Buffer, offset: u64, data: &[u8]) -> Result<(), RhiError>;
+    /// [`Self::write_buffer`] of `len` bytes that `fill` writes, in place where the device can (what
+    /// they held before is unspecified; `fill` must not call the device).
+    fn fill_buffer(
+        &self,
+        buffer: Buffer,
+        offset: u64,
+        len: usize,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(), RhiError> {
+        let mut bytes = vec![0; len];
+        fill(&mut bytes);
+        self.write_buffer(buffer, offset, &bytes)
+    }
     /// Reads a CPU-visible buffer (wait for the GPU first).
     fn read_buffer(&self, buffer: Buffer, offset: u64, len: u64) -> Result<Vec<u8>, RhiError>;
     /// The bindless slot of a buffer created with `BufferUsage::BINDLESS`.

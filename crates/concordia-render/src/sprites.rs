@@ -3,6 +3,7 @@
 //! are culled, sorted with the other translucents, shaded and shadowed like any mesh. Glyph meshes
 //! and atlas pages are generated assets; ones no frame has drawn for a while are forgotten.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use concordia_core::id::EntityId;
 use concordia_render_types::generated::GeneratedAssets;
 use concordia_render_types::sprite::{SpriteDraw, SpriteView, Sprites, TextLayout};
 
-use crate::{CameraView, DrawItem, Projection, RenderWorld};
+use crate::{CameraView, DrawItem, DrawKind, Projection, RenderWorld};
 
 /// Frames a generated mesh or texture stays on the GPU after its last use.
 const KEEP_FRAMES: u64 = 120;
@@ -28,11 +29,11 @@ pub(crate) struct SpriteFrames {
 
 impl SpriteFrames {
     /// `world` with its sprites drawn facing `view`, and the assets they generate.
-    pub(crate) fn place(
+    pub(crate) fn place<'a>(
         &mut self,
-        mut world: RenderWorld,
+        mut world: Cow<'a, RenderWorld>,
         view: &CameraView,
-    ) -> (RenderWorld, GeneratedAssets) {
+    ) -> (Cow<'a, RenderWorld>, GeneratedAssets) {
         self.frame += 1;
         if world.sprites.is_empty() {
             return (world, GeneratedAssets::default());
@@ -52,7 +53,8 @@ impl SpriteFrames {
         for reference in sprites.generated.held_refs() {
             self.last_used.insert(reference.clone(), self.frame);
         }
-        world.draws.extend(sprites.draws.into_iter().map(draw_item));
+        let drawn = sprites.draws.into_iter().map(draw_item);
+        world.to_mut().draws.extend(drawn);
         (world, sprites.generated)
     }
 
@@ -72,19 +74,22 @@ fn draw_item(d: SpriteDraw) -> DrawItem {
     DrawItem {
         entity: d.entity,
         world: d.world,
-        mesh: d.mesh,
-        material: d.material,
-        cast_shadows: d.cast_shadows,
-        mobility: Mobility::Movable,
+        kind: Arc::new(DrawKind {
+            mesh: d.mesh,
+            material: d.material,
+            cast_shadows: d.cast_shadows,
+            mobility: Mobility::Movable,
+            representation: None,
+            params: None,
+            receives_decals: false,
+            lod_bias: 1.0,
+            cull: None,
+        }),
         skin: None,
-        representation: None,
+        represented_by: None,
         instanced: false,
         sim_lod: None,
         cloth: None,
-        params: None,
-        receives_decals: false,
-        lod_bias: 1.0,
-        cull: None,
         instance: None,
     }
 }

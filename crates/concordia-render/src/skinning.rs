@@ -9,6 +9,7 @@ use concordia_core::math::{Mat4, Vec3};
 
 use crate::frame::push_rows;
 use crate::gpu::GpuMesh;
+use crate::kinds::PerKind;
 use crate::motion::MotionHistory;
 use crate::{DrawItem, RenderWorld, SkinView};
 
@@ -37,41 +38,41 @@ pub(crate) struct SkinFrame {
 }
 
 impl SkinFrame {
-    /// Places `world`'s draws; every draw's mesh must be in `meshes`.
+    /// Places `world`'s draws, whose uploaded meshes are `meshes`.
     /// `history` holds the pose owners' palettes last frame (motion vectors).
     pub(crate) fn new(
         world: &RenderWorld,
-        meshes: &BTreeMap<AssetRef, GpuMesh>,
+        meshes: &PerKind<'_, &GpuMesh>,
         bounds: &BTreeMap<AssetRef, JointBounds>,
         history: &MotionHistory,
     ) -> Self {
         let (palette, firsts) = palette_rows(&world.skins, history);
-        let mut refused = Vec::new();
-        let placements = world
-            .draws
-            .iter()
-            .map(|d| {
-                let mesh = &meshes[&d.mesh];
-                let unskinned = Placement {
-                    world: d.world,
-                    bounds: mesh.aabb,
-                    skin: [0; 4],
-                    prev_first: 0,
-                    pose: None,
-                };
-                let Some(i) = d.skin.and_then(|owner| pose_of(world, owner)) else {
-                    return unskinned;
-                };
-                match skinned(d, mesh, bounds, &world.skins[i], firsts[i]) {
-                    Some(p) => Placement { pose: Some(i), ..p },
-                    None => {
-                        refused.push(d.mesh.clone());
-                        unskinned
-                    }
-                }
+        let place = |item: usize| {
+            let (d, mesh) = (&world.draws[item], meshes[item]);
+            let unskinned = Placement {
+                world: d.world,
+                bounds: mesh.aabb,
+                skin: [0; 4],
+                prev_first: 0,
+                pose: None,
+            };
+            let pose = d.skin.and_then(|owner| pose_of(world, owner));
+            let posed = pose.and_then(|i| {
+                let placed = skinned(d, mesh, bounds, &world.skins[i], firsts[i])?;
+                Some(Placement {
+                    pose: Some(i),
+                    ..placed
+                })
+            });
+            culled_as(posed.unwrap_or(unskinned), d.cull.as_ref())
+        };
+        let placements = crate::wide::collect(world.draws.len(), place);
+        let bound = placements.iter().zip(&world.draws);
+        let refused = bound
+            .filter(|(p, d)| {
+                p.pose.is_none() && d.skin.is_some_and(|s| pose_of(world, s).is_some())
             })
-            .zip(&world.draws)
-            .map(|(p, d)| culled_as(p, d.cull.as_ref()))
+            .map(|(_, d)| d.mesh.clone())
             .collect();
         Self {
             placements,
@@ -82,15 +83,20 @@ impl SkinFrame {
 }
 
 /// Grows each draw's bounds by how far its material's World Position Offset may move a vertex
-/// (`reach` gives it per material for an instance's largest axis scale and its mesh's radius, in
+/// (`displaced` says which materials do; `reach` gives it for an instance's largest axis scale and its mesh's radius, in
 /// world units; M21 21.13, 21.84), so culling, shadow fitting and shadow-page binning never lose
 /// a displaced surface.
 pub(crate) fn pad_displaced(
     placements: &mut [Placement],
     world: &RenderWorld,
+    displaced: &PerKind<'_, bool>,
     reach: &dyn Fn(&AssetRef, f32, f32) -> Option<f32>,
 ) {
-    for (placed, draw) in placements.iter_mut().zip(&world.draws) {
+    if !displaced.answers().contains(&true) {
+        return;
+    }
+    let draws = placements.iter_mut().zip(&world.draws).enumerate();
+    for (_, (placed, draw)) in draws.filter(|(item, _)| displaced[*item]) {
         let (scale, radius) = (
             crate::cull::max_scale(&placed.world),
             crate::cull::radius(placed.bounds),
@@ -306,7 +312,7 @@ mod tests {
             "no last frame: the current palettes"
         );
         history.advance(
-            [],
+            (0, |_| unreachable!("no draws")),
             [(a, vec![Mat4::IDENTITY; 2]), (b, vec![Mat4::IDENTITY; 4])],
             Mat4::IDENTITY,
         );

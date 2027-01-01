@@ -269,7 +269,7 @@ fn world_transforms_with(
             continue;
         };
         if world.get::<Parent>(id).is_none() {
-            out.transforms.insert(id, local_matrix(&t));
+            out.transforms.insert(id, t.matrix());
         } else if !out.transforms.contains_key(&id) {
             resolve(world, id, transform, &mut out);
         }
@@ -277,9 +277,15 @@ fn world_transforms_with(
     out
 }
 
-/// A transform's matrix relative to its parent.
-fn local_matrix(t: &Transform) -> concordia_core::math::Mat4 {
-    concordia_core::math::Mat4::from_scale_rotation_translation(t.scale, t.rotation, t.translation)
+impl Transform {
+    /// Its matrix: scale, then rotation, then translation.
+    pub fn matrix(&self) -> concordia_core::math::Mat4 {
+        concordia_core::math::Mat4::from_scale_rotation_translation(
+            self.scale,
+            self.rotation,
+            self.translation,
+        )
+    }
 }
 
 /// One entity's world matrix (`None` without a `Transform`); same rules as [`world_transforms`].
@@ -310,7 +316,7 @@ pub fn world_matrix_with(
             .iter()
             .rev()
             .fold(concordia_core::math::Mat4::IDENTITY, |base, (_, t)| {
-                base * local_matrix(t)
+                base * t.matrix()
             }),
     )
 }
@@ -347,7 +353,7 @@ fn resolve(
     }
     for entity in chain.into_iter().rev() {
         let t = transform(entity).unwrap_or_default();
-        base *= local_matrix(&t);
+        base *= t.matrix();
         out.transforms.insert(entity, base);
     }
 }

@@ -6,7 +6,8 @@ The root of the dependency graph: typed UUID ids and generators, glam math re-ex
 ## Public entry points
 - `id::{EntityId, SceneId, TxnId, SessionId, PrefabId, AssetId}`, `id::IdSource`, `id::SystemIdGen`, `id::DeterministicIdGen`, `id::name_based(namespace, name)` (the one UUIDv5 helper: sub-assets and imported content, ADR-0121; M5 5.1)
 - `time::{TickRate, Tick, Accumulator, Steps}`
-- `jobs::JobSystem` (`par_chunks_mut`, `par_map_reduce`)
+- `jobs::JobSystem` (`par_chunks_mut`, `par_map_reduce`, `par_fill`, `par_filter_map`)
+- `quick_hash::{QuickHasher, QuickMap}`: a fast hash for keys no outsider chooses (ids, grid cells)
 - `rng::SimRng` (`new`, `fork`, `seed`/`stream`/`word_pos` for state hashing)
 - `suggest::did_you_mean` (Jaro-Winkler ≥ 0.8, top 3; used by scene and API errors)
 - `log::{init, LogConfig, LogRing, LogRecord}`

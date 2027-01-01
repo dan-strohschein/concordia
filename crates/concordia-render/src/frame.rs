@@ -455,16 +455,20 @@ pub(crate) struct InstanceRow {
 }
 
 impl InstanceRow {
-    /// Appends the row: model, normal (inverse transpose; its last column the colour), skin,
-    /// previous model, motion.
-    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+    /// The row: model, normal (inverse transpose; its last column the colour), skin, previous
+    /// model, motion.
+    pub(crate) fn bytes(&self) -> [u8; INSTANCE_BYTES] {
         let mut normal = Mat4::from_mat3(Mat3::from_mat4(self.model).inverse().transpose());
         normal.w_axis = self.color;
-        push_rows(out, &columns(&self.model));
-        push_rows(out, &columns(&normal));
-        push_rows_u32(out, &[self.skin]);
-        push_rows(out, &columns(&self.previous));
-        push_rows_u32(out, &[self.motion]);
+        let bits = |m: &Mat4| m.to_cols_array().map(f32::to_bits);
+        let (model, normal, previous) = (bits(&self.model), bits(&normal), bits(&self.previous));
+        let words: [&[u32]; 5] = [&model, &normal, &self.skin, &previous, &self.motion];
+        let mut row = [0; INSTANCE_BYTES];
+        let bytes = row.as_chunks_mut::<4>().0.iter_mut();
+        for (at, word) in bytes.zip(words.into_iter().flatten()) {
+            *at = word.to_le_bytes();
+        }
+        row
     }
 }
 
@@ -491,8 +495,7 @@ mod tests {
             motion: [11, 0, 0, 0],
             color: Vec4::new(0.5, 0.25, 1.0, 1.0),
         };
-        let mut out = Vec::new();
-        row.write(&mut out);
+        let out = row.bytes();
         assert_eq!(out.len(), INSTANCE_BYTES);
         assert_eq!(floats(&out[48..60]), [1.0, 2.0, 3.0], "model's translation");
         let words = |at: usize| -> Vec<u32> {

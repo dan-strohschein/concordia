@@ -29,6 +29,7 @@ pub mod ibl;
 mod instance_params;
 mod instanced;
 pub mod inventory;
+mod kinds;
 mod light_switch;
 mod lighting;
 #[cfg(test)]
@@ -85,6 +86,7 @@ mod view;
 mod view_mode;
 mod visibility;
 pub mod vsm;
+mod wide;
 #[cfg(test)]
 mod wrap_check;
 
@@ -109,8 +111,8 @@ pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use exposure::ExposurePush;
 pub use extract::{
-    CameraView, DecalView, DrawItem, EntityItems, FogVolumeView, LightView, PoseView, PunctualKind,
-    PunctualLight, RenderWorld, SkinView,
+    CameraView, DecalView, DrawItem, DrawKind, DrawKinds, EntityItems, FogVolumeView, LightView,
+    PoseView, PunctualKind, PunctualLight, RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;

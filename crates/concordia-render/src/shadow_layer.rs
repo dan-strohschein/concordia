@@ -15,7 +15,9 @@ use concordia_core::math::Vec4;
 use concordia_rhi::{Device, Format, SampleCount, Texture, TextureDesc, TextureUsage};
 
 use crate::RenderError;
+use crate::kinds::Kinds;
 use crate::pipelines::DEPTH;
+use crate::skinning::Placement;
 use crate::vsm::local::SlotLight;
 
 /// The cascades' optical-depth targets (additively blended, per channel).
@@ -104,18 +106,22 @@ impl LayerPlan {
 }
 
 /// The world spheres of every blended draw that casts shadows (`spheres` gives each draw's).
-pub(crate) fn blended_spheres<'a>(
-    draws: impl Iterator<Item = (&'a AssetRef, bool, Vec4)>,
+pub(crate) fn blended_spheres(
+    kinds: &Kinds,
     materials: &std::collections::BTreeMap<AssetRef, Material>,
+    placements: &[Placement],
 ) -> Vec<Vec4> {
-    draws
-        .filter(|(material, casts, _)| {
-            *casts
-                && materials
-                    .get(*material)
-                    .is_some_and(|m| CasterKind::of(m.alpha_mode) == Some(CasterKind::Translucent))
-        })
-        .map(|(_, _, sphere)| sphere)
+    let blended = kinds.each(|k| {
+        let material = materials.get(&k.material).filter(|_| k.cast_shadows);
+        material.is_some_and(|m| CasterKind::of(m.alpha_mode) == Some(CasterKind::Translucent))
+    });
+    if !blended.answers().contains(&true) {
+        return Vec::new();
+    }
+    let placed = placements.iter().enumerate();
+    placed
+        .filter(|(item, _)| blended[*item])
+        .map(|(_, p)| crate::vsm::world_sphere(p.bounds, &p.world))
         .collect()
 }
 
