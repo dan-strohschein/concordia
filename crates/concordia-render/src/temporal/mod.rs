@@ -20,6 +20,7 @@ use crate::graph::{GraphTexture, RenderGraph};
 
 pub use api::{RenderSetTemporal, RenderSetTemporalParams, RenderSetTemporalResult};
 pub use exposure::FrameExposure;
+pub(crate) use jitter::rasterized;
 pub use jitter::{halton, jitter, ndc_offset};
 pub use settings::{
     MIP_BIAS_EPSILON, ResolutionScale, ResolutionScaleError, Temporal, TemporalBackend, Upscale,

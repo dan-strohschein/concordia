@@ -146,7 +146,9 @@ struct DrawPush { uint frame; uint instances; uint instance; uint materials; uin
 
 struct VsOut {
     float4 position : SV_Position;
-    float3 world : WORLD;
+    // Within the surface at a multisampled edge: past it, a wall under a roof would be lit as the
+    // roof's top.
+    centroid float3 world : WORLD;
     float3 normal : NORMAL;
     float4 tangent : TANGENT;
     // Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
@@ -732,7 +734,7 @@ struct PageMaterialVertex {
     float4 position : SV_Position;
     nointerpolation uint2 page : PAGE;
     float4 uv : UV;
-    float3 world : WORLD;
+    centroid float3 world : WORLD;
     float3 object : OBJECT;
     float4 color : COLOR;
 #ifdef SHAPE_SHADER
@@ -827,6 +829,13 @@ uint vsm_find(Frame* frame, float3 world, float3 n, out float4 clip, out uint en
     return p.counts.x;
 }
 
+// The texels of a PCF kernel of radius `k` its slope bias must still cover (`nol`: the receiver's
+// cosine to the light): the normal offset of `aside` texels already moved the lookup off the
+// surface's plane. A bias for the whole kernel lets light in under a thin roof.
+float slope_reach(float k, float aside, float nol) {
+    return max(k + 1.0 - aside * sqrt(1.0 - nol * nol), 0.0);
+}
+
 // Where a receiver at `world` (normal `n`, `to_light` toward the sun) reads the virtual shadow
 // maps: `vsm_find`'s level, its texel position and its biased depth (false where no level holds it).
 struct VsmSunTap { uint level; float4 clip; uint centre; float texel; float2 st; int2 base; float depth; };
@@ -846,7 +855,7 @@ bool vsm_sun_tap(Frame* frame, float3 world, float3 n, float3 to_light, out VsmS
     t.texel = p.choice.x * exp2(float(t.level));
     t.st = vsm_texel(t.clip) - 0.5;
     t.base = int2(floor(t.st));
-    float slope = t.texel * (float(k) + 1.0) * tan_theta;
+    float slope = t.texel * slope_reach(float(k), p.bias.y, nol) * tan_theta;
     // Clamped: past the casters' far bound only a stored caster (> 0) shadows; nearer than
     // their near bound nothing does.
     t.depth = saturate(t.clip.z + (p.bias.x * t.texel + slope) / vsm_span(params, t.level));
@@ -1136,7 +1145,7 @@ bool vsm_local_tap(Frame* frame, uint slot, float3 world, float3 n, float3 to_li
         uint2 page = uint2(base) / VSM_PAGE_TEXELS;
         uint centre = vsm_local_entry(p, table, map, mip, page);
         if (!vsm_resident(centre)) { continue; }
-        float3 from = offset + to_light * texel * (l.bias.x + float(k + 1) * tan_theta);
+        float3 from = offset + to_light * texel * (l.bias.x + slope_reach(float(k), l.bias.y, nol) * tan_theta);
         float4 cd = vsm_clip(views, view, from);
         t.view = view; t.tan_theta = tan_theta; t.from = from;
         t.map = map; t.mip = mip; t.dist = dist; t.texel = texel; t.st = st; t.base = base;
@@ -1297,7 +1306,7 @@ bool csm_tap_in(Frame* frame, uint c, float3 world, float3 n, float3 to_light, o
     if (any(uv < 0.0) || any(uv > 1.0) || clip.z < 0.0 || clip.z > 1.0) { return false; }
     float nol = saturate(dot(n, to_light));
     float tan_theta = min(sqrt(1.0 - nol * nol) / max(nol, 1e-3), 10.0);
-    float slope = frame.texel[t.c] * (frame.shadow.z + 1.0) * tan_theta;
+    float slope = frame.texel[t.c] * slope_reach(frame.shadow.z, frame.shadow.y, nol) * tan_theta;
     t.depth = clip.z + (frame.shadow.x + slope) / frame.depth_range[t.c];
     t.res = frame.shadow_res.x;
     float2 st = uv * t.res - 0.5;

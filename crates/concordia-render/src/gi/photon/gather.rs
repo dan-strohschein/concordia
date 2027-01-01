@@ -56,7 +56,8 @@ pub(crate) struct GiScreen {
     pub normals: u32,
     /// Its size.
     pub size: (u32, u32),
-    /// The camera's world → clip, clip → world and position.
+    /// The camera's world → clip as the prepass was drawn (moved by the frame's sub-pixel jitter),
+    /// clip → world and position.
     pub view_proj: Mat4,
     pub inv_view_proj: Mat4,
     pub eye: Vec3,

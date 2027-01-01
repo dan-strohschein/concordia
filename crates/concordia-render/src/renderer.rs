@@ -2119,12 +2119,20 @@ impl Renderer {
         let size_cut = lod_view.size_cut(self.min_object_pixels);
         // The ambient SH9 is already in nits (its intensity applied).
         let sky_sh = environment.as_ref().map(|(sh, _, _)| (*sh, 1.0));
+        let (jitter, mip_bias) = match (&temporal, self.subpixel) {
+            (Some(t), _) => (t.jitter, t.mip_bias),
+            (None, Some(s)) => (s.offset, s.mip_bias),
+            (None, None) => ([0.0; 2], 0.0),
+        };
+        let moved = crate::temporal::ndc_offset(jitter, (width.get(), height.get()));
+        // Photon reads the prepass, drawn with the shifted camera.
+        let drawn = crate::temporal::rasterized(view_proj, moved);
         let screen = match normals_target {
             Some(t) => Some(crate::gi::photon::gather::GiScreen {
                 normals: device.texture_index(t)?.0,
                 size: (width.get(), height.get()),
-                view_proj,
-                inv_view_proj: view_proj.inverse(),
+                view_proj: drawn,
+                inv_view_proj: drawn.inverse(),
                 eye: eye(&view.world),
                 lobes: lobes_target
                     .map(|l| device.texture_index(l).map(|i| i.0))
@@ -2286,11 +2294,6 @@ impl Renderer {
             )?),
             false => None,
         };
-        let (jitter, mip_bias) = match (&temporal, self.subpixel) {
-            (Some(t), _) => (t.jitter, t.mip_bias),
-            (None, Some(s)) => (s.offset, s.mip_bias),
-            (None, None) => ([0.0; 2], 0.0),
-        };
         let gi_params = gi.as_ref().and_then(|p| p.params);
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
         let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
@@ -2360,7 +2363,7 @@ impl Renderer {
             view_mode: view_mode.shader_index(),
             exposure,
             prev_view_proj: self.motion.previous_view_proj(&view_proj),
-            jitter: crate::temporal::ndc_offset(jitter, (width.get(), height.get())),
+            jitter: moved,
             mip_bias,
             time: world.time,
             prev_time: self.motion.previous_time(world.time),
