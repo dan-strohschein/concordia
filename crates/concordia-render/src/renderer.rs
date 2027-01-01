@@ -3215,9 +3215,12 @@ impl Renderer {
         let casters: Vec<ShadowDraw> = m1.iter().chain(locals).cloned().collect();
         let spheres: Vec<_> = m1_spheres.iter().chain(local_spheres).copied().collect();
         let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
-        let views = |draw: usize, sphere: concordia_core::math::Vec4, each: &mut dyn FnMut(u32)| {
-            let sun = if draw < m1.len() { 0..levels } else { 0..0 };
-            sun.for_each(&mut *each);
+        let views = |draw: usize,
+                     sphere: concordia_core::math::Vec4,
+                     each: &mut dyn FnMut(crate::vsm::ViewRun)| {
+            if draw < m1.len() {
+                each(crate::vsm::ViewRun::sun(levels));
+            }
             locals.views(sphere, each);
         };
         let (units, spans) = crate::vsm::units_for(&casters, &spheres, views);
@@ -3284,8 +3287,8 @@ impl Renderer {
         let levels = job.clipmap.levels.len() as u32;
         let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
         let views = |sphere| {
-            let mut out: Vec<u32> = (0..levels).collect();
-            locals.views(sphere, &mut |view| out.push(view));
+            let mut out = vec![crate::vsm::ViewRun::sun(levels)];
+            locals.views(sphere, &mut |run| out.push(run));
             out
         };
         let cache = self.vsm_settings.cache;

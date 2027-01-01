@@ -9,6 +9,7 @@
 use concordia_core::math::camera::rh::{proj::directx, view::look_to_mat4};
 use concordia_core::math::{Mat4, Vec3, Vec4};
 
+use super::bin::ViewRun;
 use crate::cull::Frustum;
 
 /// Texels per map side at mip 0.
@@ -309,15 +310,18 @@ impl LocalReach {
     }
 
     /// Gives `each` the local views (`levels + map * LOCAL_MIPS + mip`) a caster with world sphere
-    /// `sphere` (centre, radius) may draw into: every mip of every map that may see it, of a light
-    /// whose range it reaches.
-    pub(crate) fn views(&self, sphere: Vec4, each: &mut dyn FnMut(u32)) {
+    /// `sphere` (centre, radius) may draw into: a run of every mip for each map that may see it, of
+    /// a light whose range it reaches.
+    pub(crate) fn views(&self, sphere: Vec4, each: &mut dyn FnMut(ViewRun)) {
         let (center, radius) = (sphere.truncate(), sphere.w);
         for map in &self.0 {
             let reached = map.light.distance_squared(center) <= (map.range + radius).powi(2);
             // Not the near plane: a caster round the light lies on both sides of it.
             if reached && map.frustum.sees_sphere(center, radius, false) {
-                (map.view..map.view + LOCAL_MIPS).for_each(&mut *each);
+                each(ViewRun {
+                    first: map.view as u16,
+                    count: LOCAL_MIPS as u16,
+                });
             }
         }
     }
@@ -340,7 +344,9 @@ mod tests {
 
     fn views(reach: &LocalReach, center: Vec3, radius: f32) -> Vec<u32> {
         let mut out = Vec::new();
-        reach.views(center.extend(radius), &mut |v| out.push(v));
+        reach.views(center.extend(radius), &mut |run| {
+            out.extend((0..run.count).map(|k| u32::from(run.first + k)));
+        });
         out
     }
 

@@ -158,14 +158,37 @@ impl MeshletBins {
     }
 }
 
-/// A non-meshlet caster instance in one level: its world bounding sphere and where it draws.
+/// Consecutive depth views: sun levels, or one local map's mips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ViewRun {
+    pub(crate) first: u16,
+    /// At most `VSM_BIN_VIEWS` of `vsm.slang`.
+    pub(crate) count: u16,
+}
+
+impl ViewRun {
+    /// The shader's word.
+    fn word(self) -> u32 {
+        u32::from(self.first) | u32::from(self.count) << 16
+    }
+
+    /// The sun's `levels` levels.
+    pub(crate) fn sun(levels: u32) -> Self {
+        Self {
+            first: 0,
+            count: levels as u16,
+        }
+    }
+}
+
+/// A non-meshlet caster instance in a run of views: its world bounding sphere and where it draws.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Unit {
     /// Centre (xyz) and radius (w).
     pub(crate) sphere: Vec4,
     /// Its draw (an index into the caster draws).
     pub(crate) draw: u32,
-    pub(crate) level: u32,
+    pub(crate) views: ViewRun,
     /// Its row in the frame's instance table.
     pub(crate) instance: u32,
     /// Drawn into dynamic pages (4.7b).
@@ -188,7 +211,7 @@ pub(crate) struct UnitRows {
 }
 
 impl UnitRows {
-    /// Uploads `units` (ordered by draw, then level) and `spans`; `None` without units.
+    /// Uploads `units` (ordered by draw) and `spans`; `None` without units.
     pub(crate) fn upload(
         device: &dyn Device,
         up: &mut Uploads,
@@ -210,7 +233,10 @@ impl UnitRows {
             let (to, _) = to.as_chunks_mut::<2>();
             for ([sphere, which], u) in to.iter_mut().zip(units) {
                 write_row(sphere, u.sphere.to_array().map(f32::to_bits));
-                write_row(which, [u.draw, u.level, u.instance, u32::from(u.dynamic)]);
+                write_row(
+                    which,
+                    [u.draw, u.views.word(), u.instance, u32::from(u.dynamic)],
+                );
             }
         })?;
         let spans_buf = up.buffer(device, &span_rows, "vsm unit draws")?;
@@ -340,54 +366,33 @@ impl UnitBins {
 }
 
 /// The units of instance caster draws `casters` (consecutive instances each, whose world spheres
-/// and dynamic flags are `spheres` in caster order) in the views `views(draw, sphere)` gives each
-/// instance (sun levels, then local maps' mips; 4.7c), ordered by draw, then view, then instance;
-/// and each draw's span with its vertex count.
+/// and dynamic flags are `spheres` in caster order) in the runs of views `views(draw, sphere)`
+/// gives each instance (the sun's levels, then local maps' mips; 4.7c), ordered by draw, then
+/// instance; and each draw's span with its vertex count.
 pub(crate) fn units_for(
     casters: &[crate::shadow_pass::ShadowDraw],
     spheres: &[(Vec4, bool)],
-    views: impl Fn(usize, Vec4, &mut dyn FnMut(u32)),
+    views: impl Fn(usize, Vec4, &mut dyn FnMut(ViewRun)),
 ) -> (Vec<Unit>, Vec<DrawSpan>) {
-    let (mut pending, mut per_view) = (Vec::<Unit>::new(), Vec::<u32>::new());
-    let (mut units, mut spans) = (Vec::new(), Vec::with_capacity(casters.len()));
+    let mut units = Vec::with_capacity(spheres.len());
+    let mut spans = Vec::with_capacity(casters.len());
     let mut sphere = 0usize;
     for (d, draw) in casters.iter().enumerate() {
         let first = units.len() as u32;
-        pending.clear();
-        per_view.clear();
         for k in 0..draw.instances {
             let (s, dynamic) = spheres
                 .get(sphere + k as usize)
                 .copied()
                 .unwrap_or((Vec4::ZERO, false));
-            views(d, s, &mut |level| {
-                let at = level as usize;
-                if per_view.len() <= at {
-                    per_view.resize(at + 1, 0);
-                }
-                per_view[at] += 1;
-                pending.push(Unit {
+            views(d, s, &mut |views| {
+                units.push(Unit {
                     sphere: s,
                     draw: d as u32,
-                    level,
+                    views,
                     instance: draw.push.instance + k,
                     dynamic,
                 });
             });
-        }
-        // By view, then instance: the instances come in order, so each view's units are dealt out
-        // from its first place.
-        let mut next = first;
-        for n in &mut per_view {
-            next += std::mem::replace(n, next);
-        }
-        if let Some(any) = pending.first() {
-            units.resize(units.len() + pending.len(), *any);
-        }
-        for unit in &pending {
-            let at = &mut per_view[unit.level as usize];
-            units[*at as usize] = *unit;
-            *at += 1;
         }
         sphere += draw.instances as usize;
         spans.push(DrawSpan {
@@ -504,6 +509,11 @@ mod tests {
         }
     }
 
+    /// The views of `run`.
+    fn levels(run: ViewRun) -> std::ops::Range<u32> {
+        u32::from(run.first)..u32::from(run.first + run.count)
+    }
+
     /// The pages of `level` a CPU walk finds under `sphere` (the shader's rect: centre ± radius in
     /// texels, one texel wider), row by row, that are due to be drawn: (page in level, physical).
     fn dirty_under(clipmap: &Clipmap, table: &[u32], level: u32, sphere: Vec4) -> Vec<(u32, u32)> {
@@ -611,12 +621,18 @@ mod tests {
         let mut spans = Vec::new();
         for (draw, instances) in [(0u32, 0..2u32), (1, 2..3)] {
             let first = units.len() as u32;
-            for level in 0..4 {
-                for instance in instances.clone() {
+            for instance in instances {
+                // One run of every level, or two runs.
+                let runs: &[(u16, u16)] = if draw == 0 {
+                    &[(0, 4)]
+                } else {
+                    &[(0, 1), (1, 3)]
+                };
+                for &(first, count) in runs {
                     units.push(Unit {
                         sphere: spheres[instance as usize],
                         draw,
-                        level,
+                        views: ViewRun { first, count },
                         instance,
                         dynamic: false,
                     });
@@ -630,10 +646,12 @@ mod tests {
         }
         let mut want: BTreeMap<u32, Vec<[u32; 4]>> = BTreeMap::new();
         for (i, u) in units.iter().enumerate() {
-            for (page, phys) in dirty_under(&clipmap, &table, u.level, u.sphere) {
-                want.entry(u.draw)
-                    .or_default()
-                    .push([i as u32, u.level, page, phys]);
+            for level in levels(u.views) {
+                for (page, phys) in dirty_under(&clipmap, &table, level, u.sphere) {
+                    want.entry(u.draw)
+                        .or_default()
+                        .push([i as u32, level, page, phys]);
+                }
             }
         }
         let wanted: usize = want.values().map(Vec::len).sum();
@@ -791,16 +809,14 @@ mod tests {
         }
         let spheres = [Vec4::new(1.0, 0.0, 2.0, 0.5), Vec4::new(1.5, 0.5, 1.0, 0.8)];
         let mut units = Vec::new();
-        for level in 0..2 {
-            for (instance, sphere) in spheres.iter().enumerate() {
-                units.push(Unit {
-                    sphere: *sphere,
-                    draw: 0,
-                    level,
-                    instance: instance as u32,
-                    dynamic: instance == 1,
-                });
-            }
+        for (instance, sphere) in spheres.iter().enumerate() {
+            units.push(Unit {
+                sphere: *sphere,
+                draw: 0,
+                views: ViewRun::sun(2),
+                instance: instance as u32,
+                dynamic: instance == 1,
+            });
         }
         let spans = [DrawSpan {
             first: 0,
@@ -813,20 +829,22 @@ mod tests {
                 if u32::from(u.dynamic) != class {
                     continue;
                 }
-                let l = &clipmap.levels[u.level as usize];
-                for p in crate::vsm::testing::pages_under(&clipmap, u.level, u.sphere) {
-                    let slot = table_slot(u.level, l.world_page(p).into()) as usize;
-                    let e = PageEntry::from_bits(table[slot]);
-                    let f = e.flags();
-                    let phys = u32::from(e.physical().unwrap_or(0));
-                    let target = match class {
-                        0 if f.contains(PageFlags::DIRTY) => Some(phys),
-                        1 if f.contains(PageFlags::DYNAMIC) => Some(dynamic[slot] - 1),
-                        1 if f.contains(PageFlags::POLLUTED) => Some(phys),
-                        _ => None,
-                    };
-                    if let (Some(t), true) = (target, e.physical().is_some()) {
-                        out.push([i as u32, u.level, (p.y * 128 + p.x) as u32, t]);
+                for level in levels(u.views) {
+                    let l = &clipmap.levels[level as usize];
+                    for p in crate::vsm::testing::pages_under(&clipmap, level, u.sphere) {
+                        let slot = table_slot(level, l.world_page(p).into()) as usize;
+                        let e = PageEntry::from_bits(table[slot]);
+                        let f = e.flags();
+                        let phys = u32::from(e.physical().unwrap_or(0));
+                        let target = match class {
+                            0 if f.contains(PageFlags::DIRTY) => Some(phys),
+                            1 if f.contains(PageFlags::DYNAMIC) => Some(dynamic[slot] - 1),
+                            1 if f.contains(PageFlags::POLLUTED) => Some(phys),
+                            _ => None,
+                        };
+                        if let (Some(t), true) = (target, e.physical().is_some()) {
+                            out.push([i as u32, level, (p.y * 128 + p.x) as u32, t]);
+                        }
                     }
                 }
             }

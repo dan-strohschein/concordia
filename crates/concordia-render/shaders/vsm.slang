@@ -127,23 +127,59 @@ public uint vsm_due(uint params, uint table, uint level, int2 page, uint class) 
     return (entry & VSM_POLLUTED) != 0 ? vsm_physical(entry) : 0;
 }
 
-// Binning by one 64-lane group per caster (4.7a2): the lanes walk the caster's page rect in
-// chunks of 64 pages, row by row, so pairs keep that order.
+// Binning by one 64-lane group per caster (4.7a2): the caster's page rects in up to
+// `VSM_BIN_VIEWS` consecutive views, which the lanes walk as one list in chunks of 64 pages, view
+// by view and row by row, so pairs keep that order.
 static const uint VSM_BIN_LANES = 64;
+static const uint VSM_BIN_VIEWS = 24;
 groupshared uint g_vsm_bin[VSM_BIN_LANES];
+groupshared int4 g_vsm_rects[VSM_BIN_VIEWS];
 
 // Pages in `rect` (0 when empty) and page `i` of it, row by row.
 uint rect_area(int4 rect) { return rect.z < rect.x || rect.w < rect.y ? 0 : uint(rect.z - rect.x + 1) * uint(rect.w - rect.y + 1); }
 int2 rect_page(int4 rect, uint i) { uint w = uint(rect.z - rect.x + 1); return int2(rect.x + int(i % w), rect.y + int(i / w)); }
 
-// Pages due to be drawn in `rect` of `level`, counted by the group (every lane gets the total).
-public uint vsm_count_due(uint lane, uint params, uint table, uint level, int4 rect, uint class) {
-    uint area = rect_area(rect);
-    uint n = 0;
-    for (uint i = lane; i < area; i += VSM_BIN_LANES) {
-        n += vsm_due(params, table, level, rect_page(rect, i), class) != 0 ? 1 : 0;
+// Sets, as a group, the walk to the one rect `rect`.
+public void vsm_bin_rect(uint lane, int4 rect) {
+    if (lane == 0) { g_vsm_rects[0] = rect; }
+    GroupMemoryBarrierWithGroupSync();
+}
+
+// Sets, as a group, the walk to the pages under the world `sphere` in views `first` to
+// `first + n - 1`.
+public void vsm_bin_sphere(uint lane, uint params, uint views, uint first, uint n, float4 sphere) {
+    if (lane < n) { g_vsm_rects[lane] = vsm_sphere_rect(params, views, first + lane, sphere.xyz, sphere.w); }
+    GroupMemoryBarrierWithGroupSync();
+}
+
+// The walk's pages over its `n` rects.
+uint bin_area(uint n) {
+    uint area = 0;
+    for (uint v = 0; v < n; v++) { area += rect_area(g_vsm_rects[v]); }
+    return area;
+}
+
+// Page `i` (under `bin_area`) of the walk and its rect's place.
+int2 bin_page(uint i, uint n, out uint v) {
+    for (v = 0; v + 1 < n; v++) {
+        uint area = rect_area(g_vsm_rects[v]);
+        if (i < area) { break; }
+        i -= area;
     }
-    g_vsm_bin[lane] = n;
+    return rect_page(g_vsm_rects[v], i);
+}
+
+// Pages due to be drawn in the walk over views `first` to `first + n - 1`, counted by the group
+// (every lane gets the total).
+public uint vsm_count_due(uint lane, uint params, uint table, uint first, uint n, uint class) {
+    uint area = bin_area(n);
+    uint due = 0;
+    for (uint i = lane; i < area; i += VSM_BIN_LANES) {
+        uint v;
+        int2 page = bin_page(i, n, v);
+        due += vsm_due(params, table, first + v, page, class) != 0 ? 1 : 0;
+    }
+    g_vsm_bin[lane] = due;
     GroupMemoryBarrierWithGroupSync();
     for (uint s = VSM_BIN_LANES / 2; s > 0; s >>= 1) {
         if (lane < s) { g_vsm_bin[lane] += g_vsm_bin[lane + s]; }
@@ -154,25 +190,26 @@ public uint vsm_count_due(uint lane, uint params, uint table, uint level, int4 r
     return total;
 }
 
-// Writes, as a group, the pairs (caster, level, page in the level, physical page) of `rect`'s
-// pages due to be drawn, row by row, from pair `at`; none at or past `capacity`.
-public void vsm_emit_due(uint lane, uint params, uint table, uint level, int4 rect, uint caster, uint at, uint pairs, uint capacity, uint class) {
+// Writes, as a group, the pairs (caster, level, page in the level, physical page) of the
+// walk's pages due to be drawn, in its order, from pair `at`; none at or past `capacity`.
+public void vsm_emit_due(uint lane, uint params, uint table, uint first, uint n, uint caster, uint at, uint pairs, uint capacity, uint class) {
     uint4* out = (uint4*)g_buffers.ptr[pairs];
-    uint area = rect_area(rect);
+    uint area = bin_area(n);
     for (uint base = 0; base < area; base += VSM_BIN_LANES) {
         uint i = base + lane;
         int2 p = int2(0, 0);
+        uint v = 0;
         uint page = 0;
         if (i < area) {
-            p = rect_page(rect, i);
-            page = vsm_due(params, table, level, p, class);
+            p = bin_page(i, n, v);
+            page = vsm_due(params, table, first + v, p, class);
         }
         g_vsm_bin[lane] = page != 0 ? 1 : 0;
         GroupMemoryBarrierWithGroupSync();
         for (uint s = 1; s < VSM_BIN_LANES; s <<= 1) {
-            uint v = lane >= s ? g_vsm_bin[lane - s] : 0;
+            uint below = lane >= s ? g_vsm_bin[lane - s] : 0;
             GroupMemoryBarrierWithGroupSync();
-            g_vsm_bin[lane] += v;
+            g_vsm_bin[lane] += below;
             GroupMemoryBarrierWithGroupSync();
         }
         uint inclusive = g_vsm_bin[lane];
@@ -180,7 +217,7 @@ public void vsm_emit_due(uint lane, uint params, uint table, uint level, int4 re
         GroupMemoryBarrierWithGroupSync();
         uint idx = at + inclusive - 1;
         if (page != 0 && idx < capacity) {
-            out[idx] = uint4(caster, level, uint(p.y) * VSM_PAGES_PER_SIDE + uint(p.x), page - 1);
+            out[idx] = uint4(caster, first + v, uint(p.y) * VSM_PAGES_PER_SIDE + uint(p.x), page - 1);
         }
         at += chunk;
     }

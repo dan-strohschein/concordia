@@ -520,7 +520,8 @@ void meshlet_vsm_count(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, u
     uint level;
     int4 rect;
     if (!survivor(push, g, slot, level, rect)) { return; }
-    uint n = vsm_count_due(lane, push.params, push.table, level, rect, push.class);
+    vsm_bin_rect(lane, rect);
+    uint n = vsm_count_due(lane, push.params, push.table, level, 1, push.class);
     if (lane == 0) { g_buffers.ptr[push.counts][g] = n; }
 }
 
@@ -532,7 +533,8 @@ void meshlet_vsm_emit(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, un
     uint level;
     int4 rect;
     if (!survivor(push, g, slot, level, rect)) { return; }
-    vsm_emit_due(lane, push.params, push.table, level, rect, slot, g_buffers.ptr[push.scanned][g], push.pairs, push.capacity, push.class);
+    vsm_bin_rect(lane, rect);
+    vsm_emit_due(lane, push.params, push.table, level, 1, slot, g_buffers.ptr[push.scanned][g], push.pairs, push.capacity, push.class);
 }
 
 // One `DrawIndirect` record for every kept pair (`vertices` per pair), and (pairs wanted, kept).
