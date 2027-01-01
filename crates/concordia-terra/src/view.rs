@@ -50,8 +50,8 @@ pub struct View<'w> {
     /// This tick's step, handed to entities without a `SimLod` (and to every entity of a
     /// processor that isn't LOD-aware).
     pub(crate) step: Due,
-    /// Archetypes each mutable query visited (their entities count as changed).
-    pub(crate) touched: Vec<Vec<usize>>,
+    /// What each mutable query wrote.
+    pub(crate) touched: Vec<Touch>,
     /// Structural changes, applied at the end of the phase.
     pub(crate) commands: CommandBuffer,
 }
@@ -488,7 +488,11 @@ impl<'v, D: QueryData> ViewQuery<'v, '_, D> {
                 pieces: pieces.into_iter().zip(lods).collect(),
             });
         }
-        let record = if mutable { Some(visited) } else { None };
+        let written = elems.iter().filter(|e| e.mutable).map(|e| e.name);
+        let record = mutable.then(|| Touch {
+            components: written.collect(),
+            archetypes: visited,
+        });
         Run {
             matched,
             touched: Touched { touched, record },
@@ -520,16 +524,23 @@ fn split_lods(lod: Option<&[SimLod]>, chunk: usize, pieces: usize) -> Vec<Option
     }
 }
 
-/// Records a mutable query's visited archetypes once it has run.
+/// One mutable query's writes: the components, in every entity of the archetypes it visited.
+#[derive(Debug)]
+pub(crate) struct Touch {
+    pub(crate) components: Vec<&'static str>,
+    pub(crate) archetypes: Vec<usize>,
+}
+
+/// Records a mutable query's [`Touch`] once it has run.
 struct Touched<'v> {
-    touched: &'v mut Vec<Vec<usize>>,
-    record: Option<Vec<usize>>,
+    touched: &'v mut Vec<Touch>,
+    record: Option<Touch>,
 }
 
 impl Touched<'_> {
     fn record(self) {
-        if let Some(visited) = self.record {
-            self.touched.push(visited);
+        if let Some(touch) = self.record {
+            self.touched.push(touch);
         }
     }
 }

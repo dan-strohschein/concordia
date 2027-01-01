@@ -12,6 +12,7 @@ use concordia_rhi::Device;
 
 use super::surface_cache::CachedCard;
 use crate::RenderError;
+use crate::frame::row_bytes;
 use crate::gi::Slot;
 
 /// Rows per card.
@@ -70,12 +71,9 @@ impl CardTables {
         close(&mut run, &mut instance_rows, cards.len());
         let instance_count = (instance_rows.len() / 2) as u32;
         instance_rows.extend(hierarchy_rows(&instance_rows));
-        let words = |rows: &[[u32; 4]]| -> Vec<u8> {
-            let rows = if rows.is_empty() { &[[0; 4]][..] } else { rows };
-            rows.iter()
-                .flatten()
-                .flat_map(|w| w.to_le_bytes())
-                .collect()
+        let words = |rows: &[[u32; 4]]| match rows.is_empty() {
+            true => row_bytes(&[[0; 4]]),
+            false => row_bytes(rows),
         };
         self.cards.write(device, &words(&card_rows), "card table")?;
         self.instances
@@ -99,27 +97,22 @@ impl CardTables {
 /// The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed
 /// four words to a row, then its node rows.
 fn hierarchy_rows(rows: &[[u32; 4]]) -> Vec<[u32; 4]> {
-    let corner = |r: &[u32; 4]| {
-        Vec3::new(
-            f32::from_bits(r[0]),
-            f32::from_bits(r[1]),
-            f32::from_bits(r[2]),
-        )
-    };
     let bounds: Vec<(Vec3, Vec3)> = rows
         .as_chunks::<2>()
         .0
         .iter()
         .map(|[lo, hi]| (corner(lo), corner(hi)))
         .collect();
-    let tree = Tree::build(&bounds);
-    let mut out: Vec<[u32; 4]> = tree
-        .order()
-        .chunks(4)
-        .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(0)))
-        .collect();
-    out.extend(GpuBvh::tree_rows(&tree));
-    out
+    GpuBvh::packed_rows(&Tree::build(&bounds))
+}
+
+/// A row's first three words as a point.
+pub(crate) fn corner(row: &[u32; 4]) -> Vec3 {
+    Vec3::new(
+        f32::from_bits(row[0]),
+        f32::from_bits(row[1]),
+        f32::from_bits(row[2]),
+    )
 }
 
 /// `v` with `w` (bits) in its fourth lane.

@@ -19,6 +19,14 @@ use concordia_rhi::{
 
 use crate::{RenderError, RenderWorld};
 
+/// The first [`MOST_NAMED`] of `entities`.
+fn names(entities: &mut dyn Iterator<Item = EntityId>) -> Vec<String> {
+    entities.take(MOST_NAMED).map(|e| e.to_string()).collect()
+}
+
+/// Entities the GI report names in a list, at most (a crowd's would be thousands).
+const MOST_NAMED: usize = 32;
+
 /// A captured card unlit for more frames than this is stale in the GI report.
 pub(crate) const STALE_FRAMES: u64 = 8;
 
@@ -128,6 +136,51 @@ pub(crate) struct CachedCard {
     pub since_change: u32,
 }
 
+impl CachedCard {
+    /// `card` of `draw`, given `rect`, not captured yet.
+    fn new(draw: &crate::DrawItem, card: Card, rect: Rect) -> Self {
+        Self {
+            entity: draw.entity,
+            card,
+            rect,
+            captured: false,
+            inv_view_proj: Mat4::IDENTITY,
+            view_proj: Mat4::IDENTITY,
+            world: draw.world,
+            depth_extent: 0.0,
+            lit_frames: 0,
+            material: crate::instance_params::look_hash(draw),
+            dirty: true,
+            last_lit: 0,
+            since_change: 0,
+        }
+    }
+
+    /// Captures it on draw `item`, placed by `world`: its lighting starts over.
+    fn capture(&mut self, world: &Mat4, item: usize) -> CardJob {
+        let CardView {
+            view_proj,
+            view,
+            eye,
+            depth_extent,
+        } = card_view(&self.card, world);
+        self.captured = true;
+        self.inv_view_proj = view_proj.inverse();
+        self.view_proj = view_proj;
+        self.world = *world;
+        self.depth_extent = depth_extent;
+        self.lit_frames = 0;
+        self.dirty = true;
+        CardJob {
+            item,
+            rect: self.rect,
+            view_proj,
+            view,
+            eye,
+        }
+    }
+}
+
 /// A card to capture this frame: the draw it belongs to, where it goes, and its view.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CardJob {
@@ -167,6 +220,8 @@ pub(crate) struct SurfaceCache {
     view: Option<super::view::ViewWork>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
+    /// Each mesh's smallest card's longer side in metres.
+    least: BTreeMap<AssetRef, f32>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
     captured_last: usize,
     /// Frames lit so far.
@@ -174,7 +229,7 @@ pub(crate) struct SurfaceCache {
     /// The scene changed (every card was marked dirty) since the gather last asked.
     changed: bool,
     /// Entities whose cards found no atlas space in the last plan.
-    missing: std::collections::BTreeSet<EntityId>,
+    missing: Vec<EntityId>,
     /// Cards lit by the last table upload.
     lit_last: u32,
 }
@@ -236,11 +291,12 @@ impl SurfaceCache {
             view: None,
             tables: Default::default(),
             cards: BTreeMap::new(),
+            least: BTreeMap::new(),
             entries: BTreeMap::new(),
             captured_last: 0,
             frame: 0,
             changed: false,
-            missing: std::collections::BTreeSet::new(),
+            missing: Vec::new(),
             lit_last: 0,
         })
     }
@@ -260,6 +316,12 @@ impl SurfaceCache {
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
         let cards = place_cards(&triangles, &self.settings.cards)
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
+        let longer = |c: &Card| {
+            let [a, b] = c.facing.tangents();
+            (c.max[a] - c.min[a]).max(c.max[b] - c.min[b])
+        };
+        let least = cards.iter().map(longer).fold(f32::INFINITY, f32::min);
+        self.least.insert(reference.clone(), least);
         self.cards.insert(reference.clone(), cards);
         Ok(())
     }
@@ -267,25 +329,30 @@ impl SurfaceCache {
     /// Drops mesh `reference`'s cards (its instances' atlas space is freed once unseen).
     pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
         self.cards.remove(reference);
+        self.least.remove(reference);
     }
 
     /// Notes the instances in `world` that went, moved or changed material since they were
-    /// captured (every card is relit and the gathers start over); the drawn cards. The technique
+    /// captured (every card is relit and the gathers start over); what is drawn. The technique
     /// calls it before it records the frame's lighting and gathers, so they follow a change on
     /// the frame it happens (M9 9.10a1); [`SurfaceCache::plan`] calls it again, finding nothing new.
     pub(crate) fn track(&mut self, world: &RenderWorld) -> Seen {
-        let mut seen = BTreeMap::new();
+        let mut with_cards = Vec::with_capacity(world.draws.len());
+        // Neighbours usually share their mesh.
+        let mut last: Option<(&AssetRef, usize)> = None;
         for (item, draw) in world.draws.iter().enumerate() {
-            let Some(cards) = self.cards.get(&draw.mesh) else {
-                continue;
+            let count = match last {
+                Some((mesh, count)) if *mesh == draw.mesh => count,
+                _ => self.cards.get(&draw.mesh).map_or(0, Vec::len),
             };
-            let material = crate::instance_params::look_hash(draw);
-            for (c, card) in cards.iter().enumerate() {
-                seen.insert((draw.entity, c), (item, *card, draw.world, material));
+            last = Some((&draw.mesh, count));
+            if count > 0 {
+                with_cards.push((draw.entity, (item, count)));
             }
         }
+        let seen = Seen::new(with_cards);
         let gone = self.release_unseen(&seen);
-        let changed = self.recapture_changed(&seen);
+        let changed = self.recapture_changed(&seen, world);
         if gone || changed {
             self.mark_dirty_all();
         }
@@ -301,71 +368,68 @@ impl SurfaceCache {
         let mut requests = Vec::new();
         let mut pending = Vec::new();
         self.missing.clear();
-        for (key, (item, card, world_m, material)) in &seen {
-            if !self.entries.contains_key(key) {
-                let [w, h] = self.texels(card, world_m);
-                let Some(rect) = self.atlas.alloc(w, h) else {
-                    self.missing.insert(key.0);
+        for (entity, draws) in seen.entities() {
+            let most = draws.iter().map(|(_, (_, n))| *n).max().unwrap_or(0);
+            let holds = self
+                .entries
+                .range((entity, 0)..=(entity, usize::MAX))
+                .next()
+                .is_some();
+            let mut left_out = false;
+            if !holds && let [(_, (item, _))] = draws {
+                let draw = &world.draws[*item];
+                let least = self.least.get(&draw.mesh).copied().unwrap_or(0.0);
+                if self
+                    .atlas
+                    .is_full_for(self.least_texels(least, &draw.world))
+                {
+                    self.missing.push(entity);
+                    continue;
+                }
+            }
+            for c in 0..most {
+                let Some(item) = Seen::item(draws, c) else {
                     continue;
                 };
-                let entry = CachedCard {
-                    entity: key.0,
-                    card: *card,
-                    rect,
-                    captured: false,
-                    inv_view_proj: Mat4::IDENTITY,
-                    view_proj: Mat4::IDENTITY,
-                    world: *world_m,
-                    depth_extent: 0.0,
-                    lit_frames: 0,
-                    material: *material,
-                    dirty: true,
-                    last_lit: 0,
-                    since_change: 0,
-                };
-                self.entries.insert(*key, entry);
+                let (key, draw) = ((entity, c), &world.draws[item]);
+                if !holds || !self.entries.contains_key(&key) {
+                    let card = self.cards[&draw.mesh][c];
+                    let [w, h] = self.texels(&card, &draw.world);
+                    let Some(rect) = self.atlas.alloc(w, h) else {
+                        left_out = true;
+                        continue;
+                    };
+                    self.entries.insert(key, CachedCard::new(draw, card, rect));
+                }
+                let entry = &self.entries[&key];
+                if entry.captured {
+                    continue;
+                }
+                let centre = draw
+                    .world
+                    .transform_point3((entry.card.min + entry.card.max) / 2.0);
+                let across = u64::from(entry.rect.width) * u64::from(entry.rect.height);
+                requests.push(CaptureRequest {
+                    card: pending.len() as u32,
+                    texels: across,
+                    screen: entry.rect.width.max(entry.rect.height) as f32
+                        / centre.distance(eye).max(0.01),
+                });
+                pending.push((key, item));
             }
-            let entry = &self.entries[key];
-            if entry.captured {
-                continue;
+            if left_out {
+                self.missing.push(entity);
             }
-            let centre = world_m.transform_point3((card.min + card.max) / 2.0);
-            let across = u64::from(entry.rect.width) * u64::from(entry.rect.height);
-            requests.push(CaptureRequest {
-                card: pending.len() as u32,
-                texels: across,
-                screen: entry.rect.width.max(entry.rect.height) as f32
-                    / centre.distance(eye).max(0.01),
-            });
-            pending.push((*key, *item, *world_m));
         }
         let picked = schedule(&requests, self.settings.budget);
         self.captured_last = picked.len();
         picked
             .into_iter()
             .map(|i| {
-                let (key, item, world_m) = pending[i as usize];
+                let (key, item) = pending[i as usize];
                 let entry = self.entries.get_mut(&key).expect("planned above");
-                entry.captured = true;
-                let CardView {
-                    view_proj,
-                    view,
-                    eye,
-                    depth_extent,
-                } = card_view(&entry.card, &world_m);
-                entry.inv_view_proj = view_proj.inverse();
-                entry.view_proj = view_proj;
-                entry.world = world_m;
-                entry.depth_extent = depth_extent;
-                entry.lit_frames = 0;
-                entry.dirty = true;
-                CardJob {
-                    item,
-                    rect: entry.rect,
-                    view_proj,
-                    view,
-                    eye,
-                }
+                let draw = &world.draws[item];
+                entry.capture(&draw.world, item)
             })
             .collect()
     }
@@ -375,7 +439,7 @@ impl SurfaceCache {
         let gone: Vec<_> = self
             .entries
             .keys()
-            .filter(|k| !seen.contains_key(k))
+            .filter(|(entity, c)| seen.draw_of(*entity, *c).is_none())
             .copied()
             .collect();
         for key in &gone {
@@ -388,15 +452,20 @@ impl SurfaceCache {
 
     /// Marks the captured cards of instances that moved or changed material for capture again
     /// (their lighting starts over); whether any did.
-    fn recapture_changed(&mut self, seen: &Seen) -> bool {
+    fn recapture_changed(&mut self, seen: &Seen, world: &RenderWorld) -> bool {
         let mut any = false;
-        for (key, entry) in &mut self.entries {
-            let Some((_, _, world, material)) = seen.get(key) else {
+        for ((entity, c), entry) in &mut self.entries {
+            let Some(item) = seen.draw_of(*entity, *c) else {
                 continue;
             };
-            if entry.captured && (entry.world != *world || entry.material != *material) {
+            let draw = &world.draws[item];
+            if !entry.captured {
+                continue;
+            }
+            let material = crate::instance_params::look_hash(draw);
+            if entry.world != draw.world || entry.material != material {
                 entry.captured = false;
-                entry.material = *material;
+                entry.material = material;
                 any = true;
             }
         }
@@ -427,10 +496,10 @@ impl SurfaceCache {
     pub(crate) fn report(&self) -> crate::gi::PhotonStats {
         let captured: Vec<&CachedCard> = self.entries.values().filter(|c| c.captured).collect();
         let lag = |c: &CachedCard| self.frame.saturating_sub(c.last_lit);
-        let mut stale: Vec<String> = captured
+        let mut stale: Vec<EntityId> = captured
             .iter()
             .filter(|c| lag(c) > STALE_FRAMES)
-            .map(|c| c.entity.to_string())
+            .map(|c| c.entity)
             .collect();
         stale.dedup();
         let side = u64::from(self.settings.atlas);
@@ -441,9 +510,19 @@ impl SurfaceCache {
             atlas_used: self.atlas.used_texels(),
             atlas_texels: side * side,
             update_lag: captured.iter().map(|c| lag(c)).max().unwrap_or(0),
-            missing: self.missing.iter().map(|e| e.to_string()).collect(),
-            stale,
+            missing: names(&mut self.missing.iter().copied()),
+            missing_count: self.missing.len() as u32,
+            stale_count: stale.len() as u32,
+            stale: names(&mut stale.into_iter()),
         }
+    }
+
+    /// A number of texels every card is at least across on an instance placed by `world` whose
+    /// mesh's smallest card is `least` metres across its longer side.
+    fn least_texels(&self, least: f32, world: &Mat4) -> u32 {
+        let across = least * axis_scales(world).min_element() * self.settings.texels_per_metre;
+        // Whole texels, a hair under for rounding.
+        ((across * 0.999).round().max(1.0) as u32).min(self.settings.max_card)
     }
 
     /// A card's texels across at LOD 0 on an instance placed by `world`, within `max_card`.
@@ -646,8 +725,40 @@ pub(crate) fn read_rgba(
     Ok(read?.chunks(bpp as usize).map(texel).collect())
 }
 
-/// Each drawn instance's card this frame: its draw, the card, its placement and material.
-pub(crate) type Seen = BTreeMap<(EntityId, usize), (usize, Card, Mat4, u64)>;
+/// An entity, one of its draws and how many cards that one's mesh has.
+type EntityDraw = (EntityId, (usize, usize));
+
+/// The drawn instances with cards this frame, by entity: each draw and how many cards it has.
+pub(crate) struct Seen(Vec<EntityDraw>);
+
+impl Seen {
+    /// From draws in frame order.
+    fn new(mut draws: Vec<EntityDraw>) -> Self {
+        if !draws.is_sorted_by_key(|(e, _)| *e) {
+            draws.sort_by_key(|(e, _)| *e);
+        }
+        Self(draws)
+    }
+
+    /// Each entity with its draws.
+    fn entities(&self) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
+        self.0.chunk_by(|a, b| a.0 == b.0).map(|d| (d[0].0, d))
+    }
+
+    /// Of one entity's `draws`, the one card `c` is captured from: the last that has it.
+    fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
+        let has = draws.iter().rev().find(|(_, (_, n))| *n > c);
+        has.map(|(_, (item, _))| *item)
+    }
+
+    /// The draw `entity`'s card `c` is captured from.
+    fn draw_of(&self, entity: EntityId, c: usize) -> Option<usize> {
+        let first = self.0.partition_point(|(e, _)| *e < entity);
+        let draws = &self.0[first..];
+        let n = draws.iter().take_while(|(e, _)| *e == entity).count();
+        Self::item(&draws[..n], c)
+    }
+}
 
 /// The cards (indices into `cards`) lit this frame within `budget` texels: dirty ones first,
 /// largest on screen from `eye` first, then the longest unlit (ties by index); the first is lit

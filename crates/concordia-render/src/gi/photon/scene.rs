@@ -16,9 +16,13 @@ use concordia_shaders::ShaderCompiler;
 use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
 use super::tracer::FarField;
+use crate::gi::GiScene;
 use crate::gi::hardware::HardwareScene;
-use crate::gi::{GiInstance, GiScene};
-use crate::{RenderError, RenderWorld};
+use crate::gi::probe_technique::placements;
+use crate::{RenderError, RenderWorld, by_key};
+
+/// A drawn instance's mesh and placement.
+type Placed = (AssetRef, Mat4);
 
 /// The scene's fields and clipmap.
 pub(crate) struct PhotonScene {
@@ -27,8 +31,8 @@ pub(crate) struct PhotonScene {
     /// The atlas no longer holds every field.
     repack: bool,
     clipmap: GpuClipmap,
-    /// Each drawn instance's mesh and placement last frame.
-    placed: BTreeMap<EntityId, (AssetRef, Mat4)>,
+    /// What was drawn last frame, in entity order.
+    placed: Vec<(EntityId, Placed)>,
     /// The proxies as acceleration structures, on devices with ray queries (9.5b).
     hardware: Option<(GiScene, HardwareScene)>,
     tlas: Option<u32>,
@@ -47,7 +51,7 @@ impl PhotonScene {
             atlas: SdfAtlas::new(device, atlas_side)?,
             repack: false,
             clipmap: GpuClipmap::new(device, compiler, clip)?,
-            placed: BTreeMap::new(),
+            placed: Vec::new(),
             hardware: device
                 .caps()
                 .ray_tracing
@@ -90,12 +94,14 @@ impl PhotonScene {
     }
 
     /// This frame's clipmap work round `eye`: the atlas repacked when fields arrived, the bricks
-    /// near instances that moved, came or went marked, and the dirty bricks rebuilt.
+    /// near instances that moved, came or went marked, and the dirty bricks rebuilt. `tlas`: the radiance
+    /// cache's top level over the same proxies, if it has one (else the scene keeps its own).
     pub(crate) fn prepare(
         &mut self,
         device: &dyn Device,
         world: &RenderWorld,
         eye: Vec3,
+        tlas: Option<u32>,
     ) -> Result<Vec<Command>, RenderError> {
         if self.repack {
             let fields: Vec<&MeshSdf> = self.fields.values().collect();
@@ -105,39 +111,48 @@ impl PhotonScene {
             self.placed.clear();
         }
         self.clipmap.follow(eye);
-        let mut now = BTreeMap::new();
-        for draw in &world.draws {
-            if self.fields.contains_key(&draw.mesh) {
-                now.insert(draw.entity, (draw.mesh.clone(), draw.world));
-            }
-        }
-        let gone = self
-            .placed
-            .iter()
-            .filter(|(e, was)| now.get(*e) != Some(*was));
-        let came = now
-            .iter()
-            .filter(|(e, is)| self.placed.get(*e) != Some(*is));
-        let changed: Vec<(AssetRef, Mat4)> = gone.chain(came).map(|(_, p)| p.clone()).collect();
+        let drawn = |d: &crate::DrawItem| (d.entity, (d.mesh.clone(), d.world));
+        let now = by_key::sorted(
+            world
+                .draws
+                .iter()
+                .filter(|d| self.fields.contains_key(&d.mesh))
+                .map(drawn)
+                .collect(),
+        );
+        let changed: Vec<Placed> = by_key::differing(&now, &self.placed)
+            .into_iter()
+            .cloned()
+            .collect();
         for placement in &changed {
             self.mark(placement);
         }
-        let order: Vec<&AssetRef> = self.fields.keys().collect();
+        // Each mesh's field and its first record, in the atlas's order.
+        let fields: BTreeMap<&AssetRef, (&MeshSdf, u32)> = self
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(k, (mesh, field))| (mesh, (field, self.atlas.first_record(k))))
+            .collect();
         let instances: Vec<ClipInstance<'_>> = now
-            .values()
-            .map(|(mesh, world)| ClipInstance {
-                field: &self.fields[mesh],
-                first_record: self
-                    .atlas
-                    .first_record(order.iter().position(|m| *m == mesh).unwrap_or(0)),
-                world: *world,
+            .iter()
+            .filter_map(|(_, (mesh, world))| {
+                let &(field, first_record) = fields.get(mesh)?;
+                Some(ClipInstance {
+                    field,
+                    first_record,
+                    world: *world,
+                })
             })
             .collect();
         let list = self
             .clipmap
             .update(device, self.atlas.refs(), &instances, usize::MAX)?;
         self.placed = now;
-        self.sync_hardware(device, world)?;
+        match tlas {
+            Some(shared) => self.tlas = Some(shared),
+            None => self.sync_hardware(device, world)?,
+        }
         Ok(list.commands)
     }
 
@@ -150,18 +165,8 @@ impl PhotonScene {
         let Some((proxies, hardware)) = &mut self.hardware else {
             return Ok(());
         };
-        let instances: Vec<GiInstance> = world
-            .draws
-            .iter()
-            .filter(|d| proxies.has_mesh(&d.mesh))
-            .map(|d| GiInstance {
-                mesh: d.mesh.clone(),
-                material: d.material.clone(),
-                world: d.world,
-            })
-            .collect();
-        proxies.update(&instances);
-        self.tlas = match instances.is_empty() {
+        proxies.place(placements(world));
+        self.tlas = match proxies.accel().instances().is_empty() {
             true => None,
             false => Some(hardware.sync(device, proxies)?),
         };

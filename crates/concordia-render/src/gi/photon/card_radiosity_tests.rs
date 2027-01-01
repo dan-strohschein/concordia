@@ -26,6 +26,7 @@ fn settings() -> CardLightSettings {
         rays: 4,
         floor: 0.1,
         budget: u64::MAX,
+        ..CardLightSettings::default()
     }
 }
 

@@ -4,6 +4,7 @@
 mod assets;
 pub mod bloom;
 mod budget;
+mod by_key;
 mod cadence;
 mod camera;
 mod cloth;

@@ -139,7 +139,10 @@ impl View<'_> {
                 target.assign(&rows, decoded);
             }
         }
-        self.touched.push(visited);
+        self.touched.push(crate::view::Touch {
+            components: vec![name],
+            archetypes: visited,
+        });
         Ok(())
     }
 

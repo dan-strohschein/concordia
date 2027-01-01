@@ -187,10 +187,14 @@ pub struct PhotonStats {
     pub atlas_texels: u64,
     /// Frames since the longest-waiting captured card was lit.
     pub update_lag: u64,
-    /// Entities whose cards found no atlas space (their GI hits read black).
+    /// Entities whose cards found no atlas space (their GI hits read black): the first 32.
     pub missing: Vec<String>,
-    /// Entities with a card unlit for over `STALE_FRAMES` (its light lags changes).
+    /// How many there are in all.
+    pub missing_count: u32,
+    /// Entities with a card unlit for over `STALE_FRAMES` (its light lags changes): the first 32.
     pub stale: Vec<String>,
+    /// How many there are in all.
+    pub stale_count: u32,
 }
 
 #[cfg(test)]

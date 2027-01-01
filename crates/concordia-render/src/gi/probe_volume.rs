@@ -2,6 +2,7 @@
 //! the camera, warmed up when it resets, light events and relocation after moves. Probe GI runs
 //! one over its scene; Photon's radiance cache runs a cascade of them over its proxies.
 
+use crate::gi::scene_gpu::SharedScene;
 use concordia_core::math::{Mat4, UVec3, Vec3};
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
@@ -44,6 +45,8 @@ pub(crate) struct VolumeFrame<'a> {
 #[derive(Default)]
 pub(crate) struct ProbeVolume {
     settings: GiSettings,
+    /// The scene in GPU memory, shared with the scene's other users.
+    scene: SharedScene,
     probes: Option<GiProbes>,
     frame: u32,
     /// Last frame's lights.
@@ -58,6 +61,14 @@ impl ProbeVolume {
         Self {
             settings,
             ..Self::default()
+        }
+    }
+
+    /// [`ProbeVolume::new`] reading the scene `scene` holds.
+    pub(crate) fn over(scene: SharedScene, settings: GiSettings) -> Self {
+        Self {
+            scene,
+            ..Self::new(settings)
         }
     }
 
@@ -83,7 +94,11 @@ impl ProbeVolume {
         scene: &GiScene,
     ) -> Result<GiPasses, RenderError> {
         if self.probes.is_none() {
-            self.probes = Some(GiProbes::new(frame.device, frame.compiler)?);
+            self.probes = Some(GiProbes::over(
+                self.scene.clone(),
+                frame.device,
+                frame.compiler,
+            )?);
         }
         let moved = self.moved.frame(&frame.changed, self.settings.turns);
         let mut inputs = GiInputs {

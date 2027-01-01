@@ -8,8 +8,9 @@ use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::math::Vec3;
 
 use crate::RenderError;
-use crate::gi::probe_technique::instances;
+use crate::gi::probe_technique::placements;
 use crate::gi::probe_volume::{ProbeVolume, VolumeFrame};
+use crate::gi::scene_gpu::SharedScene;
 use crate::gi::technique::GiFrame;
 use crate::gi::{GiPasses, GiScene, GiSettings, Slot};
 
@@ -65,6 +66,10 @@ const PASSES: [[&str; 3]; 2] = [
 pub(crate) struct RadianceCache {
     settings: CacheSettings,
     scene: GiScene,
+    /// It in GPU memory: one for the cascades and Photon's tracers.
+    shared: SharedScene,
+    /// Its acceleration structures' top level this frame (none without ray queries or instances).
+    tlas: Option<u32>,
     cascades: Vec<ProbeVolume>,
     table: Slot,
 }
@@ -74,15 +79,18 @@ impl RadianceCache {
     /// the first frame.
     pub(crate) fn new(settings: CacheSettings) -> Self {
         debug_assert!(settings.validate().is_ok(), "{settings:?}");
+        let shared = SharedScene::default();
         Self {
             settings,
             scene: GiScene::default(),
             cascades: settings
                 .cascades
                 .iter()
-                .map(|c| ProbeVolume::new(*c))
+                .map(|c| ProbeVolume::over(shared.clone(), *c))
                 .collect(),
             table: Slot::default(),
+            shared,
+            tlas: None,
         }
     }
 
@@ -119,7 +127,10 @@ impl RadianceCache {
         frame: &GiFrame<'_>,
         sky: Option<[Vec3; 9]>,
     ) -> Result<(GiPasses, u32), RenderError> {
-        let changed = self.scene.update(&instances(frame.world)).changed;
+        let changed = self.scene.place(placements(frame.world)).changed;
+        let refs = self.shared.sync(frame.device, &self.scene)?;
+        let placed = !self.scene.accel().instances().is_empty();
+        self.tlas = refs.tlas.filter(|_| placed);
         let mut passes = GiPasses::new();
         for (volume, names) in self.cascades.iter_mut().zip(PASSES) {
             let update = volume.prepare(
@@ -139,6 +150,12 @@ impl RadianceCache {
         self.table
             .write(frame.device, &words(&table), "radiance cache table")?;
         Ok((passes, self.table.index()))
+    }
+
+    /// This frame's top level over every drawn instance's proxy (after `prepare`; `None` without
+    /// ray queries or instances).
+    pub(crate) fn tlas(&self) -> Option<u32> {
+        self.tlas
     }
 
     /// The lookup table over the cascades' parameter blocks.

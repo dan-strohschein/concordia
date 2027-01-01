@@ -10,6 +10,9 @@ import card_cache;
 import clipmap;
 import gi;
 import sh;
+#ifdef TRACE_RAY_QUERY
+import raytracing;
+#endif
 
 struct GatherPush {
     uint cards; uint count; uint normal; uint radiance; uint indirect; uint instances;
@@ -17,10 +20,33 @@ struct GatherPush {
     uint work;
     // The far field (`clipmap.slang`'s `FarField`): its instance rows and count, and the atlas.
     uint far; uint far_count; uint fields; uint tables; uint atlas;
+    // GI's proxy scene's top level, for ray queries past the clipmap (M7 7.0d).
+    uint tlas;
 };
 
 FarField gather_far(GatherPush push) {
     return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
+}
+
+// The first hit along `d` from `from`, -1 for a miss: the clipmap, then past it GI's proxy scene by
+// ray query where the device has them (built with TRACE_RAY_QUERY), else the far field.
+float gather_trace(GatherPush push, FarField far, float3 from, float3 d) {
+#ifdef TRACE_RAY_QUERY
+    if (push.tlas != 0xffffffffu) {
+        float t = clip_trace_all(push.clip, push.levels, from, d, 1e4);
+        if (t >= 0.0 || push.levels == 0) { return t; }
+        RayDesc ray;
+        ray.Origin = from;
+        ray.Direction = d;
+        ray.TMin = clip_reaches(push.clip, push.levels, from) ? clip_exit(push.clip, push.levels, from, d) : 0.0;
+        ray.TMax = 1e4;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
+        q.TraceRayInline(g_accels.accel[push.tlas], RAY_FLAG_NONE, 0xff, ray);
+        while (q.Proceed()) {}
+        return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? q.CommittedRayT() : -1.0;
+    }
+#endif
+    return clip_trace_far(push.clip, push.levels, far, from, d, 1e4);
 }
 
 uint hash(uint x) {
@@ -70,7 +96,7 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     uint seed = hash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ push.frame * 83492791u);
     for (uint r = 0; r < push.rays; r++) {
         float3 d = cosine_dir(n, unit(seed + r * 2u), unit(seed + r * 2u + 1u));
-        float t = clip_trace_far(push.clip, push.levels, far, from, d, 1e4);
+        float t = gather_trace(push, far, from, d);
         if (t < 0.0) {
             if (push.sky != 0xffffffffu) { e += sh9_irradiance_at((float4*)g_buffers.ptr[push.sky], d) / 3.14159265; }
             continue;

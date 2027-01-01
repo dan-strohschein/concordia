@@ -13,6 +13,7 @@ mod probe;
 mod probe_technique;
 mod probe_volume;
 mod scene;
+pub(crate) mod scene_gpu;
 mod settings;
 mod state;
 mod technique;

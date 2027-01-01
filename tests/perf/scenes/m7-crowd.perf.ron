@@ -9,7 +9,6 @@ PerfScene(
         ),
     ],
     play: Some((
-        press: [],
         warmup_ticks: 300,
     )),
     project: "../../../examples/m7-crowd",

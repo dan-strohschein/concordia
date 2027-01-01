@@ -104,16 +104,38 @@ impl DrawPush {
 
 /// Appends `vectors` as little-endian floats.
 pub(crate) fn push_rows(out: &mut Vec<u8>, rows: &[Vec4]) {
-    out.extend(
-        rows.iter()
-            .flat_map(|r| r.to_array())
-            .flat_map(f32::to_le_bytes),
-    );
+    extend_rows(out, rows, |r| r.to_array().map(f32::to_bits));
 }
 
 /// Appends `uint4` rows as little-endian words.
 pub(crate) fn push_rows_u32(out: &mut Vec<u8>, rows: &[[u32; 4]]) {
-    out.extend(rows.iter().flatten().flat_map(|w| w.to_le_bytes()));
+    extend_rows(out, rows, |r| *r);
+}
+
+/// `uint4` rows as little-endian bytes.
+pub(crate) fn row_bytes(rows: &[[u32; 4]]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_rows_u32(&mut out, rows);
+    out
+}
+
+/// Appends each of `rows` as four little-endian words, in whole rows (byte by byte is several
+/// times slower over a crowd's tables).
+fn extend_rows<T>(out: &mut Vec<u8>, rows: &[T], words: impl Fn(&T) -> [u32; 4]) {
+    let start = out.len();
+    out.resize(start + rows.len() * 16, 0);
+    let (to, _) = out[start..].as_chunks_mut::<16>();
+    for (to, row) in to.iter_mut().zip(rows) {
+        write_row(to, words(row));
+    }
+}
+
+/// Writes `words` into `to` as little-endian bytes.
+pub(crate) fn write_row(to: &mut [u8; 16], words: [u32; 4]) {
+    let (parts, _) = to.as_chunks_mut::<4>();
+    for (part, w) in parts.iter_mut().zip(words) {
+        *part = w.to_le_bytes();
+    }
 }
 
 pub(crate) fn columns(m: &Mat4) -> [Vec4; 4] {

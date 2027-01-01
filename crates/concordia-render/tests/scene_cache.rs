@@ -412,3 +412,39 @@ fn unchanged_entities_are_not_reextracted() {
     scene.apply_tick(SceneDelta::none());
     assert_eq!(*scene.world_at(0.25), RenderWorld::extract(&world));
 }
+
+/// Simulation LOD's per-tick bookkeeping sends nothing; a new level, which the `lod` view mode
+/// draws, sends its entity (M7 7.0d).
+#[test]
+fn only_a_new_simulation_lod_level_is_sent() {
+    use concordia_core::jobs::JobSystem;
+    use concordia_core::time::TickRate;
+    use concordia_terra::{LodProfile, LodViewer, Phase, Schedule, SimLod, SimLoop, lod_system};
+    let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(1));
+    let viewer = world.spawn(&mut ids).unwrap();
+    world.insert(viewer, Transform::default()).unwrap();
+    world.insert(viewer, LodViewer).unwrap();
+    let near = spawn(&mut world, &mut ids, 1.0);
+    world.insert(near, LodProfile::default()).unwrap();
+    let mut schedule = Schedule::new();
+    let position = |w: &World, id| w.get::<Transform>(id).map(|t| t.translation.to_array());
+    schedule.add_in(Phase::PrePhysics, lod_system(position));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let jobs = JobSystem::new(std::num::NonZeroUsize::new(2).unwrap()).unwrap();
+    sim.step(&mut world, &jobs, 2);
+    let mut cache = SceneCache::default();
+    cache.update(&world);
+    sim.step(&mut world, &jobs, 1);
+    assert_eq!(cache.update(&world), SceneDelta::none());
+    let mut viewers = world.query::<(&LodViewer, &mut Transform)>().unwrap();
+    viewers.for_each(&mut world, |_, (_, t)| t.translation.x = 5000.0);
+    sim.step(&mut world, &jobs, 1);
+    let level = world.get::<SimLod>(near).unwrap().level;
+    assert!(level > 0);
+    let SceneDelta::Changes { upserts, .. } = cache.update(&world) else {
+        panic!("incremental")
+    };
+    let sent = upserts.iter().find(|(id, _)| *id == near);
+    let draw = sent.and_then(|(_, items)| items.draw.as_ref());
+    assert_eq!(draw.and_then(|d| d.sim_lod), Some(level));
+}

@@ -427,8 +427,9 @@ impl Assembly {
 
 /// The components extraction reads of an entity beside its `Transform`, as the scene cache
 /// follows them ([`World::changes_for`]). One missing here would draw stale: whatever
-/// [`EntityItems::extract_with`] or [`placement`] reads must be listed.
-pub(crate) fn inputs() -> [&'static str; 32] {
+/// [`EntityItems::extract_with`] or [`placement`] reads must be listed. Not `SimLod`, rewritten
+/// every tick: only its level is read, and a new level is a change of the entity itself.
+pub(crate) fn inputs() -> [&'static str; 31] {
     fn of<T: concordia_reflect::Reflect>() -> &'static str {
         T::type_info().name
     }
@@ -460,7 +461,6 @@ pub(crate) fn inputs() -> [&'static str; 32] {
         of::<Skinned>(),
         of::<Pose>(),
         of::<PresentedPose>(),
-        of::<SimLod>(),
         of::<crate::Billboard>(),
         of::<crate::TextRender>(),
         of::<concordia_sparx::engine::VfxEffect>(),

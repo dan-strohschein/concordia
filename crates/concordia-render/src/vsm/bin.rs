@@ -9,7 +9,7 @@ use concordia_core::math::Vec4;
 use concordia_rhi::{Buffer, BufferDesc, BufferUsage, Command, Device, MemoryLocation, Pipeline};
 
 use crate::RenderError;
-use crate::frame::{push_rows, push_rows_u32};
+use crate::frame::{push_rows_u32, write_row};
 use crate::gpu::Uploads;
 use crate::scan::{Scan, ScanPipelines, compute_barrier};
 
@@ -180,6 +180,48 @@ pub(crate) struct DrawSpan {
     pub(crate) vertices: u32,
 }
 
+/// A frame's units and draw spans on the GPU: one upload for every page class binned from them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct UnitRows {
+    units: Buffer,
+    spans: Buffer,
+}
+
+impl UnitRows {
+    /// Uploads `units` (ordered by draw, then level) and `spans`; `None` without units.
+    pub(crate) fn upload(
+        device: &dyn Device,
+        up: &mut Uploads,
+        units: &[Unit],
+        spans: &[DrawSpan],
+        keep: &mut Vec<Buffer>,
+    ) -> Result<Option<Self>, RenderError> {
+        if units.is_empty() || spans.is_empty() {
+            return Ok(None);
+        }
+        let mut span_rows = Vec::with_capacity(spans.len() * 16);
+        let span_words: Vec<[u32; 4]> = spans
+            .iter()
+            .map(|d| [d.first, d.units, d.vertices, 0])
+            .collect();
+        push_rows_u32(&mut span_rows, &span_words);
+        let units_buf = up.buffer_filled(device, units.len() * 32, "vsm units", &mut |to| {
+            let (to, _) = to.as_chunks_mut::<16>();
+            let (to, _) = to.as_chunks_mut::<2>();
+            for ([sphere, which], u) in to.iter_mut().zip(units) {
+                write_row(sphere, u.sphere.to_array().map(f32::to_bits));
+                write_row(which, [u.draw, u.level, u.instance, u32::from(u.dynamic)]);
+            }
+        })?;
+        let spans_buf = up.buffer(device, &span_rows, "vsm unit draws")?;
+        keep.extend([units_buf, spans_buf]);
+        Ok(Some(Self {
+            units: units_buf,
+            spans: spans_buf,
+        }))
+    }
+}
+
 /// One frame's binning of non-meshlet casters, recorded.
 #[derive(Debug, Clone)]
 pub(crate) struct UnitBins {
@@ -197,20 +239,20 @@ pub(crate) struct UnitBins {
 }
 
 impl UnitBins {
-    /// Uploads `units` (ordered by draw, then level) and `spans`, and allocates room for
-    /// `capacity` pairs; `None` without units.
+    /// Records binning `units` and `spans`, uploaded as `rows`, with room for `capacity` pairs;
+    /// `None` without units.
     pub(crate) fn prepare(
         device: &dyn Device,
         up: &mut Uploads,
         pipelines: BinPipelines,
-        (units, spans, capacity): (&[Unit], &[DrawSpan], u32),
+        (units, spans, rows, capacity): (&[Unit], &[DrawSpan], Option<UnitRows>, u32),
         (params, views, table): (u32, u32, u32),
         class: u32,
         keep: &mut Vec<Buffer>,
     ) -> Result<Option<Self>, RenderError> {
-        if units.is_empty() || spans.is_empty() {
+        let Some(rows) = rows else {
             return Ok(None);
-        }
+        };
         debug_assert!(
             spans
                 .iter()
@@ -218,22 +260,10 @@ impl UnitBins {
             "spans inside the units"
         );
         let count = units.len() as u32;
-        let mut rows = Vec::with_capacity(units.len() * 32);
-        for u in units {
-            push_rows(&mut rows, &[u.sphere]);
-            push_rows_u32(
-                &mut rows,
-                &[[u.draw, u.level, u.instance, u32::from(u.dynamic)]],
-            );
-        }
-        let mut span_rows = Vec::with_capacity(spans.len() * 16);
-        let span_words: Vec<[u32; 4]> = spans
-            .iter()
-            .map(|d| [d.first, d.units, d.vertices, 0])
-            .collect();
-        push_rows_u32(&mut span_rows, &span_words);
-        let units_buf = up.buffer(device, &rows, "vsm units")?;
-        let spans_buf = up.buffer(device, &span_rows, "vsm unit draws")?;
+        let UnitRows {
+            units: units_buf,
+            spans: spans_buf,
+        } = rows;
         let draws = spans.len() as u32;
         let counts = storage(device, up, u64::from(count) * 4, "vsm unit counts")?;
         let scanned = storage(device, up, u64::from(count + 1) * 4, "vsm unit scan")?;
@@ -246,9 +276,7 @@ impl UnitBins {
         let args = storage(device, up, u64::from(draws) * 16, "vsm unit arguments")?;
         let bases = storage(device, up, u64::from(draws) * 4, "vsm unit bases")?;
         let totals = storage(device, up, 8, "vsm unit totals")?;
-        keep.extend([
-            units_buf, spans_buf, counts, scanned, pairs, args, bases, totals,
-        ]);
+        keep.extend([counts, scanned, pairs, args, bases, totals]);
         let scan = Scan::prepare(device, up, pipelines.scan, (counts, scanned), count, keep)?;
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let unit_push = words(&[
@@ -318,29 +346,48 @@ impl UnitBins {
 pub(crate) fn units_for(
     casters: &[crate::shadow_pass::ShadowDraw],
     spheres: &[(Vec4, bool)],
-    views: impl Fn(usize, Vec4) -> Vec<u32>,
+    views: impl Fn(usize, Vec4, &mut dyn FnMut(u32)),
 ) -> (Vec<Unit>, Vec<DrawSpan>) {
+    let (mut pending, mut per_view) = (Vec::<Unit>::new(), Vec::<u32>::new());
     let (mut units, mut spans) = (Vec::new(), Vec::with_capacity(casters.len()));
     let mut sphere = 0usize;
     for (d, draw) in casters.iter().enumerate() {
         let first = units.len() as u32;
-        let mut pending: Vec<(u32, u32, Vec4, bool)> = Vec::new();
+        pending.clear();
+        per_view.clear();
         for k in 0..draw.instances {
             let (s, dynamic) = spheres
                 .get(sphere + k as usize)
                 .copied()
                 .unwrap_or((Vec4::ZERO, false));
-            pending.extend(views(d, s).into_iter().map(|v| (v, k, s, dynamic)));
-        }
-        pending.sort_by_key(|(v, k, _, _)| (*v, *k));
-        for (level, k, s, dynamic) in pending {
-            units.push(Unit {
-                sphere: s,
-                draw: d as u32,
-                level,
-                instance: draw.push.instance + k,
-                dynamic,
+            views(d, s, &mut |level| {
+                let at = level as usize;
+                if per_view.len() <= at {
+                    per_view.resize(at + 1, 0);
+                }
+                per_view[at] += 1;
+                pending.push(Unit {
+                    sphere: s,
+                    draw: d as u32,
+                    level,
+                    instance: draw.push.instance + k,
+                    dynamic,
+                });
             });
+        }
+        // By view, then instance: the instances come in order, so each view's units are dealt out
+        // from its first place.
+        let mut next = first;
+        for n in &mut per_view {
+            next += std::mem::replace(n, next);
+        }
+        if let Some(any) = pending.first() {
+            units.resize(units.len() + pending.len(), *any);
+        }
+        for unit in &pending {
+            let at = &mut per_view[unit.level as usize];
+            units[*at as usize] = *unit;
+            *at += 1;
         }
         sphere += draw.instances as usize;
         spans.push(DrawSpan {
@@ -680,11 +727,12 @@ mod tests {
                     "views",
                 )
                 .unwrap();
+            let rows = UnitRows::upload(device, &mut up, units, spans, &mut keep).unwrap();
             let bins = UnitBins::prepare(
                 device,
                 &mut up,
                 pipelines(device),
-                (units, spans, capacity),
+                (units, spans, rows, capacity),
                 (index(params), index(views), index(table)),
                 class,
                 &mut keep,

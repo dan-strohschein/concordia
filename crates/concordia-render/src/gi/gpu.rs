@@ -3,7 +3,6 @@
 
 use std::num::NonZeroU64;
 
-use concordia_bvh::GpuBvh;
 use concordia_core::math::{IVec3, Mat3, UVec3, Vec3, Vec4};
 use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, MemoryLocation, Pipeline,
@@ -12,6 +11,7 @@ use concordia_rhi::{
 use concordia_shaders::ShaderCompiler;
 
 use super::GiScene;
+use super::scene_gpu::{SceneRefs, SharedScene};
 use crate::RenderError;
 use crate::pipelines::{compute_pipeline, compute_pipeline_with};
 use crate::scan::compute_barrier;
@@ -332,9 +332,9 @@ pub struct GiProbes {
     rays: Slot,
     irradiance: Slot,
     distance: Slot,
-    bvh: [Slot; 5],
-    looks: Slot,
-    instance_looks: Slot,
+    /// The scene its rays see, and where it is this frame.
+    scene: SharedScene,
+    held: SceneRefs,
     lights: Slot,
     events: Slot,
     /// Where lights appeared lately, and the updates left in which probes near them follow any
@@ -342,10 +342,6 @@ pub struct GiProbes {
     recent: Vec<(Vec3, f32, u32)>,
     /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
-    /// The instance tree's first node and order entry.
-    tlas: (u32, u32),
-    /// The scene as acceleration structures (with ray queries).
-    hardware: Option<super::hardware::HardwareScene>,
     /// The lattice the atlases hold (a different one resets them).
     grid: Option<ProbeGrid>,
 }
@@ -353,6 +349,15 @@ pub struct GiProbes {
 impl GiProbes {
     /// Compiles the kernels.
     pub fn new(device: &dyn Device, compiler: &dyn ShaderCompiler) -> Result<Self, RenderError> {
+        Self::over(SharedScene::default(), device, compiler)
+    }
+
+    /// [`GiProbes::new`] reading the scene `scene` holds, as its other users do.
+    pub(crate) fn over(
+        scene: SharedScene,
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<Self, RenderError> {
         let kernel = |entry: &str| compute_pipeline(device, compiler, "gi_update.slang", entry);
         let trace_rq = match device.caps().ray_tracing {
             true => Some(compute_pipeline_with(
@@ -365,7 +370,8 @@ impl GiProbes {
             false => None,
         };
         Ok(Self {
-            hardware: trace_rq.map(|_| super::hardware::HardwareScene::default()),
+            scene,
+            held: SceneRefs::default(),
             kernels: Kernels {
                 trace_rq,
                 trace: kernel("gi_trace")?,
@@ -380,14 +386,10 @@ impl GiProbes {
             rays: Slot::gpu(),
             irradiance: Slot::gpu(),
             distance: Slot::gpu(),
-            bvh: Default::default(),
-            looks: Slot::default(),
-            instance_looks: Slot::default(),
             lights: Slot::default(),
             events: Slot::default(),
             recent: Vec::new(),
             moved: Slot::default(),
-            tlas: (u32::MAX, 0),
             grid: None,
         })
     }
@@ -418,11 +420,8 @@ impl GiProbes {
             self.grid = Some(grid);
         }
         self.rays.ensure(device, probes * rays * 16, "gi rays")?;
-        self.upload_scene(device, scene)?;
-        let tlas = match self.hardware.as_mut() {
-            Some(hw) => Some(hw.sync(device, scene)?),
-            None => None,
-        };
+        self.held = self.scene.sync(device, scene)?;
+        let tlas = self.held.tlas;
         self.lights
             .write(device, &bytes(&light_rows(&inputs.lights)), "gi lights")?;
         let events = self.events_of(inputs);
@@ -467,7 +466,7 @@ impl GiProbes {
 
     /// Whether the update traces with hardware ray queries (else the software BVH).
     pub fn ray_queries(&self) -> bool {
-        self.hardware.is_some()
+        self.kernels.trace_rq.is_some()
     }
 
     /// Whether the next update with `grid` starts over: the first one, or different counts or
@@ -563,40 +562,6 @@ impl GiProbes {
         new.chain(changed).map(|row| row.to_array()).collect()
     }
 
-    /// The scene's hierarchy, looks and per-instance looks.
-    fn upload_scene(&mut self, device: &dyn Device, scene: &GiScene) -> Result<(), RenderError> {
-        let packed = GpuBvh::pack(scene.accel());
-        let order: Vec<u8> = packed.order.iter().flat_map(|w| w.to_le_bytes()).collect();
-        let parts: [(Vec<u8>, &str); 5] = [
-            (words(&packed.nodes), "gi bvh nodes"),
-            (order, "gi bvh order"),
-            (words(&packed.tris), "gi bvh triangles"),
-            (words(&packed.meshes), "gi bvh meshes"),
-            (words(&packed.instances), "gi bvh instances"),
-        ];
-        for (slot, (data, label)) in self.bvh.iter_mut().zip(parts) {
-            slot.write(device, &data, label)?;
-        }
-        self.tlas = (packed.tlas_node, packed.tlas_order);
-        let looks: Vec<[f32; 4]> = scene
-            .looks()
-            .iter()
-            .flat_map(|l| {
-                [
-                    l.albedo.extend(0.0).to_array(),
-                    l.emission.extend(0.0).to_array(),
-                ]
-            })
-            .collect();
-        self.looks.write(device, &bytes(&looks), "gi looks")?;
-        let per: Vec<u8> = scene
-            .instance_materials()
-            .iter()
-            .flat_map(|w| w.to_le_bytes())
-            .collect();
-        self.instance_looks.write(device, &per, "gi instance looks")
-    }
-
     /// The parameter block (`gi.slang`).
     fn param_rows(&self, inputs: &GiInputs, reset: bool) -> [[u32; 4]; PARAM_ROWS] {
         let g = inputs.grid;
@@ -619,19 +584,19 @@ impl GiProbes {
         rows[5] = [
             self.lights.index(),
             inputs.lights.len() as u32,
-            self.looks.index(),
-            self.instance_looks.index(),
+            self.held.looks,
+            self.held.instance_looks,
         ];
         rows[6] = [
-            self.bvh[0].index(),
-            self.bvh[1].index(),
-            self.bvh[2].index(),
-            self.bvh[3].index(),
+            self.held.bvh[0],
+            self.held.bvh[1],
+            self.held.bvh[2],
+            self.held.bvh[3],
         ];
         rows[7] = [
-            self.bvh[4].index(),
-            self.tlas.0,
-            self.tlas.1,
+            self.held.bvh[4],
+            self.held.tree.0,
+            self.held.tree.1,
             u32::from(inputs.relocate),
         ];
         let rotation = ray_rotation(inputs.frame);
@@ -682,7 +647,7 @@ impl GiProbes {
             self.rays.buffer()?,
             self.probes.buffer()?,
         );
-        let trace = match self.hardware.is_some() {
+        let trace = match self.kernels.trace_rq.is_some() {
             true => k.trace_rq.unwrap_or(k.trace),
             false => k.trace,
         };
@@ -839,7 +804,7 @@ fn ray_rotation(frame: u32) -> Mat3 {
     Mat3::from_axis_angle(axis, c * std::f32::consts::TAU)
 }
 
-fn bytes(rows: &[[f32; 4]]) -> Vec<u8> {
+pub(super) fn bytes(rows: &[[f32; 4]]) -> Vec<u8> {
     rows.iter()
         .flatten()
         .flat_map(|v| v.to_le_bytes())

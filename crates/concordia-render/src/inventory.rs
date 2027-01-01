@@ -199,6 +199,8 @@ fn variants(file: &str, entry: &str) -> Vec<BTreeMap<String, String>> {
         // Probes trace in software, or with ray queries where the device has them.
         ("gi_update.slang", "gi_trace") => vec![BTreeMap::new(), on("GI_RAY_QUERY")],
         ("trace_hw.slang", "trace_hw") => vec![on("TRACE_RAY_QUERY")],
+        // The cards' rays past the clipmap: the far field, or ray queries.
+        ("card_radiosity.slang", "card_gather") => vec![BTreeMap::new(), on("TRACE_RAY_QUERY")],
         _ => vec![BTreeMap::new()],
     }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use concordia_anim::PoseSource;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
-use concordia_scene::builtin::{Parent, Transform};
+use concordia_scene::builtin::{Follow, Parent, Transform};
 use concordia_terra::World;
 
 use crate::extract::{Assembly, Rows};
@@ -88,8 +88,37 @@ pub struct SceneCache {
     kinds: DrawKinds,
     /// The hierarchy of every entity seen, rendered or not (an inactive subtree comes back
     /// whole).
-    children: BTreeMap<EntityId, BTreeSet<EntityId>>,
-    parents: BTreeMap<EntityId, EntityId>,
+    family: Links,
+    /// What each follows: it is drawn with its target's `PresentedOffset`.
+    follows: Links,
+}
+
+/// Entities placed by another each, both ways round.
+#[derive(Debug, Default)]
+struct Links {
+    /// What each places.
+    places: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    placed_by: BTreeMap<EntityId, EntityId>,
+}
+
+impl Links {
+    /// Records what places `id` (`None`: nothing, or `id` is despawned).
+    fn set(&mut self, id: EntityId, by: Option<EntityId>) {
+        if let Some(old) = self.placed_by.remove(&id)
+            && let Some(placed) = self.places.get_mut(&old)
+        {
+            placed.remove(&id);
+        }
+        if let Some(by) = by {
+            self.places.entry(by).or_default().insert(id);
+            self.placed_by.insert(id, by);
+        }
+    }
+
+    /// Everything `id` places.
+    fn of(&self, id: EntityId) -> impl Iterator<Item = EntityId> + '_ {
+        self.places.get(&id).into_iter().flatten().copied()
+    }
 }
 
 impl SceneCache {
@@ -124,7 +153,7 @@ impl SceneCache {
         }
         let (mut upserts, mut removed) = (Vec::new(), Vec::new());
         for id in dirty {
-            self.link(id, world.get::<Parent>(id).map(|p| p.0));
+            self.link(world, id);
             match crate::extract::placement(world, id) {
                 Some(matrix) => {
                     let mut items = Box::new(EntityItems::extract_with(world, id, matrix, poses));
@@ -163,7 +192,7 @@ impl SceneCache {
             let Some((_, held)) = sent.next_if(|(s, _)| *s == id) else {
                 return false;
             };
-            if held.moves == Moves::Items || self.children.contains_key(id) {
+            if held.moves == Moves::Items || self.family.of(*id).next().is_some() {
                 dirty.insert(*id);
                 return false;
             }
@@ -176,10 +205,12 @@ impl SceneCache {
         self.world = Some(world.identity());
         self.sent.clear();
         self.kinds = DrawKinds::default();
-        self.children.clear();
-        self.parents.clear();
+        (self.family, self.follows) = Default::default();
         for (id, parent) in world.iter::<Parent>() {
-            self.link(id, Some(parent.0));
+            self.family.set(id, Some(parent.0));
+        }
+        for (id, follow) in world.iter::<Follow>() {
+            self.follows.set(id, follow.target);
         }
         let activity = concordia_scene::builtin::Activity::of(world);
         let mut all = SceneItems::new();
@@ -193,31 +224,25 @@ impl SceneCache {
         SceneDelta::Full(all)
     }
 
-    /// Adds every (known) descendant of `id` to `out`.
+    /// Adds every (known) entity `id` places, by hierarchy or by being followed, to `out`.
     fn descendants(&self, id: EntityId, out: &mut BTreeSet<EntityId>) {
         let mut stack = vec![id];
         let mut seen = BTreeSet::from([id]);
         while let Some(next) = stack.pop() {
-            for &child in self.children.get(&next).into_iter().flatten() {
-                if seen.insert(child) {
-                    out.insert(child);
-                    stack.push(child);
+            for placed in self.family.of(next).chain(self.follows.of(next)) {
+                if seen.insert(placed) {
+                    out.insert(placed);
+                    stack.push(placed);
                 }
             }
         }
     }
 
-    /// Records `id`'s parent (`None`: a root, or despawned).
-    fn link(&mut self, id: EntityId, parent: Option<EntityId>) {
-        if let Some(old) = self.parents.remove(&id)
-            && let Some(siblings) = self.children.get_mut(&old)
-        {
-            siblings.remove(&id);
-        }
-        if let Some(parent) = parent {
-            self.children.entry(parent).or_default().insert(id);
-            self.parents.insert(id, parent);
-        }
+    /// Records what places `id` in `world` (nothing once it is despawned).
+    fn link(&mut self, world: &World, id: EntityId) {
+        self.family.set(id, world.get::<Parent>(id).map(|p| p.0));
+        let target = world.get::<Follow>(id).and_then(|f| f.target);
+        self.follows.set(id, target);
     }
 }
 

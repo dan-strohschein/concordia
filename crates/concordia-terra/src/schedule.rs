@@ -28,7 +28,7 @@ use crate::observer::{Observe, TypeKey};
 use crate::processor::{Access, Phase, Processor, ProcessorDecl};
 use crate::query::ViewCol;
 use crate::resource::Resource;
-use crate::view::{View, ViewArch, ViewRes};
+use crate::view::{Touch, View, ViewArch, ViewRes};
 use crate::world::World;
 
 pub use predicted::{PredictPass, PredictedSignals, PredictedTick, Predictor};
@@ -983,8 +983,8 @@ fn flush(
 
 /// What one processor run left behind.
 struct Output {
-    /// The archetypes its mutable queries visited.
-    touched: Vec<Vec<usize>>,
+    /// What its mutable queries wrote.
+    touched: Vec<Touch>,
     commands: CommandBuffer,
     /// How long it ran.
     took: Duration,
@@ -1206,12 +1206,16 @@ fn lend_resources<'w>(
     }
 }
 
-/// Marks archetypes visited by mutable queries as changed (one change tick per query).
-fn apply_touches(world: &mut World, touched: Vec<Vec<Vec<usize>>>) {
-    for visited in touched.into_iter().flatten() {
+/// Marks the columns mutable queries wrote as changed (one change tick per query).
+fn apply_touches(world: &mut World, touched: Vec<Vec<Touch>>) {
+    for touch in touched.into_iter().flatten() {
         let tick = world.changes.bump();
-        for arch in visited {
-            world.archetypes.list[arch].changed = tick;
+        let ids = touch.components.iter();
+        let ids: Vec<_> = ids.filter_map(|c| world.components.by_name(c)).collect();
+        for arch in touch.archetypes {
+            let arch = &mut world.archetypes.list[arch];
+            let columns: Vec<_> = ids.iter().filter_map(|c| arch.column_index(*c)).collect();
+            arch.mark_bulk(tick, columns.into_iter());
         }
     }
 }

@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 8b4b1fde9d768b06ad6d7b74c5761bb71ec3012c5b62cba13fc685fc169eea7c # shrinks to batches = [[Spawn(0.0)], [Spawn(0.0)], [Spawn(0.0)], [Despawn(0), Move(2, -2.2422292)], [Reparent(5, 14)], [Reparent(1, 0)]]
+cc 05f1af34f8cc35569113cb74f99f3461632526a0c5fffc77605cac808320b36f # shrinks to batches = [([Spawn(0.0), Spawn(0.0)], 0.0), ([Follow(2, 7)], 0.0), ([Spawn(0.0)], 0.0), ([Offset(10, 2.0795114)], 0.0)]

@@ -193,12 +193,31 @@ impl System for LodSystem {
             position: self.position,
         };
         let shared: &World = world;
-        ctx.jobs.par_chunks_mut(&mut work, CHUNK, |_, items| {
-            for (id, profile, lod) in items.iter_mut() {
-                *lod = step.next(shared, *id, profile, *lod);
-            }
-        });
+        let levelled: Vec<Vec<EntityId>> = {
+            let mut pieces: Vec<_> = work
+                .chunks_mut(CHUNK.get())
+                .map(|c| (c, Vec::new()))
+                .collect();
+            ctx.jobs
+                .par_chunks_mut(&mut pieces, NonZeroUsize::MIN, |_, pieces| {
+                    for (items, levelled) in pieces {
+                        for (id, profile, lod) in items.iter_mut() {
+                            let before =
+                                std::mem::replace(lod, step.next(shared, *id, profile, *lod));
+                            if before.level != lod.level {
+                                levelled.push(*id);
+                            }
+                        }
+                    }
+                });
+            pieces.into_iter().map(|(_, levelled)| levelled).collect()
+        };
         write_sim_lods(world, &work);
+        // The column is written every tick; a new level also counts as a change of the entity, so a
+        // reader of the level alone needn't follow the column (`World::changes_for`).
+        for id in levelled.into_iter().flatten() {
+            world.touch(id);
+        }
     }
 }
 

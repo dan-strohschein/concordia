@@ -16,7 +16,7 @@ use super::tracer::{FarField, TraceScene};
 use crate::RenderError;
 use crate::gi::gpu::light_rows;
 use crate::gi::{GiLight, GiSun, Slot};
-use crate::pipelines::compute_pipeline;
+use crate::pipelines::{compute_pipeline, compute_pipeline_with};
 
 /// How the radiance texture is made (written as storage, sampled by hits later).
 pub(crate) const RADIANCE_USAGE: concordia_rhi::TextureUsage = concordia_rhi::TextureUsage::SAMPLED
@@ -56,6 +56,8 @@ pub(crate) struct CardLightSettings {
     pub floor: f32,
     /// Card texels lit a frame (the first card is lit even over it).
     pub budget: u64,
+    /// Radiosity's rays past the clipmap use ray queries, on devices with them (M7 7.0d).
+    pub ray_queries: bool,
 }
 
 impl Default for CardLightSettings {
@@ -64,6 +66,7 @@ impl Default for CardLightSettings {
             rays: 4,
             floor: 0.05,
             budget: 256 * 1024,
+            ray_queries: false,
         }
     }
 }
@@ -95,7 +98,7 @@ impl CardLighting {
         }
         Ok(Self {
             light: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
-            gather: compute_pipeline(device, compiler, "card_radiosity.slang", "card_gather")?,
+            gather: gather_pipeline(device, compiler, settings.ray_queries)?,
             settings,
             sun: Slot::default(),
             lights: Slot::default(),
@@ -134,7 +137,7 @@ impl CardLighting {
         let index = |t| cache.texture_index(t);
         let far = inputs.far.words();
         let radiosity = indirect.map(|pair| {
-            let push: [u32; 20] = [
+            let push: [u32; 21] = [
                 tables.cards,
                 tables.work_count,
                 index(CacheTarget::Normal),
@@ -159,6 +162,7 @@ impl CardLighting {
                 far[2],
                 far[3],
                 far[4],
+                inputs.tlas.unwrap_or(NONE),
             ];
             dispatch(self.gather, &push, groups)
         });
@@ -242,6 +246,20 @@ impl CardLighting {
         self.sky.write(device, &floats(&sky), "card sky")?;
         Ok(())
     }
+}
+
+/// Radiosity's kernel, with `ray_queries` past the clipmap where `device` has them.
+fn gather_pipeline(
+    device: &dyn Device,
+    compiler: &dyn ShaderCompiler,
+    ray_queries: bool,
+) -> Result<Pipeline, RenderError> {
+    let defines = match ray_queries && device.caps().ray_tracing {
+        true => [("TRACE_RAY_QUERY".to_owned(), "1".to_owned())].into(),
+        false => Default::default(),
+    };
+    let (file, entry) = ("card_radiosity.slang", "card_gather");
+    compute_pipeline_with(device, compiler, file, entry, defines)
 }
 
 /// A hash of what lights the cards: the sun, the lights and the sky, by their bits.

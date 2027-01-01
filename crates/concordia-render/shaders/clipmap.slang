@@ -5,6 +5,7 @@
 // (`sdf.slang`); `clip_distance` and `clip_trace` read a level.
 module clipmap;
 import bindless;
+import bvh;
 import dispatch;
 import sdf;
 import wrap;
@@ -178,46 +179,97 @@ public float clip_exit(uint params, uint levels, float3 origin, float3 dir) {
     return max(min(far.x, min(far.y, far.z)), 0.0);
 }
 
-// The first hit along `dir` (unit) from `origin` within (`t0`, `t1`) on the far field: each
-// instance whose bounds the ray crosses sphere-traced alone (to within half of `voxel`), the
-// nearest kept; -1 for a miss.
-public float far_trace(FarField f, float3 origin, float3 dir, float t0, float t1, float voxel) {
-    float4* rows = (float4*)g_buffers.ptr[f.rows];
-    float3 inv = 1.0 / select(abs(dir) > 1e-8, dir, float3(1e-8));
-    float eps = 0.5 * voxel;
-    float best = -1.0;
-    for (uint i = 0; i < f.count; i++) {
-        uint at = i * CLIP_INSTANCE_ROWS;
-        float3 a = (rows[at + 3].xyz - origin) * inv;
-        float3 b = (rows[at + 4].xyz - origin) * inv;
-        float3 near = min(a, b);
-        float3 far = max(a, b);
-        float t = max(max(near.x, max(near.y, near.z)), t0);
-        float leave = min(min(far.x, min(far.y, far.z)), best < 0.0 ? t1 : best);
-        for (uint s = 0; s < 128 && t <= leave; s++) {
-            float d = clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, origin + dir * t);
-            if (d < eps) { best = t; break; }
-            t += max(d, eps);
-        }
-    }
-    return best;
+// The far field's hierarchy over its instances' bounds (M7 7.0d), after the instance rows and a
+// spare instance's: its leaf order, four words to a row, then its nodes.
+uint* far_order(FarField f) { return (uint*)(((float4*)g_buffers.ptr[f.rows]) + (f.count + 1) * CLIP_INSTANCE_ROWS); }
+float4* far_nodes(FarField f) {
+    return ((float4*)g_buffers.ptr[f.rows]) + (f.count + 1) * CLIP_INSTANCE_ROWS + (f.count + 3) / 4;
 }
 
-// The far field's surface normal near `p`: the gradient of the nearest instance's distance.
-public float3 far_normal(FarField f, float3 p, float voxel) {
-    float4* rows = (float4*)g_buffers.ptr[f.rows];
-    uint at = 0;
-    float nearest = 1e30;
-    for (uint i = 0; i < f.count; i++) {
-        float d = clip_instance_distance(rows, i * CLIP_INSTANCE_ROWS, f.fields, f.tables, f.atlas, p);
-        if (d < nearest) { nearest = d; at = i * CLIP_INSTANCE_ROWS; }
+// The distance from `p` to far instance `i`.
+public float far_distance(FarField f, uint i, float3 p) {
+    return clip_instance_distance((float4*)g_buffers.ptr[f.rows], i * CLIP_INSTANCE_ROWS, f.fields, f.tables, f.atlas, p);
+}
+
+// The first hit along `dir` from `origin` within (`t0`, `t1`) on far instance `i`, sphere traced
+// inside its bounds to within `eps`; -1 for a miss.
+public float far_instance_trace(FarField f, uint i, float3 origin, float3 dir, float t0, float t1, float eps) {
+    float4* rows = ((float4*)g_buffers.ptr[f.rows]) + i * CLIP_INSTANCE_ROWS;
+    float3 inv = 1.0 / select(abs(dir) > 1e-8, dir, float3(1e-8));
+    float3 a = (rows[3].xyz - origin) * inv;
+    float3 b = (rows[4].xyz - origin) * inv;
+    float3 near = min(a, b);
+    float3 far = max(a, b);
+    float t = max(max(near.x, max(near.y, near.z)), t0);
+    float leave = min(min(far.x, min(far.y, far.z)), t1);
+    for (uint s = 0; s < 128 && t <= leave; s++) {
+        float d = far_distance(f, i, origin + dir * t);
+        if (d < eps) { return t; }
+        t += max(d, eps);
     }
+    return -1.0;
+}
+
+// The nearest hit of the far instances the hierarchy finds along a ray.
+struct FarSearch : IBvhRayVisitor {
+    FarField f; float3 origin; float3 dir; float t0; float eps;
+    float best; uint traced;
+
+    [mutating] void visit(uint i, inout float tmax) {
+        traced++;
+        float t = far_instance_trace(f, i, origin, dir, t0, tmax, eps);
+        if (t >= 0.0) { best = t; tmax = t; }
+    }
+};
+
+// `far_trace`, also giving how many instances it sphere traced.
+public float far_trace_counted(FarField f, float3 origin, float3 dir, float t0, float t1, float voxel, out uint traced) {
+    traced = 0;
+    if (f.count == 0) { return -1.0; }
+    FarSearch s;
+    s.f = f; s.origin = origin; s.dir = dir; s.t0 = t0; s.eps = 0.5 * voxel; s.best = -1.0; s.traced = 0;
+    BvhRay r = { origin, dir, t0, t1 };
+    bvh_ray_walk(far_nodes(f), far_order(f), r, s);
+    traced = s.traced;
+    return s.best;
+}
+
+// The first hit along `dir` (unit) from `origin` within (`t0`, `t1`) on the far field, to within
+// half of `voxel`: the instances whose bounds the ray crosses, found through the hierarchy, each
+// sphere traced alone; -1 for a miss.
+public float far_trace(FarField f, float3 origin, float3 dir, float t0, float t1, float voxel) {
+    uint traced;
+    return far_trace_counted(f, origin, dir, t0, t1, voxel, traced);
+}
+
+// The far instance nearest a point, of those the hierarchy finds round it.
+struct FarNearest : IBvhPointVisitor {
+    FarField f; float3 p;
+    float nearest; uint found;
+
+    [mutating] void visit(uint i) {
+        float d = far_distance(f, i, p);
+        if (d < nearest) { nearest = d; found = i; }
+    }
+};
+
+// Far instance `i`'s surface normal near `p`: its distance's gradient over `voxel`.
+public float3 far_instance_normal(FarField f, uint i, float3 p, float voxel) {
     float h = 0.5 * voxel;
     float3 g = float3(
-        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(h, 0, 0)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(h, 0, 0)),
-        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, h, 0)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, h, 0)),
-        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, 0, h)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, 0, h)));
+        far_distance(f, i, p + float3(h, 0, 0)) - far_distance(f, i, p - float3(h, 0, 0)),
+        far_distance(f, i, p + float3(0, h, 0)) - far_distance(f, i, p - float3(0, h, 0)),
+        far_distance(f, i, p + float3(0, 0, h)) - far_distance(f, i, p - float3(0, 0, h)));
     return length(g) > 0.0 ? normalize(g) : float3(0.0, 1.0, 0.0);
+}
+
+// The far field's surface normal near `p`, a hit: that of the nearest instance whose bounds lie
+// within `voxel` of it (up when none do).
+public float3 far_normal(FarField f, float3 p, float voxel) {
+    FarNearest s;
+    s.f = f; s.p = p; s.nearest = 1e30; s.found = 0xffffffffu;
+    if (f.count > 0) { bvh_point_walk(far_nodes(f), far_order(f), p, voxel, s); }
+    return s.found != 0xffffffffu ? far_instance_normal(f, s.found, p, voxel) : float3(0.0, 1.0, 0.0);
 }
 
 // `clip_trace_all` continued past the coarsest level through the far field `f` (M9 9.8b2; the

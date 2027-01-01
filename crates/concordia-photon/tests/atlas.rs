@@ -97,3 +97,31 @@ fn capture_respects_the_per_frame_budget_and_prioritizes_by_screen_size() {
     assert!(schedule(&requests, 0).is_empty(), "no budget, no capture");
     assert_eq!(schedule(&requests, 7000), picked, "deterministic");
 }
+
+#[test]
+fn a_full_atlas_takes_smaller_squares_and_what_is_freed() {
+    let mut atlas = Atlas::new(64).unwrap();
+    let big = atlas.alloc(32, 32).unwrap();
+    for _ in 0..2 {
+        atlas.alloc(32, 32).unwrap();
+    }
+    atlas.alloc(16, 16).unwrap();
+    assert!(atlas.alloc(32, 32).is_none(), "only 16s are left");
+    assert!(atlas.alloc(64, 64).is_none());
+    assert!(atlas.alloc(16, 16).is_some(), "a smaller square still fits");
+    atlas.free(big);
+    assert!(atlas.alloc(32, 32).is_some(), "the freed square is found");
+}
+
+/// A crowd asks for thousands of cards a full atlas can't hold, every frame (M7 7.0d).
+#[test]
+fn asking_a_full_atlas_again_is_cheap() {
+    let mut atlas = Atlas::new(1024).unwrap();
+    while atlas.alloc(4, 4).is_some() {}
+    let start = std::time::Instant::now();
+    for _ in 0..50_000 {
+        assert!(atlas.alloc(4, 4).is_none());
+    }
+    // Searching its 65,536 squares each time takes over ten seconds.
+    assert!(start.elapsed().as_secs_f32() < 1.0, "{:?}", start.elapsed());
+}

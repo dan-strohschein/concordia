@@ -1,7 +1,8 @@
 //! What GI's rays see: simplified proxy meshes, one look per material, and the instances placed
 //! this frame (refitted when only transforms change).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_assets::{AssetRef, Material, MaterialNode, MeshData};
 use concordia_bvh::{Accel, Bvh, Triangle};
@@ -58,6 +59,8 @@ pub struct GiScene {
     /// What the instance level was built over: (proxy, world) per instance.
     placed: Vec<(u32, Mat4)>,
     instance_materials: Vec<u32>,
+    /// Changes with anything in it; no two scenes' are equal (0: never changed).
+    revision: u64,
 }
 
 /// Proxies keep at least this many triangles (smaller meshes are used whole).
@@ -97,6 +100,19 @@ pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
             v: [0, 1, 2].map(|k| Vec3::from(mesh.positions[c[k] as usize])),
         })
         .collect())
+}
+
+/// An instance's mesh and material.
+type Kind<'a> = (&'a AssetRef, &'a AssetRef);
+
+/// The placements of `now` and of `before` that aren't the same at the same index.
+#[allow(clippy::type_complexity)]
+fn differing(now: &[(u32, Mat4)], before: &[(u32, Mat4)]) -> (Vec<(u32, Mat4)>, Vec<(u32, Mat4)>) {
+    let other = |a: &[(u32, Mat4)], b: &[(u32, Mat4)]| -> Vec<(u32, Mat4)> {
+        let paired = a.iter().zip(b).filter(|(x, y)| x != y).map(|(x, _)| *x);
+        paired.chain(a.iter().skip(b.len()).copied()).collect()
+    };
+    (other(now, before), other(before, now))
 }
 
 /// A whole index list is triangles over existing vertices.
@@ -145,6 +161,17 @@ pub fn material(material: &Material) -> GiLook {
 }
 
 impl GiScene {
+    /// Changes whenever what the GPU holds of it would.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Takes a new revision.
+    fn revise(&mut self) {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// Adds (or replaces) `reference`'s proxy.
     pub fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), GiError> {
         let bvh = Bvh::build(&proxy(mesh)?);
@@ -159,6 +186,7 @@ impl GiScene {
         // The instance level holds copies of the proxies: rebuild it next update.
         self.placed.clear();
         self.mesh_version += 1;
+        self.revise();
         Ok(())
     }
 
@@ -176,12 +204,14 @@ impl GiScene {
         }
         self.placed.clear();
         self.mesh_version += 1;
+        self.revise();
         true
     }
 
     /// Adds (or replaces) `reference`'s look.
     pub fn add_material(&mut self, reference: &AssetRef, look: &Material) {
         let look = material(look);
+        self.revise();
         match self.materials.get(reference) {
             Some(&i) => self.looks[i as usize] = look,
             None => {
@@ -195,15 +225,40 @@ impl GiScene {
     /// Places this frame's instances: a refit when the same meshes keep their order, else a
     /// rebuild.
     pub fn update(&mut self, instances: &[GiInstance]) -> UpdateReport {
-        let mut placed = Vec::with_capacity(instances.len());
-        let mut materials = Vec::with_capacity(instances.len());
-        for i in instances {
-            if let Some(&mesh) = self.meshes.get(&i.mesh) {
-                placed.push((mesh, i.world));
-                materials.push(self.look_of(&i.material));
+        self.place(instances.iter().map(|i| (&i.mesh, &i.material, i.world)))
+    }
+
+    /// [`GiScene::update`] from each instance's mesh, material and placement.
+    pub(crate) fn place<'a>(
+        &mut self,
+        instances: impl Iterator<Item = (&'a AssetRef, &'a AssetRef, Mat4)>,
+    ) -> UpdateReport {
+        let mut placed = Vec::with_capacity(instances.size_hint().0);
+        let mut materials = Vec::with_capacity(instances.size_hint().0);
+        let mut skipped = 0;
+        // Neighbours usually share their mesh and material.
+        let mut last: Option<(Kind<'_>, Option<(u32, u32)>)> = None;
+        for (mesh, material, world) in instances {
+            let known = match last {
+                Some((kind, known)) if kind == (mesh, material) => known,
+                _ => self
+                    .meshes
+                    .get(mesh)
+                    .copied()
+                    .map(|m| (m, self.look_of(material))),
+            };
+            last = Some(((mesh, material), known));
+            match known {
+                Some((proxy, look)) => {
+                    placed.push((proxy, world));
+                    materials.push(look);
+                }
+                None => skipped += 1,
             }
         }
-        let skipped = instances.len() - placed.len();
+        if materials != self.instance_materials || placed != self.placed {
+            self.revise();
+        }
         self.instance_materials = materials;
         let same = placed.len() == self.placed.len()
             && placed.iter().zip(&self.placed).all(|(a, b)| a.0 == b.0);
@@ -243,16 +298,18 @@ impl GiScene {
     /// exact transform, counting repeats).
     fn changed_bounds(&self, placed: &[(u32, Mat4)]) -> Vec<(Vec3, Vec3)> {
         let key = |&(mesh, world): &(u32, Mat4)| (mesh, world.to_cols_array().map(f32::to_bits));
-        let mut count: BTreeMap<(u32, [u32; 16]), i64> = BTreeMap::new();
-        for p in placed {
+        // A placement where it was last frame is in both: only the others need counting.
+        let (now, before) = differing(placed, &self.placed);
+        let mut count: HashMap<(u32, [u32; 16]), i64> = HashMap::new();
+        for p in &now {
             *count.entry(key(p)).or_default() += 1;
         }
-        for p in &self.placed {
+        for p in &before {
             *count.entry(key(p)).or_default() -= 1;
         }
         let mut changed = Vec::new();
-        for (side, list) in [(1, placed), (-1, self.placed.as_slice())] {
-            for p in list {
+        for (side, list) in [(1, now), (-1, before)] {
+            for p in &list {
                 let left = count.get_mut(&key(p));
                 if let Some(n) = left.filter(|n| **n * side > 0) {
                     *n -= side;

@@ -34,6 +34,8 @@ pub(crate) struct JobIn<'a> {
     pub(crate) view: u64,
     /// Every shadow caster this frame, by key (the ledger compares them with last frame's).
     pub(crate) states: Vec<(crate::visibility::VisKey, CasterInput)>,
+    /// Each of `states`' draw.
+    pub(crate) items: Vec<u32>,
     /// Shadowed spot and point lights in view: entity, light, importance (4.7c).
     pub(crate) locals: Vec<(concordia_core::id::EntityId, super::local::SlotLight, f32)>,
     /// Whether the sun casts (else only local lights mark pages).
@@ -109,8 +111,8 @@ pub(crate) struct VsmJob {
     pub(crate) stale: (u32, u32),
     /// Bindless index and count of the dynamic casters' spheres.
     pub(crate) movers: (u32, u32),
-    /// The dynamic casters' keys (the renderer draws them into dynamic pages).
-    pub(crate) dynamic: std::collections::BTreeSet<crate::visibility::VisKey>,
+    /// The dynamic casters' draws (the renderer draws them into dynamic pages).
+    pub(crate) dynamic: Vec<u32>,
     /// `Static`-hinted casters that moved this frame.
     pub(crate) static_hint_moved: Vec<crate::visibility::VisKey>,
     /// Table ranges (first entry, count) released at the frame's start: local lights that changed
@@ -135,7 +137,7 @@ impl VsmJob {
         device: &dyn Device,
         up: &mut Uploads,
         pipelines: VsmPipelines,
-        input: &JobIn<'_>,
+        input: &mut JobIn<'_>,
         res: &mut VsmResources,
         keep: &mut Vec<Buffer>,
     ) -> Result<Self, RenderError> {
@@ -174,10 +176,11 @@ impl VsmJob {
             depth: range,
         };
         let reset = view.cache.begin(key, s.cache);
-        let mut verdict = res.ledger.update(input.states.iter().cloned());
+        let mut verdict = res.ledger.update(std::mem::take(&mut input.states));
         if !s.cache {
             // Uncached, every caster draws into the static pages (4.7a's frame, the oracle).
             verdict.dynamic.clear();
+            verdict.dynamic_at.clear();
             verdict.dynamic_spheres.clear();
         } else {
             verdict.dynamic_spheres.extend_from_slice(&input.particles);
@@ -281,7 +284,11 @@ impl VsmJob {
             store_reset,
             stale: (index(stale_buf)?, stale_count),
             movers: (index(movers_buf)?, verdict.dynamic_spheres.len() as u32),
-            dynamic: verdict.dynamic.into_iter().collect(),
+            dynamic: verdict
+                .dynamic_at
+                .iter()
+                .map(|i| input.items[*i as usize])
+                .collect(),
             static_hint_moved: verdict.static_hint_moved,
             releases: local
                 .released
