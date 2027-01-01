@@ -76,8 +76,8 @@ float4 card_view(ViewPush push, float4* p, uint2 px) {
     int2 texel;
     uint card = card_find(t, x, n, slack, texel);
     if (push.mode == VIEW_CARDS) { return float4(card == NO_CARD ? float3(0.15) : card_color(card), 0.0); }
-    if (card == NO_CARD) { return float4(1.0, 0.0, 1.0, 0.0); }
-    return float4(g_textures.tex[t.radiance].Load(int3(texel, 0)).rgb, 1.0);
+    float4 lit = card_lookup(t, x, n, slack);
+    return lit.w > 0.0 ? float4(lit.rgb, 1.0) : float4(1.0, 0.0, 1.0, 0.0);
 }
 
 // The irradiance the radiance cache holds at the prepass surface under `px`, facing its normal, as

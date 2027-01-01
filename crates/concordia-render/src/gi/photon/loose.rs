@@ -1,0 +1,150 @@
+//! Draws without lit cards of their own (M7 7.0d): the atlas had no room, or they moved
+//! this frame. A hit on one reads the captured surface of an identical
+//! draw that has cards (the same mesh and look; its own from before it moved), and the light
+//! `card_loose.slang` gathers for it each frame: irradiance at its box's six faces. Without an
+//! identical draw it has its material's mean look.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use concordia_assets::AssetRef;
+use concordia_core::id::EntityId;
+use concordia_core::math::{Mat4, Vec3};
+
+use super::surface_cache::{CachedCard, Seen};
+use crate::gi::{GiLook, scene::FALLBACK};
+use crate::{DrawItem, DrawKind, RenderWorld};
+use concordia_photon::cards::Card;
+
+/// A frame's loose draws, by what they are.
+#[derive(Debug, Default)]
+pub(crate) struct LooseSet {
+    pub groups: Vec<Group>,
+    /// Each loose draw's group and placement.
+    pub members: Vec<(u32, Mat4)>,
+}
+
+/// Loose draws of one mesh and look.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Group {
+    /// The entity whose cards they read, and its placement when those were captured.
+    pub donor: Option<(EntityId, Mat4)>,
+    /// The mesh's cards' box.
+    pub bounds: (Vec3, Vec3),
+    /// What they show without a donor.
+    pub look: GiLook,
+}
+
+/// What the cache holds that [`LooseSet::find`] reads.
+pub(crate) struct Held<'a> {
+    /// Every mesh's cards.
+    pub meshes: &'a BTreeMap<AssetRef, Vec<Card>>,
+    /// The cards with atlas space, by entity.
+    pub cards: &'a BTreeMap<(EntityId, usize), CachedCard>,
+    /// Materials' mean looks.
+    pub looks: &'a HashMap<AssetRef, GiLook>,
+}
+
+impl Held<'_> {
+    /// Each entity with cards: how many are captured now, and whether all hold a capture.
+    fn owners(&self) -> Vec<Owner> {
+        let mut out: Vec<Owner> = Vec::new();
+        for c in self.cards.values() {
+            match out.last_mut().filter(|o| o.entity == c.entity) {
+                Some(o) => {
+                    o.cards += 1;
+                    o.captured += usize::from(c.captured);
+                    o.held &= c.held;
+                }
+                None => out.push(Owner {
+                    entity: c.entity,
+                    cards: 1,
+                    captured: usize::from(c.captured),
+                    held: c.held,
+                    placed: c.world,
+                }),
+            }
+        }
+        out
+    }
+}
+
+/// An entity with cards in the atlas.
+#[derive(Debug, Clone, Copy)]
+struct Owner {
+    entity: EntityId,
+    cards: usize,
+    captured: usize,
+    held: bool,
+    placed: Mat4,
+}
+
+impl Owner {
+    /// Whether `draw`'s first captures are only a few frames away: it rests. (Approximate light
+    /// until then would linger in what its own light is blended into.)
+    fn waits(&self, draw: &DrawItem) -> bool {
+        !self.held && self.placed == draw.world
+    }
+}
+
+impl LooseSet {
+    /// The entities whose cards are read.
+    pub(crate) fn donors(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.groups.iter().filter_map(|g| Some(g.donor?.0))
+    }
+
+    /// The draws of `world` (`seen`, those with cards) that own no complete set of lit cards.
+    pub(crate) fn find(world: &RenderWorld, seen: &Seen, held: &Held<'_>) -> Self {
+        let owners = held.owners();
+        let draw = |item: usize| &world.draws[item];
+        let mut donors = HashMap::new();
+        let mut at = owners.iter().peekable();
+        let mut loose = Vec::new();
+        for (entity, draws) in seen.entities() {
+            while at.next_if(|o| o.entity < entity).is_some() {}
+            let owner = at.next_if(|o| o.entity == entity);
+            let Some(main) = Seen::item(draws, 0).map(draw) else {
+                continue;
+            };
+            let count = held.meshes.get(&main.mesh).map_or(0, Vec::len);
+            if let Some(o) = owner.filter(|o| o.held && o.cards == count) {
+                let key = (&main.mesh, crate::instance_params::look_hash(main));
+                donors.entry(key).or_insert((o.entity, o.placed));
+            }
+            if owner.is_none_or(|o| o.captured < count && !o.waits(main)) {
+                loose.push(main);
+            }
+            // An entity has one set of cards; its draws elsewhere (an instanced mesh's) have none.
+            let others = draws.iter().map(|(_, (item, _))| draw(*item));
+            loose.extend(others.filter(|d| d.world != main.world));
+        }
+        Self::grouped(&loose, &donors, held)
+    }
+
+    fn grouped(
+        loose: &[&DrawItem],
+        donors: &HashMap<(&AssetRef, u64), (EntityId, Mat4)>,
+        held: &Held<'_>,
+    ) -> Self {
+        let mut out = Self::default();
+        let mut known: HashMap<*const DrawKind, u32> = HashMap::new();
+        for draw in loose {
+            let group = *known.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
+                let look = crate::instance_params::look_hash(draw);
+                let cards = held.meshes.get(&draw.mesh).map_or(&[][..], Vec::as_slice);
+                out.groups.push(Group {
+                    donor: donors.get(&(&draw.mesh, look)).copied(),
+                    bounds: cards
+                        .iter()
+                        .map(|c| (c.min, c.max))
+                        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+                        .unwrap_or_default(),
+                    look: held.looks.get(&draw.material).copied().unwrap_or(FALLBACK),
+                });
+                (out.groups.len() - 1) as u32
+            });
+            out.members.push((group, draw.world));
+        }
+        out
+    }
+}

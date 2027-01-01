@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use concordia_bvh::{GpuBvh, Tree};
+use concordia_bvh::GpuBvh;
 use concordia_core::math::{IVec3, Mat4, Vec3};
 use concordia_photon::clipmap::{Clipmap, ClipmapSettings};
 use concordia_rhi::{
@@ -18,6 +18,7 @@ use concordia_sdf::MeshSdf;
 use concordia_shaders::ShaderCompiler;
 
 use super::card_tables::corner;
+use super::kept_tree::KeptTree;
 use crate::RenderError;
 use crate::frame::row_bytes;
 use crate::gi::Slot;
@@ -25,8 +26,6 @@ use crate::pipelines::compute_pipeline;
 
 /// Threads per group of the composition pass.
 const GROUP: u32 = 64;
-/// How much dearer than when built the far field's hierarchy gets before it is built again.
-const FAR_TREE_WEAR: f32 = 1.3;
 /// Rows per instance in the instance buffer.
 const INSTANCE_ROWS: usize = 11;
 
@@ -57,7 +56,7 @@ pub(crate) struct GpuClipmap {
     far: Slot,
     far_count: u32,
     /// The far field's hierarchy last frame, and its cost when it was built.
-    far_tree: Option<(Tree, f32)>,
+    far_tree: KeptTree,
     compose: Pipeline,
 }
 
@@ -101,7 +100,7 @@ impl GpuClipmap {
             bricks: Slot::default(),
             far: Slot::default(),
             far_count: 0,
-            far_tree: None,
+            far_tree: KeptTree::default(),
             compose: compute_pipeline(device, compiler, "clipmap.slang", "clipmap_compose")?,
         })
     }
@@ -262,20 +261,9 @@ impl GpuClipmap {
         // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
         // one keeps that read in bounds.
         far.extend([[0; 4]; INSTANCE_ROWS]);
-        if bounds.is_empty() {
-            self.far_tree = None;
-            return far;
+        if let Some(tree) = self.far_tree.over(&bounds) {
+            far.extend(GpuBvh::packed_rows(tree));
         }
-        let kept = self.far_tree.take().and_then(|(mut tree, built)| {
-            tree.refit(&bounds).ok()?;
-            (tree.cost() <= built * FAR_TREE_WEAR).then_some((tree, built))
-        });
-        let (tree, _) = self.far_tree.insert(kept.unwrap_or_else(|| {
-            let tree = Tree::build(&bounds);
-            let cost = tree.cost();
-            (tree, cost)
-        }));
-        far.extend(GpuBvh::packed_rows(tree));
         far
     }
 

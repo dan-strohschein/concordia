@@ -148,6 +148,61 @@ fn sdf_sign_is_correct_for_closed_and_reports_open_meshes() {
     assert!(build(&open, 32).open(), "a missing triangle opens it");
 }
 
+/// A valley along z (its cross-section's corners), facing up.
+fn valley() -> MeshData {
+    let section = [(-4.0, 6.0), (-2.0, 0.0), (2.0, 0.0), (4.0, 6.0)];
+    let positions: Vec<[f32; 3]> = section
+        .iter()
+        .flat_map(|&(x, y)| [[x, y, -10.0], [x, y, 10.0]])
+        .collect();
+    let indices = (0..3u32).flat_map(|k| [0, 1, 2, 2, 1, 3].map(|i| 2 * k + i));
+    MeshData {
+        indices: indices.collect(),
+        normals: vec![[0.0, 1.0, 0.0]; positions.len()],
+        positions,
+        ..MeshData::default()
+    }
+}
+
+/// An open sheet's sides are its surface's: the air in a valley is outside however much of it the
+/// valley surrounds, and the ground under it inside.
+#[test]
+fn the_air_over_an_open_sheet_is_outside() {
+    let field = build(&valley(), 48);
+    assert!(field.open());
+    for z in [-7.0, 0.0, 7.0] {
+        for (x, y) in [(0.0, 0.5), (0.0, 2.0), (1.8, 1.0), (-2.5, 3.0), (0.0, 5.5)] {
+            let d = field.distance(Vec3::new(x, y, z));
+            assert!(d > 0.0, "air at {x}, {y}, {z}: {d}");
+        }
+        for (x, y) in [(0.0, -0.5), (1.9, -0.6), (3.5, 2.0), (-3.5, 2.0)] {
+            let d = field.distance(Vec3::new(x, y, z));
+            assert!(d < 0.0, "ground at {x}, {y}, {z}: {d}");
+        }
+    }
+}
+
+/// Past an open mesh's rim nothing is inside: under a cube without its bottom, unlike in it.
+#[test]
+fn a_rim_has_no_behind() {
+    let mut cube = shapes::cube([2.0, 2.0, 2.0]);
+    let under = |t: &Triangle| t.v.iter().all(|v| v.y < -0.99);
+    let kept = triangles(&cube).into_iter().zip(cube.indices.chunks(3));
+    cube.indices = kept
+        .filter(|(t, _)| !under(t))
+        .flat_map(|(_, i)| i.to_vec())
+        .collect();
+    let field = build(&cube, 32);
+    assert!(field.distance(Vec3::new(0.0, 0.5, 0.0)) < 0.0, "in it");
+    for p in [
+        Vec3::new(0.0, -1.1, 0.0),
+        Vec3::new(0.9, -1.1, 0.3),
+        Vec3::new(1.1, 0.0, 0.0),
+    ] {
+        assert!(field.distance(p) > 0.0, "{p} is outside");
+    }
+}
+
 #[test]
 fn sdf_build_is_deterministic_and_cached() {
     let mesh = torus(1.0, 0.3, 48, 24);

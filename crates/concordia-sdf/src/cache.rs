@@ -9,7 +9,7 @@ use crate::{SdfError, SdfSettings};
 
 const MAGIC: &[u8; 4] = b"CSDF";
 /// Bumped whenever the build or the layout changes (old cache entries are then ignored).
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 impl MeshSdf {
     /// The field's bytes (deterministic: one build, one encoding).

@@ -27,6 +27,10 @@ mod far_field_tests;
 #[cfg(test)]
 mod fracture_tests;
 pub(crate) mod gather;
+pub(crate) mod kept_tree;
+pub(crate) mod loose;
+#[cfg(test)]
+mod loose_tests;
 #[cfg(test)]
 mod medium_reflection_tests;
 pub(crate) mod radiance_cache;

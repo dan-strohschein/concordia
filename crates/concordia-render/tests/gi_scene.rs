@@ -56,6 +56,24 @@ fn proxy_stays_within_error() {
     }
 }
 
+/// A large mesh's proxy keeps close too: rays start about 12 cm off the drawn surface, and 1% of
+/// terrain 160 m across would stand 1.6 m over it (M7 7.0d).
+#[test]
+fn a_large_proxy_keeps_within_centimetres() {
+    let mut mesh = surface(64, |x, z| 0.03 * (x * 4.4).sin() * (z * 3.6).cos());
+    for v in &mut mesh.positions {
+        *v = v.map(|c| c * 40.0);
+    }
+    mesh.aabb = ([-80.0, -1.2, -80.0], [80.0, 1.2, 80.0]);
+    let proxy = concordia_bvh::Bvh::build(&gi::proxy(&mesh).unwrap());
+    let farthest = mesh
+        .positions
+        .iter()
+        .map(|p| proxy.closest(Vec3::from(*p), 10.0).unwrap().distance)
+        .fold(0.0, f32::max);
+    assert!(farthest < 0.12, "{farthest} m from the drawn surface");
+}
+
 #[test]
 fn a_small_mesh_is_its_own_proxy() {
     let mesh = surface(2, |_, _| 0.0);

@@ -11,6 +11,7 @@ use concordia_shaders::ShaderCompiler;
 
 use concordia_core::math::Vec3;
 
+use super::card_tables::{LOOSE_FACES, TableRefs};
 use super::surface_cache::{CacheTarget, CardWork, SurfaceCache};
 use super::tracer::{FarField, TraceScene};
 use crate::RenderError;
@@ -42,6 +43,8 @@ pub(crate) struct CardLightInputs {
     pub eye: Vec3,
     /// GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`).
     pub tlas: Option<u32>,
+    /// The radiance cache's table, if there is one (the loose draws' indirect light).
+    pub radiance: Option<u32>,
     /// What lies beyond the clipmap, for the tracers and the cards' own rays
     /// (`PhotonScene::far_field`; M9 9.8b2, M10 10.7).
     pub far: FarField,
@@ -56,7 +59,7 @@ pub(crate) struct CardLightSettings {
     pub floor: f32,
     /// Card texels lit a frame (the first card is lit even over it).
     pub budget: u64,
-    /// Radiosity's rays past the clipmap use ray queries, on devices with them (M7 7.0d).
+    /// Radiosity's rays past the clipmap, and the loose draws' rays, use ray queries, on devices with them (M7 7.0d).
     pub ray_queries: bool,
 }
 
@@ -75,6 +78,7 @@ impl Default for CardLightSettings {
 pub(crate) struct CardLighting {
     light: Pipeline,
     gather: Pipeline,
+    loose: Pipeline,
     settings: CardLightSettings,
     sun: Slot,
     lights: Slot,
@@ -96,9 +100,16 @@ impl CardLighting {
                 settings.floor
             )));
         }
+        let rays = settings.ray_queries;
         Ok(Self {
             light: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
-            gather: gather_pipeline(device, compiler, settings.ray_queries)?,
+            gather: ray_pipeline(
+                device,
+                compiler,
+                ("card_radiosity.slang", "card_gather"),
+                rays,
+            )?,
+            loose: ray_pipeline(device, compiler, ("card_loose.slang", "card_loose"), rays)?,
             settings,
             sun: Slot::default(),
             lights: Slot::default(),
@@ -108,22 +119,21 @@ impl CardLighting {
         })
     }
 
-    /// This frame's work lighting every captured card of `cache` (`None`: nothing captured yet).
+    /// This frame's work lighting every captured card of `cache` and its loose draws (`None`:
+    /// there are neither).
     pub(crate) fn record(
         &mut self,
         device: &dyn Device,
         cache: &mut SurfaceCache,
         inputs: &CardLightInputs,
     ) -> Result<Option<CardWork>, RenderError> {
-        let side = cache
-            .cards()
-            .iter()
-            .filter(|c| c.captured)
-            .map(|c| c.rect.width.max(c.rect.height))
-            .max();
-        let Some(side) = side else {
+        let cards = cache.cards();
+        let captured = cards.iter().filter(|c| c.captured);
+        let side = captured.map(|c| c.rect.width.max(c.rect.height)).max();
+        if side.is_none() && cache.loose().members.is_empty() {
             return Ok(None);
-        };
+        }
+        let side = side.unwrap_or(1);
         let lights = lights_hash(inputs);
         if lights != self.lit_by {
             cache.mark_dirty_all();
@@ -131,7 +141,11 @@ impl CardLighting {
         }
         let tables = cache.upload_tables(device, inputs.eye, self.settings.budget)?;
         self.upload_inputs(device, inputs)?;
-        let groups = [side.div_ceil(TILE), side.div_ceil(TILE), tables.work_count];
+        let groups = [
+            side.div_ceil(TILE),
+            side.div_ceil(TILE),
+            tables.work_count.max(1),
+        ];
         let gathering = self.settings.rays > 0;
         let indirect = gathering.then(|| cache.swap_indirect());
         let index = |t| cache.texture_index(t);
@@ -188,6 +202,7 @@ impl CardLighting {
             0,
             0,
         ];
+        let loose = self.light_loose(inputs, &tables);
         cache.set_trace_scene(TraceScene {
             clip: inputs.clip,
             cards: tables.cards,
@@ -208,10 +223,44 @@ impl CardLighting {
         self.frame = self.frame.wrapping_add(1);
         Ok(Some(CardWork {
             radiosity,
-            light: dispatch(self.light, &push, groups),
+            light: [loose, dispatch(self.light, &push, groups)].concat(),
             first_radiance: cache.take_first_light(),
             indirect,
         }))
+    }
+
+    /// The commands lighting the loose instances of `tables` (none without any).
+    fn light_loose(&self, inputs: &CardLightInputs, tables: &TableRefs) -> Vec<Command> {
+        let Some(light) = tables.loose_light else {
+            return Vec::new();
+        };
+        let far = inputs.far.words();
+        let push = [
+            tables.instances,
+            tables.instance_count - tables.loose_count,
+            tables.loose_count,
+            tables.loose_light_index,
+            self.lights.index(),
+            inputs.lights.len() as u32,
+            self.sun.index(),
+            inputs.sky.map_or(NONE, |_| self.sky.index()),
+            inputs.clip[0],
+            inputs.clip[1],
+            inputs.radiance.map_or(0, |t| t + 1),
+            inputs.tlas.unwrap_or(NONE),
+            far[0],
+            far[1],
+            far[2],
+            far[3],
+            far[4],
+            0,
+            0,
+            0,
+        ];
+        let groups = concordia_rhi::dispatch_rows((tables.loose_count * LOOSE_FACES).div_ceil(64));
+        // Last frame's hits read the same buffer.
+        let barrier = || vec![crate::scan::compute_barrier(&[light])];
+        [barrier(), dispatch(self.loose, &push, groups), barrier()].concat()
     }
 
     /// The sun, the lights and the sky into their buffers.
@@ -248,17 +297,17 @@ impl CardLighting {
     }
 }
 
-/// Radiosity's kernel, with `ray_queries` past the clipmap where `device` has them.
-fn gather_pipeline(
+/// Kernel `entry` of `file`, built with ray queries if `ray_queries` and `device` has them.
+fn ray_pipeline(
     device: &dyn Device,
     compiler: &dyn ShaderCompiler,
+    (file, entry): (&str, &str),
     ray_queries: bool,
 ) -> Result<Pipeline, RenderError> {
     let defines = match ray_queries && device.caps().ray_tracing {
         true => [("TRACE_RAY_QUERY".to_owned(), "1".to_owned())].into(),
         false => Default::default(),
     };
-    let (file, entry) = ("card_radiosity.slang", "card_gather");
     compute_pipeline_with(device, compiler, file, entry, defines)
 }
 

@@ -59,6 +59,17 @@ fn find(
     points: &[(Vec3, Vec3)],
     slack: f32,
 ) -> (TraceScene, Vec<(u32, u32)>) {
+    let (scene, words) = probe::<2>(r, "card_probe", points, slack);
+    (scene, words.into_iter().map(|[a, b]| (a, b)).collect())
+}
+
+/// What `card_check.slang`'s `entry` writes at each of `points` (with its normal): `N` words.
+pub(super) fn probe<const N: usize>(
+    r: &mut crate::Renderer,
+    entry: &str,
+    points: &[(Vec3, Vec3)],
+    slack: f32,
+) -> (TraceScene, Vec<[u32; N]>) {
     let device = r.device().clone();
     let scene = r
         .surface_cache()
@@ -73,7 +84,7 @@ fn find(
         .collect();
     let device = device.as_ref();
     let input = transfer::upload(device, &rows, "card probes").unwrap();
-    let size = points.len() as u64 * 8;
+    let size = (points.len() * N * 4) as u64;
     let out = transfer::storage_buffer(device, size, "card finds").unwrap();
     let index = |b| device.buffer_index(b).unwrap().0;
     let push = [
@@ -90,7 +101,7 @@ fn find(
     list.push(Command::SetPipeline(crate::test_gpu::compute(
         device,
         "card_check.slang",
-        "card_probe",
+        entry,
     )));
     list.push(Command::PushConstants(
         push.iter().flat_map(|w| w.to_le_bytes()).collect(),
@@ -106,7 +117,7 @@ fn find(
         .chunks(4)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    (scene, words.chunks(2).map(|w| (w[0], w[1])).collect())
+    (scene, words.as_chunks::<N>().0.to_vec())
 }
 
 /// The scene with `extra` far boxes settled; the probes' finds.
