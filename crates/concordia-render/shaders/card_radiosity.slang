@@ -1,6 +1,6 @@
 // Radiosity for the surface cache's cards (M9 9.4b; `src/gi/photon/card_light.rs`): each texel of
-// each lit card traces `rays` cosine-weighted rays a frame through the global distance field and
-// past it the far field (M10 10.7); hits read the card radiance lit earlier this frame
+// each lit card traces `rays` cosine-weighted rays a frame through GI's proxy scene (ray queries)
+// or the global distance field and past it the far field (M10 10.7); hits read the card radiance lit earlier this frame
 // (`card_lookup`), misses the sky's SH9; the next frame's direct light adds the result. The
 // estimate of indirect irradiance (π / rays · Σ radiance) is blended with last frame's
 // (`previous`, the pair's other texture) with weight max(1 / frames lit since the scene changed,
@@ -11,6 +11,7 @@ import clipmap;
 import gi;
 import sh;
 #ifdef TRACE_RAY_QUERY
+import bvh;
 import raytracing;
 #endif
 
@@ -20,33 +21,48 @@ struct GatherPush {
     uint work;
     // The far field (`clipmap.slang`'s `FarField`): its instance rows and count, and the atlas.
     uint far; uint far_count; uint fields; uint tables; uint atlas;
-    // GI's proxy scene's top level, for ray queries past the clipmap (M7 7.0d).
-    uint tlas;
+    // GI's proxy scene for ray queries: its top level, and its meshes, triangles and instances
+    // (`bvh_face_normal`; M7 7.0d).
+    uint tlas; uint meshes; uint tris; uint insts;
 };
 
 FarField gather_far(GatherPush push) {
     return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
 }
 
-// The first hit along `d` from `from`, -1 for a miss: the clipmap, then past it GI's proxy scene by
-// ray query where the device has them (built with TRACE_RAY_QUERY), else the far field.
-float gather_trace(GatherPush push, FarField far, float3 from, float3 d) {
+// A ray's first hit: how far (-1: a miss) and the normal there.
+struct GatherHit { float t; float3 n; };
+
+// The first hit along `d` from `from`: GI's proxy scene by ray query where the device has them
+// (built with TRACE_RAY_QUERY), else the clipmap and past it the far field.
+GatherHit gather_trace(GatherPush push, FarField far, float3 from, float3 d) {
+    GatherHit hit;
+    hit.t = -1.0;
+    hit.n = -d;
 #ifdef TRACE_RAY_QUERY
     if (push.tlas != 0xffffffffu) {
-        float t = clip_trace_all(push.clip, push.levels, from, d, 1e4);
-        if (t >= 0.0 || push.levels == 0) { return t; }
         RayDesc ray;
         ray.Origin = from;
         ray.Direction = d;
-        ray.TMin = clip_reaches(push.clip, push.levels, from) ? clip_exit(push.clip, push.levels, from, d) : 0.0;
+        ray.TMin = 0.0;
         ray.TMax = 1e4;
         RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
         q.TraceRayInline(g_accels.accel[push.tlas], RAY_FLAG_NONE, 0xff, ray);
         while (q.Proceed()) {}
-        return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? q.CommittedRayT() : -1.0;
+        if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT) { return hit; }
+        hit.t = q.CommittedRayT();
+        uint4* meshes = (uint4*)g_buffers.ptr[push.meshes];
+        float4* tris = (float4*)g_buffers.ptr[push.tris];
+        float4* insts = (float4*)g_buffers.ptr[push.insts];
+        hit.n = bvh_face_normal(meshes, tris, insts, q.CommittedInstanceID(), q.CommittedPrimitiveIndex());
+        return hit;
     }
 #endif
-    return clip_trace_far(push.clip, push.levels, far, from, d, 1e4);
+    hit.t = clip_trace_far(push.clip, push.levels, far, from, d, 1e4);
+    if (hit.t < 0.0) { return hit; }
+    float3 x = from + d * hit.t;
+    hit.n = clip_normal_far(push.clip, push.levels, far, x, clip_voxel_at(push.clip, push.levels, x));
+    return hit;
 }
 
 uint hash(uint x) {
@@ -84,10 +100,7 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         g_storage.tex[push.indirect][px] = float4(0.0);
         return;
     }
-    float4 clip = float4((float(id.x) + 0.5) / float(rect.z) * 2.0 - 1.0,
-                         1.0 - (float(id.y) + 0.5) / float(rect.w) * 2.0, 1.0 - nd.z, 1.0);
-    float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
-    float3 x = h.xyz / h.w;
+    float3 x = card_texel_position(rows, id.xy, nd.z);
     float3 n = gi_octa_decode(nd.xy);
     // Rays start a voxel of the level holding the texel clear of it (the coarsest's beyond).
     float3 from = x + n * clip_voxel_at(push.clip, push.levels, x);
@@ -96,15 +109,15 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     uint seed = hash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ push.frame * 83492791u);
     for (uint r = 0; r < push.rays; r++) {
         float3 d = cosine_dir(n, unit(seed + r * 2u), unit(seed + r * 2u + 1u));
-        float t = gather_trace(push, far, from, d);
-        if (t < 0.0) {
+        GatherHit found = gather_trace(push, far, from, d);
+        if (found.t < 0.0) {
             if (push.sky != 0xffffffffu) { e += sh9_irradiance_at((float4*)g_buffers.ptr[push.sky], d) / 3.14159265; }
             continue;
         }
-        float3 hit = from + d * t;
+        float3 hit = from + d * found.t;
         // Two voxels of slack of the level holding the hit (the coarsest's beyond), as `trace_hit`.
         float slack = 2.0 * clip_voxel_at(push.clip, push.levels, hit);
-        e += card_lookup(tables, hit, clip_normal_far(push.clip, push.levels, far, hit, 0.5 * slack), slack).rgb;
+        e += card_lookup(tables, hit, found.n, slack).rgb;
     }
     e = gi_stored(e * (3.14159265 / float(max(push.rays, 1u))));
     // Frames since the scene changed: a change restarts the blend, so GI follows it fast.

@@ -37,10 +37,7 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
         g_storage.tex[push.radiance][px] = float4(0.0);
         return;
     }
-    float4 clip = float4((float(id.x) + 0.5) / float(rect.z) * 2.0 - 1.0,
-                         1.0 - (float(id.y) + 0.5) / float(rect.w) * 2.0, 1.0 - nd.z, 1.0);
-    float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
-    float3 x = h.xyz / h.w;
+    float3 x = card_texel_position(rows, id.xy, nd.z);
     float3 n = gi_octa_decode(nd.xy);
     // Shadow rays start clear of the surface by two voxels of the level holding it (the
     // coarsest's beyond the clipmap): the march stops half that voxel from a surface.

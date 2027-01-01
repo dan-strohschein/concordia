@@ -161,10 +161,12 @@ impl Default for GiInputs {
 }
 
 /// Rows of the parameter block (`gi.slang`).
-const PARAM_ROWS: usize = 27;
+const PARAM_ROWS: usize = 28;
 /// Bordered tile sizes in texels (`gi.slang`).
 const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
+/// A distance tile's interior texels (`gi.slang`'s `GI_DIST`, squared).
+const DIST_TEXELS: u64 = 16 * 16;
 /// Updates of its own for which a probe follows a light that appeared near it without delay.
 const RECENT_UPDATES: u32 = 8;
 /// The sampling biases along the normal and toward the eye, in probe spacings.
@@ -179,6 +181,7 @@ struct Kernels {
     trace_rq: Option<Pipeline>,
     blend_irradiance: Pipeline,
     blend_distance: Pipeline,
+    near: Pipeline,
     border: Pipeline,
     relocate: Pipeline,
     scroll: Pipeline,
@@ -347,6 +350,8 @@ pub struct GiProbes {
     recent: Vec<(Vec3, f32, u32)>,
     /// One bit per probe near `GiInputs::moved`.
     moved: Slot,
+    /// The rays near each distance texel this update (`gi_near`).
+    near: Slot,
     /// The lattice the atlases hold (a different one resets them).
     grid: Option<ProbeGrid>,
 }
@@ -382,6 +387,7 @@ impl GiProbes {
                 trace: kernel("gi_trace")?,
                 blend_irradiance: kernel("gi_blend_irradiance")?,
                 blend_distance: kernel("gi_blend_distance")?,
+                near: kernel("gi_near")?,
                 border: kernel("gi_border")?,
                 relocate: kernel("gi_relocate")?,
                 scroll: kernel("gi_scroll")?,
@@ -398,6 +404,7 @@ impl GiProbes {
             events: Slot::default(),
             recent: Vec::new(),
             moved: Slot::default(),
+            near: Slot::gpu(),
             grid: None,
         })
     }
@@ -429,6 +436,8 @@ impl GiProbes {
             self.grid = Some(grid);
         }
         self.rays.ensure(device, probes * rays * 16, "gi rays")?;
+        self.near
+            .ensure(device, 2 * DIST_TEXELS * near_row(rays) * 8, "gi near rays")?;
         self.held = self.scene.sync(device, scene)?;
         let tlas = self.held.tlas;
         self.lights
@@ -456,6 +465,7 @@ impl GiProbes {
             self.layout[0],
             self.layout[1],
         ];
+        rows[27] = [self.near.index(), 0, 0, 0];
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
         if let Some(old) = scrolled {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
@@ -690,15 +700,21 @@ impl GiProbes {
                 compute_barrier(&[irr, dist, probe_buf]),
             ]);
         }
+        let near = self.near.buffer()?;
         let trace = [
             first,
             vec![
+                Command::SetPipeline(k.near),
+                push(0),
+                Command::Dispatch {
+                    groups: rows(2 * DIST_TEXELS, 64),
+                },
                 Command::SetPipeline(trace),
                 push(0),
                 Command::Dispatch {
                     groups: rows(probes * rays, 64),
                 },
-                compute_barrier(&[ray_buf]),
+                compute_barrier(&[ray_buf, near]),
             ],
         ]
         .concat();
@@ -746,6 +762,12 @@ impl GiProbes {
 
 /// The update's stages, each a named list of commands (a graph pass apiece, so each is timed).
 pub type GiPasses = Vec<(&'static str, Vec<Command>)>;
+
+/// Entries a distance texel's list of near rays has room for, its count included (`gi_update.slang`'s
+/// `near_row`): the cone it gathers holds a twentieth of the rays.
+fn near_row(rays: u64) -> u64 {
+    rays / 8 + 8
+}
 
 /// The world cell of the lattice's probe (0, 0, 0): rounded once, here, for the CPU and the GPU.
 pub(super) fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
@@ -988,5 +1010,28 @@ mod scale_tests {
                 .max_element()
                 < 1e-3
         );
+    }
+
+    /// A distance texel's list (`gi_near`) has room for every ray in its cone, whatever its
+    /// direction and the ray count.
+    #[test]
+    fn near_rays_fit_their_rows() {
+        for rays in (1..=512).step_by(7).chain([128, 256, 512]) {
+            let dirs: Vec<Vec3> = (0..rays)
+                .map(|i| {
+                    // `gi.slang`'s `gi_fibonacci`.
+                    let phi = std::f32::consts::TAU * (i as f32 * 0.618_034).fract();
+                    let z = 1.0 - (2.0 * i as f32 + 1.0) / rays as f32;
+                    let r = (1.0 - z * z).max(0.0).sqrt();
+                    Vec3::new(phi.cos() * r, phi.sin() * r, z)
+                })
+                .collect();
+            let most = dirs
+                .iter()
+                .chain(&[Vec3::Z, Vec3::NEG_Z])
+                .map(|d| dirs.iter().filter(|q| d.dot(**q) >= 0.9).count() as u64)
+                .max();
+            assert!(most < Some(near_row(rays)), "{rays} rays: {most:?}");
+        }
     }
 }

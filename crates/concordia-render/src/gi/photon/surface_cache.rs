@@ -923,6 +923,8 @@ pub(crate) struct IndirectPair {
 pub(crate) struct CardWork {
     pub radiosity: Option<Vec<Command>>,
     pub light: Vec<Command>,
+    /// The lit cards' means for reflections, after the light.
+    pub means: Vec<Command>,
     pub first_radiance: bool,
     /// The indirect pair (with radiosity).
     pub indirect: Option<IndirectPair>,

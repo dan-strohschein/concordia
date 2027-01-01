@@ -262,27 +262,59 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     gi_irr(v)[at] = float4(lerp(fresh, old, h), 1.0);
 }
 
+// The rays within cos⁻¹ 0.9 of each distance texel's direction and their weights, the same for every
+// probe this frame: per texel a count, then (ray, weight) entries; first for turning rays, then for
+// held ones (M7 7.0d).
+uint near_row(uint rays) { return rays / 8 + 8; }
+uint2* near_rays(uint4* u, uint rays, bool held, uint texel) {
+    return (uint2*)g_buffers.ptr[u[27].x] + ((held ? GI_DIST * GI_DIST : 0) + texel) * near_row(rays);
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void gi_near(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
+    const uint texels = GI_DIST * GI_DIST;
+    if (dtid.x >= 2 * texels) return;
+    float4* p = (float4*)g_buffers.ptr[push.params];
+    uint rays = asuint(p[1]).w;
+    uint texel = dtid.x % texels;
+    bool held = dtid.x >= texels;
+    float3 td = gi_octa_decode((float2(texel % GI_DIST, texel / GI_DIST) + 0.5) / float(GI_DIST) * 2.0 - 1.0);
+    uint2* near = near_rays((uint4*)p, rays, held, texel);
+    uint count = 0;
+    for (uint r = 0; r < rays; r++) {
+        float c = dot(td, ray_dir(p, r, rays, held));
+        // cos⁵⁰ is under 0.5% below 0.9.
+        if (c < 0.9 || count + 1 >= near_row(rays)) continue;
+        count++;
+        near[count] = uint2(r, asuint(pow(c, 50.0)));
+    }
+    near[0] = uint2(count, 0);
+}
+
+groupshared float g_reach[GI_MAX_RAYS];
+
 // One group per probe, one thread per interior distance texel.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void gi_blend_distance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
     uint probe = gi_dispatched(v, u, dispatch_group(group));
     if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
-    load_rays(v, p, probe, tid.y * GI_DIST + tid.x, GI_DIST * GI_DIST);
-    float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_DIST) * 2.0 - 1.0);
+    uint texel = tid.y * GI_DIST + tid.x;
+    for (uint r = texel; r < v.rays; r += GI_DIST * GI_DIST) {
+        g_reach[r] = min(abs(gi_rays(v)[probe * v.rays + r].w), v.max_distance);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint2* near = near_rays(u, v.rays, gi_held(v, u, probe), texel);
     float2 sum = float2(0.0);
     float wsum = 0.0;
-    for (uint r = 0; r < v.rays; r++) {
-        float c = dot(td, g_dir[r]);
-        // cos⁵⁰ is under 0.5% below 0.9: skip the pow.
-        if (c < 0.9) continue;
-        float4 ray = g_ray[r];
-        float w = pow(c, 50.0);
-        float d = min(abs(ray.w), v.max_distance);
+    uint count = near[0].x;
+    for (uint k = 1; k <= count; k++) {
+        float w = asfloat(near[k].y);
+        float d = g_reach[near[k].x];
         sum += float2(d, d * d) * w;
         wsum += w;
     }

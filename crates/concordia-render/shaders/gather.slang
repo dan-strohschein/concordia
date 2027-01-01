@@ -27,6 +27,16 @@ float gather_reach(GatherPush push, float3 o, float3 d) {
     return cache_covers(push.cache - 1, o + d * reach) ? reach : GATHER_FAR;
 }
 
+// The target pixel (of `size`) that place `i` of a pass holds: 8 x 8 tiles in rows, so a group's
+// threads stay near each other on screen. Past the target's edges for the last tiles' rest.
+static const uint GATHER_TILE = 8;
+uint2 gather_pixel(uint i, uint2 size) {
+    uint tile = i / (GATHER_TILE * GATHER_TILE);
+    uint within = i % (GATHER_TILE * GATHER_TILE);
+    uint across = (size.x + GATHER_TILE - 1) / GATHER_TILE;
+    return uint2(tile % across, tile / across) * GATHER_TILE + uint2(within % GATHER_TILE, within / GATHER_TILE);
+}
+
 uint hash(uint x) {
     x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
     return x;
@@ -87,12 +97,15 @@ void gather_rays(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
     uint4 sizes = asuint(p[5]);
     uint4 info = asuint(p[6]);
     uint rays = info.y;
-    uint pixel = idx / rays;
-    if (pixel >= sizes.z * sizes.w) return;
     uint k = idx % rays;
     float4* ray = ((float4*)g_buffers.ptr[push.rays]) + idx * 2;
     float4* hit = ((float4*)g_buffers.ptr[push.hits]) + idx;
-    uint2 at = uint2(pixel % sizes.z, pixel / sizes.z);
+    uint2 at = gather_pixel(idx / rays, sizes.zw);
+    if (any(at >= sizes.zw)) {
+        hit[0] = float4(0.0, 0.0, 0.0, GATHER_SKIP);
+        return;
+    }
+    uint pixel = at.y * sizes.z + at.x;
     float3 x;
     float3 n;
     float roughness;
@@ -119,10 +132,10 @@ void gather_resolve(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
     uint4 info = asuint(p[6]);
-    if (idx >= sizes.z * sizes.w) return;
     uint rays = info.y;
     float4* hits = ((float4*)g_buffers.ptr[push.hits]) + idx * rays;
-    int2 px = int2(idx % sizes.z, idx / sizes.z);
+    int2 px = int2(gather_pixel(idx, sizes.zw));
+    if (any(px >= int2(sizes.zw))) return;
     if (hits[0].w == GATHER_SKIP) {
         g_storage.tex[push.target][px] = float4(0.0);
         return;
@@ -159,8 +172,8 @@ void gather_filter(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
     uint idx = dispatch_index(dtid, 64);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
-    if (idx >= sizes.z * sizes.w) return;
-    int2 px = int2(idx % sizes.z, idx / sizes.z);
+    int2 px = int2(gather_pixel(idx, sizes.zw));
+    if (any(px >= int2(sizes.zw))) return;
     uint normals = asuint(p[6]).x;
     uint lobe = push.kind == 1 ? push.lobe : 0;
     uint2 full = min(uint2(px) * 2u, sizes.xy - 1u);

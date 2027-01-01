@@ -28,6 +28,8 @@ pub(crate) const GATHER_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::COPY_SRC);
 /// Threads per group.
 const GROUP: u32 = 64;
+/// A group's pixels along a side (`gather.slang`'s `GATHER_TILE`).
+const TILE: u32 = 8;
 
 /// Frames after a reset in which a frame weighs at least `SETTLE_WEIGHT`: what the gather reads
 /// (the cards' radiosity, the radiance cache) is still converging then, and a mean over every
@@ -133,7 +135,7 @@ impl GatherSettings {
         Self {
             kind: GatherKind::Specular,
             rays: 4,
-            hit_texels: 2,
+            hit_texels: super::card_light::REFLECTION_TEXELS,
             ..Self::default()
         }
     }
@@ -288,7 +290,9 @@ impl Gather {
         let mut pair = self.ensure_pair(device, screen)?;
         let (read, write) = (pair.latest, 1 - pair.latest);
         let size = pair.size;
-        let count = size.0 * size.1 * self.settings.rays;
+        // Whole tiles of pixels (`gather_pixel`).
+        let places = size.0.next_multiple_of(TILE) * size.1.next_multiple_of(TILE);
+        let count = places * self.settings.rays;
         self.rays
             .ensure(device, u64::from(count) * 32, "gather rays")?;
         self.hits
@@ -352,7 +356,7 @@ impl Gather {
             scene,
         ));
         commands.push(concordia_rhi::transfer::compute_barrier(&[hits]));
-        let pixels = concordia_rhi::dispatch_rows((size.0 * size.1).div_ceil(GROUP));
+        let pixels = concordia_rhi::dispatch_rows(places.div_ceil(GROUP));
         commands.extend([
             Command::SetPipeline(self.resolve),
             Command::PushConstants(push_bytes.clone()),

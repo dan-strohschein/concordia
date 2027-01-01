@@ -228,6 +228,7 @@ impl PhotonTechnique {
             };
             let light = CardLightSettings {
                 ray_queries: tracer.kind() == TracerKind::Hardware,
+                means: s.reflect.is_some_and(|r| r.hit_texels > 0),
                 ..s.light
             };
             let mut parts = Parts {

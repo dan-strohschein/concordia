@@ -12,12 +12,12 @@ public static const float TRACE_MISS = -2.0;
 
 // `hit_texels`: the card texels round a hit its radiance averages, as a radius (0: its own);
 // `hit_cache`: the radiance cache's table + 1 that lights a hit's indirect light in place of the
-// card's radiosity (0: the card's), with the cache's `albedo` and radiosity's `indirect`
-// textures (M9 9.7d, reflections).
+// card's radiosity (0: the card's), with `means`, the card texels' means (`card_means.slang`), in
+// an atlas `side` texels wide (M9 9.7d, reflections).
 public struct TracePush {
     public uint rays; public uint hits; public uint count; public uint clip; public uint levels; public uint cards;
     public uint instances; public uint instance_count; public uint normal; public uint radiance; public uint sky; public uint tlas;
-    public uint hit_texels; public uint hit_cache; public uint albedo; public uint indirect;
+    public uint hit_texels; public uint hit_cache; public uint means; public uint side;
     // The far field (M9 9.8b2): its instance rows and count, and the distance-field atlas.
     public uint far; public uint far_count; public uint fields; public uint tables; public uint atlas;
     // GI's proxies' meshes, triangles and instances (`bvh_face_normal`; M7 7.0d), for ray queries.
@@ -64,16 +64,13 @@ public float4 trace_hit_facing(TracePush push, float3 x, float3 n, float t) {
     tables.normal = push.normal;
     tables.radiance = push.radiance;
     float slack = 2.0 * clip_voxel_at(push.clip, push.levels, x);
-    if (push.hit_cache == 0 || push.albedo == 0xffffffffu) {
-        return float4(card_lookup_around(tables, x, n, slack, push.hit_texels).rgb, t);
-    }
-    float3 albedo;
-    float3 indirect;
-    float4 lit = card_light_around(tables, x, n, slack, push.hit_texels, push.albedo, push.indirect, albedo, indirect);
+    CardMeans around;
+    float4 lit = card_light_around(tables, x, n, slack, push.hit_texels, push.means, push.side, around);
+    if (push.hit_cache == 0 || push.means == NO_CARD || push.hit_texels == 0) { return float4(lit.rgb, t); }
     float3 at = x + n * slack;
     if (lit.w == 1.0 && cache_covers(push.hit_cache - 1, at)) {
         float3 cached = cache_radiance(push.hit_cache - 1, at, -n);
-        lit.rgb += albedo * max(cached - indirect / 3.14159265, float3(0.0));
+        lit.rgb += around.albedo * max(cached - around.indirect / 3.14159265, float3(0.0));
     }
     return float4(lit.rgb, t);
 }
