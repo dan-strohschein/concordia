@@ -60,7 +60,11 @@ fn struct_size(msl: &str, name: &str) -> Result<usize, String> {
 
 /// A field's (size, alignment): a scalar or vector of 1 to 4, optionally an array.
 fn field_size(field: &str) -> Result<(usize, usize), String> {
-    let field = field.trim_start_matches("[[flat]]").trim();
+    // Without its interpolation (`[[flat]]`, `[[centroid_perspective]]`).
+    let field = match field.strip_prefix("[[").and_then(|f| f.split_once("]]")) {
+        Some((_, rest)) => rest.trim(),
+        None => field,
+    };
     let ty = field.split_whitespace().next().unwrap_or_default();
     let (scalar, n) = match ty.find(|c: char| c.is_ascii_digit()) {
         Some(i) => (&ty[..i], ty[i..].parse::<usize>().ok()),

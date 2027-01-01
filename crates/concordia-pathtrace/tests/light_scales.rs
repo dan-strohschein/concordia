@@ -290,3 +290,38 @@ fn a_materials_own_fog_replaces_the_scenes_in_the_cpu_tracer() {
         }
     }
 }
+
+/// Things nearer a lamp than its shadows' `near` cast none, on every backend: a lamp sealed in a
+/// box lights the wall once the box is within it, and a board farther off still casts (M7).
+#[test]
+fn what_is_within_a_lamps_near_distance_casts_no_shadow() {
+    let scene = |near: f32, board: bool| {
+        let mut b = wall(&matte());
+        let lamp = Vec3::new(0.0, 4.0, -WALL + 3.0);
+        place(&mut b, &matte(), Vec3::splat(0.5), lamp);
+        if board {
+            let halfway = (lamp + Vec3::new(0.0, 1.0, -WALL)) * 0.5;
+            place(&mut b, &matte(), Vec3::new(1.0, 1.0, 0.1), halfway);
+        }
+        b.point_light(
+            lamp,
+            &PointLight {
+                intensity_lumens: 4000.0,
+                range: 20.0,
+                shadows: Some(concordia_render_types::LocalShadowSettings {
+                    near,
+                    ..Default::default()
+                }),
+                ..PointLight::default()
+            },
+        );
+        b.build().unwrap()
+    };
+    let (sealed, open, behind) = (scene(0.05, false), scene(0.6, false), scene(0.6, true));
+    for (name, backend) in backends() {
+        let draw = |s| value(&render(s, &settings(1, 1), &backend).unwrap());
+        let (sealed, open, behind) = (draw(&sealed), draw(&open), draw(&behind));
+        assert!(sealed < 1e-4 && open > 1e-2, "{name}: {sealed} {open}");
+        assert!(behind < 1e-4, "{name}: the board casts: {behind}");
+    }
+}

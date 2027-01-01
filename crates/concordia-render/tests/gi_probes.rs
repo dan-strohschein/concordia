@@ -216,7 +216,7 @@ fn adaptive_hysteresis_reacts_within_4_frames_to_spell_light() {
         direction: Vec3::NEG_Y,
         intensity: Vec3::splat(200.0),
         spot: (0.0, 1.0),
-        shadowed: false,
+        shadow_near: None,
         falloff_exponent: 2.0,
     };
     let inputs = |frame: u32, lit: bool, event: bool| GiInputs {
@@ -542,7 +542,7 @@ fn light_beside_a_lamp_stays_steady() {
         direction: Vec3::NEG_Y,
         intensity: Vec3::splat(300.0),
         spot: (0.0, 1.0),
-        shadowed: true,
+        shadow_near: Some(0.05),
         falloff_exponent: 2.0,
     };
     let grid = ProbeGrid {
@@ -628,7 +628,7 @@ fn light_changes_smoothly_when_a_lamp_switches() {
         direction: Vec3::NEG_Y,
         intensity: Vec3::splat(intensity),
         spot: (0.0, 1.0),
-        shadowed: true,
+        shadow_near: Some(0.05),
         falloff_exponent: 2.0,
     };
     let grid = ProbeGrid {

@@ -87,6 +87,20 @@ fn local_shadow_settings_default_to_none_and_roundtrip() {
     let partial: LocalShadowSettings =
         serde_json::from_value(serde_json::json!({ "pcf": "X5" })).unwrap();
     assert_eq!((partial.pcf, partial.depth_bias), (PcfKernel::X5, 1.0));
+    // The near distance (M7) is written only where a scene sets it, so old files stay as they are.
+    assert_eq!(partial.near, 0.05);
+    assert!(serde_json::to_value(s).unwrap().get("near").is_none());
+    let lantern = LocalShadowSettings { near: 0.6, ..s };
+    let text = serde_json::to_value(lantern).unwrap();
+    assert_eq!(
+        serde_json::from_value::<LocalShadowSettings>(text).unwrap(),
+        lantern
+    );
+    let broken = LocalShadowSettings {
+        near: f32::NAN,
+        ..s
+    };
+    assert_eq!((broken.near(), lantern.near()), (0.05, 0.6));
 }
 
 /// Light sizes (M4 4.7d): zero unless written (today's hard lights), and they round-trip.

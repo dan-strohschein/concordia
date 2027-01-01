@@ -393,13 +393,17 @@ public static const uint VSM_FACES = 6;
 
 // One shadowed local light's slot (`vsm::local_rows`): position and range; direction and the cosine
 // of the outer angle; (kind: 0 empty, 1 spot, 2 point; first map; full field of view as float
-// bits; PCF radius); (depth bias, normal bias, 0, 0) in texels.
+// bits; PCF radius); (depth bias, normal bias) in texels, the source's radius, and the maps' near
+// plane, negative with a transmittance layer (`vsm_local_near`).
 public struct VsmLocal {
     public float4 position_range;
     public float4 direction_cos;
     public uint4 info;
     public float4 bias;
 };
+
+// The near plane of `l`'s maps (m): nothing nearer the light casts a shadow.
+public float vsm_local_near(VsmLocal l) { return abs(l.bias.w); }
 
 // (slots, first local depth view, first local table entry, 0): the locals buffer's header row.
 public uint4 vsm_local_header(VsmParams* p) { return ((uint4*)g_buffers.ptr[p.tables.z])[0]; }
@@ -475,7 +479,7 @@ public int4 vsm_local_rect(VsmParams* p, uint views, uint lv, float3 c, float r)
     for (uint k = 0; k < 8; k++) {
         float3 corner = c + float3((k & 1) != 0 ? r : -r, (k & 2) != 0 ? r : -r, (k & 4) != 0 ? r : -r);
         float4 clip = vsm_clip(views, view, corner);
-        if (clip.w <= 0.05) { return int4(0, 0, last, last); }
+        if (clip.w <= vsm_local_near(l)) { return int4(0, 0, last, last); }
         float2 t = vsm_local_texel(clip, mip);
         lo = min(lo, t);
         hi = max(hi, t);

@@ -35,6 +35,28 @@ pub struct LocalShadowSettings {
     pub normal_bias: f32,
     /// Filter.
     pub pcf: PcfKernel,
+    /// How near the light (m) things still cast no shadow: a lantern round its flame, say.
+    #[reflect(range(min = 0.01, max = 10.0))]
+    #[serde(skip_serializing_if = "is_default_near")]
+    pub near: f32,
+}
+
+/// [`LocalShadowSettings::near`] unless written (m).
+pub const LOCAL_SHADOW_NEAR: f32 = 0.05;
+
+/// Whether a near distance is the default (for `skip_serializing_if`).
+fn is_default_near(near: &f32) -> bool {
+    *near == LOCAL_SHADOW_NEAR
+}
+
+impl LocalShadowSettings {
+    /// `near` within its range, the default where it isn't a number.
+    pub fn near(&self) -> f32 {
+        match self.near.is_finite() {
+            true => self.near.clamp(0.01, 10.0),
+            false => LOCAL_SHADOW_NEAR,
+        }
+    }
 }
 
 impl Default for LocalShadowSettings {
@@ -43,6 +65,7 @@ impl Default for LocalShadowSettings {
             depth_bias: 1.0,
             normal_bias: 1.0,
             pcf: PcfKernel::X3,
+            near: LOCAL_SHADOW_NEAR,
         }
     }
 }

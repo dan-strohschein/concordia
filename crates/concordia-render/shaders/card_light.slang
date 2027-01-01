@@ -58,7 +58,7 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
         LightSample s = punctual_sample(lights, i, x, n, 0.0);
         if (!s.reaches) continue;
         float3 to_light = x + s.l * s.dist - from;
-        if (s.shadowed && !gi_clear(push.tlas, push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;
+        if (s.shadowed && !gi_clear(push.tlas, push.clip, push.levels, far, from, normalize(to_light), max(length(to_light) - s.near, 0.0))) continue;
         e += s.e;
     }
     // Radiosity's indirect irradiance, gathered last frame (none before a card's first gather).

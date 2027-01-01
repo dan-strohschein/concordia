@@ -870,6 +870,7 @@ float3 transmittance(Ctx c, Surface s, float3 l, float dist) {
 // The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing
 // lies between, else the product of what each surface between lets through (`transmittance_from`).
 float3 transmittance_from(Ctx c, float3 origin, float3 p, float3 l, float dist) {
+    if (dist <= 0.0) return float3(1.0);
     Ray r;
     r.o = origin;
     r.tmin = 0.0;
@@ -933,8 +934,15 @@ bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 
 }
 
 // The shadow ray toward light i (`toward_size`): aimed at a point on a sized light (M4 4.7d),
-// drawing random numbers only for one; `l` and `dist` become the ray's direction and length.
+// drawing random numbers only for one; `l` and `dist` become the ray's direction and length. It
+// stops where things near the light cast no shadow.
 void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng) {
+    toward_surface(c, i, l, dist, rng);
+    dist = max(dist - c.lights[i * LIGHT_ROWS + 3].z, 0.0);
+}
+
+// `toward_size` to the light's surface itself.
+void toward_surface(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng) {
     uint kind = asuint(c.lights[i * LIGHT_ROWS + 1].w);
     float size = c.lights[i * LIGHT_ROWS + 2].w;
     float cos_max = 1.0;

@@ -57,8 +57,8 @@ pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView, SizeCut};
 pub use motion_blur::{MotionBlur, MotionBlurError};
 pub use representation::{Representation, RepresentationError};
 pub use shadow_settings::{
-    CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
-    practical_splits,
+    CascadeDistribution, CascadeSettings, LOCAL_SHADOW_NEAR, LocalShadowSettings, PcfKernel,
+    exponent_splits, practical_splits,
 };
 pub use ssao::AmbientOcclusion;
 pub use units::{SpotCone, candela, distance_window, distance_window_pow, lumens};

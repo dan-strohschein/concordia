@@ -933,8 +933,20 @@ fn through_fog(
 /// The shadow ray for a light with a size (M4 4.7d): a direction uniform by solid angle in the cone
 /// the sun's disc or the light's sphere subtends, and the distance to the sphere's near surface
 /// along it; `centre` (direction, distance) unchanged for a hard light or from inside the sphere.
-/// Draws random numbers only for a sized light, so hard lights keep their sample streams.
+/// Draws random numbers only for a sized light, so hard lights keep their sample streams. The ray
+/// stops where things near the light cast no shadow (`Light::near`).
 fn toward_size(light: &Light, p: Vec3, centre: (Vec3, f32), rng: &mut SampleStream) -> (Vec3, f32) {
+    let (l, dist) = toward_surface(light, p, centre, rng);
+    (l, (dist - light.near()).max(0.0))
+}
+
+/// [`toward_size`] to the light's surface itself.
+fn toward_surface(
+    light: &Light,
+    p: Vec3,
+    centre: (Vec3, f32),
+    rng: &mut SampleStream,
+) -> (Vec3, f32) {
     let (l, dist) = centre;
     let (cos_max, radius) = match *light {
         Light::Sun { angular_radius, .. } if angular_radius > 0.0 => (angular_radius.cos(), 0.0),
@@ -1025,6 +1037,9 @@ fn transmittance(scene: &Scene, surf: &Surface, l: Vec3, dist: f32) -> Vec3 {
 /// nothing lies between, else the product of what each surface between lets through
 /// (`shadow_through`).
 fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> Vec3 {
+    if dist <= 0.0 {
+        return Vec3::ONE;
+    }
     let (dir, t_max) = if dist.is_finite() {
         (p + l * dist - origin, 1.0 - 1e-4)
     } else {

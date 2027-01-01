@@ -8,8 +8,8 @@ use concordia_core::math::{Quat, Vec3};
 use concordia_render::gi::{Gi, GiSettings, GiTechnique};
 use concordia_render::temporal::{Temporal, TemporalBackend};
 use concordia_render::vsm::ShadowTechnique;
-use concordia_render::{Camera, DirectionalLight, Image, Msaa, Projection, SpotLight};
-use concordia_render_types::CascadeSettings;
+use concordia_render::{Camera, DirectionalLight, Image, Msaa, PointLight, Projection, SpotLight};
+use concordia_render_types::{CascadeSettings, LocalShadowSettings};
 use concordia_scene::builtin::Transform;
 
 const SIZE: (u32, u32) = (240, 160);
@@ -246,6 +246,90 @@ fn gi_light_leak_test_thin_wall() {
         dark <= 0.02 * lit,
         "light leaks through the wall: {dark} vs {lit}"
     );
+}
+
+/// A lamp sealed in a lantern's head over a floor with a post on it, in the dark. `near` is how near
+/// the lamp things cast no shadow. Returns the floor's light in the open and behind the post.
+fn lantern(
+    renderer: &mut concordia_render::Renderer,
+    technique: GiTechnique,
+    near: f32,
+) -> (f32, f32) {
+    let mut scene = Scene::new();
+    let w = scene.material("white", white());
+    for (at, size) in [
+        ([0.0, -0.1, 0.0], [8.0, 0.2, 8.0]),
+        ([0.0, 3.0, 0.0], [0.5, 0.5, 0.5]),
+        ([1.0, 0.75, 0.0], [0.2, 1.5, 0.6]),
+    ] {
+        scene.mesh(
+            "cube",
+            w.clone(),
+            Vec3::from(at),
+            Quat::IDENTITY,
+            Vec3::from(size),
+        );
+    }
+    let lamp = scene.entity(Vec3::new(0.0, 3.0, 0.0), Quat::IDENTITY, Vec3::ONE);
+    let light = PointLight {
+        intensity_lumens: 4000.0,
+        range: 14.0,
+        shadows: Some(LocalShadowSettings {
+            near,
+            ..Default::default()
+        }),
+        ..PointLight::default()
+    };
+    scene.world.insert(lamp, light).unwrap();
+    // Straight down from 10 m: the floor is 8 m of a 10 m wide view.
+    scene.camera(
+        Vec3::new(0.0, 10.0, 0.01),
+        Vec3::ZERO,
+        Camera {
+            exposure_ev100: 4.0,
+            msaa: Msaa::Off,
+            projection: Projection::Perspective {
+                fov_y: 0.9273,
+                near: 0.1,
+                far: 50.0,
+            },
+            ..Camera::reference()
+        },
+    );
+    renderer.set_shadows(ShadowTechnique::vsm);
+    renderer
+        .set_gi(Gi {
+            technique,
+            ..Gi::default()
+        })
+        .unwrap();
+    let mut image = scene.render(renderer, 200, 200);
+    for _ in 0..20 {
+        image = scene.render(renderer, 200, 200);
+    }
+    common::screenshot("m7", &format!("lantern_{technique:?}_{near}"), &image);
+    let at = |x: f32, z: f32| {
+        common::linear_pixel(&image, (100.0 + x * 20.0) as u32, (100.0 + z * 20.0) as u32)[1]
+    };
+    // The post's top hides part of its shadow from above; 1.7 m out is behind it.
+    (at(-1.7, 0.0), at(1.7, 0.0))
+}
+
+/// What is nearer a light than its shadows' `near` lets its light through, and everything farther
+/// still casts: a street lamp lights the street and the posts on it throw shadows (M7).
+#[test]
+fn a_lanterns_head_within_near_lets_its_light_out() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    for technique in [GiTechnique::off, GiTechnique::photon] {
+        let (sealed, _) = lantern(&mut renderer, technique, 0.05);
+        let (open, behind) = lantern(&mut renderer, technique, 0.6);
+        println!("{technique:?}: sealed {sealed:.4}, open {open:.4}, behind the post {behind:.4}");
+        assert!(sealed < 0.02, "the head holds its light in: {sealed}");
+        assert!(open > 0.1, "the head lets its light out: {open}");
+        assert!(behind < 0.35 * open, "the post casts: {behind} of {open}");
+    }
 }
 
 /// A closed room under a thin roof in full sun, one skylight in it, drawn as a game draws it (the
