@@ -1206,14 +1206,29 @@ float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 t
     if (all(within >= k) && all(within + k + 1 < int(VSM_PAGE_TEXELS))) {
         return vsm_page_pcf(vsm_word(p, vsm_physical(at.centre) - 1, uint2(0)), within, f, k, at.depth);
     }
+    // Across an edge: the kernel's (at most four) pages, looked up once each.
+    int2 top = int2(at.side - 1);
+    int2 lo = clamp(at.base - k, int2(0), top) / int(VSM_PAGE_TEXELS);
+    int2 hi = clamp(at.base + k + 1, int2(0), top) / int(VSM_PAGE_TEXELS);
+    uint4 pages = uint4(vsm_local_entry(p, table, at.map, at.mip, uint2(lo)),
+                        lo.x == hi.x ? 0 : vsm_local_entry(p, table, at.map, at.mip, uint2(hi.x, lo.y)),
+                        lo.y == hi.y ? 0 : vsm_local_entry(p, table, at.map, at.mip, uint2(lo.x, hi.y)),
+                        any(lo == hi) ? 0 : vsm_local_entry(p, table, at.map, at.mip, uint2(hi)));
+    int2 centre = int2(at.page) * int(VSM_PAGE_TEXELS);
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
         float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
         for (int dx = -k; dx <= k + 1; dx++) {
             float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
-            uint2 local;
-            uint physical = vsm_local_tap_page(p, table, at, int2(dx, dy), local);
-            float stored = asfloat(vsm_word(p, physical, local)[0]);
+            int2 t = clamp(at.base + int2(dx, dy), int2(0), top);
+            bool2 far = t / int(VSM_PAGE_TEXELS) != lo;
+            uint entry = far.y ? (far.x ? pages.w : pages.z) : (far.x ? pages.y : pages.x);
+            // Not resident: the centre's page, the tap clamped to it.
+            if (!vsm_resident(entry)) {
+                entry = at.centre;
+                t = clamp(t, centre, centre + int(VSM_PAGE_TEXELS) - 1);
+            }
+            float stored = asfloat(vsm_word(p, vsm_physical(entry) - 1, uint2(t % int(VSM_PAGE_TEXELS)))[0]);
             lit += wx * wy * (stored <= at.depth ? 1.0 : 0.0);
         }
     }
