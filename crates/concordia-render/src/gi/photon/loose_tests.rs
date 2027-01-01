@@ -146,3 +146,23 @@ fn a_draw_without_atlas_space_is_lit_where_it_is() {
         owner[0].0
     );
 }
+
+/// A new draw's cards come within frames, so its rough light never reaches the gathers, which
+/// would blend it in for several more.
+#[test]
+fn a_new_draw_waits_for_its_own_cards() {
+    let Some(mut r) = photon(1024) else {
+        return;
+    };
+    let (mut boxes, grey) = sunny();
+    cube(&mut boxes, &grey, 0.0);
+    frames(&mut boxes, &mut r, 24);
+    cube(&mut boxes, &grey, 3.0);
+    for frame in 1..=24 {
+        frames(&mut boxes, &mut r, 1);
+        let got = seen(&mut r, 3.0);
+        assert!(got.iter().all(|(_, kind)| *kind != 2.0), "{frame}: {got:?}");
+    }
+    let settled = seen(&mut r, 3.0);
+    assert!(settled.iter().all(|(_, kind)| *kind == 1.0), "{settled:?}");
+}

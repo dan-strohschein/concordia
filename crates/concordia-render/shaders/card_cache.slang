@@ -60,6 +60,10 @@ float3 loose_irradiance(float4* m, float3 n) {
     return w.x * faces[n.x >= 0.0 ? 0 : 1].rgb + w.y * faces[n.y >= 0.0 ? 2 : 3].rgb + w.z * faces[n.z >= 0.0 ? 4 : 5].rgb;
 }
 
+// The share of its worth a card loses whose surface is a whole slack away: a panel close to a wall
+// wins over the wall.
+static const float FAR_LOSS = 0.25;
+
 // The search `card_find` runs over the instances the hierarchy finds round a point.
 struct CardSearch : IBvhPointVisitor {
     CardTables t; float3 x; float3 n; float slack;
@@ -101,7 +105,7 @@ struct CardSearch : IBvhPointVisitor {
     }
 
     // Of cards `first` on, the one facing most like `n` (times `worth`, better than `best`) whose
-    // captured surface under `x` lies within `slack` of it.
+    // captured surface under `x` lies within `slack` of it; of those facing alike, the nearest.
     [mutating] void search(uint first, uint count, float3 x, float3 n, float slack, float worth, uint record) {
         for (uint c = first; c < first + count; c++) {
             float4* r = card_rows(t, c);
@@ -111,8 +115,11 @@ struct CardSearch : IBvhPointVisitor {
             float depth;
             if (!card_texel(r, x, px, depth)) { continue; }
             float4 nd = g_textures.tex[t.normal].Load(int3(px, 0));
-            if (nd.w < 0.5 || abs(depth - nd.z) * r[9].w > slack) { continue; }
-            best = facing;
+            float gap = abs(depth - nd.z) * r[9].w;
+            if (nd.w < 0.5 || gap > slack) { continue; }
+            float score = facing * (1.0 - FAR_LOSS * gap / slack);
+            if (score <= best) { continue; }
+            best = score;
             found = c;
             texel = px;
             loose = record;
