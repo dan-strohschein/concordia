@@ -46,7 +46,7 @@ pub(crate) fn messages(
 /// consumption, then `Gameplay` ones by priority; each hears what is left and consumes by its rules.
 pub(crate) fn deliver(world: &mut World, messages: &[InputMessage], ui: &ConsumedActions) {
     let mut order: Vec<(ListenerStage, std::cmp::Reverse<i32>, EntityId)> = world
-        .entity_ids_sorted()
+        .sorted_with::<InputListener>()
         .into_iter()
         .filter_map(|id| {
             let l = world.get::<InputListener>(id)?;

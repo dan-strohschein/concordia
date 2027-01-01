@@ -51,7 +51,7 @@ mod timer;
 mod view;
 mod world;
 
-pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy, set_tagged};
+pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy, set_tagged, sorted_ids};
 pub use changes::{ChangesFor, Inputs};
 pub use command::{ApplyReport, CommandBuffer, Pending, Target, TerraStats};
 pub use component::{Component, ReflectComponent, register_component, register_dynamic_component};

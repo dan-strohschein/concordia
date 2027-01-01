@@ -126,11 +126,7 @@ impl Builder<'_> {
 
 /// Entities with a `NavMeshVolume`, by id.
 pub(crate) fn volumes(world: &World) -> Vec<EntityId> {
-    world
-        .entity_ids_sorted()
-        .into_iter()
-        .filter(|e| world.get::<NavMeshVolume>(*e).is_some())
-        .collect()
+    world.sorted_with::<NavMeshVolume>()
 }
 
 /// The error for a world without volumes.

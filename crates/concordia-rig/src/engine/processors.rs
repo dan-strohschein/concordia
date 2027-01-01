@@ -187,7 +187,7 @@ fn solve_all(library: &RigLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
 fn prepare_presented(library: &RigLibrary, world: &mut World) {
     let mut add = Vec::new();
     let mut remove = Vec::new();
-    for id in world.entity_ids_sorted() {
+    for id in world.sorted_with::<RigInstance>() {
         let Some(instance) = world.get::<RigInstance>(id) else {
             continue;
         };

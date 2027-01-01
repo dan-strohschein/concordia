@@ -268,6 +268,12 @@ impl World {
         self.iter::<C>().map(|(id, _)| id)
     }
 
+    /// Every entity with `C`, ascending: what to walk each tick in place of
+    /// [`World::entity_ids_sorted`], whose cost grows with every entity there is.
+    pub fn sorted_with<C: Component>(&self) -> Vec<EntityId> {
+        crate::active::sorted_ids(self.entities_with::<C>())
+    }
+
     /// Every entity with `C` and its value, archetype by archetype, read straight from the
     /// columns (no entity lookups); sort for a deterministic order.
     pub fn iter<C: Component>(&self) -> impl Iterator<Item = (EntityId, &C)> + '_ {

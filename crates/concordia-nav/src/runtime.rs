@@ -166,8 +166,13 @@ impl NavRuntime {
     /// changed, appeared or went.
     fn update_relevant(&mut self, world: &World, ids: Vec<EntityId>) -> bool {
         let mut changed = false;
+        // Most of what changes in a tick (a crowd that walks) never mattered.
+        let could = could_matter(world);
         for id in ids {
-            let now = fingerprint(world, id);
+            let now = match could.binary_search(&id) {
+                Ok(_) => fingerprint(world, id),
+                Err(_) => None,
+            };
             let before = match now {
                 Some(f) => self.relevant.insert(id, f),
                 None => self.relevant.remove(&id),
@@ -295,10 +300,18 @@ fn fingerprint(world: &World, id: EntityId) -> Option<Fingerprint> {
     Some(Fingerprint { pose, changed })
 }
 
+/// The entities with a component navigation reads, by id; the rest have no fingerprint.
+fn could_matter(world: &World) -> Vec<EntityId> {
+    let colliders = world.entities_with::<Collider>();
+    let areas = world.entities_with::<NavArea>();
+    let grids = world.entities_with::<NavAreaGrid>();
+    let volumes = world.entities_with::<NavMeshVolume>();
+    concordia_terra::sorted_ids(colliders.chain(areas).chain(grids).chain(volumes))
+}
+
 /// Every navigation-relevant entity's fingerprint.
 fn relevant_entities(world: &World) -> BTreeMap<EntityId, Fingerprint> {
-    world
-        .entity_ids_sorted()
+    could_matter(world)
         .into_iter()
         .filter_map(|id| fingerprint(world, id).map(|f| (id, f)))
         .collect()

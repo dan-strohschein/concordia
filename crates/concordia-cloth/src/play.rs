@@ -394,7 +394,7 @@ fn wearers<F: QueryFilter>(world: &mut World) -> Vec<(EntityId, WornGarment)> {
 /// The wind: the first `ClothWind` in entity order (none: still air).
 fn wind(world: &World) -> Wind {
     world
-        .entity_ids_sorted()
+        .sorted_with::<ClothWind>()
         .into_iter()
         .find_map(|id| world.get::<ClothWind>(id).copied())
         .map_or(Wind::default(), |w| Wind {

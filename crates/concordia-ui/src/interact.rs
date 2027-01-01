@@ -962,13 +962,8 @@ fn key_accepts(world: &World) -> BTreeMap<EntityId, UiKeyAccept> {
 
 /// Every UI node and root in `world`, shown or not, by id.
 fn ui_nodes(world: &World) -> Vec<EntityId> {
-    world
-        .entity_ids_sorted()
-        .into_iter()
-        .filter(|id| {
-            world.get::<crate::UiNode>(*id).is_some() || world.get::<crate::UiRoot>(*id).is_some()
-        })
-        .collect()
+    let nodes = world.entities_with::<crate::UiNode>();
+    concordia_terra::sorted_ids(nodes.chain(world.entities_with::<crate::UiRoot>()))
 }
 
 /// The tick's `UiFocusRequest` signals as (widget, focus), by entity (the last request of a
