@@ -56,6 +56,9 @@ fn spawns_and_despawns_are_reported() {
     let changes = world.changes_since(t0).unwrap();
     assert_eq!(changes.changed, vec![b]);
     assert_eq!(changes.despawned, vec![a]);
+    assert!(world.entity_changed_since(b, t0));
+    assert!(!world.entity_changed_since(b, world.change_tick()));
+    assert!(!world.entity_changed_since(a, t0), "a dead entity");
 }
 
 #[test]

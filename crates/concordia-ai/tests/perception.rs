@@ -244,3 +244,21 @@ fn perception_memory_decays_and_forgets() {
     let bb = s.world.get::<Blackboard>(guard).unwrap();
     assert_eq!(bb.get("target"), None, "nothing to chase");
 }
+
+#[test]
+fn a_blow_from_a_thing_with_no_faction_is_felt_from_where_it_came() {
+    let mut s = setup();
+    let guard = s.guard("guards", at(0.0, 0.0), Perceiver::default());
+    let trap = s.world.spawn(&mut s.ids).unwrap();
+    s.world.insert(trap, at(3.0, -20.0)).unwrap();
+    let blow = AiDamaged {
+        source: trap,
+        amount: 3.0,
+    };
+    s.world.signal(guard, blow);
+    s.step(1);
+    let memory = s.world.get::<Memory>(guard).unwrap();
+    let felt = memory.entries.iter().find(|e| e.entity == trap).unwrap();
+    assert_eq!(felt.sense, Sense::Damage);
+    assert_eq!(felt.position, [3.0, 0.0, -20.0]);
+}
