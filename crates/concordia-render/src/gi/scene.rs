@@ -166,6 +166,24 @@ pub fn material(material: &Material) -> GiLook {
 }
 
 impl GiScene {
+    /// The draws of `world` it places, by instance.
+    pub(crate) fn placed_draws(&self, world: &crate::RenderWorld) -> Vec<u32> {
+        // Neighbours usually share their mesh.
+        let mut last: Option<(&AssetRef, bool)> = None;
+        let mut out = Vec::with_capacity(world.draws.len());
+        for (i, draw) in world.draws.iter().enumerate() {
+            let known = match last {
+                Some((mesh, known)) if *mesh == draw.mesh => known,
+                _ => self.has_mesh(&draw.mesh),
+            };
+            last = Some((&draw.mesh, known));
+            if known {
+                out.push(i as u32);
+            }
+        }
+        out
+    }
+
     /// Changes whenever what the GPU holds of it would.
     pub(crate) fn revision(&self) -> u64 {
         self.revision

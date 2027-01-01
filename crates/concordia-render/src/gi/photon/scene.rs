@@ -178,6 +178,12 @@ impl PhotonScene {
         self.rays
     }
 
+    /// The draws of `world` its own ray queries see, by instance (none without them).
+    pub(crate) fn traced(&self, world: &RenderWorld) -> Vec<u32> {
+        let own = self.hardware.as_ref().filter(|_| self.rays.is_some());
+        own.map_or_else(Vec::new, |(proxies, _)| proxies.placed_draws(world))
+    }
+
     /// Marks the bricks near an instance's placement.
     fn mark(&mut self, (mesh, world): &(AssetRef, Mat4)) {
         let Some(field) = self.fields.get(mesh) else {

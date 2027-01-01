@@ -91,6 +91,10 @@ pub(crate) struct TraceScene {
     pub tlas: u32,
     /// Its meshes', triangles' and instances' rows, for the normals of what ray queries hit.
     pub faces: [u32; 3],
+    /// The instance whose light each of its instances shows ([`TableRefs::owners`]).
+    ///
+    /// [`TableRefs::owners`]: super::card_tables::TableRefs::owners
+    pub owners: u32,
     /// What lies beyond the clipmap (M9 9.8b2).
     pub far: FarField,
 }
@@ -139,6 +143,7 @@ impl TraceScene {
             sky: u32::MAX,
             tlas: u32::MAX,
             faces: [u32::MAX; 3],
+            owners: u32::MAX,
             far: FarField::NONE,
         }
     }
@@ -367,7 +372,12 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         scene.means,
         scene.side,
     ];
-    let tail = scene.far.words().into_iter().chain(scene.faces);
+    let tail = scene
+        .far
+        .words()
+        .into_iter()
+        .chain(scene.faces)
+        .chain([scene.owners]);
     let push: Vec<u32> = head.into_iter().chain(tail).collect();
     vec![
         Command::SetPipeline(pipeline),

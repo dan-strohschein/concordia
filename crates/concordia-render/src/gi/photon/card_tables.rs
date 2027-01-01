@@ -8,11 +8,12 @@
 //! (`super::loose`) follow the other instances, and their records the hierarchy.
 
 use concordia_bvh::GpuBvh;
+use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_rhi::{Buffer, Device};
 
 use super::kept_tree::KeptTree;
-use super::loose::{Group, LooseSet};
+use super::loose::{Group, HitOwner, LooseSet};
 use super::surface_cache::CachedCard;
 use crate::RenderError;
 use crate::frame::row_bytes;
@@ -36,6 +37,9 @@ pub(crate) struct TableRefs {
     /// The cards lit this frame (indices into the card table).
     pub work: u32,
     pub work_count: u32,
+    /// The instance whose light a ray query's hit takes, by the instance it hit (`u32::MAX`: no
+    /// such buffer).
+    pub owners: u32,
 }
 
 /// Rows per loose draw's record.
@@ -51,6 +55,8 @@ pub(crate) struct LooseCards<'a> {
     pub set: &'a LooseSet,
     pub donors: &'a [CachedCard],
     pub textures: [u32; 2],
+    /// Whose light a hit takes, by the ray-traced instance.
+    pub owners: &'a [HitOwner],
 }
 
 /// The two buffers.
@@ -61,6 +67,7 @@ pub(crate) struct CardTables {
     work: Slot,
     /// The loose instances' light ([`LOOSE_FACES`] rows each; the GPU writes it).
     loose: Slot,
+    owners: Slot,
     tree: KeptTree,
 }
 
@@ -76,6 +83,7 @@ impl CardTables {
     ) -> Result<TableRefs, RenderError> {
         let mut card_rows: Vec<[u32; 4]> = Vec::with_capacity(cards.len() * CARD_ROWS);
         let mut instance_rows: Vec<[u32; 4]> = Vec::new();
+        let mut lit: Vec<EntityId> = Vec::new();
         let mut run: Option<(concordia_core::id::EntityId, usize, Vec3, Vec3)> = None;
         let close = |run: &mut Option<_>, rows: &mut Vec<[u32; 4]>, end: usize| {
             if let Some((_, first, lo, hi)) = run.take() {
@@ -91,13 +99,17 @@ impl CardTables {
             let (lo, hi) = card_bounds(c);
             run = Some(match run {
                 Some((e, first, a, b)) => (e, first, a.min(lo), b.max(hi)),
-                None => (c.entity, i, lo, hi),
+                None => {
+                    lit.push(c.entity);
+                    (c.entity, i, lo, hi)
+                }
             });
             card_rows.extend(rows_of(c, (instance_rows.len() / 2) as u32));
         }
         close(&mut run, &mut instance_rows, cards.len());
         card_rows.extend(loose.donors.iter().flat_map(|c| rows_of(c, 0)));
         let own = instance_rows.len();
+        let owners = self.upload_owners(device, loose.owners, &lit)?;
         let boxes = loose_boxes(loose.set);
         instance_rows.extend_from_slice(boxes.as_flattened());
         let instance_count = (instance_rows.len() / 2) as u32;
@@ -140,7 +152,29 @@ impl CardTables {
             loose_light_index: self.loose.index(),
             work: self.work.index(),
             work_count: work.len() as u32,
+            owners,
         })
+    }
+
+    /// Uploads the instance each of `owners` is, `lit` being those with cards and the loose ones
+    /// following them; the buffer's index (`u32::MAX` without owners).
+    fn upload_owners(
+        &mut self,
+        device: &dyn Device,
+        owners: &[HitOwner],
+        lit: &[EntityId],
+    ) -> Result<u32, RenderError> {
+        debug_assert!(lit.is_sorted());
+        if owners.is_empty() {
+            return Ok(u32::MAX);
+        }
+        let words = crate::wide::collect(owners.len(), |i| match owners[i] {
+            HitOwner::Loose(k) => lit.len() as u32 + k,
+            HitOwner::Cards(entity) => lit.binary_search(&entity).map_or(u32::MAX, |k| k as u32),
+        });
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        self.owners.write(device, &bytes, "hit owners")?;
+        Ok(self.owners.index())
     }
 
     /// The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed
