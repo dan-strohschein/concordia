@@ -127,12 +127,23 @@ struct CardSearch : IBvhPointVisitor {
     }
 };
 
-// The search at `x`, and how many hierarchy nodes it visited.
-CardSearch card_search(CardTables t, float3 x, float3 n, float slack, out uint visited) {
+// The instance whose light a ray query's hit on `inst` takes, from buffer `owners` (`NO_CARD`:
+// not known).
+public uint card_owner(uint owners, uint inst) {
+    return owners == NO_CARD ? NO_CARD : ((uint*)g_buffers.ptr[owners])[inst];
+}
+
+// The search at `x`, and how many hierarchy nodes it visited: in instance `owner` if it is known
+// and has a surface there, else in all near `x`.
+CardSearch card_search(CardTables t, float3 x, float3 n, float slack, uint owner, out uint visited) {
     CardSearch s;
     s.t = t; s.x = x; s.n = n; s.slack = slack;
     s.best = 0.0; s.found = NO_CARD; s.texel = int2(0); s.loose = NO_CARD;
     visited = 0;
+    if (owner != NO_CARD) {
+        s.visit(owner);
+        if (s.found != NO_CARD || s.loose != NO_CARD) { return s; }
+    }
     if (t.instance_count > 0) {
         uint* order = ((uint*)g_buffers.ptr[t.instances]) + t.instance_count * 8;
         float4* nodes = ((float4*)g_buffers.ptr[t.instances]) + t.instance_count * 2 + (t.instance_count + 3) / 4;
@@ -144,7 +155,7 @@ CardSearch card_search(CardTables t, float3 x, float3 n, float slack, out uint v
 // `card_find`, also giving how many hierarchy nodes the search visited (M7 7.0d: logarithmic in
 // the instance count, not linear).
 public uint card_find_counted(CardTables t, float3 x, float3 n, float slack, out int2 texel, out uint visited) {
-    CardSearch s = card_search(t, x, n, slack, visited);
+    CardSearch s = card_search(t, x, n, slack, NO_CARD, visited);
     texel = s.texel;
     return s.found;
 }
@@ -198,8 +209,13 @@ public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 te
 // The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,
 // else 0): `card_find`'s card, or a loose instance's own light (w 2).
 public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
+    return card_lookup_on(t, x, n, slack, NO_CARD);
+}
+
+// `card_lookup` on what is known to be instance `owner` (`card_owner`).
+public float4 card_lookup_on(CardTables t, float3 x, float3 n, float slack, uint owner) {
     CardMeans around;
-    return card_light_around(t, x, n, slack, 0, NO_CARD, 0, around);
+    return card_light_around(t, x, n, slack, owner, 0, NO_CARD, 0, around);
 }
 
 // The world position of texel `at` of the card with rows `r`, at captured depth `depth`.
@@ -238,13 +254,13 @@ CardMeans card_means_read(uint means, uint at) {
 // (`NO_CARD`: the texel's own light, and neither albedo nor indirect light). A loose instance's
 // light averages its donor's look over `radius` texels; with w 2, it has the radiance cache's
 // already.
-public float4 card_light_around(CardTables t, float3 x, float3 n, float slack, uint radius, uint means, uint side,
+public float4 card_light_around(CardTables t, float3 x, float3 n, float slack, uint owner, uint radius, uint means, uint side,
                                 out CardMeans around) {
     around.radiance = float3(0.0);
     around.indirect = float3(0.0);
     around.albedo = float3(0.0);
     uint visited;
-    CardSearch s = card_search(t, x, n, slack, visited);
+    CardSearch s = card_search(t, x, n, slack, owner, visited);
     if (s.loose != NO_CARD) { return float4(loose_radiance(s, n, slack, int(radius), around.albedo), 2.0); }
     if (s.found == NO_CARD) { return float4(0.0); }
     if (means == NO_CARD || radius == 0) { return float4(g_textures.tex[t.radiance].Load(int3(s.texel, 0)).rgb, 1.0); }

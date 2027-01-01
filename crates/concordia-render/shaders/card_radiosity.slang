@@ -24,14 +24,16 @@ struct GatherPush {
     // GI's proxy scene for ray queries: its top level, and its meshes, triangles and instances
     // (`bvh_face_normal`; M7 7.0d).
     uint tlas; uint meshes; uint tris; uint insts;
+    // Whose light a hit on each of those instances takes (`card_owner`).
+    uint owners;
 };
 
 FarField gather_far(GatherPush push) {
     return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
 }
 
-// A ray's first hit: how far (-1: a miss) and the normal there.
-struct GatherHit { float t; float3 n; };
+// A ray's first hit: how far (-1: a miss), the normal there and whose light it takes.
+struct GatherHit { float t; float3 n; uint owner; };
 
 // The first hit along `d` from `from`: GI's proxy scene by ray query where the device has them
 // (built with TRACE_RAY_QUERY), else the clipmap and past it the far field.
@@ -39,6 +41,7 @@ GatherHit gather_trace(GatherPush push, FarField far, float3 from, float3 d) {
     GatherHit hit;
     hit.t = -1.0;
     hit.n = -d;
+    hit.owner = NO_CARD;
 #ifdef TRACE_RAY_QUERY
     if (push.tlas != 0xffffffffu) {
         RayDesc ray;
@@ -55,6 +58,7 @@ GatherHit gather_trace(GatherPush push, FarField far, float3 from, float3 d) {
         float4* tris = (float4*)g_buffers.ptr[push.tris];
         float4* insts = (float4*)g_buffers.ptr[push.insts];
         hit.n = bvh_face_normal(meshes, tris, insts, q.CommittedInstanceID(), q.CommittedPrimitiveIndex());
+        hit.owner = card_owner(push.owners, q.CommittedInstanceID());
         return hit;
     }
 #endif
@@ -117,7 +121,7 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         float3 hit = from + d * found.t;
         // Two voxels of slack of the level holding the hit (the coarsest's beyond), as `trace_hit`.
         float slack = 2.0 * clip_voxel_at(push.clip, push.levels, hit);
-        e += card_lookup(tables, hit, found.n, slack).rgb;
+        e += card_lookup_on(tables, hit, found.n, slack, found.owner).rgb;
     }
     e = gi_stored(e * (3.14159265 / float(max(push.rays, 1u))));
     // Frames since the scene changed: a change restarts the blend, so GI follows it fast.

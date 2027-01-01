@@ -18,7 +18,7 @@ use concordia_rhi::{
 };
 
 use super::card_tables::LooseCards;
-use super::loose::{Held, LooseSet};
+use super::loose::{Held, HitOwner, LooseSet};
 use crate::gi::GiLook;
 use crate::{RenderError, RenderWorld};
 
@@ -233,6 +233,8 @@ pub(crate) struct SurfaceCache {
     looks: HashMap<AssetRef, GiLook>,
     /// This frame's draws without lit cards of their own.
     loose: LooseSet,
+    /// Whose light a ray query's hit takes, by the instance it hit.
+    owners: Vec<HitOwner>,
     captured_last: usize,
     /// Frames lit so far.
     frame: u64,
@@ -305,6 +307,7 @@ impl SurfaceCache {
             entries: BTreeMap::new(),
             looks: HashMap::new(),
             loose: LooseSet::default(),
+            owners: Vec::new(),
             captured_last: 0,
             frame: 0,
             changed: false,
@@ -377,8 +380,8 @@ impl SurfaceCache {
     }
 
     /// [`SurfaceCache::track`], and finds the draws without lit cards of their own this frame (to
-    /// call once a frame, before the lighting).
-    pub(crate) fn follow(&mut self, world: &RenderWorld) {
+    /// call once a frame, before the lighting). `traced`: the draws ray queries see, by instance.
+    pub(crate) fn follow(&mut self, world: &RenderWorld, traced: &[u32]) {
         let seen = self.track(world);
         let held = Held {
             meshes: &self.cards,
@@ -387,6 +390,7 @@ impl SurfaceCache {
             missing: &self.missing,
         };
         self.loose = LooseSet::find(world, &seen, &held);
+        self.owners = self.loose.owners(world, traced);
     }
 
     /// The draws without lit cards of their own this frame.
@@ -695,6 +699,7 @@ impl SurfaceCache {
                 donors: &donors,
                 textures: [CacheTarget::Albedo, CacheTarget::Emission]
                     .map(|t| self.indices[t as usize]),
+                owners: &self.owners,
             };
             self.tables.upload(device, &captured, &loose, &work)?
         };

@@ -335,6 +335,7 @@ impl Technique for PhotonTechnique {
             .gi_view()
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
         let rays = self.radiance.as_ref().and_then(RadianceCache::rays);
+        let shared = self.radiance.as_ref().and_then(|c| c.traced(frame.world));
         let lobes = LobeUse::drawn(frame.world, &self.lobes);
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
@@ -361,7 +362,8 @@ impl Technique for PhotonTechnique {
             far: parts.scene.far_field(),
         };
         // Changes this frame relight the cards and restart the gathers now, not a frame late.
-        parts.cache.follow(frame.world);
+        let traced = shared.unwrap_or_else(|| parts.scene.traced(frame.world));
+        parts.cache.follow(frame.world, &traced);
         let light = parts
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;

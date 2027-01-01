@@ -22,6 +22,17 @@ pub(crate) struct LooseSet {
     pub groups: Vec<Group>,
     /// Each loose draw's group and placement.
     pub members: Vec<(u32, Mat4)>,
+    /// Which draw each is.
+    pub draws: Vec<u32>,
+}
+
+/// Whose light a ray's hit on a drawn instance takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HitOwner {
+    /// Loose draw `.0`'s of the set.
+    Loose(u32),
+    /// The entity's cards'.
+    Cards(EntityId),
 }
 
 /// Loose draws of one mesh and look.
@@ -123,23 +134,37 @@ impl LooseSet {
                 donors.entry(key).or_insert((o.entity, o.placed));
             }
             if owner.is_none_or(|o| o.captured < count && !o.waits(main)) {
-                loose.push(main);
+                loose.extend(Seen::item(draws, 0).map(|item| (item, main)));
             }
             // An entity has one set of cards; its draws elsewhere (an instanced mesh's) have none.
-            let others = draws.iter().map(|(_, (item, _))| draw(*item));
-            loose.extend(others.filter(|d| d.world != main.world));
+            let others = draws.iter().map(|(_, (item, _))| (*item, draw(*item)));
+            loose.extend(others.filter(|(_, d)| d.world != main.world));
         }
         Self::grouped(&loose, &donors, held)
     }
 
+    /// Whose light a hit on each of `traced` (draws of `world`) takes.
+    pub(crate) fn owners(&self, world: &RenderWorld, traced: &[u32]) -> Vec<HitOwner> {
+        let mut loose = vec![None; world.draws.len()];
+        for (i, draw) in self.draws.iter().enumerate() {
+            loose[*draw as usize] = Some(i as u32);
+        }
+        crate::wide::collect(traced.len(), |i| {
+            let draw = traced[i] as usize;
+            let cards = HitOwner::Cards(world.draws[draw].entity);
+            loose[draw].map_or(cards, HitOwner::Loose)
+        })
+    }
+
     fn grouped(
-        loose: &[&DrawItem],
+        loose: &[(usize, &DrawItem)],
         donors: &HashMap<(&AssetRef, u64), (EntityId, Mat4)>,
         held: &Held<'_>,
     ) -> Self {
         let mut out = Self::default();
         let mut known: HashMap<*const DrawKind, u32> = HashMap::new();
-        for draw in loose {
+        for (item, draw) in loose {
+            out.draws.push(*item as u32);
             let group = *known.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
                 let look = crate::instance_params::look_hash(draw);
                 let cards = held.meshes.get(&draw.mesh).map_or(&[][..], Vec::as_slice);

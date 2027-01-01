@@ -10,6 +10,7 @@ use super::card_lookup_tests::probe;
 use super::surface_cache::SurfaceCacheSettings;
 use super::technique::{PhotonSettings, PhotonTechnique};
 use super::test_support::Boxes;
+use super::tracer::{HardwareTracer, Ray};
 use crate::{DirectionalLight, Renderer};
 
 const SUN_LUX: f32 = 10_000.0;
@@ -165,4 +166,41 @@ fn a_new_draw_waits_for_its_own_cards() {
     }
     let settled = seen(&mut r, 3.0);
     assert!(settled.iter().all(|(_, kind)| *kind == 1.0), "{settled:?}");
+}
+
+/// A round dark housing with a glowing block sealed inside, both without atlas space: a ray that
+/// hits the housing sees the housing, though the block's box is nearer than the housing's own.
+#[test]
+fn a_ray_sees_what_it_hit_not_what_is_hidden_inside() {
+    const GLOW: f32 = 1000.0;
+    let Some(mut r) = photon(256) else {
+        return;
+    };
+    if !r.device().caps().ray_tracing {
+        return;
+    }
+    let mut boxes = Boxes::new();
+    let grey = boxes.material("grey", 0.6, 0.0);
+    // Enough to fill the atlas.
+    for i in 0..14 {
+        let back = Vec3::new(i as f32 * 1.5 - 10.0, 0.5, -5.0);
+        boxes.block(&grey, back, Vec3::splat(SIDE));
+    }
+    let housing = boxes.material("housing", 0.3, 0.0);
+    let bulb = boxes.material("bulb", 0.0, GLOW);
+    boxes.shape("builtin:mesh/sphere", &housing, at(0.0), Vec3::splat(SIDE));
+    boxes.block(&bulb, at(0.0), Vec3::splat(0.56 * SIDE));
+    boxes.block(&bulb, at(3.0), Vec3::splat(SIDE));
+    frames(&mut boxes, &mut r, 24);
+    let scene = r.surface_cache().unwrap().trace_scene().unwrap();
+    let device = r.device().clone();
+    let tracer = HardwareTracer::new(device.as_ref(), &crate::test_gpu::compiler()).unwrap();
+    let rays = [0.3, 3.0].map(|x| Ray::new(at(x) + Vec3::Z * 3.0, Vec3::NEG_Z, 10.0));
+    let hits = tracer.trace(device.as_ref(), &scene, &rays).unwrap();
+    assert!(
+        (hits[0][3] - 2.6).abs() < 0.05 && (hits[1][3] - 2.5).abs() < 0.05,
+        "{hits:?}"
+    );
+    assert!(hits[1][0] > 0.9 * GLOW, "the bare bulb glows: {hits:?}");
+    assert!(hits[0][0] < 0.1 * GLOW, "the housing hides it: {hits:?}");
 }

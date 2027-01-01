@@ -22,6 +22,8 @@ public struct TracePush {
     public uint far; public uint far_count; public uint fields; public uint tables; public uint atlas;
     // GI's proxies' meshes, triangles and instances (`bvh_face_normal`; M7 7.0d), for ray queries.
     public uint meshes; public uint tris; public uint insts;
+    // Whose light a hit on each of those instances takes (`card_owner`).
+    public uint owners;
 };
 
 public FarField trace_far(TracePush push) {
@@ -46,16 +48,16 @@ public float4 trace_miss(TracePush push, float3 d) {
 // field's beyond the clipmap): `trace_hit_facing`.
 public float4 trace_hit(TracePush push, float3 x, float t) {
     if (push.levels == 0) { return float4(0.0, 0.0, 0.0, t); }
-    return trace_hit_facing(push, x, trace_normal(push, x, clip_voxel_at(push.clip, push.levels, x)), t);
+    return trace_hit_facing(push, x, trace_normal(push, x, clip_voxel_at(push.clip, push.levels, x)), t, NO_CARD);
 }
 
-// A hit at `x` on a surface facing `n`, `t` along the ray: the radiance of the card under it,
+// A hit at `x` on a surface facing `n` of card instance `owner` (`NO_CARD`: not known), `t` along the ray: the radiance of the card under it,
 // averaged over the push's `hit_texels` (two of the hit level's voxels of slack); black without a scene. With `hit_cache`,
 // where the radiance cache covers the hit, its indirect light is the larger of the cache's
 // irradiance there and the card's radiosity (M9 9.7d: both fall short, in different places:
 // radiosity where bounce light comes from afar, as in a shadow; the probes at contact. A
 // reflection shows the hit's light directly, so it shows either).
-public float4 trace_hit_facing(TracePush push, float3 x, float3 n, float t) {
+public float4 trace_hit_facing(TracePush push, float3 x, float3 n, float t, uint owner) {
     if (push.levels == 0) { return float4(0.0, 0.0, 0.0, t); }
     CardTables tables;
     tables.cards = push.cards;
@@ -65,7 +67,7 @@ public float4 trace_hit_facing(TracePush push, float3 x, float3 n, float t) {
     tables.radiance = push.radiance;
     float slack = 2.0 * clip_voxel_at(push.clip, push.levels, x);
     CardMeans around;
-    float4 lit = card_light_around(tables, x, n, slack, push.hit_texels, push.means, push.side, around);
+    float4 lit = card_light_around(tables, x, n, slack, owner, push.hit_texels, push.means, push.side, around);
     if (push.hit_cache == 0 || push.means == NO_CARD || push.hit_texels == 0) { return float4(lit.rgb, t); }
     float3 at = x + n * slack;
     if (lit.w == 1.0 && cache_covers(push.hit_cache - 1, at)) {

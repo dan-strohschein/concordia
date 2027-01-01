@@ -163,7 +163,7 @@ impl CardLighting {
         let far = inputs.far.words();
         let faces = inputs.rays.map_or([NONE; 3], |r| r.faces);
         let radiosity = indirect.map(|pair| {
-            let push: [u32; 24] = [
+            let push: [u32; 25] = [
                 tables.cards,
                 tables.work_count,
                 index(CacheTarget::Normal),
@@ -192,6 +192,7 @@ impl CardLighting {
                 faces[0],
                 faces[1],
                 faces[2],
+                tables.owners,
             ];
             dispatch(self.gather, &push, groups)
         });
@@ -246,6 +247,7 @@ impl CardLighting {
             },
             tlas,
             faces,
+            owners: tables.owners,
             far: inputs.far,
         });
         self.frame = self.frame.wrapping_add(1);

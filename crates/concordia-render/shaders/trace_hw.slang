@@ -2,6 +2,7 @@
 // GI's proxy scene's top level (exact on the proxies). Built with TRACE_RAY_QUERY on devices with
 // ray queries; without it the kernel leaves rays pending (so every build compiles).
 import bindless;
+import card_cache;
 import dispatch;
 import trace;
 #ifdef TRACE_RAY_QUERY
@@ -35,6 +36,6 @@ void trace_hw(uint3 dtid : SV_DispatchThreadID, uniform TracePush push) {
     float4* tris = (float4*)g_buffers.ptr[push.tris];
     float4* insts = (float4*)g_buffers.ptr[push.insts];
     float3 n = bvh_face_normal(meshes, tris, insts, q.CommittedInstanceID(), q.CommittedPrimitiveIndex());
-    hits[idx] = trace_hit_facing(push, ray.Origin + ray.Direction * t, n, t);
+    hits[idx] = trace_hit_facing(push, ray.Origin + ray.Direction * t, n, t, card_owner(push.owners, q.CommittedInstanceID()));
 #endif
 }

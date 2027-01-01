@@ -158,6 +158,11 @@ impl RadianceCache {
         self.rays
     }
 
+    /// The draws of `world` ray queries see, by instance (none without them).
+    pub(crate) fn traced(&self, world: &crate::RenderWorld) -> Option<Vec<u32>> {
+        self.rays.map(|_| self.scene.placed_draws(world))
+    }
+
     /// The lookup table over the cascades' parameter blocks.
     fn table_rows(&self) -> Result<Vec<[u32; 4]>, RenderError> {
         debug_assert!(self.cascades.len() <= MAX_CASCADES);
