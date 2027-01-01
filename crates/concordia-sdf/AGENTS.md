@@ -11,7 +11,7 @@ Mesh signed distance fields (M9 9.1, ADR-0201): building a mesh's sparse narrow-
 
 ## Invariants
 - **Layout:** each level covers the mesh bounds grown by the coarsest level's band plus a voxel; voxels are the bounds' longest side over `resolution`, doubling per level. Bricks are 7 cells (8 samples, borders shared with neighbours) per side, x fastest; a table entry is a brick index or `EMPTY_INSIDE` / `EMPTY_OUTSIDE` for bricks wholly beyond the band (read as ∓ the band). Samples are metres.
-- **Distances** are exact to the nearest triangle (`concordia_bvh::Bvh::closest`), clamped to the band. **Signs** come from generalized winding numbers (|w| > ½ is inside, either orientation), evaluated fast (Barill et al.: far BVH nodes as dipoles, β = 2). Open meshes (an edge, welded by exact position, not shared by exactly two triangles) still get the winding number's sign and are reported by `open()`, never guessed closed.
+- **Distances** are exact to the nearest triangle (`concordia_bvh::Bvh::closest`), clamped to the band. **Signs** come from generalized winding numbers (|w| > ½ is inside, either orientation), evaluated fast (Barill et al.: far BVH nodes as dipoles, β = 2). Open meshes (an edge, welded by exact position, not shared by exactly two triangles) are reported by `open()`, never guessed closed: inside is w > ½ or behind the nearest surface by its angle-weighted pseudo-normal, never past the rim (`src/sides.rs`).
 - **Minimum thickness:** a ray hits where it comes within half a voxel of the surface, so walls thinner than a voxel stop rays; a ray passing that close to a surface stops there (a graze).
 - **Determinism:** bricks are built in parallel and collected in order; the encoding is little-endian and versioned (`VERSION`, part of the cache key with the settings and the mesh's bytes). Change `VERSION` whenever the build or layout changes.
 - Inputs are validated: whole triangles, indices in range, finite positions, non-empty bounds, settings in range. Nothing panics on bad input.
@@ -24,12 +24,12 @@ Mesh signed distance fields (M9 9.1, ADR-0201): building a mesh's sparse narrow-
 - **Add an analytic shape:** a function in `analytic` with an exactness test; `concordia-gen`'s `SdfShape` arm calls it.
 
 ## Don'ts
-- Don't guess the sign from the nearest face's normal: it fails at edges and corners; use the winding number.
+- Don't take the sign from the nearest face's plain normal: it fails at edges and corners; use the winding number, or on open meshes `Sides`' pseudo-normals.
 - Don't depend on the renderer or the RHI; GPU upload lives with its consumer.
 
 ## References
 - Jacobson, Kavan & Sorkine-Hornung, "Robust Inside-Outside Segmentation using Generalized Winding Numbers" (SIGGRAPH 2013); Barill, Dickson, Schmidt, Levin & Jacobson, "Fast Winding Numbers for Soups and Clouds" (SIGGRAPH 2018); Van Oosterom & Strackee, "The Solid Angle of a Plane Triangle" (1983).
-- Hart, "Sphere Tracing" (The Visual Computer, 1996); Daniel Wright, "Dynamic Occlusion with Signed Distance Fields" (SIGGRAPH 2015 Advances; the minimum-thickness idea, from the public talk); Aaltonen, Claybook (GDC 2018; sparse bricks).
+- Bærentzen & Aanæs, "Signed Distance Computation Using the Angle Weighted Pseudonormal" (IEEE TVCG, 2005); Hart, "Sphere Tracing" (The Visual Computer, 1996); Daniel Wright, "Dynamic Occlusion with Signed Distance Fields" (SIGGRAPH 2015 Advances; the minimum-thickness idea, from the public talk); Aaltonen, Claybook (GDC 2018; sparse bricks).
 - Ericson, *Real-Time Collision Detection* (closest point on a triangle, in `concordia-bvh`); Quílez's distance functions (`analytic`).
 - No Unreal or other source-available engine code was consulted.
 

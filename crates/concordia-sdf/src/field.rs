@@ -1,13 +1,14 @@
 //! A mesh's signed distance field: levels of sparse bricks over the mesh's bounds, distances kept
 //! only in a narrow band round the surface (further out, only the sign), built deterministically
 //! (ADR-0201). Distances are exact to the nearest triangle (`Bvh::closest`); signs come from
-//! generalized winding numbers, so an open mesh gets a sign without being guessed closed, and is
-//! reported (`MeshSdf::open`).
+//! generalized winding numbers, and on an open mesh (reported: `MeshSdf::open`) also from the side
+//! of the nearest surface: a valley's air is outside though the sheet surrounds most of it.
 
 use concordia_bvh::{Bvh, Ray};
 use concordia_core::math::{UVec3, Vec3};
 use rayon::prelude::*;
 
+use crate::sides::Sides;
 use crate::winding::Winding;
 use crate::{SdfError, SdfSettings, mesh};
 
@@ -73,11 +74,14 @@ impl MeshSdf {
             hi - lo + Vec3::splat(2.0 * margin),
         );
         let winding = Winding::new(&bvh);
+        let open = mesh::is_open(&triangles);
+        let sides = open.then(|| Sides::new(&triangles));
         let levels = (0..settings.mips)
             .map(|k| {
                 let job = LevelJob {
                     bvh: &bvh,
                     winding: &winding,
+                    sides: sides.as_ref(),
                     origin,
                     voxel: voxel * (1u32 << k) as f32,
                     band: settings.band,
@@ -89,7 +93,7 @@ impl MeshSdf {
             origin,
             extent,
             band: settings.band,
-            open: mesh::is_open(&triangles),
+            open,
             levels,
         })
     }
@@ -213,6 +217,8 @@ fn index(at: UVec3, size: UVec3) -> usize {
 struct LevelJob<'a> {
     bvh: &'a Bvh,
     winding: &'a Winding<'a>,
+    /// An open mesh's sides.
+    sides: Option<&'a Sides<'a>>,
     origin: Vec3,
     voxel: f32,
     band: u32,
@@ -286,9 +292,15 @@ impl LevelJob<'_> {
         }
     }
 
-    /// Whether `p` is inside (|winding number| over a half, either orientation).
+    /// Whether `p` is inside: on a closed mesh, |winding number| over a half (either orientation);
+    /// on an open one, behind its nearest surface or wound round by it.
     fn inside(&self, p: Vec3) -> bool {
-        self.winding.at(p).abs() > 0.5
+        let winding = self.winding.at(p);
+        let Some(sides) = self.sides else {
+            return winding.abs() > 0.5;
+        };
+        let nearest = || self.bvh.closest(p, f32::INFINITY);
+        winding > 0.5 || nearest().is_some_and(|at| sides.behind(p, &at))
     }
 }
 

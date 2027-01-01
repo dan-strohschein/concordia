@@ -9,6 +9,7 @@ mod error;
 mod field;
 mod mesh;
 mod settings;
+mod sides;
 mod winding;
 
 pub use error::SdfError;
