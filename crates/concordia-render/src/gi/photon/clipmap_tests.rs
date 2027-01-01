@@ -178,6 +178,26 @@ fn global_sdf_matches_union_of_mesh_sdfs() {
     }
 }
 
+/// More instances than the composition culls at a time (2,048): those past the first chunk count.
+#[test]
+fn instances_past_the_first_chunk_are_composed() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.map.follow(Vec3::new(0.3, 0.1, -0.2));
+    let far = Mat4::from_translation(Vec3::new(500.0, 0.0, 0.0));
+    let near = instances_of(&scene.fields, &scene.worlds, &scene.atlas);
+    let away = ClipInstance {
+        world: far,
+        ..near[0]
+    };
+    let instances = [vec![away; 2_100], near].concat();
+    let (device, refs) = (scene.device.as_ref(), scene.atlas.refs());
+    let list = scene.map.update(device, refs, &instances, usize::MAX);
+    test_gpu::run(device, &list.unwrap());
+    scene.assert_matches_union(0, "past the first chunk");
+}
+
 #[test]
 fn moving_one_instance_updates_only_its_bricks() {
     let Some(mut scene) = Scene::new() else {
