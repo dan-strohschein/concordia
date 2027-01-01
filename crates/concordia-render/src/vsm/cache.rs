@@ -42,6 +42,8 @@ pub enum CacheReset {
     Scene,
     /// The shadow technique changed.
     Technique,
+    /// A frame had more page draws than room, so its pages were missing casters.
+    Overflow,
 }
 
 /// The key the cache was built for and the reset waiting for the next frame.

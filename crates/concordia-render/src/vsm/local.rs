@@ -7,7 +7,9 @@
 //! documentation (local lights as cube faces with mips), ideas only.
 
 use concordia_core::math::camera::rh::{proj::directx, view::look_to_mat4};
-use concordia_core::math::{Mat4, Vec3};
+use concordia_core::math::{Mat4, Vec3, Vec4};
+
+use crate::cull::Frustum;
 
 /// Texels per map side at mip 0.
 pub const LOCAL_TEXELS: u32 = 8192;
@@ -276,23 +278,116 @@ impl LocalSlots {
     }
 }
 
-/// The local views (`levels + map * LOCAL_MIPS + mip`) a caster with world sphere `sphere` (centre,
-/// radius) may draw into: every mip of every map of each slot whose light's range it reaches.
-pub fn views_in_range(
-    slots: &[Option<SlotLight>],
-    levels: u32,
-    sphere: concordia_core::math::Vec4,
-) -> Vec<u32> {
-    let mut out = Vec::new();
-    for (k, slot) in slots.iter().enumerate() {
-        let Some(l) = slot else { continue };
-        if l.position.distance(sphere.truncate()) > l.range + sphere.w {
-            continue;
-        }
-        for face in 0..l.maps().len() as u32 {
-            let map = k as u32 * FACES + face;
-            out.extend((0..LOCAL_MIPS).map(|mip| levels + map * LOCAL_MIPS + mip));
+/// The slots' lights and what each of their maps sees, worked out once a frame for finding the
+/// local views casters may draw into.
+pub(crate) struct LocalReach(Vec<MapReach>);
+
+/// One local map's light and volume.
+struct MapReach {
+    light: Vec3,
+    range: f32,
+    frustum: Frustum,
+    /// Its mip 0's view.
+    view: u32,
+}
+
+impl LocalReach {
+    /// The maps of `slots`, whose views follow the sun's `levels`.
+    pub(crate) fn new(slots: &[Option<SlotLight>], levels: u32) -> Self {
+        let lights = slots.iter().enumerate();
+        let maps = lights.filter_map(|(k, slot)| slot.map(|l| (k as u32 * FACES, l)));
+        let reach = maps.flat_map(|(first, l)| {
+            let faces = l.maps().into_iter().enumerate();
+            faces.map(move |(face, map)| MapReach {
+                light: l.position,
+                range: l.range,
+                frustum: Frustum::new(map.view_proj),
+                view: levels + (first + face as u32) * LOCAL_MIPS,
+            })
+        });
+        Self(reach.collect())
+    }
+
+    /// Gives `each` the local views (`levels + map * LOCAL_MIPS + mip`) a caster with world sphere
+    /// `sphere` (centre, radius) may draw into: every mip of every map that may see it, of a light
+    /// whose range it reaches.
+    pub(crate) fn views(&self, sphere: Vec4, each: &mut dyn FnMut(u32)) {
+        let (center, radius) = (sphere.truncate(), sphere.w);
+        for map in &self.0 {
+            let reached = map.light.distance_squared(center) <= (map.range + radius).powi(2);
+            // Not the near plane: a caster round the light lies on both sides of it.
+            if reached && map.frustum.sees_sphere(center, radius, false) {
+                (map.view..map.view + LOCAL_MIPS).for_each(&mut *each);
+            }
         }
     }
-    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lamp(position: Vec3, spot: Option<f32>) -> SlotLight {
+        SlotLight {
+            position,
+            direction: Vec3::NEG_Y,
+            range: 10.0,
+            spot,
+            settings: Default::default(),
+            source_radius: 0.0,
+        }
+    }
+
+    fn views(reach: &LocalReach, center: Vec3, radius: f32) -> Vec<u32> {
+        let mut out = Vec::new();
+        reach.views(center.extend(radius), &mut |v| out.push(v));
+        out
+    }
+
+    /// Every map a caster's sphere has a point in is given, with all its mips (M7).
+    #[test]
+    fn casters_get_every_map_they_reach() {
+        let at = Vec3::new(3.0, 2.0, -5.0);
+        let slots = [None, Some(lamp(at, None))];
+        let reach = LocalReach::new(&slots, 4);
+        let (mut given, mut casters) = (0, 0);
+        let points = concordia_assets::shapes::sphere(1.0, 24, 12).positions;
+        for direction in &points {
+            for (distance, radius) in [(0.5, 0.2), (4.0, 1.0), (9.5, 0.3)] {
+                let center = at + Vec3::from(*direction) * distance;
+                let found = views(&reach, center, radius);
+                for p in &points {
+                    let to = center + Vec3::from(*p) * radius - at;
+                    let map = FACES + cube_face_of(to);
+                    let view = 4 + map * LOCAL_MIPS;
+                    assert!(
+                        to.length() > 10.0 || (view..view + LOCAL_MIPS).all(|v| found.contains(&v)),
+                        "caster {center} of radius {radius} misses map {map}: {found:?}"
+                    );
+                }
+                given += found.len() as u32 / LOCAL_MIPS;
+                casters += 1;
+            }
+        }
+        assert!(given < casters * 2, "{given} maps for {casters} casters");
+    }
+
+    #[test]
+    fn casters_get_no_map_out_of_reach() {
+        let slots = [
+            Some(lamp(Vec3::ZERO, None)),
+            Some(lamp(Vec3::ZERO, Some(0.5))),
+        ];
+        let reach = LocalReach::new(&slots, 0);
+        // Round the lights: every face, and the spot's map.
+        assert_eq!(views(&reach, Vec3::ZERO, 1.0).len() as u32, 7 * LOCAL_MIPS);
+        // Above: the upward face, not the spot pointing down; below: both.
+        let map = |m: u32| (m * LOCAL_MIPS..(m + 1) * LOCAL_MIPS).collect::<Vec<_>>();
+        assert_eq!(views(&reach, Vec3::Y * 5.0, 0.5), map(2));
+        assert_eq!(
+            views(&reach, Vec3::NEG_Y * 5.0, 0.5),
+            [map(3), map(6)].concat()
+        );
+        assert!(views(&reach, Vec3::Y * 11.0, 0.5).is_empty());
+    }
 }

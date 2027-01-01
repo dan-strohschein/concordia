@@ -233,6 +233,7 @@ pub struct Renderer {
     vsm_settings: crate::vsm::VsmSettings,
     /// The pool, the page store, the depth range and the cache's key, kept between frames.
     vsm_res: crate::vsm::VsmResources,
+    vsm_room: crate::vsm::PairRoom,
     /// Materials fitted to the closure budget, as programs.
     programs: Programs,
     /// GPU copies of forgotten assets; the next frame takes them and frees them when it retires,
@@ -667,6 +668,7 @@ impl Renderer {
             fog: Default::default(),
             vsm_settings: Default::default(),
             vsm_res: Default::default(),
+            vsm_room: Default::default(),
             programs,
             retired: FrameResources::default(),
             patches: Vec::new(),
@@ -1650,6 +1652,21 @@ impl Renderer {
     /// entry-slot order (camera buckets, then each cascade's).
     pub fn read_culling(&self) -> Option<&[crate::CulledMeshlet]> {
         self.last_culling.as_deref()
+    }
+
+    /// Reads a finished frame's shadow counts into the stats; makes room for the page draws it
+    /// dropped, redrawing the pages, and logs lost shadows once.
+    fn read_shadows(&mut self, readback: &crate::vsm::VsmReadback) -> Result<(), RenderError> {
+        let s = &mut self.stats.shadows;
+        let shortest = readback.read(self.device.as_ref(), s)?;
+        self.shadow_notices
+            .starved(s.pages_starved, s.pages_requested, s.pool_pages);
+        if self.vsm_room.grow(readback.room, shortest) {
+            self.vsm_res.reset(crate::vsm::CacheReset::Overflow);
+        } else if readback.room == self.vsm_room {
+            self.shadow_notices.undrawn(s.page_draws_dropped);
+        }
+        Ok(())
     }
 
     /// Reads a frame's cull codes back into the stats (and the records, if kept).
@@ -3197,10 +3214,11 @@ impl Renderer {
         // ones (local maps only, 4.7c).
         let casters: Vec<ShadowDraw> = m1.iter().chain(locals).cloned().collect();
         let spheres: Vec<_> = m1_spheres.iter().chain(local_spheres).copied().collect();
+        let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
         let views = |draw: usize, sphere: concordia_core::math::Vec4, each: &mut dyn FnMut(u32)| {
             let sun = if draw < m1.len() { 0..levels } else { 0..0 };
-            let local = crate::vsm::local::views_in_range(&job.local_slots, levels, sphere);
-            sun.chain(local).for_each(each);
+            sun.for_each(&mut *each);
+            locals.views(sphere, each);
         };
         let (units, spans) = crate::vsm::units_for(&casters, &spheres, views);
         let casters = &casters[..];
@@ -3264,14 +3282,11 @@ impl Renderer {
             return Ok(None);
         };
         let levels = job.clipmap.levels.len() as u32;
+        let locals = crate::vsm::local::LocalReach::new(&job.local_slots, levels);
         let views = |sphere| {
-            (0..levels)
-                .chain(crate::vsm::local::views_in_range(
-                    &job.local_slots,
-                    levels,
-                    sphere,
-                ))
-                .collect()
+            let mut out: Vec<u32> = (0..levels).collect();
+            locals.views(sphere, &mut |view| out.push(view));
+            out
         };
         let cache = self.vsm_settings.cache;
         let (units, spans) = PageCasters::units(&casters, views, cache);
@@ -3286,7 +3301,7 @@ impl Renderer {
                 &units,
                 &spans,
                 rows,
-                self.vsm_settings.pool_pages.saturating_mul(32),
+                self.vsm_room.units(self.vsm_settings.pool_pages),
             ),
             (job.params, job.views, index(job.work.table)?),
             u32::from(cache),
@@ -3335,7 +3350,7 @@ impl Renderer {
             device,
             up,
             pipelines.bin,
-            (units, spans, rows, pool.saturating_mul(32)),
+            (units, spans, rows, self.vsm_room.units(pool)),
             blocks,
             class,
             keep,
@@ -3350,7 +3365,7 @@ impl Renderer {
                     (
                         input,
                         plan.buckets.len() as u32,
-                        pool.saturating_mul(128),
+                        self.vsm_room.meshlets(pool),
                         vertices,
                     ),
                     blocks,
@@ -5087,6 +5102,7 @@ impl Renderer {
                     counts: counts_rb,
                     drawn,
                     totals: pair_totals,
+                    room: self.vsm_room,
                 })
             }
             None => None,
@@ -5220,7 +5236,7 @@ impl Renderer {
             self.read_cull(c)?;
         }
         if let Some(v) = &vsm_readback {
-            v.read(device, &mut self.stats.shadows)?;
+            self.read_shadows(v)?;
         }
         if let Some((buffer, depth)) = prepass_readback {
             let (sw, sh) = (scene.0.get(), scene.1.get());
@@ -5731,11 +5747,7 @@ impl Renderer {
             };
             let overflow = read_overflow(device.as_ref(), f.overflow, f.clusters);
             let culled = f.cull.as_ref().map(|c| self.read_cull(c)).transpose();
-            let vsm = f
-                .vsm
-                .as_ref()
-                .map(|v| v.read(device.as_ref(), &mut self.stats.shadows))
-                .transpose();
+            let vsm = f.vsm.as_ref().map(|v| self.read_shadows(v)).transpose();
             f.resources.release(device.as_ref(), &mut self.recycle);
             self.record_overflow(overflow?);
             culled?;

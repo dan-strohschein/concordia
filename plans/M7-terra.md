@@ -88,7 +88,18 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
 1. **7.0b, measurement:** CPU and wall-clock time beside GPU time; the missing texture. **Done (2026-12-31).**
 2. **7.7 to 7.9, the crowd:** columnar extraction, the crowd's sequential steps, groups with one brain (P2), the gate.
 3. **7.0d, Photon's cost:** the gather's resolve, the reflections' hit lighting, the cache's fine cascade, card radiosity in large scenes.
-4. **Many lights:** `vsm.bin`, `vsm.render` and the forward pass in the lantern hall and the spell arena (new).
+4. **Many lights:** `vsm.bin`, `vsm.render` and the forward pass in the lantern hall and the spell arena (new). **Done (2027-01-01, `m7-many-lights`)**, RTX 3090, 1280 × 720, ms between frames:
+
+   | Scene | At the start | After the crowd work | Now |
+   |---|---|---|---|
+   | Lantern hall | 59.6 | 24.3 | 6.8 |
+   | Spell arena | 30.2 | 29.9 | 15.1 |
+
+   - Shadow casters go only to the faces of a lamp's map they reach (`LocalReach`), not to all six.
+   - A light with nothing to add isn't shaded; a shadow kernel reads four texels at a time and looks each page up once; pages store their texels in 4 × 4 blocks.
+   - The arena's picture changes by at most one step of 255. The hall's gains shadows it was missing: at a pool of 12,288 pages its first frame wanted 867,000 page draws, 457,000 didn't fit, and the cached pages kept the holes. The lists now grow up to 8 times and the pages are redrawn (`PairRoom`, reset reason `Overflow`).
+   - **For the author:** the arena wants 4,632 shadow pages and the default pool has 4,096, so some of its shadows are coarser or missing (0.47 % of pixels differ by more than 8 of 255). The log now says so. 12,288 pages fix it and take 13.4 ms instead of 15.1, for about 570 MB more GPU memory. Not done.
+   - Every perf scene is now under 16.7 ms between frames except `m7-crowd` (100,000 walkers, GI high): 131 ms, held back by the render thread (GPU 40.8, simulation 67.3).
 5. **Picture quality, 7.0d and 7.0f to 7.0h, 7.0l:** the fog behind windows, bounced light without ray tracing, pieces of broken walls, trails.
 6. **7.0q's security findings** (S7 to S10).
 7. **7.0e, engine shader hot reload.**
