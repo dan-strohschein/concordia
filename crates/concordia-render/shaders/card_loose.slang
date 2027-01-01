@@ -12,6 +12,9 @@ import gi;
 import light;
 import radiance_cache;
 import sh;
+#ifdef TRACE_RAY_QUERY
+import raytracing;
+#endif
 
 struct LoosePush {
     // The card instances, the first loose one, their count and where the light goes.
@@ -19,12 +22,33 @@ struct LoosePush {
     uint lights; uint light_count; uint sun; uint sky;
     uint clip; uint levels;
     // The radiance cache's table + 1 (0: none).
-    uint cache; uint _a;
+    uint cache;
+    // GI's proxy scene's top level, for ray queries (`NO_CARD`: none).
+    uint tlas;
     // The far field (`clipmap.slang`'s `FarField`).
     uint far; uint far_count; uint fields; uint tables; uint atlas; uint _b; uint _c; uint _d;
 };
 
 static const uint SKY_RAYS = 4;
+
+// Whether nothing lies along `dir` from `origin` within `dist`: a ray query where built with them,
+// else the distance field and the far field.
+bool clear(LoosePush push, FarField far, float3 origin, float3 dir, float dist) {
+#ifdef TRACE_RAY_QUERY
+    if (push.tlas != NO_CARD) {
+        RayDesc r;
+        r.Origin = origin;
+        r.Direction = dir;
+        r.TMin = 0.0;
+        r.TMax = dist;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
+        q.TraceRayInline(g_accels.accel[push.tlas], RAY_FLAG_NONE, 0xff, r);
+        while (q.Proceed()) {}
+        return q.CommittedStatus() != COMMITTED_TRIANGLE_HIT;
+    }
+#endif
+    return clip_visible_far(push.clip, push.levels, far, origin, dir, dist);
+}
 
 // The sky's irradiance at `from` facing `n`, along a few fixed rays (none: no sky).
 float3 sky_light(LoosePush push, FarField far, float3 from, float3 n) {
@@ -36,7 +60,7 @@ float3 sky_light(LoosePush push, FarField far, float3 from, float3 n) {
         // Cosine-weighted, at 45 degrees round the normal.
         float a = (float(i) + 0.5) / float(SKY_RAYS) * 6.28318530718;
         float3 d = normalize(n + cos(a) * side + sin(a) * up);
-        if (clip_visible_far(push.clip, push.levels, far, from, d, 1e4)) {
+        if (clear(push, far, from, d, 1e4)) {
             sum += sh9_irradiance_at((float4*)g_buffers.ptr[push.sky], d);
         }
     }
@@ -61,14 +85,14 @@ void card_loose(uint3 id : SV_DispatchThreadID, uniform LoosePush push) {
     if (sun[0].w > 0.5) {
         float3 l = -normalize(sun[0].xyz);
         float ndl = dot(n, l);
-        if (ndl > 0.0 && clip_visible_far(push.clip, push.levels, far, from, l, 1e4)) { e += sun[1].rgb * ndl; }
+        if (ndl > 0.0 && clear(push, far, from, l, 1e4)) { e += sun[1].rgb * ndl; }
     }
     float4* lights = (float4*)g_buffers.ptr[push.lights];
     for (uint k = 0; k < push.light_count; k++) {
         LightSample s = punctual_sample(lights, k, x, n, 0.0);
         if (!s.reaches) { continue; }
         float3 to_light = x + s.l * s.dist - from;
-        if (s.shadowed && !clip_visible_far(push.clip, push.levels, far, from, normalize(to_light), length(to_light))) { continue; }
+        if (s.shadowed && !clear(push, far, from, normalize(to_light), length(to_light))) { continue; }
         e += s.e;
     }
     if (push.cache != 0 && cache_covers(push.cache - 1, from)) {

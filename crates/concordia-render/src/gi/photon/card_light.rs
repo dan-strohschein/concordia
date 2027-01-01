@@ -59,7 +59,7 @@ pub(crate) struct CardLightSettings {
     pub floor: f32,
     /// Card texels lit a frame (the first card is lit even over it).
     pub budget: u64,
-    /// Radiosity's rays past the clipmap use ray queries, on devices with them (M7 7.0d).
+    /// Radiosity's rays past the clipmap, and the loose draws' rays, use ray queries, on devices with them (M7 7.0d).
     pub ray_queries: bool,
 }
 
@@ -100,10 +100,16 @@ impl CardLighting {
                 settings.floor
             )));
         }
+        let rays = settings.ray_queries;
         Ok(Self {
             light: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
-            gather: gather_pipeline(device, compiler, settings.ray_queries)?,
-            loose: compute_pipeline(device, compiler, "card_loose.slang", "card_loose")?,
+            gather: ray_pipeline(
+                device,
+                compiler,
+                ("card_radiosity.slang", "card_gather"),
+                rays,
+            )?,
+            loose: ray_pipeline(device, compiler, ("card_loose.slang", "card_loose"), rays)?,
             settings,
             sun: Slot::default(),
             lights: Slot::default(),
@@ -241,7 +247,7 @@ impl CardLighting {
             inputs.clip[0],
             inputs.clip[1],
             inputs.radiance.map_or(0, |t| t + 1),
-            0,
+            inputs.tlas.unwrap_or(NONE),
             far[0],
             far[1],
             far[2],
@@ -291,17 +297,17 @@ impl CardLighting {
     }
 }
 
-/// Radiosity's kernel, with `ray_queries` past the clipmap where `device` has them.
-fn gather_pipeline(
+/// Kernel `entry` of `file`, built with ray queries if `ray_queries` and `device` has them.
+fn ray_pipeline(
     device: &dyn Device,
     compiler: &dyn ShaderCompiler,
+    (file, entry): (&str, &str),
     ray_queries: bool,
 ) -> Result<Pipeline, RenderError> {
     let defines = match ray_queries && device.caps().ray_tracing {
         true => [("TRACE_RAY_QUERY".to_owned(), "1".to_owned())].into(),
         false => Default::default(),
     };
-    let (file, entry) = ("card_radiosity.slang", "card_gather");
     compute_pipeline_with(device, compiler, file, entry, defines)
 }
 
