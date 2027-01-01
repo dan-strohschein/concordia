@@ -556,7 +556,22 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
     - An evenly scaled object's distance needs no gradient (six more samples each time).
     - A rebuilt block of the distance field rules out far objects for 64 voxels at once (1.4 → 0.1 ms in the canyon).
     - A ray query's hit takes its triangle's normal instead of sampling the distance field round it.
-    - The canyon's indirect light is as near the path tracer as before (4.1 and 7.5). GI still takes more than the 4.0 ms of Q1: about 9 to 10 ms in the canyon and the atrium; card radiosity and the radiance cache are next.
+    - The canyon's indirect light is as near the path tracer as before (4.1 and 7.5). GI still takes more than the 4.0 ms of Q1: about 9 to 10 ms in the canyon and the atrium.
+  - **Less again (2027-01-01, `m7-radiosity-rays`).** GPU frame and GI on the RTX 3090, in ms (the atrium at 1280 × 720, the canyon at 1080p):
+
+    | Scene | Frame before | Frame now | GI now |
+    |---|---|---|---|
+    | Atrium, high tier | 11.4 | 6.8 | 5.4 |
+    | Canyon, overhead | 14.4 | 12.7 | 7.7 |
+    | Canyon, ground | 16.2 | 14.8 | 8.5 |
+
+    - Radiosity sends its whole rays through ray queries; it marched the distance field inside the clipmap (atrium 2.84 → 0.26).
+    - The 5 × 5 card average a reflection reads is made once per lit card texel (`card_means.slang`, 0.07 ms, 32 MB), not once per ray (`gi.reflect` 2.49 → 0.89).
+    - The rays near each distance texel are listed once a frame, not once a probe (cache blends 1.48 → 1.13).
+    - Gathers work in 8 × 8 tiles of pixels (`gi.gather` 1.35 → 1.13).
+    - The picture changes by at most one step of 255.
+    - Tried, no gain, not kept: lighting cards by listed tiles; a probe lookup with fewer integer divisions; limiting the distance blend to a run of rays; skipping unchanged probes' tile copies.
+    - **For the author:** refreshing half the radiance cache's probes each frame (`turns: 2`) brings the atrium's GI to 4.1 ms and the canyon's ground frame to 13.6, but light follows a change in about twice the frames. Not done.
 - **Tests first:** `crowd_of_10k_agents_avoids_overlap`; `traffic_follows_lanes_and_yields_at_junctions`; `behavior_from_runtime_ai_drives_terra_agents`; `crowd_is_deterministic_across_runs_and_threads`.
 - **Notes:** builds on M2 2.5c's crowds (per-agent Terra processors in the parallel scheduler, N1) and M4 runtime AI. `crowd_of_10k_agents_avoids_overlap` is a perf test on the reference machine and lives here (M2 2.5 refinement); M2 proves overlap at 1,000 agents and determinism at 10,000. The columnar extraction below is the natural first user of ADR-0069's chunk components (per-chunk "moved" flags).
 - **Carry-overs from M2 (M2 completion, 2026-11-23):**

@@ -64,6 +64,8 @@ pub(crate) struct CardLightSettings {
     pub budget: u64,
     /// Radiosity's rays and the loose draws' rays use ray queries, on devices with them (M7 7.0d).
     pub ray_queries: bool,
+    /// Averages the lit cards' texels for reflections (`card_means.slang`).
+    pub means: bool,
 }
 
 impl Default for CardLightSettings {
@@ -73,6 +75,7 @@ impl Default for CardLightSettings {
             floor: 0.05,
             budget: 256 * 1024,
             ray_queries: false,
+            means: true,
         }
     }
 }
@@ -231,7 +234,10 @@ impl CardLighting {
             instance_count: tables.instance_count,
             normal: index(CacheTarget::Normal),
             radiance: index(CacheTarget::Radiance),
-            means: self.averages.index(),
+            means: match self.settings.means {
+                true => self.averages.index(),
+                false => NONE,
+            },
             side: cache.side(),
             sky: if inputs.sky.is_some() {
                 self.sky.index()
@@ -262,6 +268,9 @@ impl CardLighting {
         indirect: Option<u32>,
         groups: [u32; 3],
     ) -> Result<Vec<Command>, RenderError> {
+        if !self.settings.means {
+            return Ok(Vec::new());
+        }
         let side = cache.side();
         let size = u64::from(side) * u64::from(side) * 32;
         self.averages.ensure(device, size, "card means")?;

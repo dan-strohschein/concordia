@@ -1011,4 +1011,27 @@ mod scale_tests {
                 < 1e-3
         );
     }
+
+    /// A distance texel's list (`gi_near`) has room for every ray in its cone, whatever its
+    /// direction and the ray count.
+    #[test]
+    fn near_rays_fit_their_rows() {
+        for rays in (1..=512).step_by(7).chain([128, 256, 512]) {
+            let dirs: Vec<Vec3> = (0..rays)
+                .map(|i| {
+                    // `gi.slang`'s `gi_fibonacci`.
+                    let phi = std::f32::consts::TAU * (i as f32 * 0.618_034).fract();
+                    let z = 1.0 - (2.0 * i as f32 + 1.0) / rays as f32;
+                    let r = (1.0 - z * z).max(0.0).sqrt();
+                    Vec3::new(phi.cos() * r, phi.sin() * r, z)
+                })
+                .collect();
+            let most = dirs
+                .iter()
+                .chain(&[Vec3::Z, Vec3::NEG_Z])
+                .map(|d| dirs.iter().filter(|q| d.dot(**q) >= 0.9).count() as u64)
+                .max();
+            assert!(most < Some(near_row(rays)), "{rays} rays: {most:?}");
+        }
+    }
 }

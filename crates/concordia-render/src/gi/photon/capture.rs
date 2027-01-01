@@ -207,10 +207,13 @@ fn add_lighting(
     let mut reads = captured.to_vec();
     reads.extend(pair.map(|(previous, _)| previous));
     add_commands(graph, "gi.card_light", &reads, radiance, work.light);
-    let mut names = vec!["gi.card_light", "gi.card_means"];
-    let mut reads = vec![captured[0], captured[1], radiance];
-    reads.extend(pair.map(|(previous, _)| previous));
-    add_compute(graph, "gi.card_means", &reads, &[], work.means);
+    let mut names = vec!["gi.card_light"];
+    if !work.means.is_empty() {
+        names.push("gi.card_means");
+        let mut reads = vec![captured[0], captured[1], radiance];
+        reads.extend(pair.map(|(previous, _)| previous));
+        add_compute(graph, "gi.card_means", &reads, &[], work.means);
+    }
     if let (Some(commands), Some((previous, next))) = (work.radiosity, pair) {
         names.push("gi.card_radiosity");
         // Reads the radiance just lit at the hits, the cards' normals and last frame's gather.

@@ -312,6 +312,7 @@ fn the_far_roof_hides_the_sky(ray_queries: bool) {
         floor: 0.1,
         budget: u64::MAX,
         ray_queries,
+        means: false,
     };
     let Some(mut r) = renderer_with_sky(settings, Some(sky())) else {
         return;
