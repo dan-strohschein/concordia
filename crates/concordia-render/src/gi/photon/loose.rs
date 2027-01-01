@@ -5,15 +5,14 @@
 //! identical draw it has its material's mean look.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 
-use super::surface_cache::{CachedCard, Seen};
+use super::surface_cache::{CachedCard, EntityDraw, Seen};
 use crate::gi::{GiLook, scene::FALLBACK};
-use crate::{DrawItem, DrawKind, RenderWorld};
+use crate::{DrawItem, RenderWorld};
 use concordia_photon::cards::Card;
 
 /// A frame's loose draws, by what they are.
@@ -59,12 +58,6 @@ pub(crate) struct Held<'a> {
 }
 
 impl Held<'_> {
-    /// Whether `entity`, without cards, is new: it gets them this frame, or joins the missing.
-    fn is_new(&self, entity: EntityId) -> bool {
-        debug_assert!(self.missing.is_sorted());
-        self.missing.binary_search(&entity).is_err()
-    }
-
     /// Each entity with cards: how many are captured now, and whether all hold a capture.
     fn owners(&self) -> Vec<Owner> {
         let mut out: Vec<Owner> = Vec::new();
@@ -114,33 +107,21 @@ impl LooseSet {
 
     /// The draws of `world` (`seen`, those with cards) that own no complete set of lit cards.
     pub(crate) fn find(world: &RenderWorld, seen: &Seen, held: &Held<'_>) -> Self {
+        debug_assert!(held.missing.is_sorted());
         let owners = held.owners();
-        let draw = |item: usize| &world.draws[item];
-        let mut donors = HashMap::new();
-        let mut at = owners.iter().peekable();
-        let mut loose = Vec::new();
-        for (entity, draws) in seen.entities() {
-            while at.next_if(|o| o.entity < entity).is_some() {}
-            let owner = at.next_if(|o| o.entity == entity);
-            if owner.is_none() && held.is_new(entity) {
-                continue;
-            }
-            let Some(main) = Seen::item(draws, 0).map(draw) else {
-                continue;
-            };
-            let count = held.meshes.get(&main.mesh).map_or(0, Vec::len);
-            if let Some(o) = owner.filter(|o| o.held && o.cards == count) {
-                let key = (&main.mesh, crate::instance_params::look_hash(main));
-                donors.entry(key).or_insert((o.entity, o.placed));
-            }
-            if owner.is_none_or(|o| o.captured < count && !o.waits(main)) {
-                loose.extend(Seen::item(draws, 0).map(|item| (item, main)));
-            }
-            // An entity has one set of cards; its draws elsewhere (an instanced mesh's) have none.
-            let others = draws.iter().map(|(_, (item, _))| (*item, draw(*item)));
-            loose.extend(others.filter(|(_, d)| d.world != main.world));
+        let parts = seen.parts(|part| Found::among(world, part, &owners, held.missing));
+        let mut all = Found::default();
+        for part in parts {
+            all.loose.extend(part.loose);
+            all.donors.extend(part.donors);
         }
-        Self::grouped(&loose, &donors, held)
+        let mut donors = HashMap::new();
+        for (item, donor) in all.donors {
+            let draw = &world.draws[item];
+            let key = (&draw.mesh, crate::instance_params::look_hash(draw));
+            donors.entry(key).or_insert(donor);
+        }
+        Self::grouped(world, (&all.loose, seen), &donors, held)
     }
 
     /// Whose light a hit on each of `traced` (draws of `world`) takes.
@@ -149,37 +130,113 @@ impl LooseSet {
         for (i, draw) in self.draws.iter().enumerate() {
             loose[*draw as usize] = Some(i as u32);
         }
-        crate::wide::collect(traced.len(), |i| {
+        concordia_core::wide::collect(traced.len(), |i| {
             let draw = traced[i] as usize;
             let cards = HitOwner::Cards(world.draws[draw].entity);
             loose[draw].map_or(cards, HitOwner::Loose)
         })
     }
 
+    /// The `loose` draws (of those `seen`) by kind, each reading the one of `donors` like it.
     fn grouped(
-        loose: &[(usize, &DrawItem)],
+        world: &RenderWorld,
+        (loose, seen): (&[u32], &Seen),
         donors: &HashMap<(&AssetRef, u64), (EntityId, Mat4)>,
         held: &Held<'_>,
     ) -> Self {
-        let mut out = Self::default();
-        let mut known: HashMap<*const DrawKind, u32> = HashMap::new();
-        for (item, draw) in loose {
-            out.draws.push(*item as u32);
-            let group = *known.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
-                let look = crate::instance_params::look_hash(draw);
-                let cards = held.meshes.get(&draw.mesh).map_or(&[][..], Vec::as_slice);
-                out.groups.push(Group {
-                    donor: donors.get(&(&draw.mesh, look)).copied(),
-                    bounds: cards
-                        .iter()
-                        .map(|c| (c.min, c.max))
-                        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
-                        .unwrap_or_default(),
-                    look: held.looks.get(&draw.material).copied().unwrap_or(FALLBACK),
-                });
-                (out.groups.len() - 1) as u32
+        let kinds = seen.kinds();
+        let mut groups = Vec::new();
+        let mut known: Vec<Option<u32>> = vec![None; kinds.len()];
+        for &item in loose {
+            known[kinds.number(item as usize)].get_or_insert_with(|| {
+                groups.push(Group::of(&world.draws[item as usize], donors, held));
+                (groups.len() - 1) as u32
             });
-            out.members.push((group, draw.world));
+        }
+        let members = concordia_core::wide::filter_map(loose.len(), |i| {
+            let item = loose[i] as usize;
+            Some((known[kinds.number(item)]?, world.draws[item].world))
+        });
+        Self {
+            groups,
+            members,
+            draws: loose.to_vec(),
+        }
+    }
+}
+
+impl Group {
+    /// The group of draws like `draw`.
+    fn of(
+        draw: &DrawItem,
+        donors: &HashMap<(&AssetRef, u64), (EntityId, Mat4)>,
+        held: &Held<'_>,
+    ) -> Self {
+        let look = crate::instance_params::look_hash(draw);
+        let cards = held.meshes.get(&draw.mesh).map_or(&[][..], Vec::as_slice);
+        Self {
+            donor: donors.get(&(&draw.mesh, look)).copied(),
+            bounds: cards
+                .iter()
+                .map(|c| (c.min, c.max))
+                .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+                .unwrap_or_default(),
+            look: held.looks.get(&draw.material).copied().unwrap_or(FALLBACK),
+        }
+    }
+}
+
+/// The loose draws among some entities, and the draws others may read.
+#[derive(Debug, Default)]
+struct Found {
+    loose: Vec<u32>,
+    /// Each with the entity whose cards they are, and its placement when they were captured.
+    donors: Vec<(usize, (EntityId, Mat4))>,
+}
+
+impl Found {
+    /// Those of the entities with the draws `part`; `owners` and `missing` (of all entities) are in
+    /// entity order too.
+    fn among(
+        world: &RenderWorld,
+        part: &[EntityDraw],
+        owners: &[Owner],
+        missing: &[EntityId],
+    ) -> Self {
+        let mut out = Self::default();
+        let Some(&(start, _)) = part.first() else {
+            return out;
+        };
+        let from = owners.partition_point(|o| o.entity < start);
+        let mut owners = owners[from..].iter().peekable();
+        let from = missing.partition_point(|m| *m < start);
+        let mut missing = missing[from..].iter().peekable();
+        for (entity, draws) in Seen::entities(part) {
+            while owners.next_if(|o| o.entity < entity).is_some() {}
+            let owner = owners.next_if(|o| o.entity == entity);
+            while missing.next_if(|m| **m < entity).is_some() {}
+            // Without cards and not missing, it is new: it gets them this frame, or joins the
+            // missing.
+            if owner.is_none() && missing.peek() != Some(&&entity) {
+                continue;
+            }
+            let Some((item, count)) = Seen::item_with(draws, 0) else {
+                continue;
+            };
+            let main = &world.draws[item];
+            if let Some(o) = owner.filter(|o| o.held && o.cards == count) {
+                out.donors.push((item, (o.entity, o.placed)));
+            }
+            if owner.is_none_or(|o| o.captured < count && !o.waits(main)) {
+                out.loose.push(item as u32);
+            }
+            if let [_] = draws {
+                continue;
+            }
+            // An entity has one set of cards; its draws elsewhere (an instanced mesh's) have none.
+            let others = draws.iter().map(|(_, (item, _))| *item);
+            let elsewhere = others.filter(|i| world.draws[*i].world != main.world);
+            out.loose.extend(elsewhere.map(|i| i as u32));
         }
         out
     }

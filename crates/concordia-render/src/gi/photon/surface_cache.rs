@@ -21,6 +21,7 @@ use concordia_rhi::{
 use super::card_tables::LooseCards;
 use super::loose::{Held, HitOwner, LooseSet};
 use crate::gi::GiLook;
+use crate::kinds::Kinds;
 use crate::{RenderError, RenderWorld};
 
 /// The first [`MOST_NAMED`] of `entities`.
@@ -249,6 +250,8 @@ pub(crate) struct SurfaceCache {
     changed: bool,
     /// Entities whose cards found no atlas space in the last plan.
     missing: Vec<EntityId>,
+    /// What [`SurfaceCache::follow`] saw, for the same frame's [`SurfaceCache::plan`].
+    seen: Option<Seen>,
     /// Cards lit by the last table upload.
     lit_last: u32,
 }
@@ -319,6 +322,7 @@ impl SurfaceCache {
             frame: 0,
             changed: false,
             missing: Vec::new(),
+            seen: None,
             lit_last: 0,
         })
     }
@@ -363,21 +367,13 @@ impl SurfaceCache {
     /// captured (every card is relit and the gathers start over); what is drawn. The technique
     /// calls it before it records the frame's lighting and gathers, so they follow a change on
     /// the frame it happens (M9 9.10a1); [`SurfaceCache::plan`] calls it again, finding nothing new.
-    pub(crate) fn track(&mut self, world: &RenderWorld) -> Seen {
-        let mut with_cards = Vec::with_capacity(world.draws.len());
-        // Neighbours usually share their mesh.
-        let mut last: Option<(&AssetRef, usize)> = None;
-        for (item, draw) in world.draws.iter().enumerate() {
-            let count = match last {
-                Some((mesh, count)) if *mesh == draw.mesh => count,
-                _ => self.cards.get(&draw.mesh).map_or(0, Vec::len),
-            };
-            last = Some((&draw.mesh, count));
-            if count > 0 {
-                with_cards.push((draw.entity, (item, count)));
-            }
-        }
-        let seen = Seen::new(with_cards);
+    pub(crate) fn track(&mut self, world: &RenderWorld, kinds: &Arc<Kinds>) -> Seen {
+        let counts = kinds.each(|k| self.cards.get(&k.mesh).map_or(0, Vec::len));
+        let with_cards = concordia_core::wide::filter_map(world.draws.len(), |item| {
+            let count = counts[item];
+            (count > 0).then(|| (world.draws[item].entity, (item, count)))
+        });
+        let seen = Seen::new(with_cards, Arc::clone(kinds));
         let gone = self.release_unseen(&seen);
         let changed = self.recapture_changed(&seen, world);
         if gone || changed {
@@ -388,8 +384,8 @@ impl SurfaceCache {
 
     /// [`SurfaceCache::track`], and finds the draws without lit cards of their own this frame (to
     /// call once a frame, before the lighting). `traced`: the draws ray queries see, by instance.
-    pub(crate) fn follow(&mut self, world: &RenderWorld, traced: &[u32]) {
-        let seen = self.track(world);
+    pub(crate) fn follow(&mut self, world: &RenderWorld, kinds: &Arc<Kinds>, traced: &[u32]) {
+        let seen = self.track(world, kinds);
         let held = Held {
             meshes: &self.cards,
             cards: &self.entries,
@@ -398,6 +394,7 @@ impl SurfaceCache {
         };
         self.loose = LooseSet::find(world, &seen, &held);
         self.owners = self.loose.owners(world, traced);
+        self.seen = Some(seen);
     }
 
     /// The draws without lit cards of their own this frame.
@@ -410,16 +407,26 @@ impl SurfaceCache {
     /// every card relit, since what it shades or shadows changed); and those not captured are
     /// scheduled within the budget, largest on screen (seen from `eye`) first.
     pub(crate) fn plan(&mut self, world: &RenderWorld, eye: Vec3) -> Vec<CardJob> {
-        let seen = self.track(world);
+        // The frame's lighting tracked the same draws.
+        let seen = match self.seen.take() {
+            Some(seen) => seen,
+            None => self.track(world, &Arc::new(Kinds::of(&world.draws))),
+        };
         self.missing.clear();
         let mut pending = Vec::new();
-        let mut short = Vec::new();
-        for (entity, draws) in seen.entities() {
-            let whole = self.seat(world, entity, draws, None);
+        let (roomy, mut short) = self.by_room(world, &seen);
+        let full = short.len();
+        let mut last = None;
+        for (entity, draws) in roomy {
+            let room = self.holds_cards(entity) || self.may_seat(world, draws, &mut last);
+            let whole = room && self.seat(world, entity, draws, None);
             self.uncaptured(entity, draws, &mut pending);
             if !whole {
                 short.push((entity, draws));
             }
+        }
+        if short.len() > full {
+            short.sort_by_key(|(entity, _)| *entity);
         }
         self.seat_samples(world, &seen, short, &mut pending);
         let requests: Vec<CaptureRequest> = pending
@@ -439,6 +446,32 @@ impl SurfaceCache {
             .collect()
     }
 
+    /// The entities `seen`, in order: those with cards or maybe room for them, and those without.
+    fn by_room<'s>(
+        &self,
+        world: &RenderWorld,
+        seen: &'s Seen,
+    ) -> (Vec<EntitySeen<'s>>, Vec<EntitySeen<'s>>) {
+        let split = seen.parts(|part| {
+            let mut last = None;
+            Seen::entities(part).partition::<Vec<_>, _>(|(entity, draws)| {
+                self.may_seat(world, draws, &mut last) || self.holds_cards(*entity)
+            })
+        });
+        let (mut roomy, mut short) = (Vec::new(), Vec::new());
+        for (some, none) in split {
+            roomy.extend(some);
+            short.extend(none);
+        }
+        (roomy, short)
+    }
+
+    /// Whether `entity` has cards with atlas space.
+    fn holds_cards(&self, entity: EntityId) -> bool {
+        let mut held = self.entries.range((entity, 0)..=(entity, usize::MAX));
+        held.next().is_some()
+    }
+
     /// Gives `entity`'s cards without atlas space some, `side` texels across or by their size;
     /// whether all have it now.
     fn seat(
@@ -452,9 +485,6 @@ impl SurfaceCache {
         let held = self.entries.range((entity, 0)..=(entity, usize::MAX));
         if held.count() >= most {
             return true;
-        }
-        if side.is_none() && !self.may_seat(world, entity, draws) {
-            return false;
         }
         let mut whole = true;
         for c in 0..most {
@@ -486,16 +516,24 @@ impl SurfaceCache {
         whole
     }
 
-    /// Whether the atlas may have room for a card of `entity`: cheap, for a crowd it hasn't.
-    fn may_seat(&self, world: &RenderWorld, entity: EntityId, draws: &[EntityDraw]) -> bool {
+    /// Whether the atlas may have room for a card of an entity without any: cheap, for a crowd it
+    /// hasn't. `last`: the mesh asked about before, and its smallest card's longer side.
+    fn may_seat<'w>(
+        &self,
+        world: &'w RenderWorld,
+        draws: &[EntityDraw],
+        last: &mut Option<(&'w AssetRef, f32)>,
+    ) -> bool {
         let [(_, (item, _))] = draws else {
             return true;
         };
-        if self.entries.contains_key(&(entity, 0)) {
-            return true;
-        }
         let draw = &world.draws[*item];
-        let least = self.least.get(&draw.mesh).copied().unwrap_or(0.0);
+        // Neighbours usually share their mesh.
+        let least = match *last {
+            Some((mesh, least)) if std::ptr::eq(mesh, &draw.mesh) => least,
+            _ => self.least.get(&draw.mesh).copied().unwrap_or(0.0),
+        };
+        *last = Some((&draw.mesh, least));
         let side = self.least_texels(least, &draw.world);
         !self.atlas.is_full_for(side) && !self.reserved_from(side)
     }
@@ -520,13 +558,15 @@ impl SurfaceCache {
             return;
         }
         let mut whole = self.whole_kinds(world, seen, &short);
+        self.missing.reserve(short.len());
         // By the shared kind first: hashing a crowd's looks each frame is slow.
-        let mut met = HashSet::new();
+        let mut met = vec![false; seen.kinds.len()];
         for (entity, draws) in short {
-            let main = Seen::item(draws, 0).map(|item| &world.draws[item]);
-            let first = main.is_some_and(|draw| {
-                met.insert(Arc::as_ptr(&draw.kind))
-                    && whole.insert((&draw.mesh, crate::instance_params::look_hash(draw)))
+            let first = Seen::item(draws, 0).is_some_and(|item| {
+                !std::mem::replace(&mut met[seen.kinds.number(item)], true) && {
+                    let draw = &world.draws[item];
+                    whole.insert((&draw.mesh, crate::instance_params::look_hash(draw)))
+                }
             });
             if first && self.seat(world, entity, draws, Some(SAMPLE_SIDE)) {
                 pending.retain(|((e, _), _)| *e != entity);
@@ -914,35 +954,74 @@ pub(crate) fn read_rgba(
 type CardKey = (EntityId, usize);
 
 /// An entity, one of its draws and how many cards that one's mesh has.
-type EntityDraw = (EntityId, (usize, usize));
+pub(crate) type EntityDraw = (EntityId, (usize, usize));
+
+/// An entity and its draws with cards.
+type EntitySeen<'s> = (EntityId, &'s [EntityDraw]);
 
 /// The drawn instances with cards this frame, by entity: each draw and how many cards it has.
-pub(crate) struct Seen(Vec<EntityDraw>);
+pub(crate) struct Seen {
+    draws: Vec<EntityDraw>,
+    /// Every draw's kind.
+    kinds: Arc<Kinds>,
+}
 
 impl Seen {
-    /// From draws in frame order.
-    fn new(mut draws: Vec<EntityDraw>) -> Self {
+    /// From draws in frame order, and the kinds of all the frame's draws.
+    fn new(mut draws: Vec<EntityDraw>, kinds: Arc<Kinds>) -> Self {
         if !draws.is_sorted_by_key(|(e, _)| *e) {
             draws.sort_by_key(|(e, _)| *e);
         }
-        Self(draws)
+        Self { draws, kinds }
     }
 
     /// Each entity with its draws.
-    pub(crate) fn entities(&self) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
-        self.0.chunk_by(|a, b| a.0 == b.0).map(|d| (d[0].0, d))
+    pub(crate) fn entities(
+        draws: &[EntityDraw],
+    ) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
+        draws.chunk_by(|a, b| a.0 == b.0).map(|d| (d[0].0, d))
+    }
+
+    /// `f` of parts of the draws, in order; an entity's are in one part.
+    pub(crate) fn parts<'s, T: Send>(
+        &'s self,
+        f: impl Fn(&'s [EntityDraw]) -> T + Sync + Send,
+    ) -> Vec<T> {
+        let (mut parts, mut rest) = (Vec::new(), &self.draws[..]);
+        for range in concordia_core::wide::ranges(self.draws.len()) {
+            let taken = self.draws.len() - rest.len();
+            let most = &rest[range.end.saturating_sub(taken).min(rest.len())..];
+            let Some((last, _)) = rest[..rest.len() - most.len()].last() else {
+                continue;
+            };
+            let same = most.iter().take_while(|(e, _)| e == last).count();
+            let (part, after) = rest.split_at(rest.len() - most.len() + same);
+            parts.push(part);
+            rest = after;
+        }
+        concordia_core::wide::map(&parts, self.draws.len(), |part| f(part))
+    }
+
+    /// Every draw's kind.
+    pub(crate) fn kinds(&self) -> &Kinds {
+        &self.kinds
     }
 
     /// Of one entity's `draws`, the one card `c` is captured from: the last that has it.
     pub(crate) fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
+        Self::item_with(draws, c).map(|(item, _)| item)
+    }
+
+    /// [`Seen::item`], and how many cards its mesh has.
+    pub(crate) fn item_with(draws: &[EntityDraw], c: usize) -> Option<(usize, usize)> {
         let has = draws.iter().rev().find(|(_, (_, n))| *n > c);
-        has.map(|(_, (item, _))| *item)
+        has.map(|(_, with)| *with)
     }
 
     /// The draw `entity`'s card `c` is captured from.
     fn draw_of(&self, entity: EntityId, c: usize) -> Option<usize> {
-        let first = self.0.partition_point(|(e, _)| *e < entity);
-        let draws = &self.0[first..];
+        let first = self.draws.partition_point(|(e, _)| *e < entity);
+        let draws = &self.draws[first..];
         let n = draws.iter().take_while(|(e, _)| *e == entity).count();
         Self::item(&draws[..n], c)
     }

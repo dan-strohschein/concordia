@@ -77,8 +77,23 @@ impl JobSystem {
         T: Send,
         F: Fn(usize) -> Option<T> + Sync + Send,
     {
-        let each = (0..n).into_par_iter().with_min_len(chunk.get());
-        self.pool.install(|| each.filter_map(f).collect())
+        let starts = (0..n).into_par_iter().step_by(chunk.get());
+        self.pool.install(|| {
+            let parts: Vec<Vec<T>> = starts
+                .map(|a| (a..n.min(a + chunk.get())).filter_map(&f).collect())
+                .collect();
+            joined(parts)
+        })
+    }
+
+    /// Sorts `items` by `order`, equal ones staying in order.
+    pub fn par_sort_by<T, F>(&self, items: &mut [T], order: F)
+    where
+        T: Send,
+        F: Fn(&T, &T) -> std::cmp::Ordering + Sync,
+    {
+        let order = &order;
+        self.pool.install(|| items.par_sort_by(order));
     }
 
     /// Maps each chunk in parallel, then reduces the results in chunk order; `None` if `data` is empty.
@@ -100,6 +115,27 @@ impl JobSystem {
             .install(|| data.par_chunks(chunk.get()).map(&map).collect());
         partials.into_iter().reduce(reduce)
     }
+}
+
+/// `parts` one after another, moved by the current pool's threads.
+fn joined<T: Send>(parts: Vec<Vec<T>>) -> Vec<T> {
+    let total = parts.iter().map(Vec::len).sum();
+    let mut out = Vec::with_capacity(total);
+    let mut rest = &mut out.spare_capacity_mut()[..total];
+    let mut places = Vec::with_capacity(parts.len());
+    for part in parts {
+        let (to, after) = rest.split_at_mut(part.len());
+        places.push((to, part));
+        rest = after;
+    }
+    places.into_par_iter().for_each(|(to, part)| {
+        to.iter_mut().zip(part).for_each(|(to, item)| {
+            to.write(item);
+        });
+    });
+    // SAFETY: the parts' lengths add up to `total`, and each of its places was written above.
+    unsafe { out.set_len(total) };
+    out
 }
 
 #[cfg(test)]

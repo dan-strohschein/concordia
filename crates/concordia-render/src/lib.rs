@@ -87,7 +87,6 @@ mod view;
 mod view_mode;
 mod visibility;
 pub mod vsm;
-mod wide;
 #[cfg(test)]
 mod wrap_check;
 

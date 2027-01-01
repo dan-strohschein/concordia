@@ -24,7 +24,7 @@ mod views;
 pub use api::{RenderSetShadows, RenderSetShadowsParams, RenderSetShadowsResult};
 pub use bin::caster_sphere;
 pub(crate) use bin::{
-    BinInputs, BinPipelines, DrawSpan, MeshletBins, Unit, UnitBins, UnitRows, units_for,
+    BinInputs, BinPipelines, DrawSpan, MeshletBins, Unit, UnitBins, UnitRows, ViewRun, units_for,
     world_sphere,
 };
 pub use cache::{CacheKey, CacheReset, CacheState};

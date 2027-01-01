@@ -1,8 +1,8 @@
 //! Light for the surface cache's cards: radiosity (M9 9.4b, `card_radiosity.slang`) gathers each
 //! lit card texel's indirect irradiance by tracing the global distance field and reading last
 //! frame's card radiance at the hits; direct light (9.4a, `card_light.slang`) adds the sun and
-//! the punctual lights (`light.slang`'s `punctual_sample`, shared with probe GI), shadowed by
-//! sphere tracing the same field (cards are mostly off screen, so the camera's shadow maps don't
+//! the punctual lights (`light.slang`'s `punctual_sample`, shared with probe GI), shadowed by ray
+//! queries, or without them by sphere tracing the same field (cards are mostly off screen, so the camera's shadow maps don't
 //! cover them), and writes albedo / π · irradiance + emission. Both continue past the clipmap
 //! through the far field (`clipmap.slang`'s `clip_trace_far`; M10 10.7).
 
@@ -62,7 +62,7 @@ pub(crate) struct CardLightSettings {
     pub floor: f32,
     /// Card texels lit a frame (the first card is lit even over it).
     pub budget: u64,
-    /// Radiosity's rays and the loose draws' rays use ray queries, on devices with them (M7 7.0d).
+    /// Every ray here uses ray queries, on devices with them (M7 7.0d).
     pub ray_queries: bool,
     /// Averages the lit cards' texels for reflections (`card_means.slang`).
     pub means: bool,
@@ -111,7 +111,7 @@ impl CardLighting {
         }
         let rays = settings.ray_queries;
         Ok(Self {
-            light: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
+            light: ray_pipeline(device, compiler, ("card_light.slang", "card_light"), rays)?,
             gather: ray_pipeline(
                 device,
                 compiler,
@@ -215,7 +215,7 @@ impl CardLighting {
             far[2],
             far[3],
             far[4],
-            0,
+            inputs.rays.map_or(NONE, |r| r.tlas),
             0,
         ];
         let loose = self.light_loose(inputs, &tables);

@@ -481,11 +481,14 @@ void vsm_clear(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform C
 }
 
 // Binning non-meshlet casters to pages (4.7a2, `vsm::bin`). units: per unit a world sphere row
-// and (draw, level, instance, 0), ordered by draw; counts: dirty pages per unit; scanned: their
-// exclusive sums; pairs: (unit, level, page in level, physical) in unit order, row by row.
+// and (draw, first view | views << 16, instance, class), ordered by draw; counts: dirty pages per unit; scanned: their
+// exclusive sums; pairs: (unit, view, page in view, physical) in unit order, view by view, row by row.
 struct UnitPush { uint units; uint count; uint params; uint views; uint table; uint counts; uint scanned; uint pairs; uint capacity; uint class; };
 
 struct UnitRows { float4 sphere; uint4 at; };
+
+// The views unit `u` is walked in: none when it is of another class.
+uint unit_views(UnitRows u, uint class) { return u.at.w == class ? u.at.y >> 16 : 0; }
 
 // One 64-lane group per unit (rows of 65535 groups).
 [shader("compute")]
@@ -494,9 +497,9 @@ void vsm_unit_count(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, unif
     uint i = group.y * 65535 + group.x;
     if (i >= push.count) return;
     UnitRows u = ((UnitRows*)g_buffers.ptr[push.units])[i];
-    // Units of the other class bin nothing (an empty rect).
-    int4 rect = u.at.w == push.class ? vsm_sphere_rect(push.params, push.views, u.at.y, u.sphere.xyz, u.sphere.w) : int4(1, 1, 0, 0);
-    uint n = vsm_count_due(lane, push.params, push.table, u.at.y, rect, push.class);
+    uint views = unit_views(u, push.class);
+    vsm_bin_sphere(lane, push.params, push.views, u.at.y & 0xFFFF, views, u.sphere);
+    uint n = vsm_count_due(lane, push.params, push.table, u.at.y & 0xFFFF, views, push.class);
     if (lane == 0) { g_buffers.ptr[push.counts][i] = n; }
 }
 
@@ -506,8 +509,9 @@ void vsm_unit_emit(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, unifo
     uint i = group.y * 65535 + group.x;
     if (i >= push.count) return;
     UnitRows u = ((UnitRows*)g_buffers.ptr[push.units])[i];
-    int4 rect = u.at.w == push.class ? vsm_sphere_rect(push.params, push.views, u.at.y, u.sphere.xyz, u.sphere.w) : int4(1, 1, 0, 0);
-    vsm_emit_due(lane, push.params, push.table, u.at.y, rect, i, g_buffers.ptr[push.scanned][i], push.pairs, push.capacity, push.class);
+    uint views = unit_views(u, push.class);
+    vsm_bin_sphere(lane, push.params, push.views, u.at.y & 0xFFFF, views, u.sphere);
+    vsm_emit_due(lane, push.params, push.table, u.at.y & 0xFFFF, views, i, g_buffers.ptr[push.scanned][i], push.pairs, push.capacity, push.class);
 }
 
 // Per draw: spans (first unit, units, vertices, 0); args: a `DrawIndirect` record of its kept

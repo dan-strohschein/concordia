@@ -411,7 +411,7 @@ impl Motion {
 /// [`Motion::show`] for every one of `motions` (their rows go up).
 fn show_all(motions: &[Motion], draws: &mut [DrawItem], alpha: f32) {
     let (mut parts, mut rest, mut start) = (Vec::new(), draws, 0);
-    let mut ranges = crate::wide::ranges(motions.len()).peekable();
+    let mut ranges = concordia_core::wide::ranges(motions.len()).peekable();
     while let Some(range) = ranges.next() {
         let next = ranges.peek().map(|r| motions[r.start].row);
         let end = next.map_or(start + rest.len(), |row| row.max(start));
@@ -419,7 +419,7 @@ fn show_all(motions: &[Motion], draws: &mut [DrawItem], alpha: f32) {
         parts.push((&motions[range], start, mine));
         (rest, start) = (after, end);
     }
-    crate::wide::each(&mut parts, motions.len(), |(motions, start, draws)| {
+    concordia_core::wide::each(&mut parts, motions.len(), |(motions, start, draws)| {
         motions.iter().for_each(|m| m.show(draws, *start, alpha));
     });
 }

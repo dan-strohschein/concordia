@@ -238,17 +238,24 @@ impl Session {
         self.prime(scene, scene.pose(0, frames))?;
         let total = warmup + frames;
         let mut game = Vec::with_capacity(total as usize);
+        let mut samples = Samples::default();
         for seq in 0..total {
             let pose = scene.pose(seq.saturating_sub(warmup), frames);
+            if scene.play.is_some() {
+                // A game's ticks and its frames share the machine: neither may finish first.
+                self.collect(&mut samples, GAME_AHEAD)?;
+            }
             let start = Instant::now();
             if scene.play.is_some() {
                 self.advance(1)?;
             }
             let simulated = start.elapsed();
             self.queue(scene, pose, seq)?;
+            samples.queued += 1;
             game.push((ms(simulated), ms(start.elapsed() - simulated)));
         }
-        let mut samples = self.collect(total)?;
+        self.collect(&mut samples, 0)?;
+        let mut samples = samples.in_order();
         for (sample, (simulate_ms, extract_ms)) in samples.iter_mut().zip(game) {
             (sample.cpu.simulate_ms, sample.cpu.extract_ms) = (simulate_ms, extract_ms);
         }
@@ -303,44 +310,27 @@ impl Session {
         self.call("render.perf_frame", params).map(drop)
     }
 
-    /// Every queued frame's sample, in `seq` order; fails if none arrives for a while.
-    fn collect(&mut self, total: u32) -> Result<Vec<FrameSample>, PerfError> {
-        let mut done: Vec<Option<FrameSample>> = vec![None; total as usize];
-        let mut left = total;
+    /// Waits until at most `waiting` of the frames queued so far are unfinished, taking the samples
+    /// that arrive; fails if none does for a while.
+    fn collect(&mut self, samples: &mut Samples, waiting: usize) -> Result<(), PerfError> {
         let mut last_progress = Instant::now();
-        while left > 0 {
+        loop {
             let finished = self.call("render.perf_results", json!({}))?;
             for f in finished["frames"].as_array().into_iter().flatten() {
-                let seq = f["seq"].as_u64().unwrap_or(u64::MAX) as usize;
-                if let Some(error) = f["error"].as_str() {
-                    return Err(engine_error(
-                        "render.perf_frame",
-                        format!("frame {seq}: {error}"),
-                    ));
-                }
-                match (done.get_mut(seq), sample(f)) {
-                    (Some(slot @ None), Some(s)) => {
-                        *slot = Some(s);
-                        left -= 1;
-                        last_progress = Instant::now();
-                    }
-                    _ => {
-                        return Err(engine_error(
-                            "render.perf_results",
-                            format!("unexpected {f}"),
-                        ));
-                    }
-                }
+                samples.take(f)?;
+                last_progress = Instant::now();
+            }
+            if samples.waiting() <= waiting {
+                return Ok(());
             }
             if last_progress.elapsed() > STATS_TIMEOUT {
                 return Err(engine_error(
                     "render.perf_results",
-                    format!("{left} of {total} frames never finished"),
+                    format!("{} frames never finished", samples.waiting()),
                 ));
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        Ok(done.into_iter().flatten().collect())
     }
 
     /// One capture from `pose`; returns its readback pass's GPU time.
@@ -369,6 +359,52 @@ impl Session {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+}
+
+/// Frames a play scene's game may be ahead of the GPU: those in flight, and the one it made last.
+const GAME_AHEAD: usize = concordia_render::GAME_FRAMES_IN_FLIGHT + 1;
+
+/// The samples of the frames queued so far, as they finish.
+#[derive(Debug, Default)]
+struct Samples {
+    queued: usize,
+    done: std::collections::BTreeMap<u64, FrameSample>,
+}
+
+impl Samples {
+    /// How many queued frames haven't finished.
+    fn waiting(&self) -> usize {
+        self.queued.saturating_sub(self.done.len())
+    }
+
+    /// Takes finished frame `f` (`render.perf_results`); fails if it failed or wasn't awaited.
+    fn take(&mut self, f: &Value) -> Result<(), PerfError> {
+        if let Some(error) = f["error"].as_str() {
+            let seq = &f["seq"];
+            return Err(engine_error(
+                "render.perf_frame",
+                format!("frame {seq}: {error}"),
+            ));
+        }
+        let seq = f["seq"].as_u64().filter(|seq| {
+            usize::try_from(*seq).is_ok_and(|s| s < self.queued) && !self.done.contains_key(seq)
+        });
+        match (seq, sample(f)) {
+            (Some(seq), Some(s)) => {
+                self.done.insert(seq, s);
+                Ok(())
+            }
+            _ => Err(engine_error(
+                "render.perf_results",
+                format!("unexpected {f}"),
+            )),
+        }
+    }
+
+    /// Every sample, in `seq` order.
+    fn in_order(self) -> Vec<FrameSample> {
+        self.done.into_values().collect()
     }
 }
 
@@ -432,3 +468,37 @@ const FAR: f32 = 1000.0;
 const STATS_TIMEOUT: Duration = Duration::from_secs(5);
 /// Captures timed for readback after the frames (M8 8.13, Q3).
 const READBACK_CAPTURES: u32 = 30;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finished(seq: u64) -> Value {
+        json!({"seq": seq, "gpu_ms": seq as f64, "passes": []})
+    }
+
+    #[test]
+    fn samples_come_in_order_and_only_for_frames_awaited() {
+        let mut samples = Samples {
+            queued: 3,
+            ..Samples::default()
+        };
+        samples.take(&finished(1)).unwrap();
+        samples.take(&finished(0)).unwrap();
+        assert_eq!(samples.waiting(), 1);
+        for unexpected in [finished(1), finished(3), json!({"seq": 2})] {
+            samples.take(&unexpected).unwrap_err();
+        }
+        let failed = json!({"seq": 2, "error": "no device"});
+        assert!(
+            samples
+                .take(&failed)
+                .unwrap_err()
+                .to_string()
+                .contains("no device")
+        );
+        samples.take(&finished(2)).unwrap();
+        let gpu: Vec<f64> = samples.in_order().iter().map(|s| s.gpu_ms).collect();
+        assert_eq!(gpu, [0.0, 1.0, 2.0]);
+    }
+}

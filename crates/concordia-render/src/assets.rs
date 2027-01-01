@@ -200,13 +200,22 @@ pub fn resolve(
     source: &mut dyn AssetSource,
     held: &dyn Fn(&AssetRef) -> bool,
 ) -> Result<MemoryAssets, crate::RenderError> {
+    resolve_kinds(world, &crate::kinds::Kinds::of(&world.draws), source, held)
+}
+
+/// [`resolve`], with the kinds of `world`'s draws.
+pub(crate) fn resolve_kinds(
+    world: &crate::RenderWorld,
+    kinds: &crate::kinds::Kinds,
+    source: &mut dyn AssetSource,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<MemoryAssets, crate::RenderError> {
     let fail = |r: &AssetRef| {
         let reference = r.to_string();
         move |message: String| crate::RenderError::Asset { reference, message }
     };
     let mut out = MemoryAssets::default();
     let wanted = |out: &MemoryAssets, r: &AssetRef| !held(r) && !out.contains(r);
-    let kinds = crate::kinds::Kinds::of(&world.draws);
     let instanced = world.instanced.iter().map(|i| &*i.draw.kind);
     // What a representation draws far away is loaded with what it draws near.
     let far: Vec<_> = kinds.iter().filter_map(cheap_kind).collect();

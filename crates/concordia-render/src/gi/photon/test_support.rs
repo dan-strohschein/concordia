@@ -48,9 +48,10 @@ impl Technique for Lit {
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let sdf = self.scene.prepare(
             frame.device,
-            frame.world,
+            (frame.world, frame.kinds),
             frame.camera.w_axis.truncate(),
             None,
+            super::scene::Field::Always,
         )?;
         let inputs = CardLightInputs {
             sun: GiSun::of(frame.world),

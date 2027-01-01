@@ -16,7 +16,6 @@ use super::kept_tree::KeptTree;
 use super::loose::{Group, HitOwner, LooseSet};
 use super::surface_cache::CachedCard;
 use crate::RenderError;
-use crate::frame::row_bytes;
 use crate::gi::Slot;
 
 /// Rows per card.
@@ -108,35 +107,50 @@ impl CardTables {
         }
         close(&mut run, &mut instance_rows, cards.len());
         card_rows.extend(loose.donors.iter().flat_map(|c| rows_of(c, 0)));
-        let own = instance_rows.len();
         let owners = self.upload_owners(device, loose.owners, &lit)?;
-        let boxes = loose_boxes(loose.set);
-        instance_rows.extend_from_slice(boxes.as_flattened());
-        let instance_count = (instance_rows.len() / 2) as u32;
-        instance_rows.extend(self.hierarchy_rows(&instance_rows));
+        let members = &loose.set.members;
+        let boxes = concordia_core::wide::collect(members.len(), |i| {
+            let (group, world) = &members[i];
+            world_box(loose.set.groups[*group as usize].bounds, world)
+        });
+        let own = instance_rows.as_chunks::<2>().0;
+        let bounds: Vec<(Vec3, Vec3)> = own
+            .iter()
+            .map(|[lo, hi]| (corner(lo), corner(hi)))
+            .chain(boxes.iter().copied())
+            .collect();
+        let instance_count = bounds.len() as u32;
+        // The hierarchy over the instances' bounds: its leaf order packed four words to a row,
+        // then its node rows.
+        let tree = self.tree.over(&bounds);
+        let tree = tree.map_or_else(Vec::new, GpuBvh::packed_rows);
         let loose_count = boxes.len() as u32;
-        let records = instance_rows.len();
-        for (i, row) in instance_rows[own..][..boxes.len() * 2]
-            .iter_mut()
-            .enumerate()
-        {
-            row[3] = match i % 2 {
-                0 => (records + i / 2 * LOOSE_ROWS) as u32,
-                _ => LOOSE,
-            };
-        }
+        let records = instance_rows.len() + boxes.len() * 2 + tree.len();
+        let boxes = concordia_core::wide::collect(boxes.len(), |i| {
+            let (lo, hi) = boxes[i];
+            let record = (records + i * LOOSE_ROWS) as u32;
+            [with_word(lo, record), with_word(hi, LOOSE)]
+        });
+        let mut loose_rows = Vec::new();
         if loose_count > 0 {
             let size = u64::from(loose_count * LOOSE_FACES) * 16;
             self.loose.ensure(device, size, "loose light")?;
-            instance_rows.extend(loose_records(loose, cards, self.loose.index()));
+            loose_rows = loose_records(loose, cards, self.loose.index());
         }
-        let words = |rows: &[[u32; 4]]| match rows.is_empty() {
-            true => row_bytes(&[[0; 4]]),
-            false => row_bytes(rows),
-        };
-        self.cards.write(device, &words(&card_rows), "card table")?;
+        if card_rows.is_empty() {
+            card_rows.push([0; 4]);
+        }
+        let spare: &[[u32; 4]] = if instance_count == 0 { &[[0; 4]] } else { &[] };
+        self.cards.write_rows(device, &[&card_rows], "card table")?;
+        let parts = [
+            &instance_rows[..],
+            boxes.as_flattened(),
+            &tree,
+            loose_rows.as_flattened(),
+            spare,
+        ];
         self.instances
-            .write(device, &words(&instance_rows), "card instances")?;
+            .write_rows(device, &parts, "card instances")?;
         let work_bytes: Vec<u8> = match work.is_empty() {
             true => vec![0; 4],
             false => work.iter().flat_map(|w| w.to_le_bytes()).collect(),
@@ -168,7 +182,7 @@ impl CardTables {
         if owners.is_empty() {
             return Ok(u32::MAX);
         }
-        let words = crate::wide::collect(owners.len(), |i| match owners[i] {
+        let words = concordia_core::wide::collect(owners.len(), |i| match owners[i] {
             HitOwner::Loose(k) => lit.len() as u32 + k,
             HitOwner::Cards(entity) => lit.binary_search(&entity).map_or(u32::MAX, |k| k as u32),
         });
@@ -176,28 +190,14 @@ impl CardTables {
         self.owners.write(device, &bytes, "hit owners")?;
         Ok(self.owners.index())
     }
-
-    /// The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed
-    /// four words to a row, then its node rows.
-    fn hierarchy_rows(&mut self, rows: &[[u32; 4]]) -> Vec<[u32; 4]> {
-        let boxes = rows.as_chunks::<2>().0.iter();
-        let bounds: Vec<(Vec3, Vec3)> = boxes.map(|[lo, hi]| (corner(lo), corner(hi))).collect();
-        let tree = self.tree.over(&bounds);
-        tree.map_or_else(Vec::new, GpuBvh::packed_rows)
-    }
-}
-
-/// Each loose draw's world bounds, as two rows.
-fn loose_boxes(set: &LooseSet) -> Vec<[[u32; 4]; 2]> {
-    crate::wide::collect(set.members.len(), |i| {
-        let (group, world) = &set.members[i];
-        let (lo, hi) = world_box(set.groups[*group as usize].bounds, world);
-        [with_word(lo, 0), with_word(hi, 0)]
-    })
 }
 
 /// Each loose draw's record (`card_cache.slang`); `cards` come before the donors' in the table.
-fn loose_records(loose: &LooseCards<'_>, cards: &[CachedCard], light: u32) -> Vec<[u32; 4]> {
+fn loose_records(
+    loose: &LooseCards<'_>,
+    cards: &[CachedCard],
+    light: u32,
+) -> Vec<[[u32; 4]; LOOSE_ROWS]> {
     let run = |all: &[CachedCard], entity| {
         let first = all.partition_point(|c| c.entity < entity);
         let count = all[first..].iter().take_while(|c| c.entity == entity);
@@ -211,7 +211,7 @@ fn loose_records(loose: &LooseCards<'_>, cards: &[CachedCard], light: u32) -> Ve
         },
     };
     let spans: Vec<(u32, u32)> = loose.set.groups.iter().map(span).collect();
-    let records = crate::wide::collect(loose.set.members.len(), |i| {
+    concordia_core::wide::collect(loose.set.members.len(), |i| {
         let (group, world) = &loose.set.members[i];
         let (at, of) = (spans[*group as usize], &loose.set.groups[*group as usize]);
         let held = of.donor.map_or(*world, |(_, placed)| placed) * world.inverse();
@@ -229,8 +229,7 @@ fn loose_records(loose: &LooseCards<'_>, cards: &[CachedCard], light: u32) -> Ve
             albedo,
             emission,
         ]
-    });
-    records.into_flattened()
+    })
 }
 
 /// A row's first three words as a point.

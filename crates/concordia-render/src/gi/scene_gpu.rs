@@ -88,7 +88,7 @@ impl SceneGpu {
         match ray_queries && same_meshes {
             true => {
                 let rows = GpuBvh::instance_rows(scene.accel());
-                self.bvh[4].write(device, &row_bytes(&rows), "gi bvh instances")?;
+                self.bvh[4].write_rows(device, &[&rows], "gi bvh instances")?;
             }
             false => self.write_all(device, scene)?,
         }

@@ -15,6 +15,7 @@ pub mod rng;
 pub mod suggest;
 pub mod time;
 pub mod transient;
+pub mod wide;
 
 /// The engine's name (ADR-0008).
 pub const NAME: &str = "concordia";

@@ -350,17 +350,17 @@ impl PageCasters {
     /// span of six vertices per slot.
     pub(crate) fn units(
         casters: &[ParticleCaster],
-        views: impl Fn(Vec4) -> Vec<u32>,
+        views: impl Fn(Vec4) -> Vec<crate::vsm::ViewRun>,
         dynamic: bool,
     ) -> (Vec<crate::vsm::Unit>, Vec<crate::vsm::DrawSpan>) {
         let mut units = Vec::new();
         let mut spans = Vec::with_capacity(casters.len());
         for (d, c) in casters.iter().enumerate() {
             let first = units.len() as u32;
-            units.extend(views(c.sphere).into_iter().map(|level| crate::vsm::Unit {
+            units.extend(views(c.sphere).into_iter().map(|views| crate::vsm::Unit {
                 sphere: c.sphere,
                 draw: d as u32,
-                level,
+                views,
                 instance: c.slice,
                 dynamic,
             }));
@@ -497,14 +497,20 @@ mod tests {
         let casters = [caster(3, 10, 0.0), caster(0, 4, 5.0)];
         let (units, spans) = PageCasters::units(
             &casters,
-            |s| if s.x > 1.0 { vec![7] } else { vec![0, 1] },
+            |s| {
+                let run = |first, count| crate::vsm::ViewRun { first, count };
+                match s.x > 1.0 {
+                    true => vec![run(7, 1)],
+                    false => vec![run(0, 2), run(7, 7)],
+                }
+            },
             true,
         );
         assert_eq!(units.len(), 3);
         assert_eq!(
             (
                 units[2].draw,
-                units[2].level,
+                units[2].views.first,
                 units[2].instance,
                 units[2].dynamic
             ),
