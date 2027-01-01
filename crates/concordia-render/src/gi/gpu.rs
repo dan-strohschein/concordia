@@ -5,16 +5,17 @@ use std::num::NonZeroU64;
 
 use concordia_core::math::{IVec3, Mat3, UVec3, Vec3, Vec4};
 use concordia_rhi::{
-    Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, MemoryLocation, Pipeline,
-    QueueKind, Submit, dispatch_rows,
+    Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, Format, MemoryLocation,
+    Pipeline, QueueKind, Submit, dispatch_rows,
 };
 use concordia_shaders::ShaderCompiler;
 
 use super::GiScene;
 use super::scene_gpu::{SceneRefs, SharedScene};
+use super::tiles::TileAtlas;
 use crate::RenderError;
 use crate::pipelines::{compute_pipeline, compute_pipeline_with};
-use crate::scan::compute_barrier;
+use crate::scan::{compute_barrier, texture_barrier};
 
 /// The probe lattice: probe (i, j, k) sits at `origin + (i, j, k) · spacing` (plus its offset).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,7 +161,7 @@ impl Default for GiInputs {
 }
 
 /// Rows of the parameter block (`gi.slang`).
-const PARAM_ROWS: usize = 26;
+const PARAM_ROWS: usize = 27;
 /// Bordered tile sizes in texels (`gi.slang`).
 const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
@@ -332,6 +333,10 @@ pub struct GiProbes {
     rays: Slot,
     irradiance: Slot,
     distance: Slot,
+    /// Their tiles as textures, which lookups read.
+    irradiance_tiles: TileAtlas,
+    distance_tiles: TileAtlas,
+    layout: [u32; 2],
     /// The scene its rays see, and where it is this frame.
     scene: SharedScene,
     held: SceneRefs,
@@ -386,6 +391,9 @@ impl GiProbes {
             rays: Slot::gpu(),
             irradiance: Slot::gpu(),
             distance: Slot::gpu(),
+            irradiance_tiles: TileAtlas::default(),
+            distance_tiles: TileAtlas::default(),
+            layout: [1, 1],
             lights: Slot::default(),
             events: Slot::default(),
             recent: Vec::new(),
@@ -417,6 +425,7 @@ impl GiProbes {
                 .zero(device, probes * IRR_TILE * IRR_TILE * 16, "gi irradiance")?;
             self.distance
                 .zero(device, probes * DIST_TILE * DIST_TILE * 8, "gi distance")?;
+            self.make_tiles(device, probes)?;
             self.grid = Some(grid);
         }
         self.rays.ensure(device, probes * rays * 16, "gi rays")?;
@@ -441,12 +450,31 @@ impl GiProbes {
         let mut rows = self.param_rows(inputs, reset);
         rows[25][3] = u32::from(slots.is_some());
         rows[11][2] = events.len() as u32;
+        rows[26] = [
+            self.irradiance_tiles.texture()?.1,
+            self.distance_tiles.texture()?.1,
+            self.layout[0],
+            self.layout[1],
+        ];
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
         if let Some(old) = scrolled {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
         }
         self.params.write(device, &words(&rows), "gi params")?;
         self.commands(slots.unwrap_or(probes), rays, scrolled.is_some())
+    }
+
+    /// The tiles' textures for `probes` probes.
+    fn make_tiles(&mut self, device: &dyn Device, probes: u64) -> Result<(), RenderError> {
+        let (irr, dist) = (IRR_TILE as u32, DIST_TILE as u32);
+        self.layout = super::tiles::layout(probes, irr.max(dist)).ok_or_else(|| {
+            RenderError::InvalidSettings(format!("GI: {probes} probes don't fit a texture"))
+        })?;
+        let (light, moments) = (Format::Rgba16Float, Format::Rg16Float);
+        self.irradiance_tiles
+            .ensure(device, self.layout, irr, light, "gi irradiance tiles")?;
+        self.distance_tiles
+            .ensure(device, self.layout, dist, moments, "gi distance tiles")
     }
 
     /// Runs one update (uploads, traces, blends; waits for the GPU).
@@ -703,6 +731,10 @@ impl GiProbes {
                 groups: rows(probes, 64),
             },
             compute_barrier(&[irr, dist, probe_buf]),
+            texture_barrier(&[
+                self.irradiance_tiles.texture()?.0,
+                self.distance_tiles.texture()?.0,
+            ]),
         ];
         Ok(vec![
             ("gi.trace", trace),

@@ -314,7 +314,8 @@ uint2 border_source(uint2 t, uint n) {
     return uint2(n, last - t.y);
 }
 
-// One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance); borders only.
+// One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance): fills the
+// borders and copies the whole tile to its texture.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
@@ -326,13 +327,17 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint probe = gi_dispatched(v, (uint4*)g_buffers.ptr[push.params], idx / per);
     if (probe >= gi_probe_count(v)) return;
     uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
-    if (t.x != 0 && t.y != 0 && t.x != tile - 1 && t.y != tile - 1) return;
-    uint2 s = border_source(t, n);
+    bool border = t.x == 0 || t.y == 0 || t.x == tile - 1 || t.y == tile - 1;
+    uint2 s = border ? border_source(t, n) : t;
     uint base = probe * per;
     if (push.pass == 0) {
-        gi_irr(v)[base + t.y * tile + t.x] = gi_irr(v)[base + s.y * tile + s.x];
+        float4 light = gi_irr(v)[base + s.y * tile + s.x];
+        if (border) { gi_irr(v)[base + t.y * tile + t.x] = light; }
+        gi_store_irr(v, probe, t, light.rgb);
     } else {
-        gi_dist(v)[base + t.y * tile + t.x] = gi_dist(v)[base + s.y * tile + s.x];
+        float2 moments = gi_dist(v)[base + s.y * tile + s.x];
+        if (border) { gi_dist(v)[base + t.y * tile + t.x] = moments; }
+        gi_store_dist(v, probe, t, moments);
     }
 }
 

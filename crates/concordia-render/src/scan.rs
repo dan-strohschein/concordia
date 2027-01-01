@@ -6,7 +6,7 @@ use std::num::NonZeroU64;
 
 use concordia_rhi::{
     Access, AccessFlags, Buffer, BufferBarrier, BufferDesc, BufferUsage, Command, Device, Layout,
-    MemoryLocation, Pipeline, Stages,
+    MemoryLocation, Pipeline, Stages, Texture, TextureBarrier,
 };
 
 use crate::RenderError;
@@ -179,6 +179,32 @@ pub(crate) fn compute_barrier(buffers: &[Buffer]) -> Command {
             })
             .collect(),
         textures: Vec::new(),
+    }
+}
+
+/// Compute writes of `textures` before later passes sample them.
+pub(crate) fn texture_barrier(textures: &[Texture]) -> Command {
+    let written = Access {
+        stages: Stages::COMPUTE,
+        access: AccessFlags::SHADER_WRITE,
+        layout: Layout::General,
+    };
+    let read = Access {
+        stages: Stages::COMPUTE | Stages::FRAGMENT,
+        access: AccessFlags::SHADER_READ,
+        layout: Layout::General,
+    };
+    Command::Barrier {
+        buffers: Vec::new(),
+        textures: textures
+            .iter()
+            .map(|&texture| TextureBarrier {
+                texture,
+                before: written,
+                after: read,
+                aliasing: None,
+            })
+            .collect(),
     }
 }
 
