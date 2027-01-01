@@ -24,6 +24,16 @@ public static const uint BVH_INSTANCE_ROWS = 4;
 
 // A hierarchy from two header rows: [nodes, order, tris, meshes] and [instances, tlas_node,
 // tlas_order, _] (bindless buffer indices and offsets).
+// The world-space normal (by its winding) of triangle `prim` of instance `inst`'s mesh.
+public float3 bvh_face_normal(uint4* meshes, float4* tris, float4* insts, uint inst, uint prim) {
+    // Object → world through the inverse's transpose.
+    float4* r = insts + inst * BVH_INSTANCE_ROWS;
+    float4* t = tris + (meshes[asuint(r[3].x)].y + prim) * 3;
+    float3 a = t[0].xyz;
+    float3 n = cross(t[1].xyz - a, t[2].xyz - a);
+    return normalize(r[0].xyz * n.x + r[1].xyz * n.y + r[2].xyz * n.z);
+}
+
 public Bvh bvh_from_rows(uint4 a, uint4 b) {
     Bvh h = { a.x, a.y, a.z, a.w, b.x, b.y, b.z };
     return h;

@@ -90,6 +90,8 @@ pub(crate) struct TraceScene {
     pub sky: u32,
     /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
     pub tlas: u32,
+    /// Its meshes', triangles' and instances' rows, for the normals of what ray queries hit.
+    pub faces: [u32; 3],
     /// What lies beyond the clipmap (M9 9.8b2).
     pub far: FarField,
 }
@@ -137,6 +139,7 @@ impl TraceScene {
             indirect: u32::MAX,
             sky: u32::MAX,
             tlas: u32::MAX,
+            faces: [u32::MAX; 3],
             far: FarField::NONE,
         }
     }
@@ -365,7 +368,8 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         scene.albedo,
         scene.indirect,
     ];
-    let push: Vec<u32> = head.into_iter().chain(scene.far.words()).collect();
+    let tail = scene.far.words().into_iter().chain(scene.faces);
+    let push: Vec<u32> = head.into_iter().chain(tail).collect();
     vec![
         Command::SetPipeline(pipeline),
         Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),

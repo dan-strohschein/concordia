@@ -333,7 +333,7 @@ impl Technique for PhotonTechnique {
             .view_mode
             .gi_view()
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
-        let tlas = self.radiance.as_ref().and_then(RadianceCache::tlas);
+        let rays = self.radiance.as_ref().and_then(RadianceCache::rays);
         let lobes = LobeUse::drawn(frame.world, &self.lobes);
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
@@ -343,7 +343,7 @@ impl Technique for PhotonTechnique {
             .flatten()
             .for_each(|r| r.set_hit_cache(table));
         let eye = frame.camera.w_axis.truncate();
-        let sdf = parts.scene.prepare(frame.device, frame.world, eye, tlas)?;
+        let sdf = parts.scene.prepare(frame.device, frame.world, eye, rays)?;
         let inputs = CardLightInputs {
             sun: GiSun::of(frame.world),
             lights: frame
@@ -355,7 +355,7 @@ impl Technique for PhotonTechnique {
             sky,
             clip: parts.scene.clip_refs(),
             eye,
-            tlas: parts.scene.tlas(),
+            rays: parts.scene.rays(),
             radiance: table,
             far: parts.scene.far_field(),
         };

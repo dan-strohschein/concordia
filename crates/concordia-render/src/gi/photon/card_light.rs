@@ -16,6 +16,7 @@ use super::surface_cache::{CacheTarget, CardWork, SurfaceCache};
 use super::tracer::{FarField, TraceScene};
 use crate::RenderError;
 use crate::gi::gpu::light_rows;
+use crate::gi::scene_gpu::RayScene;
 use crate::gi::{GiLight, GiSun, Slot};
 use crate::pipelines::{compute_pipeline, compute_pipeline_with};
 
@@ -42,7 +43,7 @@ pub(crate) struct CardLightInputs {
     /// The camera (the scheduler relights what is largest on screen first).
     pub eye: Vec3,
     /// GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`).
-    pub tlas: Option<u32>,
+    pub rays: Option<RayScene>,
     /// The radiance cache's table, if there is one (the loose draws' indirect light).
     pub radiance: Option<u32>,
     /// What lies beyond the clipmap, for the tracers and the cards' own rays
@@ -176,7 +177,7 @@ impl CardLighting {
                 far[2],
                 far[3],
                 far[4],
-                inputs.tlas.unwrap_or(NONE),
+                inputs.rays.map_or(NONE, |r| r.tlas),
             ];
             dispatch(self.gather, &push, groups)
         });
@@ -203,6 +204,7 @@ impl CardLighting {
             0,
         ];
         let loose = self.light_loose(inputs, &tables);
+        let tlas = inputs.rays.map_or(NONE, |r| r.tlas);
         cache.set_trace_scene(TraceScene {
             clip: inputs.clip,
             cards: tables.cards,
@@ -217,7 +219,8 @@ impl CardLighting {
             } else {
                 NONE
             },
-            tlas: inputs.tlas.unwrap_or(NONE),
+            tlas,
+            faces: inputs.rays.map_or([NONE; 3], |r| r.faces),
             far: inputs.far,
         });
         self.frame = self.frame.wrapping_add(1);
@@ -247,7 +250,7 @@ impl CardLighting {
             inputs.clip[0],
             inputs.clip[1],
             inputs.radiance.map_or(0, |t| t + 1),
-            inputs.tlas.unwrap_or(NONE),
+            inputs.rays.map_or(NONE, |r| r.tlas),
             far[0],
             far[1],
             far[2],

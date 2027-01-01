@@ -17,8 +17,8 @@ use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
 use super::tracer::FarField;
 use crate::gi::GiScene;
-use crate::gi::hardware::HardwareScene;
 use crate::gi::probe_technique::placements;
+use crate::gi::scene_gpu::{RayScene, SharedScene};
 use crate::{RenderError, RenderWorld, by_key};
 
 /// A drawn instance's mesh and placement.
@@ -34,8 +34,8 @@ pub(crate) struct PhotonScene {
     /// What was drawn last frame, in entity order.
     placed: Vec<(EntityId, Placed)>,
     /// The proxies as acceleration structures, on devices with ray queries (9.5b).
-    hardware: Option<(GiScene, HardwareScene)>,
-    tlas: Option<u32>,
+    hardware: Option<(GiScene, SharedScene)>,
+    rays: Option<RayScene>,
 }
 
 impl PhotonScene {
@@ -55,8 +55,8 @@ impl PhotonScene {
             hardware: device
                 .caps()
                 .ray_tracing
-                .then(|| (GiScene::default(), HardwareScene::default())),
-            tlas: None,
+                .then(|| (GiScene::default(), SharedScene::default())),
+            rays: None,
         })
     }
 
@@ -94,14 +94,14 @@ impl PhotonScene {
     }
 
     /// This frame's clipmap work round `eye`: the atlas repacked when fields arrived, the bricks
-    /// near instances that moved, came or went marked, and the dirty bricks rebuilt. `tlas`: the radiance
-    /// cache's top level over the same proxies, if it has one (else the scene keeps its own).
+    /// near instances that moved, came or went marked, and the dirty bricks rebuilt. `rays`: the radiance
+    /// cache's scene of the same proxies, if it has one (else this keeps its own).
     pub(crate) fn prepare(
         &mut self,
         device: &dyn Device,
         world: &RenderWorld,
         eye: Vec3,
-        tlas: Option<u32>,
+        rays: Option<RayScene>,
     ) -> Result<Vec<Command>, RenderError> {
         if self.repack {
             let fields: Vec<&MeshSdf> = self.fields.values().collect();
@@ -149,8 +149,8 @@ impl PhotonScene {
             .clipmap
             .update(device, self.atlas.refs(), &instances, usize::MAX)?;
         self.placed = now;
-        match tlas {
-            Some(shared) => self.tlas = Some(shared),
+        match rays {
+            Some(shared) => self.rays = Some(shared),
             None => self.sync_hardware(device, world)?,
         }
         Ok(list.commands)
@@ -166,16 +166,16 @@ impl PhotonScene {
             return Ok(());
         };
         proxies.place(placements(world));
-        self.tlas = match proxies.accel().instances().is_empty() {
+        self.rays = match proxies.accel().instances().is_empty() {
             true => None,
-            false => Some(hardware.sync(device, proxies)?),
+            false => hardware.sync(device, proxies)?.rays(),
         };
         Ok(())
     }
 
     /// The proxies' top level's bindless index (with ray queries, once something is placed).
-    pub(crate) fn tlas(&self) -> Option<u32> {
-        self.tlas
+    pub(crate) fn rays(&self) -> Option<RayScene> {
+        self.rays
     }
 
     /// Marks the bricks near an instance's placement.

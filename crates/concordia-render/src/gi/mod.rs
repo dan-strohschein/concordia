@@ -18,6 +18,7 @@ mod settings;
 mod state;
 mod technique;
 mod tier;
+mod tiles;
 
 pub use api::{RenderSetGi, RenderSetGiParams, RenderSetGiResult};
 pub use error::GiError;

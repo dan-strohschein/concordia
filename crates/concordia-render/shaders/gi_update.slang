@@ -114,13 +114,7 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
         gi_rays(v)[idx] = float4(sky(p, u, ray.d), GI_MISS);
         return;
     }
-    // The geometric normal, object → world through the inverse's transpose.
-    uint4 m = bvh_meshes(b)[asuint(bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 3].x)];
-    uint t = (m.y + h.prim) * 3;
-    float3 a = bvh_tris(b)[t].xyz, e1 = bvh_tris(b)[t + 1].xyz - a, e2 = bvh_tris(b)[t + 2].xyz - a;
-    float3 no = cross(e1, e2);
-    float4 r0 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS], r1 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 1], r2 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 2];
-    float3 n = normalize(r0.xyz * no.x + r1.xyz * no.y + r2.xyz * no.z);
+    float3 n = bvh_face_normal(bvh_meshes(b), bvh_tris(b), bvh_insts(b), h.inst, h.prim);
     if (dot(n, ray.d) > 0.0) {
         gi_rays(v)[idx] = float4(0.0, 0.0, 0.0, -GI_BACKFACE * h.t);
         return;
@@ -314,7 +308,8 @@ uint2 border_source(uint2 t, uint n) {
     return uint2(n, last - t.y);
 }
 
-// One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance); borders only.
+// One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance): fills the
+// borders and copies the whole tile to its texture.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
@@ -326,13 +321,17 @@ void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     uint probe = gi_dispatched(v, (uint4*)g_buffers.ptr[push.params], idx / per);
     if (probe >= gi_probe_count(v)) return;
     uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
-    if (t.x != 0 && t.y != 0 && t.x != tile - 1 && t.y != tile - 1) return;
-    uint2 s = border_source(t, n);
+    bool border = t.x == 0 || t.y == 0 || t.x == tile - 1 || t.y == tile - 1;
+    uint2 s = border ? border_source(t, n) : t;
     uint base = probe * per;
     if (push.pass == 0) {
-        gi_irr(v)[base + t.y * tile + t.x] = gi_irr(v)[base + s.y * tile + s.x];
+        float4 light = gi_irr(v)[base + s.y * tile + s.x];
+        if (border) { gi_irr(v)[base + t.y * tile + t.x] = light; }
+        gi_store_irr(v, probe, t, light.rgb);
     } else {
-        gi_dist(v)[base + t.y * tile + t.x] = gi_dist(v)[base + s.y * tile + s.x];
+        float2 moments = gi_dist(v)[base + s.y * tile + s.x];
+        if (border) { gi_dist(v)[base + t.y * tile + t.x] = moments; }
+        gi_store_dist(v, probe, t, moments);
     }
 }
 

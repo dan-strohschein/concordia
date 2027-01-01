@@ -10,7 +10,7 @@ use concordia_core::math::Vec3;
 use crate::RenderError;
 use crate::gi::probe_technique::placements;
 use crate::gi::probe_volume::{ProbeVolume, VolumeFrame};
-use crate::gi::scene_gpu::SharedScene;
+use crate::gi::scene_gpu::{RayScene, SharedScene};
 use crate::gi::technique::GiFrame;
 use crate::gi::{GiPasses, GiScene, GiSettings, Slot};
 
@@ -68,8 +68,8 @@ pub(crate) struct RadianceCache {
     scene: GiScene,
     /// It in GPU memory: one for the cascades and Photon's tracers.
     shared: SharedScene,
-    /// Its acceleration structures' top level this frame (none without ray queries or instances).
-    tlas: Option<u32>,
+    /// It for ray queries this frame (none without them or instances).
+    rays: Option<RayScene>,
     cascades: Vec<ProbeVolume>,
     table: Slot,
 }
@@ -90,7 +90,7 @@ impl RadianceCache {
                 .collect(),
             table: Slot::default(),
             shared,
-            tlas: None,
+            rays: None,
         }
     }
 
@@ -130,7 +130,7 @@ impl RadianceCache {
         let changed = self.scene.place(placements(frame.world)).changed;
         let refs = self.shared.sync(frame.device, &self.scene)?;
         let placed = !self.scene.accel().instances().is_empty();
-        self.tlas = refs.tlas.filter(|_| placed);
+        self.rays = refs.rays().filter(|_| placed);
         let mut passes = GiPasses::new();
         for (volume, names) in self.cascades.iter_mut().zip(PASSES) {
             let update = volume.prepare(
@@ -152,10 +152,10 @@ impl RadianceCache {
         Ok((passes, self.table.index()))
     }
 
-    /// This frame's top level over every drawn instance's proxy (after `prepare`; `None` without
-    /// ray queries or instances).
-    pub(crate) fn tlas(&self) -> Option<u32> {
-        self.tlas
+    /// Every drawn instance's proxy for ray queries this frame (after `prepare`; `None` without
+    /// them or instances).
+    pub(crate) fn rays(&self) -> Option<RayScene> {
+        self.rays
     }
 
     /// The lookup table over the cascades' parameter blocks.

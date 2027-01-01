@@ -226,7 +226,7 @@ impl GpuClipmap {
             });
         }
         let textures: Vec<Texture> = self.levels.iter().map(|l| l.texture).collect();
-        list.push(texture_barrier(&textures));
+        list.push(crate::scan::texture_barrier(&textures));
         Ok(list)
     }
 
@@ -451,32 +451,5 @@ impl GpuClipmap {
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .map(|t| (t >= 0.0).then_some(t))
             .collect())
-    }
-}
-
-/// Every level's writes visible to later passes.
-fn texture_barrier(textures: &[Texture]) -> Command {
-    use concordia_rhi::{Access, AccessFlags, Layout, Stages, TextureBarrier};
-    let access = Access {
-        stages: Stages::COMPUTE,
-        access: AccessFlags::SHADER_WRITE,
-        layout: Layout::General,
-    };
-    let after = Access {
-        stages: Stages::COMPUTE | Stages::FRAGMENT,
-        access: AccessFlags::SHADER_READ,
-        layout: Layout::General,
-    };
-    Command::Barrier {
-        buffers: Vec::new(),
-        textures: textures
-            .iter()
-            .map(|&texture| TextureBarrier {
-                texture,
-                before: access,
-                after,
-                aliasing: None,
-            })
-            .collect(),
     }
 }

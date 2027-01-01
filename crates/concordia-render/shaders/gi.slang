@@ -28,6 +28,7 @@ public static const float GI_BACKFACE = 0.2;
 //  24 the origin cell (int xyz), rounded once on the CPU (M9 9.0b5)
 //  25 the probes near moved bounds (buffer index, any; one bit a slot) (M9 9.0b5); the updates
 //     the probes share the work over, and 1 when only this one's probes are dispatched (M19)
+//  26 the tiles as textures (`tiles.rs`): irradiance (× GI_TILE_SCALE), distance; columns, rows
 public struct GiVolume {
     public float3 origin; public float spacing;
     // The world cell of probe (0, 0, 0) (row 24): never rounded here, so the CPU agrees.
@@ -35,6 +36,7 @@ public struct GiVolume {
     public uint3 counts; public uint rays;
     // Bindless indices (structs passed by value must not hold pointers on Vulkan).
     public uint probes; public uint rays_buf; public uint irr; public uint dist;
+    public uint irr_tiles; public uint dist_tiles; public uint2 tiles;
     public float max_distance; public float normal_bias; public float view_bias; public float base_hysteresis;
 };
 
@@ -44,6 +46,7 @@ public GiVolume gi_volume(uint params) {
     GiVolume v = {
         p[0].xyz, p[0].w, int3(asint(u[24].x), asint(u[24].y), asint(u[24].z)), u[1].xyz, u[1].w,
         u[2].x, u[2].y, u[2].z, u[2].w,
+        u[26].x, u[26].y, u[26].zw,
         p[21].y, p[21].z, p[21].w, p[21].x,
     };
     return v;
@@ -144,29 +147,34 @@ public float gi_chebyshev(float2 m, float d) {
     return saturate(w * w * w);
 }
 
-// Bilinear inside a probe's bordered tile (`tile` texels across, `inner` inside).
-float4 gi_tile_irr(GiVolume v, uint probe, float3 d) {
-    float2 t = (gi_octa_encode(d) * 0.5 + 0.5) * float(GI_IRR) + 0.5;
-    float2 f = frac(t);
-    int2 b = clamp(int2(floor(t)), int2(0), int2(GI_IRR_TILE - 2));
-    uint base = probe * GI_IRR_TILE * GI_IRR_TILE;
-    float4 a = gi_irr(v)[base + b.y * GI_IRR_TILE + b.x];
-    float4 c = gi_irr(v)[base + b.y * GI_IRR_TILE + b.x + 1];
-    float4 e = gi_irr(v)[base + (b.y + 1) * GI_IRR_TILE + b.x];
-    float4 g = gi_irr(v)[base + (b.y + 1) * GI_IRR_TILE + b.x + 1];
-    return lerp(lerp(a, c, f.x), lerp(e, g, f.x), f.y);
+// The irradiance tiles hold this much of the light, so 16-bit floats reach direct sunlight's.
+static const float GI_TILE_SCALE = 1.0 / 8.0;
+
+// The first texel of `probe`'s tile of `tile` texels a side.
+public uint2 gi_tile_at(GiVolume v, uint probe, uint tile) {
+    return uint2(probe % v.tiles.x, probe / v.tiles.x) * tile;
 }
 
-float2 gi_tile_dist(GiVolume v, uint probe, float3 d) {
-    float2 t = (gi_octa_encode(d) * 0.5 + 0.5) * float(GI_DIST) + 0.5;
-    float2 f = frac(t);
-    int2 b = clamp(int2(floor(t)), int2(0), int2(GI_DIST_TILE - 2));
-    uint base = probe * GI_DIST_TILE * GI_DIST_TILE;
-    float2 a = gi_dist(v)[base + b.y * GI_DIST_TILE + b.x];
-    float2 c = gi_dist(v)[base + b.y * GI_DIST_TILE + b.x + 1];
-    float2 e = gi_dist(v)[base + (b.y + 1) * GI_DIST_TILE + b.x];
-    float2 g = gi_dist(v)[base + (b.y + 1) * GI_DIST_TILE + b.x + 1];
-    return lerp(lerp(a, c, f.x), lerp(e, g, f.x), f.y);
+// Texture `tiles` at direction `d` in `probe`'s bordered tile, bilinear.
+float4 gi_tile(GiVolume v, uint tiles, uint probe, float3 d, uint inner) {
+    uint tile = inner + 2;
+    float2 t = (gi_octa_encode(d) * 0.5 + 0.5) * float(inner) + 1.0;
+    float2 uv = (float2(gi_tile_at(v, probe, tile)) + t) / float2(v.tiles * tile);
+    return g_textures.tex[tiles].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], uv, 0.0);
+}
+
+float3 gi_tile_irr(GiVolume v, uint probe, float3 d) {
+    return gi_tile(v, v.irr_tiles, probe, d, GI_IRR).rgb / GI_TILE_SCALE;
+}
+
+float2 gi_tile_dist(GiVolume v, uint probe, float3 d) { return gi_tile(v, v.dist_tiles, probe, d, GI_DIST).rg; }
+
+// Writes texel `t` of `probe`'s tiles.
+public void gi_store_irr(GiVolume v, uint probe, uint2 t, float3 light) {
+    g_storage.tex[v.irr_tiles][gi_tile_at(v, probe, GI_IRR_TILE) + t] = float4(gi_stored(light * GI_TILE_SCALE), 1.0);
+}
+public void gi_store_dist(GiVolume v, uint probe, uint2 t, float2 moments) {
+    g_storage.tex[v.dist_tiles][gi_tile_at(v, probe, GI_DIST_TILE) + t] = float4(moments, 0.0, 0.0);
 }
 
 // Irradiance (physical) at `p` with normal `n`, `to_eye` toward the viewer: the eight surrounding
@@ -195,7 +203,7 @@ public float3 gi_irradiance(GiVolume v, float3 p, float3 n, float3 to_eye) {
         float d = length(from_probe);
         w *= gi_chebyshev(gi_tile_dist(v, probe, from_probe / max(d, 1e-6)), d);
         w = max(w, 1e-7);
-        sum += gi_tile_irr(v, probe, n).rgb * w;
+        sum += gi_tile_irr(v, probe, n) * w;
         wsum += w;
     }
     return wsum > 0.0 ? sum / wsum : float3(0.0);
