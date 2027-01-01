@@ -188,6 +188,7 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 - A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink, and neither are the project root and its trust paths (see `grant`).
 - A denial names the exact grant: `plugin concordia.hello-wasm was not granted api.mutate=entity.spawn`, with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` first in the error's `suggestions`.
 - A plugin can't pick its actor: the host sets `actor` to `plugin:<id>` on every mutating call and strips it from reads.
+- A method that isn't declared `mutating()` can't make a mutating call, whatever the plugin was granted: agents, role gates and other plugins trust that declaration. The call fails with `NotPermitted`.
 - A plugin method called inside your open transaction (`txn.begin`) adds its edits to it: the journal records them as `plugin:<id>`, and undoing the transaction undoes them with your own edits.
 - Fuel (`WasmConfig::fuel`, 10M instructions per call plus 50k per batch row for systems) stops a runaway plugin with `out of fuel: the plugin call used its whole fuel budget`; the capability check runs in the host and costs the guest no fuel.
 
@@ -269,14 +270,15 @@ A process module is an out-of-process gen provider: a program that `gen.run` sta
 kind = "process"
 path = "bin/provider.py"           # the script or executable, inside the plugin (not target/ or .git/)
 targets = ["tool", "editor"]
-launcher = ["python3", "-I"]       # optional: what runs `path`; leave it out to run `path` itself
+launcher = ["python3", "-I"]       # optional: the command on PATH that runs `path`; leave it out to run `path` itself
 args = []                          # optional: arguments after `path`
 timeout_s = 300                    # optional (default 300)
 gen = { id = "my-images", kind = "texture", extensions = ["png"] }
 ```
 
 - **The protocol:** the program gets `{"request": …, "seed": …, "out": "<file>"}` as JSON on stdin. It writes its file to `out` and may print `{"info": …}` on stdout. A non-zero exit fails the run, and the error names the plugin, its provider, the exit code and the last lines of stderr. The program is stopped, with its whole process group, after `timeout_s`.
-- **Approval:** a process runs with your privileges, so like a native plugin it needs `concordia plugin approve <id>` of the plugin's exact content hash, which covers the script or executable. Change it and it isn't run until you approve it again. A `launcher` outside the plugin (such as `python3`) is treated as your own installed tool and isn't hashed. See ADR-0141.
+- **Approval:** a process runs with your privileges, so like a native plugin it needs `concordia plugin approve <id>` of the plugin's exact content hash, which covers the script or executable. Change it and it isn't run until you approve it again. A `launcher` (such as `python3`) is treated as your own installed tool and isn't hashed, so it must be a command on `PATH`, not a path, and its arguments can't name files outside the plugin or in `target/` or `.git/`. See ADR-0141.
+- **Where it runs:** in the plugin's folder. When the run ends, everything the program started is stopped too; a background process that keeps the output open counts against `timeout_s`.
 - **Credentials** stay in the program's own environment, never in project files. No process plugin may require an LLM API key.
 - **Legacy `[[gen.plugin]]`:** entries in `concordia.toml` still work exactly as before and stay unapproved (you wrote them yourself). `gen` logs one line suggesting you move them into a plugin's `evolve.toml` as a process module.
 

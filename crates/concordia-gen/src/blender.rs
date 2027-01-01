@@ -178,6 +178,7 @@ impl ContentProvider for BlenderProvider {
         let blender = self.executable()?;
         let version = run(
             &[blender.clone().into(), "--version".into()],
+            None,
             b"",
             Duration::from_secs(60),
         )?;
@@ -232,7 +233,7 @@ fn launch(
     .iter()
     .map(|a| a.to_os_string())
     .collect();
-    let done = run(&args, b"", limit)?;
+    let done = run(&args, None, b"", limit)?;
     if done.code != Some(0) {
         let code = done
             .code

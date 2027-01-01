@@ -35,7 +35,7 @@ targets = ["runtime", "editor"]
 
 [capabilities]
 api.read = true
-api.mutate = ["no.*"]
+api.mutate = ["no.*", "entity.*"]
 "#;
 
 fn write(root: &Path, rel: &str, bytes: &[u8]) {
@@ -303,6 +303,24 @@ fn unknown_methods_are_gated_as_mutating() {
         .call("probe.call", json!({"method": "no.such", "params": {}}))
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::MethodNotFound, "{err:?}");
+}
+
+/// M6 review S7: `probe.call` is declared read-only, so agents and other plugins may call it freely.
+/// Granting the probe a mutation doesn't let that method make one.
+#[test]
+fn a_method_declared_read_only_cannot_mutate_with_a_grant() {
+    let mut rig = Rig::new(&[], &[read_grant(), spawn_grant()]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    assert!(!rig.engine.methods().lookup("probe.call").unwrap().mutates());
+    let before = rig.ok("txn.history", json!({}));
+    let spawn = json!({"method": "entity.spawn", "params": {"components": {}}});
+    let err = rig.call("probe.call", spawn).unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    for part in ["probe.call", "read-only", "entity.spawn"] {
+        assert!(err.message.contains(part), "{part:?} in {err:?}");
+    }
+    assert!(err.data.suggestions[0].contains("mutating"), "{err:?}");
+    assert_eq!(rig.ok("txn.history", json!({})), before, "nothing spawned");
 }
 
 /// The probe (holding only `api.read`) calls `method`; the call is refused with −32020 and the

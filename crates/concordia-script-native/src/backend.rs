@@ -1,5 +1,7 @@
 //! Loading native module libraries (copy-on-load) and calling their function tables.
 
+use std::fs::File;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,16 +17,21 @@ use concordia_script_abi::{
 use concordia_script_guest::Module;
 use concordia_script_protocol::codec::{GuestError, decode_reply, encode_call};
 use libloading::Library;
+use tempfile::TempDir;
 
 /// Distinguishes copies made by different backends in one process.
 static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 
-/// A library copied into the backend's copy directory but not loaded yet. Dropping it removes
-/// the copy; [`NativeBackend::load_staged`] loads exactly these bytes.
+/// A library copied into a private folder of the backend's copy directory but not loaded yet.
+/// Dropping it removes the copy; [`NativeBackend::load_staged`] loads it.
 #[derive(Debug)]
 pub struct StagedLibrary {
+    /// The copy, open since it was created: what [`Self::bytes`] reads.
+    file: File,
     copy: PathBuf,
     source: PathBuf,
+    /// The private folder, removed with everything in it when dropped.
+    dir: TempDir,
 }
 
 impl StagedLibrary {
@@ -33,20 +40,13 @@ impl StagedLibrary {
         &self.copy
     }
 
-    /// The copy and the original, leaving the copy on disk for loading.
-    fn keep(mut self) -> (PathBuf, PathBuf) {
-        let parts = (
-            std::mem::take(&mut self.copy),
-            std::mem::take(&mut self.source),
-        );
-        std::mem::forget(self);
-        parts
-    }
-}
-
-impl Drop for StagedLibrary {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.copy);
+    /// The copy's bytes, read from the handle that wrote it and not by its path.
+    pub fn bytes(&self) -> std::io::Result<Vec<u8>> {
+        let mut file = &self.file;
+        file.rewind()?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 }
 
@@ -54,8 +54,10 @@ impl Drop for StagedLibrary {
 pub struct NativeBackend {
     linked: TestBackend,
     copy_dir: PathBuf,
-    /// Every library loaded, kept until the backend is dropped (play stops).
-    libraries: Mutex<Vec<(Arc<Library>, PathBuf)>>,
+    /// Every library loaded and its copy's folder, kept until the backend is dropped (play stops).
+    /// Unix keeps a mapped library alive after its file is removed; elsewhere removing it may fail
+    /// while a module is still in use, which only leaves a stale copy behind.
+    libraries: Mutex<Vec<(Arc<Library>, TempDir)>>,
 }
 
 impl std::fmt::Debug for NativeBackend {
@@ -105,19 +107,52 @@ impl NativeBackend {
         self.load_staged(self.stage(path)?)
     }
 
-    /// Copies the library at `path` into the copy directory without loading it, so a caller
-    /// can check the copy's bytes (Evolve's approval) and then load exactly them.
+    /// Copies the library at `path` into a fresh private folder of the copy directory without
+    /// loading it, so a caller can check the copy's bytes (Evolve's approval) and then load them.
+    /// The folder's name can't be guessed and the file is created exclusively, so nothing planted
+    /// there (a symbolic link) is ever followed.
     pub fn stage(&self, path: &Path) -> Result<StagedLibrary, ScriptError> {
+        let mut library = File::open(path).map_err(|e| load_error(path, e))?;
+        let dir = self.private_dir()?;
+        let copy = dir.path().join(copy_name(path)?);
+        let mut file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&copy)
+            .map_err(|e| load_error(&copy, e))?;
+        std::io::copy(&mut library, &mut file).map_err(|e| load_error(path, e))?;
         Ok(StagedLibrary {
-            copy: self.copy(path)?,
+            file,
+            copy,
             source: path.to_owned(),
+            dir,
         })
+    }
+
+    /// A new randomly named folder in the copy directory that only this user can open.
+    fn private_dir(&self) -> Result<TempDir, ScriptError> {
+        std::fs::create_dir_all(&self.copy_dir).map_err(|e| load_error(&self.copy_dir, e))?;
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        builder
+            .prefix("copy-")
+            .tempdir_in(&self.copy_dir)
+            .map_err(|e| load_error(&self.copy_dir, e))
     }
 
     /// Loads a staged copy: checks its ABI version, then reads its function table.
     pub fn load_staged(&self, staged: StagedLibrary) -> Result<Arc<NativeModule>, ScriptError> {
-        let (copy, path) = staged.keep();
-        let path = path.as_path();
+        let StagedLibrary {
+            file,
+            copy,
+            source,
+            dir,
+        } = staged;
+        // Windows doesn't load a file that is open for writing.
+        drop(file);
+        let path = source.as_path();
         // SAFETY: loading runs the library's initializers. Module libraries are built from the
         // project's own sources with the guest SDK (the same trust as linking them statically);
         // sandboxed modules use the WASM backend instead.
@@ -127,31 +162,13 @@ impl NativeBackend {
         self.libraries
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((Arc::clone(&library), copy.clone()));
+            .push((Arc::clone(&library), dir));
         Ok(Arc::new(NativeModule {
             table,
             _library: library,
             copy,
             calls_in: AtomicU64::new(0),
         }))
-    }
-
-    /// Copies `path` to a fresh name in the copy directory.
-    fn copy(&self, path: &Path) -> Result<PathBuf, ScriptError> {
-        std::fs::create_dir_all(&self.copy_dir).map_err(|e| load_error(&self.copy_dir, e))?;
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| load_error(path, "not a library file name"))?;
-        let n = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
-        let name = format!(
-            "{stem}-{}-{n}.{}",
-            std::process::id(),
-            std::env::consts::DLL_EXTENSION
-        );
-        let copy = self.copy_dir.join(name);
-        std::fs::copy(path, &copy).map_err(|e| load_error(path, e))?;
-        Ok(copy)
     }
 
     /// Libraries loaded so far (old builds stay loaded until the backend is dropped).
@@ -163,19 +180,14 @@ impl NativeBackend {
     }
 }
 
-impl Drop for NativeBackend {
-    fn drop(&mut self) {
-        let libraries = std::mem::take(
-            self.libraries
-                .get_mut()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
-        for (_, copy) in libraries {
-            // Unix keeps a mapped library alive after its file is removed; elsewhere this may
-            // fail while a module is still in use, which only leaves a stale copy behind.
-            let _ = std::fs::remove_file(copy);
-        }
-    }
+/// A file name for a copy of the library at `path`, unique in this process.
+fn copy_name(path: &Path) -> Result<String, ScriptError> {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| load_error(path, "not a library file name"))?;
+    let n = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
+    Ok(format!("{stem}-{n}.{}", std::env::consts::DLL_EXTENSION))
 }
 
 impl ScriptBackend for NativeBackend {

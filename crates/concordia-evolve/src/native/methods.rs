@@ -11,12 +11,14 @@ use serde_json::Value;
 use super::caller::{CallerSlot, PluginCaller, current};
 
 /// The engine as a native plugin's method sees it: Engine API calls in the caller's session,
-/// mutating ones as `plugin:<id>`. Native plugins are trusted, so calls are not gated (WASM
-/// grants are 6.4's).
+/// mutating ones as `plugin:<id>`. Native plugins are trusted, so calls are not gated by grants
+/// (WASM grants are 6.4's); a method declared read-only may not mutate through it, whoever owns it.
 pub struct EngineHost<'a> {
     engine: &'a mut Engine,
     session: SessionId,
     actor: String,
+    /// The method being served, when it is declared read-only.
+    read_only: Option<String>,
 }
 
 impl std::fmt::Debug for EngineHost<'_> {
@@ -34,7 +36,40 @@ impl<'a> EngineHost<'a> {
             engine,
             session,
             actor: format!("plugin:{id}"),
+            read_only: None,
         }
+    }
+
+    /// The same host for `method`, which is declared read-only: mutating calls are refused.
+    #[must_use]
+    pub fn read_only(mut self, method: &str) -> Self {
+        self.read_only = Some(method.to_owned());
+        self
+    }
+
+    /// Refuses mutating method `callee` while a read-only method is served: agents, role gates and
+    /// other plugins trust that declaration.
+    fn check_declaration(&self, callee: &str) -> Result<(), PluginError> {
+        let Some(method) = &self.read_only else {
+            return Ok(());
+        };
+        let error = ApiError::new(
+            ApiErrorKind::NotPermitted,
+            format!("{method} is declared read-only, so it can't call {callee}, which mutates"),
+        )
+        .suggest([format!(
+            "declare {method} as mutating (MethodDesc::mutating) in its plugin"
+        )]);
+        Err(host_error(&error))
+    }
+}
+
+/// An Engine API error as a plugin sees it.
+fn host_error(error: &ApiError) -> PluginError {
+    PluginError::Host {
+        code: i64::from(error.code()),
+        message: error.message.clone(),
+        data: error.to_jsonrpc()["data"].clone(),
     }
 }
 
@@ -45,16 +80,15 @@ impl HostApi for EngineHost<'_> {
             .methods()
             .lookup(method)
             .is_some_and(|m| m.mutates());
-        if let (true, Some(fields)) = (mutates, params.as_object_mut()) {
-            fields.insert("actor".into(), Value::String(self.actor.clone()));
+        if mutates {
+            self.check_declaration(method)?;
+            if let Some(fields) = params.as_object_mut() {
+                fields.insert("actor".into(), Value::String(self.actor.clone()));
+            }
         }
         self.engine
             .call(self.session, method, params)
-            .map_err(|e| PluginError::Host {
-                code: i64::from(e.code()),
-                message: e.message.clone(),
-                data: e.to_jsonrpc()["data"].clone(),
-            })
+            .map_err(|e| host_error(&e))
     }
 
     fn log(&mut self, message: &str) {
@@ -104,9 +138,10 @@ pub(super) fn register(
 /// One method's dynamic-tier entry.
 fn info(owner: &str, decl: &MethodDecl, caller: &CallerSlot) -> DynMethodInfo {
     let slot = Arc::clone(caller);
-    let (id, name) = (owner.to_owned(), decl.name.clone());
+    let (id, name, mutates) = (owner.to_owned(), decl.name.clone(), decl.desc.mutates);
     let invoke = Arc::new(move |engine: &mut Engine, ctx: &CallCtx, params: Value| {
-        let mut host = EngineHost::new(engine, ctx.session, &id);
+        let host = EngineHost::new(engine, ctx.session, &id);
+        let mut host = if mutates { host } else { host.read_only(&name) };
         current(&slot)
             .call(&name, &params, &mut host)
             .map_err(|e| api_error(&name, e))

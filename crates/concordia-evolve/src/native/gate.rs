@@ -1,9 +1,10 @@
 //! The approval gate (D3, ADR-0141): a native plugin loads only when `evolve.lock` holds a
 //! human approval of its exact current content hash.
 
-use std::path::Path;
+use concordia_script_native::StagedLibrary;
 
-use crate::{ApprovalReason, Lockfile, PluginId, Verdict, content_hash, library_hash};
+use crate::hash::library_bytes_hash;
+use crate::{ApprovalReason, HashError, Lockfile, PluginId, Verdict, content_hash};
 
 use super::{HostError, PluginDir};
 
@@ -23,16 +24,21 @@ pub(crate) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<()
     }
 }
 
-/// Requires `lock`'s approval of the library copy at `copy` (its [`library_hash`]).
+/// Requires `lock`'s approval of the staged copy's bytes (their [`crate::library_hash`]), read
+/// from the handle that wrote them.
 pub(super) fn require_library(
     id: &PluginId,
-    copy: &Path,
+    staged: &StagedLibrary,
     lock: &Lockfile,
 ) -> Result<(), HostError> {
-    let hash = library_hash(copy).map_err(|source| HostError::Hash {
+    let bytes = staged.bytes().map_err(|source| HostError::Hash {
         id: id.clone(),
-        source,
+        source: HashError::Io {
+            path: staged.path().to_owned(),
+            source,
+        },
     })?;
+    let hash = library_bytes_hash(&bytes);
     match lock.library_verdict(id, &hash) {
         Verdict::Approved => Ok(()),
         Verdict::NeedsApproval { reason } => Err(HostError::NotApproved {

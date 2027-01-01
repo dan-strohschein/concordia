@@ -172,11 +172,16 @@ pub fn library_hash(path: &Path) -> Result<ContentHash, HashError> {
         path: path.to_owned(),
         source,
     })?;
+    Ok(library_bytes_hash(&bytes))
+}
+
+/// [`library_hash`] of a library's bytes.
+pub(crate) fn library_bytes_hash(bytes: &[u8]) -> ContentHash {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"concordia-evolve library v1\0");
     hasher.update(&(bytes.len() as u64).to_le_bytes());
-    hasher.update(&bytes);
-    Ok(ContentHash(*hasher.finalize().as_bytes()))
+    hasher.update(bytes);
+    ContentHash(*hasher.finalize().as_bytes())
 }
 
 /// Appends the `/`-separated relative paths of the files under `dir/prefix`.

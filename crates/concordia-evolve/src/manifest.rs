@@ -160,6 +160,7 @@ impl RawModule {
         if self.launcher.iter().chain(&self.args).any(String::is_empty) {
             return Err("module `launcher` and `args` entries must not be empty".into());
         }
+        check_launcher(&self.launcher)?;
         let timeout_s = self
             .timeout_s
             .map(|t| {
@@ -185,16 +186,56 @@ impl RawModule {
 
 /// A process module's executable must be where the content hash looks (D3 approval covers it).
 fn check_process_path(path: &str) -> Result<(), String> {
-    match path
-        .split('/')
-        .find(|c| crate::hash::EXCLUDED_DIRS.contains(c))
-    {
+    match unhashed_part(path) {
         Some(dir) => Err(format!(
             "process module path {path:?} is inside {dir}/, which the content hash skips (target/ \
              and .git/), so approval wouldn't cover it; put the executable elsewhere, e.g. bin/"
         )),
         None => Ok(()),
     }
+}
+
+/// The part of `path` that names a folder the content hash skips, in any case (macOS and Windows
+/// open `target/` as `Target/`).
+fn unhashed_part(path: &str) -> Option<&str> {
+    path.split(['/', '\\']).find(|part| {
+        crate::hash::EXCLUDED_DIRS
+            .iter()
+            .any(|dir| part.eq_ignore_ascii_case(dir))
+    })
+}
+
+/// A launcher is the user's own installed tool, named so `PATH` finds it, and its arguments name no
+/// file the content hash doesn't cover: the approval would say nothing about either.
+fn check_launcher(launcher: &[String]) -> Result<(), String> {
+    let Some((program, args)) = launcher.split_first() else {
+        return Ok(());
+    };
+    if program.contains(['/', '\\', ':']) || program == "." || program == ".." {
+        return Err(format!(
+            "module `launcher` program {program:?} must be a command on PATH (e.g. \"python3\"), not \
+             a path; to run a program inside the plugin, make it the module's `path`"
+        ));
+    }
+    match args.iter().find(|arg| names_unhashed_file(arg)) {
+        Some(arg) => Err(format!(
+            "module `launcher` argument {arg:?} names a file outside what approval covers: paths must \
+             stay inside the plugin, and not in target/ or .git/"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Whether `arg`, or its value after `=`, is a path out of the plugin or into an unhashed folder.
+fn names_unhashed_file(arg: &str) -> bool {
+    let value = arg.split_once('=').map_or(arg, |(_, value)| value);
+    [arg, value].into_iter().any(|path| {
+        let drive = path.as_bytes().get(1) == Some(&b':');
+        path.starts_with(['/', '\\'])
+            || drive
+            || path.split(['/', '\\']).any(|part| part == "..")
+            || unhashed_part(path).is_some()
+    })
 }
 
 impl TryFrom<RawModule> for ModuleDecl {

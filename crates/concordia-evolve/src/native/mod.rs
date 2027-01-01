@@ -332,7 +332,7 @@ impl NativeHost {
             .stage(&library)
             .map_err(|source| script_error(plugin.id(), source))?;
         self.reached(LoadStage::Copied);
-        gate::require_library(plugin.id(), staged.path(), lock)?;
+        gate::require_library(plugin.id(), &staged, lock)?;
         self.backend
             .load_staged(staged)
             .map_err(|source| script_error(plugin.id(), source))

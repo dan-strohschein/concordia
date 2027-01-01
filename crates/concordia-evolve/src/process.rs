@@ -36,16 +36,22 @@ fn provider(
         command: command(plugin, module, process)?,
         timeout_s: process.timeout_s.map(std::num::NonZeroU32::get),
     };
-    Ok(PluginProvider::new(config).owned_by(plugin.id().as_str()))
+    Ok(PluginProvider::new(config)
+        .owned_by(plugin.id().as_str())
+        .in_dir(&plugin.dir))
 }
 
-/// `launcher… <plugin dir>/<path> args…`.
+/// `launcher… <plugin dir>/<path> args…`, the path absolute: it runs in the plugin's folder.
 fn command(
     plugin: &PluginDir,
     module: &ModuleDecl,
     process: &ProcessDecl,
 ) -> Result<Vec<String>, HostError> {
     let path = plugin.dir.join(&module.path);
+    let path = std::path::absolute(&path).map_err(|e| HostError::Io {
+        path,
+        reason: e.to_string(),
+    })?;
     let program = path.to_str().ok_or_else(|| HostError::Io {
         path: path.clone(),
         reason: "the process module's path is not valid UTF-8".into(),

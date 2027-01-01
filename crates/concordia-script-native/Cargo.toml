@@ -19,6 +19,7 @@ quote.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 syn = { workspace = true, features = ["full", "visit"] }
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
@@ -28,7 +29,6 @@ concordia-terra.workspace = true
 concordia-tests = { path = "../../tests" }
 conformance-guest = { path = "../../tests/fixtures/script/conformance-guest" }
 serde_json.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

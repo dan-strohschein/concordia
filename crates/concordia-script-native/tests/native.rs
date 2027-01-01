@@ -29,6 +29,40 @@ fn f32_of(value: &Value, field: &str) -> f32 {
         .unwrap_or_else(|| panic!("{field} in {value}")) as f32
 }
 
+/// M6 review S10: the copy is a new file in a new folder only its user can open, so a link planted
+/// at the old predictable name is never written through or loaded.
+#[cfg(unix)]
+#[test]
+fn a_staged_copy_is_private_and_never_follows_a_planted_link() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let (backend, dir) = backend();
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, "untouched").unwrap();
+    let ext = std::env::consts::DLL_EXTENSION;
+    for n in 0..64 {
+        let name = format!("conformance_guest-{}-{n}.{ext}", std::process::id());
+        symlink(&victim, dir.path().join(name)).unwrap();
+    }
+    let library = fixture("conformance_guest");
+    let staged = backend.stage(&library).unwrap();
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "untouched");
+
+    let folder = staged.path().parent().unwrap().to_owned();
+    assert_eq!(folder.parent(), Some(dir.path()), "a folder of its own");
+    let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "private");
+    let again = backend.stage(&library).unwrap();
+    assert_ne!(again.path().parent(), staged.path().parent());
+
+    // What is checked is what was copied, whatever the path names later.
+    std::fs::remove_file(staged.path()).unwrap();
+    symlink(&victim, staged.path()).unwrap();
+    assert!(staged.bytes().unwrap() == std::fs::read(&library).unwrap());
+    drop(staged);
+    assert!(!folder.exists(), "removed with the staged copy");
+    backend.load_staged(again).unwrap();
+}
+
 #[test]
 fn native_module_registers_types_and_processors_by_stable_name() {
     let (backend, dir) = backend();

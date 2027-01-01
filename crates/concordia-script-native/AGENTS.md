@@ -9,10 +9,10 @@ The native tier of gameplay scripting (ADR-0003, ADR-0061): a `ScriptBackend` th
 - `check_module_source(dir)`, `check_source(file, text)`, `Finding`, `SourceCheckError`
 
 ## Invariants
-- **Copy-on-load:** every load copies the library to a unique name in the copy directory first (process id plus a counter), so a rebuilt library is never mistaken for the old one.
+- **Copy-on-load:** every load first copies the library to a new file (created exclusively) in a new, randomly named folder of the copy directory that only the user can open, so a rebuilt library is never mistaken for the old one and a planted link is never followed (M6 review S10). `StagedLibrary::bytes` reads the copy through the handle that wrote it; loading is still by path, because glibc tells `/proc/self/fd/N` libraries apart by name.
 - **ABI first:** `concordia_module_abi_version` is read, and must equal `ABI_VERSION`, before any table is read. Then `concordia_module_v2` is preferred (its `abi_version` must be 2), else `concordia_module_v1`; V1 libraries load unchanged. A missing symbol, a null table or a version mismatch is `ScriptError::Load`.
 - **V2 calls:** `call` lends the module a `HostV1` callback table pointing at the caller's `&mut dyn CallHost` for that call only; the trampolines catch host panics and never unwind into the guest. A V2 `describe` is read through its `module` key.
-- **Old libraries stay loaded** until the backend is dropped (play stops); then their copies are deleted.
+- **Old libraries stay loaded** until the backend is dropped (play stops); then their copies' folders are deleted.
 - A guest panic arrives as a `Panicked` reply and becomes `ScriptFault::Trap`; a malformed reply is `ScriptFault::Protocol`. Log lines travel inside the reply, so `calls_out` is always 0 and one run is one crossing.
 - The static path (`Linked`) is `concordia_script::TestBackend`; both paths run the same SDK code and hash identically.
 - All host-side `unsafe` is in `backend.rs`, each block with a SAFETY note.

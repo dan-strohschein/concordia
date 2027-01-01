@@ -135,6 +135,34 @@ fn count(rig: &mut Rig, entity: &str, world: &str) -> u64 {
     greeter["value"]["count"].as_u64().unwrap()
 }
 
+/// `clash.quiet` (declared read-only) and `clash.loud` (mutating) both spawn an entity.
+struct Spawns;
+
+impl Plugin for Spawns {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        let spawn = |_: &Value, host: &mut dyn concordia_evolve_api::HostApi| {
+            host.invoke("entity.spawn", json!({"components": {}}))
+        };
+        r.method(MethodDesc::new("quiet", "Says it only reads."), spawn)?;
+        r.method(MethodDesc::new("loud", "Spawns.").mutating(), spawn)
+    }
+}
+
+/// M6 review S7: trusted native plugins keep to their declaration too.
+#[test]
+fn a_native_method_declared_read_only_cannot_mutate() {
+    let id = PluginId::new(CLASH).unwrap();
+    let mut rig = rig_with(|copies| NativeHost::new(copies).link(id, Box::new(Spawns)));
+    rig.ok("plugin.enable", json!({"id": CLASH}));
+    let err = rig.call("clash.quiet", json!({})).unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::NotPermitted,
+        "{err:?}"
+    );
+    rig.ok("clash.loud", json!({}));
+}
+
 #[test]
 fn linked_native_plugin_enables_live_and_its_calls_are_the_plugins() {
     let mut rig = linked();
