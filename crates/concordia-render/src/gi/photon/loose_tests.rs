@@ -121,9 +121,10 @@ fn a_draw_without_atlas_space_is_lit_where_it_is() {
         boxes.block(&grey, back, Vec3::splat(SIDE));
     }
     cube(&mut boxes, &grey, last);
-    // One of a look nothing else has: its material's mean.
+    // Two of a look nothing else has: the first gets a small sample, which the second reads.
     let other = boxes.material("other", 0.3, 0.0);
     cube(&mut boxes, &other, 6.0);
+    cube(&mut boxes, &other, 2.0);
     frames(&mut boxes, &mut r, 24);
     let owner = seen(&mut r, first);
     assert!(
@@ -132,7 +133,12 @@ fn a_draw_without_atlas_space_is_lit_where_it_is() {
     );
     assert_close(seen(&mut r, last), owner, "borrowing");
     let half = owner.map(|(l, kind)| (l / 2.0, kind));
-    assert_close(seen(&mut r, 6.0), half, "its mean look");
+    let sample = seen(&mut r, 6.0);
+    for ((got, kind), (want, _)) in sample.iter().zip(&half) {
+        assert_eq!(*kind, 1.0, "a sample of its own: {sample:?}");
+        assert!((got - want).abs() <= 0.15 * want, "{got}, not {want}");
+    }
+    assert_close(seen(&mut r, 2.0), half, "reading the sample");
     // A roof over the last one: its sun goes, though the cards it reads are in the sun.
     boxes.block(
         &other,
