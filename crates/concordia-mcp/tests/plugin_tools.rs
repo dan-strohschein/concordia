@@ -232,8 +232,8 @@ fn hash(value: &impl Serialize) -> String {
 /// actor docs changed every mutating tool's `actor` description; `initialize` kept its hash. Re-pinned
 /// for `scene_close` and `project_info` (ADR-0382, 2026-12-07), and for the `world` param of
 /// `component_add` / `component_remove` (M21 21.6 cleanup), and for the `player:<n>` actor kind's
-/// pattern and docs (M22 22.2b).
-const CORE_TOOLS_HASH: &str = "32f0c1421db1cd762f38a7cdf57dd73e4a94a293baef495bd271b4acb391125f";
+/// pattern and docs (M22 22.2b), and for `terra_stats`' `slowest` steps (M7 7.7, #733).
+const CORE_TOOLS_HASH: &str = "a4da14cddd3a33dfb91ef530600317929be9432be1069391d9eade3fd39b18f5";
 const CORE_INFO_HASH: &str = "c5cd6677c34e8bed43db475f12e04f30b7067211b3078fedad994f2c372287d4";
 
 #[tokio::test]

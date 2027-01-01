@@ -592,3 +592,18 @@ fn lod_view_mode_colors_simulation_lod_and_representation() {
     );
     common::golden("view_mode_lod", &image);
 }
+
+#[test]
+fn the_cheaper_mesh_is_loaded_with_the_full_one() {
+    // No other entity uses the far mesh or its material: they must still be loaded, or the first
+    // entity past `instanced_from` has nothing to draw.
+    let mut s = Scene::new();
+    let far = far_cube(&mut s);
+    let cheap = far.instanced.clone().unwrap();
+    at(&mut s, 0.0, Some(far));
+    let world = RenderWorld::extract(&s.world);
+    let assets = concordia_render::resolve(&world, &mut s.assets, &|_| false).unwrap();
+    for wanted in [sphere(), cheap.mesh, cheap.material] {
+        assert!(assets.refs().any(|r| *r == wanted), "{wanted}");
+    }
+}

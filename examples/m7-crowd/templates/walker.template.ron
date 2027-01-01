@@ -1,0 +1,22 @@
+// Written by `just crowd-build`.
+Template(
+    format: 1,
+    description: "A walker in the crowd: 100 neighbours share one mind.",
+    traits: {
+        "Crowd": (
+            agent: (max_speed: 1.5, radius: 0.25, height: 1.8, target_desired_distance: 0.5),
+            crowd: (),
+            mind: Some((template: "mind", group_size: 100)),
+        ),
+    },
+    components: {
+        "Name": "Walker",
+        "MeshRenderer": (mesh: "asset:01a2cec9-6fc3-70c1-9da7-64b96436ee2d#mesh/mesh/0", material: "asset:01a2cec9-6fc3-70c1-9da7-64b8bf0bd9c7", cast_shadows: true, mobility: Movable),
+        "Representation": (
+            instanced: Some((mesh: "asset:01a2cec9-6fc6-7734-b66b-8d226bb5b44a#mesh/mesh/0", material: "asset:01a2cec9-6fc3-70c1-9da7-64b8bf0bd9c7", cast_shadows: true, mobility: Movable)),
+            instanced_from: 30.0,
+            hidden_from: 1000.0,
+        ),
+        "LodProfile": (distances: (20.0, 60.0, 120.0), rates: (2, 4, 8), hysteresis: 2.0),
+    },
+)

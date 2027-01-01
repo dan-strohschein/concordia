@@ -12,6 +12,7 @@ mod collide;
 mod corridor;
 mod debug;
 mod grid;
+mod group;
 mod module;
 mod motion;
 mod processors;

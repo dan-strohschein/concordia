@@ -160,6 +160,10 @@ quarry-build:
 lighting-build:
     cargo run -p concordia-tests --bin lighting_build
 
+# Rebuilds examples/m7-crowd (M7 7.9): the square, its crowd of 100,000 and the walker.
+crowd-build:
+    cargo run -p concordia-tests --bin crowd_build
+
 # Rebuilds examples/m9-photon's gate scenes (M9 9.0b6): closed rooms of built-in meshes.
 photon-build:
     cargo run -p concordia-tests --bin photon_build

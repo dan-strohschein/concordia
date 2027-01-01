@@ -4,17 +4,18 @@
 mod common;
 
 use std::num::NonZeroUsize;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{A, B, Pos, Vel, moving_world};
+use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_reflect::Reflect;
 use concordia_terra::{
-    Phase, Schedule, ScheduleError, SimClock, SimLoop, SystemCtx, TimeScale, View, World,
-    WorldHash, processor, system,
+    Phase, QueryError, Schedule, ScheduleError, SimClock, SimLoop, SystemCtx, TimeScale, View,
+    World, WorldHash, processor, system,
 };
 use serde::{Deserialize, Serialize};
 
@@ -566,4 +567,69 @@ fn exclusive_systems_order_around_present_nodes_and_ignore_absent_ones() {
     let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
     sim.step(&mut world, &jobs(1), 1);
     assert_eq!(*order.lock().unwrap(), vec!["sample", "interact", "click"]);
+}
+
+#[test]
+fn a_lookup_reads_any_entity_beside_a_query_and_only_what_is_declared_read() {
+    // Each entity takes the x of the one before it: −1 for the first, and for the one after the
+    // entity without a `Pos`.
+    let mut world = World::new();
+    let mut ids = DeterministicIdGen::new(3);
+    let spawned: Vec<EntityId> = (0..4)
+        .map(|i| {
+            let id = world.spawn(&mut ids).unwrap();
+            if i != 2 {
+                world
+                    .insert(
+                        id,
+                        Pos {
+                            x: i as f32,
+                            ..Pos::default()
+                        },
+                    )
+                    .unwrap();
+            }
+            world
+                .insert(
+                    id,
+                    Vel {
+                        x: 0.0,
+                        ..Vel::default()
+                    },
+                )
+                .unwrap();
+            id
+        })
+        .collect();
+    let before = spawned.clone();
+    let refused = Arc::new(Mutex::new(None));
+    let out = refused.clone();
+    let mut schedule = Schedule::new();
+    schedule.add_processor(
+        processor("copy", Phase::PostPhysics)
+            .reads::<Pos>()
+            .writes::<Vel>()
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                *out.lock().unwrap() = view.lookup::<Vel>().err();
+                let places = view.lookup::<Pos>().unwrap();
+                view.query::<&mut Vel>()
+                    .unwrap()
+                    .par_for_each(ctx.jobs, CHUNK, |id, v| {
+                        let i = before.iter().position(|b| *b == id).unwrap();
+                        let other = i.checked_sub(1).and_then(|i| places.get(before[i]));
+                        v.x = other.map_or(-1.0, |p| p.x);
+                    });
+            }),
+    );
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    sim.step(&mut world, &jobs(2), 1);
+    let got: Vec<f32> = spawned
+        .iter()
+        .map(|id| world.get::<Vel>(*id).unwrap().x)
+        .collect();
+    assert_eq!(got, [-1.0, 0.0, 1.0, -1.0]);
+    assert!(matches!(
+        *refused.lock().unwrap(),
+        Some(QueryError::WrittenLookup { .. })
+    ));
 }

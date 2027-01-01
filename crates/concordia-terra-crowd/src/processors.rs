@@ -2,16 +2,27 @@
 //! split into steps that each write only their own agent and read others from snapshots: the
 //! `CrowdGrid` of last tick's state, or a collision iteration's candidates).
 
+use std::collections::BTreeSet;
+
 use concordia_core::math::Vec3;
-use concordia_nav::{CrowdAgent, NavAgent, NavAgentState, NavMeshes, PLAN};
+use concordia_nav::{
+    CrowdAgent, CrowdGroup, CrowdMember, CrowdMind, NavAgent, NavAgentState, NavMeshes, PLAN,
+};
 use concordia_physics::{CharacterController, CharacterMotion};
 use concordia_scene::builtin::Transform;
-use concordia_terra::{Phase, Schedule, World, processor};
+use concordia_terra::{Phase, Schedule, SystemCtx, View, World, processor};
+use concordia_terra_sim::TemplateLibrary;
 
 use crate::grid::CrowdGrid;
 use crate::state::CrowdState;
-use crate::steps::{avoid, collide, corridor, grid, integrate, movement, neighbours, steer};
+use crate::steps::{
+    avoid, collide, corridor, grid, groups, integrate, movement, neighbours, steer,
+};
 
+/// `crowd.groups`: forms groups of agents with a `CrowdMind`, and passes on their orders.
+pub const GROUPS: &str = "crowd.groups";
+/// `crowd.join`: gives members of a group its path.
+pub const JOIN: &str = "crowd.join";
 /// `crowd.grid`: snapshots every crowd agent and character into the `CrowdGrid`.
 pub const GRID: &str = "crowd.grid";
 /// `crowd.corridor`: keeps corridors and picks corners (LOD-aware).
@@ -58,6 +69,7 @@ pub(crate) fn standing(at: Vec3) -> CrowdState {
 
 /// Adds the crowd's processors to `PrePhysics`, after `nav.plan`, in DetourCrowd's order.
 pub fn add_crowd_processors(schedule: &mut Schedule) {
+    add_group_processors(schedule);
     schedule.add_processor(
         processor(GRID, Phase::PrePhysics)
             .reads::<NavAgent>()
@@ -67,7 +79,7 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .reads::<CharacterController>()
             .reads::<CharacterMotion>()
             .writes_resource::<CrowdGrid>()
-            .after(PLAN)
+            .after(JOIN)
             .server_only()
             .run(grid::grid_step),
     );
@@ -155,5 +167,39 @@ pub fn add_crowd_processors(schedule: &mut Schedule) {
             .after(COLLIDE)
             .server_only()
             .run(movement::move_step),
+    );
+}
+
+/// Adds `crowd.groups` before `nav.plan` and `crowd.join` after it.
+fn add_group_processors(schedule: &mut Schedule) {
+    let mut unknown = BTreeSet::new();
+    schedule.add_processor(
+        processor(GROUPS, Phase::PrePhysics)
+            .reads::<CrowdAgent>()
+            .reads::<CrowdMind>()
+            .writes::<CrowdGroup>()
+            .writes::<CrowdMember>()
+            .writes::<NavAgent>()
+            .writes::<NavAgentState>()
+            .writes::<Transform>()
+            .reads_resource::<TemplateLibrary>()
+            .before(PLAN)
+            .server_only()
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                groups::groups_step(view, ctx, &mut unknown)
+            }),
+    );
+    schedule.add_processor(
+        processor(JOIN, Phase::PrePhysics)
+            .reads::<CrowdAgent>()
+            .reads::<CrowdGroup>()
+            .reads::<NavAgent>()
+            .reads::<Transform>()
+            .writes::<CrowdMember>()
+            .writes::<NavAgentState>()
+            .reads_resource::<NavMeshes>()
+            .after(PLAN)
+            .server_only()
+            .run(groups::join_step),
     );
 }

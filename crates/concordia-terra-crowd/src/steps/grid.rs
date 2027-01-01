@@ -15,15 +15,16 @@ use crate::state::CrowdState;
 /// `crowd.grid`: the snapshot of last tick's state, and states for new crowd agents.
 pub(crate) fn grid_step(view: &mut View<'_>, ctx: &SystemCtx<'_>) {
     let mut entries = agents::<Without<CharacterController>>(view, ctx, false);
-    entries.extend(agents::<With<CharacterController>>(view, ctx, true));
-    // Other characters: few, so each is looked for among the agents.
-    entries.sort_by_key(|e| e.id);
-    let others = characters(view, &entries);
-    entries.extend(others);
+    let bodies = agents::<With<CharacterController>>(view, ctx, true);
+    let mut ids: Vec<EntityId> = bodies.iter().map(|e| e.id).collect();
+    ids.sort_unstable();
+    entries.extend(bodies);
+    entries.extend(characters(view, &ids));
     give_states(view);
     let cell = widest_range(view, ctx);
     if let Ok(grid) = view.resource_mut::<CrowdGrid>() {
-        *grid = grid.renewed(entries, if cell > 0.0 { cell } else { 1.0 });
+        let last = std::mem::take(grid);
+        *grid = last.renewed(entries, if cell > 0.0 { cell } else { 1.0 });
     }
 }
 
@@ -47,12 +48,13 @@ fn agents<F: QueryFilter>(view: &mut View<'_>, ctx: &SystemCtx<'_>, solid: bool)
     })
 }
 
-/// The entries of the characters not among `agents` (in id order).
-fn characters(view: &mut View<'_>, agents: &[GridEntry]) -> Vec<GridEntry> {
+/// The entries of the characters not among `agents`, the sorted ids of those with a body (in id
+/// order).
+fn characters(view: &mut View<'_>, agents: &[EntityId]) -> Vec<GridEntry> {
     let mut out = Vec::new();
     if let Ok(query) = view.query::<(&CharacterController, &Transform)>() {
         query.for_each(|id, (c, t)| {
-            if agents.binary_search_by_key(&id, |e| e.id).is_err() {
+            if agents.binary_search(&id).is_err() {
                 out.push(GridEntry {
                     id,
                     position: t.translation,

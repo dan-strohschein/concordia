@@ -4,6 +4,7 @@ pub(crate) mod avoid;
 pub(crate) mod collide;
 pub(crate) mod corridor;
 pub(crate) mod grid;
+pub(crate) mod groups;
 pub(crate) mod integrate;
 pub(crate) mod movement;
 pub(crate) mod neighbours;

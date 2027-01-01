@@ -513,6 +513,16 @@ impl Engine {
         crate::templates::catalog(self)
     }
 
+    /// [`Engine::compiled_templates`] as the resource play systems spawn from (empty, with a
+    /// warning, when they can't be read).
+    pub fn template_library(&self) -> concordia_terra_sim::TemplateLibrary {
+        let templates = self.compiled_templates().unwrap_or_else(|e| {
+            tracing::warn!(target: "concordia::api", error = %e.message, "the project's templates can't be read");
+            std::collections::BTreeMap::new()
+        });
+        concordia_terra_sim::TemplateLibrary(Arc::new(templates))
+    }
+
     /// The project's templates, compiled against the registry, by name; ones that don't compile
     /// are skipped (`entity.templates` reports their problems).
     pub fn compiled_templates(

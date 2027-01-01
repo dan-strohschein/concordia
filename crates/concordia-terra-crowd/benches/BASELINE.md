@@ -37,4 +37,18 @@ What each change gave (8 threads, in the order made):
 - **33 → 28 ms:** `crowd.neighbours` follows simulation LOD.
 - **28 → 22 ms:** each thread has a Detour query pool of its own, on its own cache lines (hashing 16 pools made threads share); a corridor is rebuilt only when its agent leaves the first polygon.
 - **22 → 16.4 ms:** the grid keeps its id index while its members are the same; `crowd.collide` follows simulation LOD.
-- **Left, at 16 threads:** `crowd.grid` 3.0 ms (mostly one thread: the cells), `terra.lod` 1.8, `crowd.move` 1.8, `crowd.collide` 1.6, `crowd.avoid` 1.6.
+- **Left then, at 16 threads:** `crowd.grid` 3.0 ms (mostly one thread: the cells), `terra.lod` 1.8, `crowd.move` 1.8, `crowd.collide` 1.6, `crowd.avoid` 1.6.
+
+### Groups of 100 (ADR-0163)
+
+The same field sent by 1,000 groups (`groups_*`), measured with the grid changes below.
+
+| Threads | No groups | Groups |
+|---|---|---|
+| 8 | 16.0 ms | 16.2 ms |
+| 16 | 13.5 ms | 14.3 ms |
+
+- **66 → 20.3 ms:** groups are spawned with their navigation state; without it members left and rejoined every tick.
+- **20.3 → 16.2 ms:** the grid remembers the order it was given instead of sorting 72-byte entries, and members are inserted in id order.
+- **16.2 → 14.5 ms:** the grid's cells are a wrapping array filled by a counting sort, not a hash map; a group looks at its members once in 4 ticks.
+- **14.5 → 14.3 ms:** each entry's cell is computed once.

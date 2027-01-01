@@ -17,7 +17,7 @@ use concordia_nav::{NavAgent, NavArrived, NavMeshes, NavPathFailed};
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::Transform;
 use concordia_terra::{
-    CommandBuffer, Component, Phase, Schedule, SystemCtx, View, World, processor,
+    CommandBuffer, Component, Lookup, Phase, Schedule, SystemCtx, View, World, processor,
 };
 use serde::{Deserialize, Serialize};
 
@@ -293,8 +293,8 @@ pub(crate) fn add_ai_processors_with(
 }
 
 /// What every agent's host reads (shared, read only).
-pub(crate) struct Shared {
-    transforms: BTreeMap<EntityId, Transform>,
+pub(crate) struct Shared<'w> {
+    transforms: Lookup<'w, Transform>,
     navs: BTreeMap<EntityId, NavAgent>,
     anims: BTreeMap<EntityId, AnimGraphPlayer>,
     /// Agents that arrived: for which goal, and whether only at the closest reachable point.
@@ -406,17 +406,10 @@ fn remember<'a>(
 
 /// Everything agents read this tick, and who re-thinks (the rotation's next agents, plus every
 /// agent whose task heard back: a signal lasts one tick).
-fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<Shared> {
+fn gather<'w>(view: &mut View<'w>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<Shared<'w>> {
     let trees = view.resource::<Trees>().ok()?.clone();
     let seed = base_seed(view);
-    let mut transforms = BTreeMap::new();
-    view.query::<&Transform>().ok()?.for_each(|id, t| {
-        transforms.insert(id, *t);
-    });
-    let mut navs = BTreeMap::new();
-    view.query::<&NavAgent>().ok()?.for_each(|id, n| {
-        navs.insert(id, n.clone());
-    });
+    let transforms = view.lookup::<Transform>().ok()?;
     let mut anims = BTreeMap::new();
     view.query::<&AnimGraphPlayer>().ok()?.for_each(|id, a| {
         anims.insert(id, a.clone());
@@ -500,6 +493,7 @@ fn gather(view: &mut View<'_>, ctx: &SystemCtx<'_>, config: AiConfig) -> Option<
     if let Ok(c) = view.resource_mut::<AiCursor>() {
         c.0 = if n == 0 { 0 } else { (cursor + take) % n };
     }
+    let navs = components_of::<NavAgent>(view, &chosen);
     let acting = components_of::<Acting>(view, &chosen);
     let asking = components_of::<Asking>(view, &chosen);
     let turns = components_of::<Turns>(view, &chosen);
@@ -633,7 +627,7 @@ fn components_of<T: Component + Clone>(
 /// One agent's tick: it stops what a switch or swap ended, then its tree runs over its blackboard
 /// and its decisions go out as signals.
 fn think_one(
-    shared: &Shared,
+    shared: &Shared<'_>,
     commands: &mut CommandBuffer,
     id: EntityId,
     brain: &Brain,
@@ -676,7 +670,7 @@ fn think_one(
 
 /// Ticks an agent's tree and raises its decisions.
 fn run_tree(
-    shared: &Shared,
+    shared: &Shared<'_>,
     host: &mut EngineHost<'_>,
     tree: &BehaviorTree,
     bb: &mut Blackboard,
@@ -751,7 +745,7 @@ impl crate::Decision {
 /// Runs a tree's engine tasks for one agent through commands and signals.
 pub(crate) struct EngineHost<'a> {
     pub(crate) id: EntityId,
-    pub(crate) shared: &'a Shared,
+    pub(crate) shared: &'a Shared<'a>,
     pub(crate) own: Option<&'a Transform>,
     commands: &'a mut CommandBuffer,
     pub(crate) nav: Option<NavAgent>,
@@ -777,11 +771,11 @@ pub(crate) struct EngineHost<'a> {
 }
 
 impl<'a> EngineHost<'a> {
-    fn new(shared: &'a Shared, commands: &'a mut CommandBuffer, id: EntityId) -> Self {
+    fn new(shared: &'a Shared<'a>, commands: &'a mut CommandBuffer, id: EntityId) -> Self {
         Self {
             id,
             shared,
-            own: shared.transforms.get(&id),
+            own: shared.transforms.get(id),
             commands,
             nav: shared.navs.get(&id).cloned(),
             elapsed: shared.dt,
@@ -883,7 +877,7 @@ impl EngineHost<'_> {
     fn point(&self, bb: &Blackboard, key: &str) -> Option<Vec3> {
         match bb.get(key)? {
             BbValue::Vec3(v) => Some(Vec3::from_array(*v)),
-            BbValue::Entity(e) => self.shared.transforms.get(e).map(|t| t.translation),
+            BbValue::Entity(e) => self.shared.transforms.get(*e).map(|t| t.translation),
             _ => None,
         }
     }
@@ -1013,7 +1007,7 @@ impl EngineHost<'_> {
         let position = self.believed_point(bb, key)?;
         match bb.get(key)? {
             BbValue::Entity(e) => {
-                let t = self.shared.transforms.get(e)?;
+                let t = self.shared.transforms.get(*e)?;
                 Some(Place::entity(*e, position, t.rotation))
             }
             _ => Some(Place::point(position)),
@@ -1026,7 +1020,7 @@ impl EngineHost<'_> {
         };
         let me = Place::of(self.id, own);
         let mates = mates(self.id, &self.shared.members)
-            .filter_map(|m| self.shared.transforms.get(&m))
+            .filter_map(|m| self.shared.transforms.get(m))
             .map(|t| t.translation.to_array())
             .collect();
         let Ok(places) = query.places(me, mates, |key| self.place_of(bb, key)) else {
@@ -1430,7 +1424,7 @@ impl TaskHost for EngineHost<'_> {
         let Some(BbValue::Entity(around)) = bb.get(wanted.around) else {
             return false;
         };
-        if self.own.is_none() || !self.shared.transforms.contains_key(around) {
+        if self.own.is_none() || self.shared.transforms.get(*around).is_none() {
             return false;
         }
         self.standing.spots.retain(|s| s.node != node);

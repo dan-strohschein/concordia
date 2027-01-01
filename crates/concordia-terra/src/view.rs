@@ -6,6 +6,7 @@ use std::num::NonZeroUsize;
 
 use concordia_core::id::EntityId;
 use concordia_core::jobs::JobSystem;
+use concordia_reflect::DynReflect;
 
 use crate::command::CommandBuffer;
 use crate::component::Component;
@@ -13,7 +14,9 @@ use crate::entity::EntityTable;
 use crate::error::QueryError;
 use crate::lod::{Due, SimLod};
 use crate::processor::{Access, Phase};
-use crate::query::{ElemAccess, Piece, QueryData, QueryFilter, ViewCol, ViewColumn, split_chunks};
+use crate::query::{
+    ElemAccess, Piece, QueryData, QueryFilter, ReadSlice, ViewCol, ViewColumn, split_chunks,
+};
 use crate::resource::Resource;
 use crate::signal::SignalQueue;
 use crate::storage::column::typed;
@@ -118,6 +121,36 @@ impl<'w> View<'w> {
         })
     }
 
+    /// Any entity's `C`, by id: for a processor that reads what others have without copying it all
+    /// first. `C` must be declared as read, not written. It doesn't borrow the view, so queries
+    /// can run beside it.
+    pub fn lookup<C: Component>(&self) -> Result<Lookup<'w, C>, QueryError> {
+        let name = C::type_info().name;
+        if !self.access.touches(name) {
+            return Err(QueryError::Undeclared { component: name });
+        }
+        if self.access.writes(name) {
+            return Err(QueryError::WrittenLookup { component: name });
+        }
+        let mut columns = Vec::new();
+        for arch in &self.archetypes {
+            let held = arch.columns.iter().find(|(n, _)| *n == name);
+            let column = held.and_then(|(_, column)| match column {
+                ViewCol::Read(c) => Some(ReadSlice::Rows(typed::<C>(*c).as_slice())),
+                ViewCol::Shared(value) => shared_as(*value).map(ReadSlice::One),
+                ViewCol::Write(_) => None,
+            });
+            if columns.len() <= arch.index {
+                columns.resize_with(arch.index + 1, || None);
+            }
+            columns[arch.index] = column;
+        }
+        Ok(Lookup {
+            entities: self.entities,
+            columns,
+        })
+    }
+
     /// This processor's command buffer, applied at the end of its phase in plan order.
     pub fn commands(&mut self) -> Result<&mut CommandBuffer, QueryError> {
         if self.phase == Phase::Presentation {
@@ -199,6 +232,29 @@ impl<'w> View<'w> {
     /// so a snapshot of [`View::entity_ids`] can be reused while it holds.
     pub fn entity_version(&self) -> u64 {
         self.entities.version()
+    }
+}
+
+/// The value of a shared component known to be a `C`.
+fn shared_as<C: Component>(value: &dyn DynReflect) -> Option<&C> {
+    value.as_any().downcast_ref()
+}
+
+/// Any entity's `C`, by id; see [`View::lookup`].
+pub struct Lookup<'w, C> {
+    entities: &'w EntityTable,
+    /// Each archetype's values, by archetype index.
+    columns: Vec<Option<ReadSlice<'w, C>>>,
+}
+
+impl<'w, C: Component> Lookup<'w, C> {
+    /// `id`'s `C`, if it exists and has one.
+    pub fn get(&self, id: EntityId) -> Option<&'w C> {
+        let at = self.entities.location(id).ok()?;
+        match self.columns.get(at.archetype)?.as_ref()? {
+            ReadSlice::Rows(rows) => rows.get(at.row),
+            ReadSlice::One(value) => Some(value),
+        }
     }
 }
 

@@ -13,6 +13,7 @@ Navigation (M2 phase 2.5, ADR-0077): navmeshes built with Recast from the static
 - `NavModule` (`[nav]`; `with_plans_per_tick`): methods `NavBuild` (`nav.build`) and `NavPathMethod` (`nav.path`) with their params and results; the `NavMeshes` play-world resource (`new`, `get`, `iter`); the `NAVMESH_LAYER` and `NAV_PATHS_LAYER` debug layers
 - Click-to-move (2.5b.2a, ADR-0078): `ClickToMove` and `add_click_processor` (`nav.click`, in `PrePhysics` before `nav.plan`)
 - Crowd agents (2.5c.1): `CrowdAgent` and `CrowdAvoidance` (`validate`): the request that the crowd (`concordia-terra-crowd`) steer this `NavAgent`
+- Crowd groups (ADR-0163): `CrowdMind` (the request), `CrowdGroup` and `CrowdMember` (the crowd's). `nav.plan` plans for a group and for members marked `alone`; the crowd gives the other members their group's path.
 - Agents (2.5b.1): `NavAgent` (gameplay's request; `validate`), `NavAgentState` and `NavStatus` (the engine's, hashed), the signals `NavArrived` and `NavPathFailed` (`NavFailure`); `add_agent_processors(schedule, AgentConfig)` (`nav.plan`, `nav.follow` in `PrePhysics`) and `insert_agent_states` (play start)
 - M21 21.37 (ADR-0452): `NavMesh::nearest_point_within`; the module serves scripts a `NavService` (`ScriptNav`, `src/script.rs`) over the play world's navmeshes, in id order (project: the closest point across meshes; path: the first mesh holding the start).
 - M21 21.41 (ADR-0456): `ColliderShape::HeightField` tessellates as its triangle mesh.

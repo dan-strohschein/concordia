@@ -1,5 +1,6 @@
 //! Where the renderer gets CPU asset data: the project's `AssetDb`, or in-memory assets.
 
+use crate::representation::cheap_kind;
 use std::collections::BTreeMap;
 
 use concordia_assets::{AssetRef, Builtin, BuiltinAsset, LutData, Material, MeshData, TextureData};
@@ -192,7 +193,7 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures; decals' too), what billboards name, the cameras' LUTs and
+/// meshes (each representation's cheaper one too), materials (with their textures; decals' too), what billboards name, the cameras' LUTs and
 /// lens dirt masks, the environment map and the sky's and fog volumes' materials (M21 21.17).
 pub fn resolve(
     world: &crate::RenderWorld,
@@ -207,7 +208,10 @@ pub fn resolve(
     let wanted = |out: &MemoryAssets, r: &AssetRef| !held(r) && !out.contains(r);
     let kinds = crate::kinds::Kinds::of(&world.draws);
     let instanced = world.instanced.iter().map(|i| &*i.draw.kind);
-    for item in kinds.iter().chain(instanced) {
+    // What a representation draws far away is loaded with what it draws near.
+    let far: Vec<_> = kinds.iter().filter_map(cheap_kind).collect();
+    let far = far.iter().map(|kind| &**kind);
+    for item in kinds.iter().chain(instanced).chain(far) {
         if wanted(&out, &item.mesh) {
             let data = source.mesh(&item.mesh).map_err(fail(&item.mesh))?;
             out.meshes.insert(item.mesh.clone(), data);

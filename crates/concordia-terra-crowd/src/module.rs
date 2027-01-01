@@ -34,7 +34,9 @@ impl EngineModule for CrowdModule {
         crate::register_types(registry)
     }
 
-    fn start_play(&self, world: &mut World) -> Result<PlaySetup, ApiError> {
+    fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        // Groups spawn their minds from the project's templates.
+        world.insert_resource(engine.template_library());
         insert_crowd_states(world);
         insert_traffic(world);
         let mut setup = PlaySetup::default();

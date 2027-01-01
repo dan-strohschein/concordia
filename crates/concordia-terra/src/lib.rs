@@ -89,5 +89,5 @@ pub use schedule::{
 pub use sim::{SimClock, SimLoop, TimeScale};
 pub use storage::kind::{CHUNK_ROWS, EntityStorage, StorageKind, StorageStats};
 pub use timer::Timer;
-pub use view::{View, ViewQuery};
+pub use view::{Lookup, View, ViewQuery};
 pub use world::{Changes, EntityWorldMut, World};

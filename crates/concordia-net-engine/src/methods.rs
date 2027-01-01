@@ -375,7 +375,7 @@ pub fn open_session(engine: &mut Engine, section: &NetSection) -> Result<(), Api
         engine.project(),
     )
     .map_err(start_error)?;
-    let templates = crate::module::template_library(engine);
+    let templates = engine.template_library();
     if let (_, Some(world)) = engine.state_and_play_mut::<NetHandle>() {
         driver.prepare(world, templates);
     }
