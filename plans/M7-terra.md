@@ -102,6 +102,10 @@ M2's `crowd_100k` figure (113 ms to re-extract) came from the M3 Pro; the drawin
    - Every perf scene is now under 16.7 ms between frames except `m7-crowd` (100,000 walkers, GI high): 131 ms, held back by the render thread (GPU 40.8, simulation 67.3).
    - **100,000 walkers, the simulation (2027-01-01): 67.3 → 15.2 ms a tick** while the scene is drawn (11.8 alone, was 21.9 after the first step). Per-tick systems find their entities by component instead of walking every entity; `World::get` looks ids up in a hash map; perception reads only the places it can use; navigation's scan looks only at what it builds from. World hashes are unchanged. `m7_crowd_perf` asserts 60 Hz (gate item 3, the simulation's half). The render thread is next.
 5. **Picture quality, 7.0d and 7.0f to 7.0h, 7.0l:** the fog behind windows, bounced light without ray tracing, pieces of broken walls, trails.
+   - **Gate pictures M7's merged changes moved (found 2027-01-01 on the RTX 3090), to judge and then re-bless or fix here:**
+     - `m2_lamplight_mid_night` (FLIP 0.078 against 0.02): the townsfolk stand elsewhere, because far walkers now collide at their LOD rate (#733, ADR-0077's update); the carts and stalls are also lit differently. The simulation work in step 4 isn't the cause: Lamplight's hashes are equal with and without it.
+     - `m11_sparx/glass_and_fog` (0.024 against 0.02): bounced light in the hall's corners.
+     - `m10_moving_shadow_trail_is_within_the_bound`: `lantern_hall_walker_1_vsm` is 13.83 over the bound, against a recorded 13.43 + 0.25.
 6. **7.0q's security findings** (S7 to S10).
 7. **7.0e, engine shader hot reload.**
 8. **The close:** full regression, mutants, one Mac prompt for every M3 Pro measurement.
