@@ -301,26 +301,60 @@ struct ComposePush {
     uint fields; uint tables; uint atlas; uint bricks; uint first_brick; uint brick_count; uint brick;
 };
 
+// Instances a group culls at a time (a bit each), and its voxels' box: of the instances near it,
+// each voxel then tests its own.
+static const uint COMPOSE_CHUNK = 2048;
+groupshared uint g_near[COMPOSE_CHUNK / 32];
+groupshared int g_lo[3];
+groupshared int g_hi[3];
+
+// Whether instance rows `at`'s bounds, grown by `reach`, meet the box `lo`..`hi`.
+bool compose_near(float4* rows, uint at, float3 lo, float3 hi, float reach) {
+    return all(hi >= rows[at + 3].xyz - reach) && all(lo <= rows[at + 4].xyz + reach);
+}
+
 // One thread per voxel of the listed bricks: the minimum over the instances whose bounds (grown
 // by the truncation) hold the voxel, of `clip_instance_distance`, clamped to ± the truncation.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void clipmap_compose(uint3 dtid : SV_DispatchThreadID, uniform ComposePush push) {
+void clipmap_compose(uint3 dtid : SV_DispatchThreadID, uint lane : SV_GroupIndex, uniform ComposePush push) {
     uint idx = dispatch_index(dtid, 64);
     uint per = push.brick * push.brick * push.brick;
     uint b = idx / per;
-    if (b >= push.brick_count) return;
+    bool used = b < push.brick_count;
     uint v = idx % per;
-    int3 brick = ((int4*)g_buffers.ptr[push.bricks])[push.first_brick + b].xyz;
+    int3 brick = used ? ((int4*)g_buffers.ptr[push.bricks])[push.first_brick + b].xyz : int3(0);
     int3 w = brick * int(push.brick) + int3(v % push.brick, (v / push.brick) % push.brick, v / (push.brick * push.brick));
+    if (lane < 3) { g_lo[lane] = 0x7fffffff; g_hi[lane] = -0x7fffffff; }
+    GroupMemoryBarrierWithGroupSync();
+    for (uint a = 0; a < 3 && used; a++) {
+        InterlockedMin(g_lo[a], w[a]);
+        InterlockedMax(g_hi[a], w[a]);
+    }
+    GroupMemoryBarrierWithGroupSync();
     ClipLevel l = clip_level(push.params, push.level);
     float3 p = (float3(w) + 0.5) * l.voxel;
+    float3 lo = (float3(g_lo[0], g_lo[1], g_lo[2]) + 0.5) * l.voxel;
+    float3 hi = (float3(g_hi[0], g_hi[1], g_hi[2]) + 0.5) * l.voxel;
     float d = l.trunc;
     float4* rows = (float4*)g_buffers.ptr[push.instances];
-    for (uint i = 0; i < push.instance_count; i++) {
-        uint at = (push.first_instance + i) * CLIP_INSTANCE_ROWS;
-        if (any(p < rows[at + 3].xyz - l.trunc) || any(p > rows[at + 4].xyz + l.trunc)) { continue; }
-        d = min(d, clip_instance_distance(rows, at, push.fields, push.tables, push.atlas, p));
+    for (uint first = 0; first < push.instance_count; first += COMPOSE_CHUNK) {
+        uint count = min(push.instance_count - first, COMPOSE_CHUNK);
+        g_near[lane] = 0;
+        GroupMemoryBarrierWithGroupSync();
+        for (uint i = lane; i < count; i += 64) {
+            uint at = (push.first_instance + first + i) * CLIP_INSTANCE_ROWS;
+            if (compose_near(rows, at, lo, hi, l.trunc)) { InterlockedOr(g_near[i / 32], 1u << (i % 32)); }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        for (uint k = 0; k < (count + 31) / 32 && used; k++) {
+            for (uint bits = g_near[k]; bits != 0; bits &= bits - 1) {
+                uint at = (push.first_instance + first + k * 32 + firstbitlow(bits)) * CLIP_INSTANCE_ROWS;
+                if (!compose_near(rows, at, p, p, l.trunc)) { continue; }
+                d = min(d, clip_instance_distance(rows, at, push.fields, push.tables, push.atlas, p));
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
     }
-    g_storage.tex3d[l.tex][wrap(w, int3(int(l.res)))] = float4(clamp(d, -l.trunc, l.trunc), 0.0, 0.0, 0.0);
+    if (used) { g_storage.tex3d[l.tex][wrap(w, int3(int(l.res)))] = float4(clamp(d, -l.trunc, l.trunc), 0.0, 0.0, 0.0); }
 }
