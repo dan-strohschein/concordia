@@ -165,6 +165,13 @@ impl Graphics {
                             r.mesh_lod_threshold
                         }),
                 )
+                .with_min_object_pixels(
+                    project
+                        .manifest
+                        .render
+                        .as_ref()
+                        .map_or(0.0, |r| r.min_object_pixels),
+                )
                 .with_temporal(project.manifest.render.as_ref().map_or_else(
                     Default::default,
                     |r| concordia_render::temporal::Temporal {

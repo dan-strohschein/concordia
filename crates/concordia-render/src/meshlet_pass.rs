@@ -782,6 +782,7 @@ mod tests {
     #[test]
     fn gpu_codes_follow_every_cull_rule() {
         use concordia_core::math::camera::rh::proj::directx;
+        use concordia_render_types::{LodView, Projection};
         let Some(device) = test_gpu::device() else {
             return;
         };
@@ -792,6 +793,11 @@ mod tests {
         let mesh = concordia_cluster::MeshletMesh::decode(&blob).unwrap();
         let meshlets = mesh.meshlets.len() as u32;
         let eye = Vec3::new(8.0, 8.0, -9.0);
+        let projection = Projection::Perspective {
+            fov_y: 1.0,
+            near: 0.1,
+            far: 1000.0,
+        };
         let camera = CullView::camera(
             looking(
                 directx::perspective(1.0, 1.0, 1000.0, 0.1),
@@ -801,7 +807,9 @@ mod tests {
             eye,
             true,
             Culling::default(),
-        );
+        )
+        // Only the last grid, the smallest, is under 20 px of 1,000.
+        .with_size_cut(LodView::new(eye, &projection, 1000, 1.0).size_cut(20.0));
         let light = looking(
             directx::orthographic(-12.0, 12.0, -12.0, 12.0, 30.0, 0.1),
             Vec3::new(8.0, 8.0, 5.0),
@@ -820,6 +828,7 @@ mod tests {
             Mat4::from_scale(Vec3::new(1.0, 1.01, 1.0)),
             Mat4::from_translation(Vec3::new(0.0, 0.0, 20.0)),
             behind_the_long_axis(&mesh, eye, Vec3::new(0.1, 0.0, 1.0)),
+            Mat4::from_translation(Vec3::new(8.0, 8.0, 5.0)) * Mat4::from_scale(Vec3::splat(0.005)),
         ];
         let key = |m| Some((Pipeline::from_raw(0, 0), m));
         let draws: Vec<_> = (0..models.len() as u32)
@@ -888,6 +897,8 @@ mod tests {
             (2, 0, CullCode::Drawn),
             (3, 0, CullCode::Drawn),
             (4, 1, CullCode::Drawn),
+            (6, 0, CullCode::Instance),
+            (6, 1, CullCode::Drawn),
         ] {
             assert!(
                 seen.contains(&(instance, bucket, code)),

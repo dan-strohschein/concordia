@@ -89,6 +89,23 @@ impl LodView {
         }
     }
 
+    /// What an object must be to cover `least` pixels across (M7 7.0d).
+    pub fn size_cut(&self, least: f32) -> SizeCut {
+        let radius = match self.pixels > 0.0 && least > 0.0 {
+            true => least / (2.0 * self.pixels),
+            false => 0.0,
+        };
+        let (per_metre, flat) = match self.perspective {
+            true => (radius, 0.0),
+            false => (0.0, radius),
+        };
+        SizeCut {
+            eye: self.eye,
+            per_metre,
+            flat,
+        }
+    }
+
     /// The level to draw (0: in full, k: the k-th coarser) of a mesh whose levels have
     /// object-space `errors` (finest first), scaled into world units by `scale`, with `bias`.
     pub fn pick(
@@ -110,6 +127,24 @@ impl LodView {
     }
 }
 
+/// The least size a view draws: a bounding sphere's radius as a share of its distance (perspective)
+/// or in metres (orthographic).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SizeCut {
+    eye: Vec3,
+    /// Metres of radius needed per metre of distance.
+    pub per_metre: f32,
+    /// Metres of radius needed at any distance.
+    pub flat: f32,
+}
+
+impl SizeCut {
+    /// Whether the sphere (`center`, `radius`) is large enough to draw.
+    pub fn keeps(&self, center: Vec3, radius: f32) -> bool {
+        radius >= self.per_metre * center.distance(self.eye) + self.flat
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +157,27 @@ mod tests {
             near: 0.1,
             far: 100.0,
         }
+    }
+
+    #[test]
+    fn a_size_cut_drops_what_covers_too_few_pixels() {
+        // 500 px per unit one unit away: a 0.1 m sphere 50 m off is 2 px across.
+        let view = LodView::new(Vec3::ZERO, &perspective(), 1000, 1.0);
+        let at = Vec3::new(0.0, 0.0, -50.0);
+        assert!(view.size_cut(1.9).keeps(at, 0.1));
+        assert!(!view.size_cut(2.1).keeps(at, 0.1));
+        // Round the eye, and with no least size, everything stays.
+        assert!(view.size_cut(100.0).keeps(Vec3::ZERO, 0.1));
+        assert!(view.size_cut(0.0).keeps(at * 1e6, 1e-6));
+        // 100 px per metre at any distance: a 0.1 m sphere is 20 px across.
+        let flat = Projection::Orthographic {
+            height: 10.0,
+            near: 0.1,
+            far: 100.0,
+        };
+        let view = LodView::new(Vec3::ZERO, &flat, 1000, 1.0);
+        assert!(view.size_cut(19.0).keeps(at * 100.0, 0.1));
+        assert!(!view.size_cut(21.0).keeps(at, 0.1));
     }
 
     #[test]

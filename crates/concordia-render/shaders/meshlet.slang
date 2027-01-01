@@ -56,7 +56,7 @@ static const uint CULL_PAGES = 7;
 static const uint BUCKET_NO_CONE = 0x100;
 
 // One view (`cull::CullView::rows`): inward planes (unnormalized), the perspective eye, flags (and
-// the near plane's distance in .y); for occlusion the view matrix's first three rows, the
+// the near plane's distance in .y, and the least radius drawn: per metre of distance in .z, at any in .w); for occlusion the view matrix's first three rows, the
 // projection terms (x and y scale, depth p22 and p32) and the HZB (buffer, width, height).
 struct CullView { float4 planes[6]; float4 eye; uint4 flags; float4 view[3]; float4 proj; uint4 hzb; };
 
@@ -254,6 +254,12 @@ uint cull_code(uint views, uint word, Instance* inst, uint meshes, uint meshlet)
     uint* blob = g_buffers.ptr[rows[row].x];
     uint record = HEADER_WORDS + meshlet * RECORD_WORDS;
     float4 sphere = float4(asfloat(blob[record]), asfloat(blob[record + 1]), asfloat(blob[record + 2]), asfloat(blob[record + 3]));
+    float2 least = asfloat(view.flags.zw);
+    if (any(least > 0.0)) {
+        float3 lo = asfloat(rows[row + 2].xyz), hi = asfloat(rows[row + 3].xyz);
+        float away = distance(xform(inst.model, float4((lo + hi) * 0.5, 1.0)).xyz, view.eye.xyz);
+        if (0.5 * distance(lo, hi) * max_scale(inst.model) < least.x * away + least.y) { return CULL_INSTANCE; }
+    }
     if ((view.flags.x & VIEW_FRUSTUM) != 0) {
         if (!sees_box(view, inst.model, asfloat(rows[row + 2].xyz), asfloat(rows[row + 3].xyz))) { return CULL_INSTANCE; }
         float3 c = xform(inst.model, float4(sphere.xyz, 1.0)).xyz;

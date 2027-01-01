@@ -53,7 +53,7 @@ pub use fog_volume::{
 pub use grading::{ColorCorrection, DisplayAdjustment, Grading, GradingError, WhiteBalance};
 pub use height_fog::{FogFalloff, FogSample, HeightFog, volumetric_fog};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
-pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView};
+pub use mesh_lod::{DEFAULT_LOD_THRESHOLD, LodBias, LodView, SizeCut};
 pub use motion_blur::{MotionBlur, MotionBlurError};
 pub use representation::{Representation, RepresentationError};
 pub use shadow_settings::{
