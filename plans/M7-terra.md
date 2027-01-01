@@ -572,6 +572,17 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
     - The picture changes by at most one step of 255.
     - Tried, no gain, not kept: lighting cards by listed tiles; a probe lookup with fewer integer divisions; limiting the distance blend to a run of rays; skipping unchanged probes' tile copies.
     - **For the author:** refreshing half the radiance cache's probes each frame (`turns: 2`) brings the atrium's GI to 4.1 ms and the canyon's ground frame to 13.6, but light follows a change in about twice the frames. Not done.
+  - **A least size on screen (choice C, 2027-01-01, `m7-small-objects`).** `[render] min_object_pixels` (0 by default: every size) leaves out of the camera's view any object whose bounding sphere covers fewer pixels across; it still casts shadows and bounces light. The GPU's culling and the CPU draw path both apply it. Measured on the RTX 3090, GPU frame in ms, with the share of pixels that change by more than 8 of 255:
+
+    | Least size | Canyon, overhead | Canyon, ground | 10,000 walkers | Overhead pixels changed | Ground pixels changed |
+    |---|---|---|---|---|---|
+    | every size | 12.75 | 14.79 | 11.78 | | |
+    | 4 px | 12.80 | 14.87 | 11.86 | 0 % | 0.002 % |
+    | 8 px | 12.80 | 14.80 | 11.86 | 0.022 % | 0.005 % |
+    | 16 px | 12.78 | 14.63 | 11.11 | 0.132 % | 0.026 % |
+
+    - It gains nothing below 16 px: culling, meshlets and the search tree already make small far objects cheap. **For the author:** the default (off is suggested).
+    - Not done: leaving such objects out of the bounced light. They would cross the line as the camera moves, and each crossing restarts the light's history; ray queries already find far objects cheaply.
 - **Tests first:** `crowd_of_10k_agents_avoids_overlap`; `traffic_follows_lanes_and_yields_at_junctions`; `behavior_from_runtime_ai_drives_terra_agents`; `crowd_is_deterministic_across_runs_and_threads`.
 - **Notes:** builds on M2 2.5c's crowds (per-agent Terra processors in the parallel scheduler, N1) and M4 runtime AI. `crowd_of_10k_agents_avoids_overlap` is a perf test on the reference machine and lives here (M2 2.5 refinement); M2 proves overlap at 1,000 agents and determinism at 10,000. The columnar extraction below is the natural first user of ADR-0069's chunk components (per-chunk "moved" flags).
 - **Carry-overs from M2 (M2 completion, 2026-11-23):**
