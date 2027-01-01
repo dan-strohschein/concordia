@@ -325,3 +325,25 @@ fn a_reader_is_told_what_was_only_written() {
         [ids[0]]
     );
 }
+
+/// A scheduled processor marks only the columns its queries write, as a world query does (M7
+/// 7.0d): a crowd's movers must not look like they changed its meshes.
+#[test]
+fn a_processor_marks_only_what_it_writes() {
+    let (mut world, ids) = world_with(2);
+    let mut schedule = Schedule::new();
+    let speed_up = processor("speed_up", Phase::PostPhysics);
+    schedule.add_processor(speed_up.reads::<Hp>().writes::<Speed>().run(
+        |view: &mut View<'_>, _: &SystemCtx<'_>| {
+            let query = view.query::<(&Hp, &mut Speed)>().unwrap();
+            query.for_each(|_, (_, s)| s.value += 1.0);
+        },
+    ));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let jobs = JobSystem::new(std::num::NonZeroUsize::new(2).unwrap()).unwrap();
+    let before = world.change_tick();
+    sim.step(&mut world, &jobs, 1);
+    let tick = |name| world.component_change_tick(ids[0], name).unwrap();
+    assert!(tick("Speed") > before, "written");
+    assert!(tick("Hp") <= before, "only read");
+}

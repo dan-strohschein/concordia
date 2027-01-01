@@ -322,13 +322,21 @@ export interface PhotonStats {
    */
   lit: number;
   /**
-   * Entities whose cards found no atlas space (their GI hits read black).
+   * Entities whose cards found no atlas space (their GI hits read black): the first 32.
    */
   missing: string[];
   /**
-   * Entities with a card unlit for over `STALE_FRAMES` (its light lags changes).
+   * How many there are in all.
+   */
+  missing_count: number;
+  /**
+   * Entities with a card unlit for over `STALE_FRAMES` (its light lags changes): the first 32.
    */
   stale: string[];
+  /**
+   * How many there are in all.
+   */
+  stale_count: number;
   /**
    * Frames since the longest-waiting captured card was lit.
    */

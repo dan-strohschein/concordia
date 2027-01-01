@@ -102,6 +102,9 @@ pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
         .collect())
 }
 
+/// An instance's mesh and material.
+type Kind<'a> = (&'a AssetRef, &'a AssetRef);
+
 /// The placements of `now` and of `before` that aren't the same at the same index.
 #[allow(clippy::type_complexity)]
 fn differing(now: &[(u32, Mat4)], before: &[(u32, Mat4)]) -> (Vec<(u32, Mat4)>, Vec<(u32, Mat4)>) {
@@ -234,17 +237,17 @@ impl GiScene {
         let mut materials = Vec::with_capacity(instances.size_hint().0);
         let mut skipped = 0;
         // Neighbours usually share their mesh and material.
-        let mut last: Option<(&AssetRef, &AssetRef, Option<(u32, u32)>)> = None;
+        let mut last: Option<(Kind<'_>, Option<(u32, u32)>)> = None;
         for (mesh, material, world) in instances {
             let known = match last {
-                Some((m, l, known)) if m == mesh && l == material => known,
+                Some((kind, known)) if kind == (mesh, material) => known,
                 _ => self
                     .meshes
                     .get(mesh)
                     .copied()
                     .map(|m| (m, self.look_of(material))),
             };
-            last = Some((mesh, material, known));
+            last = Some(((mesh, material), known));
             match known {
                 Some((proxy, look)) => {
                     placed.push((proxy, world));

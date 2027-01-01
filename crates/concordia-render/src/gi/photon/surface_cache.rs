@@ -725,12 +725,15 @@ pub(crate) fn read_rgba(
     Ok(read?.chunks(bpp as usize).map(texel).collect())
 }
 
+/// An entity, one of its draws and how many cards that one's mesh has.
+type EntityDraw = (EntityId, (usize, usize));
+
 /// The drawn instances with cards this frame, by entity: each draw and how many cards it has.
-pub(crate) struct Seen(Vec<(EntityId, (usize, usize))>);
+pub(crate) struct Seen(Vec<EntityDraw>);
 
 impl Seen {
     /// From draws in frame order.
-    fn new(mut draws: Vec<(EntityId, (usize, usize))>) -> Self {
+    fn new(mut draws: Vec<EntityDraw>) -> Self {
         if !draws.is_sorted_by_key(|(e, _)| *e) {
             draws.sort_by_key(|(e, _)| *e);
         }
@@ -738,12 +741,12 @@ impl Seen {
     }
 
     /// Each entity with its draws.
-    fn entities(&self) -> impl Iterator<Item = (EntityId, &[(EntityId, (usize, usize))])> {
+    fn entities(&self) -> impl Iterator<Item = (EntityId, &[EntityDraw])> {
         self.0.chunk_by(|a, b| a.0 == b.0).map(|d| (d[0].0, d))
     }
 
     /// Of one entity's `draws`, the one card `c` is captured from: the last that has it.
-    fn item(draws: &[(EntityId, (usize, usize))], c: usize) -> Option<usize> {
+    fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
         let has = draws.iter().rev().find(|(_, (_, n))| *n > c);
         has.map(|(_, (item, _))| *item)
     }
