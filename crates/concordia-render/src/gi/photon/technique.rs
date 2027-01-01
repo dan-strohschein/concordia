@@ -223,10 +223,14 @@ impl PhotonTechnique {
                 }
                 _ => Box::new(SdfTracer::new(device, compiler)?),
             };
+            let light = CardLightSettings {
+                ray_queries: tracer.kind() == TracerKind::Hardware,
+                ..s.light
+            };
             let mut parts = Parts {
                 scene: PhotonScene::new(device, compiler, s.clip, s.atlas_side)?,
                 cache: SurfaceCache::new(device, s.cache)?,
-                lighting: CardLighting::new(device, compiler, s.light)?,
+                lighting: CardLighting::new(device, compiler, light)?,
                 tracer,
                 gather: Gather::new(device, compiler, s.gather)?,
                 reflect: s

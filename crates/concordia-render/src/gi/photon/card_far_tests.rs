@@ -296,10 +296,22 @@ fn roof_share(size: (f32, f32), height: f32) -> f32 {
 /// open sky (before 10.7 every radiosity ray left the clipmap unhit and read the sky).
 #[test]
 fn far_geometry_occludes_the_sky_for_card_radiosity() {
+    the_far_roof_hides_the_sky(false);
+}
+
+/// The same with the cards' far rays as ray queries (on devices with them; M7 7.0d).
+#[test]
+fn ray_queries_occlude_the_sky_for_card_radiosity() {
+    the_far_roof_hides_the_sky(true);
+}
+
+/// The ground's gathered irradiance under a far roof, against the roof's share of the sky.
+fn the_far_roof_hides_the_sky(ray_queries: bool) {
     let settings = CardLightSettings {
         rays: 4,
         floor: 0.1,
         budget: u64::MAX,
+        ray_queries,
     };
     let Some(mut r) = renderer_with_sky(settings, Some(sky())) else {
         return;

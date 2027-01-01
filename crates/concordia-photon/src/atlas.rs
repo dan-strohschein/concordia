@@ -42,6 +42,9 @@ pub struct Atlas {
     size: u32,
     root: Node,
     used: u64,
+    /// The smallest side that found no space since space was last freed: nothing as large will
+    /// (M7 7.0d: a full atlas isn't searched again for each card left out).
+    full_from: u32,
 }
 
 impl Atlas {
@@ -57,6 +60,7 @@ impl Atlas {
             size,
             root: Node::Free,
             used: 0,
+            full_from: u32::MAX,
         })
     }
 
@@ -66,7 +70,13 @@ impl Atlas {
             return None;
         }
         let side = width.max(height).next_power_of_two();
-        let (x, y) = place(&mut self.root, (0, 0, self.size), side)?;
+        if side >= self.full_from {
+            return None;
+        }
+        let Some((x, y)) = place(&mut self.root, (0, 0, self.size), side) else {
+            self.full_from = side;
+            return None;
+        };
         self.used += u64::from(side) * u64::from(side);
         Some(Rect {
             x,
@@ -80,6 +90,7 @@ impl Atlas {
     pub fn free(&mut self, rect: Rect) {
         if release(&mut self.root, (0, 0, self.size), rect) {
             self.used -= u64::from(rect.width) * u64::from(rect.height);
+            self.full_from = u32::MAX;
         }
     }
 

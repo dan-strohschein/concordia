@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
+use concordia_bvh::{GpuBvh, Tree};
 use concordia_core::math::{IVec3, Mat4, Vec3};
 use concordia_photon::clipmap::{Clipmap, ClipmapSettings};
 use concordia_rhi::{
@@ -16,6 +17,7 @@ use concordia_rhi::{
 use concordia_sdf::MeshSdf;
 use concordia_shaders::ShaderCompiler;
 
+use super::card_tables::corner;
 use crate::RenderError;
 use crate::gi::Slot;
 use crate::pipelines::compute_pipeline;
@@ -198,7 +200,16 @@ impl GpuClipmap {
         self.far_count = (far.len() / INSTANCE_ROWS) as u32;
         // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
         // one keeps that read in bounds.
+        let bounds: Vec<(Vec3, Vec3)> = far
+            .as_chunks::<INSTANCE_ROWS>()
+            .0
+            .iter()
+            .map(|r| (corner(&r[3]), corner(&r[4])))
+            .collect();
         far.extend([[0; 4]; INSTANCE_ROWS]);
+        if !bounds.is_empty() {
+            far.extend(GpuBvh::packed_rows(&Tree::build(&bounds)));
+        }
         self.far
             .write(device, &words(&far), "global sdf far field")?;
         let mut list = CommandList::new("global sdf");

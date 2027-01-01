@@ -35,14 +35,17 @@ static const float BVH_ROBUST = 1.0 + 2.0 * (3.0 * 5.96046448e-8) / (1.0 - 3.0 *
 float bvh_max3(float3 v) { return max(v.x, max(v.y, v.z)); }
 float bvh_min3(float3 v) { return min(v.x, min(v.y, v.z)); }
 
-float3 bvh_inverse_dir(float3 d) {
+public float3 bvh_inverse_dir(float3 d) {
     float3 s = select(d < 0.0, float3(-1.0), float3(1.0));
     return 1.0 / select(abs(d) < 1e-30, s * 1e-30, d);
 }
 
 bool bvh_slab(Bvh b, uint node, BvhRay r, float3 inv, out float near) {
-    float4 lo = bvh_nodes(b)[node * 2];
-    float4 hi = bvh_nodes(b)[node * 2 + 1];
+    return bvh_box(bvh_nodes(b)[node * 2], bvh_nodes(b)[node * 2 + 1], r, inv, near);
+}
+
+// Whether `r` crosses the box `lo`..`hi` (xyz), and where it enters.
+public bool bvh_box(float4 lo, float4 hi, BvhRay r, float3 inv, out float near) {
     float3 t0 = (lo.xyz - r.o) * inv;
     float3 t1 = (hi.xyz - r.o) * inv;
     near = max(bvh_max3(min(t0, t1)), r.tmin);
@@ -189,4 +192,42 @@ public uint bvh_point_walk<V : IBvhPointVisitor>(float4* nodes, uint* order, flo
         for (uint k = 0; k < count; k++) { visitor.visit(order[first + k]); }
     }
     return visited;
+}
+
+// What a ray query (`bvh_ray_walk`) calls for each primitive whose box the ray crosses: it
+// shortens `tmax` to a hit.
+public interface IBvhRayVisitor {
+    [mutating] public void visit(uint prim, inout float tmax);
+}
+
+// Visits, nearer boxes first, every primitive in a leaf of a standalone tree (laid out as
+// `bvh_point_walk`'s) whose box `r` crosses before its nearest hit so far (M7 7.0d: the far
+// field).
+public void bvh_ray_walk<V : IBvhRayVisitor>(float4* nodes, uint* order, BvhRay r, inout V visitor) {
+    float3 inv = bvh_inverse_dir(r.d);
+    uint stack[64];
+    uint top = 1;
+    stack[0] = 0;
+    while (top > 0) {
+        top--;
+        uint index = stack[top];
+        float4 lo = nodes[index * 2];
+        float4 hi = nodes[index * 2 + 1];
+        float near;
+        if (!bvh_box(lo, hi, r, inv, near)) continue;
+        uint first = asuint(lo.w);
+        uint count = asuint(hi.w);
+        if (count == 0) {
+            uint left = index + 1, right = first;
+            float nl, nr;
+            bool hl = bvh_box(nodes[left * 2], nodes[left * 2 + 1], r, inv, nl);
+            bool hr = bvh_box(nodes[right * 2], nodes[right * 2 + 1], r, inv, nr);
+            bool left_last = !hr || (hl && nl <= nr);
+            if (hl && !left_last) { stack[top++] = left; }
+            if (hr) { stack[top++] = right; }
+            if (hl && left_last) { stack[top++] = left; }
+            continue;
+        }
+        for (uint k = 0; k < count; k++) { visitor.visit(order[first + k], r.tmax); }
+    }
 }

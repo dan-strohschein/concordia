@@ -69,6 +69,16 @@ impl GpuBvh {
     pub fn tree_rows(tree: &Tree) -> Vec<[u32; 4]> {
         node_rows(tree.nodes()).collect()
     }
+
+    /// One standalone tree as rows to follow a table's own: its leaf order, four words to a row,
+    /// then [`GpuBvh::tree_rows`].
+    pub fn packed_rows(tree: &Tree) -> Vec<[u32; 4]> {
+        tree.order()
+            .chunks(4)
+            .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(0)))
+            .chain(node_rows(tree.nodes()))
+            .collect()
+    }
 }
 
 /// Two rows a node: `[min, first]`, `[max, count]`.
