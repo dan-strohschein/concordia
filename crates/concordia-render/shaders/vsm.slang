@@ -134,6 +134,7 @@ static const uint VSM_BIN_LANES = 64;
 static const uint VSM_BIN_VIEWS = 24;
 groupshared uint g_vsm_bin[VSM_BIN_LANES];
 groupshared int4 g_vsm_rects[VSM_BIN_VIEWS];
+groupshared uint g_vsm_areas[VSM_BIN_VIEWS];
 
 // Pages in `rect` (0 when empty) and page `i` of it, row by row.
 uint rect_area(int4 rect) { return rect.z < rect.x || rect.w < rect.y ? 0 : uint(rect.z - rect.x + 1) * uint(rect.w - rect.y + 1); }
@@ -141,30 +142,36 @@ int2 rect_page(int4 rect, uint i) { uint w = uint(rect.z - rect.x + 1); return i
 
 // Sets, as a group, the walk to the one rect `rect`.
 public void vsm_bin_rect(uint lane, int4 rect) {
-    if (lane == 0) { g_vsm_rects[0] = rect; }
+    if (lane == 0) {
+        g_vsm_rects[0] = rect;
+        g_vsm_areas[0] = rect_area(rect);
+    }
     GroupMemoryBarrierWithGroupSync();
 }
 
 // Sets, as a group, the walk to the pages under the world `sphere` in views `first` to
 // `first + n - 1`.
 public void vsm_bin_sphere(uint lane, uint params, uint views, uint first, uint n, float4 sphere) {
-    if (lane < n) { g_vsm_rects[lane] = vsm_sphere_rect(params, views, first + lane, sphere.xyz, sphere.w); }
+    if (lane < n) {
+        int4 rect = vsm_sphere_rect(params, views, first + lane, sphere.xyz, sphere.w);
+        g_vsm_rects[lane] = rect;
+        g_vsm_areas[lane] = rect_area(rect);
+    }
     GroupMemoryBarrierWithGroupSync();
 }
 
 // The walk's pages over its `n` rects.
 uint bin_area(uint n) {
     uint area = 0;
-    for (uint v = 0; v < n; v++) { area += rect_area(g_vsm_rects[v]); }
+    for (uint v = 0; v < n; v++) { area += g_vsm_areas[v]; }
     return area;
 }
 
 // Page `i` (under `bin_area`) of the walk and its rect's place.
 int2 bin_page(uint i, uint n, out uint v) {
     for (v = 0; v + 1 < n; v++) {
-        uint area = rect_area(g_vsm_rects[v]);
-        if (i < area) { break; }
-        i -= area;
+        if (i < g_vsm_areas[v]) { break; }
+        i -= g_vsm_areas[v];
     }
     return rect_page(g_vsm_rects[v], i);
 }
