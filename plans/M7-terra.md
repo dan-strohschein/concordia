@@ -542,6 +542,21 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
     - **The canyon's indirect light against the path tracer** (mean absolute difference of 8-bit display values, 1280 × 720, high tier): overhead 28.3 → 4.1, ground 37.1 → 7.6.
     - **Cost:** the canyon's true price shows now that rays travel: overhead 26.0 ms a frame and ground 26.4 (before the fixes 21.9 and 18.2), 10,000 walkers 16.5 ms, the atrium unchanged (16.8). The canyon still has to reach 16.7.
     - **Found, not fixed (picture quality, step 5):** the medium tier (no ray tracing) differs from the path tracer by 41 overhead and 29 on the canyon's ground, with patches and black rocks; finer distance fields (0.6 m instead of 2.5 m voxels) did not help. The crowd's flat floor gets faint indirect light near the camera where the path tracer has none.
+  - **The same picture for less (2027-01-01, `m7-gather-cost`).** GPU frame on the RTX 3090 at 1080p, in ms:
+
+    | Scene | Before | Now |
+    |---|---|---|
+    | Canyon, overhead | 26.0 | 14.4 |
+    | Canyon, ground | 26.4 | 16.2 |
+    | Atrium, high tier | 16.8 | 11.5 |
+    | 10,000 walkers | 16.5 | 13.6 |
+    | 1,000 walkers | 12.6 | 10.6 |
+
+    - Probe lookups read filtered textures, copied from the probes' full-precision buffers (`gi/tiles.rs`), instead of 64 loads each.
+    - An evenly scaled object's distance needs no gradient (six more samples each time).
+    - A rebuilt block of the distance field rules out far objects for 64 voxels at once (1.4 → 0.1 ms in the canyon).
+    - A ray query's hit takes its triangle's normal instead of sampling the distance field round it.
+    - The canyon's indirect light is as near the path tracer as before (4.1 and 7.5). GI still takes more than the 4.0 ms of Q1: about 9 to 10 ms in the canyon and the atrium; card radiosity and the radiance cache are next.
 - **Tests first:** `crowd_of_10k_agents_avoids_overlap`; `traffic_follows_lanes_and_yields_at_junctions`; `behavior_from_runtime_ai_drives_terra_agents`; `crowd_is_deterministic_across_runs_and_threads`.
 - **Notes:** builds on M2 2.5c's crowds (per-agent Terra processors in the parallel scheduler, N1) and M4 runtime AI. `crowd_of_10k_agents_avoids_overlap` is a perf test on the reference machine and lives here (M2 2.5 refinement); M2 proves overlap at 1,000 agents and determinism at 10,000. The columnar extraction below is the natural first user of ADR-0069's chunk components (per-chunk "moved" flags).
 - **Carry-overs from M2 (M2 completion, 2026-11-23):**
