@@ -316,6 +316,31 @@ impl Slot {
         Ok(())
     }
 
+    /// [`Slot::write`] of `parts`' rows, one part after another, straight into the buffer.
+    pub(crate) fn write_rows(
+        &mut self,
+        device: &dyn Device,
+        parts: &[&[[u32; 4]]],
+        label: &str,
+    ) -> Result<(), RenderError> {
+        self.at = (self.at + 1) % Self::COPIES;
+        let bytes = parts.iter().map(|p| p.len() * 16).sum::<usize>();
+        self.ensure(device, bytes as u64, label)?;
+        if let Some(b) = self.copies[self.at].buffer
+            && bytes > 0
+        {
+            device.fill_buffer(b, 0, bytes, &mut |to| {
+                let (mut to, _) = to.as_chunks_mut::<16>();
+                for part in parts {
+                    let (now, rest) = to.split_at_mut(part.len());
+                    crate::wide::set(now, |i| crate::frame::le_row(part[i]));
+                    to = rest;
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     /// Its bindless index (valid once written, until the next write).
     pub(crate) fn index(&self) -> u32 {
         self.copies[self.at].index

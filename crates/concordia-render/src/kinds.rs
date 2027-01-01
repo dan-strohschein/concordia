@@ -6,6 +6,45 @@ use std::sync::Arc;
 
 use crate::{DrawItem, DrawKind};
 
+/// A draw's mesh as a key: cheap to keep and, between draws of one kind, to compare.
+#[derive(Debug, Clone)]
+pub(crate) struct MeshKey(Arc<DrawKind>);
+
+impl MeshKey {
+    /// `draw`'s mesh.
+    pub(crate) fn of(draw: &DrawItem) -> Self {
+        Self(draw.kind.clone())
+    }
+
+    /// The mesh.
+    pub(crate) fn mesh(&self) -> &concordia_assets::AssetRef {
+        &self.0.mesh
+    }
+}
+
+impl Ord for MeshKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match Arc::ptr_eq(&self.0, &other.0) {
+            true => std::cmp::Ordering::Equal,
+            false => self.mesh().cmp(other.mesh()),
+        }
+    }
+}
+
+impl PartialOrd for MeshKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for MeshKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for MeshKey {}
+
 /// A frame's kinds, numbered in the order its draws first name them.
 #[derive(Debug, Default)]
 pub(crate) struct Kinds {

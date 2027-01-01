@@ -57,6 +57,8 @@ pub(crate) struct GpuClipmap {
     far_count: u32,
     /// The far field's hierarchy last frame, and its cost when it was built.
     far_tree: KeptTree,
+    /// The far field's rows, kept for their memory.
+    far_rows: Vec<[[u32; 4]; INSTANCE_ROWS]>,
     compose: Pipeline,
 }
 
@@ -101,6 +103,7 @@ impl GpuClipmap {
             far: Slot::default(),
             far_count: 0,
             far_tree: KeptTree::default(),
+            far_rows: Vec::new(),
             compose: compute_pipeline(device, compiler, "clipmap.slang", "clipmap_compose")?,
         })
     }
@@ -195,10 +198,7 @@ impl GpuClipmap {
             .write(device, &row_bytes(&instance_rows), "global sdf instances")?;
         self.bricks
             .write(device, &row_bytes(&brick_rows), "global sdf bricks")?;
-        let far = self.far_rows(instances);
-        self.far_count = (far.len() / INSTANCE_ROWS) as u32;
-        let far = row_bytes(&self.with_hierarchy(far));
-        self.far.write(device, &far, "global sdf far field")?;
+        self.write_far(device, instances)?;
         let mut list = CommandList::new("global sdf");
         let voxels = self.brick.pow(3);
         for (k, first_instance, first_brick, count) in jobs {
@@ -230,41 +230,42 @@ impl GpuClipmap {
         Ok(list)
     }
 
-    /// The far field's rows (M9 9.8b2): every instance's, with the coarsest level's rows, once any
-    /// reaches past that level; else none. (All of them, so the hierarchy keeps its shape as
-    /// instances cross the edge; rays leaving the clipmap don't meet those inside it.)
-    fn far_rows(&self, instances: &[ClipInstance<'_>]) -> Vec<[u32; 4]> {
+    /// Writes the far field (M9 9.8b2): every instance's rows, with the coarsest level's, once any
+    /// reaches past that level, else none; a spare instance's; then the hierarchy over their
+    /// bounds: last frame's shape fitted to them (M7 7.0d), built again when it no longer fits them
+    /// well. (All of them, so the hierarchy keeps its shape as instances cross the edge; rays
+    /// leaving the clipmap don't meet those inside it.)
+    fn write_far(
+        &mut self,
+        device: &dyn Device,
+        instances: &[ClipInstance<'_>],
+    ) -> Result<(), RenderError> {
         let last = self.levels.len().saturating_sub(1);
-        let Some((lo, hi)) = self.model.level_bounds(last) else {
-            return Vec::new();
-        };
-        let rows =
-            crate::wide::collect(instances.len(), |i| self.instance_rows(&instances[i], last));
-        let past = |r: &[[u32; 4]; INSTANCE_ROWS]| {
-            corner(&r[3]).cmplt(lo).any() || corner(&r[4]).cmpgt(hi).any()
-        };
-        match rows.iter().any(past) {
-            true => rows.into_flattened(),
-            false => Vec::new(),
+        let mut rows = std::mem::take(&mut self.far_rows);
+        rows.clear();
+        if let Some((lo, hi)) = self.model.level_bounds(last) {
+            let row = |i: usize| self.instance_rows(&instances[i], last);
+            crate::wide::fill(&mut rows, instances.len(), row);
+            let past = |r: &[[u32; 4]; INSTANCE_ROWS]| {
+                corner(&r[3]).cmplt(lo).any() || corner(&r[4]).cmpgt(hi).any()
+            };
+            if !rows.iter().any(past) {
+                rows.clear();
+            }
         }
-    }
-
-    /// `far`'s rows, a spare instance's, then the hierarchy over their bounds: last frame's shape
-    /// fitted to them (M7 7.0d), built again when it no longer fits them well.
-    fn with_hierarchy(&mut self, mut far: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
-        let bounds: Vec<(Vec3, Vec3)> = far
-            .as_chunks::<INSTANCE_ROWS>()
-            .0
-            .iter()
-            .map(|r| (corner(&r[3]), corner(&r[4])))
-            .collect();
+        self.far_count = rows.len() as u32;
+        let bounds =
+            crate::wide::collect(rows.len(), |i| (corner(&rows[i][3]), corner(&rows[i][4])));
+        let tree = self.far_tree.over(&bounds);
+        let tree = tree.map_or_else(Vec::new, GpuBvh::packed_rows);
         // lavapipe reads one instance past the loop's end and follows its field's record: a zeroed
         // one keeps that read in bounds.
-        far.extend([[0; 4]; INSTANCE_ROWS]);
-        if let Some(tree) = self.far_tree.over(&bounds) {
-            far.extend(GpuBvh::packed_rows(tree));
-        }
-        far
+        let spare = [[0; 4]; INSTANCE_ROWS];
+        let parts = [rows.as_flattened(), &spare, &tree];
+        self.far
+            .write_rows(device, &parts, "global sdf far field")?;
+        self.far_rows = rows;
+        Ok(())
     }
 
     /// `instance`'s rows for level `k`: world → instance rows, bounds with its smallest axis scale

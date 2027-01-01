@@ -3841,7 +3841,10 @@ impl Renderer {
                 skinned: placed.pose.is_some() || *redrawn,
                 hint: d.mobility,
             };
-            Some((i as u32, ((d.entity, d.mesh.clone(), n), input)))
+            Some((
+                i as u32,
+                ((d.entity, crate::kinds::MeshKey::of(d), n), input),
+            ))
         })
     }
 
@@ -3857,7 +3860,7 @@ impl Renderer {
         s.static_hint_moved = job.static_hint_moved.len() as u64;
         for (entity, mesh, _) in &job.static_hint_moved {
             if self.hint_warned.insert(*entity) {
-                tracing::warn!(target: "concordia::render", %entity, %mesh, "mobility Static, but it moves: each move redraws its shadow pages; Auto or Movable is cheaper");
+                tracing::warn!(target: "concordia::render", %entity, mesh = %mesh.mesh(), "mobility Static, but it moves: each move redraws its shadow pages; Auto or Movable is cheaper");
             }
         }
         let skinned_static = world.draws.iter().filter(|d| {
@@ -4093,28 +4096,30 @@ impl Renderer {
                 .z
         };
         let places = kinds.each(|k| &k.mesh).ranked();
-        order.sort_by(|a, b| match (a.state.blended(), b.state.blended()) {
-            // Opaque: those with their own depth state last (untested ones draw over the rest,
-            // unwritten ones aren't painted over by what is behind them), grouped by pipeline,
-            // material and mesh (so repeats instance), culled last (so the visible ones stay one
-            // run), then entity.
-            (false, false) => {
-                let key = |d: &DrawOrder| {
-                    (
-                        !d.state.prepass(),
-                        // Back-face culled first, as before the cull mode joined the key.
-                        d.state.cull != concordia_rhi::CullMode::Back,
-                        d.state,
-                        d.material,
-                        places[d.item],
-                        !d.visible,
-                        d.item,
-                    )
-                };
-                key(a).cmp(&key(b))
+        crate::wide::sort_by(&mut order, |a, b| {
+            match (a.state.blended(), b.state.blended()) {
+                // Opaque: those with their own depth state last (untested ones draw over the rest,
+                // unwritten ones aren't painted over by what is behind them), grouped by pipeline,
+                // material and mesh (so repeats instance), culled last (so the visible ones stay one
+                // run), then entity.
+                (false, false) => {
+                    let key = |d: &DrawOrder| {
+                        (
+                            !d.state.prepass(),
+                            // Back-face culled first, as before the cull mode joined the key.
+                            d.state.cull != concordia_rhi::CullMode::Back,
+                            d.state,
+                            d.material,
+                            places[d.item],
+                            !d.visible,
+                            d.item,
+                        )
+                    };
+                    key(a).cmp(&key(b))
+                }
+                (true, true) => depth(a).total_cmp(&depth(b)).then(a.item.cmp(&b.item)),
+                (x, y) => x.cmp(&y),
             }
-            (true, true) => depth(a).total_cmp(&depth(b)).then(a.item.cmp(&b.item)),
-            (x, y) => x.cmp(&y),
         });
         let meshes = self.assign_mesh_rows(kinds, placements, &mut order);
         let bases = self.visibility_bases(world, &order, visibility);
@@ -4179,7 +4184,8 @@ impl Renderer {
             let draw = &world.draws[d.item];
             let meshlets = self.assets.meshes[&draw.mesh].meshlets;
             if let (Some(_), Some((_, info))) = (d.meshlet_row, meshlets) {
-                let key = (draw.entity, draw.mesh.clone(), occurrence[d.item]);
+                let mesh = crate::kinds::MeshKey::of(draw);
+                let key = (draw.entity, mesh, occurrence[d.item]);
                 wanted.push((key, info.meshlets));
                 at.push(i);
             }

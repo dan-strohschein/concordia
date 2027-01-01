@@ -130,6 +130,13 @@ fn extend_rows<T>(out: &mut Vec<u8>, rows: &[T], words: impl Fn(&T) -> [u32; 4])
     }
 }
 
+/// `words` as little-endian bytes.
+pub(crate) fn le_row(words: [u32; 4]) -> [u8; 16] {
+    let mut out = [0; 16];
+    write_row(&mut out, words);
+    out
+}
+
 /// Writes `words` into `to` as little-endian bytes.
 pub(crate) fn write_row(to: &mut [u8; 16], words: [u32; 4]) {
     let (parts, _) = to.as_chunks_mut::<4>();

@@ -16,7 +16,6 @@ use super::kept_tree::KeptTree;
 use super::loose::{Group, HitOwner, LooseSet};
 use super::surface_cache::CachedCard;
 use crate::RenderError;
-use crate::frame::row_bytes;
 use crate::gi::Slot;
 
 /// Rows per card.
@@ -130,13 +129,14 @@ impl CardTables {
             self.loose.ensure(device, size, "loose light")?;
             instance_rows.extend(loose_records(loose, cards, self.loose.index()));
         }
-        let words = |rows: &[[u32; 4]]| match rows.is_empty() {
-            true => row_bytes(&[[0; 4]]),
-            false => row_bytes(rows),
-        };
-        self.cards.write(device, &words(&card_rows), "card table")?;
+        for rows in [&mut card_rows, &mut instance_rows] {
+            if rows.is_empty() {
+                rows.push([0; 4]);
+            }
+        }
+        self.cards.write_rows(device, &[&card_rows], "card table")?;
         self.instances
-            .write(device, &words(&instance_rows), "card instances")?;
+            .write_rows(device, &[&instance_rows], "card instances")?;
         let work_bytes: Vec<u8> = match work.is_empty() {
             true => vec![0; 4],
             false => work.iter().flat_map(|w| w.to_le_bytes()).collect(),

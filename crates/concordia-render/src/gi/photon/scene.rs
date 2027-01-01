@@ -21,8 +21,8 @@ use crate::gi::probe_technique::placements;
 use crate::gi::scene_gpu::{RayScene, SharedScene};
 use crate::{RenderError, RenderWorld, by_key};
 
-/// A drawn instance's mesh and placement.
-type Placed = (AssetRef, Mat4);
+/// A drawn instance's field (its place among the scene's) and placement.
+type Placed = (u32, Mat4);
 
 /// The scene's fields and clipmap.
 pub(crate) struct PhotonScene {
@@ -111,40 +111,42 @@ impl PhotonScene {
             self.placed.clear();
         }
         self.clipmap.follow(eye);
-        let drawn = |d: &crate::DrawItem| (d.entity, (d.mesh.clone(), d.world));
-        let now = by_key::sorted(
-            world
-                .draws
-                .iter()
-                .filter(|d| self.fields.contains_key(&d.mesh))
-                .map(drawn)
-                .collect(),
-        );
-        let changed: Vec<Placed> = by_key::differing(&now, &self.placed)
-            .into_iter()
-            .cloned()
-            .collect();
-        for placement in &changed {
-            self.mark(placement);
-        }
         // Each mesh's field and its first record, in the atlas's order.
-        let fields: BTreeMap<&AssetRef, (&MeshSdf, u32)> = self
+        let fields: Vec<(&MeshSdf, u32)> = self
             .fields
-            .iter()
+            .values()
             .enumerate()
-            .map(|(k, (mesh, field))| (mesh, (field, self.atlas.first_record(k))))
+            .map(|(k, field)| (field, self.atlas.first_record(k)))
             .collect();
-        let instances: Vec<ClipInstance<'_>> = now
-            .iter()
-            .filter_map(|(_, (mesh, world))| {
-                let &(field, first_record) = fields.get(mesh)?;
-                Some(ClipInstance {
-                    field,
-                    first_record,
-                    world: *world,
-                })
+        let places: BTreeMap<&AssetRef, u32> = self.fields.keys().zip(0..).collect();
+        let kinds = crate::kinds::Kinds::of(&world.draws);
+        let field_of = kinds.each(|k| places.get(&k.mesh).copied());
+        let now = by_key::sorted(crate::wide::filter_map(world.draws.len(), |i| {
+            let draw = &world.draws[i];
+            Some((draw.entity, (field_of[i]?, draw.world)))
+        }));
+        let changed = by_key::differing(&now, &self.placed);
+        let boxes = crate::wide::collect(changed.len(), |i| {
+            let (field, world) = *changed[i];
+            self.clipmap.world_bounds(&ClipInstance {
+                field: fields[field as usize].0,
+                first_record: 0,
+                world,
             })
-            .collect();
+        });
+        // The bricks near what moved, came or went.
+        for (lo, hi) in boxes {
+            self.clipmap.mark_changed(lo, hi);
+        }
+        let instances: Vec<ClipInstance<'_>> = crate::wide::collect(now.len(), |i| {
+            let (field, world) = now[i].1;
+            let (field, first_record) = fields[field as usize];
+            ClipInstance {
+                field,
+                first_record,
+                world,
+            }
+        });
         let list = self
             .clipmap
             .update(device, self.atlas.refs(), &instances, usize::MAX)?;
@@ -182,19 +184,6 @@ impl PhotonScene {
     pub(crate) fn traced(&self, world: &RenderWorld) -> Vec<u32> {
         let own = self.hardware.as_ref().filter(|_| self.rays.is_some());
         own.map_or_else(Vec::new, |(proxies, _)| proxies.placed_draws(world))
-    }
-
-    /// Marks the bricks near an instance's placement.
-    fn mark(&mut self, (mesh, world): &(AssetRef, Mat4)) {
-        let Some(field) = self.fields.get(mesh) else {
-            return;
-        };
-        let (lo, hi) = self.clipmap.world_bounds(&ClipInstance {
-            field,
-            first_record: 0,
-            world: *world,
-        });
-        self.clipmap.mark_changed(lo, hi);
     }
 
     /// The far field beyond the clipmap (M9 9.8b2): its instances and the fields' atlas.

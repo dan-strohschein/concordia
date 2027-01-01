@@ -81,6 +81,16 @@ impl JobSystem {
         self.pool.install(|| each.filter_map(f).collect())
     }
 
+    /// Sorts `items` by `order`, equal ones staying in order.
+    pub fn par_sort_by<T, F>(&self, items: &mut [T], order: F)
+    where
+        T: Send,
+        F: Fn(&T, &T) -> std::cmp::Ordering + Sync,
+    {
+        let order = &order;
+        self.pool.install(|| items.par_sort_by(order));
+    }
+
     /// Maps each chunk in parallel, then reduces the results in chunk order; `None` if `data` is empty.
     pub fn par_map_reduce<T, A, M, R>(
         &self,

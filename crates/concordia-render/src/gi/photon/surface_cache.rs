@@ -369,7 +369,9 @@ impl SurfaceCache {
         let mut last: Option<(&AssetRef, usize)> = None;
         for (item, draw) in world.draws.iter().enumerate() {
             let count = match last {
-                Some((mesh, count)) if *mesh == draw.mesh => count,
+                Some((mesh, count)) if std::ptr::eq(mesh, &draw.mesh) || *mesh == draw.mesh => {
+                    count
+                }
                 _ => self.cards.get(&draw.mesh).map_or(0, Vec::len),
             };
             last = Some((&draw.mesh, count));
@@ -414,7 +416,17 @@ impl SurfaceCache {
         self.missing.clear();
         let mut pending = Vec::new();
         let mut short = Vec::new();
+        // Both in entity order: one walk pairs them.
+        let holders: Vec<EntityId> = self.entries.keys().map(|(entity, _)| *entity).collect();
+        let mut holders = holders.into_iter().peekable();
+        let mut last = None;
         for (entity, draws) in seen.entities() {
+            while holders.next_if(|h| *h < entity).is_some() {}
+            let holds = holders.peek() == Some(&entity);
+            if !holds && !self.may_seat(world, draws, &mut last) {
+                short.push((entity, draws));
+                continue;
+            }
             let whole = self.seat(world, entity, draws, None);
             self.uncaptured(entity, draws, &mut pending);
             if !whole {
@@ -453,9 +465,6 @@ impl SurfaceCache {
         if held.count() >= most {
             return true;
         }
-        if side.is_none() && !self.may_seat(world, entity, draws) {
-            return false;
-        }
         let mut whole = true;
         for c in 0..most {
             let Some(item) = Seen::item(draws, c) else {
@@ -486,16 +495,24 @@ impl SurfaceCache {
         whole
     }
 
-    /// Whether the atlas may have room for a card of `entity`: cheap, for a crowd it hasn't.
-    fn may_seat(&self, world: &RenderWorld, entity: EntityId, draws: &[EntityDraw]) -> bool {
+    /// Whether the atlas may have room for a card of an entity without any: cheap, for a crowd it
+    /// hasn't. `last`: the mesh asked about before, and its smallest card's longer side.
+    fn may_seat<'w>(
+        &self,
+        world: &'w RenderWorld,
+        draws: &[EntityDraw],
+        last: &mut Option<(&'w AssetRef, f32)>,
+    ) -> bool {
         let [(_, (item, _))] = draws else {
             return true;
         };
-        if self.entries.contains_key(&(entity, 0)) {
-            return true;
-        }
         let draw = &world.draws[*item];
-        let least = self.least.get(&draw.mesh).copied().unwrap_or(0.0);
+        // Neighbours usually share their mesh.
+        let least = match *last {
+            Some((mesh, least)) if std::ptr::eq(mesh, &draw.mesh) => least,
+            _ => self.least.get(&draw.mesh).copied().unwrap_or(0.0),
+        };
+        *last = Some((&draw.mesh, least));
         let side = self.least_texels(least, &draw.world);
         !self.atlas.is_full_for(side) && !self.reserved_from(side)
     }
@@ -935,8 +952,13 @@ impl Seen {
 
     /// Of one entity's `draws`, the one card `c` is captured from: the last that has it.
     pub(crate) fn item(draws: &[EntityDraw], c: usize) -> Option<usize> {
+        Self::item_with(draws, c).map(|(item, _)| item)
+    }
+
+    /// [`Seen::item`], and how many cards its mesh has.
+    pub(crate) fn item_with(draws: &[EntityDraw], c: usize) -> Option<(usize, usize)> {
         let has = draws.iter().rev().find(|(_, (_, n))| *n > c);
-        has.map(|(_, (item, _))| *item)
+        has.map(|(_, with)| *with)
     }
 
     /// The draw `entity`'s card `c` is captured from.

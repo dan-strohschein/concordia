@@ -263,7 +263,13 @@ impl GiScene {
         let mut last: Option<(Kind<'_>, Option<(u32, u32)>)> = None;
         for (mesh, material, world) in instances {
             let known = match last {
-                Some((kind, known)) if kind == (mesh, material) => known,
+                // One kind's draws name the same allocation.
+                Some((kind, known))
+                    if std::ptr::eq(kind.0, mesh) && std::ptr::eq(kind.1, material)
+                        || kind == (mesh, material) =>
+                {
+                    known
+                }
                 _ => self
                     .meshes
                     .get(mesh)

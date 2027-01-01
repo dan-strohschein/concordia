@@ -59,12 +59,6 @@ pub(crate) struct Held<'a> {
 }
 
 impl Held<'_> {
-    /// Whether `entity`, without cards, is new: it gets them this frame, or joins the missing.
-    fn is_new(&self, entity: EntityId) -> bool {
-        debug_assert!(self.missing.is_sorted());
-        self.missing.binary_search(&entity).is_err()
-    }
-
     /// Each entity with cards: how many are captured now, and whether all hold a capture.
     fn owners(&self) -> Vec<Owner> {
         let mut out: Vec<Owner> = Vec::new();
@@ -118,17 +112,21 @@ impl LooseSet {
         let draw = |item: usize| &world.draws[item];
         let mut donors = HashMap::new();
         let mut at = owners.iter().peekable();
+        debug_assert!(held.missing.is_sorted());
+        let mut missing = held.missing.iter().peekable();
         let mut loose = Vec::new();
         for (entity, draws) in seen.entities() {
             while at.next_if(|o| o.entity < entity).is_some() {}
             let owner = at.next_if(|o| o.entity == entity);
-            if owner.is_none() && held.is_new(entity) {
+            while missing.next_if(|m| **m < entity).is_some() {}
+            // Without cards and not missing, it is new: it gets them this frame, or joins the missing.
+            if owner.is_none() && missing.peek() != Some(&&entity) {
                 continue;
             }
-            let Some(main) = Seen::item(draws, 0).map(draw) else {
+            let Some((main, count)) = Seen::item_with(draws, 0) else {
                 continue;
             };
-            let count = held.meshes.get(&main.mesh).map_or(0, Vec::len);
+            let main = draw(main);
             if let Some(o) = owner.filter(|o| o.held && o.cards == count) {
                 let key = (&main.mesh, crate::instance_params::look_hash(main));
                 donors.entry(key).or_insert((o.entity, o.placed));
@@ -163,9 +161,18 @@ impl LooseSet {
     ) -> Self {
         let mut out = Self::default();
         let mut known: HashMap<*const DrawKind, u32> = HashMap::new();
+        out.members.reserve(loose.len());
+        out.draws.reserve(loose.len());
+        // Neighbours usually share their kind.
+        let mut last: Option<(*const DrawKind, u32)> = None;
         for (item, draw) in loose {
             out.draws.push(*item as u32);
-            let group = *known.entry(Arc::as_ptr(&draw.kind)).or_insert_with(|| {
+            let kind = Arc::as_ptr(&draw.kind);
+            if let Some((_, group)) = last.filter(|(k, _)| *k == kind) {
+                out.members.push((group, draw.world));
+                continue;
+            }
+            let group = *known.entry(kind).or_insert_with(|| {
                 let look = crate::instance_params::look_hash(draw);
                 let cards = held.meshes.get(&draw.mesh).map_or(&[][..], Vec::as_slice);
                 out.groups.push(Group {
@@ -179,6 +186,7 @@ impl LooseSet {
                 });
                 (out.groups.len() - 1) as u32
             });
+            last = Some((kind, group));
             out.members.push((group, draw.world));
         }
         out

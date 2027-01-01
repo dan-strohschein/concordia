@@ -66,6 +66,17 @@ pub(crate) fn set<T: Send>(out: &mut [T], f: impl Fn(usize) -> T + Sync) {
     }
 }
 
+/// Sorts `items` by `order`, equal ones staying in order.
+pub(crate) fn sort_by<T: Send>(
+    items: &mut [T],
+    order: impl Fn(&T, &T) -> std::cmp::Ordering + Sync,
+) {
+    match pool(items.len()) {
+        Some(jobs) => jobs.par_sort_by(items, order),
+        None => items.sort_by(order),
+    }
+}
+
 /// Calls `f` with each item of `parts`, of `n` items' work in all.
 pub(crate) fn each<T: Send>(parts: &mut [T], n: usize, f: impl Fn(&mut T) + Sync) {
     match pool(n) {
@@ -91,6 +102,17 @@ mod tests {
             let mut out = vec![0; n];
             super::set(&mut out, |i| i + 1);
             assert!(out.into_iter().eq(1..=n));
+        }
+    }
+
+    #[test]
+    fn sorting_keeps_equal_items_in_order_on_one_thread_or_many() {
+        for n in [3, 10_000] {
+            let mut items: Vec<(usize, usize)> = (0..n).map(|i| (i * 7 % 5, i)).collect();
+            let mut want = items.clone();
+            want.sort();
+            super::sort_by(&mut items, |a, b| a.0.cmp(&b.0));
+            assert_eq!(items, want);
         }
     }
 }
