@@ -87,6 +87,11 @@ impl ProbeVolume {
         self.probes.as_ref().map(GiProbes::params_index)
     }
 
+    /// Where moves matter to the probes this frame (the rest needn't be in `VolumeFrame::changed`).
+    pub(crate) fn region(&self, camera: &Mat4) -> super::moved::Bounds {
+        super::moved::region(&grid(&self.settings, camera))
+    }
+
     /// This frame's update of the probes over `scene` (settled at once when the lattice resets).
     pub(crate) fn prepare(
         &mut self,
@@ -100,10 +105,12 @@ impl ProbeVolume {
                 frame.compiler,
             )?);
         }
-        let moved = self.moved.frame(&frame.changed, self.settings.turns);
+        let lattice = grid(&self.settings, frame.camera);
+        let turns = self.settings.turns;
+        let moved = self.moved.frame(&frame.changed, turns, &lattice);
         let mut inputs = GiInputs {
             moved,
-            ..self.inputs(frame.world, frame.camera, frame.sky)
+            ..self.inputs(frame.world, lattice, frame.sky)
         };
         self.frame = self.frame.wrapping_add(1);
         let catches_up = self.catches_up();
@@ -136,11 +143,11 @@ impl ProbeVolume {
         self.settings.turns <= 1 && self.moved.catches_up()
     }
 
-    /// The update's inputs from the render world and the camera.
-    fn inputs(&mut self, world: &RenderWorld, camera: &Mat4, sky: Option<[Vec3; 9]>) -> GiInputs {
+    /// The update's inputs from the render world, for the lattice `grid`.
+    fn inputs(&mut self, world: &RenderWorld, grid: ProbeGrid, sky: Option<[Vec3; 9]>) -> GiInputs {
         let (light_events, light_changes) = self.lights.frame(&world.punctual);
         GiInputs {
-            grid: grid(&self.settings, camera),
+            grid,
             rays: self.settings.rays,
             frame: self.frame,
             sun: GiSun::of(world),

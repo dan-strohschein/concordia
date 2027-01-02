@@ -91,7 +91,7 @@ pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
     }
 }
 
-/// Adds `anim.pose`, `anim.sample`, `anim.montage` and then `anim.attach` to `FrameEnd`.
+/// Adds `anim.pose`, `anim.move_speed`, `anim.sample`, `anim.montage` and then `anim.attach` to `FrameEnd`.
 pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
     let rest = library.clone();
     schedule.add_processor(
@@ -105,6 +105,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
             .reads::<InitialPose>()
             .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| give_rest_poses(&rest, view)),
     );
+    crate::move_speed::add_move_speed(schedule);
     schedule.add_processor(
         processor(SAMPLE, Phase::FrameEnd)
             .writes::<AnimPlayer>()

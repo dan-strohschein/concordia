@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "full": 1.5,
+    "last": null,
+    "parameter": "walk_amount",
+    "settle": 0.15000000596046448
+  },
+  "description": "Writes how fast this entity moves over the ground into a number of its animation graph: 0\nstanding, 1 at `full` or faster.",
+  "properties": {
+    "full": {
+      "description": "The speed that writes 1, in meters per second (more than 0).",
+      "type": "number"
+    },
+    "last": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      ],
+      "description": "Where the entity was when last read (the engine's; leave it out)."
+    },
+    "parameter": {
+      "description": "The graph's number to write.",
+      "type": "string"
+    },
+    "settle": {
+      "description": "How long a change of speed takes to show, in seconds (0: at once).",
+      "type": "number"
+    }
+  },
+  "title": "MoveSpeed",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "MoveSpeed"
+}

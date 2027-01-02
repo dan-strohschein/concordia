@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use concordia_assets::{AnimGraph, AssetDb, AssetKind, AssetRef, ClipData, SkinData, Skinned};
-use concordia_core::id::EntityId;
+use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_reflect::TypeRegistry;
 use concordia_terra::{Without, World};
+use concordia_terra_sim::TemplateLibrary;
 
 use crate::clip::BoundClip;
 use crate::error::AnimError;
@@ -103,14 +104,28 @@ impl AnimLibrary {
         registry: &TypeRegistry,
         world: &mut World,
     ) -> Result<(Self, LoadReport), AnimError> {
+        Self::load_with(db, registry, world, &TemplateLibrary::default())
+    }
+
+    /// [`AnimLibrary::load`], and the same for what `templates` may spawn in play (M7).
+    pub fn load_with(
+        db: &mut AssetDb,
+        registry: &TypeRegistry,
+        world: &mut World,
+        templates: &TemplateLibrary,
+    ) -> Result<(Self, LoadReport), AnimError> {
         let References {
-            skins,
-            clips: pairs,
-            graphs,
+            mut skins,
+            clips: mut pairs,
+            mut graphs,
             both,
         } = references(world)?;
-        let mut library = Self::new();
         let mut report = LoadReport::default();
+        let cast = references(&mut cast(templates, &mut report))?;
+        skins.extend(cast.skins);
+        pairs.extend(cast.clips);
+        graphs.extend(cast.graphs);
+        let mut library = Self::new();
         for id in both {
             report.problems.push(format!(
                 "entity {id} has both AnimPlayer and AnimGraphPlayer; the graph plays"
@@ -281,6 +296,28 @@ fn references(world: &mut World) -> Result<References, AnimError> {
         graphs,
         both,
     })
+}
+
+/// The components that make a template's entities animate.
+const ANIMATED: [&str; 3] = ["Skinned", "AnimPlayer", "AnimGraphPlayer"];
+
+/// A world holding one of each of `templates` that animates; one that can't be spawned is
+/// reported.
+fn cast(templates: &TemplateLibrary, report: &mut LoadReport) -> World {
+    let mut world = World::new();
+    let mut ids = DeterministicIdGen::new(0);
+    for template in templates.0.values() {
+        let names = template.component_names();
+        if !ANIMATED.iter().any(|a| names.contains(a)) {
+            continue;
+        }
+        if let Err(e) = template.spawn_batch(&mut world, &mut ids, 1, |_| None) {
+            report
+                .problems
+                .push(format!("template {}: {e}", template.name));
+        }
+    }
+    world
 }
 
 /// Adds the clips skinned entities may switch to in play (M21 21.39): their `ClipLibrary`

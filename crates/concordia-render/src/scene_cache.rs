@@ -152,11 +152,18 @@ impl SceneCache {
             moved.retain(|(id, _)| !dirty.contains(id));
         }
         let (mut upserts, mut removed) = (Vec::new(), Vec::new());
-        for id in dirty {
+        let dirty: Vec<EntityId> = dirty.into_iter().collect();
+        for &id in &dirty {
             self.link(world, id);
-            match crate::extract::placement(world, id) {
-                Some(matrix) => {
-                    let mut items = Box::new(EntityItems::extract_with(world, id, matrix, poses));
+        }
+        let extracted = concordia_core::wide::collect(dirty.len(), |i| {
+            let matrix = crate::extract::placement(world, dirty[i])?;
+            let items = EntityItems::extract_with(world, dirty[i], matrix, poses);
+            Some(Box::new(items))
+        });
+        for (id, items) in dirty.into_iter().zip(extracted) {
+            match items {
+                Some(mut items) => {
                     self.kinds.share_items(&mut items);
                     let before = self.sent.insert(id, Sent::of(&items));
                     if let Some(patch) = instance_patch(world, id, before, &items) {
@@ -262,10 +269,12 @@ fn instance_patch(
 }
 
 /// `new` with its instances placed (M21 21.11): an instance patch merged into the instances
-/// `old` holds, and the placements `old` had brought up to date where the patch (or nothing)
+/// held `before`, and the placements those had brought up to date where the patch (or nothing)
 /// changed them.
-fn merge_patch(old: Option<Box<EntityItems>>, mut new: Box<EntityItems>) -> Box<EntityItems> {
-    let before = old.and_then(|o| o.instanced);
+fn merge_patch(
+    before: Option<crate::InstancedItems>,
+    mut new: Box<EntityItems>,
+) -> Box<EntityItems> {
     let Some(instanced) = &mut new.instanced else {
         return new;
     };
@@ -296,15 +305,17 @@ fn merge_patch(old: Option<Box<EntityItems>>, mut new: Box<EntityItems>) -> Box<
     new
 }
 
-/// `items` for blending from: an instanced mesh keeps only its placement matrix, so the
-/// instances stay held once and edits update them in place.
-fn without_instances(items: &EntityItems) -> EntityItems {
-    let mut out = items.clone();
-    if let Some(i) = &mut out.instanced {
-        i.rows = crate::InstanceRows::Whole(Arc::default());
-        i.placed = None;
-    }
-    out
+/// Takes `items`' instances, leaving only their placement matrix to blend from, so the instances
+/// stay held once and edits update them in place.
+fn take_instances(items: &mut EntityItems) -> Option<crate::InstancedItems> {
+    let instanced = items.instanced.as_mut()?;
+    let rows = crate::InstanceRows::Whole(Arc::default());
+    let bare = crate::InstancedItems {
+        rows: std::mem::replace(&mut instanced.rows, rows),
+        placed: instanced.placed.take(),
+        ..instanced.clone()
+    };
+    Some(bare)
 }
 
 /// The render side: the mirror of a [`SceneCache`], assembled into a [`RenderWorld`] on demand.
@@ -317,7 +328,7 @@ pub struct RenderScene {
     motions: Vec<Motion>,
     /// The entities changed in the latest tick, and how the tick before had them (`None`: they
     /// are new, or aren't drawn between ticks).
-    changed: BTreeMap<EntityId, Option<EntityItems>>,
+    changed: BTreeMap<EntityId, Option<Box<EntityItems>>>,
     world: RenderWorld,
     /// Whether `world` must be assembled again, not just moved.
     stale: bool,
@@ -431,25 +442,21 @@ impl RenderScene {
         self.world.time = time;
     }
 
-    /// Applies the delta of a new simulation tick, remembering the moved entities' previous items.
+    /// Applies the delta of a new simulation tick, remembering the changed entities' previous items.
     pub fn apply_tick(&mut self, delta: SceneDelta) {
-        let mut previous = Vec::new();
-        if let SceneDelta::Changes { upserts, .. } = &delta {
-            for (id, _) in upserts {
-                if let Some(old) = self.held.get_mut(id) {
-                    previous.push((*id, Some(without_instances(old.now()))));
-                }
-            }
-        }
-        self.apply(delta);
-        self.changed.extend(previous);
+        self.take(delta, true);
     }
 
     /// Applies a delta from the engine side.
     pub fn apply(&mut self, delta: SceneDelta) {
-        self.settle_changed();
+        self.take(delta, false);
+    }
+
+    /// Applies `delta`; with `remember`, what changed is drawn between its old and new items.
+    fn take(&mut self, delta: SceneDelta, remember: bool) {
         match delta {
             SceneDelta::Full(items) => {
+                self.changed.clear();
                 self.held = items
                     .into_iter()
                     .map(|(id, mut items)| {
@@ -465,6 +472,7 @@ impl RenderScene {
                 moved,
                 removed,
             } => {
+                self.settle_changed(&upserts);
                 self.move_to(&moved);
                 if upserts.is_empty() && removed.is_empty() {
                     return;
@@ -478,19 +486,29 @@ impl RenderScene {
                 for id in removed {
                     self.held.remove(&id);
                 }
-                for (id, items) in upserts {
-                    let old = self.held.remove(&id);
-                    let rows = old.as_ref().map_or_else(Rows::default, |h| h.rows);
-                    let items = merge_patch(old.map(|h| h.items), items);
-                    let held = Held {
-                        rows,
-                        ..Held::new(items)
-                    };
-                    self.held.insert(id, held);
-                    self.changed.insert(id, None);
-                }
+                let changed = upserts.into_iter().map(|(id, items)| {
+                    let before = self.hold(id, items);
+                    (id, before.filter(|_| remember))
+                });
+                self.changed = changed.collect();
             }
         }
+    }
+
+    /// Holds `id`'s new items; returns its old ones, as they were drawn last.
+    fn hold(&mut self, id: EntityId, items: Box<EntityItems>) -> Option<Box<EntityItems>> {
+        let Some(held) = self.held.get_mut(&id) else {
+            let items = merge_patch(None, items);
+            self.held.insert(id, Held::new(items));
+            return None;
+        };
+        held.now();
+        let instances = take_instances(&mut held.items);
+        held.at = None;
+        Some(std::mem::replace(
+            &mut held.items,
+            merge_patch(instances, items),
+        ))
     }
 
     /// Whether an entity's new items can go where its old ones are.
@@ -500,11 +518,13 @@ impl RenderScene {
         takes.is_some() && held.is_some_and(|h| h.items.takes() == takes)
     }
 
-    /// Draws what changed last tick as it is now.
-    fn settle_changed(&mut self) {
+    /// Draws what changed last tick as it is now, unless it is among `upserts` (in id order)
+    /// again.
+    fn settle_changed(&mut self, upserts: &[(EntityId, Box<EntityItems>)]) {
         let settled = self.stale || self.shown == Some(1.0);
         for (id, _) in std::mem::take(&mut self.changed) {
-            let Some(held) = self.held.get_mut(&id).filter(|_| !settled) else {
+            let again = upserts.binary_search_by_key(&id, |(id, _)| *id).is_ok();
+            let Some(held) = self.held.get_mut(&id).filter(|_| !settled && !again) else {
                 continue;
             };
             self.stale |= held.items.takes().is_none();
@@ -580,7 +600,7 @@ impl RenderScene {
                 return self.assemble(alpha);
             }
             let rows = held.rows;
-            let items = between(before.as_ref(), held.now(), alpha);
+            let items = between(before.as_deref(), held.now(), alpha);
             self.world.put(rows, items.into_owned());
         }
     }
@@ -589,7 +609,7 @@ impl RenderScene {
     fn assemble(&mut self, alpha: f32) {
         let mut out = Assembly::default();
         for (id, held) in &mut self.held {
-            let before = self.changed.get(id).and_then(Option::as_ref);
+            let before = self.changed.get(id).and_then(Option::as_deref);
             held.rows = out.push(&between(before, held.now(), alpha));
         }
         self.world = out.finish();
@@ -641,7 +661,7 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
     if let (Some(a), Some(b)) = (&before.pose, &mut out.pose) {
         b.world = lerp_matrix(a.world, b.world, alpha);
         if let Ok(pose) = a.pose.lerp(&b.pose, alpha) {
-            b.pose = pose;
+            b.pose = Arc::new(pose);
         }
     }
     if let (Some(a), Some(b)) = (&before.pieces, &mut out.pieces) {

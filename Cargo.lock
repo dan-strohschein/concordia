@@ -714,6 +714,7 @@ dependencies = [
  "concordia-scene",
  "concordia-script-protocol",
  "concordia-terra",
+ "concordia-terra-sim",
  "criterion",
  "insta",
  "proptest",

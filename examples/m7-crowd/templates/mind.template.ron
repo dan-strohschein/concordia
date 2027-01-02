@@ -4,6 +4,6 @@ Template(
     traits: {},
     components: {
         "Name": "Mind",
-        "ai.Brain": (tree: "ai/stroll.bt.ron"),
+        "ai.Agent": (profile: "ai/stroller.profile.ron"),
     },
 )

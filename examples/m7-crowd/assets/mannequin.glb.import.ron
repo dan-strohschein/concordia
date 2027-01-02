@@ -1,0 +1,17 @@
+Sidecar(
+    id: "01a2d446-caaf-733e-bef7-969a4624fb20",
+    importer: "gltf",
+    importer_version: 12,
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "clip/idle": "39605d89-03b4-5769-acff-a3459a2d3975",
+        "clip/walk": "52e8752e-0a9f-56f8-9e73-9415d17a7553",
+        "material/mannequin": "16f18599-8b06-556b-88cc-fd1972d5d236",
+        "mesh/mesh/0": "eef32111-9a74-585e-a7cd-e4dfa26ad2a8",
+        "skin/0": "9b5bf379-fe7f-5680-8e81-8a9eb5b6e811",
+        "texture/mannequin": "4b79ff85-039b-5a8e-b4c8-612d1f7aea13",
+    },
+)

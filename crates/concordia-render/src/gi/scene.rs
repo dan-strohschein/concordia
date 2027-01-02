@@ -2,14 +2,16 @@
 //! this frame (refitted when only transforms change).
 
 use crate::kinds::Kinds;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_assets::{AssetRef, Material, MaterialNode, MeshData};
-use concordia_bvh::{Accel, Bvh, Triangle};
+use concordia_bvh::{Accel, Bvh, Instance, Triangle};
 use concordia_core::math::{Mat4, Vec3};
+use concordia_core::quick_hash::QuickMap;
 
 use super::GiError;
+use super::moved::Bounds;
 
 /// What a GI ray sees of a material: diffuse albedo and emission (nits).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -57,8 +59,8 @@ pub struct GiScene {
     /// The look of a material GI doesn't know (a mid grey), once needed.
     fallback: Option<u32>,
     accel: Accel,
-    /// What the instance level was built over: (proxy, world) per instance.
-    placed: Vec<(u32, Mat4)>,
+    /// The proxies are others than the instance level's: it must be built anew.
+    stale: bool,
     instance_materials: Vec<u32>,
     /// Changes with anything in it; no two scenes' are equal (0: never changed).
     revision: u64,
@@ -108,13 +110,63 @@ pub fn proxy(mesh: &MeshData) -> Result<Vec<Triangle>, GiError> {
         .collect())
 }
 
-/// The placements of `now` and of `before` that aren't the same at the same index.
-#[allow(clippy::type_complexity)]
-fn differing(now: &[(u32, Mat4)], before: &[(u32, Mat4)]) -> (Vec<(u32, Mat4)>, Vec<(u32, Mat4)>) {
-    let other = |a: &[(u32, Mat4)], b: &[(u32, Mat4)]| -> Vec<(u32, Mat4)> {
-        concordia_core::wide::filter_map(a.len(), |i| (b.get(i) != Some(&a[i])).then_some(a[i]))
+fn instance((mesh, world): (u32, Mat4)) -> Instance {
+    Instance { mesh, world }
+}
+
+/// `instance`'s world bounds, if they reach one of `regions` (`None`: anywhere); `None` too for an
+/// unknown mesh.
+fn reaching(proxies: &[Bvh], instance: &Instance, regions: Option<&[Bounds]>) -> Option<Bounds> {
+    let world = &instance.world;
+    let (lo, hi) = proxies.get(instance.mesh as usize)?.bounds();
+    let meets = |(lo, hi): &Bounds| {
+        let meets = |(a, b): &Bounds| lo.cmple(*b).all() && hi.cmpge(*a).all();
+        regions.is_none_or(|r| r.iter().any(meets))
     };
-    (other(now, before), other(before, now))
+    // Most of a crowd is far off: a sphere round the box tells, cheaper than its corners.
+    let axes = [world.x_axis, world.y_axis, world.z_axis].map(|a| a.truncate().length_squared());
+    let radius = lo.abs().max(hi.abs()).length() * axes.iter().sum::<f32>().sqrt() * 1.001;
+    let at = world.w_axis.truncate();
+    if radius.is_finite() && !meets(&(at - radius, at + radius)) {
+        return None;
+    }
+    let corners = (0..8).map(|i| {
+        let pick = |bit: u32, a: f32, b: f32| if i & bit == 0 { a } else { b };
+        world.transform_point3(Vec3::new(
+            pick(1, lo.x, hi.x),
+            pick(2, lo.y, hi.y),
+            pick(4, lo.z, hi.z),
+        ))
+    });
+    let bounds = corners.fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(a, b), c| (a.min(c), b.max(c)),
+    );
+    meets(&bounds).then_some(bounds)
+}
+
+/// The bounds of the instances in `now` or `before` but not both (by mesh and exact transform,
+/// counting repeats): one that only changed its place in the list didn't change.
+fn unpaired(now: &[(Instance, Bounds)], before: &[(Instance, Bounds)]) -> Vec<Bounds> {
+    let key = |i: &Instance| (i.mesh, i.world.to_cols_array().map(f32::to_bits));
+    let mut count: QuickMap<(u32, [u32; 16]), i64> = QuickMap::default();
+    for (i, _) in now {
+        *count.entry(key(i)).or_default() += 1;
+    }
+    for (i, _) in before {
+        *count.entry(key(i)).or_default() -= 1;
+    }
+    let mut changed = Vec::new();
+    for (side, list) in [(1, now), (-1, before)] {
+        for (i, bounds) in list {
+            let left = count.get_mut(&key(i));
+            if let Some(n) = left.filter(|n| **n * side > 0) {
+                *n -= side;
+                changed.push(*bounds);
+            }
+        }
+    }
+    changed
 }
 
 /// A whole index list is triangles over existing vertices.
@@ -211,7 +263,7 @@ impl GiScene {
             }
         }
         // The instance level holds copies of the proxies: rebuild it next update.
-        self.placed.clear();
+        self.stale = true;
         self.mesh_version += 1;
         self.revise();
         Ok(())
@@ -229,7 +281,7 @@ impl GiScene {
         {
             *moved = i;
         }
-        self.placed.clear();
+        self.stale = true;
         self.mesh_version += 1;
         self.revise();
         true
@@ -258,23 +310,43 @@ impl GiScene {
         });
         let (placed, looks): (Vec<_>, Vec<_>) = known.unzip();
         let skipped = instances.len() - placed.len();
-        self.put((placed, looks), skipped, Walk::Software)
+        let now = |i: usize| instance(placed[i]);
+        let report = self.put((placed.len(), now), looks, Walk::Software, None);
+        UpdateReport { skipped, ..report }
     }
 
-    /// [`GiScene::update`] with `world`'s draws, for rays that `walk` it so.
+    /// [`GiScene::update`] with `world`'s draws, for rays that `walk` it so; only changes that
+    /// reach one of `regions` are reported.
     pub(crate) fn place(
         &mut self,
         world: &crate::RenderWorld,
         kinds: &Kinds,
         walk: Walk,
+        regions: &[Bounds],
     ) -> UpdateReport {
         let draws = &world.draws;
         let known = kinds.each(|k| self.known(&k.mesh, &k.material));
-        let placed =
-            concordia_core::wide::filter_map(draws.len(), |i| Some((known[i]?.0, draws[i].world)));
-        let looks = concordia_core::wide::filter_map(draws.len(), |i| Some(known[i]?.1));
-        let skipped = draws.len() - placed.len();
-        self.put((placed, looks), skipped, walk)
+        let all = known.answers().iter().all(Option::is_some);
+        // Without proxies for all, only those with one are placed.
+        let some = match all {
+            true => Vec::new(),
+            false => concordia_core::wide::filter_map(draws.len(), |i| known[i].map(|_| i)),
+        };
+        let count = if all { draws.len() } else { some.len() };
+        let of = |k: usize| {
+            let i = if all { k } else { some[k] };
+            (known[i].unwrap_or_default(), draws[i].world)
+        };
+        let looks = concordia_core::wide::collect(count, |k| of(k).0.1);
+        let now = |k: usize| {
+            let ((mesh, _), world) = of(k);
+            instance((mesh, world))
+        };
+        let report = self.put((count, now), looks, walk, Some(regions));
+        UpdateReport {
+            skipped: draws.len() - count,
+            ..report
+        }
     }
 
     /// The proxy of `mesh` and the look of `material`; `None` for a mesh without a proxy.
@@ -283,96 +355,71 @@ impl GiScene {
         Some((proxy, self.look_of(material)))
     }
 
-    /// Places instances of proxies (`placed`) with the looks `materials`.
+    /// Places `count` instances of proxies, `now(i)` each, with the looks `materials`.
     fn put(
         &mut self,
-        (placed, materials): (Vec<(u32, Mat4)>, Vec<u32>),
-        skipped: usize,
+        (count, now): (usize, impl Fn(usize) -> Instance + Sync + Send),
+        materials: Vec<u32>,
         walk: Walk,
+        regions: Option<&[Bounds]>,
     ) -> UpdateReport {
-        let was = &self.placed;
-        let alike = |f: fn(&(u32, Mat4), &(u32, Mat4)) -> bool| {
-            placed.len() == was.len()
-                && concordia_core::wide::all(placed.len(), |i| f(&placed[i], &was[i]))
+        let counted = !self.stale && count == self.accel.instances().len();
+        let (proxies, accel) = (&self.proxies, &mut self.accel);
+        let reached = |i: &Instance| Some((*i, reaching(proxies, i, regions)?));
+        let (rebuilt, moved, changed) = if counted && walk == Walk::Hardware {
+            let both = |was: Instance, is: Instance| {
+                let both = (reached(&was), reached(&is));
+                (both.0.is_some() || both.1.is_some()).then_some(both)
+            };
+            match accel.follow(&now, both) {
+                Ok((moved, both)) => {
+                    let (before, now): (Vec<_>, Vec<_>) = both.into_iter().unzip();
+                    let list = |l: Vec<Option<_>>| l.into_iter().flatten().collect::<Vec<_>>();
+                    (false, moved, unpaired(&list(now), &list(before)))
+                }
+                Err(_) => {
+                    let all = concordia_core::wide::collect(count, now);
+                    *accel = Accel::build(proxies.clone(), all);
+                    (true, count, Vec::new())
+                }
+            }
+        } else {
+            let all = concordia_core::wide::collect(count, now);
+            let was = if self.stale { &[] } else { accel.instances() };
+            let other = |a: &[Instance], b: &[Instance]| {
+                concordia_core::wide::filter_map(a.len(), |i| {
+                    (b.get(i) != Some(&a[i])).then(|| reached(&a[i])).flatten()
+                })
+            };
+            let changed = unpaired(&other(&all, was), &other(was, &all));
+            let moves = concordia_core::wide::filter_map(if counted { count } else { 0 }, |i| {
+                (was[i] != all[i]).then_some((i as u32, all[i].world))
+            });
+            let refit = match walk {
+                Walk::Software => {
+                    counted
+                        && was.iter().zip(&all).all(|(a, b)| a.mesh == b.mesh)
+                        && accel.set_transforms(&moves).is_ok()
+                }
+                Walk::Hardware => !self.stale && accel.replace(all.clone()).is_ok(),
+            };
+            if !refit {
+                *accel = Accel::build(proxies.clone(), all);
+            }
+            let moved = if refit && counted { moves.len() } else { count };
+            (!refit, moved, changed)
         };
-        let same = alike(|a, b| a.0 == b.0);
-        if materials != self.instance_materials || !(same && alike(|a, b| a.1 == b.1)) {
+        self.stale = false;
+        if materials != self.instance_materials || !counted || moved > 0 {
             self.revise();
         }
         self.instance_materials = materials;
-        let moves: Vec<(u32, Mat4)> = match same {
-            true => concordia_core::wide::filter_map(placed.len(), |i| {
-                let world = placed[i].1;
-                (world != self.placed[i].1).then_some((i as u32, world))
-            }),
-            false => Vec::new(),
-        };
-        let refit = same
-            && match walk {
-                Walk::Software => self.accel.set_transforms(&moves).is_ok(),
-                Walk::Hardware => self.accel.place(&moves).is_ok(),
-            };
-        if !refit {
-            self.accel = Accel::build(
-                self.proxies.clone(),
-                placed
-                    .iter()
-                    .map(|&(mesh, world)| concordia_bvh::Instance { mesh, world })
-                    .collect(),
-            );
-        }
-        let moved = if refit { moves.len() } else { placed.len() };
-        let changed = self.changed_bounds(&placed);
-        self.placed = placed;
         UpdateReport {
-            rebuilt: !refit,
+            rebuilt,
             moved,
-            skipped,
+            skipped: 0,
             changed,
         }
-    }
-
-    /// The world bounds of the placements in `placed` or `self.placed` but not both (by mesh and
-    /// exact transform, counting repeats).
-    fn changed_bounds(&self, placed: &[(u32, Mat4)]) -> Vec<(Vec3, Vec3)> {
-        let key = |&(mesh, world): &(u32, Mat4)| (mesh, world.to_cols_array().map(f32::to_bits));
-        // A placement where it was last frame is in both: only the others need counting.
-        let (now, before) = differing(placed, &self.placed);
-        let mut count: HashMap<(u32, [u32; 16]), i64> = HashMap::new();
-        for p in &now {
-            *count.entry(key(p)).or_default() += 1;
-        }
-        for p in &before {
-            *count.entry(key(p)).or_default() -= 1;
-        }
-        let mut changed = Vec::new();
-        for (side, list) in [(1, now), (-1, before)] {
-            for p in &list {
-                let left = count.get_mut(&key(p));
-                if let Some(n) = left.filter(|n| **n * side > 0) {
-                    *n -= side;
-                    changed.extend(self.world_bounds(*p));
-                }
-            }
-        }
-        changed
-    }
-
-    /// Placement `(mesh, world)`'s world-space bounds (`None` for an unknown mesh).
-    fn world_bounds(&self, (mesh, world): (u32, Mat4)) -> Option<(Vec3, Vec3)> {
-        let (lo, hi) = self.proxies.get(mesh as usize)?.bounds();
-        let corners = (0..8).map(|i| {
-            let pick = |bit: u32, a: f32, b: f32| if i & bit == 0 { a } else { b };
-            world.transform_point3(Vec3::new(
-                pick(1, lo.x, hi.x),
-                pick(2, lo.y, hi.y),
-                pick(4, lo.z, hi.z),
-            ))
-        });
-        Some(corners.fold(
-            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
-            |(a, b), c| (a.min(c), b.max(c)),
-        ))
     }
 
     /// `reference`'s look index (the fallback's when GI doesn't know it).

@@ -1,0 +1,5 @@
+// A group's mind. A profile is what gives an actor its home: where it first stood.
+Profile(
+    format: 1,
+    brain: "ai/stroll.bt.ron",
+)

@@ -126,3 +126,43 @@ fn set_transforms_rejects_a_missing_instance() {
         Err(BvhError::Singular { index: 0 })
     );
 }
+
+/// Other instances of the same meshes are placed as a build places them (the tree is hardware's
+/// business), and each that differs is told once.
+#[test]
+fn followed_instances_match_a_build() {
+    let mesh = Bvh::build(&[Triangle {
+        v: [Vec3::ZERO, Vec3::X, Vec3::Y],
+    }]);
+    let at = |x: f32| Instance {
+        mesh: 0,
+        world: Mat4::from_translation(Vec3::new(x, 0.0, 0.0)),
+    };
+    let same = |accel: &Accel, now: Vec<Instance>| {
+        let built = Accel::build(vec![mesh.clone()], now);
+        assert_eq!(accel.instances(), built.instances());
+        assert_eq!(accel.inverses(), built.inverses());
+    };
+    // Enough to be shared among threads.
+    let first: Vec<_> = (0..6_000).map(|i| at(i as f32)).collect();
+    let mut accel = Accel::build(vec![mesh.clone()], vec![at(1.0)]);
+    accel.replace(first.clone()).unwrap();
+    same(&accel, first.clone());
+
+    let mut next = first.clone();
+    for i in [0, 2_500, 5_999] {
+        next[i] = at(-1.0 - i as f32);
+    }
+    let told = |was: Instance, now: Instance| {
+        (now.world.w_axis.x < -1.0).then_some((was.world.w_axis.x, now.world.w_axis.x))
+    };
+    let (differed, changes) = accel.follow(|i| next[i], told).unwrap();
+    assert_eq!(differed, 3);
+    assert_eq!(changes, [(2_500.0, -2_501.0), (5_999.0, -6_000.0)]);
+    same(&accel, next.clone());
+
+    let unknown = Instance { mesh: 1, ..at(0.0) };
+    assert!(accel.replace(vec![unknown]).is_err());
+    same(&accel, next);
+    assert!(accel.follow(|_| unknown, |_, _| None::<()>).is_err());
+}

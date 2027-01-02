@@ -127,9 +127,11 @@ impl RadianceCache {
         frame: &GiFrame<'_>,
         sky: Option<[Vec3; 9]>,
     ) -> Result<(GiPasses, u32), RenderError> {
+        let regions = self.cascades.iter().map(|c| c.region(frame.camera));
+        let regions: Vec<_> = regions.collect();
         let changed = self
             .scene
-            .place(frame.world, frame.kinds, Walk::on(frame.device))
+            .place(frame.world, frame.kinds, Walk::on(frame.device), &regions)
             .changed;
         let refs = self.shared.sync(frame.device, &self.scene)?;
         let placed = !self.scene.accel().instances().is_empty();
@@ -161,13 +163,12 @@ impl RadianceCache {
         self.rays
     }
 
-    /// The draws of `world` ray queries see, by instance (none without them).
-    pub(crate) fn traced(
-        &self,
-        world: &crate::RenderWorld,
-        kinds: &crate::kinds::Kinds,
-    ) -> Option<Vec<u32>> {
-        self.rays.map(|_| self.scene.placed_draws(world, kinds))
+    /// The draws ray queries will see this frame, by instance (`None` without them or draws);
+    /// known before `prepare`.
+    pub(crate) fn will_trace(&self, frame: &GiFrame<'_>) -> Option<Vec<u32>> {
+        let hardware = Walk::on(frame.device) == Walk::Hardware;
+        let traced = hardware.then(|| self.scene.placed_draws(frame.world, frame.kinds));
+        traced.filter(|draws| !draws.is_empty())
     }
 
     /// The lookup table over the cascades' parameter blocks.

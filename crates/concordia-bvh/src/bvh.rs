@@ -2,6 +2,7 @@
 //! flattened depth-first, so the CPU traversal and the GPU's (4.1b3) read the same arrays.
 
 use concordia_core::math::Vec3;
+use concordia_core::wide;
 
 use crate::BvhError;
 use crate::geometry::{Hit, Ray, Triangle};
@@ -10,6 +11,10 @@ use crate::geometry::{Hit, Ray, Triangle};
 const BINS: usize = 16;
 /// Leaves hold at most this many triangles.
 const MAX_LEAF: usize = 4;
+/// A large tree is built in about this many branches at once.
+const PARTS: usize = 32;
+/// Branches over fewer primitives aren't worth sharing out.
+const PART_LEAST: usize = 1024;
 /// Conservative slab test: tmax grows by 2·γ(3) (Ize, "Robust BVH Ray Traversal", JCGT 2013).
 const ROBUST: f32 = 1.0 + 2.0 * (3.0 * f32::EPSILON * 0.5) / (1.0 - 3.0 * f32::EPSILON * 0.5);
 
@@ -37,17 +42,41 @@ pub struct Tree {
 impl Tree {
     /// Builds a hierarchy over primitives with these (min, max) bounds.
     pub fn build(bounds: &[(Vec3, Vec3)]) -> Self {
+        Self::build_by(bounds, (bounds.len() / PARTS).max(PART_LEAST))
+    }
+
+    /// [`Tree::build`] with its branches over at most `part` primitives built side by side; the
+    /// tree is the same whatever `part` is.
+    fn build_by(bounds: &[(Vec3, Vec3)], part: usize) -> Self {
         let mut tree = Self {
             nodes: Vec::with_capacity(bounds.len().max(1) * 2),
             order: (0..bounds.len() as u32).collect(),
         };
-        if !bounds.is_empty() {
-            let builder = Builder {
-                centroids: bounds.iter().map(|(lo, hi)| (*lo + *hi) * 0.5).collect(),
-                bounds: bounds.to_vec(),
-            };
-            builder.node(&mut tree.nodes, &mut tree.order, 0, bounds.len());
+        if bounds.is_empty() {
+            return tree;
         }
+        let builder = Builder {
+            centroids: bounds.iter().map(|(lo, hi)| (*lo + *hi) * 0.5).collect(),
+            bounds,
+        };
+        let mut sizes = Vec::new();
+        let top = builder.top(&mut tree.order, part, &mut sizes);
+        let (mut parts, mut rest) = (Vec::new(), tree.order.as_mut_slice());
+        for size in sizes {
+            let (mine, after) = rest.split_at_mut(size);
+            parts.push((mine, Vec::new()));
+            rest = after;
+        }
+        wide::each(&mut parts, bounds.len(), |(order, nodes)| {
+            builder.node(nodes, order, 0);
+        });
+        let mut start = 0;
+        let mut parts = parts.into_iter().map(|(order, nodes)| {
+            let at = start;
+            start += order.len() as u32;
+            (at, nodes)
+        });
+        top.join(&mut parts, &mut tree.nodes);
         tree
     }
 
@@ -320,33 +349,94 @@ fn merge(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> (Vec3, Vec3) {
     (a.0.min(b.0), a.1.max(b.1))
 }
 
-/// Builds nodes over `order[start..end]`.
-struct Builder {
-    centroids: Vec<Vec3>,
-    bounds: Vec<(Vec3, Vec3)>,
+/// The top of a tree whose branches are built apart.
+enum Top {
+    /// The next branch.
+    Part,
+    Split(Box<[Top; 2]>),
 }
 
-impl Builder {
-    fn node(&self, nodes: &mut Vec<Node>, order: &mut [u32], start: usize, end: usize) -> u32 {
-        let index = nodes.len() as u32;
-        let (min, max) = self.span(&order[start..end]);
+impl Top {
+    /// Appends its nodes to `out`, depth first; `parts` are its branches in order: where each one's
+    /// primitives start, and its nodes as if it were the whole tree.
+    fn join(self, parts: &mut impl Iterator<Item = (u32, Vec<Node>)>, out: &mut Vec<Node>) {
+        let index = out.len();
+        match self {
+            Self::Part => {
+                let (start, nodes) = parts.next().unwrap_or_default();
+                out.extend(nodes.into_iter().map(|n| Node {
+                    first: n.first + if n.count > 0 { start } else { index as u32 },
+                    ..n
+                }));
+            }
+            Self::Split(halves) => {
+                let (min, max) = EMPTY;
+                out.push(Node {
+                    min,
+                    max,
+                    first: 0,
+                    count: 0,
+                });
+                let [left, right] = *halves;
+                left.join(parts, out);
+                let first = out.len();
+                right.join(parts, out);
+                let (l, r) = (out[index + 1], out[first]);
+                let (min, max) = merge((l.min, l.max), (r.min, r.max));
+                out[index] = Node {
+                    min,
+                    max,
+                    first: first as u32,
+                    count: 0,
+                };
+            }
+        }
+    }
+}
+
+/// Builds nodes over slices of the leaf order, each in ascending order of its primitives.
+struct Builder<'a> {
+    centroids: Vec<Vec3>,
+    bounds: &'a [(Vec3, Vec3)],
+}
+
+impl Builder<'_> {
+    /// Splits `order` into branches of at most `part` primitives, whose `sizes` it gives.
+    fn top(&self, order: &mut [u32], part: usize, sizes: &mut Vec<usize>) -> Top {
+        let mid = match order.len() > part.max(MAX_LEAF) {
+            true => self.split(order),
+            false => None,
+        };
+        let Some(mid) = mid else {
+            sizes.push(order.len());
+            return Top::Part;
+        };
+        let (left, right) = order.split_at_mut(mid);
+        let left = self.top(left, part, sizes);
+        Top::Split(Box::new([left, self.top(right, part, sizes)]))
+    }
+
+    /// Appends the nodes over `order`, which starts at `start` of its branch.
+    fn node(&self, nodes: &mut Vec<Node>, order: &mut [u32], start: usize) {
+        let index = nodes.len();
+        let (min, max) = self.span(order);
         nodes.push(Node {
             min,
             max,
             first: start as u32,
-            count: (end - start) as u32,
+            count: order.len() as u32,
         });
-        if end - start <= MAX_LEAF {
-            return index;
+        if order.len() <= MAX_LEAF {
+            return;
         }
-        let Some(mid) = self.split(order, start, end) else {
-            return index;
+        let Some(mid) = self.split(order) else {
+            return;
         };
-        self.node(nodes, order, start, mid);
-        let right = self.node(nodes, order, mid, end);
-        nodes[index as usize].first = right;
-        nodes[index as usize].count = 0;
-        index
+        let (left, right) = order.split_at_mut(mid);
+        self.node(nodes, left, start);
+        nodes[index].first = nodes.len() as u32;
+        nodes[index].count = 0;
+        self.node(nodes, right, start + mid);
     }
 
     fn span(&self, prims: &[u32]) -> (Vec3, Vec3) {
@@ -355,10 +445,10 @@ impl Builder {
             .fold(EMPTY, |acc, &p| merge(acc, self.bounds[p as usize]))
     }
 
-    /// Partitions `order[start..end]` at the cheapest binned SAH split; None when no split beats a
-    /// leaf (or all centroids coincide).
-    fn split(&self, order: &mut [u32], start: usize, end: usize) -> Option<usize> {
-        let prims = &order[start..end];
+    /// Partitions `order` at the cheapest binned SAH split, each side keeping its order; None when
+    /// no split beats a leaf (or all centroids coincide).
+    fn split(&self, order: &mut [u32]) -> Option<usize> {
+        let prims = &*order;
         let (cmin, cmax) = prims.iter().fold(
             (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
             |(lo, hi), &p| {
@@ -411,9 +501,50 @@ impl Builder {
             }
         }
         let split = best?;
-        let slice = &mut order[start..end];
-        slice.sort_by_key(|&p| (bin_of(p) >= split, p));
-        let left = slice.iter().filter(|&&p| bin_of(p) < split).count();
-        Some(start + left)
+        let (mut left, mut right) = (0, Vec::with_capacity(order.len() / 2));
+        for i in 0..order.len() {
+            let p = order[i];
+            if bin_of(p) < split {
+                order[left] = p;
+                left += 1;
+            } else {
+                right.push(p);
+            }
+        }
+        order[left..].copy_from_slice(&right);
+        Some(left)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Branches built side by side join into the tree one thread builds, node for node.
+    #[test]
+    fn a_tree_built_in_parts_is_the_same_tree() {
+        let random = |k: u32| (k.wrapping_mul(2_654_435_761) >> 12) as f32 / (1 << 20) as f32;
+        let bounds: Vec<_> = (0..9_000u32)
+            .map(|i| {
+                let at = Vec3::new(random(3 * i), random(3 * i + 1) * 0.1, random(3 * i + 2));
+                // Some share a place: a branch no split helps.
+                let lo = if i % 9 == 0 {
+                    Vec3::splat(0.5)
+                } else {
+                    at * 90.0
+                };
+                (lo, lo + Vec3::splat(0.5 + random(i)))
+            })
+            .collect();
+        let whole = Tree::build_by(&bounds, usize::MAX);
+        assert!(whole.nodes.len() > 4_000);
+        for part in [1, 7, 300, 2_500] {
+            let parts = Tree::build_by(&bounds, part);
+            assert_eq!(parts.order, whole.order, "parts of {part}");
+            assert_eq!(parts.nodes, whole.nodes, "parts of {part}");
+        }
+        for (i, n) in whole.nodes.iter().enumerate().filter(|(_, n)| n.count == 0) {
+            assert!(n.first as usize > i + 1, "node {i}'s right child is later");
+        }
     }
 }

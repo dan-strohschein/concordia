@@ -9,15 +9,18 @@ use std::sync::Arc;
 
 use common::Project;
 use concordia_anim::{
-    AnimGraphPlayer, AnimGraphState, AnimLibrary, AnimPlayer, LoadReport, Pose, add_processors,
-    insert_rest_poses,
+    AnimGraphPlayer, AnimGraphState, AnimLibrary, AnimPlayer, LoadReport, MoveSpeed, Pose,
+    add_processors, insert_rest_poses,
 };
 use concordia_assets::{AssetRef, ImportReport, Skinned};
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_reflect::TypeRegistry;
+use concordia_scene::builtin::Transform;
 use concordia_terra::{Phase, Schedule, SimLoop, SystemCtx, World, WorldHash, system};
+use concordia_terra_sim::{Template, TemplateLibrary};
+use serde_json::json;
 
 struct Rig {
     project: Project,
@@ -397,4 +400,72 @@ fn an_entity_with_both_players_plays_its_graph() {
         0.0,
         "the clip player is left alone"
     );
+}
+
+#[test]
+fn a_character_that_moves_walks_and_one_that_stops_stands() {
+    let mut rig = Rig::new();
+    let mut world = World::new();
+    let graph = rig.graph("locomotion", LOCOMOTION);
+    let id = rig.spawn(&mut world, AnimGraphPlayer::new(graph));
+    world.insert(id, Transform::default()).unwrap();
+    let moving = MoveSpeed {
+        parameter: "speed".into(),
+        full: 1.5,
+        ..MoveSpeed::default()
+    };
+    world.insert(id, moving).unwrap();
+    let (mut sim, _) = rig.start_with(&mut world, |schedule| {
+        let mut tick = 0u32;
+        schedule.add_in(
+            Phase::PostPhysics,
+            system("steer", move |world: &mut World, _: &SystemCtx<'_>| {
+                tick += 1;
+                if tick <= 120 {
+                    let mut q = world.query::<&mut Transform>().unwrap();
+                    q.for_each(world, |_, t| t.translation.x += 1.5 / 60.0);
+                }
+            }),
+        );
+    });
+    let speed = |world: &World| world.get::<AnimGraphPlayer>(id).unwrap().floats["speed"];
+    let jobs = jobs(2);
+    sim.step(&mut world, &jobs, 120);
+    assert!(speed(&world) > 0.99, "walking: {}", speed(&world));
+    sim.step(&mut world, &jobs, 120);
+    assert!(speed(&world) < 0.01, "standing: {}", speed(&world));
+}
+
+#[test]
+fn what_a_template_spawns_in_play_animates_with_none_of_its_kind_in_the_scene() {
+    let mut rig = Rig::new();
+    let mut world = World::new();
+    let graph = rig.graph("walk", WALK_ONLY);
+    let registry = registry();
+    let template = Template::new(
+        "walker",
+        "",
+        [
+            ("Skinned", json!({"skin": rig.skin()})),
+            ("AnimGraphPlayer", json!({"graph": graph})),
+        ],
+    );
+    let compiled = Arc::new(template.compile(&registry).unwrap());
+    let templates = TemplateLibrary(Arc::new([("walker".to_owned(), compiled.clone())].into()));
+    let (library, report) =
+        AnimLibrary::load_with(&mut rig.project.db, &registry, &mut world, &templates).unwrap();
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let library = Arc::new(library);
+    let rest = library
+        .skeleton(&rig.skin())
+        .expect("the template's skin")
+        .rest_pose();
+    let mut schedule = Schedule::new();
+    add_processors(&mut schedule, library);
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let id = compiled
+        .spawn_batch(&mut world, &mut rig.ids, 1, |_| None)
+        .unwrap()[0];
+    sim.step(&mut world, &jobs(1), 12);
+    assert_ne!(pose(&world, id), rest, "it plays its graph");
 }

@@ -225,6 +225,31 @@ fn updates_report_the_bounds_of_what_changed() {
     assert_eq!(back.changed.len(), 1, "what appeared: {:?}", back.changed);
 }
 
+/// A crowd's changes, matched in parts, are the same ones: instances that only traded places in
+/// the list changed nothing, and each that moved reports its old and new place.
+#[test]
+fn a_crowds_changes_are_matched_whatever_its_order() {
+    let mut scene = GiScene::default();
+    let cube: AssetRef = "builtin:mesh/cube".parse().unwrap();
+    scene
+        .add_mesh(&cube, &concordia_assets::shapes::cube([1.0, 1.0, 1.0]))
+        .unwrap();
+    let material: AssetRef = "builtin:material/default".parse().unwrap();
+    let at = |i: usize, y: f32| {
+        let place = Vec3::new((i % 100) as f32 * 2.0, y, (i / 100) as f32 * 2.0);
+        instance(&cube, &material, place)
+    };
+    let mut crowd: Vec<_> = (0..6_000).map(|i| at(i, 0.0)).collect();
+    scene.update(&crowd);
+    crowd.reverse();
+    assert!(scene.update(&crowd).changed.is_empty(), "only reordered");
+    crowd.reverse();
+    (0..3_000).for_each(|i| crowd[i] = at(i, 5.0));
+    let changed = scene.update(&crowd).changed;
+    let low = changed.iter().filter(|(lo, _)| lo.y < 0.0).count();
+    assert_eq!((changed.len(), low), (6_000, 3_000), "old and new places");
+}
+
 /// Removing a released mesh's proxy (M21 21.8) keeps the others where their instances find them,
 /// rebuilds the instance level and bumps the mesh version (the hardware scene rebuilds on it).
 #[test]

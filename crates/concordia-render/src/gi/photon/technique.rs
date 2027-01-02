@@ -319,15 +319,26 @@ impl Technique for PhotonTechnique {
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let voxel = self.settings.clip.voxel;
         let sky = self.sky.or_else(|| frame.physical_sky());
+        self.parts(frame.device, frame.compiler)?;
+        // What ray queries will see is known before they can: the cards follow it beside the
+        // radiance cache's update.
+        let ahead = self.radiance.as_ref().and_then(|c| c.will_trace(frame));
+        let (cache, parts) = (&mut self.radiance, &mut self.parts);
+        let cards = ahead.as_ref().zip(parts.as_mut());
+        let (update, ()) = concordia_core::wide::both(
+            frame.world.draws.len(),
+            || cache.as_mut().map(|c| c.prepare(frame, sky)).transpose(),
+            || {
+                if let Some((traced, parts)) = cards {
+                    parts.cache.follow(frame.world, frame.kinds, traced);
+                }
+            },
+        );
         let mut passes = Vec::new();
-        let table = match &mut self.radiance {
-            Some(c) => {
-                let (updates, table) = c.prepare(frame, sky)?;
-                passes.extend(updates);
-                Some(table)
-            }
-            None => None,
-        };
+        let table = update?.map(|(updates, table)| {
+            passes.extend(updates);
+            table
+        });
         // The radiance cache's view needs the cache; without it no view is drawn (black, as
         // Photon's views are under other GI).
         let gi_view = frame
@@ -335,10 +346,6 @@ impl Technique for PhotonTechnique {
             .gi_view()
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
         let rays = self.radiance.as_ref().and_then(RadianceCache::rays);
-        let shared = self
-            .radiance
-            .as_ref()
-            .and_then(|c| c.traced(frame.world, frame.kinds));
         let lobes = LobeUse::drawn(frame.world, &self.lobes);
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
@@ -374,8 +381,10 @@ impl Technique for PhotonTechnique {
             far: parts.scene.far_field(),
         };
         // Changes this frame relight the cards and restart the gathers now, not a frame late.
-        let traced = shared.unwrap_or_else(|| parts.scene.traced(frame.world, frame.kinds));
-        parts.cache.follow(frame.world, frame.kinds, &traced);
+        if ahead.is_none() {
+            let traced = parts.scene.traced(frame.world, frame.kinds);
+            parts.cache.follow(frame.world, frame.kinds, &traced);
+        }
         let light = parts
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;
