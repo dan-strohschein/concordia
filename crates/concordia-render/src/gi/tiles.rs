@@ -1,5 +1,5 @@
 //! A probe volume's tiles as textures (M7 7.0d): the probes' buffers stay the full-precision
-//! state they blend into, and `gi_border` copies each finished tile here, where a lookup is one
+//! state they blend into, and the blends write each tile here too, where a lookup is one
 //! filtered fetch instead of four loads (`gi.slang`).
 
 use std::num::NonZeroU32;

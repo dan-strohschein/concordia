@@ -1,64 +1,52 @@
 BudgetFile(
     frame: (
-        median_ms: Some(14.5),
-        p95_ms: Some(17.6),
+        median_ms: Some(9.5),
+        p95_ms: Some(12.35),
     ),
     passes: {
         "forward": (
-            median_ms: Some(0.4),
-            p95_ms: Some(0.4),
+            median_ms: Some(0.6),
+            p95_ms: Some(0.6),
         ),
         "forward.prepass": (
             median_ms: Some(0.1),
             p95_ms: Some(0.1),
         ),
         "gi.cache0.blend": (
-            median_ms: Some(1.05),
-            p95_ms: Some(1.05),
+            median_ms: Some(0.5),
+            p95_ms: Some(0.5),
         ),
         "gi.cache0.finish": (
-            median_ms: Some(0.2),
-            p95_ms: Some(0.2),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
         ),
         "gi.cache0.trace": (
-            median_ms: Some(4.55),
-            p95_ms: Some(5.3),
-        ),
-        "gi.cache1.blend": (
-            median_ms: Some(0.95),
+            median_ms: Some(1.0),
             p95_ms: Some(1.0),
         ),
+        "gi.cache1.blend": (
+            median_ms: Some(0.35),
+            p95_ms: Some(0.35),
+        ),
         "gi.cache1.finish": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.25),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.15),
         ),
         "gi.cache1.trace": (
-            median_ms: Some(0.55),
-            p95_ms: Some(0.6),
+            median_ms: Some(0.5),
+            p95_ms: Some(0.55),
         ),
         "gi.card_light": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
+            median_ms: Some(0.15),
+            p95_ms: Some(0.15),
         ),
         "gi.card_radiosity": (
-            median_ms: Some(2.25),
-            p95_ms: Some(2.8),
+            median_ms: Some(3.65),
+            p95_ms: Some(6.5),
         ),
-        "gi.gather.0": (
-            median_ms: Some(0.2),
-            p95_ms: Some(0.2),
-        ),
-        "gi.gather.1": (
-            median_ms: Some(0.35),
-            p95_ms: Some(0.4),
-        ),
-        "gi.gather.2": (
-            median_ms: Some(2.55),
-            p95_ms: Some(3.05),
-        ),
-        "gi.gather.3": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.15),
+        "gi.gather": (
+            median_ms: Some(1.3),
+            p95_ms: Some(1.35),
         ),
         "gi.sdf": (
             median_ms: Some(0.05),
@@ -70,7 +58,7 @@ BudgetFile(
         ),
         "stats.readback": (
             median_ms: Some(0.05),
-            p95_ms: Some(0.1),
+            p95_ms: Some(0.05),
         ),
         "temporal.keep_depth": (
             median_ms: Some(0.05),
@@ -89,8 +77,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.allocate": (
-            median_ms: Some(0.45),
-            p95_ms: Some(0.65),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.4),
         ),
         "vsm.bin": (
             median_ms: Some(0.45),
@@ -105,8 +93,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.mark": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
         ),
         "vsm.render": (
             median_ms: Some(0.05),
@@ -116,8 +104,8 @@ BudgetFile(
     scene: "m9-atrium-medium",
     transfer: {
         "readback": (
-            median_ms: Some(5.85),
-            p95_ms: Some(9.55),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.4),
         ),
     },
 )

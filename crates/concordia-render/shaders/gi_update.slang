@@ -1,6 +1,6 @@
 // The probe update (M4 4.8b): trace each probe's rays through GI's scene (`bvh.slang`), shade
 // the hits (sun, lights, emission and last frame's probes for more bounces), blend irradiance and
-// distance moments into the atlases with adaptive hysteresis, fill the tiles' borders, and
+// distance moments into the atlases with adaptive hysteresis, each tile with its border, and
 // relocate probes out of geometry. The CPU model is `src/gi` (`probe.rs`).
 import bindless;
 import dispatch;
@@ -98,9 +98,12 @@ void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    uint probe = gi_dispatched(v, u, idx / v.rays);
+    // A group traces one ray of each of 64 probes: parallel rays from near each other read the same
+    // memory.
+    uint within = idx % (64 * v.rays);
+    uint probe = gi_traced(v, u, idx / (64 * v.rays), within % 64);
     if (probe >= gi_probe_count(v)) return;
-    uint r = idx % v.rays;
+    uint r = within / 64;
     idx = probe * v.rays + r;
     if (skipped(v, u, probe)) return;
     Bvh b = bvh_from_rows(u[6], u[7]);
@@ -184,6 +187,17 @@ uint gi_dispatched(GiVolume v, uint4* u, uint k) {
     return x < v.counts.x ? row * v.counts.x + x : 0xffffffff;
 }
 
+// Probe `i` of the 64 that block `block` of the trace holds: a 4 x 4 x 4 brick of the lattice, or
+// the places in order when only this turn's probes are dispatched (`trace_places` counts them).
+// Past the lattice, an index past every probe.
+uint gi_traced(GiVolume v, uint4* u, uint block, uint i) {
+    if (u[25].w != 0) return gi_dispatched(v, u, block * 64 + i);
+    uint3 bricks = (v.counts + 3) / 4;
+    uint3 brick = uint3(block % bricks.x, block / bricks.x % bricks.y, block / (bricks.x * bricks.y));
+    uint3 cell = brick * 4 + uint3(i % 4, i / 4 % 4, i / 16);
+    return all(cell < v.counts) ? gi_probe_index(v, cell) : 0xffffffff;
+}
+
 // Whether probe `index`'s grid point lies within moved bounds grown by a spacing (row 25's mask,
 // `gi/moved.rs`).
 bool gi_near_moved(uint4* u, uint index) {
@@ -206,21 +220,41 @@ float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
 // Each irradiance texel's (old, fresh) luminance, for the probe's mean.
 groupshared float2 g_luma[64];
-// The probe's rays, loaded once per group (M4 4.8c: every texel reads every ray): radiance and
-// hit distance, and the direction.
-static const uint GI_MAX_RAYS = 512;
-groupshared float4 g_ray[GI_MAX_RAYS];
-groupshared float3 g_dir[GI_MAX_RAYS];
 
-// Loads probe `probe`'s rays into the group's memory (`lane` of `lanes` threads).
-void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
-    bool held = gi_held(v, (uint4*)p, probe);
-    for (uint r = lane; r < v.rays; r += lanes) {
-        g_ray[r] = gi_rays(v)[probe * v.rays + r];
-        g_dir[r] = ray_dir(p, r, v.rays, held);
-    }
-    GroupMemoryBarrierWithGroupSync();
+// The border texels that repeat interior texel `t` of an `n`-wide interior (octahedral wrap): beside
+// its left or right edge, above or below it, and the corner opposite, where it `has` them.
+struct Repeats { bool3 has; uint2 side; uint2 end; uint2 corner; };
+Repeats repeats(uint2 t, uint n) {
+    uint last = n + 1;
+    bool side = t.x == 1 || t.x == n;
+    bool end = t.y == 1 || t.y == n;
+    Repeats b;
+    b.has = bool3(side, end, side && end);
+    b.side = uint2(t.x == 1 ? 0 : last, last - t.y);
+    b.end = uint2(last - t.x, t.y == 1 ? 0 : last);
+    b.corner = uint2(t.x == 1 ? last : 0, t.y == 1 ? last : 0);
+    return b;
 }
+
+// The rays within cos⁻¹ 0.9 of each distance texel's direction and their weights, the same for every
+// probe this frame: every texel's count, then every texel's first (ray, weight), and so on, so that
+// texels side by side read memory side by side; first for turning rays, then for held ones (M7 7.0d).
+static const uint NEAR_TEXELS = GI_DIST * GI_DIST;
+uint near_row(uint rays) { return rays / 8 + 8; }
+uint2* near_rays(uint4* u, uint rays, bool held, uint texel) {
+    return (uint2*)g_buffers.ptr[u[27].x] + (held ? NEAR_TEXELS * near_row(rays) : 0) + texel;
+}
+
+// The most rays a probe has here: the group's memory for more leaves room for fewer groups at once.
+#ifdef GI_MANY_RAYS
+static const uint GI_MAX_RAYS = 512;
+#else
+static const uint GI_MAX_RAYS = 256;
+#endif
+// The probe's rays, loaded once per group (M4 4.8c: every texel reads every ray): the direction and
+// whether the ray counts (1, or 0 for a backface), and the radiance (black for a backface).
+groupshared float4 g_ray[GI_MAX_RAYS];
+groupshared float3 g_light[GI_MAX_RAYS];
 
 // One group per probe, one thread per interior irradiance texel.
 [shader("compute")]
@@ -232,16 +266,21 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     uint probe = gi_dispatched(v, u, dispatch_group(group));
     if (probe >= gi_probe_count(v)) return;
     if (skipped(v, u, probe)) return;
-    load_rays(v, p, probe, tid.y * GI_IRR + tid.x, GI_IRR * GI_IRR);
+    bool held = gi_held(v, u, probe);
+    for (uint r = tid.y * GI_IRR + tid.x; r < v.rays; r += GI_IRR * GI_IRR) {
+        float4 ray = gi_rays(v)[probe * v.rays + r];
+        g_ray[r] = float4(ray_dir(p, r, v.rays, held), ray.w < 0.0 ? 0.0 : 1.0);
+        g_light[r] = ray.rgb;
+    }
+    GroupMemoryBarrierWithGroupSync();
     float3 td = gi_octa_decode((float2(tid.xy) + 0.5) / float(GI_IRR) * 2.0 - 1.0);
     float3 sum = float3(0.0);
     float wsum = 0.0;
     for (uint r = 0; r < v.rays; r++) {
         float4 ray = g_ray[r];
-        if (ray.w < 0.0) continue;
-        float w = max(dot(td, g_dir[r]), 0.0);
-        sum += ray.rgb * w;
-        wsum += w;
+        float w = max(dot(td, ray.xyz), 0.0);
+        sum += g_light[r] * w;
+        wsum += ray.w * w;
     }
     // The cosine-weighted mean radiance is irradiance / π.
     float3 fresh = wsum > 0.0 ? sum / wsum * 3.14159265 : float3(0.0);
@@ -259,24 +298,22 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
     // update, and light would jump. Once settled they average evenly, and fade when a light changes.
     if (u[25].z > 1 && u[7].w == 0) h = gi_held(v, u, probe) ? GI_HELD_HYSTERESIS : v.base_hysteresis;
     if (u[11].w != 0 || gi_probe_fresh(v, probe)) h = 0.0;
-    gi_irr(v)[at] = float4(lerp(fresh, old, h), 1.0);
-}
-
-// The rays within cos⁻¹ 0.9 of each distance texel's direction and their weights, the same for every
-// probe this frame: per texel a count, then (ray, weight) entries; first for turning rays, then for
-// held ones (M7 7.0d).
-uint near_row(uint rays) { return rays / 8 + 8; }
-uint2* near_rays(uint4* u, uint rays, bool held, uint texel) {
-    return (uint2*)g_buffers.ptr[u[27].x] + ((held ? GI_DIST * GI_DIST : 0) + texel) * near_row(rays);
+    float3 light = lerp(fresh, old, h);
+    gi_irr(v)[at] = float4(light, 1.0);
+    gi_store_irr(v, probe, tid.xy + 1, light);
+    Repeats b = repeats(tid.xy + 1, GI_IRR);
+    if (b.has.x) gi_store_irr(v, probe, b.side, light);
+    if (b.has.y) gi_store_irr(v, probe, b.end, light);
+    if (b.has.z) gi_store_irr(v, probe, b.corner, light);
 }
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_near(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
     const uint texels = GI_DIST * GI_DIST;
-    if (dtid.x >= 2 * texels) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint rays = asuint(p[1]).w;
+    if (dtid.x >= 2 * texels) return;
     uint texel = dtid.x % texels;
     bool held = dtid.x >= texels;
     float3 td = gi_octa_decode((float2(texel % GI_DIST, texel / GI_DIST) + 0.5) / float(GI_DIST) * 2.0 - 1.0);
@@ -287,12 +324,12 @@ void gi_near(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
         // cos⁵⁰ is under 0.5% below 0.9.
         if (c < 0.9 || count + 1 >= near_row(rays)) continue;
         count++;
-        near[count] = uint2(r, asuint(pow(c, 50.0)));
+        near[count * NEAR_TEXELS] = uint2(r, asuint(pow(c, 50.0)));
     }
     near[0] = uint2(count, 0);
 }
 
-groupshared float g_reach[GI_MAX_RAYS];
+groupshared float g_reach[512];
 
 // One group per probe, one thread per interior distance texel.
 [shader("compute")]
@@ -313,58 +350,25 @@ void gi_blend_distance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, u
     float wsum = 0.0;
     uint count = near[0].x;
     for (uint k = 1; k <= count; k++) {
-        float w = asfloat(near[k].y);
-        float d = g_reach[near[k].x];
+        uint2 ray = near[k * NEAR_TEXELS];
+        float w = asfloat(ray.y);
+        float d = g_reach[ray.x];
         sum += float2(d, d * d) * w;
         wsum += w;
     }
-    if (wsum <= 0.0) return;
-    float2 fresh = sum / wsum;
     uint at = probe * GI_DIST_TILE * GI_DIST_TILE + (tid.y + 1) * GI_DIST_TILE + tid.x + 1;
     float2 old = gi_dist(v)[at];
+    float2 fresh = wsum > 0.0 ? sum / wsum : old;
     // Distance moments blend steadily: each narrow texel sees few rays a frame, and that noise
     // taken for change would keep visibility noisy (light leaks).
     float h = u[11].w != 0 || gi_probe_fresh(v, probe) ? 0.0 : (light_event(v, u, probe) ? min(v.base_hysteresis, 0.5) : v.base_hysteresis);
-    gi_dist(v)[at] = lerp(fresh, old, h);
-}
-
-// The interior texel a border texel `t` of an `n`-wide interior copies (octahedral wrap).
-uint2 border_source(uint2 t, uint n) {
-    uint last = n + 1;
-    if ((t.x == 0 || t.x == last) && (t.y == 0 || t.y == last)) {
-        return uint2(t.x == 0 ? n : 1, t.y == 0 ? n : 1);
-    }
-    if (t.y == 0) return uint2(last - t.x, 1);
-    if (t.y == last) return uint2(last - t.x, n);
-    if (t.x == 0) return uint2(1, last - t.y);
-    return uint2(n, last - t.y);
-}
-
-// One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance): fills the
-// borders and copies the whole tile to its texture.
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
-    uint idx = dispatch_index(dtid, 64);
-    GiVolume v = gi_volume(push.params);
-    uint tile = push.pass == 0 ? GI_IRR_TILE : GI_DIST_TILE;
-    uint n = tile - 2;
-    uint per = tile * tile;
-    uint probe = gi_dispatched(v, (uint4*)g_buffers.ptr[push.params], idx / per);
-    if (probe >= gi_probe_count(v)) return;
-    uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
-    bool border = t.x == 0 || t.y == 0 || t.x == tile - 1 || t.y == tile - 1;
-    uint2 s = border ? border_source(t, n) : t;
-    uint base = probe * per;
-    if (push.pass == 0) {
-        float4 light = gi_irr(v)[base + s.y * tile + s.x];
-        if (border) { gi_irr(v)[base + t.y * tile + t.x] = light; }
-        gi_store_irr(v, probe, t, light.rgb);
-    } else {
-        float2 moments = gi_dist(v)[base + s.y * tile + s.x];
-        if (border) { gi_dist(v)[base + t.y * tile + t.x] = moments; }
-        gi_store_dist(v, probe, t, moments);
-    }
+    float2 moments = lerp(fresh, old, h);
+    gi_dist(v)[at] = moments;
+    gi_store_dist(v, probe, tid.xy + 1, moments);
+    Repeats b = repeats(tid.xy + 1, GI_DIST);
+    if (b.has.x) gi_store_dist(v, probe, b.side, moments);
+    if (b.has.y) gi_store_dist(v, probe, b.end, moments);
+    if (b.has.z) gi_store_dist(v, probe, b.corner, moments);
 }
 
 // One thread per probe: move it out of geometry and decide whether it's active (`relocate`; fresh

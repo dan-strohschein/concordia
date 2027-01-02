@@ -19,6 +19,8 @@ mod state;
 mod technique;
 mod tier;
 mod tiles;
+#[cfg(test)]
+mod update_tests;
 
 pub use api::{RenderSetGi, RenderSetGiParams, RenderSetGiResult};
 pub use error::GiError;
