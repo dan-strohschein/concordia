@@ -198,6 +198,12 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "#733, #734 (M7 7.7, 7.9)",
         apply: crowd_scenes,
     },
+    Deliberate {
+        what: "a lantern casts no shadow of itself: every local light in the two Lamplight town \
+               scenes sets `near: 0.6` in its shadow settings (their new hashes are pinned)",
+        pr: "M7 gate pictures",
+        apply: lamplight_lantern_shadows,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -408,6 +414,29 @@ fn new_scene(pins: &mut Pins, now: &Pins, scene: &str) {
     if let Some(pin) = now.scenes.get(scene) {
         assert!(pin["error"].is_null(), "{scene} doesn't open: {pin}");
         pins.scenes.insert(scene.to_owned(), pin.clone());
+    }
+}
+
+/// M7: the two town scenes' lanterns cast no shadow of themselves.
+fn lamplight_lantern_shadows(pins: &mut Pins, _: &Pins) {
+    let scenes = [
+        (
+            "harbour_watch",
+            "66592641cf8d193c0c8b68b1c7c431286435d38bfaf8cded5d5c806327c47647",
+            1_004_196,
+        ),
+        (
+            "town",
+            "ef7b69729b4fb65b261d503d2bed08803daee0c90ce05330537977b44e01633f",
+            1_002_181,
+        ),
+    ];
+    for (name, hash, bytes) in scenes {
+        let scene = format!("examples/m2-lamplight/scenes/{name}.scene.ron");
+        if let Some(pin) = pins.scenes.get_mut(&scene) {
+            pin["blake3"] = json!(hash);
+            pin["bytes"] = json!(bytes);
+        }
     }
 }
 
