@@ -172,6 +172,45 @@ fn destroyed_resources_outlive_their_last_submission() {
     assert_clean(&log);
 }
 
+/// While one thread fills a buffer, others go on using the device; whoever reads the buffer waits
+/// for the filler, and destroying it frees nothing under its hands.
+#[test]
+fn a_buffer_is_filled_beside_other_work() {
+    let Some((device, log)) = open(CapsMask::default()) else {
+        return;
+    };
+    let usage = BufferUsage::COPY_SRC;
+    let [a, b, doomed] = [0; 3].map(|_| buffer(&device, 256, usage, MemoryLocation::Upload));
+    let (filling, go_on) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut fill = |to: &mut [u8]| {
+                filling.wait();
+                go_on.wait();
+                to.fill(7);
+            };
+            device.fill_buffer(a, 0, 256, &mut fill).unwrap();
+        });
+        filling.wait();
+        // With the device's lock held over the fill, this would wait forever.
+        device.write_buffer(b, 0, &[3; 256]).unwrap();
+        let read = scope.spawn(|| device.read_buffer(a, 0, 256).unwrap());
+        go_on.wait();
+        assert_eq!(read.join().unwrap(), vec![7; 256], "the whole fill");
+    });
+    assert_eq!(device.read_buffer(b, 0, 256).unwrap(), vec![3; 256]);
+    let mut fill = |to: &mut [u8]| {
+        device.destroy_buffer(doomed);
+        device.wait_idle().unwrap();
+        to.fill(9);
+        assert!(to.iter().all(|b| *b == 9));
+    };
+    device.fill_buffer(doomed, 0, 256, &mut fill).unwrap();
+    device.wait_idle().unwrap();
+    assert!(device.read_buffer(doomed, 0, 4).is_err(), "destroyed");
+    assert_clean(&log);
+}
+
 #[test]
 fn masked_timestamps_report_no_scopes() {
     let mask = CapsMask {

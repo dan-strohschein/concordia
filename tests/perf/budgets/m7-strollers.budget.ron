@@ -1,0 +1,26 @@
+BudgetFile(
+    cpu: {
+        "extract": (
+            median_ms: Some(8.0),
+            p95_ms: Some(11.0),
+        ),
+        "render": (
+            median_ms: Some(14.5),
+            p95_ms: Some(18.0),
+        ),
+        "simulate": (
+            median_ms: Some(10.5),
+            p95_ms: Some(13.0),
+        ),
+    },
+    frame: (
+        median_ms: Some(16.7),
+        p95_ms: Some(17.5),
+    ),
+    interval: Some((
+        median_ms: Some(16.7),
+        p95_ms: Some(20.0),
+    )),
+    passes: {},
+    scene: "m7-strollers",
+)

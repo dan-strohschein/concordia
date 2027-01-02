@@ -1,5 +1,7 @@
 # Generated meshes and textures are restored from their sidecars' recipes (gen.restore); only the
 # sidecars are in git.
 assets/**/*.glb
+# Copied from m12-rig (just crowd-build), not generated.
+!assets/mannequin.glb
 textures/**/*.png
 .concordia/

@@ -20,10 +20,13 @@ gravity = [0.0, -9.81, 0.0]
 
 [nav]
 
+# The strollers' skeletons and graphs.
+[anim]
+
 [render]
 
-# Each group's mind is spawned in play, so its tree is loaded ahead.
+# Each group's mind is spawned in play, so its profile and tree are loaded ahead.
 [ai]
-preload = ["ai/stroll.bt.ron"]
+preload = ["ai/stroller.profile.ron"]
 
 [replay]

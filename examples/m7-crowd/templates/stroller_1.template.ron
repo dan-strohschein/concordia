@@ -1,0 +1,25 @@
+// Written by `just crowd-build`.
+Template(
+    format: 1,
+    description: "An animated stroller: 10 neighbours share one mind.",
+    traits: {
+        "Crowd": (
+            agent: (max_speed: 0.9, radius: 0.25, height: 1.8, target_desired_distance: 0.5),
+            crowd: (),
+            mind: Some((template: "mind", group_size: 10)),
+        ),
+    },
+    components: {
+        "Name": "Stroller",
+        "MeshRenderer": (mesh: "asset:01a2d446-caaf-733e-bef7-969a4624fb20#mesh/mesh/0", material: "asset:01a2d446-ce37-760f-aac2-b325717ff110", cast_shadows: true, mobility: Movable),
+        "Skinned": (skin: "asset:01a2d446-caaf-733e-bef7-969a4624fb20#skin/0"),
+        "AnimGraphPlayer": (graph: "asset:01a2d446-ce38-7756-a6d2-2d40843be08f"),
+        "MoveSpeed": (parameter: "walk_amount", full: 0.9),
+        "Representation": (
+            instanced: Some((mesh: "asset:01a2cec9-6fc6-7734-b66b-8d226bb5b44a#mesh/mesh/0", material: "asset:01a2d446-ce37-760f-aac2-b325717ff110", cast_shadows: true, mobility: Movable)),
+            instanced_from: 25.0,
+            hidden_from: 1000.0,
+        ),
+        "LodProfile": (distances: (25.0, 50.0, 90.0), rates: (2, 4, 8), hysteresis: 2.0),
+    },
+)

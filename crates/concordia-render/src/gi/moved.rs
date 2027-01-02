@@ -2,6 +2,7 @@
 //! up with extra updates (M9 9.0b5, 9.10a1; bounded for scenes that never rest, M19).
 
 use concordia_core::math::{IVec3, Vec3};
+use concordia_core::quick_hash::QuickMap;
 
 use super::ProbeGrid;
 use super::gpu::origin_cell;
@@ -16,27 +17,49 @@ const RELOCATE_UPDATES: u32 = 8;
 /// followed at once, while a crowd that never stops costs one update a frame.
 const CATCH_UP_FRAMES: u32 = 2 * RELOCATE_UPDATES;
 
+/// Moves further than this many cells outside the grid don't matter to it: probes that scroll in from
+/// there are fresh, and those relocate by themselves.
+const SCROLL_CELLS: i32 = 8;
+
 /// Bounds of geometry that moved, and for how long something has been moving.
 #[derive(Debug, Default)]
 pub(crate) struct Moved {
-    /// Each bound with the updates it has left.
-    bounds: Vec<(Bounds, u32)>,
-    /// Frames in a row with something in `bounds`.
+    /// The probe cells near each move, with the updates they have left. A crowd's boxes reach the
+    /// same cells frame after frame, so there are far fewer of these than moves.
+    near: QuickMap<CellBox, u32>,
+    /// Frames in a row with something in `near`.
     busy: u32,
 }
 
 impl Moved {
-    /// Takes this frame's changed bounds; returns every bound still to relocate for. Probes that
-    /// update every `turns`th frame stay near a move that many times longer.
-    pub(crate) fn frame(&mut self, changed: &[Bounds], turns: u32) -> Vec<Bounds> {
+    /// Takes this frame's changed bounds; returns bounds near the same probes of `grid` as every
+    /// one still to relocate for. Probes that update every `turns`th frame stay near a move that
+    /// many times longer.
+    pub(crate) fn frame(
+        &mut self,
+        changed: &[Bounds],
+        turns: u32,
+        grid: &ProbeGrid,
+    ) -> Vec<Bounds> {
         let left = RELOCATE_UPDATES * turns.max(1);
-        self.bounds.extend(changed.iter().map(|b| (*b, left)));
-        self.busy = match self.bounds.is_empty() {
+        let lattice = Lattice::of(grid);
+        let origin = IVec3::from(origin_cell(grid));
+        let (first, last) = (
+            origin - SCROLL_CELLS,
+            origin + grid.counts.as_ivec3() + SCROLL_CELLS,
+        );
+        let near = concordia_core::wide::filter_map(changed.len(), |i| {
+            let cells = lattice.near(&changed[i])?;
+            (cells.0.cmple(last).all() && cells.1.cmpge(first).all()).then_some(cells)
+        });
+        self.near
+            .extend(near.into_iter().map(|cells| (cells, left)));
+        self.busy = match self.near.is_empty() {
             true => 0,
             false => self.busy.saturating_add(1),
         };
-        let now = self.bounds.iter().map(|(b, _)| *b).collect();
-        self.bounds.retain_mut(|(_, left)| {
+        let now = self.near.keys().map(|c| lattice.bounds(c)).collect();
+        self.near.retain(|_, left| {
             *left -= 1;
             *left > 0
         });
@@ -50,34 +73,71 @@ impl Moved {
 
     /// Forgets every bound (a warm-up relocates every probe).
     pub(crate) fn clear(&mut self) {
-        self.bounds.clear();
+        self.near.clear();
+    }
+}
+
+/// Where a move may matter to the probes of `grid`, soon after too.
+pub(super) fn region(grid: &ProbeGrid) -> Bounds {
+    let margin = grid.spacing * SCROLL_CELLS as f32;
+    let size = grid.counts.as_vec3() * grid.spacing;
+    (grid.origin - margin, grid.origin + size + margin)
+}
+
+/// World cells from the first to the last (both included).
+type CellBox = (IVec3, IVec3);
+
+/// Where a grid's points lie: cell `c`'s at `c * spacing + within`, whatever the grid's scroll.
+struct Lattice {
+    spacing: f32,
+    within: Vec3,
+}
+
+impl Lattice {
+    fn of(grid: &ProbeGrid) -> Self {
+        let origin = IVec3::from(origin_cell(grid));
+        Self {
+            spacing: grid.spacing,
+            within: grid.origin - origin.as_vec3() * grid.spacing,
+        }
+    }
+
+    /// The cells whose grid points lie within `bounds` grown by a spacing (`None`: none do).
+    fn near(&self, (lo, hi): &Bounds) -> Option<CellBox> {
+        if lo.is_nan() || hi.is_nan() {
+            return None;
+        }
+        let (lo, hi) = (*lo - self.spacing, *hi + self.spacing);
+        let point = |c: IVec3| c.as_vec3() * self.spacing + self.within;
+        let cell = |p: Vec3| ((p - self.within) / self.spacing).round().as_ivec3();
+        // The nearest cell to each end is the one wanted or its neighbour.
+        let (first, last) = (cell(lo), cell(hi));
+        let first = first.saturating_add(IVec3::from(point(first).cmplt(lo)));
+        let last = last.saturating_sub(IVec3::from(point(last).cmpgt(hi)));
+        first.cmple(last).all().then_some((first, last))
+    }
+
+    /// Bounds only `cells` are near, half a spacing clear of the next ones.
+    fn bounds(&self, (first, last): &CellBox) -> Bounds {
+        let point = |c: &IVec3, off: f32| (c.as_vec3() + off) * self.spacing + self.within;
+        (point(first, 0.5), point(last, -0.5))
     }
 }
 
 /// One bit per probe slot of `grid`: its grid point lies within one of `bounds` grown by a
 /// spacing. Built once an update, so no ray or texel searches the bounds.
 pub(super) fn near_mask(grid: &ProbeGrid, bounds: &[Bounds]) -> Vec<u32> {
-    let counts = grid.counts;
-    let mut mask = vec![0u32; counts.element_product().div_ceil(32) as usize];
+    let counts = grid.counts.as_ivec3();
+    let mut mask = vec![0u32; grid.counts.element_product().div_ceil(32) as usize];
     let origin = IVec3::from(origin_cell(grid));
-    let within = grid.origin - origin.as_vec3() * grid.spacing;
-    // The slots along `axis` whose grid points lie in [lo - spacing, hi + spacing].
-    let slots = |axis: usize, lo: f32, hi: f32| -> Vec<u32> {
-        (0..counts[axis] as i32)
-            .map(|k| origin[axis] + k)
-            .filter(|&cell| {
-                let at = cell as f32 * grid.spacing + within[axis];
-                at >= lo - grid.spacing && at <= hi + grid.spacing
-            })
-            .map(|cell| cell.rem_euclid(counts[axis] as i32) as u32)
-            .collect()
-    };
-    for (lo, hi) in bounds {
-        let [xs, ys, zs] = [0, 1, 2].map(|a| slots(a, lo[a], hi[a]));
-        for z in &zs {
-            for y in &ys {
-                for x in &xs {
-                    let slot = x + counts.x * (y + counts.y * z);
+    let lattice = Lattice::of(grid);
+    for (first, last) in bounds.iter().filter_map(|b| lattice.near(b)) {
+        let (first, last) = (first.max(origin), last.min(origin + counts - 1));
+        for z in (first.z..=last.z).map(|z| z.rem_euclid(counts.z)) {
+            for y in (first.y..=last.y).map(|y| y.rem_euclid(counts.y)) {
+                let row = counts.x * (y + counts.y * z);
+                for x in first.x..=last.x {
+                    let slot = (row + x.rem_euclid(counts.x)) as u32;
                     mask[(slot / 32) as usize] |= 1 << (slot % 32);
                 }
             }
@@ -92,6 +152,11 @@ mod tests {
     use concordia_core::math::UVec3;
 
     const BOX: Bounds = (Vec3::ZERO, Vec3::ONE);
+    const GRID: ProbeGrid = ProbeGrid {
+        origin: Vec3::new(-4.0, -4.0, -4.0),
+        counts: UVec3::splat(8),
+        spacing: 1.0,
+    };
 
     /// One move is caught up with for as long as its probes relocate, then the volume rests.
     #[test]
@@ -99,10 +164,15 @@ mod tests {
         let mut moved = Moved::default();
         for frame in 0..RELOCATE_UPDATES {
             let changed: &[Bounds] = if frame == 0 { &[BOX] } else { &[] };
-            assert_eq!(moved.frame(changed, 1), [BOX], "frame {frame}");
+            let near = moved.frame(changed, 1, &GRID);
+            assert_eq!(
+                near_mask(&GRID, &near),
+                near_mask(&GRID, &[BOX]),
+                "frame {frame}"
+            );
             assert!(moved.catches_up(), "frame {frame}");
         }
-        assert!(moved.frame(&[], 1).is_empty());
+        assert!(moved.frame(&[], 1, &GRID).is_empty());
         assert!(!moved.catches_up());
     }
 
@@ -110,9 +180,9 @@ mod tests {
     #[test]
     fn turns_keep_a_move_longer() {
         let mut moved = Moved::default();
-        moved.frame(&[BOX], 4);
+        moved.frame(&[BOX], 4, &GRID);
         let more = (0..100)
-            .take_while(|_| !moved.frame(&[], 4).is_empty())
+            .take_while(|_| !moved.frame(&[], 4, &GRID).is_empty())
             .count();
         assert_eq!(more + 1, 4 * RELOCATE_UPDATES as usize);
     }
@@ -124,15 +194,15 @@ mod tests {
         let mut moved = Moved::default();
         let caught_up = (0..600)
             .filter(|_| {
-                assert!(!moved.frame(&[BOX], 1).is_empty());
+                assert!(!moved.frame(&[BOX], 1, &GRID).is_empty());
                 moved.catches_up()
             })
             .count();
         assert_eq!(caught_up, CATCH_UP_FRAMES as usize);
         for _ in 0..RELOCATE_UPDATES {
-            moved.frame(&[], 1);
+            moved.frame(&[], 1, &GRID);
         }
-        moved.frame(&[BOX], 1);
+        moved.frame(&[BOX], 1, &GRID);
         assert!(moved.catches_up());
     }
 
@@ -172,5 +242,36 @@ mod tests {
             }
         }
         assert!((1..grid.counts.element_product()).contains(&near), "{near}");
+    }
+
+    /// A walking crowd's moves are kept as the few cells they reach, near exactly the probes the
+    /// moves themselves are, also once the lattice has scrolled.
+    #[test]
+    fn a_crowds_moves_merge_without_changing_the_mask() {
+        let mut grid = ProbeGrid {
+            origin: Vec3::new(-7.3, 0.2, 11.9),
+            counts: UVec3::new(24, 8, 24),
+            spacing: 0.3,
+        };
+        let (mut moved, mut all) = (Moved::default(), Vec::new());
+        for frame in 0..RELOCATE_UPDATES {
+            let walkers = (0..200).map(|w| {
+                let (w, step) = (w as f32, frame as f32 * 0.015);
+                let at = Vec3::new(-7.5 + w * 0.037 + step, 0.1, 11.0 + (w * 0.61) % 7.0);
+                (at, at + Vec3::new(0.5, 1.8, 0.5))
+            });
+            let changed: Vec<Bounds> = walkers.collect();
+            all.extend_from_slice(&changed);
+            grid.origin.x += if frame == 5 { 0.6 } else { 0.0 };
+            let near = moved.frame(&changed, 1, &grid);
+            assert!(near.len() <= all.len(), "{} of {}", near.len(), all.len());
+            assert_eq!(
+                near_mask(&grid, &near),
+                near_mask(&grid, &all),
+                "frame {frame}"
+            );
+        }
+        let kept = moved.near.len();
+        assert!(kept * 3 < all.len(), "{kept} of {}", all.len());
     }
 }

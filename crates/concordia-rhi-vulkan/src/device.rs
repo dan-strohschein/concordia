@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::CStr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -118,6 +118,8 @@ struct State {
     graveyard: Vec<(u64, Dead)>,
     /// New textures to move to their home layouts at the start of the next submission.
     inits: Vec<Texture>,
+    /// Buffers being filled without the lock: no buffer's memory is freed meanwhile.
+    fills: usize,
     heap_memory_types: Option<u32>,
     surfaces: Slots<VkSurface>,
     /// The 2D texture and the volume every empty bindless slot shows.
@@ -160,6 +162,8 @@ pub struct Inner {
     /// Fail calls once the validation log has errors (`Options::strict`).
     strict: bool,
     state: Mutex<State>,
+    /// Told when a buffer is no longer being filled.
+    filled: Condvar,
     /// Destroyed last by `Drop`, inside the exit gate (leaked once the process is ending).
     instance: std::mem::ManuallyDrop<Instance>,
 }
@@ -214,6 +218,54 @@ fn retire_loop(inner: &Inner, stop: &AtomicBool) {
         if busy {
             inner.retire();
         }
+    }
+}
+
+/// Part of a mapped buffer's bytes, lent to one filler: others go on using the device meanwhile.
+struct Lent<'d> {
+    inner: &'d Inner,
+    buffer: Buffer,
+    at: std::ptr::NonNull<u8>,
+    len: usize,
+}
+
+impl<'d> Lent<'d> {
+    fn take(inner: &'d Inner, buffer: Buffer, offset: u64, len: usize) -> Result<Self, RhiError> {
+        let mut guard = inner.lock_unfilled(buffer)?;
+        let state = &mut *guard;
+        let held = state.resources.buffer_mut(buffer)?;
+        let bytes = held.mapped()?;
+        let range = byte_range(bytes.len(), offset, len as u64)?;
+        let bytes = &mut bytes[range];
+        let (at, len) = (std::ptr::NonNull::from(&mut *bytes).cast(), bytes.len());
+        held.filling = true;
+        state.fills += 1;
+        Ok(Self {
+            inner,
+            buffer,
+            at,
+            len,
+        })
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        // SAFETY: `at` and `len` are a mapped range of a live buffer. Until `self` is dropped its
+        // `filling` refuses every other access to the bytes, and `fills` keeps its memory from
+        // being freed (`retire_to`), even if it is destroyed.
+        unsafe { std::slice::from_raw_parts_mut(self.at.as_ptr(), self.len) }
+    }
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        // Poisoned or not: a lost count would only keep memory.
+        if let Ok(mut state) = self.inner.state.lock() {
+            state.fills -= 1;
+            if let Ok(held) = state.resources.buffer_mut(self.buffer) {
+                held.filling = false;
+            }
+        }
+        self.inner.filled.notify_all();
     }
 }
 
@@ -291,6 +343,7 @@ impl Inner {
             queue,
             progress: vk::Semaphore::null(),
             strict: options.strict,
+            filled: Condvar::new(),
             state: Mutex::new(State {
                 allocator: None,
                 bindless: None,
@@ -301,6 +354,7 @@ impl Inner {
                 in_flight: VecDeque::new(),
                 graveyard: Vec::new(),
                 inits: Vec::new(),
+                fills: 0,
                 heap_memory_types: None,
                 surfaces: Slots::default(),
                 empty_slots: Vec::new(),
@@ -628,6 +682,16 @@ impl Inner {
         Ok(state)
     }
 
+    /// [`Self::lock`] once nobody is filling `buffer`.
+    fn lock_unfilled(&self, buffer: Buffer) -> Result<MutexGuard<'_, State>, RhiError> {
+        let mut state = self.lock()?;
+        while state.resources.buffer(buffer)?.filling {
+            drop(self.filled.wait(state));
+            state = self.lock()?;
+        }
+        Ok(state)
+    }
+
     /// Frees what finished submissions held and reports their timing.
     fn retire(&self) {
         let mut reports = Reports::default();
@@ -672,7 +736,10 @@ impl Inner {
         }
         let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut state.graveyard)
             .into_iter()
-            .partition(|(v, _)| *v <= done);
+            .partition(|(v, dead)| {
+                let lent = state.fills > 0 && matches!(dead, Dead::Buffer(_));
+                *v <= done && !lent
+            });
         state.graveyard = waiting;
         for (_, dead) in ready {
             self.free(state, dead);
@@ -1664,15 +1731,13 @@ impl Device for VulkanDevice {
         len: usize,
         fill: &mut dyn FnMut(&mut [u8]),
     ) -> Result<(), RhiError> {
-        let mut state = self.lock()?;
-        let bytes = state.resources.buffer_mut(buffer)?.mapped()?;
-        let range = byte_range(bytes.len(), offset, len as u64)?;
-        fill(&mut bytes[range]);
+        let mut lent = Lent::take(self, buffer, offset, len)?;
+        fill(lent.bytes());
         Ok(())
     }
 
     fn read_buffer(&self, buffer: Buffer, offset: u64, len: u64) -> Result<Vec<u8>, RhiError> {
-        let mut state = self.lock()?;
+        let mut state = self.lock_unfilled(buffer)?;
         let bytes = state.resources.buffer_mut(buffer)?.mapped()?;
         let range = byte_range(bytes.len(), offset, len)?;
         let read = bytes[range].to_vec();

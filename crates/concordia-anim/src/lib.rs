@@ -29,6 +29,7 @@ mod library;
 mod methods;
 mod module;
 mod montage;
+mod move_speed;
 mod player;
 mod pose;
 mod posing;
@@ -94,6 +95,7 @@ pub use methods::{
 };
 pub use module::AnimModule;
 pub use montage::{AnimMontage, MONTAGE};
+pub use move_speed::{MOVE_SPEED, MoveSpeed};
 pub use player::{AnimPlayer, advance, reaches_end};
 pub use pose::{
     Pose, PoseBlend, add_transform, blend_transform, matrix_transform, transform_matrix,
@@ -142,6 +144,7 @@ pub fn register_types(
     concordia_terra::register_component::<AnimEvent>(registry)?;
     concordia_terra::register_component::<ClipLibrary>(registry)?;
     concordia_terra::register_component::<AnimMontage>(registry)?;
+    concordia_terra::register_component::<MoveSpeed>(registry)?;
     concordia_terra::register_component::<AnimFinished>(registry)?;
     concordia_terra::register_component::<MontageEnded>(registry)?;
     concordia_terra::register_component::<Timelines>(registry)?;

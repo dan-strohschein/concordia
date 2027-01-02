@@ -135,8 +135,8 @@ pub struct PoseView {
     pub world: Mat4,
     /// The skeleton the pose belongs to.
     pub skeleton: Arc<Skeleton>,
-    /// Each joint's local transform.
-    pub pose: Pose,
+    /// Each joint's local transform (shared: a frame's copies of the world don't copy it).
+    pub pose: Arc<Pose>,
 }
 
 /// A posed character as drawn: its world matrix, joint palette (bind mesh space) and joints.
@@ -617,7 +617,7 @@ fn pose_view(
         entity,
         world: matrix,
         skeleton,
-        pose,
+        pose: Arc::new(pose),
     })
 }
 

@@ -69,9 +69,11 @@ impl Technique for ProbeTechnique {
 
     /// This frame's probe update and the parameter block's bindless index for sampling.
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
+        let region = self.volume.region(frame.camera);
+        let walk = Walk::on(frame.device);
         let changed = self
             .scene
-            .place(frame.world, frame.kinds, Walk::on(frame.device))
+            .place(frame.world, frame.kinds, walk, &[region])
             .changed;
         let passes = self.volume.prepare(
             VolumeFrame {

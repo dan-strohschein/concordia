@@ -18,6 +18,8 @@ pub(crate) struct VkBuffer {
     pub bindless: Option<u32>,
     /// Its device address (0 without one).
     pub address: vk::DeviceAddress,
+    /// Its bytes are lent to a `fill_buffer`: nobody else may have them.
+    pub filling: bool,
 }
 
 /// A live texture.
@@ -143,6 +145,7 @@ pub(crate) fn create_buffer_with(
         desc: desc.clone(),
         bindless: None,
         address,
+        filling: false,
     })
 }
 
@@ -162,6 +165,12 @@ impl VkBuffer {
                     "{:?} is GpuOnly; only Upload and Readback buffers are CPU-visible",
                     self.desc.label
                 ),
+            ));
+        }
+        if self.filling {
+            return Err(RhiError::invalid(
+                "buffer access",
+                format!("{:?} is being filled", self.desc.label),
             ));
         }
         let size = self.desc.size.get() as usize;

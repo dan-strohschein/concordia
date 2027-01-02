@@ -2,6 +2,7 @@
 //!
 //! - Item 1: an agent writes a pedestrian's template, spawns 100,000 of them and steps.
 //! - Item 2: world hashes at ticks 1, 100 and 1,000 are the same at 1 and 8 threads and run to run.
+//! - The animated crowd walks, and its animation with it.
 //! - Item 4: walkers past the simulation LOD's distances tick at their reduced rate, and drawing
 //!   the crowd near and far leaves the world's hash alone.
 //!
@@ -76,7 +77,9 @@ async fn m7_an_agent_makes_a_crowd_of_a_hundred_thousand() {
     let made = made.iter().find(|t| t["name"] == "pedestrian").unwrap();
     assert_eq!(made["problem"], Value::Null, "{made}");
     let first = town.step(5).await;
-    assert_ne!(town.step(60).await, first, "the crowd moves");
+    assert_ne!(town.step(60).await, first, "the world goes on");
+    let walking = speeds(&town).await.iter().filter(|s| **s > 0.5).count();
+    assert!(walking > 900, "{walking} of 1,000 walk");
     let stats = town.ok("terra_stats", json!({"world": "play"})).await;
     assert!(stats["entities"].as_u64().unwrap() > CROWD, "{stats}");
     // One mind to 100, and nothing else thinks.
@@ -86,6 +89,53 @@ async fn m7_an_agent_makes_a_crowd_of_a_hundred_thousand() {
     let members = |c: &Value| c["CrowdGroup"]["members"].as_u64().unwrap();
     let total: u64 = groups.iter().map(|(_, c)| members(c)).sum();
     assert_eq!(total, CROWD, "everyone is in a group");
+}
+
+/// How fast 1,000 of the crowd go, in meters per second.
+async fn speeds(town: &Town) -> Vec<f64> {
+    let query =
+        json!({"with": ["CrowdState"], "select": ["CrowdState"], "world": "play", "limit": 1000});
+    let found = town.ok("query_run", query).await;
+    let speed = |row: &Value| {
+        let v = row["components"]["CrowdState"]["velocity"]
+            .as_array()
+            .unwrap();
+        v.iter()
+            .map(|x| x.as_f64().unwrap().powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    found["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(speed)
+        .collect()
+}
+
+/// The animated crowd (M7): nobody like them stands in the scene, and they stride as they walk.
+#[tokio::test(flavor = "multi_thread")]
+async fn m7_strollers_walk_and_their_graphs_follow() {
+    let dir = project();
+    let mut town = Town::connect(dir.path(), 8).await;
+    town.ok("gen_restore", json!({})).await;
+    town.ok("scene_open", json!({"path": "scenes/strollers.scene.ron"}))
+        .await;
+    town.step(120).await;
+    let walking = speeds(&town).await.iter().filter(|s| **s > 0.3).count();
+    assert!(walking > 800, "{walking} of 1,000 walk");
+    let query = json!({"with": ["MoveSpeed"], "select": ["AnimGraphPlayer", "Pose"], "world": "play", "limit": 1000});
+    let found = town.ok("query_run", query).await;
+    let rows = found["rows"].as_array().unwrap();
+    let striding = rows.iter().filter(|r| {
+        r["components"]["AnimGraphPlayer"]["floats"]["walk_amount"].as_f64() > Some(0.3)
+    });
+    let striding = striding.count();
+    assert!(striding > 800, "{striding} of 1,000 stride");
+    for row in rows {
+        let bones = row["components"]["Pose"]["bones"].as_array();
+        assert_eq!(bones.map(Vec::len), Some(22), "a posed mannequin");
+    }
 }
 
 /// The hashes at ticks 1, 100 and 1,000 of `count` pedestrians.

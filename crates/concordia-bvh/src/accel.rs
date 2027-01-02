@@ -74,15 +74,9 @@ impl Accel {
         self.tree.refit(&bounds)
     }
 
-    /// [`Accel::set_transforms`] leaving the instance level as it was: for hardware's own rays
-    /// ([`Accel::instances`] and [`Accel::inverses`] are right; `intersect`, `occluded` and
-    /// [`Accel::tree`] aren't until the next `set_transforms`).
-    pub fn place(&mut self, moves: &[(u32, Mat4)]) -> Result<(), BvhError> {
+    /// [`Accel::set_transforms`] leaving the instance level as it was.
+    fn place(&mut self, moves: &[(u32, Mat4)]) -> Result<(), BvhError> {
         let count = self.instances.len();
-        let singular = |world: &Mat4| {
-            let det = world.determinant();
-            det == 0.0 || !det.is_finite()
-        };
         let bad = |k: usize| moves[k].0 as usize >= count || singular(&moves[k].1);
         if !wide::all(moves.len(), |k| !bad(k)) {
             let index = (0..moves.len()).find(|k| bad(*k)).map_or(0, |k| moves[k].0);
@@ -96,6 +90,69 @@ impl Accel {
             self.instances[index as usize].world = world;
             self.inverse[index as usize] = inverse;
         }
+        Ok(())
+    }
+
+    /// Makes instance `i` `now(i)`, for each, in one pass; returns how many differed and what
+    /// `changed` gives for them (old, new), in order. For hardware's own rays only: the instance
+    /// level isn't built over them ([`Accel::instances`] and [`Accel::inverses`] are right;
+    /// `intersect`, `occluded` and [`Accel::tree`] need an [`Accel::build`]). After an error
+    /// (an instance names a missing mesh) build anew.
+    pub fn follow<C: Send>(
+        &mut self,
+        now: impl Fn(usize) -> Instance + Sync,
+        changed: impl Fn(Instance, Instance) -> Option<C> + Sync,
+    ) -> Result<(usize, Vec<C>), BvhError> {
+        let (count, meshes) = (self.instances.len(), self.meshes.len());
+        let (mut instances, mut inverses) = (&mut self.instances[..], &mut self.inverse[..]);
+        let mut parts = Vec::new();
+        for range in wide::ranges(count) {
+            let (mine, rest) = instances.split_at_mut(range.len());
+            let (inverse, others) = inverses.split_at_mut(range.len());
+            (instances, inverses) = (rest, others);
+            parts.push((range.start, mine, inverse, (0, Vec::new(), None)));
+        }
+        wide::each(&mut parts, count, |(start, held, inverses, out)| {
+            for (k, (held, inverse)) in held.iter_mut().zip(inverses.iter_mut()).enumerate() {
+                let to = now(*start + k);
+                if to == *held {
+                    continue;
+                }
+                if to.mesh as usize >= meshes {
+                    out.2 = Some(to.mesh);
+                    return;
+                }
+                out.0 += 1;
+                out.1.extend(changed(*held, to));
+                (*held, *inverse) = (to, to.world.inverse());
+            }
+        });
+        let (mut differed, mut all) = (0, Vec::new());
+        for (.., (moved, changes, missing)) in parts {
+            if let Some(index) = missing {
+                return Err(BvhError::NoInstance {
+                    index,
+                    count: meshes,
+                });
+            }
+            differed += moved;
+            all.extend(changes);
+        }
+        Ok((differed, all))
+    }
+
+    /// [`Accel::follow`] with any number of instances, in place of all of them; changes nothing
+    /// when one names a missing mesh.
+    pub fn replace(&mut self, instances: Vec<Instance>) -> Result<(), BvhError> {
+        let count = self.meshes.len();
+        if let Some(i) = instances.iter().find(|i| i.mesh as usize >= count) {
+            return Err(BvhError::NoInstance {
+                index: i.mesh,
+                count,
+            });
+        }
+        self.inverse = wide::collect(instances.len(), |i| instances[i].world.inverse());
+        self.instances = instances;
         Ok(())
     }
 
@@ -163,6 +220,12 @@ impl Accel {
     pub fn inverses(&self) -> &[Mat4] {
         &self.inverse
     }
+}
+
+/// Whether `world` can't be undone.
+fn singular(world: &Mat4) -> bool {
+    let det = world.determinant();
+    det == 0.0 || !det.is_finite()
 }
 
 /// The world bounds of object bounds moved by `world` (all eight corners).

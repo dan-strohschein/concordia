@@ -194,8 +194,8 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         apply: slowest_steps,
     },
     Deliberate {
-        what: "the M7 crowd: a new example project with two scenes",
-        pr: "#733, #734 (M7 7.7, 7.9)",
+        what: "the M7 crowd: a new example project with four scenes, and `MoveSpeed`",
+        pr: "#733, #734 and the animated crowd (M7 7.7, 7.9)",
         apply: crowd_scenes,
     },
     Deliberate {
@@ -403,10 +403,13 @@ fn slowest_steps(pins: &mut Pins, now: &Pins) {
     replace_tools(pins, now, &["terra_stats"]);
 }
 
-/// M7: the crowd project's scenes.
+/// M7: the crowd project's scenes; `MoveSpeed` joins the schema index.
 fn crowd_scenes(pins: &mut Pins, now: &Pins) {
     new_scene(pins, now, "examples/m7-crowd/scenes/crowd.scene.ron");
+    new_scene(pins, now, "examples/m7-crowd/scenes/crowd_10k.scene.ron");
     new_scene(pins, now, "examples/m7-crowd/scenes/square.scene.ron");
+    new_scene(pins, now, "examples/m7-crowd/scenes/strollers.scene.ron");
+    add_schema_entries(pins, now, &["MoveSpeed"]);
 }
 
 /// Pins a scene added since, as it is now; it must open.

@@ -183,7 +183,7 @@ impl PhotonScene {
         let Some((proxies, hardware)) = &mut self.hardware else {
             return Ok(());
         };
-        proxies.place(world, kinds, Walk::on(device));
+        proxies.place(world, kinds, Walk::on(device), &[]);
         self.rays = match proxies.accel().instances().is_empty() {
             true => None,
             false => hardware.sync(device, proxies)?.rays(),

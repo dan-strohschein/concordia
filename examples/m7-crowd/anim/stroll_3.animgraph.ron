@@ -1,0 +1,11 @@
+// Written by `just crowd-build`.
+AnimGraph(
+    version: 2,
+    parameters: {"walk_amount": Float(0.0)},
+    nodes: {
+        "idle": Clip(clip: "asset:01a2d446-caaf-733e-bef7-969a4624fb20#clip/idle", looping: true),
+        "walk": Clip(clip: "asset:01a2d446-caaf-733e-bef7-969a4624fb20#clip/walk", looping: true, start_position: 0.96000004),
+        "stroll": Blend2(a: "idle", b: "walk", amount: "walk_amount"),
+    },
+    root: "stroll",
+)

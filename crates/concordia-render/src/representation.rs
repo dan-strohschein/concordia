@@ -221,11 +221,13 @@ impl RenderWorld {
         let draws = &self.draws;
         let needed = concordia_core::wide::filter_map(draws.len(), |i| draws[i].skin);
         let needed: BTreeSet<EntityId> = needed.into_iter().collect();
-        self.skins = self
-            .poses
-            .iter()
-            .filter(|p| needed.contains(&p.entity))
-            .filter_map(SkinView::of)
+        let poses = &self.poses;
+        let posed = concordia_core::wide::filter_map(poses.len(), |i| {
+            let pose = Some(&poses[i]).filter(|p| needed.contains(&p.entity))?;
+            SkinView::of(pose)
+        });
+        self.skins = posed
+            .into_iter()
             .chain(
                 self.pieces
                     .iter()
