@@ -48,7 +48,7 @@ fn cube_face_of_direction_and_guard_band() {
         assert_eq!(cube_face_of(*a + off), f as u32);
     }
     let centre = Vec3::new(2.0, 1.0, -3.0);
-    let faces = cube_faces(centre, 10.0);
+    let faces = cube_faces(centre, 0.05, 10.0);
     for (f, map) in faces.iter().enumerate() {
         // A direction 1.5 texels past the face's 45° edge (the guard band is 2), toward each
         // neighbour, still projects inside.
@@ -72,13 +72,13 @@ fn cube_face_of_direction_and_guard_band() {
 fn spot_map_covers_its_cone() {
     let position = Vec3::new(0.0, 4.0, 0.0);
     let dir = Vec3::new(0.0, -1.0, 0.2).normalize();
-    let map: LocalMap = spot_map(position, dir, 0.6, 12.0).expect("a 69° cone fits");
+    let map: LocalMap = spot_map(position, dir, 0.6, 0.05, 12.0).expect("a 69° cone fits");
     let edge = position + (glam_rotate(dir, 0.59)) * 6.0;
     let clip = map.view_proj * edge.extend(1.0);
     let ndc = clip.truncate() / clip.w;
     assert!(ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0, "{ndc}");
     assert!(
-        spot_map(position, dir, 1.1, 12.0).is_none(),
+        spot_map(position, dir, 1.1, 0.05, 12.0).is_none(),
         "126° falls back to the cube"
     );
     let near = map.view_proj * (position + dir * 0.01).extend(1.0);

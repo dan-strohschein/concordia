@@ -22,10 +22,7 @@ pub const LOCAL_MIPS: u32 = 7;
 pub const MAP_ENTRIES: u32 = 5461;
 /// Maps per light slot (a point light's six faces; a spot uses the first).
 pub const FACES: u32 = 6;
-/// The maps' near plane (m).
-pub const NEAR: f32 = 0.05;
-/// Widest spot cone (full angle, radians) drawn as one map; wider cones use six faces.
-pub const MAX_SPOT_FOV: f32 = 120.0 * std::f32::consts::PI / 180.0;
+pub use concordia_render_types::MAX_SPOT_FOV;
 /// Texels of guard band past a cube face's edge at mip 0.
 pub const GUARD_TEXELS: f32 = 2.0;
 
@@ -60,12 +57,12 @@ pub struct LocalMap {
     pub fov: f32,
 }
 
-/// A map at `position` looking along `dir` with full field of view `fov` out to `range`.
-fn map(position: Vec3, dir: Vec3, fov: f32, range: f32) -> LocalMap {
+/// A map at `position` looking along `dir` with full field of view `fov` from `near` to `range`.
+fn map(position: Vec3, dir: Vec3, fov: f32, near: f32, range: f32) -> LocalMap {
     let up = if dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y };
     let view = look_to_mat4(position, dir, up);
     // Reverse-Z: the far plane at depth 0, the near plane at depth 1.
-    let proj = directx::perspective(fov, 1.0, range.max(NEAR * 2.0), NEAR);
+    let proj = directx::perspective(fov, 1.0, range.max(near * 2.0), near);
     LocalMap {
         view_proj: proj * view,
         fov,
@@ -74,9 +71,9 @@ fn map(position: Vec3, dir: Vec3, fov: f32, range: f32) -> LocalMap {
 
 /// A spot light's map (full field of view twice the outer angle), or `None` when the cone is wider
 /// than [`MAX_SPOT_FOV`] (the light then takes six cube faces).
-pub fn spot_map(position: Vec3, dir: Vec3, outer: f32, range: f32) -> Option<LocalMap> {
+pub fn spot_map(position: Vec3, dir: Vec3, outer: f32, near: f32, range: f32) -> Option<LocalMap> {
     let fov = 2.0 * outer;
-    (fov <= MAX_SPOT_FOV).then(|| map(position, dir.normalize_or(Vec3::NEG_Z), fov, range))
+    (fov <= MAX_SPOT_FOV).then(|| map(position, dir.normalize_or(Vec3::NEG_Z), fov, near, range))
 }
 
 /// The cube face axes, in face order (+X, −X, +Y, −Y, +Z, −Z).
@@ -90,9 +87,9 @@ pub const FACE_AXES: [Vec3; 6] = [
 ];
 
 /// A point light's six faces: 90° plus a guard band of [`GUARD_TEXELS`] at mip 0 on each side.
-pub fn cube_faces(position: Vec3, range: f32) -> [LocalMap; 6] {
+pub fn cube_faces(position: Vec3, near: f32, range: f32) -> [LocalMap; 6] {
     let half = (1.0 + 2.0 * GUARD_TEXELS / LOCAL_TEXELS as f32).atan();
-    FACE_AXES.map(|axis| map(position, axis, 2.0 * half, range))
+    FACE_AXES.map(|axis| map(position, axis, 2.0 * half, near, range))
 }
 
 /// The cube face whose axis is `dir`'s major axis.
@@ -137,12 +134,13 @@ pub struct SlotLight {
 impl SlotLight {
     /// Its maps: one for a spot that fits [`MAX_SPOT_FOV`], else six cube faces.
     pub fn maps(&self) -> Vec<LocalMap> {
+        let near = self.settings.near();
         match self
             .spot
-            .and_then(|outer| spot_map(self.position, self.direction, outer, self.range))
+            .and_then(|outer| spot_map(self.position, self.direction, outer, near, self.range))
         {
             Some(m) => vec![m],
-            None => cube_faces(self.position, self.range).to_vec(),
+            None => cube_faces(self.position, near, self.range).to_vec(),
         }
     }
 }
@@ -150,7 +148,8 @@ impl SlotLight {
 /// The locals buffer (`VsmLocal` in `vsm.slang`): a header row (slots, first local depth view,
 /// first local table entry, 0), then four rows per slot (position and range; direction and the
 /// cosine of the outer angle; kind, first map, field of view bits, PCF radius; depth and normal
-/// bias, source radius, 1.0 when it has a transmittance layer (`layers`, M10 10.3; missing: none)).
+/// bias, source radius, the maps' near plane, negative when it has a transmittance layer (`layers`,
+/// M10 10.3; missing: none)).
 /// Empty slots have kind 0.
 pub fn local_rows(
     slots: &[Option<SlotLight>],
@@ -189,10 +188,9 @@ pub fn local_rows(
             f(l.settings.depth_bias),
             f(l.settings.normal_bias),
             f(l.source_radius.max(0.0)),
-            f(if layers.get(s).copied().unwrap_or(false) {
-                1.0
-            } else {
-                0.0
+            f(match layers.get(s).copied().unwrap_or(false) {
+                true => -l.settings.near(),
+                false => l.settings.near(),
             }),
         ]);
     }

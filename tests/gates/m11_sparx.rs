@@ -48,6 +48,9 @@ const SUITE: &str = "m11_sparx";
 const IMAGE_TICKS: u32 = 240;
 /// The last ticks before an image that are drawn as frames (so particles simulate them).
 const LIVE_TICKS: u32 = 90;
+/// Frames an image settles before it is taken: bounced light is noisy in a view's first few dozen
+/// frames, which shows as blotches in the glass room's corners (M7).
+const SETTLE_FRAMES: u32 = 64;
 /// Particle steps compared with the CPU reference (item 3).
 const REFERENCE_TICKS: u64 = 240;
 /// Seconds per particle step.
@@ -468,10 +471,11 @@ fn render_view(
         )
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     }
+    let settle = (name == "glass_and_fog").then_some(SETTLE_FRAMES);
     let shot = b
         .call(
             "capture.screenshot",
-            json!({"width": 480, "height": 270, "world": "play", "ui": false, "view_mode": view}),
+            json!({"width": 480, "height": 270, "world": "play", "ui": false, "view_mode": view, "temporal_frames": settle}),
         )
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     let png = base64::engine::general_purpose::STANDARD

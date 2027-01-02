@@ -290,3 +290,50 @@ fn a_materials_own_fog_replaces_the_scenes_in_the_cpu_tracer() {
         }
     }
 }
+
+/// Things nearer a lamp than its shadows' `near` cast none, on every backend: a lamp sealed in a
+/// box lights the wall once the box is within it, and a board farther off still casts (M7).
+#[test]
+fn what_is_within_a_lamps_near_distance_casts_no_shadow() {
+    // A lantern's arm 0.75 m from the lamp toward the lit spot, 0.53 m along each axis: within the
+    // cube the shadow maps skip, though farther than `near` itself.
+    let scene = |near: f32, board: bool, arm: bool| {
+        let mut b = wall(&matte());
+        let lamp = Vec3::new(0.0, 4.0, -WALL + 3.0);
+        place(&mut b, &matte(), Vec3::splat(0.5), lamp);
+        if arm {
+            let at = lamp + Vec3::new(0.0, -1.0, -1.0) * 0.53;
+            place(&mut b, &matte(), Vec3::splat(0.05), at);
+        }
+        if board {
+            let halfway = (lamp + Vec3::new(0.0, 1.0, -WALL)) * 0.5;
+            place(&mut b, &matte(), Vec3::new(1.0, 1.0, 0.1), halfway);
+        }
+        b.point_light(
+            lamp,
+            &PointLight {
+                intensity_lumens: 4000.0,
+                range: 20.0,
+                shadows: Some(concordia_render_types::LocalShadowSettings {
+                    near,
+                    ..Default::default()
+                }),
+                ..PointLight::default()
+            },
+        );
+        b.build().unwrap()
+    };
+    let (sealed, open) = (scene(0.05, false, false), scene(0.6, false, false));
+    let (behind, armed) = (scene(0.6, true, false), scene(0.6, false, true));
+    for (name, backend) in backends() {
+        let draw = |s| value(&render(s, &settings(1, 1), &backend).unwrap());
+        let (sealed, open) = (draw(&sealed), draw(&open));
+        assert!(sealed < 1e-4 && open > 1e-2, "{name}: {sealed} {open}");
+        let (behind, armed) = (draw(&behind), draw(&armed));
+        assert!(behind < 1e-4, "{name}: the board casts: {behind}");
+        assert!(
+            (armed - open).abs() < 1e-3 * open,
+            "{name}: the arm casts: {armed} of {open}"
+        );
+    }
+}

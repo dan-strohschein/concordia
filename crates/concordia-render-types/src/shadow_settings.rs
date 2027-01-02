@@ -1,5 +1,6 @@
 //! Shadow settings of a directional light (a component field; the renderer fits the cascades).
 
+use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,53 @@ pub struct LocalShadowSettings {
     pub normal_bias: f32,
     /// Filter.
     pub pcf: PcfKernel,
+    /// How near the light (m) things cast no shadow: a lantern round its flame, say. A cube reaching
+    /// this far to each side of the light, or up to a plane this far ahead of a spot no wider than
+    /// [`MAX_SPOT_FOV`].
+    #[reflect(range(min = 0.01, max = 10.0))]
+    #[serde(skip_serializing_if = "is_default_near")]
+    pub near: f32,
+}
+
+/// [`LocalShadowSettings::near`] unless written (m).
+pub const LOCAL_SHADOW_NEAR: f32 = 0.05;
+
+/// Whether a near distance is the default (for `skip_serializing_if`).
+fn is_default_near(near: &f32) -> bool {
+    *near == LOCAL_SHADOW_NEAR
+}
+
+impl LocalShadowSettings {
+    /// `near` within its range, the default where it isn't a number.
+    pub fn near(&self) -> f32 {
+        match self.near.is_finite() {
+            true => self.near.clamp(0.01, 10.0),
+            false => LOCAL_SHADOW_NEAR,
+        }
+    }
+
+    /// [`Self::near`] as shadow rays carry it ([`near_reach`]): negative for a spot of half-angle
+    /// `outer` drawn as one map, which skips up to a plane; positive for a cube.
+    pub fn ray_near(&self, outer: Option<f32>) -> f32 {
+        match outer.is_some_and(|o| 2.0 * o <= MAX_SPOT_FOV) {
+            true => -self.near(),
+            false => self.near(),
+        }
+    }
+}
+
+/// Widest spot cone (full angle, radians) whose shadows are one map; wider cones, like points, use
+/// a cube's six faces.
+pub const MAX_SPOT_FOV: f32 = 120.0 * std::f32::consts::PI / 180.0;
+
+/// How far along the unit direction `l` from a light its shadows skip casters, as the shadow maps'
+/// near planes do; `near` from [`LocalShadowSettings::ray_near`], `axis` a spot's.
+pub fn near_reach(near: f32, l: Vec3, axis: Vec3) -> f32 {
+    let depth = match near < 0.0 {
+        true => l.dot(axis).abs(),
+        false => l.abs().max_element(),
+    };
+    near.abs() / depth.max(1e-4)
 }
 
 impl Default for LocalShadowSettings {
@@ -43,6 +91,7 @@ impl Default for LocalShadowSettings {
             depth_bias: 1.0,
             normal_bias: 1.0,
             pcf: PcfKernel::X3,
+            near: LOCAL_SHADOW_NEAR,
         }
     }
 }

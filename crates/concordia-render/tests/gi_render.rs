@@ -6,7 +6,10 @@ mod common;
 use common::{M1, Scene};
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::gi::{Gi, GiSettings, GiTechnique};
-use concordia_render::{Camera, Image, Msaa, SpotLight};
+use concordia_render::temporal::{Temporal, TemporalBackend};
+use concordia_render::vsm::ShadowTechnique;
+use concordia_render::{Camera, DirectionalLight, Image, Msaa, PointLight, Projection, SpotLight};
+use concordia_render_types::{CascadeSettings, LocalShadowSettings};
 use concordia_scene::builtin::Transform;
 
 const SIZE: (u32, u32) = (240, 160);
@@ -243,6 +246,210 @@ fn gi_light_leak_test_thin_wall() {
         dark <= 0.02 * lit,
         "light leaks through the wall: {dark} vs {lit}"
     );
+}
+
+/// A lamp sealed in a lantern's head over a floor with a post on it, in the dark. `near` is how near
+/// the lamp things cast no shadow. Returns the floor's light in the open and behind the post.
+fn lantern(
+    renderer: &mut concordia_render::Renderer,
+    technique: GiTechnique,
+    near: f32,
+) -> (f32, f32) {
+    let mut scene = Scene::new();
+    let w = scene.material("white", white());
+    for (at, size) in [
+        ([0.0, -0.1, 0.0], [8.0, 0.2, 8.0]),
+        ([0.0, 3.0, 0.0], [0.5, 0.5, 0.5]),
+        ([1.0, 0.75, 0.0], [0.2, 1.5, 0.6]),
+    ] {
+        scene.mesh(
+            "cube",
+            w.clone(),
+            Vec3::from(at),
+            Quat::IDENTITY,
+            Vec3::from(size),
+        );
+    }
+    let lamp = scene.entity(Vec3::new(0.0, 3.0, 0.0), Quat::IDENTITY, Vec3::ONE);
+    let light = PointLight {
+        intensity_lumens: 4000.0,
+        range: 14.0,
+        shadows: Some(LocalShadowSettings {
+            near,
+            ..Default::default()
+        }),
+        ..PointLight::default()
+    };
+    scene.world.insert(lamp, light).unwrap();
+    // Straight down from 10 m: the floor is 8 m of a 10 m wide view.
+    scene.camera(
+        Vec3::new(0.0, 10.0, 0.01),
+        Vec3::ZERO,
+        Camera {
+            exposure_ev100: 4.0,
+            msaa: Msaa::Off,
+            projection: Projection::Perspective {
+                fov_y: 0.9273,
+                near: 0.1,
+                far: 50.0,
+            },
+            ..Camera::reference()
+        },
+    );
+    renderer.set_shadows(ShadowTechnique::vsm);
+    renderer
+        .set_gi(Gi {
+            technique,
+            ..Gi::default()
+        })
+        .unwrap();
+    let mut image = scene.render(renderer, 200, 200);
+    for _ in 0..20 {
+        image = scene.render(renderer, 200, 200);
+    }
+    common::screenshot("m7", &format!("lantern_{technique:?}_{near}"), &image);
+    let at = |x: f32, z: f32| {
+        common::linear_pixel(&image, (100.0 + x * 20.0) as u32, (100.0 + z * 20.0) as u32)[1]
+    };
+    // The post's top hides part of its shadow from above; 1.7 m out is behind it.
+    (at(-1.7, 0.0), at(1.7, 0.0))
+}
+
+/// What is nearer a light than its shadows' `near` lets its light through, and everything farther
+/// still casts: a street lamp lights the street and the posts on it throw shadows (M7).
+#[test]
+fn a_lanterns_head_within_near_lets_its_light_out() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    for technique in [GiTechnique::off, GiTechnique::photon] {
+        let (sealed, _) = lantern(&mut renderer, technique, 0.05);
+        let (open, behind) = lantern(&mut renderer, technique, 0.6);
+        println!("{technique:?}: sealed {sealed:.4}, open {open:.4}, behind the post {behind:.4}");
+        assert!(sealed < 0.02, "the head holds its light in: {sealed}");
+        assert!(open > 0.1, "the head lets its light out: {open}");
+        assert!(behind < 0.35 * open, "the post casts: {behind} of {open}");
+    }
+}
+
+/// A closed room under a thin roof in full sun, one skylight in it, drawn as a game draws it (the
+/// camera shifted for anti-aliasing): the seam between wall and ceiling shows no bright dots or
+/// bars. Rays of bounced light must start in the room and take the light of the side they see,
+/// and the sun's shadow must hold right under the roof.
+#[test]
+fn a_sunlit_roof_leaks_no_light_along_the_ceilings_seam() {
+    let Some(mut renderer) = common::renderer() else {
+        return;
+    };
+    let mut scene = Scene::new();
+    let w = scene.material(
+        "plaster",
+        M1 {
+            base_color: [0.5, 0.5, 0.5, 1.0],
+            ..white()
+        },
+    );
+    for (at, size) in [
+        ([0.0, -0.15, 0.0], [10.6, 0.3, 10.6]),
+        ([0.0, 2.5, -5.15], [10.6, 5.0, 0.3]),
+        ([0.0, 2.5, 5.15], [10.6, 5.0, 0.3]),
+        ([-5.15, 2.5, 0.0], [0.3, 5.0, 10.0]),
+        ([5.15, 2.5, 0.0], [0.3, 5.0, 10.0]),
+        ([-3.0, 5.15, 0.0], [4.6, 0.3, 10.6]),
+        ([3.0, 5.15, 0.0], [4.6, 0.3, 10.6]),
+        ([0.0, 5.15, -3.4], [1.4, 0.3, 3.8]),
+        ([0.0, 5.15, 3.4], [1.4, 0.3, 3.8]),
+    ] {
+        scene.mesh(
+            "cube",
+            w.clone(),
+            Vec3::from(at),
+            Quat::IDENTITY,
+            Vec3::from(size),
+        );
+    }
+    let sun = scene.sun(Vec3::new(0.0, -0.993, -0.119), 100_000.0);
+    scene
+        .world
+        .get_mut::<DirectionalLight>(sun)
+        .unwrap()
+        .shadows = Some(CascadeSettings {
+        cascades: 3,
+        max_distance: 40.0,
+        normal_bias: 1.5,
+        ..CascadeSettings::default()
+    });
+    let camera = scene.camera(
+        Vec3::new(0.6, 1.7, 4.6),
+        Vec3::new(-0.69, 1.915, -5.31),
+        Camera {
+            exposure_ev100: 11.0,
+            projection: Projection::Perspective {
+                fov_y: 1.0,
+                near: 0.1,
+                far: 50.0,
+            },
+            ..Camera::reference()
+        },
+    );
+    renderer
+        .set_gi(Gi {
+            technique: GiTechnique::photon,
+            ..Gi::default()
+        })
+        .unwrap();
+    renderer.set_shadows(ShadowTechnique::vsm);
+    for (name, msaa, backend) in [
+        ("temporal", Msaa::Off, TemporalBackend::own),
+        ("msaa", Msaa::X4, TemporalBackend::off),
+    ] {
+        let mut drawn = scene.world.get::<Camera>(camera).unwrap().clone();
+        drawn.msaa = msaa;
+        scene.world.insert(camera, drawn).unwrap();
+        renderer.set_temporal(Temporal {
+            backend,
+            ..Temporal::default()
+        });
+        for _ in 0..60 {
+            scene.render(&mut renderer, 96, 54);
+        }
+        let mut worst = (0.0f32, 0, 0);
+        for _ in 0..8 {
+            // A fresh size each time: no history hides a ray that went astray.
+            scene.render(&mut renderer, 96, 54);
+            let image = scene.render(&mut renderer, 480, 270);
+            common::screenshot("m7", &format!("sunlit_roof_{name}"), &image);
+            let found = brightest_against_its_rows(&image);
+            if found.0 > worst.0 {
+                worst = found;
+            }
+        }
+        println!("{name}: brightest against its surroundings: {worst:?}");
+        // One frame's noise in a dark corner reaches 1.7; the leaks this guards against 4 to 15.
+        assert!(
+            worst.0 < 2.5,
+            "{name}: light leaks along the seam: {worst:?}"
+        );
+    }
+}
+
+/// How much brighter than the pixels 6 rows above and below it a pixel near the ceiling's seams
+/// is, at most, and where (the skylight's columns left out).
+fn brightest_against_its_rows(image: &Image) -> (f32, u32, u32) {
+    let lum = |x: u32, y: u32| {
+        let c = common::linear_pixel(image, x, y);
+        c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
+    };
+    let mut worst = (0.0f32, 0, 0);
+    for x in (24..180).chain(300..456) {
+        for y in 8..90 {
+            let ratio = lum(x, y) / lum(x, y - 6).max(lum(x, y + 6)).max(1e-4);
+            if ratio > worst.0 {
+                worst = (ratio, x, y);
+            }
+        }
+    }
+    worst
 }
 
 /// sRGB to linear.

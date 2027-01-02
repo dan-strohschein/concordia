@@ -15,7 +15,7 @@ use concordia_material_graph::{
 };
 use concordia_render_types::{
     Camera, DirectionalLight, Fog, HeightFog, LightScales, PointLight, Projection, SpotCone,
-    SpotLight, Tonemap, candela,
+    SpotLight, Tonemap, candela, near_reach,
 };
 
 use crate::PathTraceError;
@@ -46,6 +46,8 @@ pub enum Light {
         range: f32,
         /// Radius of the emitting sphere (0: a point; M4 4.7d).
         radius: f32,
+        /// What its shadows skip beside it (`LocalShadowSettings::ray_near`; M7).
+        near: f32,
         /// The distance falloff's exponent (2: inverse square; M21 21.81).
         falloff: f32,
         /// Its indirect, specular and volumetric strengths (M21 21.81).
@@ -65,6 +67,8 @@ pub enum Light {
         cone: SpotCone,
         /// Radius of the emitting sphere (0: a point; M4 4.7d).
         radius: f32,
+        /// What its shadows skip beside it (`LocalShadowSettings::ray_near`; M7).
+        near: f32,
         /// The distance falloff's exponent (2: inverse square; M21 21.81).
         falloff: f32,
         /// Its indirect, specular and volumetric strengths (M21 21.81).
@@ -84,6 +88,15 @@ pub enum Light {
 }
 
 impl Light {
+    /// How far from it along `l` things cast no shadow (m; the sun: 0).
+    pub(crate) fn near_reach(&self, l: Vec3) -> f32 {
+        match *self {
+            Self::Point { near, .. } => near_reach(near, l, Vec3::ZERO),
+            Self::Spot { near, axis, .. } => near_reach(near, l, axis),
+            Self::Sun { .. } => 0.0,
+        }
+    }
+
     /// The light's colour × intensity before distance and cone falloff, and whether it is
     /// directional (M21 21.16: what a light model sees as its colour).
     pub fn color(&self) -> (Vec3, bool) {
@@ -431,6 +444,7 @@ impl SceneBuilder {
             intensity: Vec3::from_array(light.color) * candela(light.intensity_lumens),
             range: light.range,
             radius: light.source_radius.max(0.0),
+            near: light.shadows.map_or(0.0, |s| s.ray_near(None)),
             falloff: light.falloff_exponent,
             scales: light.scales,
         });
@@ -449,6 +463,9 @@ impl SceneBuilder {
                 light.angle_attenuation,
             ),
             radius: light.source_radius.max(0.0),
+            near: light
+                .shadows
+                .map_or(0.0, |s| s.ray_near(Some(light.outer_angle))),
             falloff: light.falloff_exponent,
             scales: light.scales,
         });

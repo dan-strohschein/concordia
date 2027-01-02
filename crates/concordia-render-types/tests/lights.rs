@@ -87,6 +87,42 @@ fn local_shadow_settings_default_to_none_and_roundtrip() {
     let partial: LocalShadowSettings =
         serde_json::from_value(serde_json::json!({ "pcf": "X5" })).unwrap();
     assert_eq!((partial.pcf, partial.depth_bias), (PcfKernel::X5, 1.0));
+    // The near distance (M7) is written only where a scene sets it, so old files stay as they are.
+    assert_eq!(partial.near, 0.05);
+    assert!(serde_json::to_value(s).unwrap().get("near").is_none());
+    let lantern = LocalShadowSettings { near: 0.6, ..s };
+    let text = serde_json::to_value(lantern).unwrap();
+    assert_eq!(
+        serde_json::from_value::<LocalShadowSettings>(text).unwrap(),
+        lantern
+    );
+    let broken = LocalShadowSettings {
+        near: f32::NAN,
+        ..s
+    };
+    assert_eq!((broken.near(), lantern.near()), (0.05, 0.6));
+}
+
+/// Shadow rays skip what the shadow maps' near planes do: a cube round a point or wide spot, and up
+/// to a plane across a narrow spot's axis (M7).
+#[test]
+fn shadow_rays_skip_what_the_maps_near_planes_do() {
+    use concordia_core::math::Vec3;
+    use concordia_render_types::{LocalShadowSettings, near_reach};
+    let s = LocalShadowSettings {
+        near: 0.6,
+        ..LocalShadowSettings::default()
+    };
+    let slanted = Vec3::new(1.0, -1.0, 0.0).normalize();
+    for cube in [s.ray_near(None), s.ray_near(Some(1.2))] {
+        assert!((near_reach(cube, Vec3::NEG_Y, Vec3::ZERO) - 0.6).abs() < 1e-6);
+        assert!((near_reach(cube, slanted, Vec3::ZERO) - 0.6 * 2f32.sqrt()).abs() < 1e-6);
+    }
+    let spot = s.ray_near(Some(0.5));
+    let (axis, off) = (slanted, Vec3::new(1.0, 0.0, 0.0));
+    assert!((near_reach(spot, axis, axis) - 0.6).abs() < 1e-6);
+    assert!((near_reach(spot, off, axis) - 0.6 * 2f32.sqrt()).abs() < 1e-6);
+    assert_eq!(near_reach(0.0, axis, axis), 0.0, "a light without shadows");
 }
 
 /// Light sizes (M4 4.7d): zero unless written (today's hard lights), and they round-trip.

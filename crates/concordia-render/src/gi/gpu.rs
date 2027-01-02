@@ -72,8 +72,8 @@ pub struct GiLight {
     pub intensity: Vec3,
     /// Spot attenuation `saturate(cos · scale + offset)²` (points: 0, 1).
     pub spot: (f32, f32),
-    /// Casts shadows (GI traces a shadow ray to it).
-    pub shadowed: bool,
+    /// What its shadows skip beside it (`LocalShadowSettings::ray_near`); `None`: it casts none.
+    pub shadow_near: Option<f32>,
     /// The power of distance it falls by (2: inverse square; M21 21.78).
     pub falloff_exponent: f32,
 }
@@ -81,15 +81,15 @@ pub struct GiLight {
 impl GiLight {
     /// A scene light in GI's physical units.
     pub(crate) fn from_punctual(l: &crate::PunctualLight) -> Self {
-        let spot = match l.kind {
-            crate::PunctualKind::Point => (0.0, 1.0),
+        let (spot, outer) = match l.kind {
+            crate::PunctualKind::Point => ((0.0, 1.0), None),
             crate::PunctualKind::Spot {
                 inner,
                 outer,
                 eased,
             } => {
                 let cone = concordia_render_types::SpotCone::of(inner, outer, eased);
-                (cone.scale, cone.offset)
+                ((cone.scale, cone.offset), Some(outer))
             }
         };
         Self {
@@ -101,7 +101,7 @@ impl GiLight {
                 * crate::lighting::candela(l.intensity_lumens)
                 * l.scales.indirect.max(0.0),
             spot,
-            shadowed: l.shadows.is_some(),
+            shadow_near: l.shadows.map(|s| s.ray_near(outer)),
             falloff_exponent: l.falloff_exponent.max(0.0),
         }
     }
@@ -847,7 +847,8 @@ fn valid(inputs: &GiInputs) -> Result<ProbeGrid, RenderError> {
     Ok(g)
 }
 
-/// Four rows per light: position + range, axis, intensity, (spot scale, offset, shadowed, 0).
+/// Four rows per light: position + range, axis, intensity, (spot scale, offset, the shadows'
+/// `ray_near` or 0 without any, falloff exponent).
 pub(crate) fn light_rows(lights: &[GiLight]) -> Vec<[f32; 4]> {
     lights
         .iter()
@@ -859,7 +860,7 @@ pub(crate) fn light_rows(lights: &[GiLight]) -> Vec<[f32; 4]> {
                 [
                     l.spot.0,
                     l.spot.1,
-                    if l.shadowed { 1.0 } else { 0.0 },
+                    l.shadow_near.unwrap_or(0.0),
                     l.falloff_exponent,
                 ],
             ]

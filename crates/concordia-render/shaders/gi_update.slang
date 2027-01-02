@@ -84,7 +84,7 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
     for (uint i = 0; i < u[5].y; i++) {
         LightSample s = punctual_sample(lights, i, x, n, nearest);
         if (!s.reaches) continue;
-        if (s.shadowed && blocked(u, b, from, s.l, s.dist - eps)) continue;
+        if (s.shadowed && blocked(u, b, from, s.l, max(s.dist - max(s.near, eps), 0.0))) continue;
         e += s.e;
     }
     return e;

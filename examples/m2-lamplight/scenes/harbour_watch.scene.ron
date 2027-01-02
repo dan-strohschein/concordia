@@ -1523,7 +1523,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -1630,7 +1635,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -1737,7 +1747,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -1844,7 +1859,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -1951,7 +1971,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2058,7 +2083,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2165,7 +2195,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2272,7 +2307,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2379,7 +2419,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2486,7 +2531,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2593,7 +2643,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -2700,7 +2755,12 @@ Scene(
                     color: (1.0, 0.72, 0.4),
                     intensity_lumens: 0.0,
                     range: 14.0,
-                    shadows: None,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        near: 0.6,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
                     source_radius: 0.0,
                 ),
                 "RigidBody": (
@@ -26261,7 +26321,16 @@ Scene(
                     angular_radius: 0.0,
                     color: (0.55, 0.62, 0.85),
                     illuminance_lux: 2.0,
-                    shadows: None,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 60.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
                 ),
                 "Name": "Moonlight",
                 "Transform": (

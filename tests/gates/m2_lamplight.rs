@@ -26,7 +26,7 @@
 pub(crate) mod lamplight;
 
 use base64::Engine as _;
-use concordia_testkit::golden::{RgbaImage, assert_golden};
+use concordia_testkit::golden::{Golden, RgbaImage};
 use concordia_testkit::gpu_required;
 use lamplight::{Town, project};
 use serde_json::{Value, json};
@@ -68,8 +68,9 @@ async fn camera(town: &Town) -> String {
 }
 
 /// Captures 1280 × 720 through the chase camera and compares it with `tests/golden/gates/<name>`
-/// (FLIP); `false` when there is no GPU here (allowed unless `CONCORDIA_REQUIRE_GPU=1`).
-async fn golden(town: &Town, name: &str) -> bool {
+/// (FLIP): `None` when there is no GPU here (allowed unless `CONCORDIA_REQUIRE_GPU=1`), else
+/// whether it matches, so a moved picture hides none of a long test's later checks.
+async fn golden(town: &Town, name: &str) -> Option<Result<(), String>> {
     let cam = camera(town).await;
     let args = json!({"camera": cam, "width": 1280, "height": 720, "world": "play"});
     let result =
@@ -79,7 +80,7 @@ async fn golden(town: &Town, name: &str) -> bool {
             result.to_string().contains("GpuUnavailable") && !gpu_required(),
             "capture failed: {result}"
         );
-        return false;
+        return None;
     }
     let data = result["content"]
         .as_array()
@@ -94,8 +95,8 @@ async fn golden(town: &Town, name: &str) -> bool {
         .decode(data)
         .unwrap();
     let image = RgbaImage::from_png(&png).expect("a PNG");
-    assert_golden("gates", name, &image);
-    true
+    let checked = Golden::from_env().check("gates", name, &image);
+    Some(checked.map(drop).map_err(|e| format!("{name}: {e}")))
 }
 
 /// The mix so far, rounded so it compares across runs and platforms: peak and RMS to 1 dB, and
@@ -115,7 +116,10 @@ async fn mix_digest(town: &Town) -> Value {
 
 /// Plays the won night on `town`, recording it; returns the final world hash and the most burn
 /// numbers seen at once.
-async fn play_won_night(town: &mut Town, captures: &mut Vec<bool>) -> (String, usize) {
+async fn play_won_night(
+    town: &mut Town,
+    captures: &mut Vec<Option<Result<(), String>>>,
+) -> (String, usize) {
     town.ok("replay_record", json!({"action": "start", "path": REPLAY}))
         .await;
     start_as_ada(town, 4).await;
@@ -177,7 +181,9 @@ async fn m2_gate_scripted_night_is_won_and_replays_exactly_at_1_and_8_threads() 
     assert_eq!(town.errors().await, json!([]));
     town.client.shutdown().await;
     assert!(
-        captures.iter().all(|c| *c == captures[0]),
+        captures
+            .iter()
+            .all(|c| c.is_some() == captures[0].is_some()),
         "all captures or none"
     );
 
@@ -207,6 +213,12 @@ async fn m2_gate_scripted_night_is_won_and_replays_exactly_at_1_and_8_threads() 
         }
     };
     tokio::join!(verify(1, copies[0].path()), verify(8, copies[1].path()));
+    let moved: Vec<String> = captures
+        .into_iter()
+        .flatten()
+        .filter_map(Result::err)
+        .collect();
+    assert!(moved.is_empty(), "{moved:#?}");
 }
 
 #[tokio::test]
@@ -216,9 +228,10 @@ async fn m2_gate_title_screen_golden() {
     town.step(2).await;
     town.click("Name box").await;
     town.type_text("Ada").await;
-    golden(&town, "m2_lamplight_title").await;
+    let title = golden(&town, "m2_lamplight_title").await;
     assert_eq!(town.errors().await, json!([]));
     town.client.shutdown().await;
+    assert!(!matches!(title, Some(Err(_))), "{title:?}");
 }
 
 #[tokio::test]

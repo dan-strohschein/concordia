@@ -1,5 +1,7 @@
 //! The sub-pixel jitter sequence: Halton (2, 3) from index 1, in input pixels.
 
+use concordia_core::math::{Mat4, Vec3};
+
 /// The radical inverse of `index` in `base` (Halton 1960), in [0, 1).
 pub fn halton(index: u32, base: u32) -> f32 {
     debug_assert!(base >= 2, "base {base}");
@@ -24,6 +26,12 @@ pub fn jitter(frame: u64, phases: u32) -> [f32; 2] {
 pub fn ndc_offset(offset: [f32; 2], size: (u32, u32)) -> [f32; 2] {
     let (w, h) = (size.0.max(1) as f32, size.1.max(1) as f32);
     [2.0 * offset[0] / w, -2.0 * offset[1] / h]
+}
+
+/// World → clip as a camera with `view_proj` rasterizes it when moved by `offset` (`ndc_offset`):
+/// where a pixel of such an image lies in the world is found through this one's inverse.
+pub(crate) fn rasterized(view_proj: Mat4, offset: [f32; 2]) -> Mat4 {
+    Mat4::from_translation(Vec3::new(offset[0], offset[1], 0.0)) * view_proj
 }
 
 #[cfg(test)]
@@ -63,6 +71,21 @@ mod tests {
             assert!(cycle.iter().flatten().all(|v| (-0.5..0.5).contains(v)));
         }
         assert_eq!(jitter(5, 0), jitter(0, 1));
+    }
+
+    #[test]
+    fn a_shifted_cameras_pixel_leads_back_to_the_point_drawn_there() {
+        use concordia_core::math::camera::rh::proj::directx;
+        let camera = directx::perspective(1.0, 16.0 / 9.0, 100.0, 0.1);
+        let point = Vec3::new(2.0, 1.5, -9.0);
+        let offset = ndc_offset([0.4, -0.3], (480, 270));
+        // As `jittered` in `forward.slang` moves it.
+        let clip = camera * point.extend(1.0);
+        let drawn = clip.truncate() / clip.w + Vec3::new(offset[0], offset[1], 0.0);
+        let back = rasterized(camera, offset).inverse().project_point3(drawn);
+        assert!(back.distance(point) < 1e-3, "{back}");
+        let unshifted = camera.inverse().project_point3(drawn);
+        assert!(unshifted.distance(point) > 5e-3, "{unshifted}");
     }
 
     #[test]

@@ -64,6 +64,8 @@ pub struct LocalShadowSettings {
     pub normal_bias: f32,
     /// Filter.
     pub pcf: PcfKernel,
+    /// How near the light (m) things cast no shadow.
+    pub near: f32,
 }
 
 /// The engine's `PointLight`, mirrored.

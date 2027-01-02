@@ -76,7 +76,7 @@ void card_loose(uint3 id : SV_DispatchThreadID, uniform LoosePush push) {
         LightSample s = punctual_sample(lights, k, x, n, 0.0);
         if (!s.reaches) { continue; }
         float3 to_light = x + s.l * s.dist - from;
-        if (s.shadowed && !clear(push, far, from, normalize(to_light), length(to_light))) { continue; }
+        if (s.shadowed && !clear(push, far, from, normalize(to_light), max(length(to_light) - s.near, 0.0))) { continue; }
         e += s.e;
     }
     if (push.cache != 0 && cache_covers(push.cache - 1, from)) {
