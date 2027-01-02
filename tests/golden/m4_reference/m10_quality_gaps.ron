@@ -15,7 +15,7 @@ GateGaps(
                     // A fog-filled view: the froxel fog lifts the shaded half and thins the coloured
                     // shafts, and the windows show the unfogged clear colour where the path tracer
                     // sees sunlit fog (as M9's fog hall, `m9_fog_hall_gaps.ron`).
-                    "m10_glass_hall_eye": (measured: 0.2787, plan: "M7 7.0d"),
+                    "m10_glass_hall_eye": (measured: 0.2587, plan: "M7 7.0d"),
                 },
                 "metal": {
                     "m10_glass_hall_eye": (measured: 0.2788, plan: "M7 7.0d"),
@@ -30,7 +30,7 @@ GateGaps(
                 "vulkan": {
                     // PCSS (10.4's radius fix) on the close-up: 0.0206 / 0.0234. SMRT is opt-in
                     // until Q2 is settled at the gate.
-                    "m10_rubble_close": (measured: 0.8803, plan: "M7 7.0d"),
+                    "m10_rubble_close": (measured: 0.8664, plan: "M7 7.0d"),
                 },
                 "metal": {
                     "m10_rubble_close": (measured: 0.8646, plan: "M7 7.0d"),

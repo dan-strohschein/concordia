@@ -9,15 +9,15 @@ GateGaps(
     bars: {
         "fog_hall": (
             limit: 0.125,
-            // Through the windows the path tracer sees the sunlit fog outside (white); the renderer
-            // shows the unfogged clear colour (black). The froxel shafts are also blotchier.
+            // The froxel shafts are blotchier and fainter than the traced ones. The windows show
+            // the fog outside since M7 7.0d (2027-01-02), when the software records came down.
             hardware: {
-                "m9_fog_hall_eye": (measured: 0.1853, plan: "M7 7.0d"),
+                "m9_fog_hall_eye": (measured: 0.1828, plan: "M7 7.0d"),
                 "m9_fog_hall_iso": (measured: 0.2131, plan: "M7 7.0d"),
             },
             software: {
-                "m9_fog_hall_eye": (measured: 0.2482, plan: "M7 7.0d"),
-                "m9_fog_hall_iso": (measured: 0.2493, plan: "M7 7.0d"),
+                "m9_fog_hall_eye": (measured: 0.2081, plan: "M7 7.0d"),
+                "m9_fog_hall_iso": (measured: 0.2351, plan: "M7 7.0d"),
             },
         ),
         // Fog brings the frame nearer the path tracer: the fogged frame's FLIP over the clear
