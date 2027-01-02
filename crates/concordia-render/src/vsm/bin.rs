@@ -31,6 +31,17 @@ pub(crate) struct BinPipelines {
     pub(crate) scan: ScanPipelines,
 }
 
+/// Bindless indices of a frame's page state that binning reads.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BinBlocks {
+    /// The parameter block and the depth views.
+    pub(crate) params: u32,
+    pub(crate) views: u32,
+    pub(crate) table: u32,
+    /// Each view's bounds of the pages to redraw (`PageWork::due`).
+    pub(crate) due: u32,
+}
+
 /// What binning the levels' meshlet survivors reads (`MeshletJob::bin_inputs`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BinInputs {
@@ -65,7 +76,7 @@ impl MeshletBins {
         up: &mut Uploads,
         pipelines: BinPipelines,
         (input, buckets, capacity, vertices): (BinInputs, u32, u32, u32),
-        (params, views, table): (u32, u32, u32),
+        blocks: BinBlocks,
         class: u32,
         keep: &mut Vec<Buffer>,
     ) -> Result<Self, RenderError> {
@@ -92,14 +103,15 @@ impl MeshletBins {
             index(input.entries)?,
             input.instances,
             input.meshes,
-            params,
-            views,
-            table,
+            blocks.params,
+            blocks.views,
+            blocks.table,
             index(counts)?,
             index(scanned)?,
             index(pairs)?,
             capacity,
             class,
+            blocks.due,
         ]);
         let per_survivor = Command::DispatchIndirect {
             buffer: dispatch,
@@ -272,7 +284,7 @@ impl UnitBins {
         up: &mut Uploads,
         pipelines: BinPipelines,
         (units, spans, rows, capacity): (&[Unit], &[DrawSpan], Option<UnitRows>, u32),
-        (params, views, table): (u32, u32, u32),
+        blocks: BinBlocks,
         class: u32,
         keep: &mut Vec<Buffer>,
     ) -> Result<Option<Self>, RenderError> {
@@ -308,14 +320,15 @@ impl UnitBins {
         let unit_push = words(&[
             index(units_buf)?,
             count,
-            params,
-            views,
-            table,
+            blocks.params,
+            blocks.views,
+            blocks.table,
             index(counts)?,
             index(scanned)?,
             index(pairs)?,
             capacity,
             class,
+            blocks.due,
         ]);
         let args_push = words(&[
             index(spans_buf)?,
@@ -738,6 +751,8 @@ mod tests {
                 soft: (16, 0.0, 0),
             });
             let params = up.buffer(device, &params, "params").unwrap();
+            let due = crate::vsm::testing::due_bounds(self.clipmap, self.table);
+            let due = up.buffer(device, &words(&due), "due bounds").unwrap();
             let views = up
                 .buffer(
                     device,
@@ -751,7 +766,12 @@ mod tests {
                 &mut up,
                 pipelines(device),
                 (units, spans, rows, capacity),
-                (index(params), index(views), index(table)),
+                BinBlocks {
+                    params: index(params),
+                    views: index(views),
+                    table: index(table),
+                    due: index(due),
+                },
                 class,
                 &mut keep,
             )

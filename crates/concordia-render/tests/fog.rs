@@ -245,6 +245,53 @@ fn mean(image: &Image, rows: std::ops::Range<u32>, cols: std::ops::Range<u32>) -
     sum / n
 }
 
+/// Each 8 × 8 block's mean within 12% (of the brighter) of the traced `reference`'s.
+fn assert_blocks_match(image: &Image, reference: &Image, what: &str) {
+    for by in (0..SIZE).step_by(8) {
+        for bx in (0..SIZE).step_by(8) {
+            let g = mean(image, by..by + 8, bx..bx + 8);
+            let w = mean(reference, by..by + 8, bx..bx + 8);
+            let scale = g.max_element().max(w.max_element()).max(0.05);
+            assert!(
+                (g - w).abs().max_element() <= 0.12 * scale,
+                "{what}: block ({bx}, {by}): {g} vs traced {w}"
+            );
+        }
+    }
+}
+
+/// Fog with nothing behind it and no sky is seen as the path tracer sees it: lit by the sun where
+/// the background is empty, not cut away to black (M7 7.0d).
+#[test]
+fn fog_covers_an_empty_background() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let mut s = scattering_scene();
+    let ids = s.world.entity_ids_sorted();
+    let mesh = |&&e: &&_| s.world.get::<concordia_assets::MeshRenderer>(e).is_some();
+    let wall = *ids.iter().find(mesh).unwrap();
+    let eye = *ids
+        .iter()
+        .find(|&&e| s.world.get::<Camera>(e).is_some())
+        .unwrap();
+    s.world.despawn(wall).unwrap();
+    let blue = Camera {
+        clear: [0.0, 0.1, 0.5, 1.0],
+        ..camera(perspective())
+    };
+    s.world.insert(eye, blue).unwrap();
+    let reference = traced(&mut s, 512);
+    let (up, down) = (
+        mean(&reference, 0..8, 0..SIZE),
+        mean(&reference, 56..SIZE, 0..SIZE),
+    );
+    assert!(down.x > 0.1, "the fog is lit: {down}");
+    assert!(up.z > up.x, "the clear colour shows through: {up}");
+    let image = s.render(&mut r, SIZE, SIZE);
+    assert_blocks_match(&image, &reference, "an empty background");
+}
+
 /// Light scattered once toward the camera from the sun (shadowed by the plate: through cascades
 /// and through virtual shadow maps) and a point light, against the path tracer: the image's mean
 /// within 6%, each 8 × 8 block's within 12% (of the brighter), FLIP reported.
@@ -276,17 +323,7 @@ fn fog_inscatter_matches_path_traced_single_scatter() {
             (got - want).abs().max_element() <= 0.06 * want.max_element(),
             "{technique:?}: mean {got} vs traced {want}"
         );
-        for by in (0..SIZE).step_by(8) {
-            for bx in (0..SIZE).step_by(8) {
-                let g = mean(&image, by..by + 8, bx..bx + 8);
-                let w = mean(&reference, by..by + 8, bx..bx + 8);
-                let scale = g.max_element().max(w.max_element()).max(0.05);
-                assert!(
-                    (g - w).abs().max_element() <= 0.12 * scale,
-                    "{technique:?}: block ({bx}, {by}): {g} vs traced {w}"
-                );
-            }
-        }
+        assert_blocks_match(&image, &reference, &format!("{technique:?}"));
     }
 }
 
@@ -499,17 +536,7 @@ fn translucent_screen_shadows_the_fog_as_the_path_tracer_does() {
             (got - want).abs().max_element() <= 0.06 * want.max_element(),
             "{technique:?}: mean {got} vs traced {want}"
         );
-        for by in (0..SIZE).step_by(8) {
-            for bx in (0..SIZE).step_by(8) {
-                let g = mean(&image, by..by + 8, bx..bx + 8);
-                let w = mean(&reference, by..by + 8, bx..bx + 8);
-                let scale = g.max_element().max(w.max_element()).max(0.05);
-                assert!(
-                    (g - w).abs().max_element() <= 0.12 * scale,
-                    "{technique:?}: block ({bx}, {by}): {g} vs traced {w}"
-                );
-            }
-        }
+        assert_blocks_match(&image, &reference, &format!("{technique:?}"));
     }
 }
 

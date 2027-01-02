@@ -18,7 +18,7 @@ use crate::gpu::Uploads;
 use crate::scan::{Scan, ScanPipelines, compute_barrier};
 
 /// Table entries per level.
-const LEVEL_ENTRIES: u32 = PAGES_PER_SIDE * PAGES_PER_SIDE;
+pub(super) const LEVEL_ENTRIES: u32 = PAGES_PER_SIDE * PAGES_PER_SIDE;
 /// Words of the eviction histogram (one per age) and its result (threshold, quota, deficit).
 const HISTOGRAM_WORDS: u32 = 256 + 4;
 /// Words of the counts buffer: requested, resident, starved, the clear's dispatch (3 words), new,
@@ -236,6 +236,9 @@ pub(crate) struct PageWork {
     pub(crate) dynamic: Buffer,
     /// (static page, dynamic page) per dynamic page, for the composite.
     pub(crate) copies: Buffer,
+    /// Each view's bounds of the pages to redraw (four words; `vsm_widen_due`), which binning
+    /// static casters keeps to.
+    pub(crate) due: Buffer,
     bufs: Bufs,
     scans: Scans,
     index: Indices,
@@ -284,6 +287,7 @@ struct Indices {
     dirty_scan: u32,
     dynamic: u32,
     copies: u32,
+    due: u32,
     movers: u32,
     mover_scan: u32,
 }
@@ -331,6 +335,11 @@ pub(crate) struct WorkShape {
     pub(crate) keep_frames: u32,
 }
 
+/// Views of `levels` sun levels and the local maps filling `local_entries` table entries.
+fn view_count(levels: u32, local_entries: u32) -> u32 {
+    levels + local_entries / super::local::MAP_ENTRIES * super::local::LOCAL_MIPS
+}
+
 impl PageWork {
     /// Allocates a frame's request, scan, free, eviction, list and count buffers (returned in
     /// `keep`) around the persistent `shape.store`.
@@ -363,6 +372,10 @@ impl PageWork {
         let list = make(pool, "vsm draw list")?;
         let dynamic = make(entries, "vsm dynamic table")?;
         let copies = make(pool * 2, "vsm composite copies")?;
+        let due = make(
+            view_count(levels, shape.local_entries) * 4,
+            "vsm due bounds",
+        )?;
         let movers = make(entries, "vsm dynamic flags")?;
         let mover_scan = make(entries + 1, "vsm dynamic scan")?;
         let counts = make(COUNT_WORDS, "vsm counts")?;
@@ -400,6 +413,7 @@ impl PageWork {
             dirty_scan: index(dirty_scan)?,
             dynamic: index(dynamic)?,
             copies: index(copies)?,
+            due: index(due)?,
             movers: index(movers)?,
             mover_scan: index(mover_scan)?,
         };
@@ -416,6 +430,7 @@ impl PageWork {
             list,
             dynamic,
             copies,
+            due,
             bufs: Bufs {
                 requests,
                 needs,
@@ -433,8 +448,7 @@ impl PageWork {
 
     /// Views: the sun's levels, then every local map's mips (4.7c).
     pub(crate) fn views(&self) -> u32 {
-        let maps = self.local_entries / super::local::MAP_ENTRIES;
-        self.levels + maps * super::local::LOCAL_MIPS
+        view_count(self.levels, self.local_entries)
     }
 
     /// Table entries: the sun's levels, then the local maps.
@@ -698,8 +712,21 @@ impl PageWork {
         out.extend(self.entry_flags((b.dirty, i.dirty), FLAG_DIRTY));
         out.extend_from_slice(self.scans.dirty.commands());
         out.extend([
+            Command::SetPipeline(p.zero),
+            words([i.due, self.views() * 4]),
+            dispatch(self.views() * 4),
+            compute_barrier(&[self.due]),
             Command::SetPipeline(p.draw_list),
-            words([i.table, i.dirty, i.dirty_scan, i.list, self.levels, e]),
+            words([
+                i.table,
+                i.dirty,
+                i.dirty_scan,
+                i.list,
+                self.levels,
+                e,
+                blocks.0,
+                i.due,
+            ]),
             dispatch(e),
             Command::SetPipeline(p.counts),
             words([
@@ -722,6 +749,7 @@ impl PageWork {
                 self.list,
                 self.dynamic,
                 self.copies,
+                self.due,
             ]),
         ]);
         out
@@ -1315,7 +1343,7 @@ mod tests {
             let locals = up
                 .buffer(
                     device,
-                    &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                    &crate::vsm::local::local_rows(&[], 0, self.levels * LEVEL_ENTRIES, &[]),
                     "locals",
                 )
                 .unwrap();
@@ -1390,6 +1418,12 @@ mod tests {
                 list: download(device, work.list, pool),
                 dynamic: download(device, work.dynamic, u64::from(entries) * 4),
             };
+            let due = download(device, work.due, u64::from(work.views()) * 16);
+            assert_eq!(
+                due,
+                crate::vsm::testing::due_bounds(&self.clipmap, &out.table),
+                "the pages to redraw are bounded"
+            );
             self.last = Some((work, params));
             out
         }

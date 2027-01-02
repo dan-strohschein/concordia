@@ -89,8 +89,8 @@ BudgetFile(
             p95_ms: Some(0.35),
         ),
         "vsm.bin": (
-            median_ms: Some(0.45),
-            p95_ms: Some(0.55),
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
         ),
         "vsm.clear": (
             median_ms: Some(0.05),

@@ -301,6 +301,21 @@ impl VsmJob {
     }
 }
 
+impl VsmJob {
+    /// What binning this view's casters reads.
+    pub(crate) fn bin_blocks(
+        &self,
+        device: &dyn Device,
+    ) -> Result<super::bin::BinBlocks, RenderError> {
+        Ok(super::bin::BinBlocks {
+            params: self.params,
+            views: self.views,
+            table: device.buffer_index(self.work.table)?.0,
+            due: device.buffer_index(self.work.due)?.0,
+        })
+    }
+}
+
 /// View `slot`'s stale spheres this frame: those queued while other views drew and this frame's
 /// `now` (none after a `reset`: its table starts empty); `now` is queued for the other views.
 fn stale_for(views: &mut ViewTables, slot: usize, reset: bool, now: &[Vec4]) -> Vec<Vec4> {

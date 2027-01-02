@@ -2362,6 +2362,7 @@ impl Renderer {
             lut: tables,
             view_mode: view_mode.shader_index(),
             exposure,
+            clear: Vec4::from_array(view.camera.clear).truncate().to_array(),
             prev_view_proj: self.motion.previous_view_proj(&view_proj),
             jitter: moved,
             mip_bias,
@@ -3040,23 +3041,24 @@ impl Renderer {
             decals: decal_cluster.as_ref().map(|(_, c)| (c, decals.len())),
         };
         let sky_shown = view_mode.draws_sky();
-        let sky = match sky_shown && environment.as_ref().is_some_and(|(_, _, skybox)| *skybox) {
-            true => Some((
+        let skybox = environment.as_ref().is_some_and(|(_, _, skybox)| *skybox);
+        let sky_material =
+            sky_drawn.filter(|_| !skybox && world.environment.as_ref().is_some_and(|e| e.skybox));
+        // Fog lies before an empty background too (the plain sky pass then draws the clear colour).
+        let hazy = fog.as_ref().is_some_and(|f| f.fogged()) || world.height_fog.is_some();
+        let sky = match sky_material.filter(|_| sky_shown) {
+            Some((reference, _)) => Some(self.sky_material_draw(
+                device,
+                samples,
+                (reference, &material_rows),
+                (frame_i, mat_i, world),
+                view.camera.exposure(),
+            )?),
+            None if sky_shown && (skybox || hazy) => Some((
                 self.pipelines.sky(device, samples)?,
                 frame_i.to_le_bytes().to_vec(),
             )),
-            false => match sky_drawn
-                .filter(|_| sky_shown && world.environment.as_ref().is_some_and(|e| e.skybox))
-            {
-                Some((reference, _)) => Some(self.sky_material_draw(
-                    device,
-                    samples,
-                    (reference, &material_rows),
-                    (frame_i, mat_i, world),
-                    view.camera.exposure(),
-                )?),
-                None => None,
-            },
+            None => None,
         };
         let normals = match normals_target {
             Some(texture) => Some(self.prepass_normals(
@@ -3339,7 +3341,6 @@ impl Renderer {
         };
         let cache = self.vsm_settings.cache;
         let (units, spans) = PageCasters::units(&casters, views, cache);
-        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let mut keep = Vec::new();
         let rows = crate::vsm::UnitRows::upload(device, up, &units, &spans, &mut keep)?;
         let bins = crate::vsm::UnitBins::prepare(
@@ -3352,7 +3353,7 @@ impl Renderer {
                 rows,
                 self.vsm_room.units(self.vsm_settings.pool_pages),
             ),
-            (job.params, job.views, index(job.work.table)?),
+            job.bin_blocks(device)?,
             u32::from(cache),
             &mut keep,
         )?;
@@ -3394,7 +3395,7 @@ impl Renderer {
     ) -> Result<crate::vsm::CasterLayer, RenderError> {
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let pool = self.vsm_settings.pool_pages;
-        let blocks = (job.params, job.views, index(job.work.table)?);
+        let blocks = job.bin_blocks(device)?;
         let unit_bins = crate::vsm::UnitBins::prepare(
             device,
             up,

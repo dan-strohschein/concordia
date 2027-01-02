@@ -140,6 +140,25 @@ groupshared uint g_vsm_areas[VSM_BIN_VIEWS];
 uint rect_area(int4 rect) { return rect.z < rect.x || rect.w < rect.y ? 0 : uint(rect.z - rect.x + 1) * uint(rect.w - rect.y + 1); }
 int2 rect_page(int4 rect, uint i) { uint w = uint(rect.z - rect.x + 1); return int2(rect.x + int(i % w), rect.y + int(i / w)); }
 
+// Around each view's pages to redraw this frame (`vsm_draw_list`), a row of (side - lowest x, side -
+// lowest y, highest x + 1, highest y + 1): zeros, which bound no page, until a page widens it.
+public void vsm_widen_due(uint due, uint view, int2 page) {
+    uint4 at = uint4(VSM_PAGES_PER_SIDE - uint2(page), uint2(page) + 1);
+    for (uint k = 0; k < 4; k++) {
+        uint old;
+        InterlockedMax(g_buffers.ptr[due][view * 4 + k], at[k], old);
+    }
+}
+
+// The part of `rect` in `view` that casters of `class` can have pages due in: static casters
+// (class 0) only draw pages to redraw.
+public int4 vsm_due_rect(uint due, uint view, int4 rect, uint class) {
+    if (class != 0) { return rect; }
+    uint4 b = ((uint4*)g_buffers.ptr[due])[view];
+    int side = int(VSM_PAGES_PER_SIDE);
+    return int4(max(rect.xy, side - int2(b.xy)), min(rect.zw, int2(b.zw) - 1));
+}
+
 // Sets, as a group, the walk to the one rect `rect`.
 public void vsm_bin_rect(uint lane, int4 rect) {
     if (lane == 0) {
@@ -150,10 +169,10 @@ public void vsm_bin_rect(uint lane, int4 rect) {
 }
 
 // Sets, as a group, the walk to the pages under the world `sphere` in views `first` to
-// `first + n - 1`.
-public void vsm_bin_sphere(uint lane, uint params, uint views, uint first, uint n, float4 sphere) {
+// `first + n - 1` that `class` can have pages due in (`due`: `vsm_widen_due`'s rows).
+public void vsm_bin_sphere(uint lane, uint params, uint views, uint due, uint first, uint n, float4 sphere, uint class) {
     if (lane < n) {
-        int4 rect = vsm_sphere_rect(params, views, first + lane, sphere.xyz, sphere.w);
+        int4 rect = vsm_due_rect(due, first + lane, vsm_sphere_rect(params, views, first + lane, sphere.xyz, sphere.w), class);
         g_vsm_rects[lane] = rect;
         g_vsm_areas[lane] = rect_area(rect);
     }
@@ -180,6 +199,7 @@ int2 bin_page(uint i, uint n, out uint v) {
 // (every lane gets the total).
 public uint vsm_count_due(uint lane, uint params, uint table, uint first, uint n, uint class) {
     uint area = bin_area(n);
+    if (area == 0) { return 0; }
     uint due = 0;
     for (uint i = lane; i < area; i += VSM_BIN_LANES) {
         uint v;
@@ -424,6 +444,27 @@ public uint vsm_mip_offset(uint mip) {
 // The table entry of page `page` of `mip` of local map `map` (`map_entry`).
 public uint vsm_map_entry(VsmParams* p, uint map, uint mip, uint2 page) {
     return vsm_local_header(p).z + map * VSM_MAP_ENTRIES + vsm_mip_offset(mip) + page.y * vsm_mip_side(mip) + page.x;
+}
+
+// The view and page of table entry `entry` (`vsm_page_slot`'s inverse).
+public int2 vsm_entry_page(uint params, uint entry, out uint view) {
+    VsmParams* p = vsm_params(params);
+    uint sun = p.counts.x * VSM_TABLE_LEVEL;
+    if (entry < sun) {
+        view = entry / VSM_TABLE_LEVEL;
+        uint slot = entry % VSM_TABLE_LEVEL;
+        int2 o = vsm_origin(params, view);
+        int2 at = vsm_slot_page(o, int2(int(slot % VSM_PAGES_PER_SIDE), int(slot / VSM_PAGES_PER_SIDE)));
+        return int2(at.x - o.x, o.y + int(VSM_PAGES_PER_SIDE) - 1 - at.y);
+    }
+    uint k = entry - vsm_local_header(p).z;
+    uint map = k / VSM_MAP_ENTRIES;
+    k %= VSM_MAP_ENTRIES;
+    uint mip = VSM_LOCAL_MIPS - 1;
+    while (mip > 0 && k >= vsm_mip_offset(mip - 1)) { mip--; }
+    view = p.counts.x + map * VSM_LOCAL_MIPS + mip;
+    k -= vsm_mip_offset(mip);
+    return int2(int(k % vsm_mip_side(mip)), int(k / vsm_mip_side(mip)));
 }
 
 // The cube face of direction `d` (`cube_face_of`: +X, −X, +Y, −Y, +Z, −Z).
