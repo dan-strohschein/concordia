@@ -177,6 +177,8 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) view_mode: u32,
     /// The camera's exposure (scales emission, which is luminance in nits; ADR-0102).
     pub(crate) exposure: f32,
+    /// The camera's clear colour (exposed), behind everything where there is no sky.
+    pub(crate) clear: [f32; 3],
     /// The frame's HZB for the `hzb` view: its bindless index and its finest level's width.
     pub(crate) hzb: Option<(u32, u32)>,
     /// The camera's view-projection last frame (motion vectors; `view_proj` without one).
@@ -364,10 +366,11 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
 /// blending, then height fog's rows.
 fn lighting_rows(out: &mut Vec<u8>, p: &FrameParams<'_>) {
     let specular = p.ibl.map_or(Vec3::ZERO, |i| Vec3::from_array(i.specular));
-    let background = p
-        .ibl
-        .and_then(|i| i.background)
-        .map_or(Vec4::ZERO, |c| Vec3::from_array(c).extend(1.0));
+    // No sky: the camera's clear colour, which fog still covers.
+    let background = match p.ibl {
+        Some(i) if i.skybox && i.background.is_none() => Vec4::ZERO,
+        ibl => Vec3::from_array(ibl.and_then(|i| i.background).unwrap_or(p.clear)).extend(1.0),
+    };
     // The sun's angular radius, at most 0.2 rad (NaN: a point sun).
     let radius = match p.sun_angular_radius.is_finite() {
         true => p.sun_angular_radius.clamp(0.0, 0.2),
