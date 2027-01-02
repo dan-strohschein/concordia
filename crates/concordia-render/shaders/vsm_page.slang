@@ -415,16 +415,20 @@ void vsm_composite(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, unifo
     }
 }
 
-// list[rank] = the physical page of each entry to draw, in allocation order.
-struct ListPush { uint table; uint dirty; uint dirty_scan; uint list; uint levels; uint entries; };
+// list[rank] = the physical page of each entry to draw, in allocation order; `due` bounds them per
+// view (`vsm_widen_due`).
+struct ListPush { uint table; uint dirty; uint dirty_scan; uint list; uint levels; uint entries; uint params; uint due; };
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void vsm_draw_list(uint3 id : SV_DispatchThreadID, uniform ListPush push) {
     uint j = thread_of(id);
     if (j >= push.entries || g_buffers.ptr[push.dirty][j] == 0) return;
-    uint entry = g_buffers.ptr[push.table][entry_of(j, push.levels)];
-    g_buffers.ptr[push.list][g_buffers.ptr[push.dirty_scan][j]] = vsm_physical(entry) - 1;
+    uint e = entry_of(j, push.levels);
+    g_buffers.ptr[push.list][g_buffers.ptr[push.dirty_scan][j]] = vsm_physical(g_buffers.ptr[push.table][e]) - 1;
+    uint view;
+    int2 page = vsm_entry_page(push.params, e, view);
+    vsm_widen_due(push.due, view, page);
 }
 
 // counts = requested, resident, starved, the clear's dispatch (drawn, 1, 1), new, drawn, evicted,
@@ -483,7 +487,7 @@ void vsm_clear(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform C
 // Binning non-meshlet casters to pages (4.7a2, `vsm::bin`). units: per unit a world sphere row
 // and (draw, first view | views << 16, instance, class), ordered by draw; counts: dirty pages per unit; scanned: their
 // exclusive sums; pairs: (unit, view, page in view, physical) in unit order, view by view, row by row.
-struct UnitPush { uint units; uint count; uint params; uint views; uint table; uint counts; uint scanned; uint pairs; uint capacity; uint class; };
+struct UnitPush { uint units; uint count; uint params; uint views; uint table; uint counts; uint scanned; uint pairs; uint capacity; uint class; uint due; };
 
 struct UnitRows { float4 sphere; uint4 at; };
 
@@ -498,7 +502,7 @@ void vsm_unit_count(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, unif
     if (i >= push.count) return;
     UnitRows u = ((UnitRows*)g_buffers.ptr[push.units])[i];
     uint views = unit_views(u, push.class);
-    vsm_bin_sphere(lane, push.params, push.views, u.at.y & 0xFFFF, views, u.sphere);
+    vsm_bin_sphere(lane, push.params, push.views, push.due, u.at.y & 0xFFFF, views, u.sphere, push.class);
     uint n = vsm_count_due(lane, push.params, push.table, u.at.y & 0xFFFF, views, push.class);
     if (lane == 0) { g_buffers.ptr[push.counts][i] = n; }
 }
@@ -510,7 +514,7 @@ void vsm_unit_emit(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, unifo
     if (i >= push.count) return;
     UnitRows u = ((UnitRows*)g_buffers.ptr[push.units])[i];
     uint views = unit_views(u, push.class);
-    vsm_bin_sphere(lane, push.params, push.views, u.at.y & 0xFFFF, views, u.sphere);
+    vsm_bin_sphere(lane, push.params, push.views, push.due, u.at.y & 0xFFFF, views, u.sphere, push.class);
     vsm_emit_due(lane, push.params, push.table, u.at.y & 0xFFFF, views, i, g_buffers.ptr[push.scanned][i], push.pairs, push.capacity, push.class);
 }
 

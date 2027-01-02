@@ -3341,7 +3341,6 @@ impl Renderer {
         };
         let cache = self.vsm_settings.cache;
         let (units, spans) = PageCasters::units(&casters, views, cache);
-        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let mut keep = Vec::new();
         let rows = crate::vsm::UnitRows::upload(device, up, &units, &spans, &mut keep)?;
         let bins = crate::vsm::UnitBins::prepare(
@@ -3354,7 +3353,7 @@ impl Renderer {
                 rows,
                 self.vsm_room.units(self.vsm_settings.pool_pages),
             ),
-            (job.params, job.views, index(job.work.table)?),
+            job.bin_blocks(device)?,
             u32::from(cache),
             &mut keep,
         )?;
@@ -3396,7 +3395,7 @@ impl Renderer {
     ) -> Result<crate::vsm::CasterLayer, RenderError> {
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let pool = self.vsm_settings.pool_pages;
-        let blocks = (job.params, job.views, index(job.work.table)?);
+        let blocks = job.bin_blocks(device)?;
         let unit_bins = crate::vsm::UnitBins::prepare(
             device,
             up,

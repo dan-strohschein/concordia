@@ -489,7 +489,7 @@ void meshlet_vsm_ranks(uniform MeshletRanksPush push) {
     d[2] = 1;
 }
 
-struct MeshletBinPush { uint buckets; uint bucket_count; uint ranks; uint entries; uint instances; uint meshes; uint params; uint views; uint table; uint counts; uint scanned; uint pairs; uint capacity; uint class; };
+struct MeshletBinPush { uint buckets; uint bucket_count; uint ranks; uint entries; uint instances; uint meshes; uint params; uint views; uint table; uint counts; uint scanned; uint pairs; uint capacity; uint class; uint due; };
 
 // Survivor `g`'s slot, level and pages (lo.xy, hi.xy); false past the last survivor.
 bool survivor(MeshletBinPush push, uint g, out uint slot, out uint level, out int4 rect) {
@@ -508,7 +508,7 @@ bool survivor(MeshletBinPush push, uint g, out uint slot, out uint level, out in
     // Survivors of the other class (instance row's motion.z bit 0: dynamic) bin nothing.
     if ((inst.motion.z & 1) != push.class) { return true; }
     float4 sphere = world_sphere(inst, push.meshes, entry.y);
-    rect = vsm_sphere_rect(push.params, push.views, level, sphere.xyz, sphere.w);
+    rect = vsm_due_rect(push.due, level, vsm_sphere_rect(push.params, push.views, level, sphere.xyz, sphere.w), push.class);
     return true;
 }
 
