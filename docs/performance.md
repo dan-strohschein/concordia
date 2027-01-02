@@ -19,9 +19,12 @@ Times are medians in milliseconds. Reference PC: RTX 3090, i7-13700KF, Linux, Vu
 
 | Scene | What is in it | Settings | Between frames | Render thread | Simulation + handover | GPU | Measured |
 |---|---|---|---|---|---|---|---|
-| `m7-strollers` | **The animated crowd.** 5,000 people walking in groups of ten on a 120 m square. Within 25 m of the camera (about 430) each is a skinned 22-bone character of 2,412 triangles with its own animation graph, blended from standing to walking by its speed; beyond, a rigid figure of 40 triangles | 1920 × 1080, GI high, ray tracing | 16.1 (about 62 fps) | 12.3 | 8.8 + 6.6 | 15.9 | 2027-01-02, three runs |
+| `m7-strollers` | **The animated crowd.** 5,000 people walking in groups of ten on a 120 m square. Within 25 m of the camera (about 430) each is a skinned 22-bone character of 2,412 triangles with its own animation graph, blended from standing to walking by its speed; beyond, a rigid figure of 40 triangles | 1920 × 1080, GI high, ray tracing | 15.4 (about 65 fps) | 11.9 | 9.0 + 6.3 | 14.7 | 2027-01-02, three runs |
 | `m7-crowd` | 100,000 walkers: 1,000 behavior trees lead groups of 100, which find their way and avoid each other. **Rigid figures, not animated** (280 triangles, 40 past 30 m); far ones update less often | 1920 × 1080, GI high, ray tracing | 33.0 (about 30 fps) | 32.8 | 25.5 + 6.9 | 20.9 | 2027-01-02, three runs |
-| `m7-crowd-10k` | 10,000 of the same walkers on a 160 m square | 1920 × 1080, GI high, ray tracing | 14.3 (about 70 fps) | 6.0 | 4.1 + 0.5 | 14.0 | 2027-01-02, three runs |
+| `m7-crowd-10k` | 10,000 of the same walkers on a 160 m square | 1920 × 1080, GI high, ray tracing | 12.6 (about 80 fps) | 5.9 | 4.2 + 0.5 | 12.3 | 2027-01-02, three runs |
+| `m9-atrium-high` | The atrium, the scene Photon's cost is judged on: GI at the high tier takes 3.96 ms of the GPU's time (target 4.0) | 1280 × 720, GI high, ray tracing | 5.8 | 0.6 | none | 5.8 | 2027-01-02, three runs |
+| `m9-atrium-medium` | The atrium, the scene Photon's cost is judged on: GI at the medium tier takes 5.83 ms of the GPU's time | 1280 × 720, GI medium | 7.7 | 0.6 | none | 7.6 | 2027-01-02, three runs |
+| `m9-atrium-low` | The atrium, the scene Photon's cost is judged on: GI at the low tier takes 0.66 ms of the GPU's time | 1280 × 720, GI low | 2.6 | 0.4 | none | 2.6 | 2027-01-02, three runs |
 | `lamplight-play` | The Lamplight town in play, its 12 lamps not yet lit; the moon casts shadows, and the lamps are set to | 1280 × 720, GI high | 10.9 (about 92 fps) | 5.8 | not split out | 10.7 | 2027-01-01, two runs |
 | `lamplight-night` | The same town and camera path, not in play | 1280 × 720, GI high | 10.1 (about 99 fps) | 1.4 | none | 10.1 | 2027-01-01, two runs |
 | `lamplight-play-low` | `lamplight-play` at the low settings | 1280 × 720, low | 9.0 (about 111 fps) | 4.1 | not split out | 4.4 | 2027-01-01, two runs |

@@ -93,9 +93,9 @@ public float3 gi_probe_position(GiVolume v, uint index) {
 // Probe states (`.w` of the probe buffer): 0 inactive, 1 active, 2 fresh (entered by a scroll:
 // traced, blended from scratch and relocated before it's sampled).
 public bool gi_probe_active(GiVolume v, uint index) {
-    float s = gi_probes(v)[index].w;
-    return s > 0.5 && s < 1.5;
+    return gi_is_active(gi_probes(v)[index].w);
 }
+bool gi_is_active(float state) { return state > 0.5 && state < 1.5; }
 
 public bool gi_probe_fresh(GiVolume v, uint index) { return gi_probes(v)[index].w > 1.5; }
 
@@ -156,19 +156,13 @@ public uint2 gi_tile_at(GiVolume v, uint probe, uint tile) {
     return uint2(probe % v.tiles.x, probe / v.tiles.x) * tile;
 }
 
-// Texture `tiles` at direction `d` in `probe`'s bordered tile, bilinear.
-float4 gi_tile(GiVolume v, uint tiles, uint probe, float3 d, uint inner) {
+// Texture `tiles` at direction `d` in the bordered tile at column and row `at`, bilinear.
+float4 gi_tile(GiVolume v, uint tiles, uint2 at, float3 d, uint inner) {
     uint tile = inner + 2;
     float2 t = (gi_octa_encode(d) * 0.5 + 0.5) * float(inner) + 1.0;
-    float2 uv = (float2(gi_tile_at(v, probe, tile)) + t) / float2(v.tiles * tile);
+    float2 uv = (float2(at * tile) + t) / float2(v.tiles * tile);
     return g_textures.tex[tiles].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], uv, 0.0);
 }
-
-float3 gi_tile_irr(GiVolume v, uint probe, float3 d) {
-    return gi_tile(v, v.irr_tiles, probe, d, GI_IRR).rgb / GI_TILE_SCALE;
-}
-
-float2 gi_tile_dist(GiVolume v, uint probe, float3 d) { return gi_tile(v, v.dist_tiles, probe, d, GI_DIST).rg; }
 
 // Writes texel `t` of `probe`'s tiles.
 public void gi_store_irr(GiVolume v, uint probe, uint2 t, float3 light) {
@@ -187,25 +181,38 @@ public float3 gi_irradiance(GiVolume v, float3 p, float3 n, float3 to_eye) {
     int3 last = max(int3(v.counts) - 2, int3(0));
     int3 base = clamp(int3(floor(rel)), int3(0), last);
     float3 alpha = saturate(rel - float3(base));
+    // What the eight share is worked out once: integer division is slow. A cell's slot is its
+    // world cell wrapped.
+    int3 next = min(base + 1, int3(v.counts) - 1);
+    int3 slot = wrap(v.origin_cell + base, int3(v.counts));
+    int3 next_slot = wrap(v.origin_cell + next, int3(v.counts));
+    float3 within = v.origin - float3(v.origin_cell) * v.spacing;
     float3 sum = float3(0.0);
     float wsum = 0.0;
-    for (uint k = 0; k < 8; k++) {
-        uint3 o = uint3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-        uint3 cell = min(uint3(base) + o, v.counts - 1);
-        uint probe = gi_slot(v, v.origin_cell + int3(cell));
-        if (!gi_probe_active(v, probe)) continue;
-        float3 at = gi_probe_position(v, probe);
-        float3 tri = lerp(1.0 - alpha, alpha, float3(o));
-        float w = tri.x * tri.y * tri.z;
-        float3 to_probe = normalize(at - p);
-        float facing = (dot(to_probe, n) + 1.0) * 0.5;
-        w *= facing * facing + 0.2;
-        float3 from_probe = q - at;
-        float d = length(from_probe);
-        w *= gi_chebyshev(gi_tile_dist(v, probe, from_probe / max(d, 1e-6)), d);
-        w = max(w, 1e-7);
-        sum += gi_tile_irr(v, probe, n) * w;
-        wsum += w;
+    // A probe that can't see `p` has next to no weight, so its light isn't fetched, unless none can:
+    // then a second round takes the mean of all of them.
+    for (uint round = 0; round < 2 && wsum == 0.0; round++) {
+        for (uint k = 0; k < 8; k++) {
+            uint3 o = uint3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+            int3 cell = select(o == 1, next, base);
+            uint probe = gi_probe_index(v, uint3(select(o == 1, next_slot, slot)));
+            float4 placed = gi_probes(v)[probe];
+            if (!gi_is_active(placed.w)) continue;
+            uint2 tile = uint2(probe % v.tiles.x, probe / v.tiles.x);
+            float w = 1.0;
+            if (round == 0) {
+                float3 at = float3(v.origin_cell + cell) * v.spacing + within + placed.xyz;
+                float3 tri = select(o == 1, alpha, 1.0 - alpha);
+                float facing = (dot(normalize(at - p), n) + 1.0) * 0.5;
+                float3 from_probe = q - at;
+                float d = length(from_probe);
+                w = tri.x * tri.y * tri.z * (facing * facing + 0.2);
+                w *= gi_chebyshev(gi_tile(v, v.dist_tiles, tile, from_probe / max(d, 1e-6), GI_DIST).rg, d);
+                if (w <= 1e-7) continue;
+            }
+            sum += gi_tile(v, v.irr_tiles, tile, n, GI_IRR).rgb / GI_TILE_SCALE * w;
+            wsum += w;
+        }
     }
     return wsum > 0.0 ? sum / wsum : float3(0.0);
 }

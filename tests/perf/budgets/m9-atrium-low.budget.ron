@@ -1,7 +1,7 @@
 BudgetFile(
     frame: (
-        median_ms: Some(3.85),
-        p95_ms: Some(4.15),
+        median_ms: Some(3.3),
+        p95_ms: Some(3.5),
     ),
     passes: {
         "forward": (
@@ -13,16 +13,16 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "gi.blend": (
-            median_ms: Some(0.95),
-            p95_ms: Some(1.05),
+            median_ms: Some(0.4),
+            p95_ms: Some(0.4),
         ),
         "gi.finish": (
-            median_ms: Some(0.15),
-            p95_ms: Some(0.25),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.15),
         ),
         "gi.trace": (
-            median_ms: Some(0.55),
-            p95_ms: Some(0.6),
+            median_ms: Some(0.5),
+            p95_ms: Some(0.55),
         ),
         "lights.cluster": (
             median_ms: Some(0.05),
@@ -30,7 +30,7 @@ BudgetFile(
         ),
         "stats.readback": (
             median_ms: Some(0.05),
-            p95_ms: Some(0.1),
+            p95_ms: Some(0.05),
         ),
         "temporal.keep_depth": (
             median_ms: Some(0.05),
@@ -49,8 +49,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.allocate": (
-            median_ms: Some(0.55),
-            p95_ms: Some(0.7),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.35),
         ),
         "vsm.bin": (
             median_ms: Some(0.5),
@@ -65,8 +65,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.mark": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
         ),
         "vsm.render": (
             median_ms: Some(0.05),
@@ -76,8 +76,8 @@ BudgetFile(
     scene: "m9-atrium-low",
     transfer: {
         "readback": (
-            median_ms: Some(6.6),
-            p95_ms: Some(11.05),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.35),
         ),
     },
 )

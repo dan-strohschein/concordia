@@ -167,6 +167,10 @@ const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
 /// A distance tile's interior texels (`gi.slang`'s `GI_DIST`, squared).
 const DIST_TEXELS: u64 = 16 * 16;
+/// Rays a probe for which the irradiance blend's smaller kernel has room (`gi_update.slang`'s
+/// `GI_MAX_RAYS`).
+const FEW_RAYS: u64 = 256;
+
 /// Updates of its own for which a probe follows a light that appeared near it without delay.
 const RECENT_UPDATES: u32 = 8;
 /// The sampling biases along the normal and toward the eye, in probe spacings.
@@ -180,9 +184,10 @@ struct Kernels {
     /// The trace on hardware ray queries (devices with ray tracing, M4 4.8c).
     trace_rq: Option<Pipeline>,
     blend_irradiance: Pipeline,
+    /// The same for more than [`FEW_RAYS`] rays a probe.
+    blend_many: Pipeline,
     blend_distance: Pipeline,
     near: Pipeline,
-    border: Pipeline,
     relocate: Pipeline,
     scroll: Pipeline,
 }
@@ -394,14 +399,12 @@ impl GiProbes {
         compiler: &dyn ShaderCompiler,
     ) -> Result<Self, RenderError> {
         let kernel = |entry: &str| compute_pipeline(device, compiler, "gi_update.slang", entry);
+        let built_with = |entry: &str, define: &str| {
+            let defines = [(define.to_owned(), "1".to_owned())].into();
+            compute_pipeline_with(device, compiler, "gi_update.slang", entry, defines)
+        };
         let trace_rq = match device.caps().ray_tracing {
-            true => Some(compute_pipeline_with(
-                device,
-                compiler,
-                "gi_update.slang",
-                "gi_trace",
-                [("GI_RAY_QUERY".to_owned(), "1".to_owned())].into(),
-            )?),
+            true => Some(built_with("gi_trace", "GI_RAY_QUERY")?),
             false => None,
         };
         Ok(Self {
@@ -411,9 +414,9 @@ impl GiProbes {
                 trace_rq,
                 trace: kernel("gi_trace")?,
                 blend_irradiance: kernel("gi_blend_irradiance")?,
+                blend_many: built_with("gi_blend_irradiance", "GI_MANY_RAYS")?,
                 blend_distance: kernel("gi_blend_distance")?,
                 near: kernel("gi_near")?,
-                border: kernel("gi_border")?,
                 relocate: kernel("gi_relocate")?,
                 scroll: kernel("gi_scroll")?,
             },
@@ -496,7 +499,8 @@ impl GiProbes {
             rows[23] = [old[0] as u32, old[1] as u32, old[2] as u32, 1];
         }
         self.params.write(device, &words(&rows), "gi params")?;
-        self.commands(slots.unwrap_or(probes), rays, scrolled.is_some())
+        let traced = trace_places(grid.counts, slots);
+        self.commands(slots.unwrap_or(probes), traced, rays, scrolled.is_some())
     }
 
     /// The tiles' textures for `probes` probes.
@@ -693,8 +697,15 @@ impl GiProbes {
         rows
     }
 
-    /// The update: trace, blend, borders, relocation, with barriers between.
-    fn commands(&self, probes: u64, rays: u64, scrolled: bool) -> Result<GiPasses, RenderError> {
+    /// The update: trace (over `traced` places), blend (borders too), relocation, with barriers
+    /// between.
+    fn commands(
+        &self,
+        probes: u64,
+        traced: u64,
+        rays: u64,
+        scrolled: bool,
+    ) -> Result<GiPasses, RenderError> {
         let k = self.kernels;
         let push = |pass: u32| {
             Command::PushConstants(
@@ -737,14 +748,17 @@ impl GiProbes {
                 Command::SetPipeline(trace),
                 push(0),
                 Command::Dispatch {
-                    groups: rows(probes * rays, 64),
+                    groups: rows(traced * rays, 64),
                 },
                 compute_barrier(&[ray_buf, near]),
             ],
         ]
         .concat();
         let blend = vec![
-            Command::SetPipeline(k.blend_irradiance),
+            Command::SetPipeline(match rays <= FEW_RAYS {
+                true => k.blend_irradiance,
+                false => k.blend_many,
+            }),
             push(0),
             Command::Dispatch {
                 groups: rows(probes, 1),
@@ -757,15 +771,6 @@ impl GiProbes {
             compute_barrier(&[irr, dist]),
         ];
         let finish = vec![
-            Command::SetPipeline(k.border),
-            push(0),
-            Command::Dispatch {
-                groups: rows(probes * IRR_TILE * IRR_TILE, 64),
-            },
-            push(1),
-            Command::Dispatch {
-                groups: rows(probes * DIST_TILE * DIST_TILE, 64),
-            },
             Command::SetPipeline(k.relocate),
             push(0),
             Command::Dispatch {
@@ -811,6 +816,13 @@ fn turn_slots(counts: UVec3, turns: u32) -> Option<u64> {
         .then(|| u64::from(counts.x.div_ceil(turns)) * u64::from(counts.y) * u64::from(counts.z))
 }
 
+/// How many places the trace covers (`gi_traced`): the whole 4 × 4 × 4 bricks over the lattice, or
+/// whole blocks of 64 over one turn's `slots`.
+fn trace_places(counts: UVec3, slots: Option<u64>) -> u64 {
+    let bricks = || counts.to_array().map(|n| u64::from(n.div_ceil(4)));
+    64 * slots.map_or_else(|| bricks().iter().product(), |n| n.div_ceil(64))
+}
+
 /// A dispatch of `threads` threads, `group` per group, folded into rows (`valid` keeps the group
 /// count within `u32`).
 fn rows(threads: u64, group: u64) -> [u32; 3] {
@@ -836,7 +848,7 @@ fn valid(inputs: &GiInputs) -> Result<ProbeGrid, RenderError> {
     if !(1..=512).contains(&inputs.rays) {
         return bad(format!("{} rays per probe must be 1..=512", inputs.rays));
     }
-    let probes = g.counts.as_u64vec3().element_product();
+    let probes = trace_places(g.counts, None);
     let per_probe = u64::from(inputs.rays).max(DIST_TILE * DIST_TILE);
     if probes * per_probe > u64::from(u32::MAX) {
         return bad(format!(
@@ -940,14 +952,21 @@ mod dispatch_tests {
         list.validate().is_ok()
     }
 
-    /// The radiance cache's fine cascade (32 × 16 × 32 probes) filled 82,944 distance-border
-    /// groups in one row, past Vulkan's 65,535 (lavapipe's limit).
+    /// Vulkan promises only 65,535 groups in a row (lavapipe's limit).
     #[test]
-    fn the_fine_cascades_border_folds_into_rows() {
-        let probes = 32 * 16 * 32;
-        let border = rows(probes * DIST_TILE * DIST_TILE, 64);
-        assert_eq!(border, [65_535, 2, 1]);
-        assert!(validates(border));
+    fn a_long_dispatch_folds_into_rows() {
+        let groups = rows(82_944 * 64, 64);
+        assert_eq!(groups, [65_535, 2, 1]);
+        assert!(validates(groups));
+    }
+
+    /// The trace takes whole bricks over the lattice, or whole blocks over a turn's places.
+    #[test]
+    fn the_trace_has_a_place_for_every_probe() {
+        assert_eq!(trace_places(UVec3::new(32, 16, 32), None), 32 * 16 * 32);
+        assert_eq!(trace_places(UVec3::new(5, 3, 7), None), 2 * 2 * 64);
+        assert_eq!(trace_places(UVec3::ONE, None), 64);
+        assert_eq!(trace_places(UVec3::splat(8), Some(65)), 128);
     }
 
     #[test]

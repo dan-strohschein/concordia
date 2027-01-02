@@ -1,80 +1,60 @@
 BudgetFile(
     frame: (
-        median_ms: Some(20.1),
-        p95_ms: Some(23.85),
+        median_ms: Some(7.2),
+        p95_ms: Some(7.4),
     ),
     passes: {
         "forward": (
-            median_ms: Some(0.4),
-            p95_ms: Some(0.45),
+            median_ms: Some(0.6),
+            p95_ms: Some(0.6),
         ),
         "forward.prepass": (
             median_ms: Some(0.1),
             p95_ms: Some(0.1),
         ),
         "gi.cache0.blend": (
-            median_ms: Some(1.05),
-            p95_ms: Some(1.05),
+            median_ms: Some(0.5),
+            p95_ms: Some(0.5),
         ),
         "gi.cache0.finish": (
-            median_ms: Some(0.2),
-            p95_ms: Some(0.2),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
         ),
         "gi.cache0.trace": (
-            median_ms: Some(4.6),
-            p95_ms: Some(5.15),
+            median_ms: Some(1.0),
+            p95_ms: Some(1.0),
         ),
         "gi.cache1.blend": (
-            median_ms: Some(0.95),
-            p95_ms: Some(0.95),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.35),
         ),
         "gi.cache1.finish": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.25),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.15),
         ),
         "gi.cache1.trace": (
             median_ms: Some(0.5),
-            p95_ms: Some(0.6),
+            p95_ms: Some(0.55),
         ),
         "gi.card_light": (
             median_ms: Some(0.1),
             p95_ms: Some(0.1),
         ),
-        "gi.card_radiosity": (
-            median_ms: Some(2.25),
-            p95_ms: Some(2.75),
+        "gi.card_means": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
         ),
-        "gi.gather.0": (
-            median_ms: Some(0.2),
+        "gi.card_radiosity": (
+            median_ms: Some(0.15),
             p95_ms: Some(0.2),
         ),
-        "gi.gather.1": (
-            median_ms: Some(0.25),
-            p95_ms: Some(0.3),
+        "gi.gather": (
+            median_ms: Some(1.4),
+            p95_ms: Some(1.45),
         ),
-        "gi.gather.2": (
-            median_ms: Some(4.4),
-            p95_ms: Some(4.9),
-        ),
-        "gi.gather.3": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
-        ),
-        "gi.reflect.0": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.15),
-        ),
-        "gi.reflect.1": (
-            median_ms: Some(3.75),
-            p95_ms: Some(4.5),
-        ),
-        "gi.reflect.2": (
-            median_ms: Some(0.05),
-            p95_ms: Some(0.1),
-        ),
-        "gi.reflect.3": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
+        "gi.reflect": (
+            median_ms: Some(1.05),
+            p95_ms: Some(1.05),
         ),
         "gi.sdf": (
             median_ms: Some(0.05),
@@ -86,7 +66,7 @@ BudgetFile(
         ),
         "stats.readback": (
             median_ms: Some(0.05),
-            p95_ms: Some(0.1),
+            p95_ms: Some(0.05),
         ),
         "temporal.keep_depth": (
             median_ms: Some(0.05),
@@ -105,8 +85,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.allocate": (
-            median_ms: Some(0.45),
-            p95_ms: Some(0.7),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.35),
         ),
         "vsm.bin": (
             median_ms: Some(0.45),
@@ -121,8 +101,8 @@ BudgetFile(
             p95_ms: Some(0.05),
         ),
         "vsm.mark": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
         ),
         "vsm.render": (
             median_ms: Some(0.05),
@@ -132,8 +112,8 @@ BudgetFile(
     scene: "m9-atrium-high",
     transfer: {
         "readback": (
-            median_ms: Some(6.55),
-            p95_ms: Some(8.85),
+            median_ms: Some(0.35),
+            p95_ms: Some(0.4),
         ),
     },
 )
