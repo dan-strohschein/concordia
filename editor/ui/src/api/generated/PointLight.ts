@@ -65,6 +65,12 @@ export interface LocalShadowSettings {
    */
   depth_bias?: number;
   /**
+   * How near the light (m) things cast no shadow: a lantern round its flame, say. A cube reaching
+   * this far to each side of the light, or up to a plane this far ahead of a spot no wider than
+   * [`MAX_SPOT_FOV`].
+   */
+  near?: number;
+  /**
    * Receiver offset along the normal, in shadow texels.
    */
   normal_bias?: number;

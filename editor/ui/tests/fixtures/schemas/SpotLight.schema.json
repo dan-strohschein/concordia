@@ -47,6 +47,13 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "near": {
+          "default": 0.05000000074505806,
+          "description": "How near the light (m) things cast no shadow: a lantern round its flame, say. A cube reaching\nthis far to each side of the light, or up to a plane this far ahead of a spot no wider than\n[`MAX_SPOT_FOV`].",
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
         "normal_bias": {
           "description": "Receiver offset along the normal, in shadow texels.",
           "maximum": 10.0,
